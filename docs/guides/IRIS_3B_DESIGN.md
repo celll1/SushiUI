@@ -1006,7 +1006,7 @@ live model, and export failure restores wrapper ownership. These receipts are ob
 by bypassing the public architecture refusal **only inside tests**.
 
 Public ReLoRA remains refused and the frontend reflects that capability. Remaining
-required work includes process-crash recovery, EMA/fused/streamed memory integration
+required work includes extended EMA/fused/streamed memory integration
 and actual-weight GPU
 acceptance. Existing LoRA/shared retention regression and this foundation pass 93 CPU
 tests; changed backend compilation and imports leave CUDA uninitialized. This is an
@@ -1036,7 +1036,7 @@ this is not a bitwise claim (observed differences include 7.45e-9 in a
 post-merge weight and 1.19e-7 in a resumed residual-model loss). Corrupt
 counter/reset/random records refuse before text encoder construction. Tests still
 bypass only the public capability gate. Public training UI continues
-to reflect that gate; process-crash recovery,
+to reflect that gate; extended
 EMA/fused/offload, MNT and actual-weight GPU acceptance remain pending.
 
 Continuation/reset-receipt tests pass 21 CPU cases; the accompanying artifact,
@@ -1062,7 +1062,7 @@ adapter, base, optimizer and state survive; complete recovery pairs are retained
 and old pairs removed together. Incomplete bundle progress preserves recovery
 files. These three cases and 35 shared ReLoRA schedule cases pass after the final
 retention change; earlier resume/artifact/interrupted-save/space regressions also
-passed. Public ReLoRA remains gated: process-crash recovery, EMA,
+passed. Public ReLoRA remains gated: extended EMA,
 fused/offload, MNT and real-weight GPU acceptance are still separate requirements.
 
 Owner main through `506344c7` is merged into this worktree. Its Qwen hybrid
@@ -1086,8 +1086,7 @@ not optimizer-resumable training bundles.
 Publication backs up overwritten members, installs the new set, then installs its
 manifest last. Ordinary stage/publication failures restore previous bytes. If OS
 errors also prevent rollback, surviving backups are retained at the reported
-transaction path. This is not power-loss atomicity or automatic process-crash
-recovery. Incomplete saves do not trigger independent state/optimizer rewrites
+transaction path. This is not power-loss atomicity. Automatic process-exit recovery is described below. Incomplete saves do not trigger independent state/optimizer rewrites
 through the emergency handler. A successful save registers the final adapter path
 in the DB and marks the complete stages; the base/manifest cannot become the DB's
 primary checkpoint by unordered path selection.
@@ -1104,6 +1103,39 @@ missing members, retained backups after failed rollback, EMA inventory/stale-mem
 removal, space accounting and stop/resume. Combined with the existing native/
 residual continuation, retention, ordinary LoRA, shared LR, DB, interruption and
 space tests, 178 CPU cases pass. Backend compilation and real imports leave CUDA
-uninitialized. Public ReLoRA stays gated for process-crash recovery and extended
+uninitialized. Public ReLoRA stays gated for extended
 EMA/fused/offload/MNT/REPA/real-weight GPU acceptance; frontend continues to read
 that refusal from the served capability table. Owner build/typecheck is pending.
+
+
+### ReLoRA recovery after abrupt process exit
+
+Each owned save transaction has a flushed, atomically replaced journal recording
+its creator PID, adapter name, publication plan and original byte identities.
+Windows process checks use read-only process handles. An active writer is left
+untouched and prevents a second save/resume against that output. Failed transactions
+and transactions whose creator exited are eligible for recovery before the next
+save or resume selection.
+
+Recovery verifies sibling paths, strict inventories and hashes before changing
+files. A complete published new manifest wins; otherwise proven original members
+are restored and the old manifest is installed last. A first save interrupted
+before commit leaves no new checkpoint. Changed/missing backups or unknown files
+refuse and remain on disk. Restoration can be repeated after another interruption.
+Transaction cleanup checks the resolved owned directory before recursive removal.
+An empty pre-journal transaction is removed only after its creator has exited.
+These guarantees cover abrupt process exit, not storage-device/power failure.
+
+Real venv child processes exit without Python unwinding at seven publication
+boundaries. Tests verify exact old bytes or a complete committed new bundle,
+first-publication absence/commit, live-writer exclusion, invalid journal retention,
+changed backup refusal, constructor recovery before latest selection and a second
+abrupt exit during restoration itself. Recovery,
+bundle, native/residual continuation and retention suites pass 65 CPU cases.
+Compilation and real imports leave CUDA uninitialized.
+
+Static monitor review identified a remaining delivery gap: checkpoint download
+currently serves one file, so Iris ReLoRA needs bundle export to retain its base
+and resume sidecars. Public training remains gated for that and extended EMA,
+fused/offload, MNT, REPA and actual-weight GPU acceptance; owner frontend
+build/typecheck remains pending.

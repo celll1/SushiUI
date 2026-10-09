@@ -100,6 +100,13 @@ def resume_base(trainer):
     from core.training.lora_trainer import resolve_lora_resume_checkpoint
     from core.models.common.single_file_format import read_metadata
     from .loader import inspect_package
+    from .relora_bundle import recover_transactions
+    recover_transactions(trainer.output_dir, require_quiescent=True)
+    if str(requested).lower() != "latest":
+        parents = {(Path(trainer.output_dir) / requested).parent, Path(requested).parent}
+        for parent in parents:
+            if parent != Path(".") and parent.resolve() != Path(trainer.output_dir).resolve():
+                recover_transactions(parent, require_quiescent=True)
     checkpoint=resolve_lora_resume_checkpoint(trainer,requested)
     if checkpoint is None:return trainer.model_path
     metadata=read_metadata(str(checkpoint))

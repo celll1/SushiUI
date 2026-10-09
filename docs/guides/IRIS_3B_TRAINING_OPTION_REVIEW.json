@@ -107,7 +107,7 @@
   "resume_from_checkpoint": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_memory_test.py",
-    "scope": "tiny native／residual の full／LoRA 更新、保存、optimizer 継続。全保存単位・batch size は未検証。 ReLoRA は公開拒否をテスト内のみ解除し、native/residual × step/epoch × GAS 1/2 × checkpoint 4/6 の16ケースで merged base・optimizer・LR・乱数の再開を連続実行と比較（iris_3b_relora_resume_test.py）。FP32 weight atol=1e-7、loss atol=2eps。stage/publication 失敗時の完全 bundle 保護・manifest 検証・停止/再開・EMA inventory と容量見積もりは iris_3b_relora_bundle_test.py で CPU 検証。強制終了復旧・MNT・EMA の学習数値・fused/offload・REPA・GPU は未受入。"
+    "scope": "tiny native／residual の full／LoRA 更新、保存、optimizer 継続。全保存単位・batch size は未検証。 ReLoRA は公開拒否をテスト内のみ解除し、native/residual × step/epoch × GAS 1/2 × checkpoint 4/6 の16ケースで merged base・optimizer・LR・乱数の再開を連続実行と比較（iris_3b_relora_resume_test.py）。FP32 weight atol=1e-7、loss atol=2eps。stage/publication 失敗時の完全 bundle 保護・manifest 検証・停止/再開・EMA inventory と容量見積もりは iris_3b_relora_bundle_test.py で CPU 検証。強制終了した実 venv 子プロセスからの旧保存復元／新保存保持、初回保存、live writer 保護、破損拒否、latest 前の自動復旧は iris_3b_relora_recovery_test.py で検証。bundle export・MNT・EMA の学習数値・fused/offload・REPA・GPU は未受入。"
   },
   "save_every": {
     "status": "CPU 一部検証",
@@ -496,12 +496,22 @@
   },
   "relora_merge_every": {
     "status": "CPU 一部検証",
-    "evidence": "backend/tests/iris_3b_relora_artifacts_test.py",
-    "scope": "public ReLoRA は引き続き拒否。テスト内限定で gate を bypass し、interval1 × steps/epochs の実3更新で merge数3/2、merged base+adapter 保存と生成一致、SHA/metadata/path拒否、latestからcompanion除外とpaired保持を検証。merged-base resume、bundle rewind transaction、premerge retention、EMA/fused/offload、GPUは未実装・未受入。"
+    "evidence": "backend/tests/iris_3b_relora_resume_test.py",
+    "scope": "public ReLoRA は引き続き拒否。gate bypass はテスト内のみ。interval1/2 × steps/epochs、native/residual × GAS1/2 の更新・merge数・保存・再開を連続実行と比較。ReLoRA bundle/retention/recovery テストで保存セット・強制終了復旧・保持を検証。bundle export、他optimizer/precision、MNT、EMA学習数値、fused/offload、REPA、GPUは未受入。"
   },
   "relora_merge_unit": {
     "status": "CPU 一部検証",
-    "evidence": "backend/tests/iris_3b_relora_artifacts_test.py",
-    "scope": "public ReLoRA は引き続き拒否。テスト内限定で gate を bypass し、interval1 × steps/epochs の実3更新で merge数3/2、merged base+adapter 保存と生成一致、SHA/metadata/path拒否、latestからcompanion除外とpaired保持を検証。merged-base resume、bundle rewind transaction、premerge retention、EMA/fused/offload、GPUは未実装・未受入。"
+    "evidence": "backend/tests/iris_3b_relora_resume_test.py",
+    "scope": "public ReLoRA は引き続き拒否。gate bypass はテスト内のみ。interval1/2 × steps/epochs、native/residual × GAS1/2 の更新・merge数・保存・再開を連続実行と比較。ReLoRA bundle/retention/recovery テストで保存セット・強制終了復旧・保持を検証。bundle export、他optimizer/precision、MNT、EMA学習数値、fused/offload、REPA、GPUは未受入。"
+  },
+  "restart_warmup_steps": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_relora_resume_test.py",
+    "scope": "public ReLoRA は拒否を維持。テスト内限定で ordinary LoRA × AdamW FP32 の full_reset と restart warmup 0/2 を検証。merged base/optimizer/LR timeline/乱数の継続、正当な空state resetと破損の識別。pruning2方式、他値/optimizer/precision、MNT・EMA・fused/offload・GPU は未受入。"
+  },
+  "optimizer_reset_strategy": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_relora_resume_test.py",
+    "scope": "public ReLoRA は拒否を維持。テスト内限定で ordinary LoRA × AdamW FP32 の full_reset と restart warmup 0/2 を検証。merged base/optimizer/LR timeline/乱数の継続、正当な空state resetと破損の識別。pruning2方式、他値/optimizer/precision、MNT・EMA・fused/offload・GPU は未受入。"
   }
 }

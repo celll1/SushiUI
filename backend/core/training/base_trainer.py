@@ -9614,10 +9614,10 @@ class BaseTrainer(ABC):
           update); "cuda" keeps the shadow on the parameter's own device
           (no sync, costs ~one extra copy of the trainable params in VRAM).
         """
-        self.use_ema = bool(self.config.get("use_ema", False))
-        self.ema_decay = float(self.config.get("ema_decay", 0.9999))
-        self.ema_update_every = max(1, int(self.config.get("ema_update_every", 1)))
-        ema_device = str(self.config.get("ema_device", "cpu")).lower()
+        self.use_ema = bool(self.config.get("use_ema", _TRAINING_DEFAULTS["use_ema"]))
+        self.ema_decay = float(self.config.get("ema_decay", _TRAINING_DEFAULTS["ema_decay"]))
+        self.ema_update_every = max(1, int(self.config.get("ema_update_every", _TRAINING_DEFAULTS["ema_update_every"])))
+        ema_device = str(self.config.get("ema_device", _TRAINING_DEFAULTS["ema_device"])).lower()
         self.ema_device = ema_device if ema_device in ("cpu", "cuda") else "cpu"
         self.ema_shadow: Dict[str, torch.Tensor] = {}
         self._ema_param_order: List[Tuple[str, torch.Tensor]] = []
@@ -9698,7 +9698,8 @@ class BaseTrainer(ABC):
         if not getattr(self, "use_ema", False):
             return
         ema_state_file = self.output_dir / f"{self.run_name}_step_{step:06d}_ema_state.pt"
-        torch.save({"decay": self.ema_decay, "shadow": self.ema_shadow}, ema_state_file)
+        torch.save({"decay": self.ema_decay, "shadow": self.ema_shadow,
+                    "step_counter": self._ema_step_counter}, ema_state_file)
         print(f"{self.log_prefix} Saved EMA shadow state to {ema_state_file.name}")
 
     def load_ema_state(self, step: int) -> bool:
@@ -9731,6 +9732,11 @@ class BaseTrainer(ABC):
         try:
             saved = torch.load(ema_state_file, map_location="cpu")
             shadow = saved.get("shadow", {}) if isinstance(saved, dict) else {}
+            # Older states have no counter; their checkpoint step approximates cadence.
+            counter = saved.get("step_counter", step) if isinstance(saved, dict) else step
+            if type(counter) is not int or counter < 0:
+                raise ValueError("EMA state has an invalid update counter")
+            self._ema_step_counter = counter
             restored = 0
             for name, param in self._ema_param_order:
                 if name in shadow:

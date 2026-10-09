@@ -127,6 +127,7 @@ def test_shared_trainer_configure_save_resume_sample(tmp_path,monkeypatch,method
         'dit_rewiring_spec':spec,'gradient_checkpointing':True})
     def run(trainer,steps):
         trainer.train([data],num_epochs=steps,total_steps=steps,batch_size=1,
+            resume_from_checkpoint=trainer.resume_from_checkpoint,
             save_every_n_steps=1,sample_every_n_steps=1,
             sample_prompts=[{'positive':'red fox','negative':''}],sample_width=32,sample_height=32,
             sample_steps=2,sample_sampler='dpmpp_2m',enable_bucketing=False,

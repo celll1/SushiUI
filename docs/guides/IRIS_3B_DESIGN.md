@@ -289,6 +289,36 @@ Frontend static review covers schema-owned presets, both stream editors, model-i
 parameter counts/topology, asynchronous previews and existing cancellation/validation
 paths. No owner build/type-check result is claimed.
 
+## EMA lifecycle
+
+The shared `use_ema`, `ema_decay`, `ema_update_every` and `ema_device` options
+apply to Iris full and additive training. CPU acceptance covers residual full,
+learned hybrid full and residual LoRA with decay 0.5 and update interval two:
+step one keeps the initial shadow; resumed step two applies the power-corrected
+decay 0.25. Native and learned hybrid parameters have real named shadow ownership.
+Full EMA exports reload with exact averaged parameters/topology; the LoRA EMA
+export produces the same generation as swapping the shadow into its training model.
+
+Shared EMA state now records the applied-update counter and restores it with the
+shadow, preserving update cadence across a checkpoint between EMA updates.
+Older state files use their checkpoint step as a best-effort counter; this is an
+approximation when prior logical steps did not equal applied optimizer updates.
+Invalid negative/noninteger counters leave the initialized shadow and cadence intact.
+EMA must remain enabled in the resumed run's config; the state does not enable it.
+The Iris/EMA/resume/capability regression passed 146 CPU tests, with one CUDA-only
+skip. Changed backend files compiled and real API/trainer imports kept CUDA
+uninitialized. Frontend static review confirms schema-owned EMA defaults and
+controls disabled until defaults load; owner build/type-check remains pending.
+CUDA shadow placement and actual-weight GPU costs remain acceptance work. Existing
+shared fused-backward/Block-Swap restrictions continue to apply.
+
+| Public option | Iris implementation | Evidence / remaining gate |
+|---|---|---|
+| `use_ema` | Shared full/additive shadow and separate loadable export | Real residual full/hybrid full/LoRA CPU gates |
+| `ema_decay` | FP32 shadow, power-corrected interval decay | Averaged-parameter and generated-output oracles |
+| `ema_update_every` | Applied-update cadence saved/restored | Resume between updates; legacy and invalid-state cases |
+| `ema_device` | Shared CPU or parameter-device shadow placement | CPU verified; CUDA placement/cost unverified |
+
 ## Implementation table (intermediate)
 
 | Surface | Current state | Remaining gate |
@@ -296,7 +326,7 @@ paths. No owner build/type-check result is claimed.
 | Official source/license | Vendored, pinned; LICENSE/NOTICE preserved | Continued file-level parity audit |
 | Official package / floating loader | CPU verified against real T2I weights and TE | GPU generation |
 | Native/shared artifact save/reload | CPU verified, single/sharded and shared trainer state/resume | Actual-weight GPU acceptance |
-| Native/shared velocity training hooks | Public full trainer; CPU math/gradients/MNT/reconstruction/REPA captures verified | Remaining options and EMA acceptance |
+| Native/shared velocity training hooks | Public full trainer; CPU math/gradients/MNT/reconstruction/REPA captures and EMA save/resume/export verified | Remaining options and GPU EMA acceptance |
 | DPM++ / Euler / Heun sampling | Public pipeline wired, CPU verified | Running API lifecycle and actual-weight GPU images |
 | Img2img / mask operation | Pipeline wired, exact CPU source/mask preservation | Outpaint acceptance and full resize policies |
 | Generation LoRA / training adapters | Dense LoRA/LoHa/LoKr/DoRA and packed additive families CPU train/save/resume/generation/cleanup verified | Packed DoRA implementation and actual-weight GPU |

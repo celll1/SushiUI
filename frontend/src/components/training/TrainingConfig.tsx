@@ -289,10 +289,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       })
       .join(" ");
   }, [lrPreview]);
-  const useEma = params.use_ema ?? false;
-  const emaDecay = params.ema_decay ?? 0.9999;
-  const emaUpdateEvery = params.ema_update_every ?? 1;
-  const emaDevice = params.ema_device ?? "cpu";
+  const emaDefaults = trainingDefaults as Partial<TrainingRunCreateRequest> | null;
+  const useEma = params.use_ema ?? emaDefaults?.use_ema;
+  const emaDecay = params.ema_decay ?? emaDefaults?.ema_decay;
+  const emaUpdateEvery = params.ema_update_every ?? emaDefaults?.ema_update_every;
+  const emaDevice = params.ema_device ?? emaDefaults?.ema_device;
   const optimizer = params.optimizer ?? "adamw8bit";
 
   // Optimizer-specific options (Phase 3c: migrated to params)
@@ -5153,9 +5154,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <input
                   type="checkbox"
                   id="use-ema"
-                  checked={useEma}
+                  checked={!!useEma}
                   onChange={(e) => updateParam("use_ema", e.target.checked)}
-                  disabled={!!requiredValue("use_ema")}
+                  disabled={useEma === undefined || !!requiredValue("use_ema")}
                   title={requiredValue("use_ema")?.reason}
                   className="w-4 h-4 disabled:opacity-60"
                 />
@@ -5169,14 +5170,14 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 as a separate, loadable checkpoint alongside each normal checkpoint
                 (run name suffix &quot;_ema&quot;).
               </p>
-              {useEma && (
+              {useEma && emaDecay !== undefined && emaUpdateEvery !== undefined && emaDevice !== undefined && (
                 <div className="grid grid-cols-3 gap-3">
                   <div>
                     <label className="block text-xs text-gray-400 mb-1">EMA Decay</label>
                     <NumberInput
                       value={emaDecay}
                       onCommit={(v) => updateParam("ema_decay", v)}
-                      defaultValue={0.9999}
+                      defaultValue={emaDefaults?.ema_decay}
                       min={0}
                       max={1}
                       step="any"
@@ -5185,17 +5186,17 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     />
                   </div>
                   <div>
-                    <label className="block text-xs text-gray-400 mb-1">Update Every N Steps</label>
+                    <label className="block text-xs text-gray-400 mb-1">Update Every N Optimizer Steps</label>
                     <NumberInput
                       value={emaUpdateEvery}
                       onCommit={(v) => updateParam("ema_update_every", Math.max(1, Math.round(v)))}
-                      defaultValue={1}
+                      defaultValue={emaDefaults?.ema_update_every}
                       min={1}
                       step={1}
                       parse="int"
                       className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
                     />
-                    <p className="text-xs text-gray-500 mt-1">Decay is raised to the power N to keep the averaging horizon constant.</p>
+                    <p className="text-xs text-gray-500 mt-1">Decay is raised to the power N. The update cadence is preserved when resuming training.</p>
                   </div>
                   <div>
                     <label className="block text-xs text-gray-400 mb-1">Shadow Device</label>

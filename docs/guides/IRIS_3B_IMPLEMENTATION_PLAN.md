@@ -44,7 +44,16 @@ RGBの正規化と出力clampは公式データ・sampling経路で照合する�
 別のdepth本体は11,952,738,184 bytes、upscaler本体は11,950,112,680 bytes。
 両downstream packageには各36,864,468 bytesのempty-prompt artifactがある。
 TEの重みは別取得・再利用の確認が必要であり、この本体サイズには含まれない。
-コード・Iris weightsは公式READMEでApache-2.0。vendor時にLICENSE/NOTICEを保存する。
+コードは固定revisionのLICENSE本文でApache License Version 2.0を確認した。
+Iris weightsは固定HF revisionのREADME frontmatter `license: apache-2.0` と
+License節のApache License 2.0宣言を確認した（2026-10-09）。
+TEのQwen3-VL-4B-Instructも公式モデルカードで `license: apache-2.0` を確認した。
+upstream NOTICEはSperidlabsのcopyrightと、別取得のQwen3-VL/DINOv2はApache-2.0、
+DionはMITと記載する。vendor時にLICENSE/NOTICEを保存し、改変ファイルには変更表示を付ける。
+確認元: [code LICENSE](https://github.com/speridlabs/iris-3b/blob/a8d15239dea469aba042cfa56ca3bb4e450d5ebc/LICENSE)、
+[weights card](https://huggingface.co/speridlabs/iris-3b/blob/7445443349bc9abe3c96f01ff793e2098ca012b3/README.md)、
+[NOTICE](https://github.com/speridlabs/iris-3b/blob/a8d15239dea469aba042cfa56ca3bb4e450d5ebc/NOTICE)、
+[TE card](https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct/blob/main/README.md)。
 公式依存はPython >=3.11、torch >=2.7.1、transformers >=4.57.0。
 インストール済み環境の互換性を確認してから最小依存だけを採用する。
 

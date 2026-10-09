@@ -552,6 +552,49 @@ Main has since advanced to `97058afa` (transactional native teacher fitting) and
 of those commits is the next U-net integration work, not accepted by this phase.
 
 
+### Native teacher initialization and lineage
+
+The Iris worktree incorporates main through `97058afa` (transactional hybrid
+module fitting), including exclusive native-teacher ownership, initialization
+lineage and Anima/Ming/Qwen artifact restoration. Owner's later uncommitted
+fitting/export work is not copied. Iris's rewired forward now delegates to the
+native class forward while the teacher temporarily removes topology; native RGB,
+layerwise text/mask and PiT ownership remain unchanged. No vendor file is edited.
+
+Iris topology metadata includes the shared initialization record and hash.
+Single/sharded loaders validate topology/lineage agreement **before tensor
+loading**, restore learned modules and restore the record. Removing topology or
+switching from hybrid to residual removes stale initialization. The origin digest
+is preserved across subsequent fine-tuning; it is not a hash of current trained
+weights. Packed-full floating-materialization provenance remains a separate record.
+
+`iris_3b_initialization_test.py` runs real RGB data-noising and captured native
+Euler-trajectory teacher fitting on floating, INT8, ConvRot and FP8 bases. Both
+main and PiT boundary modules update; all native tensors remain bit-exact.
+Success/cancellation/failure preserve parameter flags, module modes and RNG,
+clear gradients and roll back learned weights on failure. Stored tensors remain
+bit-exact across single/sharded round-trips; changed/missing/malformed shard
+lineage is refused before `read_state_dict`. Fitted artifacts cannot be fitted
+again. Actual full training and optimizer-loaded continuation preserve origin
+on floating and opt-in materialized INT8 checkpoints.
+
+CPU output comparison uses `rtol=1e-6, atol=1e-7`: identical safetensors tensors
+have different storage alignment, changing FP32 GEMM rounding by at most
+`5.96e-8` in these fixtures. A diagnostic found timestep-Linear storage offsets
+0 versus 28 modulo 64; allocator-aligned clones eliminated the difference.
+This does not weaken exact stored/native tensor assertions.
+
+Main merge is `06f7b1a8`. The focused Iris/shared/Anima/Ming/Qwen initialization
+tests pass 69 cases; the combined Iris-wide and changed hybrid regression passes
+511 tests. All merged/changed backend files compile and real route/model/trainer
+imports pass with CUDA uninitialized. The exhaustive option census still matches
+385 central defaults.
+This is bounded tiny-model calibration and artifact verification, not an
+actual-weight quality result or a production initialization recipe. Public
+initialization publication/UI, calibration policy and actual-weight GPU quality
+remain acceptance work. No API parameter/default is added in this phase.
+
+
 | Surface | Current state | Remaining gate |
 |---|---|---|
 | Official source/license | Vendored, pinned; LICENSE/NOTICE preserved | Continued file-level parity audit |
@@ -566,7 +609,7 @@ of those commits is the next U-net integration work, not accepted by this phase.
 | Shared attention | Native/Flash/Sage/TQ conduit wiring, mask/GQA/mode policy and full/LoRA replay CPU verified | External GPU kernels and owner build |
 | INT8 ConvRot / INT8 / FP8 | CPU packed save/load/aliases/forward/gradients and official ConvRot derivative verified | Runtime controls, optimized quantized training, GPU error/image acceptance |
 | Depth / restoration | Upstream native code present | Separate package operation routing and UI |
-| Iris U-net/hybrid | Public residual full/LoRA and learned hybrid full; streams, gradients, optimizer ownership, packed artifacts, save/resume and generation CPU verified | Block swap/REPA/partition integration and actual-weight GPU acceptance |
+| Iris U-net/hybrid | Public residual full/LoRA and learned hybrid full; native RGB teacher fitting/rollback, lineage, streams, gradients, packed artifacts, train/resume and generation CPU verified | Block swap/REPA/partition integration and actual-weight GPU acceptance |
 | OpenAPI / public defaults / frontend | Image model/default/sampler and generation CFG controls wired; static review | Remaining advanced controls, full operation review; owner build |
 | Native VAE training | Non-applicable to VAE-free Iris | Public preflight refusal |
 

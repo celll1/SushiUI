@@ -74,13 +74,15 @@ def load_model(path, *, dtype=torch.bfloat16):
     if dtype not in (torch.float32, torch.float16, torch.bfloat16):
         raise ValueError("Iris floating loader requires FP32, FP16 or BF16")
     cfg, weights, prefixed = inspect_package(path)
+    topology, initialization = None, None
+    if prefixed:
+        from core.rewiring.artifacts import read_artifact_declarations
+        topology, initialization = read_artifact_declarations(weights)
     with torch.device("meta"):
         model = IrisDiT(cfg.model)
     if prefixed:
-        from core.models.common.single_file_format import read_metadata
-        from core.rewiring.spec import read_checkpoint_metadata
         from .residual_unet import restore_topology
-        restore_topology(model,read_checkpoint_metadata(read_metadata(str(weights))))
+        restore_topology(model, topology)
     expected = model.state_dict()
     if prefixed:
         tensors, _ = read_state_dict(str(weights))
@@ -124,6 +126,8 @@ def load_model(path, *, dtype=torch.bfloat16):
     if prefixed:
         from core.models.common.single_file_format import read_metadata
         from .quantization import restore_initialization
+        from core.rewiring.provenance import restore_record
+        restore_record(model, initialization)
         restore_initialization(model,read_metadata(str(weights)).get("iris_full_initialization"))
     return model, cfg
 

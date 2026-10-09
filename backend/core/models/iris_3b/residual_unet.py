@@ -42,6 +42,7 @@ def validate_topology_identity(spec,config):
 def restore_topology(model,spec):
     if spec is None:
         model.__dict__.pop('_residual_unet_spec',None)
+        model.__dict__.pop('_hybrid_initialization',None)
         if hasattr(model,'rewiring_modules'):del model.rewiring_modules
         if getattr(model.forward,'__func__',None) is rewired_forward:model.__dict__.pop('forward',None)
         return
@@ -56,14 +57,18 @@ def restore_topology(model,spec):
         elif existing.declaration['module_layout_sha256']!=spec['module_layout_sha256']:
             raise ValueError('Changing Iris hybrid modules requires a fresh model')
         else:existing.declaration=spec
-    elif hasattr(model,'rewiring_modules'):del model.rewiring_modules
+    elif hasattr(model,'rewiring_modules'):
+        del model.rewiring_modules
+        model.__dict__.pop('_hybrid_initialization',None)
     model._residual_unet_spec=spec
     model.forward=MethodType(rewired_forward,model)
 
 
 def model_topology_metadata(model):
     spec=getattr(model,'_residual_unet_spec',None)
-    return {} if spec is None else checkpoint_metadata(validate_topology_identity(spec,model.cfg))
+    from core.rewiring.provenance import model_metadata
+    metadata = {} if spec is None else checkpoint_metadata(validate_topology_identity(spec,model.cfg))
+    return dict(metadata, **model_metadata(model))
 
 
 def _stream(model,hidden,stream,grid,prefix,context,execute,coarse):
@@ -84,6 +89,8 @@ def _capture(value,grid,target):
 
 def rewired_forward(model,x,t,y,capture=(),y_mask=None):
     # Native pre/post-processing follows vendor/models/dit.py at the pinned revision.
+    if getattr(model, '_residual_unet_spec', None) is None:
+        return type(model).forward(model, x, t, y, capture=capture, y_mask=y_mask)
     validate_topology_identity(model._residual_unet_spec,model.cfg)
     cfg=model.cfg;p=cfg.patch_size
     batch,_,height,width=x.shape

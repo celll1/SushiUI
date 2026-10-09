@@ -464,11 +464,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const imageEncoderLr = localImageEncoderLrText;
 
   // Precision and dtype settings (Phase 3h: migrated to params)
-  const weightDtype = params.weight_dtype ?? "fp32";
-  const trainingDtype = params.training_dtype ?? "fp16";
-  const outputDtype = params.output_dtype ?? "fp32";
-  const vaeDtype = params.vae_dtype ?? "fp16";
-  const mixedPrecision = params.mixed_precision ?? true;
+  const weightDtype = params.weight_dtype ?? schemaTrainingDefaults?.weight_dtype;
+  const trainingDtype = params.training_dtype ?? schemaTrainingDefaults?.training_dtype;
+  const outputDtype = params.output_dtype ?? schemaTrainingDefaults?.output_dtype;
+  const vaeDtype = params.vae_dtype ?? schemaTrainingDefaults?.vae_dtype;
+  const mixedPrecision = params.mixed_precision ?? schemaTrainingDefaults?.mixed_precision;
   // attention_backend is authoritative; use_flash_attention is a derived compat mirror.
   const attentionBackend = params.attention_backend ?? "native";
   // Attention implementation registry (conduit|diffusers). See DEFAULT_CONFIG note.
@@ -1451,6 +1451,19 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     }
   }, [editRunId, loadTrainingRunParams]);
 
+  useEffect(() => {
+    if (getModelArchitecture(baseModelPath) !== "iris_3b" || !schemaTrainingDefaults
+      || dtypeExplicitlySetRef.current) return;
+    setParams(prev => ({
+      ...prev,
+      weight_dtype: schemaTrainingDefaults.weight_dtype,
+      training_dtype: schemaTrainingDefaults.training_dtype,
+      output_dtype: schemaTrainingDefaults.output_dtype,
+      vae_dtype: schemaTrainingDefaults.vae_dtype,
+      mixed_precision: schemaTrainingDefaults.mixed_precision,
+    }));
+  }, [baseModelPath, schemaTrainingDefaults]);
+
   // Auto-configure precision settings when model changes (only if not explicitly set)
   useEffect(() => {
     if (!baseModelPath) return;
@@ -1459,6 +1472,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     if (dtypeExplicitlySetRef.current) return;
 
     const arch = getModelArchitecture(baseModelPath);
+    if (arch === "iris_3b") return;
 
     // SenseNova: the flag selects the second 294-Linear MoT half, so a `true`
     // carried over from another architecture turns the run into the both-half
@@ -5549,6 +5563,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <label className="block text-xs text-gray-400 mb-1">Weight dtype</label>
               <select
                 value={weightDtype}
+                disabled={params.weight_dtype === undefined && !schemaTrainingDefaults}
                 onChange={(e) => updateParam("weight_dtype", e.target.value)}
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               >
@@ -5565,6 +5580,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <label className="block text-xs text-gray-400 mb-1">Training dtype</label>
               <select
                 value={trainingDtype}
+                disabled={params.training_dtype === undefined && !schemaTrainingDefaults}
                 onChange={(e) => updateParam("training_dtype", e.target.value)}
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               >
@@ -5583,6 +5599,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <label className="block text-xs text-gray-400 mb-1">Output dtype</label>
               <select
                 value={outputDtype}
+                disabled={params.output_dtype === undefined && !schemaTrainingDefaults}
                 onChange={(e) => updateParam("output_dtype", e.target.value)}
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               >
@@ -5598,6 +5615,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <label className="block text-xs text-gray-400 mb-1">VAE dtype</label>
               <select
                 value={vaeDtype}
+                disabled={params.vae_dtype === undefined && !schemaTrainingDefaults}
                 onChange={(e) => updateParam("vae_dtype", e.target.value)}
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               >
@@ -5617,7 +5635,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <input
                 type="checkbox"
                 id="mixed-precision"
-                checked={mixedPrecision}
+                checked={Boolean(mixedPrecision)}
+                disabled={params.mixed_precision === undefined && !schemaTrainingDefaults}
                 onChange={(e) => updateParam("mixed_precision", e.target.checked)}
                 className="w-4 h-4"
               />
@@ -7960,7 +7979,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             <label className="flex items-center space-x-2 cursor-pointer">
               <input
                 type="checkbox"
-                checked={params.gradient_checkpointing ?? true}
+                checked={Boolean(params.gradient_checkpointing ?? schemaTrainingDefaults?.gradient_checkpointing)}
+                disabled={params.gradient_checkpointing === undefined && !schemaTrainingDefaults}
                 onChange={(e) => updateParam("gradient_checkpointing", e.target.checked)}
                 className="w-4 h-4 text-blue-600 bg-gray-700 border-gray-600 rounded"
               />

@@ -262,12 +262,6 @@ export const DEFAULT_PARAMS: TrainingRunCreateRequest = {
   text_encoder_1_lr: null,
   text_encoder_2_lr: null,
   image_encoder_lr: null,
-  weight_dtype: "fp32",
-  training_dtype: "fp16",
-  output_dtype: "fp32",
-  vae_dtype: "fp16",
-  mixed_precision: true,
-  gradient_checkpointing: true,
   torch_compile: "off",
   torch_compile_dynamic: null,
   // Attention backend for training: "native" | "flash" | "tq" (sage is inference-only).

@@ -22,6 +22,7 @@ def owner_state():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkpoint", required=True)
+    parser.add_argument("--adapter")
     parser.add_argument("--output", required=True)
     parser.add_argument("--steps", type=int, required=True)
     parser.add_argument("--size", type=int, required=True)
@@ -52,6 +53,7 @@ def main():
     loaded = time.monotonic()
     steps = []
     def progress(index, total, clean, *_):
+        owner_state()
         if not torch.isfinite(clean).all().item():
             raise RuntimeError("Non-finite model preview")
         steps.append(index)
@@ -59,6 +61,17 @@ def main():
     params = {"width": args.size, "height": args.size, "steps": args.steps,
               "seed": args.seed, "prompt": "a red fox sleeping in fresh snow, golden hour",
               "attention_type": "native", "attention_impl": "conduit", "cpu_text_encoding": False}
+    if args.adapter:
+        params['loras']=[dict(path=str(Path(args.adapter).resolve()),strength=1.)]
+    raw=dict(forwards=0,minimum=None,maximum=None,all_finite=True)
+    def inspect_raw(module,inputs,result):
+        value=result.x.detach().float()
+        if not torch.isfinite(value).all().item():raise RuntimeError('Nonfinite raw model prediction')
+        low=value.min().item();high=value.max().item()
+        raw['forwards']+=1
+        raw['minimum']=low if raw['minimum'] is None else min(raw['minimum'],low)
+        raw['maximum']=high if raw['maximum'] is None else max(raw['maximum'],high)
+    hook=instance.iris_3b_components['transformer'].register_forward_hook(inspect_raw)
     try:
         image, seed, _ = instance._generate_txt2img_iris_3b(params, progress_callback=progress)
         torch.cuda.synchronize()
@@ -68,6 +81,7 @@ def main():
         image_path = output / "image.png"
         image.save(image_path)
         receipt = {"scope": "standalone production mixin, actual weights and text encoder; functional generation only",
+                   "implementation": os.environ.get("IRIS_PROBE_COMMIT"), "raw_predictions": raw,
                    "checkpoint": str(Path(args.checkpoint).resolve()), "parameters": params, "seed": seed,
                    "torch": torch.__version__, "cuda": torch.version.cuda,
                    "device": torch.cuda.get_device_name(), "load_seconds": loaded-started,
@@ -78,9 +92,11 @@ def main():
                    "reserved_after_cleanup_bytes": torch.cuda.memory_reserved(),
                    "image_sha256": hashlib.sha256(image_path.read_bytes()).hexdigest(),
                    "owner_before": before, "owner_after": owner_state()}
+        if args.adapter:receipt['adapter_sha256']=hashlib.sha256(Path(args.adapter).read_bytes()).hexdigest()
         (output / "receipt.json").write_text(json.dumps(receipt, indent=2), encoding="utf-8")
         print(json.dumps(receipt, indent=2), flush=True)
     finally:
+        hook.remove()
         instance.iris_3b_components["text_encoder"].to("cpu")
         instance.iris_3b_components["transformer"].to("cpu")
         torch.cuda.empty_cache()

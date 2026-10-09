@@ -728,8 +728,8 @@ reviews, one unused-key notice, 317 pending individual reviews).
 | Native/shared velocity training hooks | Public full trainer; CPU math/gradients/MNT/reconstruction/REPA captures and EMA save/resume/export verified | Remaining options and GPU EMA acceptance |
 | DPM++ / Euler / Heun sampling | Public pipeline and shared CFG controls CPU verified; basic DPM++ actual-weight GPU txt2img recorded | Euler/Heun/advanced-control GPU and running API lifecycle |
 | Img2img / mask / outpaint | CPU fixed-step schedules, image/float-pixel resize filters, pure-noise outpaint initialization and common orchestration/paste verified | Advanced outpaint controls, live API/GPU acceptance |
-| Generation LoRA / training adapters | Dense LoRA/LoHa/LoKr/DoRA/DoHa/DoKr and packed additive families CPU train/save/resume/generation/cleanup verified | Packed decomposition refused; actual-weight GPU |
-| Full / LoRA / ReLoRA / ControlNet training | Public full/LoRA save/resume; gated ReLoRA complete bundle download/relocated resume CPU verified | Extended ReLoRA/ControlNet, remaining options and actual-weight GPU |
+| Generation LoRA / training adapters | Dense six-family and packed additive CPU lifecycle; official ConvRot rank-8 LoRA GPU updates / strict optimizer continuation / saved-adapter 1024px generation verified | Other algebras / bases / topologies, public lifecycle; packed decomposition refused |
+| Full / LoRA / ReLoRA / ControlNet training | Public full/LoRA save/resume; official ConvRot LoRA GPU continuation; gated ReLoRA bundle download/relocated resume CPU verified | Full / extended ReLoRA / ControlNet GPU, remaining options and public lifecycle |
 | Cache / REPA / loss options / memory options | Four TE modes, content-identified cache, MNT/CFG/accumulation, RGB SNR/Energy/both and REPA hooks CPU verified | Remaining individual options, memory paths and GPU acceptance |
 | Resolution curriculum / crop / ordinary bucketing | Native full/LoRA RGB input, phase caches and mid-epoch/boundary continuation CPU verified | Batch>1, multiple-base curriculum, priority/concept/hybrid combinations and actual-weight GPU |
 | Shared attention | Native/Flash/Sage/TQ conduit wiring, mask/GQA/mode policy and full/LoRA replay CPU verified | External GPU kernels and owner build |
@@ -1465,3 +1465,46 @@ acceptance. Live REST/GPU coordination, owner UI/build, broader quality, trainin
 and remaining training-option coverage stay pending; the full integration goal
 remains open. Previous downstream paragraphs' GPU-pending statements are superseded
 only within this explicitly recorded inference scope.
+
+
+### Official-weight LoRA GPU continuation and frontend precision
+
+The official ConvRot T2I-derived base with the real local Qwen encoder completes
+rank-eight FP32-LoRA updates at 512px under BF16 mixed precision. Two updates are
+saved and restored with exact adapter branch hashes and exact named comparison
+of all 618 optimizer entries. A third update changes the adapter and advances
+all counters to three. The probe uses native attention, full checkpointing,
+pre-encoded TE cache and on-the-fly RGB, batch/GAS/MNT one; it does not accept
+other algebras, full FT, topology changes, offload, previews or fine-tuning quality.
+Evidence: `docs/audits/IRIS_3B_GPU_LORA_2026_10.md`.
+
+Static frontend review found that Iris selection entered the SD1.5/SDXL FP32/
+FP16 preset. Iris now initializes weight/training/output/VAE precision and mixed
+precision from the fetched central training defaults, with restored recipes
+preserved through the existing explicit-dtype guard. Precision fallbacks and
+checkpointing use schema values rather than duplicated literal defaults; their
+legacy initial-object entries are removed. Until defaults arrive, absent fields
+are disabled and checkboxes stay controlled. User edits at the current model
+are not reapplied by these effects. Request types are optional and the existing
+pass-through list carries all precision/checkpointing fields to create/update;
+no API or OpenAPI contract changed. Owner build/typecheck/browser checks remain
+pending; static review does not establish runtime UI acceptance.
+
+The option census now records 120 bounded CPU reviews, four bounded GPU precision
+reviews, 259 individual reviews pending and the two existing notice/non-applicable
+rows, totaling 385. Neither review status is a whole-option/all-value declaration.
+
+Owner main was read through `920a8487`. Its experimental Anima packed head noise
+projection fixes a near-solid-color collapse but still leaves stripe/block and
+composition failures, and is not promoted. Iris uses its own RGB flow and PiT;
+this experimental codec/noise contract is not adopted or treated as Iris evidence.
+
+
+The saved step-three official ConvRot LoRA also reloads through the production
+generation mixin and completes 1024px/100-step DPM++ generation at strength one.
+All 100 raw model predictions are finite before preview clamp. The accepted
+PNG is visually coherent; no quality improvement or controlled speed claim is
+made. Adapter SHA links training to generation in the audit JSON. The transient
+owner-API connection failure in the first generation attempt is terminal before
+its idle-checked retry; all probe process IDs are absent after exit. Public
+REST/GPU coordination and owner UI acceptance remain distinct open gates.

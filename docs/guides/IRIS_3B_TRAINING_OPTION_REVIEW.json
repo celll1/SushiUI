@@ -608,5 +608,25 @@
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_curriculum_test.py",
     "scope": "tiny native patch16 full/LoRA × bucketing有無 × RGB swap-on-the-fly/precache × step1途中/step2境界再開。192角RGB2画像・base128/scale.5・warmup1stepをepoch境界2stepへ切上げ、実train_step入力64→128と独立PIL oracle・継続画素完全一致を確認。disabled/zero steps/.9 snap同解像度/全warmup/crop優先も実trainer検証。API/YAML中央defaultと明示値を照合。batch>1、多base/random、priority/concept、hybrid、実weight GPU、最終weight一致は未受入。"
+  },
+  "lora_dtype": {
+    "status": "GPU 一部検証",
+    "evidence": "docs/audits/IRIS_3B_GPU_LORA_2026_10.md",
+    "scope": "公式INT8 ConvRot＋実Qwen TE・native shared LoRATrainer、BF16 weight/training＋mixed_precision=True、FP32 adapter/AdamW、rank/alpha8・512px・batch/GAS/MNT1・2更新→保存/厳密618 optimizer entry復元→3更新目。保存adapter/moment dtypeとpacked BF16契約も確認。非量子化base、FP16/FP32 training、mixed_precision=False、他algebra、full FT、UI/API、qualityは未受入。"
+  },
+  "weight_dtype": {
+    "status": "GPU 一部検証",
+    "evidence": "docs/audits/IRIS_3B_GPU_LORA_2026_10.md",
+    "scope": "公式INT8 ConvRot＋実Qwen TE・native shared LoRATrainer、BF16 weight/training＋mixed_precision=True、FP32 adapter/AdamW、rank/alpha8・512px・batch/GAS/MNT1・2更新→保存/厳密618 optimizer entry復元→3更新目。保存adapter/moment dtypeとpacked BF16契約も確認。非量子化base、FP16/FP32 training、mixed_precision=False、他algebra、full FT、UI/API、qualityは未受入。"
+  },
+  "training_dtype": {
+    "status": "GPU 一部検証",
+    "evidence": "docs/audits/IRIS_3B_GPU_LORA_2026_10.md",
+    "scope": "公式INT8 ConvRot＋実Qwen TE・native shared LoRATrainer、BF16 weight/training＋mixed_precision=True、FP32 adapter/AdamW、rank/alpha8・512px・batch/GAS/MNT1・2更新→保存/厳密618 optimizer entry復元→3更新目。保存adapter/moment dtypeとpacked BF16契約も確認。非量子化base、FP16/FP32 training、mixed_precision=False、他algebra、full FT、UI/API、qualityは未受入。"
+  },
+  "mixed_precision": {
+    "status": "GPU 一部検証",
+    "evidence": "docs/audits/IRIS_3B_GPU_LORA_2026_10.md",
+    "scope": "公式INT8 ConvRot＋実Qwen TE・native shared LoRATrainer、BF16 weight/training＋mixed_precision=True、FP32 adapter/AdamW、rank/alpha8・512px・batch/GAS/MNT1・2更新→保存/厳密618 optimizer entry復元→3更新目。保存adapter/moment dtypeとpacked BF16契約も確認。非量子化base、FP16/FP32 training、mixed_precision=False、他algebra、full FT、UI/API、qualityは未受入。"
   }
 }

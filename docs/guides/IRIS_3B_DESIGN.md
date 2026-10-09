@@ -180,7 +180,12 @@ recorded in the local audit and download manifest.
   matched exactly in the measured tiny case, while the largest updated-weight
   difference was 7.45e-8 after tensor layouts changed on reload. The test uses
   rtol 1e-6/atol 1e-7 for continued updates and exact equality before continuation.
-- Main hybrid work through `73f8f976` was merged into the independent branch.
+- Main hybrid work through `1a373c16` was merged into the independent branch.
+  This includes verified Anima lifecycle, mutable-update fencing and replay weight
+  residency. The merged CPU regression covers hybrid planning, fences, offload and
+  all Iris paths: 109 passed, 6 CUDA-only cases skipped; changed backend compiled,
+  imported and OpenAPI parsed with CUDA uninitialized. The owner's Anima GPU
+  receipts are retained from main; they do not prove Iris hybrid acceptance.
   Iris native hybrid execution has not yet been connected.
 
 ## Implementation table (intermediate)

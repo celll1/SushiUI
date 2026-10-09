@@ -28,8 +28,10 @@ which use the same immutable transfer engine underneath.
 
 Iris streams its native trunk followed by the Pixel head; shared modulation cores
 stay resident. Full and additive packed-base CPU transport/replay ownership is
-verified; physical CUDA acceptance remains pending. Iris hybrid and fused optimizer
-groups remain refused; see `docs/guides/IRIS_3B_DESIGN.md`.
+verified; physical CUDA acceptance remains pending. Iris fused optimizer groups
+use separate resident/streamed ownership and backward-graph participation; CPU
+AdamW full/LoRA save/resume is verified. Iris hybrid swap remains refused; see
+`docs/guides/IRIS_3B_DESIGN.md`.
 
 ## Required settings
 

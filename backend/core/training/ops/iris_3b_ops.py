@@ -9,6 +9,8 @@ from pathlib import Path
 import torch
 import torch.nn.functional as F
 
+from api.param_defaults import TRAINING_DEFAULTS
+
 from core.models.iris_3b.vendor.flow.transport import RectifiedFlow
 from core.models.iris_3b.runtime import sample
 from core.training.mnt import training_noise_like
@@ -24,7 +26,9 @@ def load_components(trainer):
     if trainer.config.get("vae_path"):
         raise ValueError("Iris uses native RGB pixels and has no VAE")
     from core.models.iris_3b.training_memory import validate_configuration,stage_model
-    if trainer.blocks_to_swap:
+    groups = getattr(trainer, 'num_optimizer_groups',
+                     trainer.config.get('num_optimizer_groups', TRAINING_DEFAULTS['num_optimizer_groups']))
+    if trainer.blocks_to_swap or groups:
         from core.models.iris_3b.loader import inspect_package
         validate_configuration(trainer,inspect_package(trainer.model_path)[0].model)
     components = load(trainer.model_path, dtype=trainer.weight_dtype,

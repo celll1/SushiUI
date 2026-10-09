@@ -29076,6 +29076,11 @@ components:
         num_optimizer_groups:
           type: 'integer'
           default: 0
+          description: >-
+            Fused optimizer group count. Iris requires Block Swap and at least one
+            group per streamed block plus one resident group. Groups never span
+            streamed blocks, and unused parameters do not delay their updates.
+            Zero selects the shared per-parameter fused route.
         multi_noise_timesteps:
           type: 'integer'
           default: 1

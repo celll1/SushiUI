@@ -289,11 +289,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       })
       .join(" ");
   }, [lrPreview]);
-  const emaDefaults = trainingDefaults as Partial<TrainingRunCreateRequest> | null;
-  const useEma = params.use_ema ?? emaDefaults?.use_ema;
-  const emaDecay = params.ema_decay ?? emaDefaults?.ema_decay;
-  const emaUpdateEvery = params.ema_update_every ?? emaDefaults?.ema_update_every;
-  const emaDevice = params.ema_device ?? emaDefaults?.ema_device;
+  const schemaTrainingDefaults = trainingDefaults as Partial<TrainingRunCreateRequest> | null;
+  const useEma = params.use_ema ?? schemaTrainingDefaults?.use_ema;
+  const emaDecay = params.ema_decay ?? schemaTrainingDefaults?.ema_decay;
+  const emaUpdateEvery = params.ema_update_every ?? schemaTrainingDefaults?.ema_update_every;
+  const emaDevice = params.ema_device ?? schemaTrainingDefaults?.ema_device;
   const optimizer = params.optimizer ?? "adamw8bit";
 
   // Optimizer-specific options (Phase 3c: migrated to params)
@@ -507,7 +507,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const usePinnedMemory = params.use_pinned_memory ?? false;
   const senseNovaBlockSwap = isSenseNovaModel(baseModelPath);
   const blockSwapLayerCount = senseNovaBlockSwap ? 42 : 30;
-  const numOptimizerGroups = params.num_optimizer_groups ?? 0;
+  const numOptimizerGroups = params.num_optimizer_groups ?? schemaTrainingDefaults?.num_optimizer_groups;
 
   // Per-bucket activation offload dispatcher
   const activationDispatchEnable = params.activation_dispatch_enable ?? false;
@@ -781,7 +781,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     const fusedOptimizer = ["adafactor", "adamw8bit", "adamw8bit_ringbuffer",
       "lion8bit_ringbuffer"].includes(optimizer);
     const route =
-      blocksToSwap > 0 && numOptimizerGroups > 0
+      blocksToSwap > 0 && numOptimizerGroups !== undefined && numOptimizerGroups > 0
         ? "Block Swap with fused optimizer groups"
         : blocksToSwap > 0 && fusedOptimizer
         ? `Block Swap with ${optimizer}`
@@ -1622,7 +1622,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     if (senseNovaBlockSwap && params.block_swap_h2d_only) {
       updateParam("block_swap_h2d_only", false);
     }
-    if (fusedGroupsUnsupported && params.num_optimizer_groups) {
+    if ((fusedGroupsUnsupported || (baseModelArch === "iris_3b" && blocksToSwap === 0)) && params.num_optimizer_groups) {
       updateParam("num_optimizer_groups", 0);
     }
     if (referenceImagesUnsupported && params.use_reference_images) {
@@ -1687,7 +1687,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       params.sensenova_four_phase_shared_prefix, params.sensenova_mot_pageable_staging,
       params.sensenova_mot_overlap_transfer,
       params.train_unet, params.train_text_encoder, senseNovaBlockSwap,
-      params.block_swap_h2d_only]);
+      params.block_swap_h2d_only, baseModelArch, blocksToSwap, params.num_optimizer_groups]);
 
   // SigLIP2 selection is SD/SDXL's reference-conditioning opt-in. Clear it
   // when moving to an architecture whose reference path is unrelated.
@@ -5177,7 +5177,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     <NumberInput
                       value={emaDecay}
                       onCommit={(v) => updateParam("ema_decay", v)}
-                      defaultValue={emaDefaults?.ema_decay}
+                      defaultValue={schemaTrainingDefaults?.ema_decay}
                       min={0}
                       max={1}
                       step="any"
@@ -5190,7 +5190,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     <NumberInput
                       value={emaUpdateEvery}
                       onCommit={(v) => updateParam("ema_update_every", Math.max(1, Math.round(v)))}
-                      defaultValue={emaDefaults?.ema_update_every}
+                      defaultValue={schemaTrainingDefaults?.ema_update_every}
                       min={1}
                       step={1}
                       parse="int"
@@ -7417,23 +7417,26 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             )}
 
             {/* Fused Optimizer Groups */}
-            {!fusedGroupsUnsupported && blocksToSwap > 0 && (
+            {!fusedGroupsUnsupported && (blocksToSwap > 0 || (baseModelArch === "iris_3b" && numOptimizerGroups !== undefined && numOptimizerGroups > 0)) && (
               <div>
                 <label htmlFor="num-optimizer-groups" className="block text-xs text-gray-300 mb-1">
-                  Fused Optimizer Groups (0 to disable, recommended 4-10)
+                  {baseModelArch === "iris_3b" ? "Fused Optimizer Groups (0 to disable)" : "Fused Optimizer Groups (0 to disable, recommended 4-10)"}
                 </label>
                 <input
                   type="number"
                   id="num-optimizer-groups"
-                  value={numOptimizerGroups}
-                  onChange={(e) => updateParam("num_optimizer_groups", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("num_optimizer_groups", 0); }}
+                  value={numOptimizerGroups ?? ""}
+                  onChange={(e) => updateParam("num_optimizer_groups", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))} onBlur={(e) => { if ((e.target.value === '' || isNaN(parseInt(e.target.value))) && schemaTrainingDefaults?.num_optimizer_groups !== undefined) updateParam("num_optimizer_groups", schemaTrainingDefaults.num_optimizer_groups); }}
                   min={0}
-                  max={20}
+                  max={baseModelArch === "iris_3b" ? undefined : 20}
                   step={1}
                   className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs"
                 />
                 <p className="text-xs text-gray-500 mt-1">
-                  Divides parameters into N groups with separate optimizers. Updates each group immediately after gradients are computed. Works with ANY optimizer (AdamW, AdamW8bit, Lion8bit, etc.). Set to 0 to use Fused Backward Pass (Adafactor only).
+                  {baseModelArch === "iris_3b" ? <>
+                    Keeps each streamed block in a separate ownership group. Choose 0 or at least {blocksToSwap + 1} groups;
+                    resident weights have their own group. Positive counts require Block Swap. Compatible non-8-bit optimizers can use this path.
+                  </> : <>Divides parameters into N groups with separate optimizers. Updates each group immediately after gradients are computed. Works with ANY optimizer (AdamW, AdamW8bit, Lion8bit, etc.). Set to 0 to use Fused Backward Pass (Adafactor only).</>}
                 </p>
               </div>
             )}

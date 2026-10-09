@@ -343,11 +343,39 @@ and 356 subtests, with six CUDA-only skips. Final early-refusal checks passed ei
 cases; changed backend compiled and real API/trainer imports kept CUDA uninitialized.
 
 Early validation refuses invalid layer counts, missing checkpointing, non-CUDA
-requests and H2D-only mutable policy. Hybrid Block Swap remains refused. Fused
-optimizer groups remain pending: arbitrary groups can retain multiple streamed
-blocks until the whole group updates, so the manual per-parameter oracle does not
-prove that ownership. The public Block Swap path uses shared supported fused
-per-parameter optimizers and retains their precision/accumulation/EMA restrictions.
+requests and H2D-only mutable policy. Hybrid Block Swap remains refused. Iris fused
+optimizer groups now keep each streamed block in a separate ownership partition,
+with resident weights in their own partition. Positive counts require Block Swap
+and at least `blocks_to_swap + 1` groups. Larger requested counts split partitions
+without crossing owners and preserve the exact optimizer count. Zero retains the
+shared per-parameter route; shared precision/accumulation/EMA restrictions apply.
+
+Groups count the parameters participating in the current backward graph, using
+original leaf nodes captured by the conductor. This lets a streamed block update
+and release its slot even when a group contains an unused parameter. CPU native
+AdamW ring-one replay agrees with ordinary resident AdamW for two updates; an
+injected unused-parameter probe exercises this branch, and disabling participation
+tracking reproduces the transfer deadlock. The incomplete-group fallback does not
+apply a completed subset twice. Invalid overlapping/incomplete ownership partitions
+are refused before optimizer construction.
+
+Eight real shared-trainer CPU cases cover full/LoRA, native/residual and per-parameter
+Adafactor/grouped AdamW: optimizer updates, dirty writeback, checkpoints, named
+optimizer-state restoration and continuation all pass. Full checkpoint tensors
+match live parameters exactly. Transport is CPU in these oracles; physical CUDA,
+packed-base grouped updates, and Iris-specific MNT/accumulation combinations remain
+unaccepted. The public CUDA requirement remains intact.
+
+The final Iris/fused-resume/capability/mutable-transfer selection passes 402 tests
+with six CUDA-only skips. A broader selection also exposes 18 failures in
+`fused_partial_step_oom_test.py` and `fused_path_grad_scaler_test.py`; replaying the
+unchanged HEAD trainer reproduces the same 18 failures (missing current stub
+attributes, stale source-string checks and a registry count fixed at 13).
+These are recorded separately; the full shared fused suite is not claimed green.
+Changed backend compilation, real API/trainer imports and OpenAPI parsing pass
+without initializing CUDA. Frontend static review covers capability visibility,
+ownership constraints and schema-sourced group defaults; owner build/type-check
+remains pending.
 
 Activation dispatch uses a separate `iris_3b` family keyed by RGB dimensions and
 batch, preventing latent-image measurements from calibrating the pixel model.
@@ -363,7 +391,7 @@ explanation; owner build/type-check remains pending.
 | `use_pinned_memory` | Shared master/staging policy | Pageable CPU oracle; physical pinned transfers pending |
 | `block_swap_h2d_only` | Refused for mutable Iris swap | Explicit preflight refusal |
 | `gradient_checkpointing` | Native full checkpoint for both stacks | Required by mutable replay; output/input/text/update oracles |
-| `num_optimizer_groups` | Still refused pending grouping ownership | Per-parameter replay does not verify cross-block optimizer groups |
+| `num_optimizer_groups` | Separate resident/streamed ownership; exact requested count; graph participation | CPU AdamW updates/save/resume and unused-parameter ring-one negative control; physical CUDA/packed-group acceptance pending |
 | `activation_dispatch_enable` and predictor controls | Shared dispatch with separate RGB family | Predictor isolation verified; Iris GPU calibration pending |
 | `activation_offload_transfer_mode`, `activation_offload_pinned_budget_mb` | Shared sync/async saved-tensor staging | Iris-specific GPU transfer acceptance pending |
 

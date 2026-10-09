@@ -13,7 +13,8 @@ def validate_configuration(trainer,config):
     if type(blocks) is not int or not 0<=blocks<count:
         raise ValueError(f'Iris blocks_to_swap must be between 0 and {count-1}')
     groups=getattr(trainer,'num_optimizer_groups',trainer.config.get('num_optimizer_groups',TRAINING_DEFAULTS['num_optimizer_groups']))
-    if groups:raise ValueError('Iris fused optimizer group ownership is pending')
+    if groups and (not blocks or groups<blocks+1):
+        raise ValueError(f'Iris optimizer groups require Block Swap and at least {blocks+1} ownership groups')
     if not blocks:return
     if torch.device(trainer.device).type!='cuda':raise ValueError('Iris block swap requires CUDA')
     if not trainer.gradient_checkpointing:raise ValueError('Iris block swap requires gradient_checkpointing=True')
@@ -49,3 +50,31 @@ def setup_block_swap(trainer):
     trainer.layer_offload_conductor=conductor
     trainer.transformer._layer_offload_conductor=conductor
     conductor.register_hooks()
+
+
+def optimizer_partitions(trainer, parameters):
+    conductor = trainer.layer_offload_conductor
+    if conductor is None:
+        raise ValueError('Iris optimizer groups require a mutable conductor')
+    selected = {id(parameter) for parameter in parameters}
+    owned = set()
+    partitions = []
+    for index in conductor.swappable:
+        current = [parameter for parameter in conductor.layers[index].parameters()
+                   if id(parameter) in selected]
+        if current:
+            partitions.append(current)
+            owned.update(id(parameter) for parameter in current)
+    resident = [parameter for parameter in parameters if id(parameter) not in owned]
+    return ([resident] if resident else []) + partitions
+
+
+def expected_group_parameters(trainer, parameters):
+    # Rebinding streamed storage can replace the leaf's current AccumulateGrad node.
+    nodes = {}
+    for fence in trainer.layer_offload_conductor._update_fences.values():
+        if fence.nodes is not None:
+            nodes.update((id(parameter), node)
+                         for parameter, node in zip(fence.parameters, fence.nodes))
+    return {id(parameter) for parameter in parameters if torch._C._will_engine_execute_node(
+        nodes.get(id(parameter)) or torch.autograd.graph.get_gradient_edge(parameter).node)}

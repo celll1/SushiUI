@@ -9503,7 +9503,12 @@ class BaseTrainer(ABC):
         group_kwargs: Dict[str, Any] = {}
         if "lion" in optimizer_type.lower():
             group_kwargs["lion_betas"] = (hyper["beta1"], hyper["beta2"])
+        iris_partitions = None
+        if getattr(self, "is_iris_3b", False):
+            from core.models.iris_3b.training_memory import optimizer_partitions
+            iris_partitions = optimizer_partitions(self, trainable_params)
         optimizers = create_optimizer_groups(
+            parameter_partitions=iris_partitions,
             params=trainable_params,
             optimizer_type=optimizer_type,
             num_groups=self.num_optimizer_groups,
@@ -9545,7 +9550,12 @@ class BaseTrainer(ABC):
         setup_fused_grad_norm(self, optimizers)
         setup_fused_grad_clip(self, optimizers)
 
+        expected_parameters = None
+        if getattr(self, "is_iris_3b", False):
+            from core.models.iris_3b.training_memory import expected_group_parameters
+            expected_parameters = lambda parameters: expected_group_parameters(self, parameters)
         self.fused_optimizer_groups = FusedOptimizerGroups(
+            expected_parameter_ids=expected_parameters,
             optimizers=optimizers,
             # No clipping: the hook's clip is per parameter, which is not the
             # global-norm clip max_grad_norm names. _warn_grad_clipping_ignored_

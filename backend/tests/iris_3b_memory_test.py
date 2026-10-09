@@ -142,7 +142,7 @@ def test_setup_snapshots_wrapped_native_trunk_and_pixel_head_once(monkeypatch):
     assert model._layer_offload_conductor is owner.layer_offload_conductor
     from api.arch_capabilities import training_feature_unsupported_reason
     assert training_feature_unsupported_reason('iris_3b','block_swap') is None
-    assert training_feature_unsupported_reason('iris_3b','fused_optimizer_groups')
+    assert training_feature_unsupported_reason('iris_3b','fused_optimizer_groups') is None
 
 
 @pytest.mark.parametrize('format',['int8','int8_convrot','fp8'])
@@ -181,7 +181,8 @@ def test_pixel_activation_dispatch_family_does_not_reuse_latent_predictor():
 
 
 
-def test_invalid_block_count_is_refused_before_text_encoder_load(tmp_path,monkeypatch):
+@pytest.mark.parametrize('blocks,groups,match',[(7,0,'between'),(0,1,'optimizer groups'),(3,3,'optimizer groups')])
+def test_invalid_block_count_is_refused_before_text_encoder_load(tmp_path,monkeypatch,blocks,groups,match):
     from types import SimpleNamespace
     from core.models.iris_3b.loader import save_model
     from core.training.ops.iris_3b_ops import load_components
@@ -189,5 +190,133 @@ def test_invalid_block_count_is_refused_before_text_encoder_load(tmp_path,monkey
     def forbidden(*args,**kwargs):raise AssertionError('text encoder loaded before memory preflight')
     monkeypatch.setattr('core.models.iris_3b.loader.load_text_encoder',forbidden)
     owner=SimpleNamespace(model_path=str(root),attention_backend='native',train_text_encoder=False,
-        device='cuda',gradient_checkpointing=True,blocks_to_swap=7,config={})
-    with pytest.raises(ValueError,match='between'):load_components(owner)
+        device='cuda',gradient_checkpointing=True,blocks_to_swap=blocks,num_optimizer_groups=groups,config={})
+    with pytest.raises(ValueError,match=match):load_components(owner)
+
+
+@pytest.mark.parametrize('optimizer',['adafactor','adamw_groups'])
+@pytest.mark.parametrize('method',['full','lora'])
+@pytest.mark.parametrize('residual',[False,True])
+def test_real_shared_trainer_fused_optimizer_checkpoint_and_resume(tmp_path,monkeypatch,method,residual,optimizer):
+    from iris_3b_full_trainer_test import setup
+    from core.training.full_parameter_trainer import FullParameterTrainer
+    from core.training.lora_trainer import LoRATrainer
+    from core.models.iris_3b.loader import save_model,load_model
+    initial,data,_=setup(tmp_path,monkeypatch,'pre_encoded_cache');initial.cleanup()
+    model,cfg,spec=fixture();root=save_model(model,cfg,tmp_path/'native.safetensors')
+    kind=FullParameterTrainer if method=='full' else LoRATrainer
+    config={'seed':17,'gradient_checkpointing':True}
+    if residual:config.update(dit_rewiring_mode='configure',dit_rewiring_spec=spec)
+    options=dict(model_path=str(root),output_dir=str(tmp_path/'run'),device='cpu',
+        weight_dtype='fp32',training_dtype='fp32',vae_dtype='fp32',mixed_precision=False,
+        attention_backend='native')
+    owner=kind(**options,train_config=config)
+    def attach(trainer):
+        conductor=cpu_conductor(list(trainer.transformer.blocks)+list(trainer.transformer.pixel_blocks),2)
+        conductor.register_hooks();trainer.layer_offload_conductor=conductor
+        trainer.transformer._layer_offload_conductor=conductor
+        trainer.blocks_to_swap=conductor.blocks_to_swap
+        if optimizer=='adamw_groups':trainer.num_optimizer_groups=len(conductor.layers)
+        return conductor
+    def run(trainer,steps):
+        trainer.train([data],num_epochs=steps,total_steps=steps,batch_size=1,
+            resume_from_checkpoint=trainer.resume_from_checkpoint,optimizer_type='adamw' if optimizer=='adamw_groups' else optimizer,
+            max_grad_norm=0,save_every_n_steps=1,sample_every_n_steps=0,
+            enable_bucketing=False,base_resolutions=[32],text_encoding_mode='pre_encoded_cache',
+            latent_encoding_mode='onthefly_gpu')
+    try:
+        conductor=attach(owner)
+        before={name:value.detach().clone() for name,value in owner.transformer.named_parameters() if value.requires_grad}
+        run(owner,1)
+        assert (owner.fused_optimizer_groups is not None if optimizer=="adamw_groups" else owner.use_fused_backward) and conductor.engine.stats().d2h_bytes>0
+        path=owner.output_dir/'run_step_000001.safetensors'
+        assert path.is_file() and (owner.output_dir/'run_step_000001_optimizer.pt').is_file()
+        assert any(not torch.equal(value,before[name]) for name,value in owner.transformer.named_parameters() if name in before)
+        assert all(value.grad is None for value in owner.transformer.parameters())
+        resumed=kind(**options,resume_from_checkpoint=str(path),train_config={'seed':17,'gradient_checkpointing':True})
+        try:
+            after={name:value.detach().clone() for name,value in resumed.transformer.named_parameters() if value.requires_grad}
+            replay=attach(resumed);run(resumed,2)
+            assert (resumed.fused_optimizer_groups is not None if optimizer=="adamw_groups" else resumed.use_fused_backward) and replay.engine.stats().d2h_bytes>0
+            assert (resumed.output_dir/'run_step_000002.safetensors').is_file()
+            assert any(not torch.equal(value,after[name]) for name,value in resumed.transformer.named_parameters() if name in after)
+            if method=='full':
+                restored,_=load_model(resumed.output_dir/'run_step_000002.safetensors',dtype=torch.float32)
+                for name,value in restored.state_dict().items():assert torch.equal(value,resumed.transformer.state_dict()[name]),name
+        finally:resumed.cleanup()
+    finally:owner.cleanup()
+
+
+
+@pytest.mark.parametrize("participation",[True,False])
+def test_grouped_adamw_all_dual_unused_parameters_release_ring_one(participation):
+    from types import SimpleNamespace
+    from core.models.iris_3b.vendor.models import IrisDiT
+    from core.models.iris_3b.training_memory import optimizer_partitions,expected_group_parameters
+    from core.training.optimizers.fused_optimizer_groups import create_optimizer_groups,FusedOptimizerGroups
+    _,cfg,_=fixture();cfg.model.dual_depth=cfg.model.depth;cfg.model.final_block_text='keep'
+    resident=IrisDiT(cfg.model).train();resident.activation_checkpointing='full'
+    torch.nn.init.normal_(resident.final_layer.linear.weight,std=.03)
+    resident.blocks[-1].register_parameter('unused_probe',torch.nn.Parameter(torch.randn(4)))
+    streamed=deepcopy(resident)
+    conductor=cpu_conductor(list(streamed.blocks)+list(streamed.pixel_blocks),1);conductor.register_hooks()
+    owner=SimpleNamespace(layer_offload_conductor=conductor)
+    parameters=[p for p in streamed.parameters() if p.requires_grad]
+    partitions=optimizer_partitions(owner,parameters)
+    groups=create_optimizer_groups(parameters,'adamw',len(partitions),.001,
+        parameter_partitions=partitions)
+    fused=FusedOptimizerGroups(groups,expected_parameter_ids=(lambda params:expected_group_parameters(owner,params)) if participation else None)
+    fused.register_hooks();conductor.register_optimizer_hooks()
+    ordinary=torch.optim.AdamW(resident.parameters(),lr=.001)
+    try:
+        for step in range(2):
+            data=torch.randn(2,3,16,24);condition=torch.randn(2,8,2,32)
+            time=torch.tensor([100.,700.]);mask=torch.ones(2,8,dtype=torch.long)
+            expected=resident(data,time,condition,y_mask=mask).x
+            actual=streamed(data,time,condition,y_mask=mask).x
+            torch.testing.assert_close(actual,expected,rtol=1e-6,atol=1e-7)
+            fused.reset_counters();expected.square().mean().backward()
+            if not participation:
+                with pytest.raises(RuntimeError,match='slot|active'):
+                    actual.square().mean().backward()
+                conductor.abort_step()
+                return
+            actual.square().mean().backward()
+            assert any(len(ids)<fused.num_parameters_per_group[index] for index,ids in fused.expected_groups.items())
+            assert not conductor.engine.active
+            assert fused.step_incomplete_groups()==[]
+            ordinary.step();ordinary.zero_grad(set_to_none=True)
+            conductor.finish_backward();conductor.flush()
+            for (name,left),(_,right) in zip(resident.named_parameters(),streamed.named_parameters()):
+                torch.testing.assert_close(right,left,rtol=1e-5,atol=1e-7,msg=name)
+    finally:fused.remove_hooks();conductor.cleanup()
+
+
+@pytest.mark.parametrize('extra',[0,2,5])
+def test_optimizer_partition_count_preserves_exact_disjoint_ownership(extra):
+    from types import SimpleNamespace
+    from core.models.iris_3b.training_memory import optimizer_partitions
+    from core.training.optimizers.fused_optimizer_groups import create_optimizer_groups
+    model,_,_=fixture();conductor=cpu_conductor(list(model.blocks)+list(model.pixel_blocks),1)
+    owner=SimpleNamespace(layer_offload_conductor=conductor)
+    parameters=list(model.parameters());partitions=optimizer_partitions(owner,parameters)
+    optimizers=create_optimizer_groups(parameters,'adamw',len(partitions)+extra,.001,parameter_partitions=partitions)
+    assert len(optimizers)==len(partitions)+extra
+    owners={id(parameter):index for index,partition in enumerate(partitions) for parameter in partition}
+    seen=[]
+    for optimizer in optimizers:
+        current=[parameter for group in optimizer.param_groups for parameter in group['params']]
+        assert len({owners[id(parameter)] for parameter in current})==1
+        seen.extend(id(parameter) for parameter in current)
+    assert len(seen)==len(set(seen))==len(parameters)
+    conductor.cleanup()
+
+
+def test_invalid_optimizer_partition_does_not_construct_optimizers(monkeypatch):
+    from core.training.optimizers.fused_optimizer_groups import create_optimizer_groups
+    parameters=[torch.nn.Parameter(torch.ones(2)) for _ in range(3)]
+    def forbidden(*args,**kwargs):raise AssertionError('optimizer created before partition validation')
+    monkeypatch.setattr('core.training.optimizer_factory.OptimizerFactory.create_optimizer',forbidden)
+    for partitions,count in [([parameters[:2],parameters[1:]],2),([parameters[:2]],1),([[p] for p in parameters],2)]:
+        with pytest.raises(ValueError,match='ownership|partitions'):
+            create_optimizer_groups(parameters,'adamw',count,.001,parameter_partitions=partitions)

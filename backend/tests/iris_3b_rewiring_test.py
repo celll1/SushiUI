@@ -221,12 +221,12 @@ def test_hybrid_api_and_runtime_refuse_lora_and_resume_edits(tmp_path,monkeypatc
     initial,_,_=setup(tmp_path,monkeypatch,'pre_encoded_cache');initial.cleanup()
     model,cfg,spec=fixture();root=save_model(model,cfg,tmp_path/'native.safetensors')
     hybrid=default_hybrid_spec(spec,stream_widths(cfg.model))
-    with pytest.raises(ValueError,match='full-parameter'):
-        TrainingRunCreateRequest(base_model_path=str(root),training_method='lora',dit_rewiring_mode='configure',dit_rewiring_spec=hybrid)
-    with pytest.raises(ValueError,match='full-parameter'):
-        LoRATrainer(model_path=str(root),output_dir=str(tmp_path/'bad'),device='cpu',
-            weight_dtype='fp32',training_dtype='fp32',vae_dtype='fp32',mixed_precision=False,
-            attention_backend='native',train_config={'dit_rewiring_mode':'configure','dit_rewiring_spec':hybrid})
+    owner=LoRATrainer(model_path=str(root),output_dir=str(tmp_path/'hybrid_lora'),device='cpu',
+        weight_dtype='fp32',training_dtype='fp32',vae_dtype='fp32',mixed_precision=False,
+        attention_backend='native',train_config={'dit_rewiring_mode':'configure','dit_rewiring_spec':hybrid})
+    try:
+        assert owner.lora_layers['rewiring_modules'].module is owner.transformer.rewiring_modules
+    finally:owner.cleanup()
     restore_topology(model,spec)
     with pytest.raises(ValueError,match='Resume requires'):
         configure_training_topology(model,{'dit_rewiring_mode':'configure','dit_rewiring_spec':hybrid},resuming=True)

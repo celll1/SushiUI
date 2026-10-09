@@ -271,7 +271,7 @@ RoPE preserve its global attention across patches. Public presets use main regio
 Strict single/sharded artifact loading restores topology and hybrid modules before
 state validation. Shared full training installs new modules before optimizer creation;
 residual LoRA saves/restores topology and generation borrows it with cleanup.
-Hybrid remains full-parameter only. Hybrid REPA uses restored image grids at every trunk tap. Block swap and partition
+Hybrid supports full-parameter and LoRA training with complete structural payloads. Hybrid REPA uses restored image grids at every trunk tap. Block swap and partition
 combinations remain refused by shared preflight; these are outstanding integration work.
 
 CPU acceptance covers independent output/input/base-gradient oracles, learned-module
@@ -734,7 +734,7 @@ reviews, one unused-key notice, 317 pending individual reviews).
 | Shared attention | Native/Flash/Sage/TQ conduit wiring, mask/GQA/mode policy and full/LoRA replay CPU verified | External GPU kernels and owner build |
 | INT8 ConvRot / INT8 / FP8 | CPU packed save/load/aliases/forward/gradients and official ConvRot derivative verified | Runtime controls, optimized quantized training, GPU error/image acceptance |
 | Depth / restoration | Upstream native code present | Separate package operation routing and UI |
-| Iris U-net/hybrid | Public residual full/LoRA and learned hybrid full; native RGB teacher fitting/rollback, public initialization job/publication, lineage, streams, gradients, packed artifacts, train/resume and generation CPU verified | Block swap/partition integration and actual-weight GPU acceptance |
+| Iris U-net/hybrid | Public residual/hybrid full/LoRA; native RGB teacher fitting/rollback, public initialization job/publication, lineage, streams, gradients, packed artifacts, train/resume and generation CPU verified | Block swap/partition integration and actual-weight GPU acceptance |
 | OpenAPI / public defaults / frontend | Image model/default/sampler and generation CFG controls wired; static review | Remaining advanced controls, full operation review; owner build |
 | Native VAE training | Non-applicable to VAE-free Iris | Public preflight refusal |
 
@@ -906,8 +906,8 @@ The training panel explains Iris cutoff units; owner build/type-check is pending
 Main through `cd621bf7` is merged into the Iris worktree. It adds complete
 auxiliary-module payloads and request-session restoration for hybrid adapters,
 plus owner's real Ming Design/Layer initialization receipts. Those receipts do
-not establish Iris GPU acceptance. Iris hybrid adapter training/generation
-remains gated pending its architecture-specific integration.
+not establish Iris GPU acceptance. The subsequent integration below enables Iris
+hybrid adapter training/generation through the shared structural payload contract.
 
 `iris_3b_packed_nag_test.py` covers INT8, INT8 ConvRot and FP8 across Euler,
 Heun and DPM++ with CFG 1/3: 18 FP32 CPU cases on the 256-wide native fixture.
@@ -924,3 +924,35 @@ INT8/FP8 use `rtol=2e-6`, `atol=2e-7`. A ConvRot Heun case exceeded the latter
 strict bound by about 5.2e-5, so normal ConvRot samples are not claimed bit-exact.
 The cause of that numerical difference remains uncharacterized. These bounded
 fixture receipts do not prove real-weight GPU quality or external kernel parity.
+
+
+### Hybrid adapter training and generation
+
+Main through `3b4b49d9` is merged. Iris excludes `rewiring_modules` from low-rank
+linear targets and registers the complete learned spatial/skip module once through
+shared `FullModulePayload`. The optimizer owns its floating parameters alongside
+LoRA/LoHa/LoKr or dense DoRA branches. Artifacts carry exact structural scope,
+topology and initialization lineage; the structural payload has no alpha tensor.
+Resume restores topology before adapter injection and rejects incomplete or
+non-finite tensors before copying weights. Generation prepares a structural
+replacement, installs it under the adapter session, and restores original module
+identity, topology and provenance on normal completion or cancellation. Structural
+payload owners require strength one and the complete denoising interval.
+
+The training frontend now permits validated hybrid drafts with LoRA as well as
+full training, while preserving draft/path validation and model-switch invalidation.
+The shared editor describes complete structural checkpoint ownership. Static UI/API
+review is complete for these paths; owner build/type-check and GPU acceptance remain
+pending. CPU tests use genuinely teacher-fitted Iris fixtures, exercise all four
+adapter pairs on native and inherited hybrid bases, and cover structural optimizer
+ownership/update, frozen base preservation, save/resume, inference restoration,
+malformed tensors and unsupported structural strength/scheduling. Actual shared
+trainer dataset continuation covers explicit and latest checkpoint selection.
+
+The combined Iris LoRA/rewiring and shared hybrid training/payload regression passes
+124 tests with 8 architecture capability skips. Changed backend files pass
+`py_compile` and real imports with CUDA initialization stubbed; the CUDA context
+remains uninitialized. The exhaustive option census remains 385 entries: 98 CPU
+partial receipts, 286 individually unassessed options and one shared unused-option
+notice. This phase expands hybrid acceptance without declaring the remaining
+training option audit complete.

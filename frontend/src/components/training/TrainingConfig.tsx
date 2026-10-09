@@ -834,7 +834,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     setValidatedRewiring(value ? { modelPath: baseModelPath, input: params.dit_rewiring_spec } : null);
   }, [baseModelPath, params.dit_rewiring_spec]);
   const hybridValidationNeeded = params.dit_rewiring_spec?.method === "hybrid_unet_ssdit";
-  const hybridSaveBlocked = hybridValidationNeeded && (trainingMethod !== "full_finetune"
+  const hybridSaveBlocked = hybridValidationNeeded && (!["full_finetune", "lora"].includes(trainingMethod)
     || validatedRewiring?.modelPath !== baseModelPath || validatedRewiring?.input !== params.dit_rewiring_spec);
   // Which params can LIFT a conditional requirement here, read off the served
   // table: the backend owns that list (SenseNova's batch_size names
@@ -2160,7 +2160,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   // Save current config as preset
   const handleSavePreset = async () => {
     if (hybridSaveBlocked) {
-      alert("Validate and apply the hybrid U-Net draft with full-parameter training before saving.");
+      alert("Validate and apply the hybrid U-Net draft with full-parameter or LoRA training before saving.");
       return;
     }
     if (!presetName.trim()) {
@@ -2224,7 +2224,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     e.preventDefault();
 
     if (hybridSaveBlocked) {
-      setError("Validate and apply the hybrid U-Net draft with full-parameter training before saving.");
+      setError("Validate and apply the hybrid U-Net draft with full-parameter or LoRA training before saving.");
       return;
     }
 

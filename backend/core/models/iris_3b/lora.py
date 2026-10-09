@@ -11,7 +11,7 @@ def iter_lora_slots(model):
         for attribute,child in module.named_children():
             path=f"{prefix}.{attribute}" if prefix else attribute
             # Shared modulation cores have hidden aliases; replacing only the owner is unsafe.
-            if path=="modulation_cores":continue
+            if path in {"modulation_cores", "rewiring_modules"}:continue
             if is_lora_wrappable_linear(child) or is_adapter_covered(child):
                 yield module,attribute,path
             else:
@@ -38,22 +38,25 @@ def generation_adapters(model,configs,*,resolve_path,warn=None):
         count_declared_branches=lambda tensors,_:declared_branch_count(tensors))
     components=[AdapterComponent(name="transformer",module=model,
         iter_targets=iter_lora_slots,build_branch=build)]
-    borrowed=False
+    transaction=None
+    previous_forward=model.__dict__.get("forward")
+    def restore_transaction():
+        if transaction is not None:transaction.restore()
+        if previous_forward is None:model.__dict__.pop("forward",None)
+        else:model.forward=previous_forward
     try:
         files=session.parse(configs)
         from .residual_unet import native_config,validate_topology_identity,restore_topology
-        from core.rewiring.adapters import resolve_adapter_topology
+        from core.rewiring.adapters import resolve_adapter_topology, HybridPayloadTransaction
         model.config=native_config(model.cfg)
         required=resolve_adapter_topology(model,files,validate_topology_identity)
-        previous=getattr(model,'_residual_unet_spec',None)
-        if files and required is not None and required['method']=='hybrid_unet_ssdit':
-            raise ValueError('Iris hybrid adapter generation is pending')
-        borrowed=required!=previous
-        if borrowed:restore_topology(model,required)
+        transaction=HybridPayloadTransaction(model,files,required,restore_topology)
         from .training_quantization import generation_policy
         with generation_policy(model,files):
             session.load(files,components)
+            transaction.install()
+            session.own_cleanup(components[0],restore_transaction)
             yield session
     finally:
         session.release()
-        if borrowed:restore_topology(model,previous)
+        restore_transaction()

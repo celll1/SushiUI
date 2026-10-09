@@ -45,9 +45,8 @@ def load_components(trainer):
             options['resume_spec'] = read_artifact_topology(checkpoint)
     configure_training_topology(components['transformer'],trainer.config,
         resuming=bool(resume and Path(trainer.model_path).resolve()==Path(resume).resolve()),**options)
-    if (getattr(components['transformer'],'_residual_unet_spec',None) or {}).get('method')=='hybrid_unet_ssdit':
-        from core.training.ops.training_method import is_full_finetune
-        if not is_full_finetune(trainer):raise ValueError('Hybrid Iris currently requires full-parameter training')
+    from core.rewiring.training import validate_loaded_hybrid_training
+    validate_loaded_hybrid_training(trainer,components['transformer'])
     trainer.iris_3b_config = components["config"]
     trainer.iris_3b_encoder = components["text_encoder"]
     trainer.iris_text_cache_identity = text_cache_identity(trainer.iris_3b_encoder.cfg)

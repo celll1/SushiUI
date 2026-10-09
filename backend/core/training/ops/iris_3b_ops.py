@@ -39,7 +39,10 @@ def load_components(trainer):
     options={}
     if resume and getattr(trainer,'_manages_own_resume',False):
         from core.rewiring.artifacts import read_artifact_topology
-        options['resume_spec']=read_artifact_topology(resume)
+        from core.training.lora_trainer import resolve_lora_resume_checkpoint
+        checkpoint = resolve_lora_resume_checkpoint(trainer, resume)
+        if checkpoint is not None:
+            options['resume_spec'] = read_artifact_topology(checkpoint)
     configure_training_topology(components['transformer'],trainer.config,
         resuming=bool(resume and Path(trainer.model_path).resolve()==Path(resume).resolve()),**options)
     if (getattr(components['transformer'],'_residual_unet_spec',None) or {}).get('method')=='hybrid_unet_ssdit':

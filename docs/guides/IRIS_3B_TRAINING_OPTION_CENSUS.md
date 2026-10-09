@@ -6,8 +6,8 @@
 未個別評価の項目は未完了の評価・実装作業です。GPU／API／owner UI acceptance は別 gate です。
 
 - 全 defaults: 385
-- CPU 一部検証: 67
-- 未個別評価: 317
+- CPU 一部検証: 73
+- 未個別評価: 311
 - 現状未消費・shared 通知: 1
 - Defaults declaration SHA-256: `98af0c0d08fad9c1c32eb03bed452794b6221b02f8f2a23aadcca4aaf9a10cfc`
 
@@ -349,15 +349,15 @@
 | `yue2_lora_scope` | `"attention"` | 未個別評価 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/arch/yue2.py](../../backend/core/training/arch/yue2.py) |
 | `yue2_abc_mode` | `"full"` | 未個別評価 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/ops/yue2_ops.py](../../backend/core/training/ops/yue2_ops.py) |
 | `yue2_allow_truncated_targets` | `False` | 未個別評価 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/ops/yue2_ops.py](../../backend/core/training/ops/yue2_ops.py) |
-| `repa_enable` | `False` | 未個別評価 | [backend/core/training/ops/iris_3b_ops.py](../../backend/core/training/ops/iris_3b_ops.py)<br>[backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py) |
+| `repa_enable` | `False` | CPU 一部検証: [backend/tests/iris_3b_repa_test.py](../../backend/tests/iris_3b_repa_test.py)<br>offline frozen teacher／pixel target。residual full/LoRA・hybrid full の loss/全勾配、projector LR/保存、明示/latest optimizer 再開。実 teacher と official-weight GPU は未検証。latent_stem は SDXL 限定。 | [backend/core/training/ops/iris_3b_ops.py](../../backend/core/training/ops/iris_3b_ops.py)<br>[backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py) |
 | `repa_encoder_source` | `"tagger"` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/arch_capabilities.py](../../backend/api/arch_capabilities.py) |
 | `repa_tagger_model_dir` | `""` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/arch_capabilities.py](../../backend/api/arch_capabilities.py) |
 | `repa_siglip2_repo` | `"google/siglip2-so400m-patch14-384"` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/arch_capabilities.py](../../backend/api/arch_capabilities.py) |
-| `repa_align_depth` | `-1` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/arch_capabilities.py](../../backend/api/arch_capabilities.py) |
-| `repa_weight` | `0.5` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/arch_capabilities.py](../../backend/api/arch_capabilities.py) |
-| `repa_proj_lr_factor` | `1.0` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/arch_capabilities.py](../../backend/api/arch_capabilities.py) |
-| `repa_encoder_resolution` | `0` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/arch_capabilities.py](../../backend/api/arch_capabilities.py) |
-| `repa_target_source` | `"pixel"` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
+| `repa_align_depth` | `-1` | CPU 一部検証: [backend/tests/iris_3b_repa_test.py](../../backend/tests/iris_3b_repa_test.py)<br>offline frozen teacher／pixel target。residual full/LoRA・hybrid full の loss/全勾配、projector LR/保存、明示/latest optimizer 再開。実 teacher と official-weight GPU は未検証。latent_stem は SDXL 限定。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/arch_capabilities.py](../../backend/api/arch_capabilities.py) |
+| `repa_weight` | `0.5` | CPU 一部検証: [backend/tests/iris_3b_repa_test.py](../../backend/tests/iris_3b_repa_test.py)<br>offline frozen teacher／pixel target。residual full/LoRA・hybrid full の loss/全勾配、projector LR/保存、明示/latest optimizer 再開。実 teacher と official-weight GPU は未検証。latent_stem は SDXL 限定。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/arch_capabilities.py](../../backend/api/arch_capabilities.py) |
+| `repa_proj_lr_factor` | `1.0` | CPU 一部検証: [backend/tests/iris_3b_repa_test.py](../../backend/tests/iris_3b_repa_test.py)<br>offline frozen teacher／pixel target。residual full/LoRA・hybrid full の loss/全勾配、projector LR/保存、明示/latest optimizer 再開。実 teacher と official-weight GPU は未検証。latent_stem は SDXL 限定。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/arch_capabilities.py](../../backend/api/arch_capabilities.py) |
+| `repa_encoder_resolution` | `0` | CPU 一部検証: [backend/tests/iris_3b_repa_test.py](../../backend/tests/iris_3b_repa_test.py)<br>offline frozen teacher／pixel target。residual full/LoRA・hybrid full の loss/全勾配、projector LR/保存、明示/latest optimizer 再開。実 teacher と official-weight GPU は未検証。latent_stem は SDXL 限定。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/arch_capabilities.py](../../backend/api/arch_capabilities.py) |
+| `repa_target_source` | `"pixel"` | CPU 一部検証: [backend/tests/iris_3b_repa_test.py](../../backend/tests/iris_3b_repa_test.py)<br>offline frozen teacher／pixel target。residual full/LoRA・hybrid full の loss/全勾配、projector LR/保存、明示/latest optimizer 再開。実 teacher と official-weight GPU は未検証。latent_stem は SDXL 限定。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `repa_latent_stem_path` | `""` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `repa_profile_steps` | `0` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/arch_capabilities.py](../../backend/api/arch_capabilities.py) |
 | `anima_attn_mlp_lr_factor` | `1.0` | 未個別評価 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/adapters/anima_adapter.py](../../backend/core/training/adapters/anima_adapter.py) |

@@ -121,6 +121,7 @@ def _stub_encoder_loader(monkeypatch):
 
 def _train_step_trainer(model, align_depth, logged):
     trainer = _anima_trainer(model)
+    trainer.transformer_original = model
     trainer.repa_enable = True  # _setup_repa's own flag, not the config key
     trainer.mixed_precision = False
     trainer.timestep_sampler = None
@@ -494,7 +495,7 @@ def test_a_full_finetune_save_pairs_the_projector_with_the_file_it_wrote(tmp_pat
 # ---------------------------------------------------------------------------
 
 _WIRED = {"minit2i", "anima", "lens", "krea2", "ideogram4", "sensenova",
-          "sd15", "sdxl", "sensenova_sdxl_chimera"}
+          "sd15", "sdxl", "sensenova_sdxl_chimera", "iris_3b"}
 
 
 @pytest.mark.parametrize("arch", sorted(ARCH_REGISTRY))

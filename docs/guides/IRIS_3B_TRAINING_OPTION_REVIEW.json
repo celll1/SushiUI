@@ -338,5 +338,35 @@
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_mnt_test.py",
     "scope": "5 distribution の Iris loss／gradient／native shifted discrete grid oracle、0/1 endpoint clamp、uniform→logit-normal の full／LoRA 実 optimizer resume と3更新での quantile morph 完了を検証。nested adaptive は現在共有 trainer が Chimera 限定で Iris を拒否。全 morph curve／interpolation／中途 morph resume／実重み GPU は未受入。"
+  },
+  "repa_enable": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_repa_test.py",
+    "scope": "offline frozen teacher／pixel target。residual full/LoRA・hybrid full の loss/全勾配、projector LR/保存、明示/latest optimizer 再開。実 teacher と official-weight GPU は未検証。latent_stem は SDXL 限定。"
+  },
+  "repa_weight": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_repa_test.py",
+    "scope": "offline frozen teacher／pixel target。residual full/LoRA・hybrid full の loss/全勾配、projector LR/保存、明示/latest optimizer 再開。実 teacher と official-weight GPU は未検証。latent_stem は SDXL 限定。"
+  },
+  "repa_align_depth": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_repa_test.py",
+    "scope": "offline frozen teacher／pixel target。residual full/LoRA・hybrid full の loss/全勾配、projector LR/保存、明示/latest optimizer 再開。実 teacher と official-weight GPU は未検証。latent_stem は SDXL 限定。"
+  },
+  "repa_proj_lr_factor": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_repa_test.py",
+    "scope": "offline frozen teacher／pixel target。residual full/LoRA・hybrid full の loss/全勾配、projector LR/保存、明示/latest optimizer 再開。実 teacher と official-weight GPU は未検証。latent_stem は SDXL 限定。"
+  },
+  "repa_encoder_resolution": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_repa_test.py",
+    "scope": "offline frozen teacher／pixel target。residual full/LoRA・hybrid full の loss/全勾配、projector LR/保存、明示/latest optimizer 再開。実 teacher と official-weight GPU は未検証。latent_stem は SDXL 限定。"
+  },
+  "repa_target_source": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_repa_test.py",
+    "scope": "offline frozen teacher／pixel target。residual full/LoRA・hybrid full の loss/全勾配、projector LR/保存、明示/latest optimizer 再開。実 teacher と official-weight GPU は未検証。latent_stem は SDXL 限定。"
   }
 }

@@ -2901,7 +2901,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
                   type="checkbox"
-                  checked={!!params.repa_enable}
+                  checked={!!(params.repa_enable ?? schemaTrainingDefaults?.repa_enable)}
                   onChange={(e) => updateParam("repa_enable", e.target.checked)}
                   className="w-3.5 h-3.5"
                 />
@@ -2912,22 +2912,22 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <input
                   type="number"
                   min={0}
-                  value={params.repa_profile_steps ?? 0}
+                  value={params.repa_profile_steps ?? schemaTrainingDefaults?.repa_profile_steps ?? ""}
                   onChange={(e) => updateParam("repa_profile_steps", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))}
-                  onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("repa_profile_steps", 0); }}
+                  onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("repa_profile_steps", schemaTrainingDefaults?.repa_profile_steps); }}
                   className="w-full px-2 py-1 bg-gray-900 border border-gray-700 rounded text-xs"
                 />
                 <p className="mt-1 text-xs text-gray-500">
                   Direct timing for an on/off diagnostic; no database timestamps.
                 </p>
               </div>
-              {params.repa_enable && (
+              {(params.repa_enable ?? schemaTrainingDefaults?.repa_enable) && (
                 <>
                   <div className="flex gap-2">
                     <div className="flex-1">
                       <label className="block text-xs text-gray-400 mb-1">Encoder source</label>
                       <select
-                        value={params.repa_encoder_source || "tagger"}
+                        value={params.repa_encoder_source ?? schemaTrainingDefaults?.repa_encoder_source}
                         onChange={(e) => updateParam("repa_encoder_source", e.target.value)}
                         className="w-full px-2 py-1 bg-gray-900 border border-gray-700 rounded text-xs"
                       >
@@ -2939,14 +2939,14 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       <label className="block text-xs text-gray-400 mb-1">Align depth (-1 = auto)</label>
                       <input
                         type="number"
-                        value={params.repa_align_depth ?? -1}
+                        value={params.repa_align_depth ?? schemaTrainingDefaults?.repa_align_depth ?? ""}
                         onChange={(e) => updateParam("repa_align_depth", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))}
-                        onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("repa_align_depth", -1); }}
+                        onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("repa_align_depth", schemaTrainingDefaults?.repa_align_depth); }}
                         className="w-full px-2 py-1 bg-gray-900 border border-gray-700 rounded text-xs"
                       />
                     </div>
                   </div>
-                  {(params.repa_encoder_source || "tagger") === "tagger" ? (
+                  {(params.repa_encoder_source ?? schemaTrainingDefaults?.repa_encoder_source) === "tagger" ? (
                     <div>
                       <label className="block text-xs text-gray-400 mb-1">Tagger model path (empty = auto-pick)</label>
                       <input
@@ -2973,20 +2973,20 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     <div className="flex-1">
                       <label className="block text-xs text-gray-400 mb-1">Teacher input</label>
                       <select
-                        value={params.repa_target_source || "pixel"}
+                        value={params.repa_target_source ?? schemaTrainingDefaults?.repa_target_source}
                         onChange={(e) => updateParam("repa_target_source", e.target.value)}
                         className="w-full px-2 py-1 bg-gray-900 border border-gray-700 rounded text-xs"
                       >
                         <option value="pixel">Clean pixels</option>
                         <option
                           value="latent_stem"
-                          disabled={!isSDXLModel(baseModelPath) || (params.repa_encoder_source || "tagger") !== "tagger"}
+                          disabled={!isSDXLModel(baseModelPath) || (params.repa_encoder_source ?? schemaTrainingDefaults?.repa_encoder_source) !== "tagger"}
                         >
                           Distilled latent stem (SDXL + tagger)
                         </option>
                       </select>
                     </div>
-                    {(params.repa_target_source || "pixel") === "latent_stem" && (
+                    {(params.repa_target_source ?? schemaTrainingDefaults?.repa_target_source) === "latent_stem" && (
                       <div className="flex-[2]">
                         <label className="block text-xs text-gray-400 mb-1">Latent stem artifact</label>
                         <input
@@ -3005,9 +3005,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       <input
                         type="number"
                         step="any"
-                        value={params.repa_weight ?? 0.5}
+                        value={params.repa_weight ?? schemaTrainingDefaults?.repa_weight ?? ""}
                         onChange={(e) => updateParam("repa_weight", e.target.value === '' ? (undefined as any) : parseFloat(e.target.value))}
-                        onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("repa_weight", 0.5); }}
+                        onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("repa_weight", schemaTrainingDefaults?.repa_weight); }}
                         className="w-full px-2 py-1 bg-gray-900 border border-gray-700 rounded text-xs"
                       />
                     </div>
@@ -3016,9 +3016,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       <input
                         type="number"
                         step="any"
-                        value={params.repa_proj_lr_factor ?? 1.0}
+                        value={params.repa_proj_lr_factor ?? schemaTrainingDefaults?.repa_proj_lr_factor ?? ""}
                         onChange={(e) => updateParam("repa_proj_lr_factor", e.target.value === '' ? (undefined as any) : parseFloat(e.target.value))}
-                        onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("repa_proj_lr_factor", 1.0); }}
+                        onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("repa_proj_lr_factor", schemaTrainingDefaults?.repa_proj_lr_factor); }}
                         min={0}
                         className="w-full px-2 py-1 bg-gray-900 border border-gray-700 rounded text-xs"
                       />
@@ -3027,9 +3027,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       <label className="block text-xs text-gray-400 mb-1">Enc. res (0 = native)</label>
                       <input
                         type="number"
-                        value={params.repa_encoder_resolution ?? 0}
+                        value={params.repa_encoder_resolution ?? schemaTrainingDefaults?.repa_encoder_resolution ?? ""}
                         onChange={(e) => updateParam("repa_encoder_resolution", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))}
-                        onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("repa_encoder_resolution", 0); }}
+                        onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("repa_encoder_resolution", schemaTrainingDefaults?.repa_encoder_resolution); }}
                         className="w-full px-2 py-1 bg-gray-900 border border-gray-700 rounded text-xs"
                       />
                     </div>

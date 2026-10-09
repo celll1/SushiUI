@@ -1826,7 +1826,8 @@ def _list_checkpoint_entries(
             continue
         entries.append(p)
     for p in output_dir.glob("*_step_*.safetensors"):
-        if _is_shard_member(p.name) or _is_provisional_shard(p.name):
+        if (_is_shard_member(p.name) or _is_provisional_shard(p.name)
+                or p.name.endswith(".repa.safetensors")):
             continue
         if _is_excluded(p.name):
             continue
@@ -3669,6 +3670,14 @@ class BaseTrainer(ABC):
     def _repa_resume_sidecar_path(self) -> Optional[str]:
         """Projector state for a resume checkpoint or step-zero warm start."""
         model_path = str(getattr(self, "model_path", "") or "")
+        resume = getattr(self, "resume_from_checkpoint", None)
+        if (resume and getattr(self, "_manages_own_resume", False)
+                and hasattr(self, "lora_layers")):
+            from core.training.lora_trainer import resolve_lora_resume_checkpoint
+            checkpoint = resolve_lora_resume_checkpoint(self, resume)
+            if checkpoint is None:
+                return None
+            model_path = str(checkpoint)
         if not model_path:
             return None
         from core.training.repa import repa_sidecar_path

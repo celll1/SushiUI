@@ -271,8 +271,8 @@ RoPE preserve its global attention across patches. Public presets use main regio
 Strict single/sharded artifact loading restores topology and hybrid modules before
 state validation. Shared full training installs new modules before optimizer creation;
 residual LoRA saves/restores topology and generation borrows it with cleanup.
-Hybrid remains full-parameter only. Block swap, hybrid REPA and partition combinations
-remain refused by shared preflight; these are outstanding integration work.
+Hybrid remains full-parameter only. Hybrid REPA uses restored image grids at every trunk tap. Block swap and partition
+combinations remain refused by shared preflight; these are outstanding integration work.
 
 CPU acceptance covers independent output/input/base-gradient oracles, learned-module
 updates, checkpoint replay, nested rectangular batched grids, differentiable captures,
@@ -734,10 +734,31 @@ reviews, one unused-key notice, 317 pending individual reviews).
 | Shared attention | Native/Flash/Sage/TQ conduit wiring, mask/GQA/mode policy and full/LoRA replay CPU verified | External GPU kernels and owner build |
 | INT8 ConvRot / INT8 / FP8 | CPU packed save/load/aliases/forward/gradients and official ConvRot derivative verified | Runtime controls, optimized quantized training, GPU error/image acceptance |
 | Depth / restoration | Upstream native code present | Separate package operation routing and UI |
-| Iris U-net/hybrid | Public residual full/LoRA and learned hybrid full; native RGB teacher fitting/rollback, public initialization job/publication, lineage, streams, gradients, packed artifacts, train/resume and generation CPU verified | Block swap/REPA/partition integration and actual-weight GPU acceptance |
+| Iris U-net/hybrid | Public residual full/LoRA and learned hybrid full; native RGB teacher fitting/rollback, public initialization job/publication, lineage, streams, gradients, packed artifacts, train/resume and generation CPU verified | Block swap/partition integration and actual-weight GPU acceptance |
 | OpenAPI / public defaults / frontend | Image model/default/sampler and generation CFG controls wired; static review | Remaining advanced controls, full operation review; owner build |
 | Native VAE training | Non-applicable to VAE-free Iris | Public preflight refusal |
 
 The final table will enumerate each public training option and distinguish
 implementation, CPU verification, actual-weight GPU verification and owner UI/build
 confirmation. Pending rows are ongoing work, not accepted capability boundaries.
+
+## REPA residual/hybrid acceptance
+
+`iris_3b_repa_test.py` checks rectangular image-only taps before, inside and after
+pooling, residual/full hybrid graphs and activation checkpointing against independent
+cosine-loss and all-parameter gradient oracles (16 cases). Eighteen actual CPU full
+or residual-LoRA runs verify projector optimizer ownership/LR, sidecar saves and
+explicit/`latest` optimizer continuation across three tap depths. The frozen teacher
+is an offline test encoder; real SigLIP2/tagger and official-weight GPU acceptance
+remain pending. Pixel targets are supported; the SDXL latent-stem target is refused.
+
+Resume now reads the adapter checkpoint's projector rather than the native base's
+sidecar. Model checkpoint discovery excludes `.repa.safetensors` so `latest` cannot
+select a projector as a denoiser. Iris resolves `latest` before reading topology.
+
+Verification: Iris plus shared REPA/checkpoint regression passed 691 tests; the
+final LoRA-only resume guard was then rechecked by all 38 Iris REPA cases. Changed
+Python files compile and real API/trainer imports leave CUDA uninitialized. Frontend
+static review covers capability visibility, API request fields, central-default
+fallbacks, explicit zero preservation and SDXL-only latent-stem selection. Owner
+frontend build/type-check and real-teacher/GPU acceptance are pending.

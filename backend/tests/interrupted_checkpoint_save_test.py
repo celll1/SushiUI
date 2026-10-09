@@ -98,3 +98,9 @@ def test_only_the_writing_time_name_is_provisional():
     assert not _is_provisional_shard("run_step_000200-00001-of-00009.safetensors")
     assert not _is_provisional_shard("run_step_000200.safetensors")
     assert not _is_provisional_shard("run_step_000200.safetensors.index.json")
+
+
+def test_repa_projector_sidecar_is_not_a_model_checkpoint(tmp_path):
+    checkpoint = _touch(tmp_path, "run_step_000100.safetensors")
+    _touch(tmp_path, "run_step_000200.repa.safetensors")
+    assert _list_checkpoint_entries(tmp_path) == [checkpoint]

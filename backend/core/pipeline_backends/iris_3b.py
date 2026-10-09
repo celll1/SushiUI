@@ -7,6 +7,7 @@ import torch
 
 from api.param_defaults import image_defaults_for_arch
 from core.models.iris_3b.runtime import IrisCancelled, sample
+from core.models.iris_3b.guidance import resolve_guidance, requires_negative
 
 
 def pixels_to_image(pixels):
@@ -28,6 +29,7 @@ class Iris3BMixin:
                 raise ValueError(f"Iris-3B {key} integration is pending")
         from core.models.iris_3b.attention import validate_selection
         resolved=image_defaults_for_arch("iris_3b") | params
+        resolve_guidance(resolved)
         validate_selection(resolved['attention_type'])
         if resolved['attention_impl']!='conduit':
             raise ValueError("Iris attention_impl requires conduit")
@@ -36,6 +38,7 @@ class Iris3BMixin:
     def _iris_3b_generate(self, params, source_image=None, mask_image=None,
                           progress_callback=None, step_callback=None):
         params = self._iris_3b_preflight(params)
+        guidance = resolve_guidance(params)
         components = self.iris_3b_components
         model, cfg, encoder = components['transformer'], components['config'], components['text_encoder']
         width, height = int(params['width']), int(params['height'])
@@ -64,7 +67,8 @@ class Iris3BMixin:
             te_device = 'cpu' if params['cpu_text_encoding'] else self.device
             encoder.to(te_device)
             positive = encoder.encode([params['prompt']])
-            negative = encoder.null(params['negative_prompt']) if float(params['cfg_scale']) != 1 else None
+            negative = (encoder.null(params['negative_prompt'])
+                        if requires_negative(float(params['cfg_scale']), guidance) else None)
             encoder.to('cpu')
             if self.device != 'cpu':
                 torch.cuda.empty_cache()
@@ -87,7 +91,7 @@ class Iris3BMixin:
                     device=self.device,sampler=params['sampler'],source=source,mask=mask,
                     strength=float(params['denoising_strength']) if source is not None else 1.,
                     step_callback=progress,before_step=before_step,
-                    cancelled=lambda: self.cancel_requested)
+                    cancelled=lambda: self.cancel_requested, guidance=guidance)
             return pixels_to_image(pixels), seed, 0
         finally:
             encoder.to('cpu')

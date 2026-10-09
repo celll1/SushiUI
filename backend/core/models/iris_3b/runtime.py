@@ -3,7 +3,7 @@
 import math
 import torch
 
-from .vendor.flow.solver import FlowDPMSolver
+from .guidance import GuidedSolver, resolve_guidance, requires_negative
 from .vendor.flow.schedule import resolution_shift
 from .vendor.flow.transport import RectifiedFlow
 
@@ -23,7 +23,8 @@ def training_loss(model, cfg, pixels, embeddings, mask, *, timestep_idx=None, no
 @torch.no_grad()
 def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, seed,
            device, sampler, strength=1.0, source=None, mask=None, step_callback=None,
-           cancelled=None, before_step=None):
+           cancelled=None, before_step=None, guidance=None):
+    controls = resolve_guidance(guidance)
     patch = cfg.model.patch_size
     if any(type(value) is not int or value <= 0 or value % patch for value in (height, width)):
         raise ValueError(f"Iris dimensions must be positive multiples of {patch}")
@@ -56,7 +57,7 @@ def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, s
     cond_mask = positive.mask.to(device=device)
     null = None
     cfg_mask = None
-    if cfg_scale != 1:
+    if requires_negative(cfg_scale, controls):
         if negative is None:
             raise ValueError("Iris CFG requires negative/null conditioning")
         null = negative.embeddings.to(device=device, dtype=dtype).expand(batch, *([-1] * (cond.ndim - 1)))
@@ -69,8 +70,8 @@ def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, s
         check_cancel()
         selected_mask = cond_mask if text is cond else cfg_mask
         return model(x.to(dtype), time, text, y_mask=selected_mask).x.float()
-    solver = FlowDPMSolver(predict, num_timesteps=cfg.flow.num_train_timesteps,
-                           cfg_scale=cfg_scale, prediction=cfg.flow.prediction)
+    solver = GuidedSolver(predict, num_timesteps=cfg.flow.num_train_timesteps,
+                           cfg_scale=cfg_scale, prediction=cfg.flow.prediction, controls=controls)
     noise = torch.randn(shape, generator=torch.Generator(device=device).manual_seed(seed),
                         device=device, dtype=torch.float32)
     shift = resolution_shift(height * width // patch**2, cfg.flow.shift_law,

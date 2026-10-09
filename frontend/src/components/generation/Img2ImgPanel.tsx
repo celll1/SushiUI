@@ -3381,7 +3381,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
                     min={1}
                     max={15}
                     step={0.5}
-                    value={params.cfg_schedule_min || 1.0}
+                    value={params.cfg_schedule_min ?? 1.0}
                     onChange={(e) => setParams({ ...params, cfg_schedule_min: parseFloat(e.target.value) })}
                   />
                   <Slider
@@ -3389,7 +3389,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
                     min={1}
                     max={30}
                     step={0.5}
-                    value={params.cfg_schedule_max || params.cfg_scale}
+                    value={params.cfg_schedule_max ?? params.cfg_scale}
                     onChange={(e) => setParams({ ...params, cfg_schedule_max: parseFloat(e.target.value) })}
                   />
                   {(params.cfg_schedule_type === "quadratic" || params.cfg_schedule_type === "exponential") && (

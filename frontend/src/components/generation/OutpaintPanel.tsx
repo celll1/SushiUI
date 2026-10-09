@@ -3933,7 +3933,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                       min={1}
                       max={30}
                       step={0.5}
-                      value={params.cfg_schedule_max || params.cfg_scale || 7.0}
+                      value={params.cfg_schedule_max ?? params.cfg_scale ?? 7.0}
                       onChange={(e) => setParams({ ...params, cfg_schedule_max: parseFloat(e.target.value) })}
                     />
                     {(params.cfg_schedule_type === "quadratic" || params.cfg_schedule_type === "exponential") && (

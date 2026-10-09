@@ -464,13 +464,56 @@ parsing pass with CUDA uninitialized. Frontend mode/state/types/request/defaults
 were statically reviewed; owner build/type-check remains pending.
 
 
+### Shared generation CFG controls
+
+`guidance.py` wraps the pinned solver without editing vendor code. Constant CFG
+with threshold disabled delegates to native `_model_out`; Euler, Heun and DPM++
+outputs are bit-exact at CFG 0, 0.5, 1 and 3 in the native tiny CPU fixture.
+Shared linear/quadratic/cosine/exponential schedules use absolute shifted sigma
+(noise at 1, clean at 0), including strength-truncated image operations; Heun
+recomputes guidance at its correction sigma. SNR-based guidance measures the
+current conditional-delta/unconditional norm ratio and uses the shared limiter.
+`cfg_rescale_snr_alpha` affects `snr_based` only, as in the existing shared helper.
+Zero unconditional norm uses that helper's no-SNR fallback. Dynamic threshold
+uses per-sample raw-output percentile clipping and a minimum mimic scale; the
+shared helper does **not** divide the clipped output by its threshold.
+
+Controls resolve from central generation defaults and reject unknown schedules,
+nonfinite/negative values, nonpositive power/mimic scale, percentile above 100,
+and exponential power above 700 before text encoding. Dynamic schedules encode
+negative conditioning even at unit base CFG; below-unit and zero schedule bounds
+are preserved. Generation capability gates for CFG schedule/advanced CFG are
+opened. Training sample controls remain gated pending their separate wiring.
+
+Four image-panel types, JSON/multipart transport, loop overrides, queue fields,
+SNR-only alpha visibility and threshold state were statically reviewed. Explicit
+zero schedule values now survive panel fallback and gallery display. Existing
+slider ranges still start at 1; subunit schedule bounds are reachable through API
+and restored parameters. Frontend build/type-check is owner-run and pending.
+Actual-weight GPU and running-API lifecycle acceptance remain pending.
+
+Verification: generation/guidance tests pass 111 cases, including shifted-strength
+inpaint preservation and cancellation for all three samplers. The broader Iris
+suite passes 420 cases (collected before the final three inpaint cases were added).
+Changed backend compilation, real route/trainer/runtime imports and OpenAPI parsing
+pass with CUDA uninitialized. No endpoint, request field or default was added;
+existing public CFG fields now reach the Iris generation runtime.
+
+Main was read through `2b59232a` after this phase. Commits `3c4bc073` and `2b59232a`
+add exclusive native-teacher ownership and hybrid initialization lineage checks
+across topology/index/shard metadata. These committed changes are not yet merged
+into this Iris worktree; Iris needs native RGB calibration and initialization
+provenance save/restore validation before claiming parity. Owner's uncommitted
+Ming/Qwen changes were only inspected in status and remain untouched.
+
+
 | Surface | Current state | Remaining gate |
 |---|---|---|
 | Official source/license | Vendored, pinned; LICENSE/NOTICE preserved | Continued file-level parity audit |
 | Official package / floating loader | CPU verified against real T2I weights and TE | GPU generation |
 | Native/shared artifact save/reload | CPU verified, single/sharded and shared trainer state/resume | Actual-weight GPU acceptance |
 | Native/shared velocity training hooks | Public full trainer; CPU math/gradients/MNT/reconstruction/REPA captures and EMA save/resume/export verified | Remaining options and GPU EMA acceptance |
-| DPM++ / Euler / Heun sampling | Public pipeline wired, CPU verified | Running API lifecycle and actual-weight GPU images |
+| DPM++ / Euler / Heun sampling | Public pipeline, shared CFG schedules/SNR limiter/threshold wired, CPU verified | Running API lifecycle and actual-weight GPU images |
 | Img2img / mask operation | Pipeline wired, exact CPU source/mask preservation | Outpaint acceptance and full resize policies |
 | Generation LoRA / training adapters | Dense LoRA/LoHa/LoKr/DoRA and packed additive families CPU train/save/resume/generation/cleanup verified | Packed DoRA implementation and actual-weight GPU |
 | Full / LoRA / ReLoRA / ControlNet training | Public full/LoRA save/resume; packed full opt-in materialization and additive training CPU verified | ReLoRA/ControlNet, remaining options and actual-weight GPU |
@@ -479,7 +522,7 @@ were statically reviewed; owner build/type-check remains pending.
 | INT8 ConvRot / INT8 / FP8 | CPU packed save/load/aliases/forward/gradients and official ConvRot derivative verified | Runtime controls, optimized quantized training, GPU error/image acceptance |
 | Depth / restoration | Upstream native code present | Separate package operation routing and UI |
 | Iris U-net/hybrid | Public residual full/LoRA and learned hybrid full; streams, gradients, optimizer ownership, packed artifacts, save/resume and generation CPU verified | Block swap/REPA/partition integration and actual-weight GPU acceptance |
-| OpenAPI / public defaults / frontend | Basic image model/default/sampler wiring; static review | Advanced controls, full operation review; owner build |
+| OpenAPI / public defaults / frontend | Image model/default/sampler and generation CFG controls wired; static review | Remaining advanced controls, full operation review; owner build |
 | Native VAE training | Non-applicable to VAE-free Iris | Public preflight refusal |
 
 The final table will enumerate each public training option and distinguish

@@ -27202,6 +27202,10 @@ components:
             (Qwen 32 blocks: two stages, four deepest blocks; Flux2 5 double/20 single:
             full-resolution double stream and two stages with four deepest single blocks). With inherit an explicit
             spec asserts the required checkpoint topology instead of replacing it.
+            Schema-2 hybrid training Block Swap is supported for Anima full-frame
+            training without EMA, with gradient_checkpointing=true. Swapped Anima tail blocks are always checkpointed,
+            in addition to any configured native prefix. Ming/Qwen hybrid graphs
+            require blocks_to_swap=0; activation offload remains supported.
         dit_partition_training_enabled:
           type: boolean
           default: false
@@ -27257,7 +27261,7 @@ components:
         dit_partition_global_adapter_enabled:
           type: boolean
           default: false
-          description: Enable the architecture adapter's trainable full-canvas summary path when supported. Anima currently requires full_finetune; its global weights are saved with the full checkpoint and used in generation.
+          description: Enable the architecture adapter's trainable full-canvas summary path when supported. Anima requires full_finetune, partition training and train_unet; invalid combinations return 422 before configuration is written. Its global weights are saved with the full checkpoint and used in generation.
         dit_partition_global_rank:
           type: integer
           minimum: 1

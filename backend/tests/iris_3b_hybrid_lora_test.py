@@ -28,7 +28,7 @@ def owner(model, cfg, algorithm, decompose):
 
 
 @pytest.mark.parametrize("native_resume",[False,True])
-@pytest.mark.parametrize("algorithm,decompose",[("lora",False),("loha",False),("lokr",False),("lora",True)])
+@pytest.mark.parametrize("algorithm,decompose",[("lora",False),("loha",False),("lokr",False),("lora",True),("loha",True),("lokr",True)])
 def test_fitted_hybrid_adapter_update_resume_and_generation(tmp_path,algorithm,decompose,native_resume):
     model,cfg,native,phases,kwargs=prepared(tmp_path)
     fit(model,phases,kwargs)
@@ -130,7 +130,9 @@ def test_shared_dataset_hybrid_lora_optimizer_continuation(tmp_path,monkeypatch,
     finally:trainer.cleanup()
 
 
-def test_api_yaml_and_frontend_allow_validated_hybrid_lora(monkeypatch):
+@pytest.mark.parametrize("algorithm",["lora","loha","lokr"])
+@pytest.mark.parametrize("decompose",[False,True])
+def test_api_yaml_and_frontend_allow_validated_hybrid_lora(monkeypatch,algorithm,decompose):
     import yaml
     from api.routes import TrainingRunCreateRequest
     from core.training.training_config import TrainingConfigGenerator
@@ -144,10 +146,14 @@ def test_api_yaml_and_frontend_allow_validated_hybrid_lora(monkeypatch):
     monkeypatch.setattr(ModelLoader,"detect_model_type",staticmethod(lambda _:"iris_3b"))
     request=TrainingRunCreateRequest(training_method="lora",base_model_path="native",
         total_steps=2,dit_rewiring_mode="configure",dit_rewiring_spec=spec,
-        train_unet=True,train_text_encoder=False)
+        train_unet=True,train_text_encoder=False,adapter_algorithm=algorithm,weight_decompose=decompose)
     payload=request.model_dump();payload["_explicit_fields"]=sorted(request.model_fields_set)
     document=TrainingConfigGenerator.generate_lora_config(payload,run_name="probe",
         base_model_path="native",output_dir="probe")
-    _,config,_,method=_prepare_training_process_config(yaml.safe_load(document),"native")
+    _,config,network,method=_prepare_training_process_config(yaml.safe_load(document),"native")
     assert method=="lora" and config["dit_rewiring_spec"]==spec
     assert config["dit_rewiring_mode"]=="configure"
+    assert network["adapter_algorithm"]==algorithm and network["weight_decompose"]==decompose
+    from api.arch_capabilities import adapter_families_payload
+    payload=adapter_families_payload()["iris_3b"]
+    assert set(payload["supported"])==set(payload["trainable"])=={"lora","loha","lokr","dora","doha","dokr"}

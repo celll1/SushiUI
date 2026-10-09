@@ -332,11 +332,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     : "auto";
 
   // LoRA parameters (Phase 3d: migrated to params)
-  const loraRank = params.lora_rank ?? 16;
-  const loraAlpha = params.lora_alpha ?? 16;
-  const loraDtype = params.lora_dtype ?? "fp32";
-  const adapterAlgorithm = params.adapter_algorithm ?? "lora";
-  const weightDecompose = params.weight_decompose ?? false;
+  const loraRank = params.lora_rank ?? schemaTrainingDefaults?.lora_rank!;
+  const loraAlpha = params.lora_alpha ?? schemaTrainingDefaults?.lora_alpha!;
+  const loraDtype = params.lora_dtype ?? schemaTrainingDefaults?.lora_dtype!;
+  const adapterAlgorithm = params.adapter_algorithm ?? schemaTrainingDefaults?.adapter_algorithm!;
+  const weightDecompose = params.weight_decompose ?? schemaTrainingDefaults?.weight_decompose!;
 
   // Advanced (Phase 3e: migrated to params)
   const [availableCheckpoints, setAvailableCheckpoints] = useState<Array<{step: number, filename: string}>>([]);
@@ -3091,7 +3091,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <input
                   type="number"
                   value={loraRank}
-                  onChange={(e) => updateParam("lora_rank", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("lora_rank", 16); }}
+                  onChange={(e) => updateParam("lora_rank", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("lora_rank", schemaTrainingDefaults?.lora_rank!); }}
                   min="1"
                   max="256"
                   className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
@@ -3103,7 +3103,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <input
                   type="number"
                   value={loraAlpha}
-                  onChange={(e) => updateParam("lora_alpha", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("lora_alpha", 16); }}
+                  onChange={(e) => updateParam("lora_alpha", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("lora_alpha", schemaTrainingDefaults?.lora_alpha!); }}
                   min="1"
                   max="256"
                   className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"

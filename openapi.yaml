@@ -27210,7 +27210,7 @@ components:
             `dora_scale`, on top of the algebra's own factors.
 
             Enabled for DoRA (`adapter_algorithm: lora`) on the architectures
-            whose row is open; DoHa and DoKr are still refused everywhere.
+            whose row is open. Iris also enables dense DoHa and DoKr.
             Refused together with `blocks_to_swap > 0` (no block offloader moves
             a bare `dora_scale`) and with `fp8_base_dtype` (the epilogue reads
             the base weight's direction and norm every forward, and that setting

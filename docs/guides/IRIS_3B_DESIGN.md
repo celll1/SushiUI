@@ -63,7 +63,7 @@ content hashes. RGB inputs bypass the wasteful latent disk cache. Checkpoints ho
 output dtype without changing live parameters, and retain the local TE reference
 when saved outside the original package directory.
 
-TE training, DoHa/DoKr and shared block swap remain pending. Non-shared
+TE training remains pending; dense DoHa/DoKr and shared block swap are connected in subsequent phases. Non-shared
 attention selections fail before the model loads. Full training is CPU verified;
 actual-weight GPU/API and owner UI acceptance remain pending.
 
@@ -728,7 +728,7 @@ reviews, one unused-key notice, 317 pending individual reviews).
 | Native/shared velocity training hooks | Public full trainer; CPU math/gradients/MNT/reconstruction/REPA captures and EMA save/resume/export verified | Remaining options and GPU EMA acceptance |
 | DPM++ / Euler / Heun sampling | Public pipeline, shared generation/training-sample CFG schedules/SNR limiter/threshold wired, CPU verified | Running API lifecycle and actual-weight GPU images |
 | Img2img / mask / outpaint | CPU fixed-step schedules, image/float-pixel resize filters, pure-noise outpaint initialization and common orchestration/paste verified | Advanced outpaint controls, live API/GPU acceptance |
-| Generation LoRA / training adapters | Dense LoRA/LoHa/LoKr/DoRA and packed additive families CPU train/save/resume/generation/cleanup verified | Packed DoRA implementation and actual-weight GPU |
+| Generation LoRA / training adapters | Dense LoRA/LoHa/LoKr/DoRA/DoHa/DoKr and packed additive families CPU train/save/resume/generation/cleanup verified | Packed decomposition refused; actual-weight GPU |
 | Full / LoRA / ReLoRA / ControlNet training | Public full/LoRA save/resume; packed full opt-in materialization and additive training CPU verified | ReLoRA/ControlNet, remaining options and actual-weight GPU |
 | Cache / REPA / loss options / memory options | Four TE modes, content-identified cache, MNT/CFG/accumulation, RGB SNR/Energy/both and REPA hooks CPU verified | Remaining individual options, memory paths and GPU acceptance |
 | Shared attention | Native/Flash/Sage/TQ conduit wiring, mask/GQA/mode policy and full/LoRA replay CPU verified | External GPU kernels and owner build |
@@ -956,3 +956,30 @@ remains uninitialized. The exhaustive option census remains 385 entries: 98 CPU
 partial receipts, 286 individually unassessed options and one shared unused-option
 notice. This phase expands hybrid acceptance without declaring the remaining
 training option audit complete.
+
+
+### Dense DoHa / DoKr option acceptance
+
+Iris now enables all six pairs in the two authoritative adapter capability rows.
+DoHa and DoKr use the shared weight-decomposition epilogue over native Iris Linear
+targets. The architecture owns target discovery; no duplicate algebra or vendor
+patch was introduced. Packed INT8/ConvRot/FP8 bases refuse all three decomposed
+families before pinning dequantization or changing the module tree.
+
+CPU acceptance compares every discovered target with the independent dense
+Hadamard/Kronecker and row-magnitude oracle at strengths 0, .35, 1 and -.4.
+Native trainer and teacher-fitted hybrid round trips include both new pairs:
+updates, frozen base ownership, save, exact resume, generation stacking and
+cancellation restoration. Real dataset continuation covers both new pairs on
+native bases; the hybrid shared dataset receipt is ordinary LoRA. API-to-YAML/runner preserves
+all six pairs and the public capability payload advertises the same generation
+and training sets. The combined Iris and shared algebra regression passes 309
+tests. Backend compilation and real imports complete without a CUDA context.
+
+Static review of `LoRASelector`, API family types and training capability helpers
+confirms that DoHa/DoKr are offered through the served capability set. Training
+adapter initial values and numeric blur resets now use schema defaults, and the
+five duplicate defaults were removed from the local definitions file. Owner
+frontend build/type-check and official-weight GPU acceptance remain pending.
+Rank/alpha acceptance here is the bounded FP32 4/6 fixture, not every custom
+adapter option or dtype combination.

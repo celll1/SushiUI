@@ -8,7 +8,7 @@ from core.training.adapters.iris_3b_adapter import Iris3BLoRAAdapter
 from core.models.iris_3b.lora import generation_adapters,iter_lora_slots
 
 
-@pytest.mark.parametrize("algorithm,decompose",[("lora",False),("loha",False),("lokr",False),("lora",True)])
+@pytest.mark.parametrize("algorithm,decompose",[("lora",False),("loha",False),("lokr",False),("lora",True),("loha",True),("lokr",True)])
 def test_train_save_generation_stack_and_cleanup(tmp_path,algorithm,decompose):
     trainer,ctx,positive,_=fixture()
     base=deepcopy(trainer.transformer)
@@ -63,7 +63,7 @@ def test_train_save_generation_stack_and_cleanup(tmp_path,algorithm,decompose):
     assert all(dict(base.named_modules())[key] is module for key,module in before.items())
 
 
-@pytest.mark.parametrize("algorithm,decompose",[("lora",False),("loha",False),("lokr",False),("lora",True)])
+@pytest.mark.parametrize("algorithm,decompose",[("lora",False),("loha",False),("lokr",False),("lora",True),("loha",True),("lokr",True)])
 def test_shared_lora_trainer_dataset_and_checkpoint_resume(tmp_path,monkeypatch,algorithm,decompose):
     from iris_3b_full_trainer_test import setup
     from core.training.lora_trainer import LoRATrainer
@@ -125,3 +125,26 @@ def test_public_generation_scheduling_cancel_and_detection(tmp_path):
     with pytest.raises(IrisCancelled):pipeline._generate_txt2img_iris_3b(params,step_callback=cancel)
     assert all(dict(model.named_modules())[key] is value for key,value in before.items())
     assert next(model.parameters()).device.type=='cpu'
+
+
+@pytest.mark.parametrize("algorithm",["loha","lokr"])
+@pytest.mark.parametrize("strength",[0.,.35,1.,-0.4])
+def test_decomposed_iris_targets_match_independent_dense_oracle(algorithm,strength):
+    from core.adapters.reference import adapter_delta_weight,dora_effective_weight
+    import torch.nn.functional as F
+    trainer,_,_,_=fixture()
+    trainer.adapter_algorithm=algorithm;trainer.weight_decompose=True;trainer.lora_dropout=0.
+    adapter=Iris3BLoRAAdapter(trainer,4,6,torch.float32)
+    layers={};adapter.apply_lora_to_unet(layers)
+    for name,layer in layers.items():
+        tensors=layer.branch_tensors()
+        with torch.no_grad():
+            for key,value in tensors.items():
+                if key=="dora_scale":value.mul_(1.1)
+                elif key!="alpha":value.normal_(std=.04)
+        layer.set_adapter_strength(strength)
+        source=torch.randn(2,3,layer.in_features)
+        base=layer.original_module
+        delta=adapter_delta_weight(algorithm,tensors,rank=4,alpha=float(layer.branch.alpha))
+        expected_weight=dora_effective_weight(base.weight,delta,tensors["dora_scale"],strength=strength)
+        torch.testing.assert_close(layer(source),F.linear(source,expected_weight,base.bias),rtol=2e-5,atol=2e-6,msg=name)

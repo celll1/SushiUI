@@ -17,7 +17,7 @@ class Iris3BArchHandler(ArchHandler):
     supplies_predicted_latent = True
     wires_sample_step_progress = True
     adapter_capability = declare_adapter_capability("iris_3b", additive_family=True,
-        initial_dora="dense_only", additive_reason="Iris decomposed LoHa/LoKr integration is pending",
+        initial_dora="dense_only", additive_reason="Iris dense LoRA/LoHa/LoKr and their decomposed forms are enabled",
         quantized_base_additive_family=True,
         quantized_base_reason="Additive Iris adapters use a pinned dequant forward; DoRA requires a floating base")
 

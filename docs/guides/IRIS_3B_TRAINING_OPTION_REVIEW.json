@@ -42,12 +42,12 @@
   "adapter_algorithm": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_lora_test.py",
-    "scope": "dense additive／DoRA の train／save／generate／resume。packed DoRA は明示拒否。"
+    "scope": "dense 全6 pair の train/save/generate/resume と native・teacher 初期化済み hybrid の round trip。DoHa/DoKr 全targetを独立dense式と strength 0/.35/1/-.4 で照合、全6 pair の API/YAML/runner/public capability を検証。INT8/ConvRot/FP8 の全 decomposed pair は tree変更前に拒否。FP32 rank4/alpha6 の bounded receipt、全config/dtypeと実weight GPUは未受入。"
   },
   "weight_decompose": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_lora_test.py",
-    "scope": "dense additive／DoRA の train／save／generate／resume。packed DoRA は明示拒否。"
+    "scope": "dense 全6 pair の train/save/generate/resume と native・teacher 初期化済み hybrid の round trip。DoHa/DoKr 全targetを独立dense式と strength 0/.35/1/-.4 で照合、全6 pair の API/YAML/runner/public capability を検証。INT8/ConvRot/FP8 の全 decomposed pair は tree変更前に拒否。FP32 rank4/alpha6 の bounded receipt、全config/dtypeと実weight GPUは未受入。"
   },
   "text_encoding_mode": {
     "status": "CPU 一部検証",

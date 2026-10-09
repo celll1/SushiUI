@@ -62,7 +62,7 @@ class Iris3BLoRAAdapter(BaseLoRAAdapter):
         from core.models.iris_3b.training_quantization import packed_contract,pin_dequantized
         owner.iris_packed_base_training=packed_contract(owner.transformer)
         if self.adapter_spec.weight_decompose and owner.iris_packed_base_training is not None:
-            raise ValueError("Iris DoRA requires a floating base; materialize before training")
+            raise ValueError("Iris DoRA/DoHa/DoKr requires a floating base; materialize before training")
         pin_dequantized(owner.transformer)
         owner.transformer.requires_grad_(False).train()
         owner.text_encoder.requires_grad_(False).eval()

@@ -130,10 +130,11 @@ def test_packed_shared_trainer_dataset_and_continuation(tmp_path,monkeypatch,for
 
 
 @pytest.mark.parametrize('format',['int8','int8_convrot','fp8'])
-def test_packed_dora_refuses_before_tree_mutation(format):
+@pytest.mark.parametrize('algorithm',['lora','loha','lokr'])
+def test_packed_dora_refuses_before_tree_mutation(format,algorithm):
     owner,_,_,_=training_fixture()
     model,cfg=model_fixture();convert_model(model,format)
-    owner.transformer=model;owner.iris_3b_config=cfg;owner.weight_decompose=True
+    owner.transformer=model;owner.iris_3b_config=cfg;owner.weight_decompose=True;owner.adapter_algorithm=algorithm
     before={name:module for name,module in model.named_modules()}
     flags=[(module,getattr(module,'_force_dequant',None)) for module in model.modules()]
     with pytest.raises(ValueError,match='DoRA'):

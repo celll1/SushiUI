@@ -546,6 +546,41 @@ Codec rebasing and skip residency changes retain lineage when architecture,
 native block layout and learned module layout remain the same. Malformed,
 incomplete or mismatched records fail before use; shard/index records must agree.
 The common frozen teacher context refuses to fit an initialized artifact again.
+
+### Initialization job API
+
+`POST /api/v1/models/rewiring/initialize` creates a process-local, exclusive job
+from the loaded native Anima and selected dataset items. GET on the same path
+reports preparation, fitting and saving progress; DELETE with its job ID requests
+cooperative cancellation. Restart is refused until the job finishes cleanup.
+The live native weights are borrowed, frozen and restored; the fitted modules
+are published into a new standalone source-sibling artifact, never the source.
+Defaults and execution-capable architectures come from `/schema/dit-rewiring`.
+The request selects explicit ordered item IDs or the first IDs in a dataset;
+the final holdout items are excluded from fitting. Runtime calibration has no
+rating filter. Agent-operated acceptance still uses only owner-authorized general
+images. Metadata stores the bounded recipe and hashes, without image paths or
+caption contents; existing records without a recipe remain readable.
+
+The public execution binding currently supports floating native Anima only.
+Training's native Anima topology editor exposes calibration dataset selection,
+the API-provided recipe, progress and cooperative cancellation. It polls the
+process-local job even after reopening, and leaves running jobs active when the
+panel closes. A completed artifact is applied only by an explicit button after
+refreshing the model index; this switches topology to inheritance and clears the
+old resume checkpoint. Stale polling responses cannot overwrite action results.
+UI types, paths and state transitions are statically reviewed; owner build and
+interactive acceptance remain pending. Ming/Qwen execution bindings remain
+pending. Real Anima API acceptance used three general images (two fit, one
+holdout), two noising updates and one native-trajectory update at 512px. It
+completed export, inspect and reload of the fitted artifact. Cancellation was
+verified during source hashing and after optimizer updates; restart was refused
+while active. The source model was restored and the temporary artifact removed.
+The first GPU attempt exposed FP32 timesteps entering BF16 native modulation,
+which disables autocast; noising now preserves the latent/timestep dtype, with
+a checkpointed CPU backward regression. Successful jobs report terminal 1/1
+model progress. This short test establishes functionality, not image quality.
+Evidence: `<PRIVATE_EVIDENCE>/hybrid_initialization_api_2026-10.json`.
 Missing metadata remains unknown, rather than being upgraded to a success record.
 The earlier prototype-only hint is not migrated automatically.
 
@@ -575,6 +610,39 @@ Automatic preparation, API/UI recipe selection, production residency/cancellatio
 plumbing and official-weight GPU acceptance of this shared transaction remain
 to be wired. This infrastructure alone does not initialize fresh weights or
 establish image quality.
+
+### Initialized artifact publication and inspection
+
+`core/rewiring/initialized_export.py` publishes a standalone initialized Anima
+beside a native source file. Native tensor payload is copied in bounded chunks;
+only fitted module tensors are materialized on CPU. It preserves original
+metadata, adds topology and initialization lineage, and verifies the complete
+source-file checksum against fitting provenance. Already rewired or codec-swapped
+sources are refused. Both plain and `net.` native key layouts are supported.
+This initializer export requires the actual fitted module-state checksum to match;
+normal training saves continue to preserve lineage after weights have changed.
+
+Publication uses a verified temporary file and an atomic link that never
+overwrites another artifact. Cancellation, source changes, checksum disagreement,
+changed fitted weights or publication failure leave no partial model or temporary
+file. The caller must own model exclusivity throughout fitting and publication;
+this function does not acquire the application lifecycle gate itself.
+
+`POST /models/rewiring/inspect` returns `initialization` for Anima, Ming and Qwen.
+The Training topology editor shows source-checkpoint sample count, fitting update
+count and seed, while explicitly distinguishing lineage from current weights.
+Unknown lineage stays unknown. Model-path changes clear prior inspection state,
+and cancelled/stale inspections cannot overwrite a later model selection.
+Frontend types, response contract and these state transitions were reviewed
+statically; owner build/type checking remains pending. The automatic initialization
+job and its execution/progress/cancel UI remain unfinished.
+
+A synthetic small Anima was fitted, exported and inspected through the restarted
+real REST API: all 150 native tensors remained exact, source checksum was unchanged,
+lineage round-tripped and a native source returned null lineage. The loaded Ming
+Layer model stayed unchanged and CUDA was untouched. Temporary probe files were
+removed. This verifies artifact/API plumbing, not official-weight quality; see
+`<PRIVATE_EVIDENCE>/hybrid_initialized_export_2026-10.json`.
 
 ## Mutable Block Swap integration
 

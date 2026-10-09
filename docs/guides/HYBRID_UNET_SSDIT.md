@@ -5,6 +5,8 @@ actual Anima full-training/save/resume/generation verified. Quality acceptance i
 The owner permits incompatibility with the previous residual U-Net system.
 Existing runs are not silently converted. This guide records only implemented
 behavior; the broader implementation proposal remains under `local/strategy/`.
+The requirement/evidence audit and remaining acceptance work are recorded in
+`docs/audits/HYBRID_UNET_SSDIT_PLAN_AUDIT.md`.
 
 ## Graph and modules
 
@@ -194,8 +196,8 @@ native Linear layers; learned convolution weights remain floating. Qwen installs
 modules before loading split artifacts and training bundles. Floating Diffusers
 directories use header-validated sequential shard assignment; packed native
 bases use the split artifact loader. All three native
-integrations preserve hybrid declarations when codec IO is resized. Frozen-base training
-remains rejected until its artifact contract is implemented.
+integrations preserve hybrid declarations when codec IO is resized. Hybrid LoRA
+now saves complete structural weights; see Adapter artifacts for its acceptance.
 
 `hybrid_partition.py` propagates conservative spatial dependency radii through
 pooling, interpolation, learned boundary kernels, local kernels and skip edges.
@@ -334,6 +336,82 @@ and calibration digest are tracked in
 `<PRIVATE_EVIDENCE>/hybrid_anima_matrix_2026-10.json`; the executable measurement
 script remains under `local/verification/hybrid_anima_matrix.py`. Re-measure if
 the graph or execution policy changes during remaining quality acceptance.
+
+## Final initialized Anima compute matrix
+
+The 2026-10-10 final rerun uses the official native Anima, BF16, Flash training
+attention, AdamW8bit with stochastic rounding, native checkpoint prefix 24 and
+1024px synthetic exposures. Each isolated worker has a fresh model/optimizer;
+each batch has one warm-up and three timed updates. Hybrid conditions load the
+same retained 3300-update general-only teacher-fitted structural weights before
+any codec change, check exact BF16 loading and preserve their digest on rebasing.
+This is an explicitly identified prototype initialization, not a public
+initializer export. Swap conditions share the same saved general calibration and
+production spatial bridge/noise-alignment classes. No image encoding is repeated.
+
+| Batch | Condition | Forward ms | Backward ms | Optimizer ms | Update s | Images/s | Allocated GiB | Reserved GiB |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 1 | native | 227.3 | 766.3 | 159.5 | 1.156 | 0.87 | 12.09 | 12.16 |
+| 1 | hybrid | 150.3 | 298.3 | 166.5 | 0.625 | 1.60 | 12.17 | 12.23 |
+| 1 | swap | 88.0 | 212.4 | 143.0 | 0.438 | 2.28 | 11.59 | 11.76 |
+| 1 | hybrid + swap | 124.0 | 265.4 | 159.5 | 0.562 | 1.78 | 11.61 | 11.82 |
+| 2 | native | 489.6 | 1588.2 | 154.8 | 2.234 | 0.90 | 14.37 | 15.13 |
+| 2 | hybrid | 236.1 | 584.1 | 162.4 | 0.985 | 2.03 | 14.21 | 14.61 |
+| 2 | swap | 111.8 | 294.0 | 154.1 | 0.562 | 3.56 | 11.73 | 11.96 |
+| 2 | hybrid + swap | 136.2 | 243.7 | 165.4 | 0.547 | 3.66 | 11.78 | 11.98 |
+| 4 | native | 1100.8 | 3364.6 | 156.8 | 4.625 | 0.86 | 20.84 | 22.28 |
+| 4 | hybrid | 511.4 | 1308.9 | 163.5 | 1.984 | 2.02 | 20.50 | 21.20 |
+| 4 | swap | 215.7 | 702.1 | 160.0 | 1.078 | 3.71 | 12.11 | 12.22 |
+| 4 | hybrid + swap | 151.7 | 269.4 | 161.5 | 0.578 | 6.92 | 12.18 | 12.23 |
+
+At batch four, combined execution is 8.00x faster than native and 1.87x faster
+than swap alone, with 41.6% lower peak allocated memory than native. At batch one,
+combined execution is 28.3% slower than swap alone; batch two differs by only
+2.7%, too small for a robust advantage from three samples. Small token grids make
+the additional spatial/skip execution significant, while the approximately
+160ms full-weight optimizer update remains largely independent of token count.
+The codec reduces native image tokens from 4096 to 1024. Hybrid alone preserves
+native weights and adds 4,958,208 parameters, so it barely changes allocated peak.
+
+These are compute results, not quality acceptance or end-to-end training speed.
+VAE/TE/IO, partition/global adapters, EMA and Block Swap are excluded; no explicit
+host-device activation offload runs in the measured interval. Input creation and
+allocator clearing occur outside timing. Model/bridge setup takes 2.24-2.52s;
+historical teacher fitting and VAE calibration costs are separate and were not
+repeated. Process RSS is 2.29-2.88GiB; peaks exclude the independent backend and
+desktop context. All workers exit; GPU memory returns to the pre-probe baseline
+of about 1931MiB, with the owner's CPU-resident Ming Layer unchanged. Complete
+per-update data, configuration, initialization/calibration hashes and limitations
+are in `<PRIVATE_EVIDENCE>/hybrid_anima_final_matrix_2026-10.json`. The executable
+probe remains `local/verification/hybrid_anima_final_matrix.py` (dry-run by
+default; `--arm native|hybrid|swap|hybrid_swap --execute` opts into GPU work).
+The earlier zero-initialized matrix above is historical, not the final result.
+
+## Initialized hybrid plus codec quality probe
+
+A bounded 2026-10-10 probe reuses the earlier held-out general prompt indices
+28/29 at 512px, seed 63, 28 steps and CFG 1/4. The eight native/native-codec
+hybrid controls are checksum-verified and reused. Eight new outputs compare
+codec swap alone against the same 3300-update initialized hybrid plus swap,
+using the retained general calibration and current production Gaussian spatial
+bridge/sampler/normalized codec classes. No images are re-encoded or new training
+runs created. Only one of the DiT or VAE occupies the GPU during decode.
+
+All eight outputs are finite, but joint quality acceptance fails. At CFG four,
+prompt 28's native control has a clear two-person back-view composition; its
+native-codec hybrid control already distorts bodies and introduces text. Both
+codec-swap variants lose the two-person composition and retain strong block-like
+texture and blurred partial figures. Prompt 29's combined output retains a
+single face/body outline but has severe detail distortion; swap alone also has
+block texture and scene fragmentation. CFG-one outputs were generated but not
+visually reviewed in this audit. This is neither equal-GPU-time training evidence
+nor a proof that U-Net alone causes the old owner-run failure. Native-codec
+teacher fitting does not provide joint-codec initialization automatically.
+No default or existing run is changed. The next quality experiment must include
+bounded joint adaptation rather than infer quality from the compute matrix.
+Evidence and local image paths are in
+`<PRIVATE_EVIDENCE>/hybrid_anima_combined_quality_2026-10.json`; generated pixels
+remain under `local/verification/hybrid_anima_combined_quality/`.
 
 ## Same-input training/inference diagnostic
 
@@ -808,6 +886,86 @@ counter to step two. Continued weights match uninterrupted training at
 2e-5/2e-6 tolerance. This is CPU functionality acceptance; official-weight GPU
 LoRA acceptance remains separate. UI wording is updated and statically reviewed;
 owner build/type checks remain pending.
+
+Official-weight Anima GPU LoRA acceptance now completes two BF16-base updates
+with rank-eight FP32 adapters and AdamW8bit, then resumes from step two with
+`inherit` topology and no explicit spec. All 625 optimizer entries restore with
+zero fresh entries; their counters reach step three, including all 65 structural
+parameters. The saved adapter contains the complete finite structural payload.
+Loading that file onto the native Anima through the real generation API produces
+a 512px four-step image without warnings (private verification case). Periodic training
+samples also succeed. The probe uses 32 revalidated general images, zero-initialized
+hybrid corrections and the native VAE; it establishes functionality, not quality
+recovery or joint VAE-swap acceptance. Evidence is recorded in
+`<PRIVATE_EVIDENCE>/hybrid_anima_lora_gpu_2026-10.json`. The temporary run's DB and
+disk data are removed after retaining logs/sample evidence, and the owner's
+Ming Layer model is restored. Qwen/Ming GPU LoRA acceptance remains separate.
+
+Qwen hybrid generation also accepts partition/global-summary payloads, including
+combined hybrid LoRA artifacts. Full-canvas position IDs flow through the native
+partition executor and are reduced at each hybrid depth. Generation uses the
+same conservative convolution/codec halo as training, expands actual neighboring
+context and rounds input bounds outward to the cumulative downsampling grid.
+Only each core is returned. Auto planning includes the required halo; an expanded
+input exceeding its token ceiling is refused before prediction. Incompatible
+canvas geometry is refused. KV caching remains disabled with hybrid topology.
+References/styles remain excluded, and legacy residual topology remains
+full-frame only. CPU tests compare real hybrid/global tile predictions against
+explicit native forwards and exercise combined-file backend loading, successful
+generation dispatch, failure cleanup and restoration of the original modules.
+These tests establish CPU wiring, not official-weight Qwen GPU acceptance.
+
+## Bounded combined-codec adaptation
+
+The initialized hybrid + Qwen 2.1 codec candidate received 200 additional Full FT
+updates at LR 5e-6, BF16, AdamW8bit with stochastic rounding, batch 1 and native
+24-block checkpointing. The DiT, structural modules, enlarged latent IO and
+alignment bridges were trainable; the caption bridge, TE and VAE stayed frozen.
+28 revalidated general images supplied training exposures, with independently
+drawn noise, logit-normal sigma and 0.1 conditioning dropout. Captions were fixed
+in this isolated experiment. Four remaining images were excluded from these
+updates, but the earlier initialization/calibration used the same image pool;
+this is not an unseen-image generalization test.
+
+The updates took 105.969 seconds and peaked at 11.597 GiB allocated, excluding
+caption/latent preprocessing and sample generation. All losses and clipped-gradient
+checks were finite. Four 512px outputs reused the prior two prompts, seed 63,
+28 steps and CFG 1/4; previous outputs were reused without regeneration.
+The reviewed CFG4 pair retained strong block texture: one figure became more
+prominent, while the other remained distorted, without consistent quality
+recovery. CFG1 outputs were generated but not visually reviewed. This bounded
+probe fails quality acceptance and does not establish an equal-GPU-time comparison.
+Evidence: `<PRIVATE_EVIDENCE>/hybrid_anima_combined_adaptation_2026-10.json`.
+
+The private experiment state is retained separately from owner checkpoints.
+It is not a published initializer artifact or an optimizer-resumable training
+checkpoint. The worker ended, the owner's model remained CPU-resident, and GPU
+usage returned to the desktop/backend baseline. Reconstruction, matched-noise
+single prediction and free-running generation need separate diagnosis before
+extending the training budget or changing the preset.
+
+## Codec and matched-noise diagnosis
+
+The next two-general-image probe separates VAE-only reconstruction from one
+prediction at sigma 0.1/0.5/0.9, using identical external noise and CFG4 for
+swap-only, initialized hybrid+swap and the 200-update adapted candidate. Direct
+target VAE reconstruction retains sharp detail. Mapping through the calibrated
+bridge, discarding its extra channels to model the initial native 16-channel
+head, and mapping back introduces blur/block-like detail loss without any DiT
+or U-Net forward. Native latent 2x pooling followed by the calibrated output map
+shows similar loss. The two inspected bridge reconstructions retain overall
+figures, so this does not account for every free-running composition failure.
+
+All six matched clean-latent prediction errors decreased after the 200 updates.
+At sigma 0.5, reductions relative to initialized hybrid+swap are 23.2% and 29.6%
+for the two images. The reviewed single prediction still loses facial detail,
+and previous free-running outputs did not consistently improve. A small latent
+MSE from a low-noise input is not evidence for generation from pure noise.
+The result identifies codec bottleneck artifacts before U-Net processing and
+learning progress in single prediction, without proving hybrid harmless or
+quality accepted. Next isolate latent IO/bridge adaptation and trajectory
+consistency while retaining the reduced target token grid.
+Evidence: `<PRIVATE_EVIDENCE>/hybrid_anima_codec_diagnostic_2026-10.json`.
 
 ## Mutable Block Swap integration
 

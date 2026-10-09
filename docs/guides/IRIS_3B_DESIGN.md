@@ -729,7 +729,7 @@ reviews, one unused-key notice, 317 pending individual reviews).
 | DPM++ / Euler / Heun sampling | Public pipeline and shared CFG controls CPU verified; basic DPM++ actual-weight GPU txt2img recorded | Euler/Heun/advanced-control GPU and running API lifecycle |
 | Img2img / mask / outpaint | CPU fixed-step schedules, image/float-pixel resize filters, pure-noise outpaint initialization and common orchestration/paste verified | Advanced outpaint controls, live API/GPU acceptance |
 | Generation LoRA / training adapters | Dense LoRA/LoHa/LoKr/DoRA/DoHa/DoKr and packed additive families CPU train/save/resume/generation/cleanup verified | Packed decomposition refused; actual-weight GPU |
-| Full / LoRA / ReLoRA / ControlNet training | Public full/LoRA save/resume; packed full opt-in materialization and additive training CPU verified | ReLoRA/ControlNet, remaining options and actual-weight GPU |
+| Full / LoRA / ReLoRA / ControlNet training | Public full/LoRA save/resume; gated ReLoRA complete bundle download/relocated resume CPU verified | Extended ReLoRA/ControlNet, remaining options and actual-weight GPU |
 | Cache / REPA / loss options / memory options | Four TE modes, content-identified cache, MNT/CFG/accumulation, RGB SNR/Energy/both and REPA hooks CPU verified | Remaining individual options, memory paths and GPU acceptance |
 | Shared attention | Native/Flash/Sage/TQ conduit wiring, mask/GQA/mode policy and full/LoRA replay CPU verified | External GPU kernels and owner build |
 | INT8 ConvRot / INT8 / FP8 | CPU packed artifacts and actual-weight ConvRot basic GPU txt2img recorded | Broader quantization GPU parity, runtime controls and optimized training |
@@ -1171,3 +1171,49 @@ remain and CFG amplifies them. These results cannot establish Iris hybrid
 quality. No owner preset or run was changed; these latest documentary experiments
 have not yet been merged into this branch, whose previous owner merge is
 `506344c7`.
+
+
+## Complete bundle download and relocated continuation
+
+GET `/training/runs/{run_id}/checkpoints/{checkpoint_filename}` now exports
+Iris ReLoRA adapter selections as an uncompressed ZIP64 archive containing the
+exact manifest inventory and manifest. EMA adapter selections resolve the same
+primary bundle. Export validates the complete bundle, hashes each member while
+copying, and checks that the manifest bytes did not change. Incomplete or changed
+bundles return 409; ordinary files remain single-file downloads and nested VAE
+checkpoint directories remain ZIP downloads. Archive work runs in a worker
+thread; successful responses and normal failures remove their owned temporary
+directory. Resolved containment replaces the previous sibling-prefix check.
+
+Downloaded bundles can be moved to a renamed folder and resumed into another
+output folder. Iris ReLoRA state/optimizer/EMA reads use the validated checkpoint's
+parent and saved prefix for that step; the new run's name and output directory
+are restored before further saving. Tests exercise HTTP extraction, the next
+training update and a new complete save, with EMA on/off and both same/different
+output folders. Source files remain unchanged when export fails. This is bounded
+CPU continuation, not extended EMA numerics or actual-weight ReLoRA GPU acceptance.
+
+Frontend static review: CheckpointList uses the axios-owned `/api/v1` URL builder
+and a native anchor, preserving browser streaming/cancellation without retaining
+a multi-GB Blob in JS. The response owns its download filename and ZIP format;
+HTTP errors remain visible in the opened browser tab. Step/epoch labels accept
+hyphens and underscores and display step zero correctly. No new application
+loading state or client-side full-file buffering was introduced. Owner build,
+type-check and live browser download acceptance remain pending. Disconnect during
+archive preparation and large real-weight ZIP/disk-capacity acceptance remain
+unverified; REST idle status is not a GPU/external-job lock.
+
+ReLoRA's public gate remains closed for extended EMA/fused/offload/MNT/REPA and
+actual-weight GPU acceptance. Bundle delivery is no longer its stated blocker.
+
+
+Verification receipt for this change: the download/bundle/continuation group passed
+63 CPU cases and skipped two Windows symlink-creation cases; the strengthened
+download/recovery/retention/capability group passed 49 and skipped the same two.
+The groups overlap in 19 passing download cases (93 unique passing cases total).
+The relocated EMA cases assert a successful shadow-state load and the next EMA
+counter, while native/residual continuation regression retains its existing
+weight/loss tolerances. Imports and compilation of all changed backend files and
+OpenAPI parsing pass with CUDA uninitialized. The census remains 102 partial CPU
+reviews, 282 pending individual reviews and one shared unused-key notice; this
+bundle change does not broaden those per-option claims.

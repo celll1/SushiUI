@@ -461,6 +461,21 @@ class ReLoRATrainer(LoRATrainer):
               f"(global step {global_step}): {result}")
 
 
+    def load_training_state(self, step: int) -> Optional[dict]:
+        from core.models.iris_3b.relora_artifacts import resume_identity
+        with resume_identity(self, step):
+            return super().load_training_state(step)
+
+    def load_optimizer_state(self, step: int) -> bool:
+        from core.models.iris_3b.relora_artifacts import resume_identity
+        with resume_identity(self, step):
+            return super().load_optimizer_state(step)
+
+    def load_ema_state(self, step: int) -> bool:
+        from core.models.iris_3b.relora_artifacts import resume_identity
+        with resume_identity(self, step):
+            return super().load_ema_state(step)
+
     def save_training_state(self, step: int, epoch: int, batch_idx: int, multi_noise_timesteps: int = 1):
         """
         Save training state with ReLoRA-specific fields.

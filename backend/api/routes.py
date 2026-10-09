@@ -18339,69 +18339,14 @@ async def get_training_checkpoints(run_id: int, db: Session = Depends(get_traini
 
 @router.get("/training/runs/{run_id}/checkpoints/{checkpoint_filename}")
 async def download_checkpoint(run_id: int, checkpoint_filename: str, db: Session = Depends(get_training_db)):
-    """Download a specific checkpoint file"""
-    from pathlib import Path
-    from fastapi.responses import FileResponse
-    import os
+    """Download a checkpoint or a complete resumable archive."""
+    from starlette.concurrency import run_in_threadpool
+    from api.checkpoint_download import checkpoint_response
 
     run = db.query(TrainingRun).filter(TrainingRun.id == run_id).first()
     if not run:
         raise HTTPException(status_code=404, detail="Training run not found")
-
-    output_dir = Path(run.output_dir)
-    checkpoint_path = output_dir / checkpoint_filename
-    # VAE-decoder checkpoints are DIRECTORIES under <output_dir>/checkpoints/
-    # (weights + EMA + optimizer + RNG + train_state.json), so the flat
-    # <output_dir>/<name> lookup misses them.
-    if not checkpoint_path.exists():
-        nested = output_dir / "checkpoints" / checkpoint_filename
-        if nested.exists():
-            checkpoint_path = nested
-
-    # Security check: ensure the file is within the output directory
-    try:
-        checkpoint_path = checkpoint_path.resolve()
-        output_dir = output_dir.resolve()
-        if not str(checkpoint_path).startswith(str(output_dir)):
-            raise HTTPException(status_code=403, detail="Access denied")
-    except Exception as e:
-        raise HTTPException(status_code=403, detail="Invalid checkpoint path")
-
-    if not checkpoint_path.exists():
-        raise HTTPException(status_code=404, detail="Checkpoint file not found")
-
-    if checkpoint_path.is_dir():
-        # Directory checkpoint: serve a zip so the frontend needs no special
-        # case (it just downloads whatever the route returns).
-        import shutil
-        import tempfile
-        from starlette.background import BackgroundTask
-
-        tmp_dir = tempfile.mkdtemp(prefix="ckpt_zip_")
-        try:
-            archive = shutil.make_archive(
-                os.path.join(tmp_dir, checkpoint_path.name), "zip",
-                root_dir=str(checkpoint_path))
-        except Exception as e:
-            shutil.rmtree(tmp_dir, ignore_errors=True)
-            raise HTTPException(
-                status_code=500,
-                detail=f"Failed to archive checkpoint directory: {e}")
-        return FileResponse(
-            path=archive,
-            filename=f"{checkpoint_path.name}.zip",
-            media_type="application/zip",
-            background=BackgroundTask(shutil.rmtree, tmp_dir, ignore_errors=True),
-        )
-
-    if not checkpoint_path.is_file():
-        raise HTTPException(status_code=400, detail="Not a file")
-
-    return FileResponse(
-        path=str(checkpoint_path),
-        filename=checkpoint_filename,
-        media_type="application/octet-stream"
-    )
+    return await run_in_threadpool(checkpoint_response, run.output_dir, checkpoint_filename)
 
 @router.get("/training/runs/{run_id}/debug-latents")
 async def get_debug_latents(

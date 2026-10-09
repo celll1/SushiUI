@@ -138,6 +138,7 @@ def resume_base(trainer):
             raise ValueError("Invalid Iris ReLoRA optimizer reset record")
         if reset["strategy"]=="full_reset" and reset["step"]==record["step"]:
             trainer._iris_relora_empty_reset_step=record["step"]
+    trainer._iris_relora_resume_checkpoint=str(checkpoint)
     trainer._iris_relora_resume_base=str(companion)
     return str(companion)
 
@@ -176,3 +177,23 @@ def decode_rng_state(state, device):
     if torch.device(device).type == "cuda" and cuda is None:
         raise ValueError("Iris ReLoRA CUDA RNG state is missing")
     return cpu, cuda
+
+
+@contextmanager
+def resume_identity(trainer, step):
+    """Read source companions without renaming the continued run."""
+    checkpoint = getattr(trainer, "_iris_relora_resume_checkpoint", None)
+    if not getattr(trainer, "is_iris_3b", False) or checkpoint is None:
+        yield
+        return
+    path = Path(checkpoint)
+    run, saved_step = path.stem.rsplit("_step_", 1)
+    if step != int(saved_step):
+        yield
+        return
+    directory, name = trainer.output_dir, trainer.run_name
+    try:
+        trainer.output_dir, trainer.run_name = path.parent, run
+        yield
+    finally:
+        trainer.output_dir, trainer.run_name = directory, name

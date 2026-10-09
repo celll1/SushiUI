@@ -6857,7 +6857,8 @@ paths:
   /training/runs/{run_id}/checkpoints/{checkpoint_filename}:
     get:
       tags: [training]
-      summary: Download a checkpoint file
+      summary: Download a checkpoint file or complete checkpoint archive
+      description: Directory checkpoints and complete Iris ReLoRA bundles are returned as ZIP archives. Incomplete or changing Iris bundles return 409; retry after publication completes.
       parameters:
         - name: run_id
           in: path
@@ -6871,12 +6872,40 @@ paths:
             type: string
       responses:
         '200':
-          description: Checkpoint file
+          description: Checkpoint file or ZIP archive with all manifest-listed Iris ReLoRA resume companions
           content:
             application/octet-stream:
               schema:
                 type: string
                 format: binary
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Requested checkpoint is neither a regular file nor a directory
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Checkpoint path is outside the run output directory
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Iris ReLoRA bundle is incomplete, changed during export, or failed integrity validation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Checkpoint archive could not be created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Run or checkpoint not found
           content:

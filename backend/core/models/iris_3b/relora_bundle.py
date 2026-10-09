@@ -386,3 +386,30 @@ def recover_transactions(directory, *, require_quiescent=False):
         shutil.rmtree(transaction)
         recovered.append({"adapter":journal["adapter"], "outcome":outcome})
     return recovered
+
+
+def export_bundle(adapter, archive):
+    """Export a verified snapshot; never publish mismatched member bytes."""
+    from hashlib import sha256
+    from zipfile import ZipFile, ZIP_STORED
+    adapter = Path(adapter)
+    marker = bundle_path(adapter)
+    raw = marker.read_bytes()
+    record = validate_bundle(adapter)
+    if json.loads(raw) != record:
+        raise ValueError("Iris ReLoRA manifest changed during export")
+    with ZipFile(archive, "w", compression=ZIP_STORED, allowZip64=True) as output:
+        for name, expected in sorted(record["files"].items()):
+            member = adapter.parent / name
+            _sibling(member, adapter.parent)
+            digest = sha256()
+            with member.open("rb") as source, output.open(name, "w", force_zip64=True) as target:
+                for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                    digest.update(chunk)
+                    target.write(chunk)
+            if digest.hexdigest() != expected:
+                raise ValueError(f"Iris ReLoRA member changed during export: {name}")
+        if marker.read_bytes() != raw:
+            raise ValueError("Iris ReLoRA manifest changed during export")
+        output.writestr(marker.name, raw)
+    return Path(archive)

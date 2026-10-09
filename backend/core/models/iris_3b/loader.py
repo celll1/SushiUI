@@ -128,7 +128,11 @@ def load_model(path, *, dtype=torch.bfloat16):
         from .quantization import restore_initialization
         from core.rewiring.provenance import restore_record
         restore_record(model, initialization)
-        restore_initialization(model,read_metadata(str(weights)).get("iris_full_initialization"))
+        metadata=read_metadata(str(weights))
+        restore_initialization(model,metadata.get("iris_full_initialization"))
+        if "iris_relora_completed_merges" in metadata:
+            from .relora_artifacts import file_digest
+            model._iris_relora_base_sha256=file_digest(weights)
     return model, cfg
 
 

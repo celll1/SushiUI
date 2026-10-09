@@ -86,9 +86,20 @@ class Iris3BLoRAAdapter(BaseLoRAAdapter):
         return self.component_param_groups(lora_layers,{
             LORA_COMPONENT_UNET:lambda:resolve_component_lr(self.trainer,"unet_lr",label="Iris adapter")})
 
+    def save_checkpoint(self,lora_layers,step,epoch,output_path):
+        if not any(cls.__name__=="ReLoRATrainer" for cls in type(self.trainer).__mro__):
+            return super().save_checkpoint(lora_layers,step,epoch,output_path)
+        from core.models.iris_3b.relora_artifacts import write_base
+        self._relora_base_record=write_base(self.trainer,output_path,step,epoch)
+        try:return super().save_checkpoint(lora_layers,step,epoch,output_path)
+        finally:del self._relora_base_record
+
     def checkpoint_metadata(self,lora_layers,step,epoch):
         from core.models.iris_3b.training_quantization import checkpoint_metadata
         from core.models.iris_3b.residual_unet import model_topology_metadata
-        return {**model_topology_metadata(self.trainer.transformer),**checkpoint_metadata(self.trainer),"model_type":"iris_3b","modelspec.architecture":"iris_3b","format":"pt",
+        import json
+        from core.models.iris_3b.relora_artifacts import META_BASE
+        extra={META_BASE:json.dumps(self._relora_base_record,sort_keys=True)} if hasattr(self,"_relora_base_record") else {}
+        return {**extra,**model_topology_metadata(self.trainer.transformer),**checkpoint_metadata(self.trainer),"model_type":"iris_3b","modelspec.architecture":"iris_3b","format":"pt",
             "lora_rank":str(self.lora_rank),"lora_alpha":str(self.lora_alpha),
             "step":str(step),"epoch":str(epoch)}

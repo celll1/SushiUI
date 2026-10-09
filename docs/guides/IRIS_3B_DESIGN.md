@@ -983,3 +983,32 @@ five duplicate defaults were removed from the local definitions file. Owner
 frontend build/type-check and official-weight GPU acceptance remain pending.
 Rank/alpha acceptance here is the bounded FP32 4/6 fixture, not every custom
 adapter option or dtype combination.
+
+
+### ReLoRA merged-base artifact foundation (public training still gated)
+
+The shared ReLoRA trainer cannot resume after any merge because its original
+artifact contains adapters without the changed base. Iris now writes an ordinary
+native floating base companion alongside each ReLoRA adapter checkpoint, including
+pre-merge recovery checkpoints. Export temporarily unwraps low-rank targets and
+restores the same wrapper objects even on write failure. The reference records a
+sibling filename, whole-file SHA-256, step/epoch and completed merge count. Loading
+rejects malformed records, path escape, missing files, changed bytes and inconsistent
+metadata. Generation requires the recorded companion base; selecting an ordinary
+unmerged base refuses before injection. The normal loader records companion identity.
+
+Checkpoint listing excludes the reserved `_relora_base.safetensors` companion suffix,
+and checkpoint membership rotates the base together with its adapter. Exact numeric
+latest resolution continues to choose adapter checkpoints rather than companions.
+CPU forced-internal ReLoRA training at interval one verifies three step-unit and two
+epoch-unit merges over three updates. Loading each final base+adapter reproduces the
+live model, and export failure restores wrapper ownership. These receipts are obtained
+by bypassing the public architecture refusal **only inside tests**.
+
+Public ReLoRA remains refused and the frontend reflects that capability. Remaining
+required work includes merged-base selection before resume/injection, optimizer and
+scheduler continuation, rewind-safe publication of a complete bundle, pre-merge
+retention ordering, EMA/fused/streamed memory integration and actual-weight GPU
+acceptance. Existing LoRA/shared retention regression and this foundation pass 93 CPU
+tests; changed backend compilation and imports leave CUDA uninitialized. This is an
+artifact foundation, not a claim of completed public ReLoRA support.

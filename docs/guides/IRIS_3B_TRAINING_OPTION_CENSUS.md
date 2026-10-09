@@ -6,8 +6,8 @@
 未個別評価の項目は未完了の評価・実装作業です。GPU／API／owner UI acceptance は別 gate です。
 
 - 全 defaults: 385
-- CPU 一部検証: 98
-- 未個別評価: 286
+- CPU 一部検証: 100
+- 未個別評価: 284
 - 現状未消費・shared 通知: 1
 - Defaults declaration SHA-256: `98af0c0d08fad9c1c32eb03bed452794b6221b02f8f2a23aadcca4aaf9a10cfc`
 
@@ -68,8 +68,8 @@
 | `adapter_algorithm` | `"lora"` | CPU 一部検証: [backend/tests/iris_3b_lora_test.py](../../backend/tests/iris_3b_lora_test.py)<br>dense 全6 pair の train/save/generate/resume と native・teacher 初期化済み hybrid の round trip。DoHa/DoKr 全targetを独立dense式と strength 0/.35/1/-.4 で照合、全6 pair の API/YAML/runner/public capability を検証。INT8/ConvRot/FP8 の全 decomposed pair は tree変更前に拒否。FP32 rank4/alpha6 の bounded receipt、全config/dtypeと実weight GPUは未受入。 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/adapters/base_adapter.py](../../backend/core/training/adapters/base_adapter.py) |
 | `weight_decompose` | `False` | CPU 一部検証: [backend/tests/iris_3b_lora_test.py](../../backend/tests/iris_3b_lora_test.py)<br>dense 全6 pair の train/save/generate/resume と native・teacher 初期化済み hybrid の round trip。DoHa/DoKr 全targetを独立dense式と strength 0/.35/1/-.4 で照合、全6 pair の API/YAML/runner/public capability を検証。INT8/ConvRot/FP8 の全 decomposed pair は tree変更前に拒否。FP32 rank4/alpha6 の bounded receipt、全config/dtypeと実weight GPUは未受入。 | [backend/core/training/adapters/iris_3b_adapter.py](../../backend/core/training/adapters/iris_3b_adapter.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `adapter_config` | `{}` | 未個別評価 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/adapters/base_adapter.py](../../backend/core/training/adapters/base_adapter.py) |
-| `relora_merge_every` | `500` | 未個別評価 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/relora_trainer.py](../../backend/core/training/relora_trainer.py) |
-| `relora_merge_unit` | `"steps"` | 未個別評価 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/relora_trainer.py](../../backend/core/training/relora_trainer.py) |
+| `relora_merge_every` | `500` | CPU 一部検証: [backend/tests/iris_3b_relora_artifacts_test.py](../../backend/tests/iris_3b_relora_artifacts_test.py)<br>public ReLoRA は引き続き拒否。テスト内限定で gate を bypass し、interval1 × steps/epochs の実3更新で merge数3/2、merged base+adapter 保存と生成一致、SHA/metadata/path拒否、latestからcompanion除外とpaired保持を検証。merged-base resume、bundle rewind transaction、premerge retention、EMA/fused/offload、GPUは未実装・未受入。 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/relora_trainer.py](../../backend/core/training/relora_trainer.py) |
+| `relora_merge_unit` | `"steps"` | CPU 一部検証: [backend/tests/iris_3b_relora_artifacts_test.py](../../backend/tests/iris_3b_relora_artifacts_test.py)<br>public ReLoRA は引き続き拒否。テスト内限定で gate を bypass し、interval1 × steps/epochs の実3更新で merge数3/2、merged base+adapter 保存と生成一致、SHA/metadata/path拒否、latestからcompanion除外とpaired保持を検証。merged-base resume、bundle rewind transaction、premerge retention、EMA/fused/offload、GPUは未実装・未受入。 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/relora_trainer.py](../../backend/core/training/relora_trainer.py) |
 | `restart_warmup_steps` | `100` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `optimizer_reset_strategy` | `"full_reset"` | 未個別評価 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/relora_trainer.py](../../backend/core/training/relora_trainer.py) |
 | `optimizer_pruning_ratio` | `0.9` | 未個別評価 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/relora_trainer.py](../../backend/core/training/relora_trainer.py) |

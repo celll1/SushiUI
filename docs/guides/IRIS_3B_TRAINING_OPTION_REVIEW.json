@@ -493,5 +493,15 @@
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_nag_test.py",
     "scope": "joint attention画像tokenへの共有L2 NAG独立式、CFG有無×3sampler、cutoff 0/3/100000のnoise/signal単位、scale1 no-op、nested/例外復元、native/residual/hybrid、実full/LoRA Heun preview、YAML/runnerの6値とzero cutoffをCPU検証。TE・PiT attentionは変更しない。追加の backend/tests/iris_3b_packed_nag_test.py は INT8/ConvRot/FP8 ×3sampler×CFG1/3 の18 FP32 CPU case。通常packed有限性・保存tensor bytes・固定dequantと同packed basisの浮動展開を照合。通常ConvRot reloadはabsolute .001 bound（bit-exact未証明）、固定dequantはrtol2e-6/atol2e-7。実weight GPU、外部kernel、owner buildは未受入。"
+  },
+  "relora_merge_every": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_relora_artifacts_test.py",
+    "scope": "public ReLoRA は引き続き拒否。テスト内限定で gate を bypass し、interval1 × steps/epochs の実3更新で merge数3/2、merged base+adapter 保存と生成一致、SHA/metadata/path拒否、latestからcompanion除外とpaired保持を検証。merged-base resume、bundle rewind transaction、premerge retention、EMA/fused/offload、GPUは未実装・未受入。"
+  },
+  "relora_merge_unit": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_relora_artifacts_test.py",
+    "scope": "public ReLoRA は引き続き拒否。テスト内限定で gate を bypass し、interval1 × steps/epochs の実3更新で merge数3/2、merged base+adapter 保存と生成一致、SHA/metadata/path拒否、latestからcompanion除外とpaired保持を検証。merged-base resume、bundle rewind transaction、premerge retention、EMA/fused/offload、GPUは未実装・未受入。"
   }
 }

@@ -1827,7 +1827,7 @@ def _list_checkpoint_entries(
         entries.append(p)
     for p in output_dir.glob("*_step_*.safetensors"):
         if (_is_shard_member(p.name) or _is_provisional_shard(p.name)
-                or p.name.endswith(".repa.safetensors")):
+                or p.name.endswith((".repa.safetensors", "_relora_base.safetensors"))):
             continue
         if _is_excluded(p.name):
             continue
@@ -1857,7 +1857,8 @@ def _checkpoint_member_files(entry_path: Path) -> List[Path]:
 
     name = entry_path.name
     if not name.endswith(_INDEX_SUFFIX):
-        return [entry_path]
+        companion=entry_path.with_name(entry_path.stem+"_relora_base.safetensors")
+        return [entry_path,companion] if companion.is_file() else [entry_path]
 
     files: List[Path] = [entry_path]
     directory = entry_path.parent

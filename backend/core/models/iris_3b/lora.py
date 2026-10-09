@@ -26,6 +26,13 @@ def generation_adapters(model,configs,*,resolve_path,warn=None):
     def prepare(file):
         if file.metadata.get("model_type")!="iris_3b":
             raise AdapterIncompatible("Iris adapters require model_type=iris_3b metadata")
+        from .relora_artifacts import META_BASE,resolve_base
+        if META_BASE in file.metadata:
+            resolve_base(file.path,file.metadata)
+            import json
+            required=json.loads(file.metadata[META_BASE])["sha256"]
+            if getattr(model,"_iris_relora_base_sha256",None)!=required:
+                raise AdapterIncompatible("Iris ReLoRA adapter requires its recorded merged base checkpoint")
         return normalise_lora_state_dict(file.tensors)
     def build(request):
         group=request.prepared.get(request.module_path)

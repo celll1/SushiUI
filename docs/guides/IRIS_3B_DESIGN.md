@@ -1,6 +1,6 @@
 # Iris-3B integration
 
-Status: image generation, full/additive training, packed artifacts, shared attention and residual/hybrid rewiring are CPU verified; remaining controls and actual-weight GPU acceptance are in progress.
+Status: native and INT8 ConvRot basic generation have actual-weight GPU receipts; full/additive training, shared attention and residual/hybrid rewiring are CPU verified. Remaining controls, broader GPU and owner UI acceptance are in progress.
 The plan is [IRIS_3B_IMPLEMENTATION_PLAN.md](IRIS_3B_IMPLEMENTATION_PLAN.md).
 
 ## Native contract
@@ -723,16 +723,16 @@ reviews, one unused-key notice, 317 pending individual reviews).
 | Surface | Current state | Remaining gate |
 |---|---|---|
 | Official source/license | Vendored, pinned; LICENSE/NOTICE preserved | Continued file-level parity audit |
-| Official package / floating loader | CPU verified against real T2I weights and TE | GPU generation |
+| Official package / floating loader | CPU and standalone basic GPU txt2img verified against real T2I weights and TE | Broader GPU operations and live API lifecycle |
 | Native/shared artifact save/reload | CPU verified, single/sharded and shared trainer state/resume | Actual-weight GPU acceptance |
 | Native/shared velocity training hooks | Public full trainer; CPU math/gradients/MNT/reconstruction/REPA captures and EMA save/resume/export verified | Remaining options and GPU EMA acceptance |
-| DPM++ / Euler / Heun sampling | Public pipeline, shared generation/training-sample CFG schedules/SNR limiter/threshold wired, CPU verified | Running API lifecycle and actual-weight GPU images |
+| DPM++ / Euler / Heun sampling | Public pipeline and shared CFG controls CPU verified; basic DPM++ actual-weight GPU txt2img recorded | Euler/Heun/advanced-control GPU and running API lifecycle |
 | Img2img / mask / outpaint | CPU fixed-step schedules, image/float-pixel resize filters, pure-noise outpaint initialization and common orchestration/paste verified | Advanced outpaint controls, live API/GPU acceptance |
 | Generation LoRA / training adapters | Dense LoRA/LoHa/LoKr/DoRA/DoHa/DoKr and packed additive families CPU train/save/resume/generation/cleanup verified | Packed decomposition refused; actual-weight GPU |
 | Full / LoRA / ReLoRA / ControlNet training | Public full/LoRA save/resume; packed full opt-in materialization and additive training CPU verified | ReLoRA/ControlNet, remaining options and actual-weight GPU |
 | Cache / REPA / loss options / memory options | Four TE modes, content-identified cache, MNT/CFG/accumulation, RGB SNR/Energy/both and REPA hooks CPU verified | Remaining individual options, memory paths and GPU acceptance |
 | Shared attention | Native/Flash/Sage/TQ conduit wiring, mask/GQA/mode policy and full/LoRA replay CPU verified | External GPU kernels and owner build |
-| INT8 ConvRot / INT8 / FP8 | CPU packed save/load/aliases/forward/gradients and official ConvRot derivative verified | Runtime controls, optimized quantized training, GPU error/image acceptance |
+| INT8 ConvRot / INT8 / FP8 | CPU packed artifacts and actual-weight ConvRot basic GPU txt2img recorded | Broader quantization GPU parity, runtime controls and optimized training |
 | Depth / restoration | Upstream native code present | Separate package operation routing and UI |
 | Iris U-net/hybrid | Public residual/hybrid full/LoRA; native RGB teacher fitting/rollback, public initialization job/publication, lineage, streams, gradients, packed artifacts, train/resume and generation CPU verified | Block swap/partition integration and actual-weight GPU acceptance |
 | OpenAPI / public defaults / frontend | Image model/default/sampler and generation CFG controls wired; static review | Remaining advanced controls, full operation review; owner build |
@@ -1139,3 +1139,35 @@ currently serves one file, so Iris ReLoRA needs bundle export to retain its base
 and resume sidecars. Public training remains gated for that and extended EMA,
 fused/offload, MNT, REPA and actual-weight GPU acceptance; owner frontend
 build/typecheck remains pending.
+
+
+## Release license reconfirmation
+
+The official [Iris model card](https://huggingface.co/speridlabs/iris-3b)
+declares Apache-2.0 for the released weights. The
+[code LICENSE](https://github.com/speridlabs/iris-3b/blob/a8d15239dea469aba042cfa56ca3bb4e450d5ebc/LICENSE)
+is Apache License 2.0. The external
+[Qwen3-VL-4B-Instruct model card](https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct)
+also declares Apache-2.0. The downloaded original package and vendored code
+retain LICENSE/NOTICE; the ConvRot derivative retains its provenance and the
+original floating checkpoint. Verification date: 2026-10-10.
+
+## Actual-weight standalone GPU generation
+
+The bounded receipt is recorded in
+[IRIS_3B_GPU_GENERATION_2026_10.md](../audits/IRIS_3B_GPU_GENERATION_2026_10.md).
+It uses the production Iris mixin and local actual Qwen3-VL encoder in a separate
+process, leaving the owner's running backend and selected model untouched.
+The native 1024px, 100-step, CFG-3 DPM++ image visibly follows the fox/snow
+prompt. The 256px four-step smoke images have severe grid artifacts and are
+functional execution receipts only. These observations do not validate all
+prompts, sampling controls, external attention kernels, training, adapters or
+residual/hybrid GPU quality. They supersede earlier blanket GPU-pending statements
+only for the explicitly recorded basic txt2img cases.
+
+The owner's main was also read through `d55585f2`. The later Anima experiments
+still decline a quality/default acceptance: conditional/null difference errors
+remain and CFG amplifies them. These results cannot establish Iris hybrid
+quality. No owner preset or run was changed; these latest documentary experiments
+have not yet been merged into this branch, whose previous owner merge is
+`506344c7`.

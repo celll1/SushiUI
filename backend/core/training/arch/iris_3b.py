@@ -16,7 +16,7 @@ class Iris3BArchHandler(ArchHandler):
     supplies_predicted_latent = True
     wires_sample_step_progress = True
     adapter_capability = declare_adapter_capability("iris_3b", additive_family=True,
-        initial_dora="refused", additive_reason="Iris adapter integration is pending",
+        initial_dora="dense_only", additive_reason="Iris decomposed LoHa/LoKr integration is pending",
         quantized_base_reason="Iris quantized adapter integration is pending")
 
     def lora_adapter_class(self):

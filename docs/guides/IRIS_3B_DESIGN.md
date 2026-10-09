@@ -63,20 +63,24 @@ content hashes. RGB inputs bypass the wasteful latent disk cache. Checkpoints ho
 output dtype without changing live parameters, and retain the local TE reference
 when saved outside the original package directory.
 
-TE training, extended adapter algebras and shared block swap/attention remain pending. Unsupported
+TE training, DoHa/DoKr and shared block swap/attention remain pending. Unsupported
 attention selections fail before the model loads. Full training is CPU verified;
 actual-weight GPU/API and owner UI acceptance remain pending.
 
 ## Shared LoRA integration
 
-Ordinary LoRA trains native Linear modules through BaseLoRAAdapter and generates
+LoRA, LoHa, LoKr and dense DoRA train native Linear modules through BaseLoRAAdapter and generates
 through AdapterSession. Shared modulation cores are excluded because their hidden
 block references require explicit rebinding when replaced. PixelEmbedder reads
 Linear width, so the Iris training wrapper preserves in_features/out_features.
 The session supports multiple files, strength, apply_to_unet and step ranges,
 restoring original modules after success, cancellation or failed installation.
 Architecture metadata and exact target/rank/alpha sets are checked on resume.
-File scanning identifies Iris independently of the loaded model.
+File scanning identifies Iris independently of the loaded model. Each of the four
+pairs passes the real-tree save/restore/session/stack gate and a real shared-trainer
+resume/update gate (nine Iris adapter cases total). AdapterSpec's architecture mirror
+is synchronized with all 18 registry entries. The older shipped-pair fixture remains
+stale for five architectures; this is separate from the per-Iris round-trip gates.
 
 The real tiny-tree gate trains 56 targets and restores branch tensors through
 LoRATrainer. Full model output differs from the generation composite by at most
@@ -88,7 +92,7 @@ restoration pass. Actual release-weight GPU and owner UI acceptance remain pendi
 ## Verification as of 2026-10-10
 
 - Iris native/generation/hooks/full-trainer plus shared capability/CFG suites:
-  90 tests passed before the LoRA phase; 93 passed with its three acceptance cases. All changed Python compiled, routes/full trainer/train runner
+  100 tests passed after the four-pair adapter phase, including the architecture-mirror gate. All changed Python compiled, routes/full trainer/train runner
   imported and OpenAPI parsed with CUDA uninitialized. Shared sample plumbing
   reached 120 passes before an existing Ideogram4 fixture expected refusal despite
   its current experimental sample capability. Owner frontend build/type-check is
@@ -156,7 +160,7 @@ restoration pass. Actual release-weight GPU and owner UI acceptance remain pendi
 | Native/shared velocity training hooks | Public full trainer; CPU math/gradients/MNT/reconstruction/REPA captures verified | Remaining options and EMA acceptance |
 | DPM++ / Euler / Heun sampling | Public pipeline wired, CPU verified | Running API lifecycle and actual-weight GPU images |
 | Img2img / mask operation | Pipeline wired, exact CPU source/mask preservation | Outpaint acceptance and full resize policies |
-| Generation LoRA / training adapters | Ordinary LoRA CPU train/save/resume/generation/stack/cleanup verified | Extended pair gates and actual-weight GPU |
+| Generation LoRA / training adapters | LoRA/LoHa/LoKr/DoRA CPU train/save/resume/generation/stack/cleanup verified | Quantized pair gates and actual-weight GPU |
 | Full / LoRA / ReLoRA / ControlNet training | Public full and LoRA training save/resume verified; ReLoRA/ControlNet pending and refused | Adapter wiring and actual-weight GPU coverage |
 | Cache / REPA / loss options / memory options | Four TE modes, content-identified cache, MNT/CFG/accumulation and REPA hooks CPU verified | Full option matrix, remaining memory paths |
 | INT8 ConvRot / FP8 / other quantization | Pending assessment | Targets, shared modulation references, reload/error measurements |

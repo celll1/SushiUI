@@ -59,8 +59,8 @@ RANK_REQUIRED: Tuple[str, ...] = (ALGORITHM_LORA, ALGORITHM_LOHA)
 #: pattern as ``api.arch_capabilities.CFG_NULL_STAGE_BY_ARCH``;
 #: ``adapter_spec_targets_cheap_test.py`` asserts the two sets are equal.
 KNOWN_ARCHITECTURES = frozenset({
-    "sd15", "sdxl", "zimage", "anima", "lens", "ideogram4", "minit2i",
-    "krea2", "qwen_image_21", "ming_image_01", "flux2", "ltx2", "minimax_h3", "acestep", "sensenova",
+    "iris_3b", "sd15", "sdxl", "zimage", "anima", "lens", "ideogram4", "minit2i",
+    "krea2", "qwen_image_21", "ming_image_01", "flux2", "ltx2", "minimax_h3", "acestep", "sensenova", "sensenova_sdxl_chimera", "yue2",
 })
 
 _METADATA_TRUE = ("true", "1")

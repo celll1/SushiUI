@@ -8,9 +8,12 @@ from core.training.adapters.iris_3b_adapter import Iris3BLoRAAdapter
 from core.models.iris_3b.lora import generation_adapters,iter_lora_slots
 
 
-def test_train_save_generation_stack_and_cleanup(tmp_path):
+@pytest.mark.parametrize("algorithm,decompose",[("lora",False),("loha",False),("lokr",False),("lora",True)])
+def test_train_save_generation_stack_and_cleanup(tmp_path,algorithm,decompose):
     trainer,ctx,positive,_=fixture()
     base=deepcopy(trainer.transformer)
+    trainer.adapter_algorithm=algorithm
+    trainer.weight_decompose=decompose
     trainer.output_dtype=torch.float32
     trainer.lora_dropout=0.
     adapter=Iris3BLoRAAdapter(trainer,4,6,torch.float32)
@@ -60,7 +63,8 @@ def test_train_save_generation_stack_and_cleanup(tmp_path):
     assert all(dict(base.named_modules())[key] is module for key,module in before.items())
 
 
-def test_shared_lora_trainer_dataset_and_checkpoint_resume(tmp_path,monkeypatch):
+@pytest.mark.parametrize("algorithm,decompose",[("lora",False),("loha",False),("lokr",False),("lora",True)])
+def test_shared_lora_trainer_dataset_and_checkpoint_resume(tmp_path,monkeypatch,algorithm,decompose):
     from iris_3b_full_trainer_test import setup
     from core.training.lora_trainer import LoRATrainer
     owner,data,root=setup(tmp_path,monkeypatch,'pre_encoded_cache')
@@ -68,6 +72,7 @@ def test_shared_lora_trainer_dataset_and_checkpoint_resume(tmp_path,monkeypatch)
     options=dict(model_path=str(root),output_dir=str(tmp_path/'lora_run'),device='cpu',
         weight_dtype='fp32',training_dtype='fp32',vae_dtype='fp32',mixed_precision=False,
         attention_backend='native',lora_rank=4,lora_alpha=6,
+        adapter_algorithm=algorithm,weight_decompose=decompose,
         train_config={'seed':17,'text_encoding_mode':'pre_encoded_cache'})
     owner=LoRATrainer(**options)
     def run(owner,steps):

@@ -417,22 +417,51 @@ explanation; owner build/type-check remains pending.
 ## Implementation table (intermediate)
 
 The exhaustive [training defaults census](IRIS_3B_TRAINING_OPTION_CENSUS.md)
-currently lists all 385 central defaults: 39 have bounded CPU evidence, eight
-regularization controls are feasible but unwired, one Min-SNR control is unused
-with a shared notice, and 337 remain individually unevaluated. Static references in that census are lookup
+currently lists all 385 central defaults: 47 have bounded CPU evidence, one
+Min-SNR control is unused with a shared notice, and 337 remain individually
+unevaluated. Static references in that census are lookup
 candidates, not support declarations. The review JSON records explicit evidence
 and scope; `tools/audit_iris_3b_training_options.py --check` verifies coverage and
 freshness without importing the trainer. Dataset/concept-specific fields outside
 `TRAINING_DEFAULTS` still require a separate audit. This is an intermediate table,
 not completion of the requested option evaluation.
 
-The regularization audit found a concrete gap: Iris already computes differentiable
-predicted RGB x0 but does not call shared SNR/Energy regularizers. Their adaptive
-weight must use the shifted noise sigma, not unshifted sampling density or integer
-model time. The UI currently toggles positive weight values without selecting the
-runner's `regularization_type`; its simultaneous-checkbox claim also exceeds the
-runner's single `snr`/`energy` selection. Wiring the losses and correcting this
-UI/API/runner contract is the next implementation work, not a verified capability.
+Iris now applies shared SNR/Energy regularizers to differentiable predicted RGB
+x0, using the shifted noise sigma for adaptive weighting. `regularization_type`
+selects `snr`, `energy`, `both`, or disabled (`none`/null); every shared runner
+branch initializes the same selection through one helper. Positive weight values
+alone do not enable a loss. API/config/helper defaults read the central table;
+invalid modes, penalties and nonfinite/negative weights are refused.
+
+The frontend checkboxes change selection while retaining weights for re-enabling.
+Restored single/both/disabled modes map to their respective controls and request
+values. The SNR label describes power/spatial-variance statistics. Owner frontend
+build/type-check and physical GPU/image-quality acceptance remain pending.
+
+CPU numerical acceptance covers 72 cases across FP32/FP16/BF16, SNR/energy/both,
+penalty modes, adaptive weighting and energy normalization, with independently
+computed losses and parameter gradients. Manual variance reduction differs from
+Torch's variance gradient by a measured 3.8e-8 in a 6.7e-4 gradient; FP32 gradient
+comparison uses rtol 1e-5/atol 1e-7. Six real shared full/LoRA trainer cases verify
+selected loss calls, finite updates and checkpoint writing. API/default selection,
+YAML forwarding and atomic invalid-config refusal are checked separately. No
+Iris image-quality improvement is inferred from these mathematical/wiring checks.
+
+The shared loss-notice source audit now resolves imported module aliases and the
+YuE2 dedicated token loop. Iris, Qwen and Ming explicitly declare their existing
+non-consumption of VAE crop-decode loss; the known refusal set matches current
+architectures. The existing Min-SNR warning remains appropriate for Iris's native
+velocity objective.
+
+Regularization plus shared loss-notice regression passes 121 tests. The broader
+Iris/config/default-roundtrip/capability/crop-aux selection passes 394 tests and
+six subtests, with one failure and 27 setup errors confined to the unchanged
+`crop_decode_aux_gradient_test.py`: its historical `095206c0` object is absent
+(confirmed by `git cat-file`), and its Z-Image fixture lacks `transformer_original`.
+The Z-Image ops and historical crop test are unchanged by this phase; the broader
+suite is not claimed green. Changed backend compilation, real imports and OpenAPI
+parsing pass with CUDA uninitialized. Frontend mode/state/types/request/defaults
+were statically reviewed; owner build/type-check remains pending.
 
 
 | Surface | Current state | Remaining gate |
@@ -445,7 +474,7 @@ UI/API/runner contract is the next implementation work, not a verified capabilit
 | Img2img / mask operation | Pipeline wired, exact CPU source/mask preservation | Outpaint acceptance and full resize policies |
 | Generation LoRA / training adapters | Dense LoRA/LoHa/LoKr/DoRA and packed additive families CPU train/save/resume/generation/cleanup verified | Packed DoRA implementation and actual-weight GPU |
 | Full / LoRA / ReLoRA / ControlNet training | Public full/LoRA save/resume; packed full opt-in materialization and additive training CPU verified | ReLoRA/ControlNet, remaining options and actual-weight GPU |
-| Cache / REPA / loss options / memory options | Four TE modes, content-identified cache, MNT/CFG/accumulation and REPA hooks CPU verified | Full option matrix, remaining memory paths |
+| Cache / REPA / loss options / memory options | Four TE modes, content-identified cache, MNT/CFG/accumulation, RGB SNR/Energy/both and REPA hooks CPU verified | Remaining individual options, memory paths and GPU acceptance |
 | Shared attention | Native/Flash/Sage/TQ conduit wiring, mask/GQA/mode policy and full/LoRA replay CPU verified | External GPU kernels and owner build |
 | INT8 ConvRot / INT8 / FP8 | CPU packed save/load/aliases/forward/gradients and official ConvRot derivative verified | Runtime controls, optimized quantized training, GPU error/image acceptance |
 | Depth / restoration | Upstream native code present | Separate package operation routing and UI |

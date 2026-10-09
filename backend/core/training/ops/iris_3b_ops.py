@@ -153,6 +153,10 @@ def train_step(trainer, ctx):
     recon = F.mse_loss(pred_x0, images.float())
     weight = float(getattr(trainer, "reconstruction_loss_weight", 0.) or 0.)
     loss = (1-weight)*loss + weight*recon if weight else loss
+    for regularizer in (getattr(trainer, "snr_regularization_loss", None),
+                        getattr(trainer, "energy_regularization_loss", None)):
+        if regularizer is not None:
+            loss = loss + regularizer(pred_x0, images.float(), sigma.flatten())
     if capture:
         from core.training.repa import apply_repa_loss
         trainer._ensure_repa_on_device()

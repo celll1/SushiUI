@@ -13,6 +13,7 @@ class Iris3BArchHandler(ArchHandler):
     velocity_sign = "eps_minus_x0"
     cfg_null_stage = "caption"
     consumes_reconstruction_loss_weight = True
+    consumes_crop_decode_loss = False
     supplies_predicted_latent = True
     wires_sample_step_progress = True
     adapter_capability = declare_adapter_capability("iris_3b", additive_family=True,

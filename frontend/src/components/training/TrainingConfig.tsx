@@ -546,16 +546,21 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const [adaptiveAutoMinBinObservations, setAdaptiveAutoMinBinObservations] = useState<number>(8);
   const [adaptiveAutoMinBinProbability, setAdaptiveAutoMinBinProbability] = useState<number>(0.01);
 
-  // Regularization settings (prevent overbaking)
-  // Regularization (Phase 3j: migrated to params)
-  const regularizationType = params.regularization_type ?? "none";
-  const snrRegularizationWeight = params.snr_regularization_weight ?? 0.0;
-  const snrTimestepAdaptive = params.snr_timestep_adaptive ?? true;
-  const snrPenaltyMode = params.snr_penalty_mode ?? "relu";
-  const energyRegularizationWeight = params.energy_regularization_weight ?? 0.0;
-  const energyTimestepAdaptive = params.energy_timestep_adaptive ?? true;
-  const energyPenaltyMode = params.energy_penalty_mode ?? "under";
-  const energyNormalizeByPixels = params.energy_normalize_by_pixels ?? true;
+  const regularizationType = params.regularization_type !== undefined ? params.regularization_type : schemaTrainingDefaults?.regularization_type;
+  const snrRegularizationEnabled = regularizationType === "snr" || regularizationType === "both";
+  const energyRegularizationEnabled = regularizationType === "energy" || regularizationType === "both";
+  const snrRegularizationWeight = params.snr_regularization_weight ?? schemaTrainingDefaults?.snr_regularization_weight;
+  const snrTimestepAdaptive = params.snr_timestep_adaptive ?? schemaTrainingDefaults?.snr_timestep_adaptive;
+  const snrPenaltyMode = params.snr_penalty_mode ?? schemaTrainingDefaults?.snr_penalty_mode;
+  const energyRegularizationWeight = params.energy_regularization_weight ?? schemaTrainingDefaults?.energy_regularization_weight;
+  const energyTimestepAdaptive = params.energy_timestep_adaptive ?? schemaTrainingDefaults?.energy_timestep_adaptive;
+  const energyPenaltyMode = params.energy_penalty_mode ?? schemaTrainingDefaults?.energy_penalty_mode;
+  const energyNormalizeByPixels = params.energy_normalize_by_pixels ?? schemaTrainingDefaults?.energy_normalize_by_pixels;
+  const setRegularizationEnabled = (kind: "snr" | "energy", enabled: boolean) => {
+    const snr = kind === "snr" ? enabled : snrRegularizationEnabled;
+    const energy = kind === "energy" ? enabled : energyRegularizationEnabled;
+    updateParam("regularization_type", snr ? (energy ? "both" : "snr") : (energy ? "energy" : null));
+  };
 
   // Unified Training Framework settings
   // Unified Training Framework (Phase 3j: migrated to params)
@@ -1104,7 +1109,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
           auto_min_bin_probability: adaptiveAutoMinBinProbability,
         },
       },
-      regularization_type: regularizationType !== "none" ? regularizationType : null,
+      regularization_type: regularizationType === "none" ? null : regularizationType,
       controlnet_type: trainingMethod === "controlnet" ? params.controlnet_type : undefined,
       controlnet_pretrained_path: trainingMethod === "controlnet" && params.controlnet_pretrained_path ? params.controlnet_pretrained_path : undefined,
       controlnet_init_from_unet: trainingMethod === "controlnet" ? params.controlnet_init_from_unet : undefined,
@@ -4188,7 +4193,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   Regularization (Prevent Overbaking)
                 </label>
                 <p className="text-xs text-gray-500 mt-1">
-                  Both SNR and Energy regularization can be enabled simultaneously for comprehensive overbaking prevention.
+                  SNR and energy losses compare predicted clean samples with the training target. Enable either or both independently.
                 </p>
               </div>
 
@@ -4196,14 +4201,14 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <div className="space-y-3 p-2 bg-gray-800/30 rounded border border-gray-700/30">
                 <div className="flex items-center justify-between">
                   <label className="block text-xs text-gray-300 font-semibold">
-                    SNR Regularization (Frequency Domain)
+                    SNR Regularization (Signal Statistics)
                   </label>
                   <div className="flex items-center space-x-2">
                     <input
                       type="checkbox"
                       id="enable-snr-reg"
-                      checked={snrRegularizationWeight > 0}
-                      onChange={(e) => updateParam("snr_regularization_weight", e.target.checked ? 0.1 : 0.0)}
+                      checked={snrRegularizationEnabled}
+                      onChange={(e) => setRegularizationEnabled("snr", e.target.checked)}
                       className="w-4 h-4"
                     />
                     <label htmlFor="enable-snr-reg" className="text-xs text-gray-400 cursor-pointer">
@@ -4212,10 +4217,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   </div>
                 </div>
                 <p className="text-xs text-gray-500">
-                  Penalizes high SNR in predicted latents (prevents over-denoising in frequency domain)
+                  Penalizes a change in signal power relative to spatial variance in predicted clean samples.
                 </p>
 
-              {snrRegularizationWeight > 0 && (
+              {snrRegularizationEnabled && (
                 <>
                   <div>
                     <label className="block text-xs text-gray-400 mb-1">
@@ -4223,14 +4228,14 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     </label>
                     <input
                       type="number"
-                      value={snrRegularizationWeight}
-                      onChange={(e) => updateParam("snr_regularization_weight", e.target.value === '' ? (undefined as any) : parseFloat(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("snr_regularization_weight", 0.0); }}
+                      value={snrRegularizationWeight ?? ""}
+                      onChange={(e) => updateParam("snr_regularization_weight", e.target.value === '' ? (undefined as any) : parseFloat(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) { if (schemaTrainingDefaults?.snr_regularization_weight !== undefined) updateParam("snr_regularization_weight", schemaTrainingDefaults.snr_regularization_weight); } }}
                       min="0.0"
                       max="1.0"
                       step="any"
                       className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
                     />
-                    <p className="text-xs text-gray-500 mt-1">Recommended: 0.1</p>
+                    <p className="text-xs text-gray-500 mt-1">Default weight: {schemaTrainingDefaults?.snr_regularization_weight}</p>
                   </div>
 
                   <div className="flex items-center space-x-2">
@@ -4273,8 +4278,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     <input
                       type="checkbox"
                       id="enable-energy-reg"
-                      checked={energyRegularizationWeight > 0}
-                      onChange={(e) => updateParam("energy_regularization_weight", e.target.checked ? 0.1 : 0.0)}
+                      checked={energyRegularizationEnabled}
+                      onChange={(e) => setRegularizationEnabled("energy", e.target.checked)}
                       className="w-4 h-4"
                     />
                     <label htmlFor="enable-energy-reg" className="text-xs text-gray-400 cursor-pointer">
@@ -4283,10 +4288,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   </div>
                 </div>
                 <p className="text-xs text-gray-500">
-                  Penalizes energy deviation in predicted latents (prevents detail loss in spatial domain)
+                  Penalizes energy deviation in predicted clean samples.
                 </p>
 
-              {energyRegularizationWeight > 0 && (
+              {energyRegularizationEnabled && (
                 <>
                   <div>
                     <label className="block text-xs text-gray-400 mb-1">
@@ -4294,14 +4299,14 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     </label>
                     <input
                       type="number"
-                      value={energyRegularizationWeight}
-                      onChange={(e) => updateParam("energy_regularization_weight", e.target.value === '' ? (undefined as any) : parseFloat(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("energy_regularization_weight", 0.0); }}
+                      value={energyRegularizationWeight ?? ""}
+                      onChange={(e) => updateParam("energy_regularization_weight", e.target.value === '' ? (undefined as any) : parseFloat(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) { if (schemaTrainingDefaults?.energy_regularization_weight !== undefined) updateParam("energy_regularization_weight", schemaTrainingDefaults.energy_regularization_weight); } }}
                       min="0.0"
                       max="1.0"
                       step="any"
                       className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
                     />
-                    <p className="text-xs text-gray-500 mt-1">Recommended: 0.1</p>
+                    <p className="text-xs text-gray-500 mt-1">Default weight: {schemaTrainingDefaults?.energy_regularization_weight}</p>
                   </div>
 
                   <div className="flex items-center space-x-2">
@@ -4326,7 +4331,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       onChange={(e) => updateParam("energy_penalty_mode", e.target.value)}
                       className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
                     >
-                      <option value="under">Under (one-sided, penalize only energy loss - recommended)</option>
+                      <option value="under">Under (one-sided, penalize only energy loss)</option>
                       <option value="abs">Absolute (two-sided, penalize any deviation)</option>
                     </select>
                   </div>

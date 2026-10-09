@@ -5342,9 +5342,9 @@ class BaseTrainer(ABC):
             flux2), with the same prediction_target == "epsilon" gate. No other
             op module references min_snr_gamma.
           - snr_regularization_loss / energy_regularization_loss: read only in
-            ops/sd_sdxl_ops.py, ops/flux2_ops.py, ops/zimage_ops.py (sd15, sdxl,
-            flux2, zimage). train_step_controlnet never reads either attribute,
-            so ControlNet training does not consume them on any architecture.
+            ops/sd_sdxl_ops.py, ops/flux2_ops.py, ops/zimage_ops.py, ops/iris_3b_ops.py
+            (sd15, sdxl, flux2, zimage, iris_3b). train_step_controlnet never
+            reads either attribute, so ControlNet training consumes neither.
           - reconstruction_loss_weight: per-arch consumption is declared by
             ArchHandler.consumes_reconstruction_loss_weight, not listed here
             (unused_loss_regularization_warning_test.py pins each declaration
@@ -5362,7 +5362,7 @@ class BaseTrainer(ABC):
         use_condition_images = bool(getattr(self, "use_condition_images", False))
         prediction_target = getattr(self, "prediction_target", "epsilon")
         min_snr_archs = {"sd15", "sdxl", "zimage", "flux2"} if use_condition_images else {"sd15", "sdxl"}
-        regularization_archs = set() if use_condition_images else {"sd15", "sdxl", "flux2", "zimage"}
+        regularization_archs = set() if use_condition_images else {"sd15", "sdxl", "flux2", "zimage", "iris_3b"}
 
         unused = []
         if self.min_snr_gamma > 0:

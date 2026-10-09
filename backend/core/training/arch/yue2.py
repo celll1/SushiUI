@@ -15,6 +15,7 @@ class YuE2ArchHandler(ArchHandler):
     )
     pixel_align = 1
     consumes_reconstruction_loss_weight = False
+    consumes_crop_decode_loss = False
 
     def lora_adapter_class(self):
         from core.training.adapters import YuE2LoRAAdapter

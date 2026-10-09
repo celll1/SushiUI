@@ -29168,23 +29168,34 @@ components:
         regularization_type:
           type: 'string'
           nullable: true
+          default: null
+          enum: ['none', 'snr', 'energy', 'both', null]
+          description: >-
+            Select SNR, energy, or both auxiliary losses. Null or none disables
+            both while preserving their configured weights. Iris applies these
+            losses to predicted clean RGB using the shifted noise sigma.
+          example: 'both'
         snr_regularization_weight:
           type: 'number'
+          minimum: 0
           default: 0.1
         snr_timestep_adaptive:
           type: 'boolean'
           default: true
         snr_penalty_mode:
           type: 'string'
+          enum: ['relu', 'abs']
           default: 'relu'
         energy_regularization_weight:
           type: 'number'
+          minimum: 0
           default: 0.05
         energy_timestep_adaptive:
           type: 'boolean'
           default: true
         energy_penalty_mode:
           type: 'string'
+          enum: ['under', 'abs']
           default: 'abs'
         energy_normalize_by_pixels:
           type: 'boolean'

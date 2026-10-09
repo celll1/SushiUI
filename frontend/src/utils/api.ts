@@ -7746,7 +7746,7 @@ export interface TrainingRunCreateRequest {
   // 0 trains on the video half only. Ignored by every other architecture.
   audio_loss_weight?: number;
   // Regularization
-  regularization_type?: string | null;
+  regularization_type?: "none" | "snr" | "energy" | "both" | null;
   snr_regularization_weight?: number;
   snr_timestep_adaptive?: boolean;
   snr_penalty_mode?: string;

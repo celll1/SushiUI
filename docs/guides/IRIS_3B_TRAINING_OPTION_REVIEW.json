@@ -195,44 +195,44 @@
     "scope": "native 二 stream residual／hybrid full と residual LoRA、artifact 継承。hybrid swap／REPA は未対応。"
   },
   "regularization_type": {
-    "status": "実装可能・未配線",
-    "evidence": "backend/core/training/ops/iris_3b_ops.py",
-    "scope": "Iris は予測 RGB x0 を算出済みだが共有 SNR／Energy regularizer を呼ばない。shift 後 sigma による timestep weight を接続する。UI checkbox は weights のみ変更し、runner は regularization_type を選択するため両者の配線修正も必要。"
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_regularization_test.py",
+    "scope": "SNR／Energy／both を予測 RGB x0 と shift 後 sigma に接続。FP32／FP16／BF16 の独立損失・勾配 oracle、full／LoRA 実学習、API／YAML 選択・不正値拒否を検証。UI は mode と weight を別状態として静的確認。GPU／owner build は未受入。"
   },
   "snr_regularization_weight": {
-    "status": "実装可能・未配線",
-    "evidence": "backend/core/training/ops/iris_3b_ops.py",
-    "scope": "Iris は予測 RGB x0 を算出済みだが共有 SNR／Energy regularizer を呼ばない。shift 後 sigma による timestep weight を接続する。UI checkbox は weights のみ変更し、runner は regularization_type を選択するため両者の配線修正も必要。"
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_regularization_test.py",
+    "scope": "SNR／Energy／both を予測 RGB x0 と shift 後 sigma に接続。FP32／FP16／BF16 の独立損失・勾配 oracle、full／LoRA 実学習、API／YAML 選択・不正値拒否を検証。UI は mode と weight を別状態として静的確認。GPU／owner build は未受入。"
   },
   "snr_timestep_adaptive": {
-    "status": "実装可能・未配線",
-    "evidence": "backend/core/training/ops/iris_3b_ops.py",
-    "scope": "Iris は予測 RGB x0 を算出済みだが共有 SNR／Energy regularizer を呼ばない。shift 後 sigma による timestep weight を接続する。UI checkbox は weights のみ変更し、runner は regularization_type を選択するため両者の配線修正も必要。"
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_regularization_test.py",
+    "scope": "SNR／Energy／both を予測 RGB x0 と shift 後 sigma に接続。FP32／FP16／BF16 の独立損失・勾配 oracle、full／LoRA 実学習、API／YAML 選択・不正値拒否を検証。UI は mode と weight を別状態として静的確認。GPU／owner build は未受入。"
   },
   "snr_penalty_mode": {
-    "status": "実装可能・未配線",
-    "evidence": "backend/core/training/ops/iris_3b_ops.py",
-    "scope": "Iris は予測 RGB x0 を算出済みだが共有 SNR／Energy regularizer を呼ばない。shift 後 sigma による timestep weight を接続する。UI checkbox は weights のみ変更し、runner は regularization_type を選択するため両者の配線修正も必要。"
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_regularization_test.py",
+    "scope": "SNR／Energy／both を予測 RGB x0 と shift 後 sigma に接続。FP32／FP16／BF16 の独立損失・勾配 oracle、full／LoRA 実学習、API／YAML 選択・不正値拒否を検証。UI は mode と weight を別状態として静的確認。GPU／owner build は未受入。"
   },
   "energy_regularization_weight": {
-    "status": "実装可能・未配線",
-    "evidence": "backend/core/training/ops/iris_3b_ops.py",
-    "scope": "Iris は予測 RGB x0 を算出済みだが共有 SNR／Energy regularizer を呼ばない。shift 後 sigma による timestep weight を接続する。UI checkbox は weights のみ変更し、runner は regularization_type を選択するため両者の配線修正も必要。"
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_regularization_test.py",
+    "scope": "SNR／Energy／both を予測 RGB x0 と shift 後 sigma に接続。FP32／FP16／BF16 の独立損失・勾配 oracle、full／LoRA 実学習、API／YAML 選択・不正値拒否を検証。UI は mode と weight を別状態として静的確認。GPU／owner build は未受入。"
   },
   "energy_timestep_adaptive": {
-    "status": "実装可能・未配線",
-    "evidence": "backend/core/training/ops/iris_3b_ops.py",
-    "scope": "Iris は予測 RGB x0 を算出済みだが共有 SNR／Energy regularizer を呼ばない。shift 後 sigma による timestep weight を接続する。UI checkbox は weights のみ変更し、runner は regularization_type を選択するため両者の配線修正も必要。"
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_regularization_test.py",
+    "scope": "SNR／Energy／both を予測 RGB x0 と shift 後 sigma に接続。FP32／FP16／BF16 の独立損失・勾配 oracle、full／LoRA 実学習、API／YAML 選択・不正値拒否を検証。UI は mode と weight を別状態として静的確認。GPU／owner build は未受入。"
   },
   "energy_penalty_mode": {
-    "status": "実装可能・未配線",
-    "evidence": "backend/core/training/ops/iris_3b_ops.py",
-    "scope": "Iris は予測 RGB x0 を算出済みだが共有 SNR／Energy regularizer を呼ばない。shift 後 sigma による timestep weight を接続する。UI checkbox は weights のみ変更し、runner は regularization_type を選択するため両者の配線修正も必要。"
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_regularization_test.py",
+    "scope": "SNR／Energy／both を予測 RGB x0 と shift 後 sigma に接続。FP32／FP16／BF16 の独立損失・勾配 oracle、full／LoRA 実学習、API／YAML 選択・不正値拒否を検証。UI は mode と weight を別状態として静的確認。GPU／owner build は未受入。"
   },
   "energy_normalize_by_pixels": {
-    "status": "実装可能・未配線",
-    "evidence": "backend/core/training/ops/iris_3b_ops.py",
-    "scope": "Iris は予測 RGB x0 を算出済みだが共有 SNR／Energy regularizer を呼ばない。shift 後 sigma による timestep weight を接続する。UI checkbox は weights のみ変更し、runner は regularization_type を選択するため両者の配線修正も必要。"
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_regularization_test.py",
+    "scope": "SNR／Energy／both を予測 RGB x0 と shift 後 sigma に接続。FP32／FP16／BF16 の独立損失・勾配 oracle、full／LoRA 実学習、API／YAML 選択・不正値拒否を検証。UI は mode と weight を別状態として静的確認。GPU／owner build は未受入。"
   },
   "min_snr_gamma": {
     "status": "現状未消費・shared 通知",

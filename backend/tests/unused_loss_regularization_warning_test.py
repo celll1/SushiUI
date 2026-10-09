@@ -121,8 +121,8 @@ def test_sd15_min_snr_gamma_velocity_warns(capsys):
     assert "prediction_target='velocity'" in out
 
 
-def test_sd_sdxl_flux2_zimage_regularization_does_not_warn(capsys):
-    for arch in ("sd15", "sdxl", "flux2", "zimage"):
+def test_sd_sdxl_flux2_zimage_iris_regularization_does_not_warn(capsys):
+    for arch in ("sd15", "sdxl", "flux2", "zimage", "iris_3b"):
         trainer = _fake_trainer(snr_regularization_loss=object(), energy_regularization_loss=object())
         _warn(trainer, arch)
         assert capsys.readouterr().out == "", arch
@@ -250,18 +250,37 @@ def test_bound_arch_handler_is_preferred_over_the_registry(capsys):
 def _ops_modules_of(arch_name: str) -> set:
     """The ops modules this handler's ``train_step`` dispatches into."""
     cls = ARCH_REGISTRY[arch_name]
+    if arch_name == "yue2":
+        from core.training.lora_trainer import LoRATrainer
+        tree = ast.parse(Path(inspect.getsourcefile(LoRATrainer)).read_text(encoding="utf-8"))
+        assert any(isinstance(node, ast.ImportFrom) and node.module == "core.training.ops.yue2_ops"
+                   for node in ast.walk(tree))
+        assert any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                   and node.func.id == "train_abc_ar_loop" for node in ast.walk(tree))
+        return {"yue2_ops"}
     tree = ast.parse(Path(inspect.getsourcefile(cls)).read_text(encoding="utf-8"))
+    def imported_aliases(nodes):
+        aliases = {}
+        for node in nodes:
+            if isinstance(node, ast.ImportFrom) and node.module and node.module.endswith("training.ops"):
+                aliases.update((item.asname or item.name, item.name) for item in node.names)
+            elif isinstance(node, ast.Import):
+                aliases.update((item.asname or item.name, item.name.rsplit(".", 1)[-1])
+                               for item in node.names if ".training.ops." in item.name)
+        return aliases
+    global_aliases = imported_aliases(tree.body)
     modules = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.ClassDef) and node.name == cls.__name__:
             for fn in node.body:
                 if isinstance(fn, ast.FunctionDef) and fn.name == "train_step":
+                    aliases = {**global_aliases, **imported_aliases(ast.walk(fn))}
                     for call in ast.walk(fn):
                         if (isinstance(call, ast.Call)
                                 and isinstance(call.func, ast.Attribute)
                                 and call.func.attr == "train_step"
                                 and isinstance(call.func.value, ast.Name)):
-                            modules.add(call.func.value.id)
+                            modules.add(aliases.get(call.func.value.id, call.func.value.id))
     assert modules, f"{arch_name}: no ops train_step dispatch found"
     return modules
 
@@ -372,10 +391,11 @@ def test_crop_decode_non_consuming_archs_warn(capsys):
         assert arch in out, arch
 
 
-def test_crop_decode_non_consuming_archs_are_the_four_ops_modules_without_it():
-    """Pinned by name: acestep/ltx2/minit2i/minimax_h3 ops never call the op."""
+def test_crop_decode_non_consuming_archs_match_known_ops_without_it():
+    """Keep the explicit declaration set aligned with the source-derived check."""
     assert set(ARCH_REGISTRY) - _crop_consuming_archs() == {
-        "acestep", "ltx2", "minit2i", "minimax_h3"}
+        "acestep", "ltx2", "minit2i", "minimax_h3", "qwen_image_21",
+        "ming_image_01", "sensenova_sdxl_chimera", "yue2", "iris_3b"}
 
 
 def test_crop_decode_controlnet_never_consumes_it(capsys):

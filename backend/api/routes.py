@@ -15971,14 +15971,14 @@ class TrainingRunCreateRequest(BaseModel):
     timestep_sampling: Optional[Dict[str, Any]] = None  # Timestep sampling config (distribution, min/max)
 
     # Regularization settings (prevent overbaking)
-    regularization_type: Optional[str] = None  # "snr", "energy", or None
-    snr_regularization_weight: float = 0.1
-    snr_timestep_adaptive: bool = True
-    snr_penalty_mode: str = "relu"
-    energy_regularization_weight: float = 0.05
-    energy_timestep_adaptive: bool = True
-    energy_penalty_mode: str = "abs"
-    energy_normalize_by_pixels: bool = True
+    regularization_type: Optional[Literal["none", "snr", "energy", "both"]] = TRAINING_DEFAULTS["regularization_type"]
+    snr_regularization_weight: float = Field(default=TRAINING_DEFAULTS["snr_regularization_weight"], ge=0, allow_inf_nan=False)
+    snr_timestep_adaptive: bool = TRAINING_DEFAULTS["snr_timestep_adaptive"]
+    snr_penalty_mode: Literal["relu", "abs"] = TRAINING_DEFAULTS["snr_penalty_mode"]
+    energy_regularization_weight: float = Field(default=TRAINING_DEFAULTS["energy_regularization_weight"], ge=0, allow_inf_nan=False)
+    energy_timestep_adaptive: bool = TRAINING_DEFAULTS["energy_timestep_adaptive"]
+    energy_penalty_mode: Literal["under", "abs"] = TRAINING_DEFAULTS["energy_penalty_mode"]
+    energy_normalize_by_pixels: bool = TRAINING_DEFAULTS["energy_normalize_by_pixels"]
 
     # Sample generation parameters
     sample_width: int = TRAINING_DEFAULTS["sample_width"]

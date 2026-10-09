@@ -149,7 +149,7 @@ def test_scheduled_inpaint_preserves_known_region_and_cancels(sampler):
     image, _, _ = instance._generate_inpaint_iris_3b(params, source, Image.fromarray(mask),
         step_callback=lambda i,n: steps.append((i,n)))
     assert np.array_equal(np.asarray(image)[:,:4], np.asarray(source)[:,:4])
-    assert steps == [(0,2), (1,2)]
+    assert steps == [(0,3), (1,3), (2,3)]
     def cancel(*args):
         instance.cancel_requested = True
     with pytest.raises(IrisCancelled):

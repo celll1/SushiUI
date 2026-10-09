@@ -3318,7 +3318,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
           <input
             type="checkbox"
             id="img2img_fix_steps"
-            checked={params.img2img_fix_steps ?? true}
+            checked={params.img2img_fix_steps ?? (generationDefaults?.img2img.img2img_fix_steps as boolean | undefined)}
             onChange={(e) => setParams({ ...params, img2img_fix_steps: e.target.checked })}
             className="w-4 h-4 text-blue-600 bg-gray-700 border-gray-600 rounded focus:ring-blue-500"
           />
@@ -3331,7 +3331,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
             label="Resize Mode"
             options={[
               { value: "image", label: "Resize Image" },
-              { value: "latent", label: "Resize Latent" },
+              { value: "latent", label: modelInfo?.type === "iris_3b" ? "Resize Pixels (float)" : "Resize Latent" },
             ]}
             value={params.resize_mode}
             onChange={(e) => setParams({ ...params, resize_mode: e.target.value })}

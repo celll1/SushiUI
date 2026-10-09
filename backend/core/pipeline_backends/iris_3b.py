@@ -15,6 +15,21 @@ def pixels_to_image(pixels):
     return Image.fromarray(values.permute(1, 2, 0).to('cpu', torch.uint8).numpy())
 
 
+def source_pixels(image, width, height, mode, method):
+    filters = {'lanczos': Image.Resampling.LANCZOS, 'bicubic': Image.Resampling.BICUBIC,
+               'bilinear': Image.Resampling.BILINEAR, 'nearest': Image.Resampling.NEAREST}
+    if mode not in ('image', 'latent') or method not in filters:
+        raise ValueError("Iris resize requires image/latent mode and a supported resampling method")
+    image = image.convert('RGB')
+    if mode == 'image':
+        array = np.asarray(image.resize((width,height),filters[method])).copy().astype(np.float32)
+    else:
+        raw = np.asarray(image).astype(np.float32)
+        array = np.stack([np.asarray(Image.fromarray(raw[:,:,channel]).resize((width,height),filters[method]))
+                          for channel in range(3)],axis=-1)
+    return torch.from_numpy(array.copy()).permute(2,0,1).unsqueeze(0)/127.5-1
+
+
 class Iris3BMixin:
     def _iris_3b_preflight(self, params):
         if not self.iris_3b_components:
@@ -51,13 +66,7 @@ class Iris3BMixin:
             seed = random.SystemRandom().randrange(2**32)
         source = mask = None
         if source_image is not None:
-            filters = {'lanczos': Image.Resampling.LANCZOS, 'bicubic': Image.Resampling.BICUBIC,
-                       'bilinear': Image.Resampling.BILINEAR, 'nearest': Image.Resampling.NEAREST}
-            method = params['resampling_method']
-            if method not in filters:
-                raise ValueError(f"Unsupported Iris resampling method: {method}")
-            image = source_image.convert('RGB').resize((width,height), filters[method])
-            source = torch.from_numpy(np.asarray(image).copy()).permute(2,0,1).unsqueeze(0).float()/127.5-1
+            source = source_pixels(source_image,width,height,params['resize_mode'],params['resampling_method'])
         if mask_image is not None:
             image = mask_image.convert('L').resize((width,height),Image.Resampling.BILINEAR)
             if params['mask_blur']:
@@ -91,7 +100,9 @@ class Iris3BMixin:
                     device=self.device,sampler=params['sampler'],source=source,mask=mask,
                     strength=float(params['denoising_strength']) if source is not None else 1.,
                     step_callback=progress,before_step=before_step,
-                    cancelled=lambda: self.cancel_requested, guidance=guidance)
+                    cancelled=lambda: self.cancel_requested, guidance=guidance,
+                    fix_steps=params["img2img_fix_steps"],
+                    outpaint_noise_init=params.get("_outpaint_noise_init",False))
             return pixels_to_image(pixels), seed, 0
         finally:
             encoder.to('cpu')

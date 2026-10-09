@@ -727,7 +727,7 @@ reviews, one unused-key notice, 317 pending individual reviews).
 | Native/shared artifact save/reload | CPU verified, single/sharded and shared trainer state/resume | Actual-weight GPU acceptance |
 | Native/shared velocity training hooks | Public full trainer; CPU math/gradients/MNT/reconstruction/REPA captures and EMA save/resume/export verified | Remaining options and GPU EMA acceptance |
 | DPM++ / Euler / Heun sampling | Public pipeline, shared generation/training-sample CFG schedules/SNR limiter/threshold wired, CPU verified | Running API lifecycle and actual-weight GPU images |
-| Img2img / mask operation | Pipeline wired, exact CPU source/mask preservation | Outpaint acceptance and full resize policies |
+| Img2img / mask / outpaint | CPU fixed-step schedules, image/float-pixel resize filters, pure-noise outpaint initialization and common orchestration/paste verified | Advanced outpaint controls, live API/GPU acceptance |
 | Generation LoRA / training adapters | Dense LoRA/LoHa/LoKr/DoRA and packed additive families CPU train/save/resume/generation/cleanup verified | Packed DoRA implementation and actual-weight GPU |
 | Full / LoRA / ReLoRA / ControlNet training | Public full/LoRA save/resume; packed full opt-in materialization and additive training CPU verified | ReLoRA/ControlNet, remaining options and actual-weight GPU |
 | Cache / REPA / loss options / memory options | Four TE modes, content-identified cache, MNT/CFG/accumulation, RGB SNR/Energy/both and REPA hooks CPU verified | Remaining individual options, memory paths and GPU acceptance |
@@ -834,3 +834,28 @@ imports leave CUDA uninitialized, OpenAPI parses and the option census passes.
 Frontend static review confirms existing schema visibility, selected-index job
 ownership, cancellation/error display and result selection; owner build/type-check
 remains pending.
+
+### Image controls acceptance
+
+Iris now consumes `img2img_fix_steps` from the central generation defaults.
+Fixed mode expands the native shifted schedule and takes the requested number
+of final steps; disabled mode retains the previous native schedule truncation.
+Strength zero returns the resized source without a model evaluation. The source
+and mask remain in RGB pixel space.
+
+`resize_mode=image` resizes RGB bytes before normalization. `latent` is the shared
+API spelling for channel-wise float-pixel filtering in Iris, displayed as
+“Resize Pixels (float)” in the img2img/inpaint panels. Both modes implement true
+Pillow Lanczos, bicubic, bilinear and nearest filters. No VAE is involved.
+Outpaint full strength starts generated pixels from pure seeded noise; guided
+lower strength retains the noised canvas. The common outpaint path still owns
+canvas placement, outward mask blur and final seam/paste policies.
+
+`iris_3b_image_controls_test.py` verifies 48 CPU cases: independent resize and
+schedule/input oracles, all three samplers, partial strength endpoints,
+cancellation, pure-noise initialization, and actual common outpaint/inpaint
+orchestration across blur/strength combinations. Exact preserved-rectangle
+assertions explicitly disable paste feathering; the common default feather
+policy intentionally blends its boundary. Advanced outpaint controls and real
+GPU images remain pending. Frontend contracts/default fallback and labels were
+reviewed statically; the owner still runs build/type-check.

@@ -23,7 +23,7 @@ def training_loss(model, cfg, pixels, embeddings, mask, *, timestep_idx=None, no
 @torch.no_grad()
 def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, seed,
            device, sampler, strength=1.0, source=None, mask=None, step_callback=None,
-           cancelled=None, before_step=None, guidance=None):
+           cancelled=None, before_step=None, guidance=None, fix_steps=None, outpaint_noise_init=False):
     controls = resolve_guidance(guidance)
     patch = cfg.model.patch_size
     if any(type(value) is not int or value <= 0 or value % patch for value in (height, width)):
@@ -36,6 +36,13 @@ def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, s
         raise ValueError("Iris strength must be between zero and one")
     if source is None and (strength != 1 or mask is not None):
         raise ValueError("Iris strength/mask requires source pixels")
+    if fix_steps is None:
+        from api.param_defaults import GENERATION_DEFAULTS
+        fix_steps = GENERATION_DEFAULTS["img2img_fix_steps"]
+    if type(fix_steps) is not bool or type(outpaint_noise_init) is not bool:
+        raise ValueError("Iris fixed steps and outpaint noise initialization require booleans")
+    if outpaint_noise_init and (source is None or mask is None or strength != 1):
+        raise ValueError("Iris outpaint noise initialization requires masked source pixels at full strength")
     dtype = next(model.parameters()).dtype
     batch = positive.embeddings.shape[0]
     shape = (batch, 3, height, width)
@@ -76,11 +83,13 @@ def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, s
                         device=device, dtype=torch.float32)
     shift = resolution_shift(height * width // patch**2, cfg.flow.shift_law,
                              cfg.flow.shift, cfg.flow.shift_base_tokens)
-    grid = solver.time_grid(steps, shift)
+    schedule_steps = (max(steps, int(steps / max(strength, .001)))
+                      if source is not None and fix_steps else steps)
+    grid = solver.time_grid(schedule_steps, shift)
     if source is not None:
-        start = min(steps - 1, int(steps * (1 - strength)))
+        start = schedule_steps-steps if fix_steps else min(steps-1, int(steps*(1-strength)))
         grid = grid[start:]
-        x = (1 - grid[0]) * source + grid[0] * noise
+        x = noise if outpaint_noise_init else (1-grid[0])*source + grid[0]*noise
     else:
         x = noise
     history = []

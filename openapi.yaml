@@ -18826,7 +18826,7 @@ components:
             resize_mode:
               type: string
               default: image
-              description: "How the input image is resized/cropped to the target width/height."
+              description: "How the input image is resized/cropped to the target width/height. Iris uses RGB pixels; latent mode filters float pixels without an intermediate 8-bit resize."
             resampling_method:
               type: string
               default: lanczos

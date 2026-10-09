@@ -5630,6 +5630,12 @@ class BaseTrainer(ABC):
             "state": list(random_state[1]),
             "gauss_next": random_state[2],
         }
+        if getattr(self, "is_iris_3b", False):
+            live_random = random.getstate()
+            state_serializable["iris_step_python_random_state"] = {
+                "version": live_random[0], "state": list(live_random[1]),
+                "gauss_next": live_random[2],
+            }
         temporary_state = state_file.with_suffix(".json.tmp")
         with open(temporary_state, 'w') as f:
             json.dump(state_serializable, f, indent=2)
@@ -18258,6 +18264,13 @@ class BaseTrainer(ABC):
                     print(f"{self.log_prefix} Skipping {resume_batch_idx} completed batches...")
                     batches = batches[resume_batch_idx:]
                     self._epoch_batch_offset = resume_batch_idx
+
+                    # Restore augmentation draws after replaying the batch-order shuffle.
+                    if self.is_iris_3b:
+                        live_random = resume_training_state.get("iris_step_python_random_state")
+                        if live_random is not None:
+                            random.setstate((live_random["version"], tuple(live_random["state"]),
+                                             live_random["gauss_next"]))
 
                     # Clear resume state so we don't skip batches in subsequent epochs
                     resume_training_state = None

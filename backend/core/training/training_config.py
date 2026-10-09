@@ -392,20 +392,20 @@ def _build_train_section(
 
     # Bucketing
     if bucketing_always_emit:
-        train["enable_bucketing"] = p.get("enable_bucketing", False)
-        train["base_resolutions"] = p.get("base_resolutions") or [1024]
-        train["bucket_strategy"] = p.get("bucket_strategy", "resize")
-        train["multi_resolution_mode"] = p.get("multi_resolution_mode", "max")
+        train["enable_bucketing"] = p.get("enable_bucketing", TRAINING_DEFAULTS["enable_bucketing"])
+        train["base_resolutions"] = p.get("base_resolutions") or TRAINING_DEFAULTS["base_resolutions"]
+        train["bucket_strategy"] = p.get("bucket_strategy", TRAINING_DEFAULTS["bucket_strategy"])
+        train["multi_resolution_mode"] = p.get("multi_resolution_mode", TRAINING_DEFAULTS["multi_resolution_mode"])
     else:
         # base_resolutions is meaningful even without bucketing: the no-bucketing
         # path fits oversized items into the base-resolution area (bounds VAE-encode
         # and training memory). Emit it always so the trainer does not silently fall
         # back to its [1024] default when bucketing is off.
-        train["base_resolutions"] = p.get("base_resolutions") or [1024]
+        train["base_resolutions"] = p.get("base_resolutions") or TRAINING_DEFAULTS["base_resolutions"]
         if p.get("enable_bucketing"):
             train["enable_bucketing"] = True
-            train["bucket_strategy"] = p.get("bucket_strategy", "resize")
-            train["multi_resolution_mode"] = p.get("multi_resolution_mode", "max")
+            train["bucket_strategy"] = p.get("bucket_strategy", TRAINING_DEFAULTS["bucket_strategy"])
+            train["multi_resolution_mode"] = p.get("multi_resolution_mode", TRAINING_DEFAULTS["multi_resolution_mode"])
 
     # Epoch-dynamic crop augmentation (SDXL and Iris RGB). Emit the switch always; emit details
     # only when enabled (the trainer falls back to TRAINING_DEFAULTS for absent keys).

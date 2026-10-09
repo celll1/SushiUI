@@ -1259,3 +1259,46 @@ its caption-sync method. Changed backend modules passed compilation and guarded
 real imports without initializing CUDA. The option census records 113 CPU-partial,
 270 unassessed, one static/model-input-inapplicable and one shared-unused entry
 (out of 385); these counts do not imply complete option or GPU acceptance.
+
+### Ordinary RGB bucketing and Python augmentation RNG continuation
+
+`enable_bucketing`, `base_resolutions`, `bucket_strategy` and
+`multi_resolution_mode` reach the shared Iris training path. The bounded CPU
+matrix uses native patch-16 full and LoRA training, resize/center crop/random
+crop, max/random resolution assignment, four 128×96 nonuniform RGB sources,
+base grids 32/64, seed 23, batch size one and eight steps. An independent PIL
+oracle checks the actual normalized RGB inputs. Resume at steps two and four
+must reproduce every remaining input exactly. Random resolution assignment is
+performed at setup and may select the same resolution for all images; it is
+not a per-epoch resampling contract. Seed 17 with four items exercised that
+valid all-largest case; seed 23 exercises both grids.
+
+This uncovered an Iris random-crop continuation defect: the checkpoint retained
+the epoch shuffle RNG but discarded the live augmentation RNG. Iris state JSON
+now includes `iris_step_python_random_state`; the ordinary unchanged-dataset
+resume path restores it after replaying and slicing the batch list. Older
+checkpoints without the field retain their previous behavior. This is an RGB
+input continuation guarantee, not a claim of identical final training weights
+or complete Torch/CUDA RNG restoration. Changed datasets and concept ledger
+paths are not included in this receipt. Other architectures are unchanged.
+
+API-to-YAML bucketing fallbacks now read `TRAINING_DEFAULTS`. Frontend bucket
+fallbacks read the served schema, and the random-mode explanation describes
+independent selection and the small-dataset case. Static review checked API field
+names, disabling bucketing, resolution collapse, and the existing crop gate;
+owner build/type-check and runtime UI verification remain pending. Fixed RGB
+caches, batch sizes greater than one and priority/concept/curriculum combinations
+remain outside the new matrix.
+
+Owner main was inspected through `8483e928`: fresh hybrid initialization versus
+native/legacy at a 240-second model-compute budget is documentary Anima evidence.
+It reports no consistent advantage over legacy and does not accept a new quality
+default. Iris has no VAE; the codec-swap measurements and Anima quality receipts
+do not establish Iris acceptance. No owner-main files were changed.
+
+Verification: 105 CPU cases passed across the 28 new ordinary-bucketing cases,
+45 epoch-dynamic crop cases, resume bookkeeping and Iris ReLoRA continuation.
+Changed backend modules and the new test passed `py_compile` and real imports;
+CUDA remained uninitialized. The regenerated census has 117 CPU-partial,
+266 unassessed, one static/model-input-inapplicable and one shared-unused entry
+among 385 defaults. Frontend build/type-check remains owner-run.

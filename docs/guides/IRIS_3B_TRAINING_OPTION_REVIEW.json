@@ -573,5 +573,25 @@
     "status": "静的確認・モデル入力非適用",
     "evidence": "backend/tests/iris_3b_crop_test.py",
     "scope": "IrisはSDXL time_idsをforwardへ渡さない。selectorは保存・再開fingerprintに含まれるが、kohya/noneでCropSpecとRGB領域は変わらない。metadata往復のみ確認し、モデル入力制御としての対応は宣言しない。"
+  },
+  "enable_bucketing": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_bucketing_test.py",
+    "scope": "tiny native patch16 full/LoRA × resize/center crop/random crop × max/random × step2途中/step4境界再開。元128×96画像4件・base32/64・seed23・RGB on-the-fly・batch1・8stepで独立PIL入力oracleと継続画素を照合。API/YAML中央defaultと明示値を確認。random割当はsetup時であり毎epoch再抽選ではない。固定RGB cache、batch>1、priority/concept/curriculum、changed dataset、実weight GPUはこの検証の対象外。"
+  },
+  "base_resolutions": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_bucketing_test.py",
+    "scope": "tiny native patch16 full/LoRA × resize/center crop/random crop × max/random × step2途中/step4境界再開。元128×96画像4件・base32/64・seed23・RGB on-the-fly・batch1・8stepで独立PIL入力oracleと継続画素を照合。API/YAML中央defaultと明示値を確認。random割当はsetup時であり毎epoch再抽選ではない。固定RGB cache、batch>1、priority/concept/curriculum、changed dataset、実weight GPUはこの検証の対象外。"
+  },
+  "bucket_strategy": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_bucketing_test.py",
+    "scope": "tiny native patch16 full/LoRA × resize/center crop/random crop × max/random × step2途中/step4境界再開。元128×96画像4件・base32/64・seed23・RGB on-the-fly・batch1・8stepで独立PIL入力oracleと継続画素を照合。API/YAML中央defaultと明示値を確認。random割当はsetup時であり毎epoch再抽選ではない。固定RGB cache、batch>1、priority/concept/curriculum、changed dataset、実weight GPUはこの検証の対象外。"
+  },
+  "multi_resolution_mode": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_bucketing_test.py",
+    "scope": "tiny native patch16 full/LoRA × resize/center crop/random crop × max/random × step2途中/step4境界再開。元128×96画像4件・base32/64・seed23・RGB on-the-fly・batch1・8stepで独立PIL入力oracleと継続画素を照合。API/YAML中央defaultと明示値を確認。random割当はsetup時であり毎epoch再抽選ではない。固定RGB cache、batch>1、priority/concept/curriculum、changed dataset、実weight GPUはこの検証の対象外。"
   }
 }

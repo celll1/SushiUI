@@ -434,10 +434,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   };
 
   // Bucketing options (Phase 3f: migrated to params)
-  const enableBucketing = params.enable_bucketing ?? false;
-  const baseResolutions = params.base_resolutions ?? [1024];
-  const bucketStrategy = (params.bucket_strategy ?? "resize") as "resize" | "crop" | "random_crop";
-  const multiResolutionMode = (params.multi_resolution_mode ?? "max") as "max" | "random";
+  const enableBucketing = params.enable_bucketing ?? schemaTrainingDefaults?.enable_bucketing;
+  const baseResolutions = params.base_resolutions ?? schemaTrainingDefaults?.base_resolutions ?? [];
+  const bucketStrategy = (params.bucket_strategy ?? schemaTrainingDefaults?.bucket_strategy) as "resize" | "crop" | "random_crop";
+  const multiResolutionMode = (params.multi_resolution_mode ?? schemaTrainingDefaults?.multi_resolution_mode) as "max" | "random";
 
   // Outside bucketing the trainer uses only max(base_resolutions) as an area
   // ceiling, so retain one value rather than presenting inert extra choices.
@@ -8948,7 +8948,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     <option value="random">Random (randomly select resolution)</option>
                   </select>
                   <p className="text-xs text-gray-500 mt-1">
-                    How to assign images to resolutions when multiple are specified
+                    Random chooses from the selected resolutions independently for each image.
+                    Small datasets may use only one resolution.
                   </p>
                 </div>
               )}

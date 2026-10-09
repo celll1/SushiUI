@@ -1006,9 +1006,42 @@ live model, and export failure restores wrapper ownership. These receipts are ob
 by bypassing the public architecture refusal **only inside tests**.
 
 Public ReLoRA remains refused and the frontend reflects that capability. Remaining
-required work includes merged-base selection before resume/injection, optimizer and
-scheduler continuation, rewind-safe publication of a complete bundle, pre-merge
+required work includes rewind-safe publication of a complete bundle, pre-merge
 retention ordering, EMA/fused/streamed memory integration and actual-weight GPU
 acceptance. Existing LoRA/shared retention regression and this foundation pass 93 CPU
 tests; changed backend compilation and imports leave CUDA uninitialized. This is an
 artifact foundation, not a claim of completed public ReLoRA support.
+
+
+### ReLoRA merged-base continuation (public training still gated)
+
+Iris selects and verifies the recorded companion before loading the model or text
+encoder. Training-state merge counters must agree with the adapter/base record.
+Ordinary LoRA resume also refuses a ReLoRA adapter against the wrong base. Text
+encoder lookup retains the originally selected package location.
+
+ReLoRA state records the CPU/device random streams and the last optimizer reset.
+The streams restore at the resumed batch boundary, after setup has consumed its
+own random draws. An empty optimizer state is accepted only when an exact full-reset
+receipt, step filename, optimizer class and parameter names agree; other empty
+states follow the shared refusal path. This prevents a legitimate reset from
+starting an extra warmup. Epoch merges now recognize the first optimizer update
+when gradient accumulation delays it beyond the first batch.
+
+The CPU fixture resumes at steps four and six through native/residual topology,
+step/epoch merge periods, and accumulation one/two. It compares random streams,
+inputs, learning rates, scheduler position, merge counts and weights against an
+uninterrupted run. FP32 weights use absolute tolerance 1e-7 and scalar losses two FP32 epsilons;
+this is not a bitwise claim (observed differences include 7.45e-9 in a
+post-merge weight and 1.19e-7 in a resumed residual-model loss). Corrupt
+counter/reset/random records refuse before text encoder construction. Tests still
+bypass only the public capability gate. Public training UI continues
+to reflect that gate; complete bundle publication/rewind, pre-merge retention,
+EMA/fused/offload, MNT and actual-weight GPU acceptance remain pending.
+
+Continuation/reset-receipt tests pass 21 CPU cases; the accompanying artifact,
+LR-schedule, ordinary-LoRA, checkpoint-option, interrupted-save and retention
+regressions pass 128 cases. Backend compilation and real imports leave CUDA
+uninitialized. Frontend static review confirms training method refusal reads
+`training_unsupported` from the served capability table; owner build/typecheck
+remains pending.

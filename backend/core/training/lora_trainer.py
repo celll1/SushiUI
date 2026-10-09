@@ -336,6 +336,8 @@ class LoRATrainer(BaseTrainer):
                     raise ValueError(f"Ming LoRA resume {field} does not match this run")
 
         if getattr(self,"is_iris_3b",False):
+            from core.models.iris_3b.relora_artifacts import validate_model_base
+            validate_model_base(self.transformer,checkpoint_path,metadata)
             from core.models.iris_3b.training_quantization import validate_resume
             validate_resume(self,metadata)
             from core.rewiring.spec import read_checkpoint_metadata

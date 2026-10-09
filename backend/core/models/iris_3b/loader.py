@@ -170,9 +170,9 @@ def load_text_encoder(cfg, model_path, text_encoder_path=None):
     return IrisTextEncoder(replace(cfg.text_encoder, pretrained=str(selected)), device="cpu")
 
 
-def load_components(path, *, dtype=torch.bfloat16, text_encoder_path=None):
+def load_components(path, *, dtype=torch.bfloat16, text_encoder_path=None, text_encoder_base_path=None):
     model, cfg = load_model(path, dtype=dtype)
-    encoder = load_text_encoder(cfg, path, text_encoder_path)
+    encoder = load_text_encoder(cfg, text_encoder_base_path or path, text_encoder_path)
     cfg.text_encoder = encoder.cfg
     return {"type": MODEL_TYPE, "transformer": model.eval().requires_grad_(False),
             "config": cfg, "text_encoder": encoder, "tokenizer": encoder.tokenizer,

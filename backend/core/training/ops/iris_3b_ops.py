@@ -26,14 +26,17 @@ def load_components(trainer):
         raise ValueError("Iris text-encoder training integration is pending")
     if trainer.config.get("vae_path"):
         raise ValueError("Iris uses native RGB pixels and has no VAE")
+    from core.models.iris_3b.relora_artifacts import resume_base
+    selected_path=resume_base(trainer)
     from core.models.iris_3b.training_memory import validate_configuration,stage_model
     groups = getattr(trainer, 'num_optimizer_groups',
                      trainer.config.get('num_optimizer_groups', TRAINING_DEFAULTS['num_optimizer_groups']))
     if trainer.blocks_to_swap or groups:
         from core.models.iris_3b.loader import inspect_package
-        validate_configuration(trainer,inspect_package(trainer.model_path)[0].model)
-    components = load(trainer.model_path, dtype=trainer.weight_dtype,
-                      text_encoder_path=trainer.config.get("text_encoder_path") or None)
+        validate_configuration(trainer,inspect_package(selected_path)[0].model)
+    components = load(selected_path, dtype=trainer.weight_dtype,
+                      text_encoder_path=trainer.config.get("text_encoder_path") or None,
+                      text_encoder_base_path=trainer.model_path)
     from core.models.iris_3b.residual_unet import configure_training_topology
     resume=getattr(trainer,'resume_from_checkpoint',None)
     options={}

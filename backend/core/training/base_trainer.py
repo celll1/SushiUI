@@ -17873,6 +17873,9 @@ class BaseTrainer(ABC):
                             raise ValueError("Cannot resume concept batch order: dataset or crop plan changed")
                         if _ledger_resume:
                             random.setstate(resume_training_state['random_state'])
+                            restore_step_rng = getattr(self, '_restore_step_random_state', None)
+                            if restore_step_rng is not None:
+                                restore_step_rng(resume_training_state)
                         else:
                             print(f"{self.log_prefix} WARNING: Dataset has changed since checkpoint was saved!")
                             print(f"{self.log_prefix} Saved shuffle state is invalid - using fresh random state")
@@ -17882,6 +17885,9 @@ class BaseTrainer(ABC):
                     else:
                         print(f"{self.log_prefix} Dataset unchanged - restoring random state for mid-epoch resume...")
                         random.setstate(resume_training_state['random_state'])
+                        restore_step_rng = getattr(self, '_restore_step_random_state', None)
+                        if restore_step_rng is not None:
+                            restore_step_rng(resume_training_state)
 
                 # Load priority training config (if specified)
                 priority_config = None
@@ -21161,7 +21167,8 @@ class BaseTrainer(ABC):
                             # ReLoRA merge-reinit cycle hook
                             # Only active for ReLoRATrainer (has should_merge method)
                             if hasattr(self, 'should_merge'):
-                                is_first_batch = (batch_idx == 0 and mnt_idx == 0)
+                                is_first_batch = (batch_idx * multi_noise_timesteps + mnt_idx + 1
+                                                  <= gradient_accumulation_steps)
                                 if self.should_merge(global_step, epoch, is_first_batch):
                                     self.perform_merge_reinit_cycle(global_step, epoch)
 

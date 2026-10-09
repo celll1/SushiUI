@@ -90,3 +90,80 @@ def resolve_base(adapter_path,metadata):
             or base_metadata.get("epoch")!=str(record["epoch"])):
         raise ValueError("Iris ReLoRA merged base metadata mismatch")
     return path
+
+
+def resume_base(trainer):
+    if not any(cls.__name__=="ReLoRATrainer" for cls in type(trainer).__mro__):
+        return trainer.model_path
+    requested=getattr(trainer,"resume_from_checkpoint",None)
+    if not requested:return trainer.model_path
+    from core.training.lora_trainer import resolve_lora_resume_checkpoint
+    from core.models.common.single_file_format import read_metadata
+    from .loader import inspect_package
+    checkpoint=resolve_lora_resume_checkpoint(trainer,requested)
+    if checkpoint is None:return trainer.model_path
+    metadata=read_metadata(str(checkpoint))
+    companion=resolve_base(checkpoint,metadata)
+    state_path=checkpoint.with_name(checkpoint.stem+"_state.json")
+    if not state_path.is_file():raise ValueError("Iris ReLoRA resume requires its training state")
+    state=json.loads(state_path.read_text(encoding="utf-8"))
+    decode_rng_state(state, trainer.device)
+    count=state.get("merge_count",0)
+    if type(count) is not int or count<0:raise ValueError("Invalid Iris ReLoRA resume merge count")
+    if companion is None:
+        if count:raise ValueError("Iris ReLoRA resume is missing its merged base record")
+        return trainer.model_path
+    record=json.loads(metadata[META_BASE])
+    if count!=record["completed_merges"] or state.get("global_step")!=record["step"]:
+        raise ValueError("Iris ReLoRA training state disagrees with the merged base")
+    original=inspect_package(trainer.model_path)[0]
+    restored=inspect_package(companion)[0]
+    from dataclasses import asdict
+    if asdict(original.model)!=asdict(restored.model):
+        raise ValueError("Iris ReLoRA resume base architecture differs from the selected model")
+    reset=state.get("relora_optimizer_reset")
+    if reset is not None:
+        if (not isinstance(reset,dict) or set(reset)!={"step","strategy"}
+                or type(reset["step"]) is not int or not 0<=reset["step"]<=record["step"]
+                or reset["strategy"] not in {"full_reset","magnitude_pruning","random_pruning"}):
+            raise ValueError("Invalid Iris ReLoRA optimizer reset record")
+        if reset["strategy"]=="full_reset" and reset["step"]==record["step"]:
+            trainer._iris_relora_empty_reset_step=record["step"]
+    trainer._iris_relora_resume_base=str(companion)
+    return str(companion)
+
+
+def validate_model_base(model,path,metadata):
+    if META_BASE not in metadata:return
+    resolve_base(path,metadata)
+    required=json.loads(metadata[META_BASE])["sha256"]
+    if getattr(model,"_iris_relora_base_sha256",None)!=required:
+        raise ValueError("Iris ReLoRA adapter requires its recorded merged base checkpoint")
+
+
+def decode_rng_state(state, device):
+    import torch
+    saved = state.get("relora_rng_state")
+    if saved is None:
+        raise ValueError("Iris ReLoRA resume requires its step RNG state")
+    if not isinstance(saved, dict) or set(saved) != {"cpu", "cuda"}:
+        raise ValueError("Invalid Iris ReLoRA RNG state")
+
+    def tensor(values):
+        if (not isinstance(values, list) or not values
+                or any(type(value) is not int or not 0 <= value <= 255 for value in values)):
+            raise ValueError("Invalid Iris ReLoRA RNG bytes")
+        return torch.tensor(values, dtype=torch.uint8)
+
+    cpu = tensor(saved["cpu"])
+    cuda = tensor(saved["cuda"]) if saved["cuda"] is not None else None
+    if cpu.numel() != torch.random.get_rng_state().numel():
+        raise ValueError("Incompatible Iris ReLoRA CPU RNG state")
+    probe = torch.Generator(device="cpu")
+    try:
+        probe.set_state(cpu)
+    except RuntimeError as error:
+        raise ValueError("Invalid Iris ReLoRA CPU RNG state") from error
+    if torch.device(device).type == "cuda" and cuda is None:
+        raise ValueError("Iris ReLoRA CUDA RNG state is missing")
+    return cpu, cuda

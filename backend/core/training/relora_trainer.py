@@ -59,11 +59,27 @@ class ReLoRATrainer(LoRATrainer):
             raise RuntimeError("ReLoRA resume requires training state to verify merged base history")
         with state_path.open("r", encoding="utf-8") as handle:
             state = json.load(handle)
-        if int(state.get("merge_count", 0)) > 0:
+        if int(state.get("merge_count", 0)) > 0 and not getattr(self,"_iris_relora_resume_base",None):
             raise RuntimeError(
                 "ReLoRA cannot resume after a merge: the checkpoint contains adapter weights "
                 "but not the merged base weights. Start from an unmerged checkpoint."
             )
+
+    def _load_optimizer_state_by_parameter_name(self,optimizer,optimizer_state,saved_names,current_names,label):
+        expected=getattr(self,"_iris_relora_empty_reset_step",None)
+        groups=optimizer_state.get("param_groups",[])
+        names=[name for group in saved_names for name in group]
+        if (expected is not None and f"_step_{expected:06d}_optimizer.pt" in label
+                and not optimizer_state.get("state") and saved_names==current_names
+                and len(groups)==len(saved_names)==len(optimizer.param_groups)
+                and all(len(names_)==len(group.get("params",[])) for names_,group in zip(saved_names,groups))
+                and None not in names and len(names)==len(set(names))
+                and optimizer_state.get("_sushi_opt_class")==type(optimizer).__name__):
+            optimizer.load_state_dict({key:value for key,value in optimizer_state.items()
+                                       if key!="_sushi_param_names"})
+            print(f"{self.log_prefix} Restored recorded empty ReLoRA reset from {label}")
+            return True
+        return super()._load_optimizer_state_by_parameter_name(optimizer,optimizer_state,saved_names,current_names,label)
 
     def __init__(
         self,
@@ -187,7 +203,7 @@ class ReLoRATrainer(LoRATrainer):
         For step-based merging: fires at every multiple of merge_every
         (after the initial period).
         For epoch-based merging: fires at the first batch of every
-        merge_every-th epoch.
+        merge_every-th epoch (after gradient accumulation).
 
         Args:
             global_step: Current global training step
@@ -205,7 +221,7 @@ class ReLoRATrainer(LoRATrainer):
             return global_step % self.relora_merge_every == 0
         else:
             # Epoch-based: merge at multiples of merge_every epochs
-            # Only trigger on first batch of the epoch
+            # Trigger on the epoch's first optimizer update.
             if epoch == 0 or not is_first_batch_in_epoch:
                 return False
             # Prevent double-triggering in same epoch
@@ -271,6 +287,7 @@ class ReLoRATrainer(LoRATrainer):
                         trainable_param_ids=trainable_param_ids,
                     )
 
+        self._relora_optimizer_reset={"step":int(global_step),"strategy":self.optimizer_reset_strategy}
         self._add_lr_restart(global_step)
 
         if self.relora_merge_unit == "epochs":
@@ -371,9 +388,23 @@ class ReLoRATrainer(LoRATrainer):
 
             state["merge_count"] = self.merge_count
             state["last_merge_epoch"] = self._last_merge_epoch
+            state["relora_optimizer_reset"] = getattr(self,"_relora_optimizer_reset",None)
+            if getattr(self,"is_iris_3b",False):
+                device=torch.device(self.device)
+                state["relora_rng_state"]={"cpu":torch.random.get_rng_state().tolist(),
+                    "cuda":torch.cuda.get_rng_state(device).tolist() if device.type=="cuda" else None}
 
             with open(state_file, 'w') as f:
                 json.dump(state, f, indent=2)
+
+    def _restore_step_random_state(self,state):
+        if not getattr(self,"is_iris_3b",False) or getattr(self,"_relora_rng_restored",False):return
+        from core.models.iris_3b.relora_artifacts import decode_rng_state
+        cpu, cuda = decode_rng_state(state, self.device)
+        device = torch.device(self.device)
+        torch.random.set_rng_state(cpu)
+        if device.type=="cuda":torch.cuda.set_rng_state(cuda,device)
+        self._relora_rng_restored=True
 
     def _restore_relora_state(self, state: dict):
         """
@@ -386,6 +417,7 @@ class ReLoRATrainer(LoRATrainer):
         """
         self.merge_count = state.get('merge_count', 0)
         self._last_merge_epoch = state.get('last_merge_epoch', -1)
+        self._relora_optimizer_reset = state.get('relora_optimizer_reset')
 
         if self.merge_count > 0:
             print(f"{self.log_prefix} Restored ReLoRA state: merge_count={self.merge_count}")

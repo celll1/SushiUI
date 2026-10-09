@@ -253,7 +253,7 @@ for _method in ("relora", "controlnet"):
         "Ming adapter training integration is pending")
 
 for _method in ("relora",):
-    _add_training_unsupported("iris_3b", _method, "Iris ReLoRA merged-base resume and complete bundle lifecycle are pending")
+    _add_training_unsupported("iris_3b", _method, "Iris ReLoRA complete bundle lifecycle and extended training acceptance are pending")
 
 # Every architecture with a training arch handler. Mirrors
 # `core.training.arch.ARCH_REGISTRY`, which cannot be imported here (it pulls

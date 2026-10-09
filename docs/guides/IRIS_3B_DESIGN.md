@@ -246,6 +246,28 @@ existing operation paths.
   receipts are retained from main; they do not prove Iris hybrid acceptance.
   Iris native hybrid execution has not yet been connected.
 
+## Iris hybrid connection being implemented
+
+Main commit `99e1d0ca` is merged, adding graph-preserving CPU compressed-skip
+storage, checkpoint-local restore transfers and schema/editor policy persistence.
+The merge regression passed 168 CPU cases; ten CUDA-only cases were skipped.
+This preserves the main implementation and does not yet establish Iris execution.
+
+Iris's trunk callback must carry text as a prefix of the same-width image stream:
+its native dual/single blocks update both text and image, while the shared runtime
+returns one hidden tensor. Pool only the image tail, split/concatenate at each
+native block, and regenerate image RoPE for each coarse patch grid. Native text
+mask processing occurs before the trunk and text RoPE remains unchanged.
+
+PiT is not an attention grid over each patch's individual pixels. `_global_attn`
+compresses all pixels in a patch and attends across the image's patch grid. A
+pixel-head stream therefore needs `[B, patch_count, p*p*d_pix]` ownership, native
+reshape at each block, matching pooled semantic conditioning and patch-grid RoPE.
+Treating `[B*patch_count,p*p,d_pix]` as independent image grids would change the
+attention graph. Captures/REPA, block-swap replay, declaration/artifact identity,
+new-module optimizer ownership and adapter resume must be covered before public
+hybrid capability is enabled.
+
 ## Implementation table (intermediate)
 
 | Surface | Current state | Remaining gate |

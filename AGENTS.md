@@ -16,8 +16,8 @@ per-run contract enforced before the model loads — the contract itself lives i
 once. `docs/guides/MINIMAX_MUSIC3_DESIGN.md` covers MiniMax Music 3's
 generation-only boundary; YuE2's shipped boundary is recorded in
 `docs/guides/MODEL_FACTS.md`.
-Iris-3B has native pixel generation and public full-parameter training. CPU shared
-trainer save/resume and four text-residency modes are verified; adapters, quantization,
+Iris-3B has native pixel generation and public full-parameter and LoRA training. CPU shared
+trainer save/resume and four text-residency modes are verified; extended adapters, quantization,
 Iris hybrid execution and GPU/UI acceptance remain pending. See
 `docs/guides/IRIS_3B_DESIGN.md` for the intermediate implementation table.
 Per-architecture facts are

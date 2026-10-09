@@ -18,7 +18,7 @@ class Iris3BMixin:
     def _iris_3b_preflight(self, params):
         if not self.iris_3b_components:
             raise RuntimeError("Iris-3B is not loaded")
-        for key in ("loras", "controlnets", "style_transfer", "style_transfers", "vae_path",
+        for key in ("controlnets", "style_transfer", "style_transfers", "vae_path",
                     "text_encoder_path", "enable_block_swap", "nag_enable", "spectrum_enable",
                     "fbcache_enable", "use_torch_compile", "input_latent_id", "vae_tiling"):
             if params.get(key):
@@ -36,8 +36,6 @@ class Iris3BMixin:
         width, height = int(params['width']), int(params['height'])
         if width <= 0 or height <= 0 or width % cfg.model.patch_size or height % cfg.model.patch_size:
             raise ValueError(f"Iris-3B width/height must be multiples of {cfg.model.patch_size}")
-        if step_callback is not None:
-            raise ValueError("Iris-3B LoRA step scheduling integration is pending")
         if self.cancel_requested:
             raise IrisCancelled("Iris generation cancelled")
         seed = int(params['seed'])
@@ -69,11 +67,21 @@ class Iris3BMixin:
             def progress(step, total, clean):
                 if progress_callback is not None:
                     progress_callback(step-1, total, clean.detach(), None, clean.detach())
-            pixels = sample(model,cfg,positive,negative,height=height,width=width,
-                steps=int(params['steps']),cfg_scale=float(params['cfg_scale']),seed=seed,
-                device=self.device,sampler=params['sampler'],source=source,mask=mask,
-                strength=float(params['denoising_strength']) if source is not None else 1.,
-                step_callback=progress,cancelled=lambda: self.cancel_requested)
+            from core.models.iris_3b.lora import generation_adapters
+            from core.extensions.lora_manager import lora_manager
+            from api.generation_status import add_warning
+            with generation_adapters(model,params.get("loras"),
+                    resolve_path=lora_manager._resolve_lora_path,
+                    warn=lambda message,code:add_warning(message,code)) as adapters:
+                def before_step(index,total):
+                    adapters.set_step(index,total)
+                    if step_callback is not None:step_callback(index,total)
+                pixels = sample(model,cfg,positive,negative,height=height,width=width,
+                    steps=int(params['steps']),cfg_scale=float(params['cfg_scale']),seed=seed,
+                    device=self.device,sampler=params['sampler'],source=source,mask=mask,
+                    strength=float(params['denoising_strength']) if source is not None else 1.,
+                    step_callback=progress,before_step=before_step,
+                    cancelled=lambda: self.cancel_requested)
             return pixels_to_image(pixels), seed, 0
         finally:
             encoder.to('cpu')

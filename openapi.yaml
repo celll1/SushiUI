@@ -15096,6 +15096,9 @@ components:
             ming_image_01_profile in checkpoint metadata. Saved residual topology
             must agree across adapters and with a rewired base checkpoint. Conditioner
             adapters are not enabled; Ming DiT/caption LoRA training is available.
+            Iris adapters use the shared session, require model_type=iris_3b metadata
+            and target native Linear paths, excluding shared modulation cores.
+            Ordinary LoRA is supported; other pairs remain pending.
 
             Each of the four is honoured by a different subset of
             architectures. `step_range` is honoured on the SD1.5/SDXL

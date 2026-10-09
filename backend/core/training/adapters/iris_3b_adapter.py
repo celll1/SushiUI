@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from core.training.adapters.base_adapter import (
-    BaseFullParameterAdapter, reject_quantized_base, resolve_component_lr)
+    BaseFullParameterAdapter, BaseLoRAAdapter, reject_quantized_base, resolve_component_lr)
 
 
 class Iris3BFullParameterAdapter(BaseFullParameterAdapter):
@@ -35,3 +35,44 @@ class Iris3BFullParameterAdapter(BaseFullParameterAdapter):
         return Path(save_model(self.trainer.transformer, self.trainer.iris_3b_config,
                                path, dtype=getattr(self.trainer, "output_dtype", None),
                                extra_metadata={"step":str(step), "epoch":str(epoch)}))
+
+
+class Iris3BLoRAAdapter(BaseLoRAAdapter):
+    def build_branch(self,original_module,lora_name,dtype=None):
+        branch=super().build_branch(original_module,lora_name,dtype)
+        branch.in_features=original_module.in_features
+        branch.out_features=original_module.out_features
+        return branch
+
+    def apply_lora_to_unet(self,lora_layers):
+        from core.models.iris_3b.lora import iter_lora_slots,flatten_to_key
+        from core.adapters import is_adapter_covered
+        from .base_adapter import LORA_COMPONENT_UNET
+        owner=self.trainer
+        reject_quantized_base(owner.transformer,model_label="Iris adapter base")
+        owner.transformer.requires_grad_(False).train()
+        owner.text_encoder.requires_grad_(False).eval()
+        count=0
+        for parent,attribute,path in list(iter_lora_slots(owner.transformer)):
+            original=getattr(parent,attribute)
+            if is_adapter_covered(original):continue
+            name=flatten_to_key(path)
+            branch=self.build_branch(original,name)
+            setattr(parent,attribute,branch)
+            self.register_lora_layer(lora_layers,name,branch,LORA_COMPONENT_UNET)
+            count+=1
+        if not count:raise ValueError("Iris adapter has no selected Linear targets")
+        return count
+
+    def apply_lora_to_text_encoders(self,lora_layers):
+        raise ValueError("Iris text-encoder adapter integration is pending")
+
+    def arch_param_groups(self,lora_layers):
+        from .base_adapter import LORA_COMPONENT_UNET
+        return self.component_param_groups(lora_layers,{
+            LORA_COMPONENT_UNET:lambda:resolve_component_lr(self.trainer,"unet_lr",label="Iris adapter")})
+
+    def checkpoint_metadata(self,lora_layers,step,epoch):
+        return {"model_type":"iris_3b","modelspec.architecture":"iris_3b","format":"pt",
+            "lora_rank":str(self.lora_rank),"lora_alpha":str(self.lora_alpha),
+            "step":str(step),"epoch":str(epoch)}

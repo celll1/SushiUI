@@ -15,9 +15,13 @@ class Iris3BArchHandler(ArchHandler):
     consumes_reconstruction_loss_weight = True
     supplies_predicted_latent = True
     wires_sample_step_progress = True
-    adapter_capability = declare_adapter_capability("iris_3b", additive_family=False,
+    adapter_capability = declare_adapter_capability("iris_3b", additive_family=True,
         initial_dora="refused", additive_reason="Iris adapter integration is pending",
         quantized_base_reason="Iris quantized adapter integration is pending")
+
+    def lora_adapter_class(self):
+        from core.training.adapters.iris_3b_adapter import Iris3BLoRAAdapter
+        return Iris3BLoRAAdapter
 
     def resolve_wiring(self, trainer):
         cfg = trainer.iris_3b_config

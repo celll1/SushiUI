@@ -23,7 +23,7 @@ def training_loss(model, cfg, pixels, embeddings, mask, *, timestep_idx=None, no
 @torch.no_grad()
 def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, seed,
            device, sampler, strength=1.0, source=None, mask=None, step_callback=None,
-           cancelled=None):
+           cancelled=None, before_step=None):
     patch = cfg.model.patch_size
     if any(type(value) is not int or value <= 0 or value % patch for value in (height, width)):
         raise ValueError(f"Iris dimensions must be positive multiples of {patch}")
@@ -86,6 +86,8 @@ def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, s
     total = len(grid) - 1
     for index, (s, t) in enumerate(zip(grid, grid[1:]), 1):
         check_cancel()
+        if before_step is not None:
+            before_step(index-1,total)
         if mask is not None:
             known = (1 - s) * source + s * noise
             x = mask * x + (1 - mask) * known

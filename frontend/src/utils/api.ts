@@ -608,7 +608,7 @@ export interface LoRAConfig {
 // (NOT the currently loaded model). "unknown" is a first-class value.
 export type LoRAArch =
   | "sd15" | "sdxl" | "zimage" | "anima" | "lens" | "ideogram4" | "minit2i"
-  | "krea2" | "qwen_image_21" | "flux2" | "ltx2" | "minimax_h3" | "acestep" | "sensenova" | "yue2"
+  | "iris_3b" | "krea2" | "qwen_image_21" | "flux2" | "ltx2" | "minimax_h3" | "acestep" | "sensenova" | "yue2"
   | "unknown";
 
 // What GET /loras reports per file, detected from the file, never from the

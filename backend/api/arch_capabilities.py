@@ -252,7 +252,7 @@ for _method in ("relora", "controlnet"):
     _add_training_unsupported("ming_image_01", _method,
         "Ming adapter training integration is pending")
 
-for _method in ("lora", "relora"):
+for _method in ("relora",):
     _add_training_unsupported("iris_3b", _method, "Iris adapter training integration is pending")
 
 # Every architecture with a training arch handler. Mirrors
@@ -613,7 +613,7 @@ def _add_supported_values(arch: str, feature: str, values: List[str]) -> None:
 
 
 # Internal Iris native paths are exposed incrementally after their runtime gates.
-for _feature in ("lora", "controlnets", "style_transfer", "unet_quantization",
+for _feature in ("controlnets", "style_transfer", "unet_quantization",
                  "text_encoder_quantization", "block_swap", "cfg_schedule", "advanced_cfg",
                  "nag", "spectrum", "fbcache", "te_override", "vae_override", "vae_tiling",
                  "attention_type", "attention_impl"):

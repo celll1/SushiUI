@@ -327,6 +327,12 @@ class LoRATrainer(BaseTrainer):
                 if metadata.get(field) != value:
                     raise ValueError(f"Ming LoRA resume {field} does not match this run")
 
+        if getattr(self,"is_iris_3b",False):
+            expected={"model_type":"iris_3b","lora_rank":str(self.lora_rank),
+                      "lora_alpha":str(self.lora_alpha)}
+            if any(metadata.get(key)!=value for key,value in expected.items()):
+                raise ValueError("Iris adapter resume metadata does not match this run")
+
         configure_topology = None
         if getattr(self, "is_qwen_image_21", False):
             from core.models.qwen_image_21.residual_unet import configure_training_topology
@@ -457,6 +463,12 @@ class LoRATrainer(BaseTrainer):
                              for tensor in (*layer.branch_tensors(), "alpha")}
             if set(checkpoint) != expected_keys:
                 raise ValueError("Ming LoRA resume target scope does not match this run")
+
+        if getattr(self,"is_iris_3b",False):
+            expected_keys={f"{name}.{tensor}" for name,layer in self.lora_layers.items()
+                           for tensor in (*layer.branch_tensors(),"alpha")}
+            if set(checkpoint)!=expected_keys:
+                raise ValueError("Iris adapter resume target scope does not match this run")
 
         prepared = []
         for lora_name, lora_layer in self.lora_layers.items():

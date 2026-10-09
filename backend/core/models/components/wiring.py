@@ -260,6 +260,12 @@ IDEOGRAM4_WIRING = ComponentWiringSpec(
     vae_norm_channel_order="inner", latent_io=IDEOGRAM4_LATENT_IO,
 )
 
+IRIS_3B_WIRING = ComponentWiringSpec(
+    te_out_dim=2560, te_pooled_dim=None, te_seq_packing="llm", added_cond=None,
+    latent_channels=3, latent_ndim=4, latent_packing="none",
+    vae_scale_factor=1, vae_norm="identity",
+)
+
 MINIT2I_WIRING = ComponentWiringSpec(
     te_out_dim=1024, te_pooled_dim=None, te_seq_packing="raw", added_cond=None,
     latent_channels=0, latent_ndim=4, latent_packing="none",   # pixel-space, no VAE

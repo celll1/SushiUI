@@ -108,9 +108,12 @@ def load_model(path, *, dtype=torch.bfloat16):
     return model, cfg
 
 
-def save_model(model, cfg, path, *, max_shard_bytes=None):
+def save_model(model, cfg, path, *, max_shard_bytes=None, extra_metadata=None):
     metadata = {"model_type": MODEL_TYPE, "format": "pt", CONFIG_KEY: json.dumps(configuration(cfg)),
                 "has_text_encoder": "false", "has_vae": "false"}
+    if set(extra_metadata or {}) & set(metadata):
+        raise ValueError("Iris checkpoint metadata cannot override architecture declarations")
+    metadata.update(extra_metadata or {})
     state = {"transformer." + key: value.detach().cpu().contiguous() for key, value in model.state_dict().items()}
     kwargs = {} if max_shard_bytes is None else {"max_shard_bytes": max_shard_bytes}
     return save_single_file_state(state, metadata, str(path), **kwargs)

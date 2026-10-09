@@ -1,0 +1,63 @@
+"""Iris pixel-flow training handler; public registration follows spine acceptance."""
+
+from core.training.arch.base_arch import ArchHandler, declare_adapter_capability
+from core.models.components.wiring import IRIS_3B_WIRING
+from core.training.ops import iris_3b_ops as ops
+
+
+class Iris3BArchHandler(ArchHandler):
+    name = "iris_3b"
+    wiring = IRIS_3B_WIRING
+    pixel_align = 16
+    timestep_convention = "t0"
+    velocity_sign = "eps_minus_x0"
+    cfg_null_stage = "caption"
+    consumes_reconstruction_loss_weight = True
+    supplies_predicted_latent = True
+    wires_sample_step_progress = True
+    adapter_capability = declare_adapter_capability("iris_3b", additive_family=False,
+        initial_dora="refused", additive_reason="Iris adapter integration is pending",
+        quantized_base_reason="Iris quantized adapter integration is pending")
+
+    def resolve_wiring(self, trainer):
+        cfg = trainer.iris_3b_config
+        self.pixel_align = cfg.model.patch_size
+        return self.wiring.replace(te_out_dim=cfg.text_encoder.dim)
+
+    def load_components(self, trainer):
+        ops.load_components(trainer)
+
+    def setup_block_swap(self, trainer):
+        if trainer.blocks_to_swap:
+            raise ValueError("Iris block swap integration is pending")
+
+    def setup_attention_backend(self, trainer):
+        if trainer.attention_backend not in ("sdpa", "native", "normal"):
+            raise ValueError("Iris shared attention backend integration is pending")
+
+    def encode_prompt(self, trainer, prompt, *, requires_grad=False):
+        return ops.encode_prompt(trainer, prompt, requires_grad=requires_grad)
+
+    def vae_encode(self, trainer, image_tensor, **kwargs):
+        return ops.vae_encode(trainer, image_tensor, **kwargs)
+
+    def vae_decode(self, trainer, latents, *, latent_h, latent_w):
+        return latents
+
+    def check_vae_compatibility(self, facts, **kwargs):
+        return False, "Iris generates native RGB pixels without a VAE"
+
+    def depth_blocks(self, trainer):
+        return list(trainer.transformer.blocks)
+
+    def repa_tap(self, trainer):
+        from core.training.repa import RepaTapPoint
+        return RepaTapPoint(module=trainer.transformer,
+            hidden_size=trainer.iris_3b_config.model.hidden_size,
+            depth=len(trainer.transformer.blocks))
+
+    def train_step(self, trainer, ctx):
+        return ops.train_step(trainer, ctx)
+
+    def sample(self, trainer, sample_ctx):
+        return ops.generate_sample(trainer, sample_ctx)

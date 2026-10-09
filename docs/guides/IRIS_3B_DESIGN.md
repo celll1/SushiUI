@@ -43,12 +43,36 @@ capability table marks those controls pending, and the pipeline refuses active
 adapter/quantization/component/memory controls that have not been wired. These
 are intermediate implementation boundaries, not the final integration scope.
 
+## Shared training hooks (not yet public)
+
+The Iris handler and `ops/iris_3b_ops.py` implement pixel encoding, masked
+layerwise text conditioning, the native discrete/shifted velocity objective,
+shared MNT noise, normalized reconstruction mixing, image-token REPA captures,
+predicted-clean diagnostics and periodic samples with stop cleanup. The shared
+sampler's [0,1] values are unshifted index density; conversion to native integer
+indices precedes the release's sigma/model-time lookup. Shared REPA depth is
+zero-based while native capture keys are one-based.
+
+The full-parameter adapter owns transformer gradient selection, component LR and
+strict artifact writing with step/epoch metadata. The original local text encoder
+remains frozen. TE training, adapters, shared block swap/attention, and full
+trainer dataset/cache/API/UI registration remain pending. Importable hooks alone
+do not expose a public training architecture.
+
 ## Verification as of 2026-10-09
 
 - `backend/tests/iris_3b_native_test.py`: 11 CPU cases passed. They exercise the
   dual/single GQA trunk, layerwise text adapter and pixel head, independent
   velocity/time math, native solver output equality, mask/source preservation,
   cancel, exact saved tensor restoration, strict refusal and optimizer continuation.
+- `backend/tests/iris_3b_training_test.py`: 9 CPU cases passed. Independent
+  native sigma/time/velocity and reconstructed pixels match all loss scalars
+  exactly for weights 0/0.4/1; gradients agree within rtol 1e-6/atol 1e-8 across
+  independently expressed MSE reductions. Native activation checkpointing matches
+  gradients exactly. Full adapter save plus optimizer continuation, both REPA
+  trunk depths, pixel geometry/diagnostics and sample progress/stop cleanup pass.
+  All Iris tests together: 27 passed. These are handler/adapter CPU checks,
+  not full trainer or running-API acceptance.
 - `backend/tests/iris_3b_generation_test.py`: 7 CPU cases passed for public model
   detection, PIL output/progress/seed, exact source/mask preservation, error/cancel
   cleanup, per-architecture omitted versus explicit sampler defaults and RGB preview.
@@ -87,11 +111,11 @@ are intermediate implementation boundaries, not the final integration scope.
 | Official source/license | Vendored, pinned; LICENSE/NOTICE preserved | Continued file-level parity audit |
 | Official package / floating loader | CPU verified against real T2I weights and TE | GPU generation |
 | Native/shared artifact save/reload | CPU verified, single/sharded | Integration with trainer checkpoint state |
-| Native velocity training loss | CPU forward/backward verified | Shared dataset/trainer/options/EMA/resume |
+| Native/shared velocity training hooks | CPU math/gradients/MNT/reconstruction/REPA captures verified | Shared dataset/trainer registration, remaining options and EMA |
 | DPM++ / Euler / Heun sampling | Public pipeline wired, CPU verified | Running API lifecycle and actual-weight GPU images |
 | Img2img / mask operation | Pipeline wired, exact CPU source/mask preservation | Outpaint acceptance and full resize policies |
 | Generation LoRA / training adapters | Pending | Shared session, pair-specific round trips |
-| Full / LoRA / ReLoRA / ControlNet training | Pending assessment and wiring | Public preflight and real trainer coverage |
+| Full / LoRA / ReLoRA / ControlNet training | Internal full adapter save/optimizer continuation verified; other modes pending | Public preflight and full trainer coverage |
 | Cache / REPA / loss options / memory options | Pending assessment and wiring | Option-by-option applicability evidence |
 | INT8 ConvRot / FP8 / other quantization | Pending assessment | Targets, shared modulation references, reload/error measurements |
 | Depth / restoration | Upstream native code present | Separate package operation routing and UI |

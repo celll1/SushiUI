@@ -30,7 +30,7 @@ def generation_adapters(model,configs,*,resolve_path,warn=None):
     def build(request):
         group=request.prepared.get(request.module_path)
         if group is None:return None
-        branch=build_adapter_branch(request.base,group,lora_dtype=lora_branch_dtype(request.base),
+        branch=build_adapter_branch(request.base,group,lora_dtype=getattr(request.base,"compute_dtype",lora_branch_dtype(request.base)),
             lora_name=request.module_path)
         return branch if branch is SHAPE_MISMATCH else PreparedBranch(branch,request.file.strength)
     session=AdapterSession(resolve_path=resolve_path,warn=warn,architecture="iris_3b",

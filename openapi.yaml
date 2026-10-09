@@ -20492,7 +20492,7 @@ components:
           example: zero_token_tail_v1
 
     LoadedModelInfo:
-      description: Loaded image/video/audio model facts; Iris-3B uses type iris_3b and native RGB pixel-space generation with no VAE. Iris shared full_finetune is registered; unfinished adapter and training controls are reported through schema/arch-capabilities.
+      description: Loaded image/video/audio model facts; Iris-3B uses type iris_3b and native RGB pixel-space generation with no VAE. Iris shared full_finetune and LoRA/LoHa/LoKr/dense DoRA training are registered. Native and exported floating weights plus validated INT8/INT8 ConvRot/FP8 files load through the same model path; unfinished runtime quantization and training controls are reported through schema/arch-capabilities.
       type: object
       additionalProperties: true
       properties:

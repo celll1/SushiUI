@@ -84,15 +84,26 @@ def load_model(path, *, dtype=torch.bfloat16):
         source = {key.removeprefix("transformer."): value for key, value in tensors.items()}
     else:
         source = None
+    packed = source is not None and any(key.endswith((".weight_scale", ".comfy_quant")) for key in source)
+    if packed:
+        from .quantization import prepare_packed
+        expected = prepare_packed(model, source, dtype)
     state = {}
     def accept(key, value):
         if key not in expected or tuple(value.shape) != tuple(expected[key].shape):
             raise ValueError(f"Unexpected Iris tensor or shape: {key}")
-        if not value.is_floating_point() or not torch.isfinite(value).all():
-            raise ValueError(f"Iris floating checkpoint has invalid tensor: {key}")
-        converted = value.to(dtype=dtype)
-        if not torch.isfinite(converted).all():
-            raise ValueError(f"Iris tensor overflows requested dtype: {key}")
+        target_dtype = expected[key].dtype
+        if packed and (target_dtype in (torch.int8, torch.uint8, torch.float8_e4m3fn)
+                       or key.endswith(".weight_scale")):
+            if value.dtype != target_dtype:
+                raise ValueError(f"Iris packed tensor dtype mismatch: {key}")
+            converted = value
+        else:
+            if value.dtype not in (torch.float32, torch.float16, torch.bfloat16) or not torch.isfinite(value).all():
+                raise ValueError(f"Iris floating checkpoint has invalid tensor: {key}")
+            converted = value.to(dtype=dtype)
+            if not torch.isfinite(converted).all():
+                raise ValueError(f"Iris tensor overflows requested dtype: {key}")
         state[key] = converted
     if source is None:
         with safe_open(str(weights), framework="pt", device="cpu") as handle:
@@ -111,6 +122,10 @@ def load_model(path, *, dtype=torch.bfloat16):
 def save_model(model, cfg, path, *, max_shard_bytes=None, extra_metadata=None, dtype=None):
     if dtype not in (None, torch.float32, torch.float16, torch.bfloat16):
         raise ValueError("Iris checkpoint export requires fp32, fp16 or bf16")
+    packed = any(value.dtype in (torch.int8, torch.uint8, torch.float8_e4m3fn)
+                 for value in model.state_dict().values())
+    if packed and dtype is not None:
+        raise ValueError("Iris packed export must preserve stored dtypes")
     metadata = {"model_type": MODEL_TYPE, "format": "pt", CONFIG_KEY: json.dumps(configuration(cfg)),
                 "has_text_encoder": "false", "has_vae": "false"}
     if set(extra_metadata or {}) & set(metadata):

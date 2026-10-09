@@ -86,3 +86,20 @@ input shard plus one output shard, not the whole model.
 `ARCHS` in the script maps an arch name to four things: the key prefix its
 single-file loader expects, a config resolver, a meta-device model builder, and
 the metadata block to write. Add one entry; nothing else changes.
+
+
+## Iris-3B CPU export
+
+Iris uses its native config and shared modulation references. Its standalone CPU
+converter writes a SushiUI file plus a per-layer RMS-error/SHA256 audit:
+
+```powershell
+venv/Scripts/python.exe subapps/fp8_quantize/quantize_iris_3b.py <PRIVATE_PATH> <PRIVATE_PATH> --format int8_convrot --text-encoder <PRIVATE_PATH>
+```
+
+The destination must be new. `--format int8` and `--format fp8` are also accepted.
+ConvRot rotates floating source weights in FP32; eligible inputs must be divisible
+by 256. Other tensors stay floating. Shared cores are rebound and packed timestep
+execution retains the configured compute dtype. All three formats load through
+Iris's production model path. Runtime conversion controls and quantized training
+remain pending; see `docs/guides/IRIS_3B_DESIGN.md` for the current gates.

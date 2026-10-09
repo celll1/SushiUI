@@ -89,10 +89,43 @@ atol 1e-7. CPU shared LoRATrainer dataset updates, state/checkpoint save, resume
 continued update pass. Public pipeline scheduling/cancel and module identity
 restoration pass. Actual release-weight GPU and owner UI acceptance remain pending.
 
+## Packed artifacts and offline conversion
+
+The loader accepts strict SushiUI INT8, INT8 ConvRot and FP8 files, preserving
+packed weights, FP32 scales and U8 markers. Floating checkpoint export may change
+output dtype; packed export refuses dtype conversion. The native timestep MLP
+reads parameter dtype, so packed execution installs the same timestep computation
+using the declared compute dtype. The vendor source remains unchanged.
+Replacing a shared modulation owner also rebinds each hidden block reference;
+loading and conversion both preserve dual/single alias identity. Full training
+continues to refuse packed bases; quantized adapter training is a remaining gate.
+
+`subapps/fp8_quantize/quantize_iris_3b.py` converts a CPU-resident native/exported
+source and writes a SHA256/per-layer error audit. ConvRot rotates in FP32 using
+Comfy-Kitchen, then stores eligible K-multiple-of-256 weights as INT8. Other
+weights stay floating; no second quantization is applied to a previously packed
+Linear. Runtime quantization controls and the UI export job remain pending.
+
+The official T2I derivative is installed at
+`<PRIVATE_PATH>`: 198 converted layers,
+4,773,867,824 bytes, maximum measured per-layer relative RMS weight error
+0.0116988551. CPU BF16 reload (about 3 seconds), all core aliases and a finite
+[1,3,32,32] native forward (about 3.85 seconds) passed with CUDA uninitialized.
+This is actual-weight execution/compatibility, not prompt/image-quality or GPU
+acceptance. Original release weights and LICENSE/NOTICE remain alongside it.
+
+Packed regression coverage includes malformed markers/scales/geometry refused
+before TE loading, exact byte round trips, input gradients, frozen forward and
+public generation/progress for all three formats (15 CPU cases). Output rounding
+after reload is tested at rtol 1e-6/atol 1e-7 while stored tensors match exactly.
+The derivative SHA256 is
+`32b3731e69d6d3d81468e709edf85d3e37ac13b574c4e4db66cf7a64c3e131b5`,
+recorded in the local audit and download manifest.
+
 ## Verification as of 2026-10-10
 
 - Iris native/generation/hooks/full-trainer plus shared capability/CFG suites:
-  100 tests passed after the four-pair adapter phase, including the architecture-mirror gate. All changed Python compiled, routes/full trainer/train runner
+  115 tests passed after the packed-artifact phase, including the architecture-mirror gate. All changed Python compiled, routes/full trainer/train runner
   imported and OpenAPI parsed with CUDA uninitialized. Shared sample plumbing
   reached 120 passes before an existing Ideogram4 fixture expected refusal despite
   its current experimental sample capability. Owner frontend build/type-check is
@@ -161,9 +194,9 @@ restoration pass. Actual release-weight GPU and owner UI acceptance remain pendi
 | DPM++ / Euler / Heun sampling | Public pipeline wired, CPU verified | Running API lifecycle and actual-weight GPU images |
 | Img2img / mask operation | Pipeline wired, exact CPU source/mask preservation | Outpaint acceptance and full resize policies |
 | Generation LoRA / training adapters | LoRA/LoHa/LoKr/DoRA CPU train/save/resume/generation/stack/cleanup verified | Quantized pair gates and actual-weight GPU |
-| Full / LoRA / ReLoRA / ControlNet training | Public full and LoRA training save/resume verified; ReLoRA/ControlNet pending and refused | Adapter wiring and actual-weight GPU coverage |
+| Full / LoRA / ReLoRA / ControlNet training | Public full and LoRA training save/resume verified; ReLoRA/ControlNet pending and refused | Quantized training and actual-weight GPU coverage |
 | Cache / REPA / loss options / memory options | Four TE modes, content-identified cache, MNT/CFG/accumulation and REPA hooks CPU verified | Full option matrix, remaining memory paths |
-| INT8 ConvRot / FP8 / other quantization | Pending assessment | Targets, shared modulation references, reload/error measurements |
+| INT8 ConvRot / INT8 / FP8 | CPU packed save/load/aliases/forward/gradients and official ConvRot derivative verified | Runtime controls, quantized training, GPU error/image acceptance |
 | Depth / restoration | Upstream native code present | Separate package operation routing and UI |
 | Iris U-net/hybrid | Shared main changes merged | Stream/PiT grid, module/artifact/optimizer ownership |
 | OpenAPI / public defaults / frontend | Basic image model/default/sampler wiring; static review | Advanced controls, full operation review; owner build |

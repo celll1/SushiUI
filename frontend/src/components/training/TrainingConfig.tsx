@@ -74,6 +74,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const [restoredEditRunId, setRestoredEditRunId] = useState<number | null>(null);
   const restoredRecipeRef = useRef<Partial<TrainingRunCreateRequest> | null>(null);
   const { trainingDefaults, trainingSampleDefaultsByArch, trainingGuidanceLossDefaultsByArch, timestepDefaultsByArch, bundleVaeDefaultsByArch, archCapabilities } = useStartup();
+  const schemaTrainingDefaults = trainingDefaults as Partial<TrainingRunCreateRequest> | null;
   const [rewiringArchitectures, setRewiringArchitectures] = useState<string[]>([]);
   const [validatedRewiring, setValidatedRewiring] = useState<{ modelPath: string; input: DiTRewiringSpec | null | undefined } | null>(null);
   useEffect(() => {
@@ -223,18 +224,27 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const epochs = params.epochs ?? 10;
   const batchSize = params.batch_size ?? 1;
   const learningRate = localLrText;
-  const lrScheduler = params.lr_scheduler ?? "constant";
-  const lrWarmupSteps = params.lr_warmup_steps ?? 0;
-  const lrDecayStartRatio = params.lr_decay_start_ratio ?? 0.85;
-  const lrFloorRatio = params.lr_floor_ratio ?? 0.25;
-  const lrDecayStartStep = params.lr_decay_start_step ?? 0;
-  const lrDecaySteps = params.lr_decay_steps ?? 0;
-  const lrDecayShape = params.lr_decay_shape ?? "cosine";
-  const lrCycleSteps = params.lr_cycle_steps ?? 0;
-  const lrCyclePeakDecay = params.lr_cycle_peak_decay ?? 1.0;
-  const lrLayerDecayDefault = (trainingDefaults as Partial<TrainingRunCreateRequest> | null)?.lr_layer_decay;
+  const lrScheduler = params.lr_scheduler ?? schemaTrainingDefaults?.lr_scheduler;
+  const lrWarmupSteps = params.lr_warmup_steps ?? schemaTrainingDefaults?.lr_warmup_steps;
+  const lrDecayStartRatio = params.lr_decay_start_ratio ?? schemaTrainingDefaults?.lr_decay_start_ratio;
+  const lrFloorRatio = params.lr_floor_ratio ?? schemaTrainingDefaults?.lr_floor_ratio;
+  const lrDecayStartStep = params.lr_decay_start_step ?? schemaTrainingDefaults?.lr_decay_start_step;
+  const lrDecaySteps = params.lr_decay_steps ?? schemaTrainingDefaults?.lr_decay_steps;
+  const lrDecayShape = params.lr_decay_shape ?? schemaTrainingDefaults?.lr_decay_shape;
+  const lrCycleSteps = params.lr_cycle_steps ?? schemaTrainingDefaults?.lr_cycle_steps;
+  const lrCyclePeakDecay = params.lr_cycle_peak_decay ?? schemaTrainingDefaults?.lr_cycle_peak_decay;
+  const lrLayerDecayDefault = schemaTrainingDefaults?.lr_layer_decay;
   const lrLayerDecay = params.lr_layer_decay ?? lrLayerDecayDefault;
   const lrGroupSchedules = params.lr_group_schedules ?? null;
+  const lrSettingsReady = typeof lrScheduler === "string"
+    && typeof lrWarmupSteps === "number"
+    && typeof lrDecayStartRatio === "number"
+    && typeof lrFloorRatio === "number"
+    && typeof lrDecayStartStep === "number"
+    && typeof lrDecaySteps === "number"
+    && typeof lrDecayShape === "string"
+    && typeof lrCycleSteps === "number"
+    && typeof lrCyclePeakDecay === "number";
   // The curve is sampled by the backend with the trainer's own code (there is
   // deliberately no schedule maths in this file).
   const [lrPreview, setLrPreview] = useState<LrSchedulePreview | null>(null);
@@ -242,6 +252,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
   useEffect(() => {
     let cancelled = false;
+    if (!lrSettingsReady) return;
     const timer = setTimeout(() => {
       getLrSchedulePreview({
         lr_scheduler: lrScheduler,
@@ -274,7 +285,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [lrScheduler, totalSteps, params.gradient_accumulation_steps, lrWarmupSteps,
+  }, [lrSettingsReady, lrScheduler, totalSteps, params.gradient_accumulation_steps, lrWarmupSteps,
       lrFloorRatio, lrDecayStartRatio, lrDecayStartStep, lrDecaySteps,
       lrDecayShape, lrCycleSteps, lrCyclePeakDecay]);
 
@@ -290,7 +301,6 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       })
       .join(" ");
   }, [lrPreview]);
-  const schemaTrainingDefaults = trainingDefaults as Partial<TrainingRunCreateRequest> | null;
   const useEma = params.use_ema ?? schemaTrainingDefaults?.use_ema;
   const emaDecay = params.ema_decay ?? schemaTrainingDefaults?.ema_decay;
   const emaUpdateEvery = params.ema_update_every ?? schemaTrainingDefaults?.ema_update_every;
@@ -404,7 +414,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     return () => { cancelled = true; };
   }, []);
   const conceptDefaults = freshConceptDefaults
-    ?? (trainingDefaults as Partial<TrainingRunCreateRequest> | null)?.concept_batch_order;
+    ?? schemaTrainingDefaults?.concept_batch_order;
   const conceptOrder = conceptDefaults
     ? { ...conceptDefaults, ...params.concept_batch_order }
     : params.concept_batch_order;
@@ -412,7 +422,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const [conceptIncludeText, setConceptIncludeText] = useState("");
   const [conceptExcludeText, setConceptExcludeText] = useState("");
   useEffect(() => {
-    const defaults = (trainingDefaults as Partial<TrainingRunCreateRequest> | null)?.concept_batch_order;
+    const defaults = schemaTrainingDefaults?.concept_batch_order;
     if (defaults && !editRunId) {
       setConceptAliasText(JSON.stringify(defaults.caption_aliases || {}, null, 2));
       setConceptIncludeText((defaults.include || []).join(", "));
@@ -4881,6 +4891,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
             </div>
 
+            {lrSettingsReady ? (<>
             <div>
               <label className="block text-xs text-gray-400 mb-1">LR Scheduler</label>
               <select
@@ -4910,7 +4921,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <NumberInput
                 value={lrWarmupSteps}
                 onCommit={(v) => updateParam("lr_warmup_steps", v)}
-                defaultValue={0}
+                defaultValue={schemaTrainingDefaults?.lr_warmup_steps}
                 min={0}
                 step={1}
                 parse="int"
@@ -4926,7 +4937,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <NumberInput
                     value={lrDecayStartRatio}
                     onCommit={(v) => updateParam("lr_decay_start_ratio", v)}
-                    defaultValue={0.85}
+                    defaultValue={schemaTrainingDefaults?.lr_decay_start_ratio}
                     min={0}
                     max={1}
                     step="any"
@@ -4945,7 +4956,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <NumberInput
                     value={lrFloorRatio}
                     onCommit={(v) => updateParam("lr_floor_ratio", v)}
-                    defaultValue={0.25}
+                    defaultValue={schemaTrainingDefaults?.lr_floor_ratio}
                     min={0}
                     max={1}
                     step="any"
@@ -4962,7 +4973,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     <NumberInput
                       value={lrDecayStartStep}
                       onCommit={(v) => updateParam("lr_decay_start_step", v)}
-                      defaultValue={0}
+                      defaultValue={schemaTrainingDefaults?.lr_decay_start_step}
                       min={0}
                       step={1}
                       parse="int"
@@ -4979,7 +4990,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     <NumberInput
                       value={lrDecaySteps}
                       onCommit={(v) => updateParam("lr_decay_steps", v)}
-                      defaultValue={0}
+                      defaultValue={schemaTrainingDefaults?.lr_decay_steps}
                       min={0}
                       step={1}
                       parse="int"
@@ -5015,7 +5026,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     <NumberInput
                       value={lrCycleSteps}
                       onCommit={(v) => updateParam("lr_cycle_steps", v)}
-                      defaultValue={0}
+                      defaultValue={schemaTrainingDefaults?.lr_cycle_steps}
                       min={0}
                       step={1}
                       parse="int"
@@ -5031,7 +5042,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     <NumberInput
                       value={lrCyclePeakDecay}
                       onCommit={(v) => updateParam("lr_cycle_peak_decay", v)}
-                      defaultValue={1.0}
+                      defaultValue={schemaTrainingDefaults?.lr_cycle_peak_decay}
                       min={0.01}
                       max={1}
                       step="any"
@@ -5156,7 +5167,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={params.rewarmup_on_optimizer_reset ?? true}
+                    checked={!!(params.rewarmup_on_optimizer_reset ?? schemaTrainingDefaults?.rewarmup_on_optimizer_reset)}
                     onChange={(e) => updateParam("rewarmup_on_optimizer_reset", e.target.checked)}
                     className="w-3.5 h-3.5"
                   />
@@ -5169,6 +5180,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 </p>
               </div>
             )}
+
+            </>) : <p className="text-xs text-gray-400">Loading learning-rate defaults…</p>}
 
             <div className="space-y-2">
               <div className="flex items-center space-x-2">
@@ -8096,7 +8109,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             <label className="block text-sm text-gray-400 mb-1.5">Dataset Changes on Resume</label>
             <select
               value={params.resume_dataset_change_policy ??
-                (trainingDefaults as Partial<TrainingRunCreateRequest> | null)?.resume_dataset_change_policy ?? ""}
+                schemaTrainingDefaults?.resume_dataset_change_policy ?? ""}
               onChange={(e) => updateParam("resume_dataset_change_policy", e.target.value as TrainingRunCreateRequest["resume_dataset_change_policy"])}
               className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-sm focus:outline-none focus:border-blue-500"
             >

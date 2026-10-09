@@ -368,5 +368,85 @@
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_repa_test.py",
     "scope": "offline frozen teacher／pixel target。residual full/LoRA・hybrid full の loss/全勾配、projector LR/保存、明示/latest optimizer 再開。実 teacher と official-weight GPU は未検証。latent_stem は SDXL 限定。"
+  },
+  "lr_scheduler": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_scheduler_test.py",
+    "scope": "全9 scheduler（alias含む）× tiny full/LoRA × accumulation 1/2 × global/unet group override。AdamW FP32・layer decay 3 group の LR を独立式と照合し、同一totalの中間 checkpointから optimizer再開。beta1=.8/beta2=.95/eps=1e-6/WD=.04 を実 group 照合、clip=.07 を独立 FP64 norm/scale と全grad照合。optimizer保存上限3で中間状態を保持。18 API/YAML/edit 往復。実weight GPU、他optimizer、runtime retarget、reset時rewarmupの組合せは未検証。"
+  },
+  "lr_warmup_steps": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_scheduler_test.py",
+    "scope": "全9 scheduler（alias含む）× tiny full/LoRA × accumulation 1/2 × global/unet group override。AdamW FP32・layer decay 3 group の LR を独立式と照合し、同一totalの中間 checkpointから optimizer再開。beta1=.8/beta2=.95/eps=1e-6/WD=.04 を実 group 照合、clip=.07 を独立 FP64 norm/scale と全grad照合。optimizer保存上限3で中間状態を保持。18 API/YAML/edit 往復。実weight GPU、他optimizer、runtime retarget、reset時rewarmupの組合せは未検証。"
+  },
+  "lr_decay_start_ratio": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_scheduler_test.py",
+    "scope": "全9 scheduler（alias含む）× tiny full/LoRA × accumulation 1/2 × global/unet group override。AdamW FP32・layer decay 3 group の LR を独立式と照合し、同一totalの中間 checkpointから optimizer再開。beta1=.8/beta2=.95/eps=1e-6/WD=.04 を実 group 照合、clip=.07 を独立 FP64 norm/scale と全grad照合。optimizer保存上限3で中間状態を保持。18 API/YAML/edit 往復。実weight GPU、他optimizer、runtime retarget、reset時rewarmupの組合せは未検証。"
+  },
+  "lr_floor_ratio": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_scheduler_test.py",
+    "scope": "全9 scheduler（alias含む）× tiny full/LoRA × accumulation 1/2 × global/unet group override。AdamW FP32・layer decay 3 group の LR を独立式と照合し、同一totalの中間 checkpointから optimizer再開。beta1=.8/beta2=.95/eps=1e-6/WD=.04 を実 group 照合、clip=.07 を独立 FP64 norm/scale と全grad照合。optimizer保存上限3で中間状態を保持。18 API/YAML/edit 往復。実weight GPU、他optimizer、runtime retarget、reset時rewarmupの組合せは未検証。"
+  },
+  "lr_decay_start_step": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_scheduler_test.py",
+    "scope": "全9 scheduler（alias含む）× tiny full/LoRA × accumulation 1/2 × global/unet group override。AdamW FP32・layer decay 3 group の LR を独立式と照合し、同一totalの中間 checkpointから optimizer再開。beta1=.8/beta2=.95/eps=1e-6/WD=.04 を実 group 照合、clip=.07 を独立 FP64 norm/scale と全grad照合。optimizer保存上限3で中間状態を保持。18 API/YAML/edit 往復。実weight GPU、他optimizer、runtime retarget、reset時rewarmupの組合せは未検証。"
+  },
+  "lr_decay_steps": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_scheduler_test.py",
+    "scope": "全9 scheduler（alias含む）× tiny full/LoRA × accumulation 1/2 × global/unet group override。AdamW FP32・layer decay 3 group の LR を独立式と照合し、同一totalの中間 checkpointから optimizer再開。beta1=.8/beta2=.95/eps=1e-6/WD=.04 を実 group 照合、clip=.07 を独立 FP64 norm/scale と全grad照合。optimizer保存上限3で中間状態を保持。18 API/YAML/edit 往復。実weight GPU、他optimizer、runtime retarget、reset時rewarmupの組合せは未検証。"
+  },
+  "lr_decay_shape": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_scheduler_test.py",
+    "scope": "全9 scheduler（alias含む）× tiny full/LoRA × accumulation 1/2 × global/unet group override。AdamW FP32・layer decay 3 group の LR を独立式と照合し、同一totalの中間 checkpointから optimizer再開。beta1=.8/beta2=.95/eps=1e-6/WD=.04 を実 group 照合、clip=.07 を独立 FP64 norm/scale と全grad照合。optimizer保存上限3で中間状態を保持。18 API/YAML/edit 往復。実weight GPU、他optimizer、runtime retarget、reset時rewarmupの組合せは未検証。"
+  },
+  "lr_cycle_steps": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_scheduler_test.py",
+    "scope": "全9 scheduler（alias含む）× tiny full/LoRA × accumulation 1/2 × global/unet group override。AdamW FP32・layer decay 3 group の LR を独立式と照合し、同一totalの中間 checkpointから optimizer再開。beta1=.8/beta2=.95/eps=1e-6/WD=.04 を実 group 照合、clip=.07 を独立 FP64 norm/scale と全grad照合。optimizer保存上限3で中間状態を保持。18 API/YAML/edit 往復。実weight GPU、他optimizer、runtime retarget、reset時rewarmupの組合せは未検証。"
+  },
+  "lr_cycle_peak_decay": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_scheduler_test.py",
+    "scope": "全9 scheduler（alias含む）× tiny full/LoRA × accumulation 1/2 × global/unet group override。AdamW FP32・layer decay 3 group の LR を独立式と照合し、同一totalの中間 checkpointから optimizer再開。beta1=.8/beta2=.95/eps=1e-6/WD=.04 を実 group 照合、clip=.07 を独立 FP64 norm/scale と全grad照合。optimizer保存上限3で中間状態を保持。18 API/YAML/edit 往復。実weight GPU、他optimizer、runtime retarget、reset時rewarmupの組合せは未検証。"
+  },
+  "lr_group_schedules": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_scheduler_test.py",
+    "scope": "全9 scheduler（alias含む）× tiny full/LoRA × accumulation 1/2 × global/unet group override。AdamW FP32・layer decay 3 group の LR を独立式と照合し、同一totalの中間 checkpointから optimizer再開。beta1=.8/beta2=.95/eps=1e-6/WD=.04 を実 group 照合、clip=.07 を独立 FP64 norm/scale と全grad照合。optimizer保存上限3で中間状態を保持。18 API/YAML/edit 往復。実weight GPU、他optimizer、runtime retarget、reset時rewarmupの組合せは未検証。"
+  },
+  "optimizer_beta1": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_scheduler_test.py",
+    "scope": "全9 scheduler（alias含む）× tiny full/LoRA × accumulation 1/2 × global/unet group override。AdamW FP32・layer decay 3 group の LR を独立式と照合し、同一totalの中間 checkpointから optimizer再開。beta1=.8/beta2=.95/eps=1e-6/WD=.04 を実 group 照合、clip=.07 を独立 FP64 norm/scale と全grad照合。optimizer保存上限3で中間状態を保持。18 API/YAML/edit 往復。実weight GPU、他optimizer、runtime retarget、reset時rewarmupの組合せは未検証。"
+  },
+  "optimizer_beta2": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_scheduler_test.py",
+    "scope": "全9 scheduler（alias含む）× tiny full/LoRA × accumulation 1/2 × global/unet group override。AdamW FP32・layer decay 3 group の LR を独立式と照合し、同一totalの中間 checkpointから optimizer再開。beta1=.8/beta2=.95/eps=1e-6/WD=.04 を実 group 照合、clip=.07 を独立 FP64 norm/scale と全grad照合。optimizer保存上限3で中間状態を保持。18 API/YAML/edit 往復。実weight GPU、他optimizer、runtime retarget、reset時rewarmupの組合せは未検証。"
+  },
+  "optimizer_epsilon": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_scheduler_test.py",
+    "scope": "全9 scheduler（alias含む）× tiny full/LoRA × accumulation 1/2 × global/unet group override。AdamW FP32・layer decay 3 group の LR を独立式と照合し、同一totalの中間 checkpointから optimizer再開。beta1=.8/beta2=.95/eps=1e-6/WD=.04 を実 group 照合、clip=.07 を独立 FP64 norm/scale と全grad照合。optimizer保存上限3で中間状態を保持。18 API/YAML/edit 往復。実weight GPU、他optimizer、runtime retarget、reset時rewarmupの組合せは未検証。"
+  },
+  "optimizer_weight_decay": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_scheduler_test.py",
+    "scope": "全9 scheduler（alias含む）× tiny full/LoRA × accumulation 1/2 × global/unet group override。AdamW FP32・layer decay 3 group の LR を独立式と照合し、同一totalの中間 checkpointから optimizer再開。beta1=.8/beta2=.95/eps=1e-6/WD=.04 を実 group 照合、clip=.07 を独立 FP64 norm/scale と全grad照合。optimizer保存上限3で中間状態を保持。18 API/YAML/edit 往復。実weight GPU、他optimizer、runtime retarget、reset時rewarmupの組合せは未検証。"
+  },
+  "max_grad_norm": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_scheduler_test.py",
+    "scope": "全9 scheduler（alias含む）× tiny full/LoRA × accumulation 1/2 × global/unet group override。AdamW FP32・layer decay 3 group の LR を独立式と照合し、同一totalの中間 checkpointから optimizer再開。beta1=.8/beta2=.95/eps=1e-6/WD=.04 を実 group 照合、clip=.07 を独立 FP64 norm/scale と全grad照合。optimizer保存上限3で中間状態を保持。18 API/YAML/edit 往復。実weight GPU、他optimizer、runtime retarget、reset時rewarmupの組合せは未検証。"
+  },
+  "max_optimizer_saves_to_keep": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_scheduler_test.py",
+    "scope": "全9 scheduler（alias含む）× tiny full/LoRA × accumulation 1/2 × global/unet group override。AdamW FP32・layer decay 3 group の LR を独立式と照合し、同一totalの中間 checkpointから optimizer再開。beta1=.8/beta2=.95/eps=1e-6/WD=.04 を実 group 照合、clip=.07 を独立 FP64 norm/scale と全grad照合。optimizer保存上限3で中間状態を保持。18 API/YAML/edit 往復。実weight GPU、他optimizer、runtime retarget、reset時rewarmupの組合せは未検証。"
   }
 }

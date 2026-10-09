@@ -762,3 +762,29 @@ Python files compile and real API/trainer imports leave CUDA uninitialized. Fron
 static review covers capability visibility, API request fields, central-default
 fallbacks, explicit zero preservation and SDXL-only latent-stem selection. Owner
 frontend build/type-check and real-teacher/GPU acceptance are pending.
+
+## Shared scheduler and optimizer options
+
+`iris_3b_scheduler_test.py` runs all nine selectable scheduler names (including
+the warmup alias) through actual Iris full/LoRA training, accumulation widths 1/2
+and global/unet-component schedules. The group override runs use layer decay
+with three groups. An independent scalar oracle checks warmup, floors, plateau,
+WSD linear decay, REX and annealed cosine cycles after every scheduler advance;
+midrun checkpoint resume preserves the same-total position and optimizer state.
+AdamW FP32 groups carry the supplied betas, epsilon and weight decay. Every
+clipping call is compared with an independent concatenated FP64 gradient norm
+and all scaled gradient tensors. Retaining three optimizer saves keeps the
+intermediate resume state. Eighteen request/YAML/edit cases preserve every
+setting, including the public-to-runner warmup alias and group schedule mapping.
+
+The frontend LR controls and blur resets now read central API defaults. Missing
+values defer controls/preview; explicit zeros survive. Static review covers the
+preview's debounce/cancellation/error path and saved-run overrides. Owner build
+and type-check, actual-weight GPU, other optimizers, runtime retarget commands
+and optimizer-reset rewarmup combinations remain pending.
+
+Verification: all 90 Iris scheduler/optimizer/serialization cases plus the shared
+scheduler vocabulary and group/depth suites passed (280 tests). The new test
+module compiles; real trainer/API imports left CUDA uninitialized. The 385-row
+option census passes regeneration checks: 89 bounded CPU reviews, one explicit
+unused-option notice and 295 options still awaiting individual assessment.

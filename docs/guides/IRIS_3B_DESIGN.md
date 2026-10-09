@@ -895,7 +895,32 @@ CPU receipts cover the independent attention-output formula, CFG on/off across
 three samplers, cutoff values, nested routing and errors, actual full/LoRA Heun
 previews, YAML/runner controls, and residual/hybrid topology retention. Related
 regression: 209 cases, plus three rewired/error cases. Actual-weight GPU,
-external-kernel and packed-weight NAG acceptance remain pending. Four image
+external-kernel NAG acceptance remain pending. Packed CPU acceptance is recorded
+below. Four image
 panels now source NAG numeric fallbacks from central defaults and preserve zero
 values; the capability response exposes NAG and all training-preview fields.
 The training panel explains Iris cutoff units; owner build/type-check is pending.
+
+### Packed NAG and upstream hybrid adapter payloads
+
+Main through `cd621bf7` is merged into the Iris worktree. It adds complete
+auxiliary-module payloads and request-session restoration for hybrid adapters,
+plus owner's real Ming Design/Layer initialization receipts. Those receipts do
+not establish Iris GPU acceptance. Iris hybrid adapter training/generation
+remains gated pending its architecture-specific integration.
+
+`iris_3b_packed_nag_test.py` covers INT8, INT8 ConvRot and FP8 across Euler,
+Heun and DPM++ with CFG 1/3: 18 FP32 CPU cases on the 256-wide native fixture.
+Both normal packed execution and the pinned dequant function used by trained
+adapters produce finite samples. Pinned execution is compared with a model
+materialized from the same packed basis (`rtol=5e-5`, `atol=5e-6`). Packed tensor
+bytes survive save/reload exactly and sampling leaves source bytes unchanged.
+Pinned reload uses `rtol=2e-6`, `atol=2e-7`.
+
+Normal ConvRot execution also quantizes activations and is a different function
+from floating materialization. Its normal save/reload sample comparison uses
+an explicit absolute CPU bound of .001 (0.1275 of one RGB byte level); normal
+INT8/FP8 use `rtol=2e-6`, `atol=2e-7`. A ConvRot Heun case exceeded the latter
+strict bound by about 5.2e-5, so normal ConvRot samples are not claimed bit-exact.
+The cause of that numerical difference remains uncharacterized. These bounded
+fixture receipts do not prove real-weight GPU quality or external kernel parity.

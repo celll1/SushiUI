@@ -125,11 +125,11 @@ def test_dynamic_pipeline_encodes_negative_at_unit_base(sampler):
     assert encoder.moves[-1] == "cpu"
 
 
-def test_generation_capabilities_open_while_training_sample_stays_gated():
+def test_generation_and_training_sample_guidance_capabilities_open():
     from api.arch_capabilities import ARCH_UNSUPPORTED, TRAINING_SAMPLE_SUPPORTED_PARAMS
     assert "cfg_schedule" not in ARCH_UNSUPPORTED["iris_3b"]
     assert "advanced_cfg" not in ARCH_UNSUPPORTED["iris_3b"]
-    assert "sample_cfg_schedule_type" not in TRAINING_SAMPLE_SUPPORTED_PARAMS["iris_3b"]
+    assert "sample_cfg_schedule_type" in TRAINING_SAMPLE_SUPPORTED_PARAMS["iris_3b"]
 
 
 @pytest.mark.parametrize("sampler", ["euler", "heun", "dpmpp_2m"])

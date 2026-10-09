@@ -91,8 +91,8 @@
   },
   "sample_every": {
     "status": "CPU 一部検証",
-    "evidence": "backend/tests/iris_3b_full_trainer_test.py",
-    "scope": "batched CFG null／shared MNT／accumulation／scheduled sample の subset。MNT×fused の全組合せは未検証。"
+    "evidence": "backend/tests/iris_3b_training_sample_test.py",
+    "scope": "tiny native full／LoRA の周期 sample と PNG metadata、6 schedule の YAML／runner／SampleContext を検証。CFG start=0、unit base の動的 negative conditioning、SNR limiter／threshold、停止後の mode/device 復帰。sampler 実学習は Heun、他2種類は生成テスト。SNR alpha は snr_based のみ。実重み GPU／API／owner build は未受入。"
   },
   "attention_backend": {
     "status": "CPU 一部検証",
@@ -238,5 +238,75 @@
     "status": "現状未消費・shared 通知",
     "evidence": "backend/core/training/base_trainer.py",
     "scope": "epsilon-target の SD weighting は native Iris velocity objective に接続されていない。flow 用 weighting を導入するなら別 objective 評価が必要。現状は unused-key notice。"
+  },
+  "sample_sampler": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_training_sample_test.py",
+    "scope": "tiny native full／LoRA の周期 sample と PNG metadata、6 schedule の YAML／runner／SampleContext を検証。CFG start=0、unit base の動的 negative conditioning、SNR limiter／threshold、停止後の mode/device 復帰。sampler 実学習は Heun、他2種類は生成テスト。SNR alpha は snr_based のみ。実重み GPU／API／owner build は未受入。"
+  },
+  "sample_cfg_schedule_type": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_training_sample_test.py",
+    "scope": "tiny native full／LoRA の周期 sample と PNG metadata、6 schedule の YAML／runner／SampleContext を検証。CFG start=0、unit base の動的 negative conditioning、SNR limiter／threshold、停止後の mode/device 復帰。sampler 実学習は Heun、他2種類は生成テスト。SNR alpha は snr_based のみ。実重み GPU／API／owner build は未受入。"
+  },
+  "sample_cfg_schedule_min": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_training_sample_test.py",
+    "scope": "tiny native full／LoRA の周期 sample と PNG metadata、6 schedule の YAML／runner／SampleContext を検証。CFG start=0、unit base の動的 negative conditioning、SNR limiter／threshold、停止後の mode/device 復帰。sampler 実学習は Heun、他2種類は生成テスト。SNR alpha は snr_based のみ。実重み GPU／API／owner build は未受入。"
+  },
+  "sample_cfg_schedule_max": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_training_sample_test.py",
+    "scope": "tiny native full／LoRA の周期 sample と PNG metadata、6 schedule の YAML／runner／SampleContext を検証。CFG start=0、unit base の動的 negative conditioning、SNR limiter／threshold、停止後の mode/device 復帰。sampler 実学習は Heun、他2種類は生成テスト。SNR alpha は snr_based のみ。実重み GPU／API／owner build は未受入。"
+  },
+  "sample_cfg_schedule_power": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_training_sample_test.py",
+    "scope": "tiny native full／LoRA の周期 sample と PNG metadata、6 schedule の YAML／runner／SampleContext を検証。CFG start=0、unit base の動的 negative conditioning、SNR limiter／threshold、停止後の mode/device 復帰。sampler 実学習は Heun、他2種類は生成テスト。SNR alpha は snr_based のみ。実重み GPU／API／owner build は未受入。"
+  },
+  "sample_cfg_rescale_snr_alpha": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_training_sample_test.py",
+    "scope": "tiny native full／LoRA の周期 sample と PNG metadata、6 schedule の YAML／runner／SampleContext を検証。CFG start=0、unit base の動的 negative conditioning、SNR limiter／threshold、停止後の mode/device 復帰。sampler 実学習は Heun、他2種類は生成テスト。SNR alpha は snr_based のみ。実重み GPU／API／owner build は未受入。"
+  },
+  "sample_dynamic_threshold_percentile": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_training_sample_test.py",
+    "scope": "tiny native full／LoRA の周期 sample と PNG metadata、6 schedule の YAML／runner／SampleContext を検証。CFG start=0、unit base の動的 negative conditioning、SNR limiter／threshold、停止後の mode/device 復帰。sampler 実学習は Heun、他2種類は生成テスト。SNR alpha は snr_based のみ。実重み GPU／API／owner build は未受入。"
+  },
+  "sample_dynamic_threshold_mimic_scale": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_training_sample_test.py",
+    "scope": "tiny native full／LoRA の周期 sample と PNG metadata、6 schedule の YAML／runner／SampleContext を検証。CFG start=0、unit base の動的 negative conditioning、SNR limiter／threshold、停止後の mode/device 復帰。sampler 実学習は Heun、他2種類は生成テスト。SNR alpha は snr_based のみ。実重み GPU／API／owner build は未受入。"
+  },
+  "sample_width": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_training_sample_test.py",
+    "scope": "tiny native full／LoRA の周期 sample と PNG metadata、6 schedule の YAML／runner／SampleContext を検証。CFG start=0、unit base の動的 negative conditioning、SNR limiter／threshold、停止後の mode/device 復帰。sampler 実学習は Heun、他2種類は生成テスト。SNR alpha は snr_based のみ。実重み GPU／API／owner build は未受入。"
+  },
+  "sample_height": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_training_sample_test.py",
+    "scope": "tiny native full／LoRA の周期 sample と PNG metadata、6 schedule の YAML／runner／SampleContext を検証。CFG start=0、unit base の動的 negative conditioning、SNR limiter／threshold、停止後の mode/device 復帰。sampler 実学習は Heun、他2種類は生成テスト。SNR alpha は snr_based のみ。実重み GPU／API／owner build は未受入。"
+  },
+  "sample_steps": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_training_sample_test.py",
+    "scope": "tiny native full／LoRA の周期 sample と PNG metadata、6 schedule の YAML／runner／SampleContext を検証。CFG start=0、unit base の動的 negative conditioning、SNR limiter／threshold、停止後の mode/device 復帰。sampler 実学習は Heun、他2種類は生成テスト。SNR alpha は snr_based のみ。実重み GPU／API／owner build は未受入。"
+  },
+  "sample_cfg_scale": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_training_sample_test.py",
+    "scope": "tiny native full／LoRA の周期 sample と PNG metadata、6 schedule の YAML／runner／SampleContext を検証。CFG start=0、unit base の動的 negative conditioning、SNR limiter／threshold、停止後の mode/device 復帰。sampler 実学習は Heun、他2種類は生成テスト。SNR alpha は snr_based のみ。実重み GPU／API／owner build は未受入。"
+  },
+  "sample_seed": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_training_sample_test.py",
+    "scope": "tiny native full／LoRA の周期 sample と PNG metadata、6 schedule の YAML／runner／SampleContext を検証。CFG start=0、unit base の動的 negative conditioning、SNR limiter／threshold、停止後の mode/device 復帰。sampler 実学習は Heun、他2種類は生成テスト。SNR alpha は snr_based のみ。実重み GPU／API／owner build は未受入。"
+  },
+  "sample_prompts": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_training_sample_test.py",
+    "scope": "tiny native full／LoRA の周期 sample と PNG metadata、6 schedule の YAML／runner／SampleContext を検証。CFG start=0、unit base の動的 negative conditioning、SNR limiter／threshold、停止後の mode/device 復帰。sampler 実学習は Heun、他2種類は生成テスト。SNR alpha は snr_based のみ。実重み GPU／API／owner build は未受入。"
   }
 }

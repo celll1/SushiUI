@@ -2088,7 +2088,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
           sampleDefaultsExplicitlySetRef.current = true;
           updateParam("sample_steps", params.steps);
         }
-        if (params.cfg_scale) {
+        if (params.cfg_scale !== undefined && params.cfg_scale !== null) {
           sampleDefaultsExplicitlySetRef.current = true;
           updateParam("sample_cfg_scale", params.cfg_scale);
         }
@@ -8488,7 +8488,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 onChange={(e) => updateParam("sample_sampler", e.target.value)}
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               >
-                {samplers.map((sampler) => (
+                {(trainingSampleArch === "iris_3b" ? [
+                  { id: "dpmpp_2m", name: "DPM++ 2M" },
+                  { id: "euler", name: "Euler" },
+                  { id: "heun", name: "Heun" },
+                ] : samplers).map((sampler) => (
                   <option key={sampler.id} value={sampler.id}>
                     {sampler.name}
                   </option>
@@ -8584,14 +8588,17 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-3">
                 <label className="text-xs text-gray-400">CFG schedule
                   <select value={sampleCfgScheduleType} onChange={(e) => updateParam("sample_cfg_schedule_type", e.target.value)} className="mt-1 w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm">
-                    {['constant', 'linear', 'cosine', 'exponential', 'quadratic'].map(v => <option key={v} value={v}>{v}</option>)}
+                    {['constant', 'linear', 'cosine', 'exponential', 'quadratic',
+                      ...(trainingSampleParameterSupported(archCapabilities, trainingSampleArch,
+                        'sample_cfg_rescale_snr_alpha') ? ['snr_based'] : [])
+                    ].map(v => <option key={v} value={v}>{v}</option>)}
                   </select>
                 </label>
                 {([
                   ['sample_cfg_schedule_min', 'CFG start (noise)'],
                   ['sample_cfg_schedule_max', 'CFG end (clean; blank = scale)'],
                   ['sample_cfg_schedule_power', 'CFG power'],
-                  ['sample_cfg_rescale_snr_alpha', 'SNR rescale alpha'],
+                  ['sample_cfg_rescale_snr_alpha', 'SNR alpha (SNR-based only)'],
                   ['sample_dynamic_threshold_percentile', 'Dynamic threshold %'],
                   ['sample_dynamic_threshold_mimic_scale', 'Mimic scale'],
                 ] as const).filter(([key]) => trainingSampleParameterSupported(archCapabilities, trainingSampleArch, key)).map(([key, label]) => (

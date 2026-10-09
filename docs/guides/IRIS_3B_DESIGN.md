@@ -483,7 +483,7 @@ nonfinite/negative values, nonpositive power/mimic scale, percentile above 100,
 and exponential power above 700 before text encoding. Dynamic schedules encode
 negative conditioning even at unit base CFG; below-unit and zero schedule bounds
 are preserved. Generation capability gates for CFG schedule/advanced CFG are
-opened. Training sample controls remain gated pending their separate wiring.
+opened. The training sample connection is verified in the following section.
 
 Four image-panel types, JSON/multipart transport, loop overrides, queue fields,
 SNR-only alpha visibility and threshold state were statically reviewed. Explicit
@@ -507,13 +507,58 @@ provenance save/restore validation before claiming parity. Owner's uncommitted
 Ming/Qwen changes were only inspected in status and remain untouched.
 
 
+### Training sample CFG parity
+
+The native Iris training sample now resolves all seven CFG controls from the
+shared `SampleContext` before moving/encoding models and passes them to the same
+`GuidedSolver` used by generation. Dynamic schedules encode negative conditioning
+at base CFG 1. Existing model/encoder residency and training-mode cleanup applies
+on cancellation and failures. Full and LoRA use the same handler.
+
+The sample capability allowlist now admits sampler, four CFG schedule fields,
+SNR alpha and both threshold fields. Shared YAML construction, runner resolution
+and PNG metadata use this allowlist. Schedule type remains independent of the
+unsupported scheduler/NAG controls, which stay omitted. OpenAPI's sample-capability
+example includes the Iris keys. No request field or central default was added.
+
+Training UI shows all six schedules, including SNR-based when alpha is supported.
+Iris sampler choices are its actual DPM++/Euler/Heun set, independent of the loaded
+**generation** model: `/samplers` otherwise drops DPM++ while a different flow
+model is loaded. Sample import/restore keeps zero numeric values; blank CFG end
+stays null. Other blank fields serialize as omitted and resolve to central
+defaults. Capability/type/default/state/metadata paths were statically reviewed;
+owner frontend build/type-check remains pending.
+
+CPU evidence covers all six schedules across actual full/LoRA periodic sampling,
+nondefault CFG controls in saved PNGs, YAML/runner round-trip, invalid pre-encoding
+refusal and cancellation mode/device restoration. Advanced sampling's numerical
+oracle and native default bit parity are in `iris_3b_guidance_test.py`. Actual-weight
+GPU, live API sample updates and owner UI acceptance remain pending.
+
+The older `training_sample_arch_gate_test.py` has five existing failures: its
+source-string audit cannot see the already-shipped Iris sampler delegation,
+and its SenseNova/Flux assertions assume schedules are still unsupported.
+The same five failures were reproduced using the unchanged HEAD capability table;
+this phase does not claim that historical test suite passes.
+
+The final Iris-wide CPU suite passes 442 tests, with CUDA uninitialized.
+Changed backend compilation, real routes/full/LoRA/ops imports, OpenAPI parsing
+and exhaustive option census checks pass. The census now records 61 bounded CPU
+option reviews, one unused-key notice and 323 still awaiting individual evaluation;
+it is an interim implementation table. Frontend changes are statically reviewed,
+including preserving imported CFG 0. Owner build/type-check remains pending.
+Main has since advanced to `97058afa` (transactional native teacher fitting) and
+`6639584c` (Ming/Qwen initialization lineage); merging and Iris-specific validation
+of those commits is the next U-net integration work, not accepted by this phase.
+
+
 | Surface | Current state | Remaining gate |
 |---|---|---|
 | Official source/license | Vendored, pinned; LICENSE/NOTICE preserved | Continued file-level parity audit |
 | Official package / floating loader | CPU verified against real T2I weights and TE | GPU generation |
 | Native/shared artifact save/reload | CPU verified, single/sharded and shared trainer state/resume | Actual-weight GPU acceptance |
 | Native/shared velocity training hooks | Public full trainer; CPU math/gradients/MNT/reconstruction/REPA captures and EMA save/resume/export verified | Remaining options and GPU EMA acceptance |
-| DPM++ / Euler / Heun sampling | Public pipeline, shared CFG schedules/SNR limiter/threshold wired, CPU verified | Running API lifecycle and actual-weight GPU images |
+| DPM++ / Euler / Heun sampling | Public pipeline, shared generation/training-sample CFG schedules/SNR limiter/threshold wired, CPU verified | Running API lifecycle and actual-weight GPU images |
 | Img2img / mask operation | Pipeline wired, exact CPU source/mask preservation | Outpaint acceptance and full resize policies |
 | Generation LoRA / training adapters | Dense LoRA/LoHa/LoKr/DoRA and packed additive families CPU train/save/resume/generation/cleanup verified | Packed DoRA implementation and actual-weight GPU |
 | Full / LoRA / ReLoRA / ControlNet training | Public full/LoRA save/resume; packed full opt-in materialization and additive training CPU verified | ReLoRA/ControlNet, remaining options and actual-weight GPU |

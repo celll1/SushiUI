@@ -13,6 +13,7 @@ from api.param_defaults import TRAINING_DEFAULTS
 
 from core.models.iris_3b.vendor.flow.transport import RectifiedFlow
 from core.models.iris_3b.runtime import sample
+from core.models.iris_3b.guidance import CONTROL_KEYS, resolve_guidance, requires_negative
 from core.training.mnt import training_noise_like
 
 
@@ -178,6 +179,7 @@ def train_step(trainer, ctx):
 
 
 def generate_sample(trainer, ctx):
+    guidance = resolve_guidance({key: getattr(ctx, key) for key in CONTROL_KEYS})
     encoder, model = trainer.iris_3b_encoder, trainer.transformer
     encoder_device = next(encoder.decoder.parameters()).device
     was_training = model.training
@@ -185,7 +187,8 @@ def generate_sample(trainer, ctx):
     try:
         encoder.to("cpu" if getattr(trainer, "_text_encoding_mode", None) == "cpu_prefetch" else trainer.device)
         positive = encoder.encode([ctx.prompt])
-        negative = encoder.null(ctx.negative_prompt) if ctx.guidance_scale != 1 else None
+        negative = (encoder.null(ctx.negative_prompt)
+                    if requires_negative(ctx.guidance_scale, guidance) else None)
         encoder.to("cpu")
         model.to(trainer.device).eval()
         def cancelled():
@@ -198,7 +201,7 @@ def generate_sample(trainer, ctx):
             width=ctx.width, height=ctx.height, steps=ctx.num_inference_steps,
             cfg_scale=ctx.guidance_scale, seed=ctx.seed, sampler=ctx.sampler,
             device=trainer.device, step_callback=progress,
-            cancelled=cancelled)
+            cancelled=cancelled, guidance=guidance)
         from core.pipeline_backends.iris_3b import pixels_to_image
         return pixels_to_image(output)
     finally:

@@ -788,3 +788,15 @@ scheduler vocabulary and group/depth suites passed (280 tests). The new test
 module compiles; real trainer/API imports left CUDA uninitialized. The 385-row
 option census passes regeneration checks: 89 bounded CPU reviews, one explicit
 unused-option notice and 295 options still awaiting individual assessment.
+
+## Main synchronization: native Ming initialization
+
+Merged main through `847c5954` (native Ming Design/Layer initialization jobs and
+indexed-shard export). Shared dispatch/schema now retains Anima, Qwen, Ming and
+Iris; package output is used by Qwen/Ming, standalone output by Anima/Iris. The
+Iris RGB teacher, packed-source and native restoration paths remain intact.
+All 56 Iris/shared/Ming initialization/export/job tests passed. Changed Python
+files compile and real API/initialization imports leave CUDA uninitialized; the
+OpenAPI parses. Frontend static review covers schema-driven visibility, the
+package/file output distinction and existing job ownership/cancel/result paths.
+Owner UI/build and official-weight Iris GPU acceptance remain pending.

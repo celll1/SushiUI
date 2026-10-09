@@ -563,8 +563,12 @@ images. Metadata stores the bounded recipe and hashes, without image paths or
 caption contents; existing records without a recipe remain readable.
 
 The public execution binding supports floating native Anima and unsharded,
-floating native Qwen split packages. Qwen saves a sibling package directory;
-`output_name` is its directory basename, while Anima requires a safetensors
+floating native Qwen split packages, plus floating Ming Design/Layer DiTs including indexed shards.
+Iris accepts an official package or standalone floating/packed checkpoint; it
+fits native RGB inputs without a VAE and publishes a standalone initialized file.
+Sharded Iris initialization execution remains pending. See `IRIS_3B_DESIGN.md`.
+Ming retains packed conditioner assets if present. Qwen/Ming save a sibling package directory;
+`output_name` is its directory basename, while Anima/Iris require a safetensors
 filename. Existing topology, VAE swap, adapters and missing source assets are
 refused before dispatch.
 Training's native Anima topology editor exposes calibration dataset selection,
@@ -574,7 +578,7 @@ panel closes. A completed artifact is applied only by an explicit button after
 refreshing the model index; this switches topology to inheritance and clears the
 old resume checkpoint. Stale polling responses cannot overwrite action results.
 UI types, paths and state transitions are statically reviewed; owner build and
-interactive acceptance remain pending. Ming execution remains pending.
+interactive acceptance remain pending. Official-weight Ming GPU acceptance remains pending.
 Real Anima API acceptance used three general images (two fit, one
 holdout), two noising updates and one native-trajectory update at 512px. It
 completed export, inspect and reload of the fitted artifact. Cancellation was
@@ -621,6 +625,48 @@ approximately 2.1GiB including the desktop; the native source was restored, and
 the temporary package was removed after restoring the owner's Ming Layer.
 This short recipe is functionality evidence, not quality recovery. Evidence:
 `<PRIVATE_EVIDENCE>/hybrid_qwen_initialization_api_2026-10.json`.
+
+Ming's initialized package publisher is CPU-verified for both Design and Layer.
+`export_initialized_ming_package` streams a native transformer, including indexed shards,
+appending fitted modules and lineage, and copies its six native component trees
+in 8MiB chunks into a new, self-contained package. Quantization provenance is
+retained. Unlike Qwen's external references, Ming's manifest requires assets
+inside the package; source assets are neither linked nor modified. Existing
+topology, VAE swap and global-adapter sources are refused. Source changes,
+early/late cancellation and existing destinations abort without partial output.
+Tiny native teacher fits, exact native/module tensor restoration and forward
+parity are verified for both profiles. Evidence:
+`<PRIVATE_EVIDENCE>/hybrid_ming_initialized_export_2026-10.json`.
+
+Official Design/Layer DiTs use five/nine shards, so Ming publication retains
+their filenames and native payloads. Added modules occupy only the input-projection
+shard; every shard and the index carry identical topology/lineage. The index map
+and byte census include the new tensors. Sharded source identity hashes the sorted
+filenames and each file SHA-256, including the index; single-file identity keeps
+its original whole-file SHA-256. Export re-verifies this identity and each streamed
+shard. Unindexed extras or inconsistent declarations are refused. Native root
+license/notice files are copied along with the component assets. Both profiles
+have exact tensor/asset and strict reload tests with single-file and sharded
+sources; official-weight GPU execution remains a separate acceptance gate.
+
+Ming's public execution owner now uses native VAE encoding, native MLLM/connector
+conditioning and a private scheduler/sampler. Design noising uses encoded images;
+Layer first generates an auxiliary canvas and one layer from each fit image as
+reference, then uses those native-generated latents for noising. The ordered
+frame axis is preserved, without duplicating RGB targets as fictitious layers.
+Native raw velocities are captured before CFG mixing/sign inversion; data noising
+uses Ming's `time=1-sigma` and its zero-conditioning branch. TE, VAE and DiT reside
+separately: Layer reference encoding finishes before the first DiT call moves
+the VAE to CPU and restores the DiT. All original component weights, gradient
+flags, training modes, attention/checkpoint policy and scheduler configuration
+are preserved on completion, cancellation and publication failure.
+Real tiny Design/Layer CPU tests execute encoding, native trajectories, fitting,
+package publication and strict reload; shared API ownership tests and source
+guards also pass. Schema capability and frontend package-name controls are wired
+and statically reviewed. Official-weight GPU/dtype acceptance and owner frontend
+build remain pending. Evidence:
+`<PRIVATE_EVIDENCE>/hybrid_ming_initialization_2026-10.json`.
+
 Missing metadata remains unknown, rather than being upgraded to a success record.
 The earlier prototype-only hint is not migrated automatically.
 
@@ -668,7 +714,7 @@ changed fitted weights or publication failure leave no partial model or temporar
 file. The caller must own model exclusivity throughout fitting and publication;
 this function does not acquire the application lifecycle gate itself.
 
-`POST /models/rewiring/inspect` returns `initialization` for Anima, Ming and Qwen.
+`POST /models/rewiring/inspect` returns `initialization` for Anima, Ming, Qwen and Iris.
 The Training topology editor shows source-checkpoint sample count, fitting update
 count and seed, while explicitly distinguishing lineage from current weights.
 Unknown lineage stays unknown. Model-path changes clear prior inspection state,

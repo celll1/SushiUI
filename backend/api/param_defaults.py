@@ -77,6 +77,17 @@ DIT_HYBRID_DEFAULTS: Dict[str, Any] = {
 }
 
 DIT_REWIRING_PRESETS: Dict[str, Any] = {
+    "iris_3b": {
+        "block_count": 24, "pixel_block_count": 4,
+        "regions": [
+            {"id": "r0", "stream": "main", "parent": None,
+             "start_block": 4, "end_block": 20, "down_factor": [2, 2]},
+            {"id": "r1", "stream": "main", "parent": "r0",
+             "start_block": 10, "end_block": 14, "down_factor": [2, 2]},
+            {"id": "p0", "stream": "pixel", "parent": None,
+             "start_block": 1, "end_block": 3, "down_factor": [2, 2]},
+        ],
+    },
     "yue2": {
         "block_count": 28,
         "regions": [

@@ -76,6 +76,11 @@ def load_model(path, *, dtype=torch.bfloat16):
     cfg, weights, prefixed = inspect_package(path)
     with torch.device("meta"):
         model = IrisDiT(cfg.model)
+    if prefixed:
+        from core.models.common.single_file_format import read_metadata
+        from core.rewiring.spec import read_checkpoint_metadata
+        from .residual_unet import restore_topology
+        restore_topology(model,read_checkpoint_metadata(read_metadata(str(weights))))
     expected = model.state_dict()
     if prefixed:
         tensors, _ = read_state_dict(str(weights))
@@ -132,6 +137,8 @@ def save_model(model, cfg, path, *, max_shard_bytes=None, extra_metadata=None, d
         raise ValueError("Iris packed export must preserve stored dtypes")
     metadata = {"model_type": MODEL_TYPE, "format": "pt", CONFIG_KEY: json.dumps(configuration(cfg)),
                 "has_text_encoder": "false", "has_vae": "false"}
+    from .residual_unet import model_topology_metadata
+    metadata.update(model_topology_metadata(model))
     initialization=getattr(model,"_iris_full_initialization",None)
     if initialization is not None:
         metadata["iris_full_initialization"]=json.dumps(initialization,sort_keys=True)

@@ -38,11 +38,22 @@ def generation_adapters(model,configs,*,resolve_path,warn=None):
         count_declared_branches=lambda tensors,_:declared_branch_count(tensors))
     components=[AdapterComponent(name="transformer",module=model,
         iter_targets=iter_lora_slots,build_branch=build)]
+    borrowed=False
     try:
         files=session.parse(configs)
+        from .residual_unet import native_config,validate_topology_identity,restore_topology
+        from core.rewiring.adapters import resolve_adapter_topology
+        model.config=native_config(model.cfg)
+        required=resolve_adapter_topology(model,files,validate_topology_identity)
+        previous=getattr(model,'_residual_unet_spec',None)
+        if files and required is not None and required['method']=='hybrid_unet_ssdit':
+            raise ValueError('Iris hybrid adapter generation is pending')
+        borrowed=required!=previous
+        if borrowed:restore_topology(model,required)
         from .training_quantization import generation_policy
         with generation_policy(model,files):
             session.load(files,components)
             yield session
     finally:
         session.release()
+        if borrowed:restore_topology(model,previous)

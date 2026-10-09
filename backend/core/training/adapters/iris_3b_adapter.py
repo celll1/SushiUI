@@ -87,6 +87,7 @@ class Iris3BLoRAAdapter(BaseLoRAAdapter):
 
     def checkpoint_metadata(self,lora_layers,step,epoch):
         from core.models.iris_3b.training_quantization import checkpoint_metadata
-        return {**checkpoint_metadata(self.trainer),"model_type":"iris_3b","modelspec.architecture":"iris_3b","format":"pt",
+        from core.models.iris_3b.residual_unet import model_topology_metadata
+        return {**model_topology_metadata(self.trainer.transformer),**checkpoint_metadata(self.trainer),"model_type":"iris_3b","modelspec.architecture":"iris_3b","format":"pt",
             "lora_rank":str(self.lora_rank),"lora_alpha":str(self.lora_alpha),
             "step":str(step),"epoch":str(epoch)}

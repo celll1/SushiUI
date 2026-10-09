@@ -726,6 +726,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                 return
 
             if isinstance(model_result, dict) and model_result.get("type") == "iris_3b":
+                from core.models.iris_3b.residual_unet import generation_model_info
                 self.iris_3b_components = model_result
                 self.is_iris_3b_model = True
                 self.current_model = model_id
@@ -734,7 +735,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                     "source_type": source_type, "source": source, "type": "iris_3b",
                     "is_v_prediction": False, "generation_available": True,
                     "latent_channels": 3, "vae_type": "none", "vae_scale_factor": 1,
-                    "dit_rewiring_token_stride": model_result["config"].model.patch_size,
+                    **generation_model_info(model_result["transformer"]),
                 }
                 self._save_last_model(source_type, source, pipeline_type)
                 return

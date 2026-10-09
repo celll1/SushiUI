@@ -50,6 +50,8 @@ def _native_adapter(architecture):
 
 def inspect_model(model_path):
     path = Path(model_path)
+    from core.models.iris_3b.loader import is_iris_package
+    if path.suffix.lower()!=".gguf" and is_iris_package(path):return _inspect_iris(path)
     ming_marker = path / "transformer" / "config.json" if path.is_dir() else None
     if ming_marker is not None and ming_marker.is_file():
         with ming_marker.open(encoding="utf-8") as handle:
@@ -373,3 +375,26 @@ def _inspect_ming(path):
         latent_scale_factor=16, pixel_alignment=16, parameter_counts=parameter_counts("ming_image_01", config),
         ming_partition_global=None if artifact.global_summary is None else
             {**{key:artifact.global_summary[key] for key in ('metadata','parameters','storage_bytes')},'loaded_in_model':False})
+
+
+def _inspect_iris(path):
+    from core.models.iris_3b.loader import inspect_package
+    from core.models.iris_3b import residual_unet as adapter
+    from api.param_defaults import DIT_REWIRING_REGION_DEFAULTS
+    from core.rewiring.hybrid_spec import default_hybrid_spec
+    cfg,weights,prefixed=inspect_package(path)
+    config=adapter.native_config(cfg.model);streams=adapter.streams(config)
+    topology=read_artifact_topology(weights) if prefixed else None
+    if topology is not None:topology=adapter.validate_topology_identity(topology,config)
+    edges=DIT_REWIRING_REGION_DEFAULTS['edge_blocks']
+    initial=build_spec('iris_3b',streams,[dict(id='r0',stream='main',parent=None,
+        start_block=edges,end_block=config['depth']-edges,
+        down_factor=DIT_REWIRING_REGION_DEFAULTS['down_factor'],**OPERATORS)],config)
+    default=adapter.default_topology(config)
+    from .parameters import parameter_counts
+    return dict(parameter_counts=parameter_counts('iris_3b',config),architecture='iris_3b',streams=streams,base_config_sha256=digest(config),
+        block_layout_sha256=digest(sorted(streams,key=lambda value:value['name'])),
+        topology=topology,topology_sha256=None if topology is None else digest(topology),
+        default_spec=default,initial_spec=initial,
+        hybrid_default_spec=default_hybrid_spec(default or initial,adapter.stream_widths(config)),
+        latent_scale_factor=config['patch_size'],pixel_alignment=config['patch_size'])

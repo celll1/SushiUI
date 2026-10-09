@@ -1,6 +1,6 @@
 # Iris-3B integration
 
-Status: image generation, full/additive training, packed artifacts and shared attention are CPU verified; remaining controls and actual-weight GPU acceptance are in progress.
+Status: image generation, full/additive training, packed artifacts, shared attention and residual/hybrid rewiring are CPU verified; remaining controls and actual-weight GPU acceptance are in progress.
 The plan is [IRIS_3B_IMPLEMENTATION_PLAN.md](IRIS_3B_IMPLEMENTATION_PLAN.md).
 
 ## Native contract
@@ -244,29 +244,46 @@ existing operation paths.
   all Iris paths: 109 passed, 6 CUDA-only cases skipped; changed backend compiled,
   imported and OpenAPI parsed with CUDA uninitialized. The owner's Anima GPU
   receipts are retained from main; they do not prove Iris hybrid acceptance.
-  Iris native hybrid execution has not yet been connected.
+  Iris native hybrid execution was connected in the subsequent phase below.
 
-## Iris hybrid connection being implemented
+## Iris residual/hybrid connection
 
 Main commit `99e1d0ca` is merged, adding graph-preserving CPU compressed-skip
 storage, checkpoint-local restore transfers and schema/editor policy persistence.
-The merge regression passed 168 CPU cases; ten CUDA-only cases were skipped.
-This preserves the main implementation and does not yet establish Iris execution.
+Later main commits `00f108e9` and `3ffbaeb2` are not yet merged.
 
-Iris's trunk callback must carry text as a prefix of the same-width image stream:
-its native dual/single blocks update both text and image, while the shared runtime
-returns one hidden tensor. Pool only the image tail, split/concatenate at each
-native block, and regenerate image RoPE for each coarse patch grid. Native text
-mask processing occurs before the trunk and text RoPE remains unchanged.
+Iris now installs the shared residual and learned hybrid runtime outside vendored
+source. The trunk carries native text as an unchanged-width prefix and pools only
+the image tail. Each block splits/concatenates text and image and regenerates image
+RoPE for its current patch grid. Native text masking and text RoPE remain intact.
+Coarse feature captures are resized to the original patch grid differentiably.
 
-PiT is not an attention grid over each patch's individual pixels. `_global_attn`
-compresses all pixels in a patch and attends across the image's patch grid. A
-pixel-head stream therefore needs `[B, patch_count, p*p*d_pix]` ownership, native
-reshape at each block, matching pooled semantic conditioning and patch-grid RoPE.
-Treating `[B*patch_count,p*p,d_pix]` as independent image grids would change the
-attention graph. Captures/REPA, block-swap replay, declaration/artifact identity,
-new-module optimizer ownership and adapter resume must be covered before public
-hybrid capability is enabled.
+PiT streams have `[B, patch_count, p*p*d_pix]` ownership. All pixels of one patch
+stay together; native per-block reshape, pooled semantic conditioning and patch-grid
+RoPE preserve its global attention across patches. Public presets use main regions
+4..20 and nested 10..14, plus pixel region 1..3. The official stream widths are
+2560 and 4096. At 1024 pixels these use patch grids 32x32, nested 16x16 and
+32x32 respectively; the learned hybrid adds 7,738,368 parameters.
+
+Strict single/sharded artifact loading restores topology and hybrid modules before
+state validation. Shared full training installs new modules before optimizer creation;
+residual LoRA saves/restores topology and generation borrows it with cleanup.
+Hybrid remains full-parameter only. Block swap, hybrid REPA and partition combinations
+remain refused by shared preflight; these are outstanding integration work.
+
+CPU acceptance covers independent output/input/base-gradient oracles, learned-module
+updates, checkpoint replay, nested rectangular batched grids, differentiable captures,
+CPU skip declarations, packed INT8/ConvRot/FP8 hybrid artifacts, malformed metadata,
+real full/residual-LoRA trainer updates, sample generation and resumed continuation.
+The expanded regression passed 228 tests and 21 subtests, with four skips. The final
+Iris rewiring suite has 22 cases. Backend compilation, real API/pipeline/trainer imports
+and OpenAPI parsing run with CUDA uninitialized. Official package inspection uses
+headers and meta-only parameter census; actual-weight hybrid GPU images, memory,
+throughput and owner frontend build/type-check remain unverified.
+
+Frontend static review covers schema-owned presets, both stream editors, model-info
+parameter counts/topology, asynchronous previews and existing cancellation/validation
+paths. No owner build/type-check result is claimed.
 
 ## Implementation table (intermediate)
 
@@ -284,7 +301,7 @@ hybrid capability is enabled.
 | Shared attention | Native/Flash/Sage/TQ conduit wiring, mask/GQA/mode policy and full/LoRA replay CPU verified | External GPU kernels and owner build |
 | INT8 ConvRot / INT8 / FP8 | CPU packed save/load/aliases/forward/gradients and official ConvRot derivative verified | Runtime controls, optimized quantized training, GPU error/image acceptance |
 | Depth / restoration | Upstream native code present | Separate package operation routing and UI |
-| Iris U-net/hybrid | Shared main changes merged | Stream/PiT grid, module/artifact/optimizer ownership |
+| Iris U-net/hybrid | Public residual full/LoRA and learned hybrid full; streams, gradients, optimizer ownership, packed artifacts, save/resume and generation CPU verified | Later main replay/RNG changes, block swap/REPA/partition integration and actual-weight GPU acceptance |
 | OpenAPI / public defaults / frontend | Basic image model/default/sampler wiring; static review | Advanced controls, full operation review; owner build |
 | Native VAE training | Non-applicable to VAE-free Iris | Public preflight refusal |
 

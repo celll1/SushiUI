@@ -330,6 +330,9 @@ class LoRATrainer(BaseTrainer):
         if getattr(self,"is_iris_3b",False):
             from core.models.iris_3b.training_quantization import validate_resume
             validate_resume(self,metadata)
+            from core.rewiring.spec import read_checkpoint_metadata
+            if read_checkpoint_metadata(metadata)!=getattr(self.transformer,'_residual_unet_spec',None):
+                raise ValueError('Iris adapter resume topology does not match this run')
             expected={"model_type":"iris_3b","lora_rank":str(self.lora_rank),
                       "lora_alpha":str(self.lora_alpha)}
             if any(metadata.get(key)!=value for key,value in expected.items()):

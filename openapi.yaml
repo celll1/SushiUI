@@ -3973,7 +3973,7 @@ paths:
                   hybrid_default_spec:
                     allOf: [{$ref: '#/components/schemas/DiTRewiringSpec'}]
                     nullable: true
-                    description: Opt-in experimental hybrid preset for Anima, Ming and Qwen 2.1; does not replace an existing default or inherited checkpoint.
+                    description: Opt-in experimental hybrid preset for Anima, Ming, Qwen 2.1 and Iris-3B; does not replace an existing default or inherited checkpoint.
                   base_config_sha256: {type: string}
                   block_layout_sha256: {type: string}
                   topology_sha256: {type: string, nullable: true}
@@ -12125,7 +12125,7 @@ components:
               peak_phase: {type: string, enum: [before, after]}
     DiTRewiringParameterCounts:
       type: object
-      description: Logical native DiT parameter census for Anima, Ming-Image 0.1 and Qwen-Image 2.1. Includes internal conditioning bridges; excludes external text encoders, VAE and added hybrid modules.
+      description: Logical native DiT parameter census for Anima, Ming-Image 0.1, Qwen-Image 2.1 and Iris-3B. Includes internal conditioning bridges; excludes external text encoders, VAE and added hybrid modules.
       required: [scope, source, total, shared, added, blocks]
       properties:
         scope: {type: string, enum: [native_dit]}
@@ -27196,6 +27196,10 @@ components:
           description: >-
             Inherit the checkpoint topology, or configure a new residual U-Net.
             Supported architectures are reported by /schema/dit-rewiring runtime_architectures.
+            Iris-3B exposes a main text-prefix/image-tail trunk and a pixel stream
+            whose tokens own all pixels in each patch. Both use the image patch grid.
+            Hybrid Iris requires full training with Block Swap disabled; REPA and
+            partition combinations remain refused by shared training preflight.
             SenseNova residual training requires batch_size 1. Resume requires the same topology.
             Incompatible with token/block skipping and positive stochastic block dropout.
             Ming-Image 0.1 supports combined partition/global-adapter training;

@@ -170,6 +170,10 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, o
   };
   return <section className="space-y-3 rounded border border-gray-700 p-3 text-xs">
     <h4 className="font-medium text-gray-200">{current?.method === "hybrid_unet_ssdit" ? "Hybrid" : "Residual"} U-Net topology</h4>
+    {info?.architecture === "iris_3b" && <p className="text-gray-400">
+      Main controls the text-conditioned patch trunk. Pixel controls the pixel head;
+      both use the image patch grid, keeping each patch&apos;s pixels together.
+    </p>}
     <div className="flex flex-wrap items-center gap-3">
       <select aria-label="Topology source" value={mode ?? ""} disabled={!info}
         className="rounded bg-gray-800 p-2" onChange={e => onChange(e.target.value as "inherit" | "configure",

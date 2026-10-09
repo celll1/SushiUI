@@ -25,6 +25,17 @@ def load_components(trainer):
         raise ValueError("Iris uses native RGB pixels and has no VAE")
     components = load(trainer.model_path, dtype=trainer.weight_dtype,
                       text_encoder_path=trainer.config.get("text_encoder_path") or None)
+    from core.models.iris_3b.residual_unet import configure_training_topology
+    resume=getattr(trainer,'resume_from_checkpoint',None)
+    options={}
+    if resume and getattr(trainer,'_manages_own_resume',False):
+        from core.rewiring.artifacts import read_artifact_topology
+        options['resume_spec']=read_artifact_topology(resume)
+    configure_training_topology(components['transformer'],trainer.config,
+        resuming=bool(resume and Path(trainer.model_path).resolve()==Path(resume).resolve()),**options)
+    if (getattr(components['transformer'],'_residual_unet_spec',None) or {}).get('method')=='hybrid_unet_ssdit':
+        from core.training.ops.training_method import is_full_finetune
+        if not is_full_finetune(trainer):raise ValueError('Hybrid Iris currently requires full-parameter training')
     trainer.iris_3b_config = components["config"]
     trainer.iris_3b_encoder = components["text_encoder"]
     trainer.iris_text_cache_identity = text_cache_identity(trainer.iris_3b_encoder.cfg)

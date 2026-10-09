@@ -15404,6 +15404,10 @@ components:
             packing valid keys/values while preserving all query rows. Its conditioner
             retains native eager attention; SLA and the legacy diffusers implementation
             are refused. GPU kernel availability, dtype and training guards still apply.
+            Iris-3B routes dual/single trunk, text adapter and PiT attention through
+            this conduit with GQA preserved. Masked text calls resolve to native when
+            the selected backend cannot consume masks. Iris supports conduit only;
+            SLA and legacy diffusers selections are refused.
 
             The enum is the FULL accepted vocabulary and is derived server-side from the
             attention registry (`core.attention.known_backends`): `native`/`sdpa`/`none`

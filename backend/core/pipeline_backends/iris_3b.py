@@ -26,7 +26,12 @@ class Iris3BMixin:
         for key in ("unet_quantization", "text_encoder_quantization"):
             if params.get(key) not in (None, "", "none"):
                 raise ValueError(f"Iris-3B {key} integration is pending")
-        return image_defaults_for_arch("iris_3b") | params
+        from core.models.iris_3b.attention import validate_selection
+        resolved=image_defaults_for_arch("iris_3b") | params
+        validate_selection(resolved['attention_type'])
+        if resolved['attention_impl']!='conduit':
+            raise ValueError("Iris attention_impl requires conduit")
+        return resolved
 
     def _iris_3b_generate(self, params, source_image=None, mask_image=None,
                           progress_callback=None, step_callback=None):
@@ -70,7 +75,8 @@ class Iris3BMixin:
             from core.models.iris_3b.lora import generation_adapters
             from core.extensions.lora_manager import lora_manager
             from api.generation_status import add_warning
-            with generation_adapters(model,params.get("loras"),
+            from core.models.iris_3b.attention import attention_backend
+            with attention_backend(model,params['attention_type']), generation_adapters(model,params.get("loras"),
                     resolve_path=lora_manager._resolve_lora_path,
                     warn=lambda message,code:add_warning(message,code)) as adapters:
                 def before_step(index,total):

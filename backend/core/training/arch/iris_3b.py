@@ -37,8 +37,7 @@ class Iris3BArchHandler(ArchHandler):
             raise ValueError("Iris block swap integration is pending")
 
     def setup_attention_backend(self, trainer):
-        if trainer.attention_backend not in ("sdpa", "native", "normal"):
-            raise ValueError("Iris shared attention backend integration is pending")
+        ops.setup_attention_backend(trainer)
 
     def encode_prompt(self, trainer, prompt, *, requires_grad=False):
         return ops.encode_prompt(trainer, prompt, requires_grad=requires_grad)

@@ -1,0 +1,51 @@
+"""Instance-local native Iris attention routing through SushiUI dispatch."""
+from contextlib import contextmanager
+from types import FunctionType,MethodType
+import torch
+from core.attention import dispatch_attention
+from core.attention.config import normalize_backend,validate_backend
+from core.attention.contracts import AttentionMode
+from core.attention.registry import BACKENDS
+from .vendor.nn.attention import SelfAttention,JointAttention
+from .vendor.models.blocks.single_stream import SingleStreamBlock
+
+_MISSING=object()
+
+
+def validate_selection(backend):
+    selection=validate_backend(backend,param="Iris attention backend")
+    canonical=normalize_backend(selection)
+    if canonical not in BACKENDS:
+        raise ValueError(f"Iris requires a dense shared attention backend, got {selection!r}")
+    return canonical
+
+
+def install_attention(model,backend):
+    selected=validate_selection(backend)
+    def scaled(q,k,v,backend=None,attn_mask=None,enable_gqa=False):
+        mode=AttentionMode.TRAINING if torch.is_grad_enabled() else AttentionMode.INFERENCE
+        return dispatch_attention(q,k,v,backend=selected,attn_mask=attn_mask,
+                                  enable_gqa=enable_gqa,mode=mode,layout="BHSD")
+    snapshots=[]
+    for module in model.modules():
+        if not isinstance(module,(SelfAttention,JointAttention,SingleStreamBlock)):continue
+        original=type(module).forward
+        # Isolate kernel lookup without changing vendor or process-wide globals.
+        namespace=dict(original.__globals__,scaled_dot_product=scaled)
+        routed=FunctionType(original.__code__,namespace,original.__name__,
+                            original.__defaults__,original.__closure__)
+        routed.__kwdefaults__=original.__kwdefaults__
+        snapshots.append((module,module.__dict__.get("forward",_MISSING)))
+        module.forward=MethodType(routed,module)
+    if not snapshots:raise ValueError("Iris native attention modules were not found")
+    return snapshots
+
+
+@contextmanager
+def attention_backend(model,backend):
+    snapshots=install_attention(model,backend)
+    try:yield
+    finally:
+        for module,previous in snapshots:
+            if previous is _MISSING:module.__dict__.pop("forward",None)
+            else:module.forward=previous

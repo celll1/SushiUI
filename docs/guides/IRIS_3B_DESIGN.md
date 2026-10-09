@@ -1,6 +1,6 @@
 # Iris-3B integration
 
-Status: native foundation and basic image generation wiring implemented; training and advanced controls pending.
+Status: image generation, full/additive training, packed artifacts and shared attention are CPU verified; remaining controls and actual-weight GPU acceptance are in progress.
 The plan is [IRIS_3B_IMPLEMENTATION_PLAN.md](IRIS_3B_IMPLEMENTATION_PLAN.md).
 
 ## Native contract
@@ -20,7 +20,7 @@ the layerwise aggregation module inside Iris remains trainable.
 `loader.py` reads native config.yaml/model.safetensors packages and SushiUI
 single/sharded artifacts. It constructs on meta, checks every native tensor
 shape and finite floating values, casts explicitly, and assigns state strictly.
-It refuses quantized tensors until their loader contract is implemented.
+It validates packed INT8/ConvRot/FP8 sidecars before installing packed modules.
 The common single-file writer owns sharding. External Qwen3-VL is resolved from
 a local sibling or an explicit local override; the loader does not download it.
 
@@ -63,7 +63,7 @@ content hashes. RGB inputs bypass the wasteful latent disk cache. Checkpoints ho
 output dtype without changing live parameters, and retain the local TE reference
 when saved outside the original package directory.
 
-TE training, DoHa/DoKr and shared block swap/attention remain pending. Unsupported
+TE training, DoHa/DoKr and shared block swap remain pending. Non-shared
 attention selections fail before the model loads. Full training is CPU verified;
 actual-weight GPU/API and owner UI acceptance remain pending.
 
@@ -88,6 +88,26 @@ LoRATrainer. Full model output differs from the generation composite by at most
 atol 1e-7. CPU shared LoRATrainer dataset updates, state/checkpoint save, resume and
 continued update pass. Public pipeline scheduling/cancel and module identity
 restoration pass. Actual release-weight GPU and owner UI acceptance remain pending.
+
+## Shared attention
+
+`attention.py` rebinds the native SelfAttention, JointAttention and single-stream
+forward functions per instance, preserving the vendor code and process-wide
+function globals. Native/Flash/Sage/TQ requests dispatch in BHSD layout through
+`core/attention`; GQA, masks, training capability and kernel-failure policy remain
+owned by that subsystem. Text adapter mask calls resolve to native for maskless
+kernels. Generation restores the original methods at request exit; training and
+full-checkpoint reload install routing when components load. Gradient-enabled
+calls use training policy, including checkpoint replay; sampling uses inference.
+SLA and legacy diffusers generation selection are refused before encoder staging.
+
+Ten CPU gates cover native output/parameter/input-gradient parity, deepcopy,
+instance isolation, all seven tiny-model call sites, mask/mode resolution,
+cancel cleanup, public selection/refusal and real full/LoRA trainer updates with
+checkpoint replay. Fake registry kernels prove selection; they do not prove that
+external Flash/Sage/TQ GPU kernels run. Settings copy and API capability values
+now expose the connection. Owner build and actual GPU kernel acceptance remain
+pending.
 
 ## Packed artifacts and offline conversion
 
@@ -152,6 +172,12 @@ existing operation paths.
 
 ## Verification as of 2026-10-10
 
+- Shared-attention phase: Iris, training-capability/CFG and attention-validation
+  suites passed 196 cases and 64 subtests. The standalone conduit runner passed
+  32 CPU checks and skipped 14 CUDA checks. Changed Python compiled, real
+  routes/pipeline/trainers imported and OpenAPI parsed with CUDA uninitialized.
+  The wider training-attention fixture still lacks Qwen's required `config` field;
+  that existing fixture failure is separate from Iris's real-trainer gates.
 - Quantized-training phase: all Iris tests plus shared training capability, CFG
   resolver and metric-demand gates passed (145 cases). Changed Python compiled,
   routes/pipeline/full and LoRA trainers imported and OpenAPI parsed with CUDA
@@ -233,6 +259,7 @@ existing operation paths.
 | Generation LoRA / training adapters | Dense LoRA/LoHa/LoKr/DoRA and packed additive families CPU train/save/resume/generation/cleanup verified | Packed DoRA implementation and actual-weight GPU |
 | Full / LoRA / ReLoRA / ControlNet training | Public full/LoRA save/resume; packed full opt-in materialization and additive training CPU verified | ReLoRA/ControlNet, remaining options and actual-weight GPU |
 | Cache / REPA / loss options / memory options | Four TE modes, content-identified cache, MNT/CFG/accumulation and REPA hooks CPU verified | Full option matrix, remaining memory paths |
+| Shared attention | Native/Flash/Sage/TQ conduit wiring, mask/GQA/mode policy and full/LoRA replay CPU verified | External GPU kernels and owner build |
 | INT8 ConvRot / INT8 / FP8 | CPU packed save/load/aliases/forward/gradients and official ConvRot derivative verified | Runtime controls, optimized quantized training, GPU error/image acceptance |
 | Depth / restoration | Upstream native code present | Separate package operation routing and UI |
 | Iris U-net/hybrid | Shared main changes merged | Stream/PiT grid, module/artifact/optimizer ownership |

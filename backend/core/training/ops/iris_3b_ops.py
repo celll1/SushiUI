@@ -17,8 +17,8 @@ from core.training.mnt import training_noise_like
 def load_components(trainer):
     from core.models.iris_3b.loader import load_components as load
 
-    if trainer.attention_backend not in ("sdpa", "native", "normal"):
-        raise ValueError("Iris shared attention backend integration is pending")
+    from core.models.iris_3b.attention import validate_selection
+    validate_selection(trainer.attention_backend)
     if getattr(trainer, "train_text_encoder", False):
         raise ValueError("Iris text-encoder training integration is pending")
     if trainer.config.get("vae_path"):
@@ -39,6 +39,12 @@ def load_components(trainer):
     trainer.vae_latent_channels = 3
     trainer.layer_offload_conductor = None
     trainer.transformer.activation_checkpointing = "full" if trainer.gradient_checkpointing else "none"
+    setup_attention_backend(trainer)
+
+
+def setup_attention_backend(trainer):
+    from core.models.iris_3b.attention import install_attention
+    install_attention(trainer.transformer,trainer.attention_backend)
 
 
 def text_cache_identity(cfg):

@@ -1,0 +1,170 @@
+# Iris-3B integration plan
+
+作成日: 2026-10-09。状態: 計画のみ。Irisのコード配線、重み配置、量子化、GPU受入は未実施。
+本書の実装候補は対応済みを意味しない。各段階を検証してから能力宣言を開く。
+
+## 目的と作業境界
+
+Iris-3BをSushiUIのgeneration/trainingへ接続し、既存training optionを一通り
+評価する。適用可能な機能は実装し、未対応・非適用はモデルロード前に理由付きで拒否する。
+最後に実装表を提出し、CPU確認、実重みGPU確認、owner UI/build確認を区別する。
+
+作業ブランチは `codex/iris-3b`。分岐基点は
+`11ed9527` (Wire hybrid U-Net into Qwen native execution and checkpoints)。
+mainの作業・実行中run・未追跡cacheには手を加えない。
+重みは依頼されたモデル用ディレクトリに置く。ローカル絶対パスはコード既定値にしない。
+この最初のコミットは調査に基づく計画を保存する。実装は後続の段階別コミットで進める。
+
+## 公式ソースの固定と確認済み事項
+
+- Code: https://github.com/speridlabs/iris-3b
+  - 調査revision: `a8d15239dea469aba042cfa56ca3bb4e450d5ebc`
+- Weights: https://huggingface.co/speridlabs/iris-3b
+  - 調査revision: `7445443349bc9abe3c96f01ff793e2098ca012b3`
+- Model config: https://huggingface.co/speridlabs/iris-3b/blob/main/config.yaml
+- Flow: https://github.com/speridlabs/iris-3b/blob/a8d15239dea469aba042cfa56ca3bb4e450d5ebc/src/iris3b/flow/transport.py
+- Forward: https://github.com/speridlabs/iris-3b/blob/a8d15239dea469aba042cfa56ca3bb4e450d5ebc/src/iris3b/models/dit.py
+- Text: https://github.com/speridlabs/iris-3b/blob/a8d15239dea469aba042cfa56ca3bb4e450d5ebc/src/iris3b/text/qwen3_vl.py
+
+公式releaseはRGB pixel-spaceモデルでVAEを持たない。trunkはwidth 2560、
+24 blocks (8 dual + 16 single)、GQA 20 query/5 KV heads、patch size 16。
+4段PiT pixel headと学習可能な12-layer text aggregation adapterを持つ。
+Qwen3-VL-4B-Instructのlanguage stackは公式では凍結され、300 token、
+hidden states [2,5,8,11,14,17,20,23,26,29,32,35]を集約する。
+chat prefix/suffix、caption truncation、attention maskを公式どおり維持する。
+
+公式flowは `x_t=(1-sigma)*x0+sigma*noise` に対応するvelocity
+`noise-x0` を対象とする。releaseはv-prediction、logit-normal、shift 4。
+モデル時間のスケール、離散indexとsigmaの向きはschedule実装を追加精査する。
+RGBの正規化と出力clampは公式データ・sampling経路で照合する。
+公式推論設定は1024角、100 steps、DPM-Solver++ order 2、CFG 3。
+これらをAPIの既定値へ採用する際は `backend/api/param_defaults.py` にのみ定義する。
+
+重み一覧で確認した本体は11,950,112,680 bytes (約11.95 GB)。
+別のdepth本体は11,952,738,184 bytes、upscaler本体は11,950,112,680 bytes。
+両downstream packageには各36,864,468 bytesのempty-prompt artifactがある。
+TEの重みは別取得・再利用の確認が必要であり、この本体サイズには含まれない。
+コード・Iris weightsは公式READMEでApache-2.0。vendor時にLICENSE/NOTICEを保存する。
+公式依存はPython >=3.11、torch >=2.7.1、transformers >=4.57.0。
+インストール済み環境の互換性を確認してから最小依存だけを採用する。
+
+## 設計方針
+
+- `core/models/iris_3b/` にrevision固定のnative model/flow/text処理とloaderを置く。
+  upstream trainerのFSDP/WIDSループを丸ごと移植せず、共有training spineへ接続する。
+- `ModelType`、directory/single/sharded detection、pipeline backend、ArchHandler、
+  training adapter、cache namespace、concept-order contractをまとめて配線する。
+  名前やディレクトリ名だけで判定せず、configとtensor signatureを照合する。
+- RGBを扱う明示的なpixel-space契約を用意する。既存のVAE scale/latent channel仮定を
+  監査し、identity処理が必要でもVAEが存在すると偽って能力を宣言しない。
+- text cacheはlayer次元とmaskを保持し、encoder/tokenizer/revision/template/層選択を
+  fingerprintへ含める。学習可能なaggregation adapterの出力を凍結cacheにしない。
+- adapter algebraは `core/adapters/` を使用し、generation/training両capability表に
+  検証済みの組だけを追加する。独自のLoRA algebraや拒否表を増設しない。
+- checkpointは共通single-file/shard writerを使う。native config、TE参照・由来、
+  flow、量子化、rewiringを保存し、不足tensor・形状・非有限値をstrictに検査する。
+- APIはopenapi-first。defaults/schema/実ルート/frontend typesと操作状態を同期する。
+
+## 段階と完了条件
+
+| 段階 | 作業 | 完了条件 |
+|---|---|---|
+| P0 | 計画・公式revision・main変更確認 | 本書を独立ブランチにcommit |
+| P1 | 公式ソース詳細監査・依存/ディスク確認・重み取得 | pinned download manifest、サイズ/hash、header census、TEの解決先を記録 |
+| P2 | native model/loader/flow/text、最小generation | tiny CPUで公式参照とのforward/solver比較、検出/不正package拒否、load/unload/cancel |
+| P3 | API/UIと画像操作 | txt2img、img2img、mask系、preview/gallery/metadata、既定値省略と明示値を確認 |
+| P4 | Full/LoRA trainingと保存復元 | 実forward/backward、対象parameter更新、sample、export再ロード、optimizer/batch境界resume |
+| P5 | option全件評価・適用可能機能実装 | defaults/API/UIの全公開項目を列挙した実装表、拒否理由、各optionの証拠 |
+| P6 | 必要な量子化とmemory対応 | 元重み保持、ConvRot export/load一致、量子化基底LoRA勾配、誤差/VRAM/時間の測定 |
+| P7 | main U-net化統合 | 確定mainを取込み、native Iris topology/parameter/artifact契約と回帰を検証 |
+| P8 | 実重み受入・docs同期・最終表 | API/画像/学習/resume証拠、未検証項目とowner build結果を別記 |
+
+P2以降は数値契約→CPU→API→実重みGPUの順で検証する。
+GPUがowner runで使用中の場合はCPUと静的監査を進め、GPU完了を偽らない。
+既存サーバーがこのワークツリーを指しているか確認する。mainのサーバーへのAPI試験を
+Iris branchの試験と取り違えず、必要な起動はownerに依頼する。
+
+## 機能評価表（事前評価、全行未実装）
+
+「候補」は構造上実装を目指せるという意味。「要検証」は数値・artifact契約の確認後に判断。
+P5で公開training request、defaults、trainer consumer、UIの項目を全件突き合わせ、
+このグループ表を個々のoptionの実装表へ展開する。単に受理できることを対応と数えない。
+
+| 機能群 | 事前評価・実装方針 | 対応宣言に必要な確認 |
+|---|---|---|
+| txt2img / negative CFG / seed / batch / 非正方形 | 優先候補。native flow/samplingを基準 | mask、16px整列、公式参照、進捗/cancel |
+| sampler / schedule / CFG schedule / rescale / NAG | 共通flow互換を要検証 | sigma/time/velocityの変換、各許可sampler、非対応拒否 |
+| img2img / inpaint / outpaint / hires | pixel-spaceで候補。latent専用操作は精査 | strength端点、RGB mask、keep領域保存、寸法/再noising |
+| depth / restoration 4x | 別重みの公式機能。T2I基底と区別して評価・可能なら接続 | empty-prompt、one-pass、depth非metric、tile blend/color fix |
+| Full fine-tune / block選択 / LR groups | 優先候補 | dual/single/PiT/text adapterのparameter censusと勾配 |
+| ordinary LoRA / rank / alpha / dropout | 優先候補。fused/GQA targetを精査 | trainer→generation delta一致、merge/additive、resume |
+| DoRA / LoHa / LoKr / OFT / BOFT /他公開adapter pair | pairごと要検証 | 両capability表、round-trip、量子化/ブロックswap順序 |
+| ReLoRA | floating基底で要検証 | merge/resetとoptimizer/保存/resume、packed基底の拒否 |
+| ControlNet / reference / style注入 | 公式専用分岐なし。既存注入interfaceを要評価 | conditioning hookと学習対象、未対応時は明示拒否 |
+| 外部TE学習 | 公式は凍結。既存optionとの意味を要評価 | no_grad解除、cache無効化、TE保存復元、VRAM |
+| VAE decoder/encoder学習・VAE swap/tiling | native Irisには非適用 | VAE指定/学習を事前拒否。PiTをVAEと扱わない |
+| dataset / captions / buckets / crop / augmentation | 共有datasetへ接続候補 | RGB正規化、16px整列、非正方形、caption変更反映 |
+| latent/pixel cache / TE cache | pixelキャッシュとlayerwise TE cacheを実装候補 | namespace/hash、augmentation競合、mask/dropout、stale拒否 |
+| optimizer / scheduler / accumulation / clip / EMA | 共有機構を候補。Muon等も既存登録から評価 | 対象group、finite更新、EMA ownership、state resume |
+| mixed precision / grad checkpoint / activation offload | native block/PiTへ接続候補 | recompute勾配、offload lifetime、dtype安定性 |
+| block swap / CPU offload / quantized base LoRA | topologyを要検証 | dual/single/PiT分割、adapter導入順、CPU/GPU移送と保存 |
+| FP8 / INT8 / INT8 ConvRot /他公開quantization | 層・format別に要検証。必要時ConvRot優先 | 回転group整列、floating除外層、marker、reload、誤差 |
+| timestep/noise/loss weighting / Min-SNR / MNT等 | 公開optionを全件評価 | pixel velocityと数値定義一致、mask、loss正規化、RNG |
+| REPA / iREPA / teacher選択 | native feature tapあり。共有REPAへ接続候補 | patch grid、teacher契約、projector学習とcheckpoint |
+| save / sample / validation / resume / pause / cancel | 必須候補 | checkpoint完全性、batch cursor、RNG、optimizer、解放 |
+| partition / global-summary / residual・hybrid U-net | main共通基盤で要検証 | 原寸grid/RoPE/PiT整合、halo、core loss、strict artifact |
+| tagger/style専用training / video/audio option | Iris diffusion学習とは別の用途 | capabilityから非適用を明示、既存独立機能を壊さない |
+
+## INT8 ConvRotと重み配置
+
+P1で空き容量と既存Qwen3-VLの再利用可否を確認し、公式revisionの
+`model.safetensors`/`config.yaml`/ライセンス・取得manifestをモデル用保存先へ配置する。
+downstreamを実装する場合はdepth/upscalerも独立packageとして配置する。
+TE/tokenizerはローカル解決可能な形で配置・参照し、実行時の暗黙downloadに依存しない。
+
+FP32 sourceを保存し、必要ならfloating実行用castとConvRot派生を別名にする。
+共通ConvRotのgroup size 256と対象Linearの入出力幅、PiTの小幅層やnorm、embedding、
+modulation等の除外を実tensor censusで決める。rotationはFP32で行う。
+ConvRot marker/scale/rotationをloaderとexportで同一契約にし、plain INT8へ誤認させない。
+packed基底のFull trainingは明示dequantizationを必要とし、LoRAとは独立に検証する。
+最終配置表にはrevision、ファイル、bytes/hash、dtype/quantization、用途を記載する。
+
+## mainのU-net化改良の取込み
+
+確認済みcommits: `a4a63b0e` 共通基盤、`3551fdfb` Anima、`9ddd47f6` partition、
+`1ed048c6` Ming、`11ed9527` Qwen native配線。
+契約は [HYBRID_UNET_SSDIT.md](HYBRID_UNET_SSDIT.md) と
+`core/rewiring/hybrid_spec.py` / `hybrid_modules.py` / `runtime.py` を参照する。
+
+schema v2 `hybrid_unet_ssdit`はlearned down/up/local refinement/compressed skipsを持ち、
+module-layout hashとstrict weight復元を要求する。zero-init correctionで初期同等性を確認する。
+main調査時にはparameter census/preview、graph表示、editor/types/OpenAPIの未commit変更も
+進行していた。これらはコピーせず、owner側でcommitされたrevisionをP7でmergeする。
+取り込み直前にmainの差分と最新ガイドを再確認し、進行中変更のhashを固定する。
+
+Irisではimage/text stream分離とsingle-stream結合区間を区別し、空間演算にtext tokensを
+混ぜない。trunkの縮小後は最終pixel headまでに必要gridを復元し、PiTのper-pixel位置・
+modulation・cross-patch attentionを保つ。全trunk/PiTを同じblockと仮定しない。
+parameter census、optimizer/EMA/offload所有、LoRAとの組合せ、保存→生成→resumeを検証する。
+partitionではnative full-canvas RoPE、patch-to-pixel対応、halo/core lossを確認する。
+有限haloだけでglobal attentionのfull-frame等価性を宣言しない。
+この段階で満たせない組合せは実験的または理由付き拒否として最終表に残す。
+
+## 検証・報告・コミット
+
+- backend編集ごとにrepo venvで変更ファイルのpy_compileと実importを行う。
+  CUDA triggerをAGENTS.mdの方法でstubし、owner GPUに触れないimport確認を行う。
+  worktreeでvenvが利用できない場合は元checkoutのrepo venvを用い、import先はworktreeに固定する。
+- tiny native modelで独立forward/loss/solver、勾配、adapter delta、strict reload、
+  optimizer/EMA/RNG/data cursor、非対応事前拒否を検証する。
+- 実重みは公式設定を基準に生成・少数step学習・保存再ロード・continuationを検証し、
+  peak allocated/reserved VRAM、処理時間、条件、画像品質比較を記録する。
+- frontendはtypes/API/defaults/submit/edit復元/cancel/error/操作経路を静的レビューする。
+  build/type-checkはowner担当。結果未取得をruntime対応済みと混同しない。
+- architecture件数・MODEL_FACTS・MODEL_ARCHITECTURES・ARCHITECTURE_MAP・DOC_MAP・
+  API例・OpenAPIを実装と同期し、古いガイドの記述差も実コードを根拠に修正する。
+- 最終実装表の列は `option / generation / training / floating・quantized条件 /
+  実装状態 / CPU証拠 / 実重みGPU証拠 / UI静的・owner確認 / 制約・理由` とする。
+  `実装済・CPU確認のみ・GPU確認済・要owner確認・非対応・非適用` を区別する。
+- 各段階はdiffレビューと適切な検証後にimperative summaryとagent trailerでcommitする。
+  mainへのmergeはこの計画コミットでは行わない。

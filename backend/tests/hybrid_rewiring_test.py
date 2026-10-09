@@ -11,6 +11,7 @@ from core.rewiring.spec import OPERATORS, build_spec, digest, checkpoint_metadat
 from core.rewiring.runtime import run_rewired_stream
 from core.rewiring.hybrid_spec import (build_hybrid_spec, validate_hybrid_spec, legacy_topology,
                                       hybrid_metadata, read_hybrid_metadata, hybrid_preview, module_layout)
+from core.rewiring.hybrid_spec import hybrid_parameter_counts
 from core.rewiring.hybrid_modules import HybridModules
 
 
@@ -44,6 +45,51 @@ def test_metadata_roundtrip_and_tampering():
     damaged["boundaries"][0]["rank"] = 4
     with pytest.raises(ValueError):
         validate_hybrid_spec(damaged)
+
+
+def test_opt_in_preset_preserves_base_and_equal_grid_skips():
+    from core.rewiring.hybrid_spec import default_hybrid_spec
+    base = legacy_topology(declaration())
+    saved = deepcopy(base)
+    preset = default_hybrid_spec(base, {"main": 8})
+    assert base == saved
+    assert preset["base_config_sha256"] == base["base_config_sha256"]
+    assert {item["region"] for item in preset["boundaries"]} == {"outer", "inner"}
+    assert preset["refiners"] and preset["skips"]
+    assert all(item["rank"] <= 8 for item in preset["skips"])
+    assert validate_hybrid_spec(preset) == preset
+
+
+def test_builder_rehashes_edits_and_rejects_cross_grid_skip():
+    from api.rewiring_routes import HybridBuildRequest, build_hybrid
+    from fastapi import HTTPException
+    spec = declaration()
+    request = dict(base_spec=spec, stream_widths=spec["stream_widths"],
+                   boundaries=deepcopy(spec["boundaries"]), refiners=spec["refiners"], skips=deepcopy(spec["skips"]))
+    request["boundaries"][0]["rank"] = 4
+    rebuilt = build_hybrid(HybridBuildRequest(**request))["spec"]
+    assert rebuilt["module_layout_sha256"] != spec["module_layout_sha256"]
+    assert validate_hybrid_spec(rebuilt) == rebuilt
+    request["skips"][0]["destination_before"] = 4
+    with pytest.raises(HTTPException) as error:
+        build_hybrid(HybridBuildRequest(**request))
+    assert error.value.status_code == 422
+
+
+def test_parameter_census_matches_registered_modules():
+    spec = declaration()
+    modules = HybridModules(spec)
+    census = hybrid_parameter_counts(spec)
+    assert census["added"] == sum(parameter.numel() for parameter in modules.parameters())
+    for item in census["modules"]:
+        if item["kind"] == "boundary":
+            expected = sum(p.numel() for part in (modules.down[item["id"]], modules.up[item["id"]]) for p in part.parameters())
+        else:
+            group = modules.local if item["kind"] == "refiner" else modules.skips
+            expected = sum(p.numel() for p in group[item["id"]].parameters())
+        assert item["count"] == expected
+    from core.rewiring.spec import preview_plan
+    assert preview_plan(spec, 8, 12)["hybrid_parameter_counts"] == census
 
 
 def test_unsupported_training_features_are_explicit():
@@ -117,6 +163,33 @@ def test_branches_learn_and_restore_full_state():
     assert len(other_optimizer.state) == len(list(restored.parameters()))
     with pytest.raises(RuntimeError):
         restored.load_state_dict({}, strict=True)
+
+
+@pytest.mark.parametrize("dtype", [torch.float32, torch.bfloat16])
+@pytest.mark.parametrize("cpu_offload", [False, True])
+def test_checkpointed_modules_preserve_outputs_and_all_gradients(dtype, cpu_offload):
+    torch.manual_seed(31)
+    plain = HybridModules(declaration()).to(dtype=dtype)
+    with torch.no_grad():
+        for parameter in plain.parameters():
+            parameter.normal_(0, 0.1)
+    checked = HybridModules(declaration()).to(dtype=dtype)
+    checked.load_state_dict(plain.state_dict())
+    original = torch.randn(2, 3 + 8*12, 8, dtype=dtype)
+    inputs, outputs = [], []
+    for modules, use_checkpoint in ((plain, False), (checked, True)):
+        value = original.clone().requires_grad_(True)
+        inputs.append(value)
+        output = modules.forward_stream(value, "main", 8, 12, 3, None, execute, lambda *args: None,
+                                       checkpoint_modules=use_checkpoint, checkpoint_offload=cpu_offload)
+        outputs.append(output)
+        output.float().square().mean().backward()
+    assert torch.equal(outputs[0], outputs[1])
+    assert torch.equal(inputs[0].grad, inputs[1].grad)
+    for (name, reference), (_, candidate) in zip(plain.named_parameters(), checked.named_parameters()):
+        assert reference.grad is not None and candidate.grad is not None, name
+        assert torch.isfinite(candidate.grad).all(), name
+        torch.testing.assert_close(reference.grad, candidate.grad, rtol=0, atol=0)
 
 
 def test_compressed_skip_storage_estimate():

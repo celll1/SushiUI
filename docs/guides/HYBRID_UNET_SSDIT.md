@@ -1,6 +1,7 @@
 # Hybrid U-Net ssDiT foundation
 
-Status: experimental native Anima/Ming/Qwen 2.1 integration; CPU acceptance only.
+Status: experimental native Anima/Ming/Qwen 2.1 integration; CPU contracts and
+synthetic official-weight Anima backward verified. Quality acceptance is pending.
 The owner permits incompatibility with the previous residual U-Net system.
 Existing runs are not silently converted. This guide records only implemented
 behavior; the broader implementation proposal remains under `local/strategy/`.
@@ -24,6 +25,15 @@ stable IDs inside down/up/local/skip ModuleDicts. Skip activations are compresse
 to the declared rank and owned by one forward execution, without detaching the
 encoder graph or retaining activations in module state across calls.
 
+Learned convolutions and both skip projections use non-reentrant checkpointing
+when native checkpointing is enabled. Checkpoint calls wrap only pure tensor
+modules, never the mutable skip ownership dictionary. Anima CPU/async block
+offload modes also save these checkpoint inputs on CPU; new-module transfers
+currently use Torch's CPU saved-tensor path, not the native async engine. The
+global activation dispatcher can cover the ordinary checkpoint path. Live skip
+outputs and residual bypasses still occupy their execution device; checkpointing
+does not remove those explicit graph references.
+
 Learned correction outputs start at zero. Initial boundary execution matches
 the legacy pool/interpolation, allowing a controlled starting point and an
 independent comparison. This initialization does not restrict learned outputs
@@ -37,6 +47,22 @@ convolution across layer boundaries. Native attention still connects the
 declared token streams. Architecture-owned callbacks own native blocks and positions.
 
 ## Artifact and inspection boundary
+
+Native Anima, Ming and Qwen inspection returns a separate `hybrid_default_spec`.
+The training editor offers an explicit experimental preset button; inherited
+graphs and existing defaults remain unchanged. Preset rank, kernel and placement
+intervals come from `DIT_HYBRID_DEFAULTS` in `api/param_defaults.py`. Mirror skips
+are included only when both endpoints occupy the same nested region grid.
+`POST /models/rewiring/hybrid/build` canonicalizes explicit module edits and
+recomputes their layout hash. It validates a declaration, not checkpoint identity;
+the native loader still checks dimensions and configuration. The training editor
+provides a separate draft for region intervals, nested regions, boundary ranks
+and kernels, local refiner placements and compressed skip endpoints/ranks.
+Validation and application are explicit; cancellation, model changes and late
+API responses cannot replace a newer draft. Unapplied or invalid drafts block
+run/preset saving, and hybrid graphs require full-parameter training. Inherited
+checkpoint graphs remain read-only. Frontend build/type checks and official-weight
+GPU acceptance remain pending.
 
 Native artifacts use the existing `sushi.rewire.*` keys with schema version 2.
 Standalone module tools also support `sushi.hybrid.spec` and its hash. Their
@@ -73,10 +99,15 @@ This bounds local-path padding effects; global attention can propagate boundary
 differences, so a finite halo does not prove whole-model equivalence with
 full-frame attention. Large halos can erase the memory/time benefit of splitting.
 
-The graph shows compressed learned skips with dashed yellow lines. Hybrid
+The graph shows compressed learned skips with dashed yellow lines and spatial
+modules with pink squares. Preview parameter counts cover each registered
+boundary, local refiner and skip, independently of native base weights. The
+UI adds those counts to its native census; pending hybrid counts are not shown
+as zero. An unavailable native census remains explicitly unavailable. Hybrid
 region editing is temporarily disabled to preserve dependent module settings;
 the complete hybrid editor and preset selection remain pending. No existing
-run or default preset is converted. Parameter census, GPU/native full-trainer
+run or default preset is converted. Native census coverage, activation-memory
+accounting, GPU/native full-trainer
 optimizer/EMA/offload acceptance and
 LoRA support still require implementation or verification.
 
@@ -124,3 +155,25 @@ Partition/global-summary forwards retain full-canvas coordinates after nested
 downsampling. Qwen hybrid remains uncached and single-target; legacy topology
 keeps its existing partition restrictions. These tests do not validate the
 caption encoder or official-weight GPU training.
+
+## Requested Anima performance matrix
+
+2026-10-09 Anima base v1.0 GPU functional probe: BF16, 512px, batch 1,
+AdamW8bit, native VAE geometry and the new hybrid preset. Three updates completed
+with ordinary and CPU-offloaded checkpointing. After the zero-output branches'
+first update, all 65 learned parameter tensors had finite nonzero gradients;
+every final correction projection changed. Peak allocated VRAM was 11.47GiB.
+Synthetic conditioning/latents were used, without VAE/TE execution or checkpoint
+I/O. This proves native backward and module updates, not quality recovery or the
+requested four-way timing comparison. CPU FP32/BF16 checkpoint equivalence and
+the three native architecture suites passed 40 tests.
+
+After implementation, rerun the owner's four-way comparison: native/hybrid
+U-Net crossed with native/Qwen-Image 2.1 VAE. The previous batch comparison used
+Anima base v1.0, BF16, AdamW8bit, 24 checkpointed native blocks, 1024px and batch
+1/2/4 on RTX 6000 Ada. It used synthetic latents and excluded codec/TE/IO and
+partitioning; its VAE swap did not include real calibration. Keep comparable
+compute measurements, but include the production bridge in the new swapped
+conditions and state calibration provenance. Report forward, backward, update,
+images/sec and peak allocated/reserved VRAM; separate preprocessing timings
+from the training step. Results are pending and no speedup is assumed.

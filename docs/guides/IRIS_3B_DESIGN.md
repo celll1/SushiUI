@@ -632,6 +632,40 @@ build/type-check was run. GPU acceptance and
 remaining per-option evaluation continue separately.
 
 
+### Noise coupling and timestep density acceptance
+
+`iris_3b_mnt_test.py` adds 29 bounded CPU cases. Five configured distributions
+(uniform, normal, logit-normal, beta, custom) reach the native unshifted index
+selection, shift, integer-truncated model time and RGB interpolation. Loss and
+parameter gradients match an independent float64-grid native oracle. Endpoint
+0/1 draws keep the native final-index clamp. Shared stratification matches the
+sampler quantiles; beta falls back to IID, and off/MNT=1 remain inert.
+
+Actual shared full/LoRA runs cover four noise modes, trajectory alpha 0/0.7/1,
+three-iteration odd antithetic windows and three applied AdamW updates. Captured
+native forward inputs match clean/noise/grid math exactly. Separate anchor and
+innovation fixtures verify the intermediate trajectory formula, including its
+unit-variance coefficient. Actual full/LoRA optimizer resumes transition from
+uniform to logit-normal over three applied MNT updates, retain checkpoint update
+position 3, complete at 6 and export the new checkpoint. This does not accept all
+morph curves, mixture interpolation, mid-morph resume, accumulation or fused
+combinations. Nested adaptive sampling currently has a shared Chimera-only
+preflight refusal; Iris adaptive support remains ongoing work.
+
+Frontend static review checks optional request types, four noise-mode choices,
+alpha range, conditional stratification display and existing request/YAML runner
+transport. These controls now resolve MNT count/mode/alpha and stratification
+from the central schema, including empty numeric blur. Saved explicit values
+remain visible while the schema loads, and unresolved stratification is disabled.
+Owner build/type-check and actual-weight GPU acceptance remain pending.
+
+The Iris and shared MNT/stratification/morph/RNG regression passes 590 tests.
+New test compilation and real API/full/LoRA/ops/test imports pass with CUDA
+uninitialized. The census check records 67 bounded CPU reviews, one unused-key
+notice and 317 pending reviews among 385 central defaults. No API schema/default
+or backend runtime behavior changed in this acceptance pass.
+
+
 | Surface | Current state | Remaining gate |
 |---|---|---|
 | Official source/license | Vendored, pinned; LICENSE/NOTICE preserved | Continued file-level parity audit |

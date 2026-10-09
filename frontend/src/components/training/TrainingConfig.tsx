@@ -515,9 +515,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const activationDispatchMarginGb = params.activation_dispatch_margin_gb ?? 1.0;
 
   // Multi Noise-Timestep (MNT) settings
-  const multiNoiseTimesteps = params.multi_noise_timesteps ?? 1;
-  const multiNoiseMode = params.multi_noise_mode ?? "independent";
-  const trajectoryBlendAlpha = params.trajectory_blend_alpha ?? 0.7;
+  const multiNoiseTimesteps = params.multi_noise_timesteps ?? schemaTrainingDefaults?.multi_noise_timesteps;
+  const multiNoiseMode = params.multi_noise_mode ?? schemaTrainingDefaults?.multi_noise_mode;
+  const trajectoryBlendAlpha = params.trajectory_blend_alpha ?? schemaTrainingDefaults?.trajectory_blend_alpha;
+  const stratifiedTimesteps = params.stratified_timesteps ?? schemaTrainingDefaults?.stratified_timesteps;
   const [timestepDistribution, setTimestepDistribution] = useState<string>("uniform");
   const [timestepMin, setTimestepMin] = useState<number>(0.0);
   const [timestepMax, setTimestepMax] = useState<number>(1.0);
@@ -3713,22 +3714,29 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               </label>
               <input
                 type="number"
-                value={multiNoiseTimesteps}
-                onChange={(e) => updateParam("multi_noise_timesteps", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("multi_noise_timesteps", 1); }}
+                value={multiNoiseTimesteps ?? ""}
+                onChange={(e) => updateParam("multi_noise_timesteps", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))}
+                onBlur={(e) => {
+                  if ((e.target.value === '' || isNaN(parseInt(e.target.value)))
+                      && schemaTrainingDefaults?.multi_noise_timesteps !== undefined) {
+                    updateParam("multi_noise_timesteps", schemaTrainingDefaults.multi_noise_timesteps);
+                  }
+                }}
                 min="1"
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               />
               <p className="text-xs text-gray-500 mt-1">
-                Process each batch with multiple different timesteps (default: 1)
+                Process each batch with multiple different timesteps
               </p>
             </div>
 
-            {multiNoiseTimesteps > 1 && (
+            {typeof multiNoiseTimesteps === "number" && multiNoiseTimesteps > 1 && (
               <div>
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={params.stratified_timesteps ?? true}
+                    checked={Boolean(stratifiedTimesteps)}
+                    disabled={stratifiedTimesteps === undefined}
                     onChange={(e) => updateParam("stratified_timesteps", e.target.checked)}
                     className="w-3.5 h-3.5"
                   />
@@ -3743,7 +3751,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               </div>
             )}
 
-            {multiNoiseTimesteps > 1 && (
+            {typeof multiNoiseTimesteps === "number" && multiNoiseTimesteps > 1 && (
               <div>
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
@@ -3787,17 +3795,18 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 MNT Mode
               </label>
               <select
-                value={multiNoiseMode}
+                value={multiNoiseMode ?? ""}
                 onChange={(e) => updateParam("multi_noise_mode", e.target.value)}
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               >
+                {multiNoiseMode === undefined && <option value="" disabled>Loading defaults...</option>}
                 <option value="independent">Independent (Different noise)</option>
                 <option value="shared">Shared (Same noise)</option>
                 <option value="trajectory">Trajectory (Correlated noise)</option>
                 <option value="antithetic">Antithetic (Paired noise)</option>
               </select>
               <p className="text-xs text-gray-500 mt-1">
-                {multiNoiseMode === "independent" && "Each MNT iteration uses different noise (default)"}
+                {multiNoiseMode === "independent" && "Each MNT iteration uses different noise"}
                 {multiNoiseMode === "shared" && "All MNT iterations lie on one clean-to-noise trajectory"}
                 {multiNoiseMode === "trajectory" && "Each noise draw keeps unit variance while sharing the selected correlation with one trajectory anchor"}
                 {multiNoiseMode === "antithetic" && "Pair each noise draw with its negative to reduce finite-window noise bias"}
@@ -3812,8 +3821,14 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 </label>
                 <input
                   type="number"
-                  value={trajectoryBlendAlpha}
-                  onChange={(e) => updateParam("trajectory_blend_alpha", e.target.value === '' ? (undefined as any) : parseFloat(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("trajectory_blend_alpha", 0.7); }}
+                  value={trajectoryBlendAlpha ?? ""}
+                  onChange={(e) => updateParam("trajectory_blend_alpha", e.target.value === '' ? (undefined as any) : parseFloat(e.target.value))}
+                  onBlur={(e) => {
+                    if ((e.target.value === '' || isNaN(parseFloat(e.target.value)))
+                        && schemaTrainingDefaults?.trajectory_blend_alpha !== undefined) {
+                      updateParam("trajectory_blend_alpha", schemaTrainingDefaults.trajectory_blend_alpha);
+                    }
+                  }}
                   min="0.0"
                   max="1.0"
                   step="any"
@@ -3821,7 +3836,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 />
                 <p className="text-xs text-gray-500 mt-1">
                   Correlation with the shared trajectory: 0.0=independent,
-                  1.0=fully shared. Unit noise variance is preserved (default: 0.7).
+                  1.0=fully shared. Unit noise variance is preserved.
                 </p>
               </div>
             )}

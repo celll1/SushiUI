@@ -71,8 +71,8 @@
   },
   "multi_noise_timesteps": {
     "status": "CPU 一部検証",
-    "evidence": "backend/tests/iris_3b_full_trainer_test.py",
-    "scope": "batched CFG null／shared MNT／accumulation／scheduled sample の subset。MNT×fused の全組合せは未検証。"
+    "evidence": "backend/tests/iris_3b_mnt_test.py",
+    "scope": "tiny native full／LoRA、MNT=3 の 4 noise mode、trajectory alpha=0/0.7/1、奇数 antithetic、native RGB/grid 入力と3 applied optimizer updates、uniform→logit-normal resume morph を検証。MNT×fused／全 accumulation／実重み GPU は未受入。"
   },
   "cfg_uncond_drop_rate": {
     "status": "CPU 一部検証",
@@ -318,5 +318,25 @@
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_layer_decay_test.py",
     "scope": "trunk+PiT の forward 順序で lr * factor^(N-1-depth) を独立照合。native／hybrid full の .5／.9／1、非 block の base LR、既定 off の group identity、不正値拒否、実 full／LoRA AdamW／constant の更新・3 group optimizer resume。新設 hybrid module と shared modulation cores は非 block として base LR を保持。GPU／owner build は未受入。"
+  },
+  "multi_noise_mode": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_mnt_test.py",
+    "scope": "independent／shared／trajectory／antithetic の tiny full／LoRA 実学習。noise が native RGB forward へ届き shared 同値・antithetic 正負 pairing を検証。mode ごとの収束／実重み GPU は未受入。"
+  },
+  "trajectory_blend_alpha": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_mnt_test.py",
+    "scope": "0／0.7／1 の tiny full／LoRA 実学習と独立 anchor／innovation 数式の一致。uniform→logit-normal resume morph で alpha=0.7 を継続。全値の統計・実重み GPU は未受入。"
+  },
+  "stratified_timesteps": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_mnt_test.py",
+    "scope": "uniform／normal／logit_normal／custom の共有 quantile 経路、Beta の IID fallback、off／MNT=1 を検証。tiny full／LoRA MNT=3 の uniform strata と native shifted grid を確認。全 morph×accumulation は未受入。"
+  },
+  "timestep_sampling": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_mnt_test.py",
+    "scope": "5 distribution の Iris loss／gradient／native shifted discrete grid oracle、0/1 endpoint clamp、uniform→logit-normal の full／LoRA 実 optimizer resume と3更新での quantile morph 完了を検証。nested adaptive は現在共有 trainer が Chimera 限定で Iris を拒否。全 morph curve／interpolation／中途 morph resume／実重み GPU は未受入。"
   }
 }

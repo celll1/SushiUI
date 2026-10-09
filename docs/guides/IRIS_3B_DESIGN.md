@@ -734,7 +734,7 @@ reviews, one unused-key notice, 317 pending individual reviews).
 | Resolution curriculum / crop / ordinary bucketing | Native full/LoRA RGB input, phase caches and mid-epoch/boundary continuation CPU verified | Batch>1, multiple-base curriculum, priority/concept/hybrid combinations and actual-weight GPU |
 | Shared attention | Native/Flash/Sage/TQ conduit wiring, mask/GQA/mode policy and full/LoRA replay CPU verified | External GPU kernels and owner build |
 | INT8 ConvRot / INT8 / FP8 | CPU packed artifacts and actual-weight ConvRot basic GPU txt2img recorded | Broader quantization GPU parity, runtime controls and optimized training |
-| Depth / restoration | Upstream native code present | Separate package operation routing and UI |
+| Depth / restoration | Dedicated strict local package preflight and native runtime; tiny CPU output parity, tile progress/cancel and cleanup verified | Public API/UI routing, official-weight GPU and raw-depth artifact delivery |
 | Iris U-net/hybrid | Public residual/hybrid full/LoRA; native RGB teacher fitting/rollback, public initialization job/publication, lineage, streams, gradients, packed artifacts, train/resume and generation CPU verified | Block swap/partition integration and actual-weight GPU acceptance |
 | OpenAPI / public defaults / frontend | Image model/default/sampler and generation CFG controls wired; static review | Remaining advanced controls, full operation review; owner build |
 | Native VAE training | Non-applicable to VAE-free Iris | Public preflight refusal |
@@ -1337,3 +1337,45 @@ bucketing cases, non-bucket epoch alignment and resume bookkeeping. Changed
 backend modules and the new test passed compilation and real imports with CUDA
 uninitialized. Census: 120 CPU-partial, 263 unassessed, one static/model-input-
 inapplicable and one shared-unused entry out of 385 defaults.
+
+### Dedicated downstream packages and native runtime
+
+`core/models/iris_3b/downstream.py` introduces local-only preflight and a dedicated
+runtime for official depth and restoration exports. A local package must contain
+config, model and empty-prompt safetensors; its task must match the requested
+operation. Preflight checks the full expected model key/shape inventory on meta,
+floating weight dtypes, finite prompt geometry and a nonempty binary mask.
+Restoration also validates sigma and patch-aligned tile settings. The actual
+`<PRIVATE_PATH>` and `upscaler` packages passed this CPU/header/prompt
+inspection; their full model tensors were not loaded or inferred for this receipt.
+No remote download fallback is available in the new wrapper.
+
+T2I inspection now rejects any declared downstream `task`. Restoration shares
+ordinary Iris backbone weight keys and previously could pass the T2I inspection,
+which would apply the wrong denoising contract. The dedicated runtime retains
+upstream `DepthPredictor`/`Restorer` math and frozen empty-prompt conditioning;
+no text encoder is loaded. Depth returns the float relative-log-depth array plus
+its upstream percentile colorization. Restoration returns the native RGB image,
+including overlap fusion and optional wavelet color correction.
+
+The runner supplies shared attention selection, tile progress, cancellation
+before/after model work, and CPU offload in `finally`. Restoration checks each raw
+floating tile for nonfinite values before the native clamp; depth checks the raw
+returned array. This does not certify the entire restoration fusion/color-fix
+floating pipeline against overflow. Callback failure and reentrant operation
+refusal release runtime ownership and leave the model reusable. Cancellation
+cannot interrupt an individual model forward; it is observed between forwards.
+
+`iris_3b_downstream_test.py` checks depth native parity at max-side 0/8/16,
+restoration parity for three small square/rectangular inputs × scales 1/2 ×
+color-fix on/off, tile progress completion, cancellation, nonfinite predictions,
+callback/reentrant cleanup, wrong-task/T2I refusal, malformed prompts and weights,
+invalid restoration settings and missing-local-package no-network behavior.
+These use tiny patch-4 CPU fixtures, not official-weight GPU acceptance.
+Public operation routing, REST contracts/defaults, frontend controls and persisted
+raw-depth downloads are the next integration steps; this runtime is not yet a
+user-facing shipped operation. Existing generation/training registries are unchanged.
+
+Verification: 47 CPU cases passed across dedicated downstream, native artifact/flow
+and production T2I pipeline tests. Changed backend files passed compilation and
+real imports with CUDA uninitialized. Vendored upstream files were not modified.

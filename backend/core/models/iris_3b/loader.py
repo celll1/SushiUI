@@ -49,6 +49,8 @@ def inspect_package(path):
         if not config_path.is_file() or not weights.is_file():
             raise ValueError("Iris package requires config.yaml and model.safetensors")
         raw = OmegaConf.to_container(OmegaConf.load(config_path), resolve=True)
+        if "task" in raw:
+            raise ValueError("Iris downstream packages require their dedicated depth/restoration operation")
         with safe_open(str(weights), framework="pt", device="cpu") as handle:
             keys = set(handle.keys())
         # Downstream packages wrap the backbone and must use their own operation.

@@ -323,6 +323,73 @@ class ReLoRATrainer(LoRATrainer):
         except Exception as e:
             print(f"{self.log_prefix} WARNING: Failed to save pre-merge checkpoint: {e}")
 
+    def _record_completed_training_batch(self, step, epoch, batch_idx):
+        if getattr(self, "is_iris_3b", False):
+            self._iris_relora_completed_batch = (step, epoch, batch_idx)
+
+    @property
+    def _interrupted_checkpoint_bundle_writer(self):
+        if not getattr(self, "is_iris_3b", False):
+            return None
+        def save(step, epoch, batch_idx, multi_noise_timesteps, save_kind):
+            boundary = getattr(self, "_iris_relora_completed_batch", (0, 0, 0))
+            if boundary[0] != step:
+                raise ValueError("Iris ReLoRA interrupt has no completed batch boundary")
+            return self._save_checkpoint_bundle(step, boundary[1], boundary[2], multi_noise_timesteps, save_kind)
+        return save
+
+    def _existing_checkpoint_set_parts(self):
+        if not getattr(self, "is_iris_3b", False):
+            return super()._existing_checkpoint_set_parts()
+        from .base_trainer import (_list_checkpoint_entries, _checkpoint_step_from_name,
+                                   _checkpoint_set_byte_parts, _file_bytes,
+                                   EMA_ENTRY_MARKER, QUARANTINE_ENTRY_MARKER)
+        from core.models.iris_3b.relora_bundle import bundle_path, read_manifest
+        entries = _list_checkpoint_entries(self.output_dir,
+            exclude_substr=("vision_encoder", EMA_ENTRY_MARKER, QUARANTINE_ENTRY_MARKER))
+        entries.sort(key=lambda path: _checkpoint_step_from_name(path.name) or 0, reverse=True)
+        parts = []
+        for entry in entries:
+            manifest = bundle_path(entry)
+            if not manifest.is_file():
+                parts.append(_checkpoint_set_byte_parts(entry))
+                continue
+            record = read_manifest(entry)
+            weights = sidecars = 0
+            for name in record["files"]:
+                size = _file_bytes(entry.parent / name)
+                if name.endswith(".safetensors"):
+                    weights += size
+                else:
+                    sidecars += size
+            parts.append((weights, sidecars + _file_bytes(manifest)))
+        return parts
+
+    def _estimate_checkpoint_set_bytes(self, parts):
+        estimate = super()._estimate_checkpoint_set_bytes(parts)
+        if not getattr(self, "is_iris_3b", False) or parts:
+            return estimate
+        from core.models.iris_3b.relora_artifacts import native_base
+        with native_base(self.transformer) as model:
+            base_bytes = sum(value.numel() * value.element_size() for value in model.state_dict().values())
+        copies = 2 if getattr(self, "use_ema", False) else 1
+        extra = 0
+        if copies == 2:
+            extra = sum(value.numel() * value.element_size() for value in self.adapter.export_state_dict(self.lora_layers).values())
+            extra += sum(value.numel() * value.element_size() for value in self.ema_shadow.values())
+        return estimate + copies * base_bytes + extra + 1024 * 1024
+
+    def _save_checkpoint_bundle(self, step, epoch, batch_idx, multi_noise_timesteps, save_kind="periodic"):
+        if not getattr(self, "is_iris_3b", False):
+            return super()._save_checkpoint_bundle(step, epoch, batch_idx, multi_noise_timesteps, save_kind)
+        from core.models.iris_3b.relora_bundle import save_bundle
+        return save_bundle(self, step, epoch, batch_idx, multi_noise_timesteps, save_kind)
+
+    def _delete_partial_step_artifacts(self, step):
+        if getattr(self, "is_iris_3b", False) and getattr(self, "_iris_relora_rollback_step", None) == step:
+            return
+        return super()._delete_partial_step_artifacts(step)
+
     def _cleanup_old_checkpoints(self, max_step_saves_to_keep: int):
         super()._cleanup_old_checkpoints(max_step_saves_to_keep)
         if not getattr(self, "is_iris_3b", False) or max_step_saves_to_keep <= 0:
@@ -447,6 +514,8 @@ class ReLoRATrainer(LoRATrainer):
         self.merge_count = state.get('merge_count', 0)
         self._last_merge_epoch = state.get('last_merge_epoch', -1)
         self._relora_optimizer_reset = state.get('relora_optimizer_reset')
+        if getattr(self, "is_iris_3b", False):
+            self._iris_relora_completed_batch = (state['global_step'], state['epoch'], state['batch_idx'])
 
         if self.merge_count > 0:
             print(f"{self.log_prefix} Restored ReLoRA state: merge_count={self.merge_count}")

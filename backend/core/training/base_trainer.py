@@ -1858,7 +1858,11 @@ def _checkpoint_member_files(entry_path: Path) -> List[Path]:
     name = entry_path.name
     if not name.endswith(_INDEX_SUFFIX):
         companion=entry_path.with_name(entry_path.stem+"_relora_base.safetensors")
-        return [entry_path,companion] if companion.is_file() else [entry_path]
+        files = [entry_path, companion] if companion.is_file() else [entry_path]
+        manifest = entry_path.with_name(entry_path.stem + "_relora_bundle.json")
+        if manifest.is_file():
+            files.append(manifest)
+        return files
 
     files: List[Path] = [entry_path]
     directory = entry_path.parent
@@ -7054,7 +7058,11 @@ class BaseTrainer(ABC):
                 return
 
             index_entries = [p for p in primary if p.name.endswith(_INDEX_SUFFIX)]
-            entry_path = index_entries[0] if index_entries else primary[0]
+            candidates = [path for path in primary
+                          if not path.name.endswith(("_relora_base.safetensors", "_relora_bundle.json"))]
+            if not candidates:
+                return
+            entry_path = index_entries[0] if index_entries else candidates[0]
             if entry_path.is_dir():
                 size = sum(f.stat().st_size for f in entry_path.rglob("*") if f.is_file())
             else:
@@ -7158,6 +7166,19 @@ class BaseTrainer(ABC):
                 continue
             print(f"{self.log_prefix} Removing partial save artefact: {path.name}")
             self._safe_unlink(path)
+
+    def _try_transactional_interrupted_save(self, step, epoch, batch_idx, multi_noise_timesteps):
+        writer = getattr(self, '_interrupted_checkpoint_bundle_writer', None)
+        if writer is None:
+            return None
+        try:
+            self._abort_layer_offload_step()
+            writer(step, epoch, batch_idx, multi_noise_timesteps, save_kind="interrupted")
+            return True, True, True
+        except Exception as error:
+            print(f"{self.log_prefix} Interrupted bundle save failed: {error}")
+            self._delete_partial_step_artifacts(step)
+            return False, False, False
 
     def _save_checkpoint_bundle(self, step: int, epoch: int, batch_idx: int,
                                 multi_noise_timesteps: int,
@@ -21184,6 +21205,10 @@ class BaseTrainer(ABC):
                             elif should_step_optimizer and _weights_updated:
                                 self._advance_optimizer_update(timestep_sampler)
 
+                    record_boundary = getattr(self, '_record_completed_training_batch', None)
+                    if record_boundary is not None:
+                        record_boundary(global_step, epoch, self._epoch_batch_position(batch_idx))
+
                     # Noisy-vs-clean gradient cosine for the window just finished.
                     # Emitted through the generic extra-metrics channel, so it
                     # rides the next completed step's row (the same way
@@ -21659,45 +21684,51 @@ class BaseTrainer(ABC):
                 raise
             print(f"{self.log_prefix} Saving checkpoint at step {global_step}, epoch {epoch}...")
 
-            # Try to save checkpoint (even if it fails, continue to save state)
-            checkpoint_saved = False
-            try:
-                self._abort_layer_offload_step()
-                self._flush_layer_offload_conductors()
-                self.save_checkpoint(step=global_step, epoch=epoch)
-                checkpoint_saved = True
-                print(f"{self.log_prefix} Checkpoint saved successfully")
-            except Exception as e:
-                print(f"{self.log_prefix} ERROR: Failed to save checkpoint: {e}")
-                import traceback
-                traceback.print_exc()
-                # Nothing else has been written for this step yet, so anything
-                # on disk for it is this failed write's own partial output.
-                self._delete_partial_step_artifacts(global_step)
+            bundle_result = self._try_transactional_interrupted_save(
+                global_step, epoch, self._epoch_batch_position(batch_idx), multi_noise_timesteps)
+            if bundle_result is None:
+                # Try to save checkpoint (even if it fails, continue to save state)
+                checkpoint_saved = False
+                try:
+                    self._abort_layer_offload_step()
+                    self._flush_layer_offload_conductors()
+                    self.save_checkpoint(step=global_step, epoch=epoch)
+                    checkpoint_saved = True
+                    print(f"{self.log_prefix} Checkpoint saved successfully")
+                except Exception as e:
+                    print(f"{self.log_prefix} ERROR: Failed to save checkpoint: {e}")
+                    import traceback
+                    traceback.print_exc()
+                    # Nothing else has been written for this step yet, so anything
+                    # on disk for it is this failed write's own partial output.
+                    self._delete_partial_step_artifacts(global_step)
 
-            # Try to save training state (independent of checkpoint save)
-            # Note: If stopped mid-MNT, skip the current batch and resume from next batch
-            # This is acceptable as MNT iterations are gradient accumulation (can skip partial progress)
-            state_saved = False
-            try:
-                self.save_training_state(step=global_step, epoch=epoch, batch_idx=self._epoch_batch_position(batch_idx), multi_noise_timesteps=multi_noise_timesteps)
-                state_saved = True
-                print(f"{self.log_prefix} Training state saved successfully")
-            except Exception as e:
-                print(f"{self.log_prefix} ERROR: Failed to save training state: {e}")
+                # Try to save training state (independent of checkpoint save)
+                # Note: If stopped mid-MNT, skip the current batch and resume from next batch
+                # This is acceptable as MNT iterations are gradient accumulation (can skip partial progress)
+                state_saved = False
+                try:
+                    self.save_training_state(step=global_step, epoch=epoch, batch_idx=self._epoch_batch_position(batch_idx), multi_noise_timesteps=multi_noise_timesteps)
+                    state_saved = True
+                    print(f"{self.log_prefix} Training state saved successfully")
+                except Exception as e:
+                    print(f"{self.log_prefix} ERROR: Failed to save training state: {e}")
 
-            # Try to save optimizer state (independent of checkpoint/state save)
-            optimizer_saved = False
-            try:
-                self.save_optimizer_state(step=global_step)
-                self.save_ema_state(step=global_step)
-                self._save_ema_checkpoint(step=global_step, epoch=epoch)
-                optimizer_saved = True
-                print(f"{self.log_prefix} Optimizer state saved successfully")
-            except Exception as e:
-                print(f"{self.log_prefix} ERROR: Failed to save optimizer state: {e}")
-                import traceback
-                traceback.print_exc()
+                # Try to save optimizer state (independent of checkpoint/state save)
+                optimizer_saved = False
+                try:
+                    self.save_optimizer_state(step=global_step)
+                    self.save_ema_state(step=global_step)
+                    self._save_ema_checkpoint(step=global_step, epoch=epoch)
+                    optimizer_saved = True
+                    print(f"{self.log_prefix} Optimizer state saved successfully")
+                except Exception as e:
+                    print(f"{self.log_prefix} ERROR: Failed to save optimizer state: {e}")
+                    import traceback
+                    traceback.print_exc()
+
+            else:
+                checkpoint_saved, state_saved, optimizer_saved = bundle_result
 
             try:
                 self._cleanup_complete_interrupted_save(
@@ -21838,40 +21869,46 @@ class BaseTrainer(ABC):
                 except Exception:
                     pass  # Ignore - CUDA may be in bad state
 
-                # Try to save checkpoint
-                checkpoint_saved = False
-                try:
-                    self.save_checkpoint(step=global_step, epoch=epoch)
-                    checkpoint_saved = True
-                    print(f"{self.log_prefix} [EMERGENCY] Checkpoint saved successfully")
-                except Exception as save_error:
-                    print(f"{self.log_prefix} [EMERGENCY] Failed to save checkpoint: {save_error}")
-                    import traceback
-                    traceback.print_exc()
-                    # The save may have mkdir'd a directory-style checkpoint before
-                    # failing mid-write; don't leave it for resume to trip over.
-                    self._cleanup_incomplete_step_checkpoint_dir(global_step)
-                    self._delete_partial_step_artifacts(global_step)
+                bundle_result = self._try_transactional_interrupted_save(
+                    global_step, epoch, self._epoch_batch_position(batch_idx), multi_noise_timesteps)
+                if bundle_result is None:
+                    # Try to save checkpoint
+                    checkpoint_saved = False
+                    try:
+                        self.save_checkpoint(step=global_step, epoch=epoch)
+                        checkpoint_saved = True
+                        print(f"{self.log_prefix} [EMERGENCY] Checkpoint saved successfully")
+                    except Exception as save_error:
+                        print(f"{self.log_prefix} [EMERGENCY] Failed to save checkpoint: {save_error}")
+                        import traceback
+                        traceback.print_exc()
+                        # The save may have mkdir'd a directory-style checkpoint before
+                        # failing mid-write; don't leave it for resume to trip over.
+                        self._cleanup_incomplete_step_checkpoint_dir(global_step)
+                        self._delete_partial_step_artifacts(global_step)
 
-                # Try to save training state
-                state_saved = False
-                try:
-                    self.save_training_state(step=global_step, epoch=epoch, batch_idx=self._epoch_batch_position(batch_idx), multi_noise_timesteps=multi_noise_timesteps)
-                    state_saved = True
-                    print(f"{self.log_prefix} [EMERGENCY] Training state saved successfully")
-                except Exception as state_error:
-                    print(f"{self.log_prefix} [EMERGENCY] Failed to save training state: {state_error}")
+                    # Try to save training state
+                    state_saved = False
+                    try:
+                        self.save_training_state(step=global_step, epoch=epoch, batch_idx=self._epoch_batch_position(batch_idx), multi_noise_timesteps=multi_noise_timesteps)
+                        state_saved = True
+                        print(f"{self.log_prefix} [EMERGENCY] Training state saved successfully")
+                    except Exception as state_error:
+                        print(f"{self.log_prefix} [EMERGENCY] Failed to save training state: {state_error}")
 
-                # Try to save optimizer state
-                optimizer_saved = False
-                try:
-                    self.save_optimizer_state(step=global_step)
-                    self.save_ema_state(step=global_step)
-                    self._save_ema_checkpoint(step=global_step, epoch=epoch)
-                    optimizer_saved = True
-                    print(f"{self.log_prefix} [EMERGENCY] Optimizer state saved successfully")
-                except Exception as opt_error:
-                    print(f"{self.log_prefix} [EMERGENCY] Failed to save optimizer state: {opt_error}")
+                    # Try to save optimizer state
+                    optimizer_saved = False
+                    try:
+                        self.save_optimizer_state(step=global_step)
+                        self.save_ema_state(step=global_step)
+                        self._save_ema_checkpoint(step=global_step, epoch=epoch)
+                        optimizer_saved = True
+                        print(f"{self.log_prefix} [EMERGENCY] Optimizer state saved successfully")
+                    except Exception as opt_error:
+                        print(f"{self.log_prefix} [EMERGENCY] Failed to save optimizer state: {opt_error}")
+
+                else:
+                    checkpoint_saved, state_saved, optimizer_saved = bundle_result
 
                 try:
                     self._cleanup_complete_interrupted_save(

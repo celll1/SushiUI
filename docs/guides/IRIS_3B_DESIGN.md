@@ -1006,7 +1006,8 @@ live model, and export failure restores wrapper ownership. These receipts are ob
 by bypassing the public architecture refusal **only inside tests**.
 
 Public ReLoRA remains refused and the frontend reflects that capability. Remaining
-required work includes rewind-safe publication of a complete bundle, EMA/fused/streamed memory integration and actual-weight GPU
+required work includes process-crash recovery, EMA/fused/streamed memory integration
+and actual-weight GPU
 acceptance. Existing LoRA/shared retention regression and this foundation pass 93 CPU
 tests; changed backend compilation and imports leave CUDA uninitialized. This is an
 artifact foundation, not a claim of completed public ReLoRA support.
@@ -1035,7 +1036,7 @@ this is not a bitwise claim (observed differences include 7.45e-9 in a
 post-merge weight and 1.19e-7 in a resumed residual-model loss). Corrupt
 counter/reset/random records refuse before text encoder construction. Tests still
 bypass only the public capability gate. Public training UI continues
-to reflect that gate; complete bundle publication/rewind,
+to reflect that gate; process-crash recovery,
 EMA/fused/offload, MNT and actual-weight GPU acceptance remain pending.
 
 Continuation/reset-receipt tests pass 21 CPU cases; the accompanying artifact,
@@ -1061,7 +1062,7 @@ adapter, base, optimizer and state survive; complete recovery pairs are retained
 and old pairs removed together. Incomplete bundle progress preserves recovery
 files. These three cases and 35 shared ReLoRA schedule cases pass after the final
 retention change; earlier resume/artifact/interrupted-save/space regressions also
-passed. Public ReLoRA remains gated: whole-bundle publication and rewind, EMA,
+passed. Public ReLoRA remains gated: process-crash recovery, EMA,
 fused/offload, MNT and real-weight GPU acceptance are still separate requirements.
 
 Owner main through `506344c7` is merged into this worktree. Its Qwen hybrid
@@ -1070,3 +1071,39 @@ plus Iris hybrid-adapter regressions pass 25 CPU cases and changed backend modul
 compile/import without CUDA initialization. Anima compute improvements do not
 prove quality recovery. Iris operates in RGB without a VAE, so codec-swap results
 are not Iris acceptance evidence. Owner frontend build/typecheck remains pending.
+
+
+### ReLoRA complete save publication and ordinary failure rollback
+
+Periodic/final and interrupted Iris ReLoRA saves now stage the native base,
+adapter, training state and optimizer together in an owned directory on the same
+volume. A strict, versioned `_relora_bundle.json` inventories sibling members and
+whole-file SHA-256 values. Configured EMA and REPA sidecars are mandatory. A missing
+or changed member refuses resume before model loading. Extra filenames and path
+escape refuse. Recovery generation exports remain independent base/adapter pairs,
+not optimizer-resumable training bundles.
+
+Publication backs up overwritten members, installs the new set, then installs its
+manifest last. Ordinary stage/publication failures restore previous bytes. If OS
+errors also prevent rollback, surviving backups are retained at the reported
+transaction path. This is not power-loss atomicity or automatic process-crash
+recovery. Incomplete saves do not trigger independent state/optimizer rewrites
+through the emergency handler. A successful save registers the final adapter path
+in the DB and marks the complete stages; the base/manifest cannot become the DB's
+primary checkpoint by unordered path selection.
+
+Interrupted saves use the last completed batch's epoch/position, not the next
+unprocessed batch. A real stop-flag run resumes step three and completes step four.
+The first-save estimate includes the dense base; later estimates count every
+manifest member, including configured EMA weights/state. Recovery/export IO and
+large-weight hashing latency have not been measured here.
+
+The new bundle tests cover failures in weights/state/optimizer/EMA writes and
+adapter/base/manifest publication, successful same-step overwrite, corrupted or
+missing members, retained backups after failed rollback, EMA inventory/stale-member
+removal, space accounting and stop/resume. Combined with the existing native/
+residual continuation, retention, ordinary LoRA, shared LR, DB, interruption and
+space tests, 178 CPU cases pass. Backend compilation and real imports leave CUDA
+uninitialized. Public ReLoRA stays gated for process-crash recovery and extended
+EMA/fused/offload/MNT/REPA/real-weight GPU acceptance; frontend continues to read
+that refusal from the served capability table. Owner build/typecheck is pending.

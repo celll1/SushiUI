@@ -103,6 +103,8 @@ def resume_base(trainer):
     checkpoint=resolve_lora_resume_checkpoint(trainer,requested)
     if checkpoint is None:return trainer.model_path
     metadata=read_metadata(str(checkpoint))
+    from .relora_bundle import validate_bundle
+    validate_bundle(checkpoint)
     companion=resolve_base(checkpoint,metadata)
     state_path=checkpoint.with_name(checkpoint.stem+"_state.json")
     if not state_path.is_file():raise ValueError("Iris ReLoRA resume requires its training state")

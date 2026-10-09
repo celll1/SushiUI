@@ -107,7 +107,7 @@
   "resume_from_checkpoint": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_memory_test.py",
-    "scope": "tiny native／residual の full／LoRA 更新、保存、optimizer 継続。全保存単位・batch size は未検証。 ReLoRA は公開拒否をテスト内のみ解除し、native/residual × step/epoch × GAS 1/2 × checkpoint 4/6 の16ケースで merged base・optimizer・LR・乱数の再開を連続実行と比較（iris_3b_relora_resume_test.py）。FP32 weight atol=1e-7、loss atol=2eps。完全 bundle lifecycle・MNT・EMA・fused/offload・GPU は未受入。"
+    "scope": "tiny native／residual の full／LoRA 更新、保存、optimizer 継続。全保存単位・batch size は未検証。 ReLoRA は公開拒否をテスト内のみ解除し、native/residual × step/epoch × GAS 1/2 × checkpoint 4/6 の16ケースで merged base・optimizer・LR・乱数の再開を連続実行と比較（iris_3b_relora_resume_test.py）。FP32 weight atol=1e-7、loss atol=2eps。stage/publication 失敗時の完全 bundle 保護・manifest 検証・停止/再開・EMA inventory と容量見積もりは iris_3b_relora_bundle_test.py で CPU 検証。強制終了復旧・MNT・EMA の学習数値・fused/offload・REPA・GPU は未受入。"
   },
   "save_every": {
     "status": "CPU 一部検証",

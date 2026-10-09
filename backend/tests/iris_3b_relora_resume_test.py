@@ -94,13 +94,22 @@ def test_merged_base_optimizer_and_lr_continuation(tmp_path,monkeypatch,unit,int
             pytest.fail("Invalid resume reached text encoder loading")
         monkeypatch.setattr("core.models.iris_3b.text_encoder.IrisTextEncoder", forbid_encoder)
         state_path = path.with_name(path.stem + "_state.json")
+        from core.models.iris_3b.relora_bundle import bundle_path
+        from core.models.iris_3b.relora_artifacts import file_digest
+        manifest_path = bundle_path(path)
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         for patch, message in [({"merge_count": state["merge_count"]+1}, "disagrees"),
                 ({"relora_rng_state": None}, "RNG state"),
                 ({"relora_optimizer_reset": {"step": checkpoint_step+1, "strategy": "full_reset"}}, "reset record")]:
             state_path.write_text(json.dumps(state | patch), encoding="utf-8")
+            changed = deepcopy(manifest)
+            changed["files"][state_path.name] = file_digest(state_path)
+            manifest_path.write_text(json.dumps(changed), encoding="utf-8")
             with pytest.raises(ValueError, match=message):
                 ReLoRATrainer(**(options | {"resume_from_checkpoint": str(path)}))
         state_path.write_text(json.dumps(state), encoding="utf-8")
+        manifest["files"][state_path.name] = file_digest(state_path)
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
     finally:owner.cleanup()
     assert not torch.cuda.is_initialized()
 

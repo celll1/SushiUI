@@ -1,0 +1,116 @@
+"""Pixel-space inference and differentiable native flow objective."""
+
+import math
+import torch
+
+from .vendor.flow.solver import FlowDPMSolver
+from .vendor.flow.schedule import resolution_shift
+from .vendor.flow.transport import RectifiedFlow
+
+
+class IrisCancelled(RuntimeError):
+    pass
+
+
+def training_loss(model, cfg, pixels, embeddings, mask, *, timestep_idx=None, noise=None, capture=()):
+    if pixels.ndim != 4 or pixels.shape[1] != 3:
+        raise ValueError("Iris training requires RGB [B,3,H,W] pixels")
+    flow = RectifiedFlow(cfg.flow, tokens=pixels.shape[-2] * pixels.shape[-1] // cfg.model.patch_size**2)
+    return flow.training_loss(model, pixels, embeddings, timestep_idx=timestep_idx, noise=noise,
+                              model_kwargs={"y_mask": mask, "capture": capture})
+
+
+@torch.no_grad()
+def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, seed,
+           device, sampler, strength=1.0, source=None, mask=None, step_callback=None,
+           cancelled=None):
+    patch = cfg.model.patch_size
+    if any(type(value) is not int or value <= 0 or value % patch for value in (height, width)):
+        raise ValueError(f"Iris dimensions must be positive multiples of {patch}")
+    if type(steps) is not int or steps < 1 or not math.isfinite(cfg_scale):
+        raise ValueError("Invalid Iris steps or CFG scale")
+    if sampler not in ("dpmpp_2m", "euler", "heun"):
+        raise ValueError(f"Unsupported Iris sampler: {sampler}")
+    if not math.isfinite(strength) or not 0 <= strength <= 1:
+        raise ValueError("Iris strength must be between zero and one")
+    if source is None and (strength != 1 or mask is not None):
+        raise ValueError("Iris strength/mask requires source pixels")
+    dtype = next(model.parameters()).dtype
+    batch = positive.embeddings.shape[0]
+    shape = (batch, 3, height, width)
+    if source is not None:
+        if tuple(source.shape) != shape or not torch.isfinite(source).all():
+            raise ValueError("Iris source pixels must match the generation batch and dimensions")
+        source = source.to(device=device, dtype=torch.float32)
+    if mask is not None:
+        if tuple(mask.shape) not in ((batch, 1, height, width), shape) or not torch.isfinite(mask).all():
+            raise ValueError("Iris mask must match source pixels")
+        if mask.min() < 0 or mask.max() > 1:
+            raise ValueError("Iris mask must be in [0,1], one denotes generated pixels")
+        mask = mask.to(device=device, dtype=torch.float32)
+    if cancelled is not None and cancelled():
+        raise IrisCancelled("Iris generation cancelled")
+    if source is not None and strength == 0:
+        return source.clone()
+    cond = positive.embeddings.to(device=device, dtype=dtype)
+    cond_mask = positive.mask.to(device=device)
+    null = None
+    cfg_mask = None
+    if cfg_scale != 1:
+        if negative is None:
+            raise ValueError("Iris CFG requires negative/null conditioning")
+        null = negative.embeddings.to(device=device, dtype=dtype).expand(batch, *([-1] * (cond.ndim - 1)))
+        null_mask = negative.mask.to(device=device).expand(batch, -1)
+        cfg_mask = torch.cat([null_mask, cond_mask])
+    def check_cancel():
+        if cancelled is not None and cancelled():
+            raise IrisCancelled("Iris generation cancelled")
+    def predict(x, time, text):
+        check_cancel()
+        selected_mask = cond_mask if text is cond else cfg_mask
+        return model(x.to(dtype), time, text, y_mask=selected_mask).x.float()
+    solver = FlowDPMSolver(predict, num_timesteps=cfg.flow.num_train_timesteps,
+                           cfg_scale=cfg_scale, prediction=cfg.flow.prediction)
+    noise = torch.randn(shape, generator=torch.Generator(device=device).manual_seed(seed),
+                        device=device, dtype=torch.float32)
+    shift = resolution_shift(height * width // patch**2, cfg.flow.shift_law,
+                             cfg.flow.shift, cfg.flow.shift_base_tokens)
+    grid = solver.time_grid(steps, shift)
+    if source is not None:
+        start = min(steps - 1, int(steps * (1 - strength)))
+        grid = grid[start:]
+        x = (1 - grid[0]) * source + grid[0] * noise
+    else:
+        x = noise
+    history = []
+    total = len(grid) - 1
+    for index, (s, t) in enumerate(zip(grid, grid[1:]), 1):
+        check_cancel()
+        if mask is not None:
+            known = (1 - s) * source + s * noise
+            x = mask * x + (1 - mask) * known
+        out = solver._model_out(x, s, cond, null)
+        clean = x - s * out
+        if sampler == "euler":
+            x = x + (t - s) * out
+        elif sampler == "heun":
+            proposal = x + (t - s) * out
+            if t > 0:
+                corrected = solver._model_out(proposal, t, cond, null)
+                x = x + (t - s) * (out + corrected) / 2
+            else:
+                x = proposal
+        else:
+            history.append((s, clean))
+            if min(index, 2, total + 1 - index) == 1:
+                x = solver._first_order(x, s, t, clean)
+            else:
+                x = solver._second_order(x, history[-2], history[-1], t)
+            history = history[-2:]
+        if mask is not None:
+            x = mask * x + (1 - mask) * ((1 - t) * source + t * noise)
+        if step_callback is not None:
+            step_callback(index, total, clean.clamp(-1, 1))
+    check_cancel()
+    x = x.clamp(-1, 1)
+    return x if mask is None else mask * x + (1 - mask) * source

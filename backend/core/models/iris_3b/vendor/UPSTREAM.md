@@ -1,0 +1,11 @@
+# Iris-3B upstream
+
+Source: https://github.com/speridlabs/iris-3b
+Revision: a8d15239dea469aba042cfa56ca3bb4e450d5ebc
+License: Apache-2.0; original LICENSE and NOTICE are preserved here.
+
+Vendored model, neural layers, flow, text and downstream implementations retain
+upstream numerics. Imports use `core.models.iris_3b.vendor` instead of `iris3b`.
+The upstream distributed trainer, dataset and optimizer are not vendored; SushiUI
+owns the training loop and adapter subsystem. `config.py` retains upstream typed
+model/flow definitions; public API defaults belong to api/param_defaults.py.

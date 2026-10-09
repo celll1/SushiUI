@@ -1,0 +1,88 @@
+# Iris-3B integration
+
+Status: native foundation implemented; public generation/training/UI wiring pending.
+The plan is [IRIS_3B_IMPLEMENTATION_PLAN.md](IRIS_3B_IMPLEMENTATION_PLAN.md).
+
+## Native contract
+
+`core/models/iris_3b/vendor/` contains Apache-2.0 upstream model, neural layers,
+flow, text and downstream code at revision
+`a8d15239dea469aba042cfa56ca3bb4e450d5ebc`. LICENSE and NOTICE are preserved.
+Imports are adapted to the SushiUI package namespace. The upstream distributed
+trainer/dataset/optimizer loop is not part of this vendored package.
+
+The release has 2,987,511,888 model parameters and 639 checkpoint tensors.
+Its 8 dual-stream and 16 single-stream trunk blocks feed a 4-block pixel head.
+It processes normalized RGB directly, with patch stride 16, and has no VAE.
+Qwen3-VL supplies 12 selected hidden layers plus the prompt attention mask;
+the layerwise aggregation module inside Iris remains trainable.
+
+`loader.py` reads native config.yaml/model.safetensors packages and SushiUI
+single/sharded artifacts. It constructs on meta, checks every native tensor
+shape and finite floating values, casts explicitly, and assigns state strictly.
+It refuses quantized tensors until their loader contract is implemented.
+The common single-file writer owns sharding. External Qwen3-VL is resolved from
+a local sibling or an explicit local override; the loader does not download it.
+
+`runtime.py` implements the native velocity objective and DPM++ 2M integration,
+plus Euler and Heun over the same shifted flow grid. Sampling supports negative
+CFG, request-scoped progress/cancel, source-pixel img2img, and mask compositing.
+One mask value denotes generated pixels. Zero-strength img2img returns the source.
+The upstream null disk cache lacks base-weight identity, so the wrapper computes
+null embeddings per request until shared-cache integration is implemented.
+
+These are internal model functions. They do not yet make Iris selectable in the
+public API, generation panels or trainer registry. Advanced generation controls
+and shared training options must be wired and verified before capability exposure.
+
+## Verification as of 2026-10-09
+
+- `backend/tests/iris_3b_native_test.py`: 11 CPU cases passed. They exercise the
+  dual/single GQA trunk, layerwise text adapter and pixel head, independent
+  velocity/time math, native solver output equality, mask/source preservation,
+  cancel, exact saved tensor restoration, strict refusal and optimizer continuation.
+- 122 upstream native/flow/text/activation-checkpoint tests passed against the
+  vendored namespace. Three upstream distributed-trainer/Muon cases were excluded
+  because those implementations are deliberately not vendored. Official configs
+  were supplied from the pinned source snapshot. This is not shared-trainer coverage.
+- Official T2I release revision `7445443349bc9abe3c96f01ff793e2098ca012b3`:
+  every header shape matches the meta native model; strict BF16 CPU loading passed
+  with CUDA uninitialized. This is weight compatibility, not image-quality acceptance.
+- Qwen3-VL revision `ebb281ec70b05090aa6165b016eac8ec08e71b17`: real CPU
+  encoding of a positive and empty prompt passed. States were [2,300,12,2560],
+  masks [2,300], finite, with zero states at pad positions and CUDA uninitialized.
+- Official T2I/depth/upscaler packages and local TE are downloaded. All seven
+  safetensors SHA256 values match pinned Hugging Face LFS hashes. The local
+  model directory carries the download manifest and LICENSE/NOTICE.
+- All 32 vendor Python files were compared with pinned upstream bytes; only
+  namespace imports and modification notices differ. UPSTREAM_MANIFEST.json
+  records original and normalized adapted hashes.
+- Single/sharded saved weights restore exactly. CPU optimizer continuation loss
+  matched exactly in the measured tiny case, while the largest updated-weight
+  difference was 7.45e-8 after tensor layouts changed on reload. The test uses
+  rtol 1e-6/atol 1e-7 for continued updates and exact equality before continuation.
+- Main hybrid work through `f53f422b` was merged into the independent branch.
+  Iris native hybrid execution has not yet been connected.
+
+## Implementation table (intermediate)
+
+| Surface | Current state | Remaining gate |
+|---|---|---|
+| Official source/license | Vendored, pinned; LICENSE/NOTICE preserved | Continued file-level parity audit |
+| Official package / floating loader | CPU verified against real T2I weights and TE | GPU generation |
+| Native/shared artifact save/reload | CPU verified, single/sharded | Integration with trainer checkpoint state |
+| Native velocity training loss | CPU forward/backward verified | Shared dataset/trainer/options/EMA/resume |
+| DPM++ / Euler / Heun sampling | Internal CPU verified | API lifecycle, actual TE and GPU images |
+| Img2img / mask operation | Internal CPU verified | Inpaint/outpaint API/UI and resize policies |
+| Generation LoRA / training adapters | Pending | Shared session, pair-specific round trips |
+| Full / LoRA / ReLoRA / ControlNet training | Pending assessment and wiring | Public preflight and real trainer coverage |
+| Cache / REPA / loss options / memory options | Pending assessment and wiring | Option-by-option applicability evidence |
+| INT8 ConvRot / FP8 / other quantization | Pending assessment | Targets, shared modulation references, reload/error measurements |
+| Depth / restoration | Upstream native code present | Separate package operation routing and UI |
+| Iris U-net/hybrid | Shared main changes merged | Stream/PiT grid, module/artifact/optimizer ownership |
+| OpenAPI / public defaults / frontend | Pending | Types, operations, state/error/cancel review; owner build |
+| Native VAE training | Non-applicable to VAE-free Iris | Public preflight refusal |
+
+The final table will enumerate each public training option and distinguish
+implementation, CPU verification, actual-weight GPU verification and owner UI/build
+confirmation. Pending rows are ongoing work, not accepted capability boundaries.

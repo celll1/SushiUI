@@ -1,0 +1,123 @@
+"""Strict Iris native and SushiUI checkpoint loading without a CUDA allocation."""
+
+from dataclasses import asdict, replace
+import json
+from pathlib import Path
+
+from omegaconf import OmegaConf
+from safetensors import safe_open
+import torch
+
+from core.models.common.single_file_format import read_state_dict, save_single_file_state
+from .vendor.config import Config
+from .vendor.models import IrisDiT
+
+MODEL_TYPE = "iris_3b"
+CONFIG_KEY = "iris_3b_config"
+
+
+def parse_config(raw):
+    if not isinstance(raw, dict) or not all(key in raw for key in ("model", "text_encoder", "flow")):
+        raise ValueError("Iris requires model, text_encoder and flow configuration")
+    sections = {key: raw[key] for key in ("model", "text_encoder", "flow")}
+    cfg = OmegaConf.to_object(OmegaConf.merge(OmegaConf.structured(Config), sections))
+    cfg.model.validate()
+    if cfg.model.in_channels != 3:
+        raise ValueError("Iris text-to-image requires three RGB channels")
+    if cfg.flow.prediction != "v":
+        raise ValueError("Iris integration currently requires native velocity prediction")
+    if cfg.text_encoder.dim != cfg.model.text_dim or cfg.text_encoder.max_length != cfg.model.text_len:
+        raise ValueError("Iris text encoder and adapter geometry disagree")
+    if cfg.model.text_adapter == "lap_blocks2" and len(cfg.text_encoder.hidden_layers) != cfg.model.text_lap_num_layers:
+        raise ValueError("Iris layerwise text adapter and encoder layer selection disagree")
+    if cfg.flow.num_train_timesteps < 2 or cfg.flow.shift <= 0:
+        raise ValueError("Invalid Iris flow schedule")
+    return cfg
+
+
+def configuration(cfg):
+    return {key: asdict(getattr(cfg, key)) for key in ("model", "text_encoder", "flow")}
+
+
+def inspect_package(path):
+    path = Path(path)
+    if path.is_dir():
+        config_path, weights = path / "config.yaml", path / "model.safetensors"
+        if not config_path.is_file() or not weights.is_file():
+            raise ValueError("Iris package requires config.yaml and model.safetensors")
+        raw = OmegaConf.to_container(OmegaConf.load(config_path), resolve=True)
+        with safe_open(str(weights), framework="pt", device="cpu") as handle:
+            keys = set(handle.keys())
+        # Downstream packages wrap the backbone and must use their own operation.
+        if "s_embedder.proj.weight" not in keys or "y_embedder.proj.weight" not in keys and not any(k.startswith("y_embedder.") for k in keys):
+            raise ValueError("Not an Iris text-to-image package")
+        return parse_config(raw), weights, False
+    from core.models.common.single_file_format import read_metadata
+    metadata = read_metadata(str(path))
+    if metadata.get("model_type") != MODEL_TYPE or CONFIG_KEY not in metadata:
+        raise ValueError("Not a SushiUI Iris checkpoint")
+    return parse_config(json.loads(metadata[CONFIG_KEY])), path, True
+
+
+def is_iris_package(path):
+    try:
+        inspect_package(path)
+        return True
+    except (ValueError, OSError, TypeError, KeyError):
+        return False
+
+
+def load_model(path, *, dtype=torch.bfloat16):
+    if dtype not in (torch.float32, torch.float16, torch.bfloat16):
+        raise ValueError("Iris floating loader requires FP32, FP16 or BF16")
+    cfg, weights, prefixed = inspect_package(path)
+    with torch.device("meta"):
+        model = IrisDiT(cfg.model)
+    expected = model.state_dict()
+    if prefixed:
+        tensors, _ = read_state_dict(str(weights))
+        if any(not key.startswith("transformer.") for key in tensors):
+            raise ValueError("Unexpected Iris checkpoint component")
+        source = {key.removeprefix("transformer."): value for key, value in tensors.items()}
+    else:
+        source = None
+    state = {}
+    def accept(key, value):
+        if key not in expected or tuple(value.shape) != tuple(expected[key].shape):
+            raise ValueError(f"Unexpected Iris tensor or shape: {key}")
+        if not value.is_floating_point() or not torch.isfinite(value).all():
+            raise ValueError(f"Iris floating checkpoint has invalid tensor: {key}")
+        converted = value.to(dtype=dtype)
+        if not torch.isfinite(converted).all():
+            raise ValueError(f"Iris tensor overflows requested dtype: {key}")
+        state[key] = converted
+    if source is None:
+        with safe_open(str(weights), framework="pt", device="cpu") as handle:
+            for key in handle.keys():
+                accept(key, handle.get_tensor(key))
+    else:
+        for key, value in source.items():
+            accept(key, value)
+    missing = set(expected) - set(state)
+    if missing:
+        raise ValueError(f"Missing Iris tensors: {sorted(missing)[:8]}")
+    model.load_state_dict(state, strict=True, assign=True)
+    return model, cfg
+
+
+def save_model(model, cfg, path, *, max_shard_bytes=None):
+    metadata = {"model_type": MODEL_TYPE, "format": "pt", CONFIG_KEY: json.dumps(configuration(cfg)),
+                "has_text_encoder": "false", "has_vae": "false"}
+    state = {"transformer." + key: value.detach().cpu().contiguous() for key, value in model.state_dict().items()}
+    kwargs = {} if max_shard_bytes is None else {"max_shard_bytes": max_shard_bytes}
+    return save_single_file_state(state, metadata, str(path), **kwargs)
+
+
+def load_text_encoder(cfg, model_path, text_encoder_path=None):
+    from .text_encoder import IrisTextEncoder
+    base = Path(model_path)
+    sibling = (base if base.is_dir() else base.parent) / "text_encoder"
+    selected = Path(text_encoder_path) if text_encoder_path else sibling
+    if not selected.is_dir() or not (selected / "config.json").is_file():
+        raise ValueError("Iris requires a local Qwen3-VL text_encoder directory or explicit override")
+    return IrisTextEncoder(replace(cfg.text_encoder, pretrained=str(selected)), device="cpu")

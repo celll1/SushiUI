@@ -31,7 +31,7 @@ def test_storage_roundtrip_preserves_old_layout_and_parameters():
                if item["kind"] == "compressed_skip")
 
 
-@pytest.mark.parametrize("storage", [None, "recompute", False, 1, [], {}])
+@pytest.mark.parametrize("storage", [None, "unknown", False, 1, [], {}])
 def test_unsupported_storage_rejected(storage):
     value = declaration()
     value["skips"][0]["storage"] = storage
@@ -101,12 +101,27 @@ def test_api_builder_and_preview_preserve_storage():
 
 
 @pytest.mark.parametrize("device", ["cpu", "cuda"])
-def test_inference_does_not_offload_skips(device):
+@pytest.mark.parametrize("storage", ["cpu", "recompute"])
+def test_inference_does_not_offload_skips(device, storage):
     if device == "cuda" and not torch.cuda.is_available():
         pytest.skip("CUDA needed for inference residency acceptance")
     spec = cpu_spec(declaration())
+    for item in spec["skips"]:
+        item["storage"] = storage
     execution = HybridExecution(HybridModules(spec).to(device), "main")
     with torch.no_grad():
         execution.after(0, torch.randn(1, 8*12, 8, device=device), 0, 8, 12)
     assert execution.saved
     assert all(value.device.type == device and not value.requires_grad for value in execution.saved.values())
+
+
+def test_cuda_graph_factory_preserves_cpu_and_cuda_rng():
+    if not torch.cuda.is_available():
+        pytest.skip("CUDA factory verification")
+    torch.manual_seed(719)
+    cpu_before, cuda_before = torch.get_rng_state(), torch.cuda.get_rng_state()
+    with torch.device("cuda"):
+        modules = HybridModules(declaration())
+    assert all(parameter.is_cuda for parameter in modules.parameters())
+    assert torch.equal(torch.get_rng_state(), cpu_before)
+    assert torch.equal(torch.cuda.get_rng_state(), cuda_before)

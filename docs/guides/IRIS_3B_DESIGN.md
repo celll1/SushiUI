@@ -250,7 +250,10 @@ existing operation paths.
 
 Main commit `99e1d0ca` is merged, adding graph-preserving CPU compressed-skip
 storage, checkpoint-local restore transfers and schema/editor policy persistence.
-Later main commits `00f108e9` and `3ffbaeb2` are not yet merged.
+Main commits `00f108e9` and `3ffbaeb2` are also merged: compressed skips can
+recompute their encoder prefix with original RNG, and module initialization preserves
+exposure RNG. Iris native main/PiT replay is verified with none/full/selective-layer
+checkpointing, text/input/all-parameter gradients and differentiable feature captures.
 
 Iris now installs the shared residual and learned hybrid runtime outside vendored
 source. The trunk carries native text as an unchanged-width prefix and pools only
@@ -276,7 +279,8 @@ updates, checkpoint replay, nested rectangular batched grids, differentiable cap
 CPU skip declarations, packed INT8/ConvRot/FP8 hybrid artifacts, malformed metadata,
 real full/residual-LoRA trainer updates, sample generation and resumed continuation.
 The expanded regression passed 228 tests and 21 subtests, with four skips. The final
-Iris rewiring suite has 22 cases. Backend compilation, real API/pipeline/trainer imports
+Iris rewiring suite has 25 cases. The merged regression passed 427 tests and 107
+subtests, with twelve CUDA-only skips. Backend compilation, real API/pipeline/trainer imports
 and OpenAPI parsing run with CUDA uninitialized. Official package inspection uses
 headers and meta-only parameter census; actual-weight hybrid GPU images, memory,
 throughput and owner frontend build/type-check remain unverified.
@@ -301,7 +305,7 @@ paths. No owner build/type-check result is claimed.
 | Shared attention | Native/Flash/Sage/TQ conduit wiring, mask/GQA/mode policy and full/LoRA replay CPU verified | External GPU kernels and owner build |
 | INT8 ConvRot / INT8 / FP8 | CPU packed save/load/aliases/forward/gradients and official ConvRot derivative verified | Runtime controls, optimized quantized training, GPU error/image acceptance |
 | Depth / restoration | Upstream native code present | Separate package operation routing and UI |
-| Iris U-net/hybrid | Public residual full/LoRA and learned hybrid full; streams, gradients, optimizer ownership, packed artifacts, save/resume and generation CPU verified | Later main replay/RNG changes, block swap/REPA/partition integration and actual-weight GPU acceptance |
+| Iris U-net/hybrid | Public residual full/LoRA and learned hybrid full; streams, gradients, optimizer ownership, packed artifacts, save/resume and generation CPU verified | Block swap/REPA/partition integration and actual-weight GPU acceptance |
 | OpenAPI / public defaults / frontend | Basic image model/default/sampler wiring; static review | Advanced controls, full operation review; owner build |
 | Native VAE training | Non-applicable to VAE-free Iris | Public preflight refusal |
 

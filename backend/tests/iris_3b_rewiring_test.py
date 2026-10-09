@@ -294,3 +294,42 @@ def test_nested_rectangular_batched_streams_checkpoint_gradient_and_cpu_skips():
     for original,restored in zip(model.parameters(),checkpointed.parameters()):
         if original.grad is None:assert restored.grad is None
         else:torch.testing.assert_close(original.grad,restored.grad,rtol=0,atol=0)
+
+
+@pytest.mark.parametrize("checkpoint_mode", ["none", "full", "selective_layer"])
+def test_encoder_replay_preserves_native_text_pixel_capture_and_all_gradients(checkpoint_mode):
+    from core.rewiring.hybrid_spec import build_hybrid_spec,legacy_topology
+    model,cfg,base=fixture()
+    spec=default_hybrid_spec(base,stream_widths(cfg.model))
+    rng=torch.get_rng_state().clone()
+    restore_topology(model,spec)
+    assert torch.equal(torch.get_rng_state(),rng)
+    with torch.no_grad():
+        for child in model.rewiring_modules.modules():
+            if isinstance(child,torch.nn.Conv2d):child.weight.normal_(std=.005)
+    model.train();model.activation_checkpointing=checkpoint_mode
+    replayed=deepcopy(model)
+    replay_spec=build_hybrid_spec(legacy_topology(spec),stream_widths=spec['stream_widths'],
+        boundaries=spec['boundaries'],refiners=spec['refiners'],
+        skips=[dict(item,storage='recompute') for item in spec['skips']])
+    restore_topology(replayed,replay_spec)
+    data=torch.randn(2,3,16,24);text=torch.randn(2,8,2,32)
+    mask=torch.tensor([[1]*5+[0]*3,[1]*8]);time=torch.tensor([250.,700.])
+    x=data.clone().requires_grad_();y=data.clone().requires_grad_()
+    condition=text.clone().requires_grad_();other=text.clone().requires_grad_()
+    reference=model(x,time,condition,y_mask=mask,capture=(1,3))
+    expected_rng=torch.get_rng_state().clone()
+    actual=replayed(y,time,other,y_mask=mask,capture=(1,3))
+    assert torch.equal(torch.get_rng_state(),expected_rng)
+    torch.testing.assert_close(actual.x,reference.x,rtol=0,atol=0)
+    for index in (1,3):torch.testing.assert_close(actual.features[index],reference.features[index],rtol=0,atol=0)
+    (reference.x.square().mean()+reference.features[1].square().mean()+reference.features[3].square().mean()).backward()
+    (actual.x.square().mean()+actual.features[1].square().mean()+actual.features[3].square().mean()).backward()
+    torch.testing.assert_close(y.grad,x.grad,rtol=1e-5,atol=1e-7)
+    torch.testing.assert_close(other.grad,condition.grad,rtol=1e-5,atol=1e-7)
+    for (name,left),(_,right) in zip(model.named_parameters(),replayed.named_parameters()):
+        assert (left.grad is None)==(right.grad is None),name
+        if left.grad is not None:torch.testing.assert_close(right.grad,left.grad,rtol=1e-5,atol=1e-7,msg=name)
+    for name,parameter in replayed.rewiring_modules.named_parameters():
+        assert parameter.grad is not None and torch.isfinite(parameter.grad).all(),name
+        assert parameter.grad.abs().sum()>0,name

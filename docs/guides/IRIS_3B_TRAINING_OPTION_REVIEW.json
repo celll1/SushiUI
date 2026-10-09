@@ -308,5 +308,15 @@
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_training_sample_test.py",
     "scope": "tiny native full／LoRA の周期 sample と PNG metadata、6 schedule の YAML／runner／SampleContext を検証。CFG start=0、unit base の動的 negative conditioning、SNR limiter／threshold、停止後の mode/device 復帰。sampler 実学習は Heun、他2種類は生成テスト。SNR alpha は snr_based のみ。実重み GPU／API／owner build は未受入。"
+  },
+  "lr_layer_decay": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_layer_decay_test.py",
+    "scope": "trunk+PiT の forward 順序で lr * factor^(N-1-depth) を独立照合。native／hybrid full の .5／.9／1、非 block の base LR、既定 off の group identity、不正値拒否、実 full／LoRA AdamW／constant の更新・3 group optimizer resume。新設 hybrid module と shared modulation cores は非 block として base LR を保持。GPU／owner build は未受入。"
+  },
+  "learning_rate": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_layer_decay_test.py",
+    "scope": "trunk+PiT の forward 順序で lr * factor^(N-1-depth) を独立照合。native／hybrid full の .5／.9／1、非 block の base LR、既定 off の group identity、不正値拒否、実 full／LoRA AdamW／constant の更新・3 group optimizer resume。新設 hybrid module と shared modulation cores は非 block として base LR を保持。GPU／owner build は未受入。"
   }
 }

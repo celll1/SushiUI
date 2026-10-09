@@ -232,7 +232,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const lrDecayShape = params.lr_decay_shape ?? "cosine";
   const lrCycleSteps = params.lr_cycle_steps ?? 0;
   const lrCyclePeakDecay = params.lr_cycle_peak_decay ?? 1.0;
-  const lrLayerDecay = params.lr_layer_decay ?? 1.0;
+  const lrLayerDecayDefault = (trainingDefaults as Partial<TrainingRunCreateRequest> | null)?.lr_layer_decay;
+  const lrLayerDecay = params.lr_layer_decay ?? lrLayerDecayDefault;
   const lrGroupSchedules = params.lr_group_schedules ?? null;
   // The curve is sampled by the backend with the trainer's own code (there is
   // deliberately no schedule maths in this file).
@@ -5033,13 +5034,13 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
             {/* Layer-wise LR decay. Hidden where the backend says the
                 architecture's blocks have no forward order to be deep in. */}
-            {!layerDecayUnsupported && (
+            {!layerDecayUnsupported && lrLayerDecay !== undefined && (
               <div>
                 <label className="block text-xs text-gray-400 mb-1">Layer-wise LR Decay</label>
                 <NumberInput
                   value={lrLayerDecay}
                   onCommit={(v) => updateParam("lr_layer_decay", v)}
-                  defaultValue={1.0}
+                  defaultValue={lrLayerDecayDefault}
                   min={0.01}
                   max={1}
                   step="any"

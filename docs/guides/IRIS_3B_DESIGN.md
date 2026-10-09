@@ -595,6 +595,43 @@ initialization publication/UI, calibration policy and actual-weight GPU quality
 remain acceptance work. No API parameter/default is added in this phase.
 
 
+### Layer-wise LR decay and edited-run defaults
+
+Iris `depth_blocks` now uses the same full forward-ordered list as mutable block
+swap: all trunk blocks followed by all PiT blocks. Previously PiT parameters were
+outside the depth map. Shared layer decay applies `base_lr * factor^(N-1-depth)`;
+non-block embedders, shared modulation cores, final head and learned hybrid modules
+retain base LR. Adapter parameters inherit the depth of their installed Linear.
+Default factor 1 leaves the exact original group object/structure untouched.
+Positive fused optimizer ownership groups still reject layer decay through the
+shared preflight; this phase does not change that combination boundary.
+
+Independent CPU rate/identity coverage includes native/hybrid full, both streams,
+non-block ownership, factors .5/.9/1 and invalid factors. Actual full and LoRA
+AdamW/constant updates and optimizer-loaded continuation use the same three-group
+structure on the tiny 2-trunk/1-PiT model. Changed decay/group structure continues
+to require the shared optimizer reset policy, rather than misapplying saved state.
+
+Shared run-edit extraction now converts nested request default models to plain
+JSON dictionaries. Missing legacy concept-order defaults previously leaked a
+Pydantic object into direct helper->YAML regeneration, producing Python object
+tags that `safe_load` refuses. Saved concept values still override central defaults;
+JSON/safe-YAML round-trip is tested. No endpoint/request/default changes are made.
+The older LR test's U-Net refusal expectation now includes shipped SDXL Chimera.
+
+The focused Iris/shared LR and edited-run tests pass 122 cases. The broader
+Iris/LR/concept/default regression passes 666 tests and six subtests. Changed
+backend compilation, real route/full/LoRA/arch imports, OpenAPI parsing and the
+385-option census check pass with CUDA uninitialized. The census now records
+63 bounded CPU reviews, one unused-key notice and 321 pending individual reviews. Existing frontend
+number types, capability visibility, factor range and config transport were
+statically reviewed. LR decay value and empty-blur default now resolve from the
+central training schema; before defaults arrive, a restored explicit value stays
+available and an otherwise unset input waits for the schema. No frontend
+build/type-check was run. GPU acceptance and
+remaining per-option evaluation continue separately.
+
+
 | Surface | Current state | Remaining gate |
 |---|---|---|
 | Official source/license | Vendored, pinned; LICENSE/NOTICE preserved | Continued file-level parity audit |

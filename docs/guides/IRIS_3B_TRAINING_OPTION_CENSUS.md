@@ -6,8 +6,8 @@
 未個別評価の項目は未完了の評価・実装作業です。GPU／API／owner UI acceptance は別 gate です。
 
 - 全 defaults: 385
-- CPU 一部検証: 61
-- 未個別評価: 323
+- CPU 一部検証: 63
+- 未個別評価: 321
 - 現状未消費・shared 通知: 1
 - Defaults declaration SHA-256: `98af0c0d08fad9c1c32eb03bed452794b6221b02f8f2a23aadcca4aaf9a10cfc`
 
@@ -32,7 +32,7 @@
 | `per_parameter_grad_probe` | `False` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `fused_grad_clip_warmup_steps` | `200` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `grad_spike_log_factor` | `8.0` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
-| `learning_rate` | `1e-4` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
+| `learning_rate` | `1e-4` | CPU 一部検証: [backend/tests/iris_3b_layer_decay_test.py](../../backend/tests/iris_3b_layer_decay_test.py)<br>trunk+PiT の forward 順序で lr * factor^(N-1-depth) を独立照合。native／hybrid full の .5／.9／1、非 block の base LR、既定 off の group identity、不正値拒否、実 full／LoRA AdamW／constant の更新・3 group optimizer resume。新設 hybrid module と shared modulation cores は非 block として base LR を保持。GPU／owner build は未受入。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `lr_scheduler` | `"constant"` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `lr_warmup_steps` | `0` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `lr_decay_start_ratio` | `0.85` | 未個別評価 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/lr_schedules.py](../../backend/core/training/lr_schedules.py) |
@@ -43,7 +43,7 @@
 | `lr_cycle_steps` | `0` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `lr_cycle_peak_decay` | `1.0` | 未個別評価 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/lr_schedules.py](../../backend/core/training/lr_schedules.py) |
 | `lr_group_schedules` | `None` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
-| `lr_layer_decay` | `1.0` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/arch_capabilities.py](../../backend/api/arch_capabilities.py) |
+| `lr_layer_decay` | `1.0` | CPU 一部検証: [backend/tests/iris_3b_layer_decay_test.py](../../backend/tests/iris_3b_layer_decay_test.py)<br>trunk+PiT の forward 順序で lr * factor^(N-1-depth) を独立照合。native／hybrid full の .5／.9／1、非 block の base LR、既定 off の group identity、不正値拒否、実 full／LoRA AdamW／constant の更新・3 group optimizer resume。新設 hybrid module と shared modulation cores は非 block として base LR を保持。GPU／owner build は未受入。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/arch_capabilities.py](../../backend/api/arch_capabilities.py) |
 | `rewarmup_on_optimizer_reset` | `True` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `use_ema` | `False` | CPU 一部検証: [backend/tests/iris_3b_ema_test.py](../../backend/tests/iris_3b_ema_test.py)<br>CPU shadow 更新、cadence、full／LoRA export／resume。CUDA EMA と fused 併用は未受入。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/arch_capabilities.py](../../backend/api/arch_capabilities.py) |
 | `ema_decay` | `0.9999` | CPU 一部検証: [backend/tests/iris_3b_ema_test.py](../../backend/tests/iris_3b_ema_test.py)<br>CPU shadow 更新、cadence、full／LoRA export／resume。CUDA EMA と fused 併用は未受入。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |

@@ -53,7 +53,8 @@ class Iris3BArchHandler(ArchHandler):
         return False, "Iris generates native RGB pixels without a VAE"
 
     def depth_blocks(self, trainer):
-        return list(trainer.transformer.blocks)
+        from core.models.iris_3b.training_memory import block_layers
+        return block_layers(trainer.transformer)
 
     def repa_tap(self, trainer):
         from core.training.repa import RepaTapPoint

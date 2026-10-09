@@ -16958,6 +16958,8 @@ def _extract_request_params_from_yaml(process_config: dict, job: str) -> Dict[st
         # Genuinely required fields have no default; the route fills them.
         if default.__class__.__name__ == "PydanticUndefinedType":
             default = None
+        elif isinstance(default, BaseModel):
+            default = default.model_dump(mode="json")
 
         if field_name in _YAML_FIELD_LOCATIONS:
             spec = _YAML_FIELD_LOCATIONS[field_name]
@@ -16971,7 +16973,7 @@ def _extract_request_params_from_yaml(process_config: dict, job: str) -> Dict[st
 
         if field_name == "concept_batch_order" and isinstance(value, dict):
             # Legacy recipes omit exposure fields; preserve every saved value.
-            value = {**default.model_dump(), **value}
+            value = {**default, **value}
 
         if field_name == "qwen_guidance_loss_mix_mode" and field_name not in train:
             value = "blend"

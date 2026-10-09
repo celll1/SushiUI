@@ -194,23 +194,54 @@ def test_invalid_block_count_is_refused_before_text_encoder_load(tmp_path,monkey
     with pytest.raises(ValueError,match=match):load_components(owner)
 
 
+@pytest.mark.parametrize('format',[None,'int8','int8_convrot','fp8'])
 @pytest.mark.parametrize('optimizer',['adafactor','adamw_groups'])
 @pytest.mark.parametrize('method',['full','lora'])
 @pytest.mark.parametrize('residual',[False,True])
-def test_real_shared_trainer_fused_optimizer_checkpoint_and_resume(tmp_path,monkeypatch,method,residual,optimizer):
+def test_real_shared_trainer_fused_optimizer_checkpoint_and_resume(tmp_path,monkeypatch,method,residual,optimizer,format):
     from iris_3b_full_trainer_test import setup
     from core.training.full_parameter_trainer import FullParameterTrainer
     from core.training.lora_trainer import LoRATrainer
     from core.models.iris_3b.loader import save_model,load_model
     initial,data,_=setup(tmp_path,monkeypatch,'pre_encoded_cache');initial.cleanup()
-    model,cfg,spec=fixture();root=save_model(model,cfg,tmp_path/'native.safetensors')
+    model,cfg,spec=fixture()
+    if format is not None:
+        from core.models.iris_3b.quantization import convert_model
+        convert_model(model,format)
+    root=save_model(model,cfg,tmp_path/'native.safetensors')
     kind=FullParameterTrainer if method=='full' else LoRATrainer
     config={'seed':17,'gradient_checkpointing':True}
+    if format is not None and method=='full':config['full_finetune_dequantize_int8_base']=True
     if residual:config.update(dit_rewiring_mode='configure',dit_rewiring_spec=spec)
     options=dict(model_path=str(root),output_dir=str(tmp_path/'run'),device='cpu',
         weight_dtype='fp32',training_dtype='fp32',vae_dtype='fp32',mixed_precision=False,
         attention_backend='native')
     owner=kind(**options,train_config=config)
+    from core.models.iris_3b.training_quantization import packed_contract
+    from iris_3b_quantization_test import assert_aliases
+    def check_base(trainer):
+        assert_aliases(trainer.transformer)
+        contract=packed_contract(trainer.transformer)
+        if format is not None and method=='lora':
+            assert contract is not None and contract['formats'][format]>0
+        else:assert contract is None
+        if format is not None and method=='full':
+            assert trainer.transformer._iris_full_initialization['formats'][format]>0
+    check_base(owner)
+    frozen={name:value.detach().clone() for name,value in owner.transformer.named_buffers()}
+    from core.training.base_trainer import all_optimizers
+    def optimizer_states(trainer):
+        return [deepcopy(item.state_dict()['state']) for item in all_optimizers(trainer)]
+    def equal_states(expected,actual):
+        if isinstance(expected,torch.Tensor):
+            assert actual.dtype==expected.dtype and torch.equal(actual,expected)
+        elif isinstance(expected,dict):
+            assert actual.keys()==expected.keys()
+            for key,value in expected.items():equal_states(value,actual[key])
+        elif isinstance(expected,list):
+            assert len(actual)==len(expected)
+            for left,right in zip(expected,actual):equal_states(left,right)
+        else:assert actual==expected
     def attach(trainer):
         conductor=cpu_conductor(list(trainer.transformer.blocks)+list(trainer.transformer.pixel_blocks),2)
         conductor.register_hooks();trainer.layer_offload_conductor=conductor
@@ -233,10 +264,25 @@ def test_real_shared_trainer_fused_optimizer_checkpoint_and_resume(tmp_path,monk
         assert path.is_file() and (owner.output_dir/'run_step_000001_optimizer.pt').is_file()
         assert any(not torch.equal(value,before[name]) for name,value in owner.transformer.named_parameters() if name in before)
         assert all(value.grad is None for value in owner.transformer.parameters())
+        if method=='lora':
+            for name,value in owner.transformer.named_buffers():assert torch.equal(value,frozen[name]),name
+        saved_states=optimizer_states(owner)
+        assert any(saved_states)
         resumed=kind(**options,resume_from_checkpoint=str(path),train_config={'seed':17,'gradient_checkpointing':True})
         try:
+            check_base(resumed)
             after={name:value.detach().clone() for name,value in resumed.transformer.named_parameters() if value.requires_grad}
-            replay=attach(resumed);run(resumed,2)
+            replay=attach(resumed)
+            loaded=[];restore=resumed.load_optimizer_state
+            def load_and_verify(step):
+                result=restore(step)
+                assert result is True and step==1
+                equal_states(saved_states,optimizer_states(resumed))
+                loaded.append(step)
+                return result
+            monkeypatch.setattr(resumed,'load_optimizer_state',load_and_verify)
+            run(resumed,2)
+            assert loaded==[1]
             assert (resumed.fused_optimizer_groups is not None if optimizer=="adamw_groups" else resumed.use_fused_backward) and replay.engine.stats().d2h_bytes>0
             assert (resumed.output_dir/'run_step_000002.safetensors').is_file()
             assert any(not torch.equal(value,after[name]) for name,value in resumed.transformer.named_parameters() if name in after)

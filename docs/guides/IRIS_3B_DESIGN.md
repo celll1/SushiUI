@@ -319,6 +319,17 @@ shared fused-backward/Block-Swap restrictions continue to apply.
 | `ema_update_every` | Applied-update cadence saved/restored | Resume between updates; legacy and invalid-state cases |
 | `ema_device` | Shared CPU or parameter-device shadow placement | CPU verified; CUDA placement/cost unverified |
 
+## Main U-Net follow-up
+
+Main was inspected through `2c0fccaa` after this worktree inherited code through
+`3ffbaeb2`. The newer tracked diff contains Anima quality/teacher-initialization
+receipts and the hybrid guide; it does not add production rewiring code. The
+owner's native-teacher context and its test are still untracked on main and have
+not been copied or claimed as integrated here. Their ownership/RNG restoration
+contract was reviewed; Iris would need its RGB/native conditioner fit inputs and
+independent numeric acceptance. Anima held-out quality results do not establish
+Iris hybrid quality.
+
 ## Training memory ownership
 
 Iris Block Swap now connects to the shared mutable conductor after full/adapter
@@ -363,10 +374,18 @@ Eight real shared-trainer CPU cases cover full/LoRA, native/residual and per-par
 Adafactor/grouped AdamW: optimizer updates, dirty writeback, checkpoints, named
 optimizer-state restoration and continuation all pass. Full checkpoint tensors
 match live parameters exactly. Transport is CPU in these oracles; physical CUDA,
-packed-base grouped updates, and Iris-specific MNT/accumulation combinations remain
-unaccepted. The public CUDA requirement remains intact.
+and Iris-specific MNT/accumulation combinations remain unaccepted. The public CUDA requirement remains intact.
 
-The final Iris/fused-resume/capability/mutable-transfer selection passes 402 tests
+Packed/floating real-trainer coverage now passes 32 cases across INT8, ConvRot,
+FP8 and floating bases: full/LoRA, native/residual and Adafactor/grouped AdamW.
+LoRA retains the packed forward contract and frozen buffer values; full training
+requires explicit materialization and preserves its lossy-source provenance on
+resume. Every restored optimizer state tensor/counter is compared exactly against
+the saved state before the continuation update; a fresh-state fallback fails the
+check. Full exported tensors still match the live model exactly. These are CPU
+transport/state tests; CUDA kernel accuracy and memory acceptance remain pending.
+
+At fused ownership commit `848cd78c`, the Iris/fused-resume/capability/mutable-transfer selection passed 402 tests
 with six CUDA-only skips. A broader selection also exposes 18 failures in
 `fused_partial_step_oom_test.py` and `fused_path_grad_scaler_test.py`; replaying the
 unchanged HEAD trainer reproduces the same 18 failures (missing current stub
@@ -396,6 +415,25 @@ explanation; owner build/type-check remains pending.
 | `activation_offload_transfer_mode`, `activation_offload_pinned_budget_mb` | Shared sync/async saved-tensor staging | Iris-specific GPU transfer acceptance pending |
 
 ## Implementation table (intermediate)
+
+The exhaustive [training defaults census](IRIS_3B_TRAINING_OPTION_CENSUS.md)
+currently lists all 385 central defaults: 39 have bounded CPU evidence, eight
+regularization controls are feasible but unwired, one Min-SNR control is unused
+with a shared notice, and 337 remain individually unevaluated. Static references in that census are lookup
+candidates, not support declarations. The review JSON records explicit evidence
+and scope; `tools/audit_iris_3b_training_options.py --check` verifies coverage and
+freshness without importing the trainer. Dataset/concept-specific fields outside
+`TRAINING_DEFAULTS` still require a separate audit. This is an intermediate table,
+not completion of the requested option evaluation.
+
+The regularization audit found a concrete gap: Iris already computes differentiable
+predicted RGB x0 but does not call shared SNR/Energy regularizers. Their adaptive
+weight must use the shifted noise sigma, not unshifted sampling density or integer
+model time. The UI currently toggles positive weight values without selecting the
+runner's `regularization_type`; its simultaneous-checkbox claim also exceeds the
+runner's single `snr`/`energy` selection. Wiring the losses and correcting this
+UI/API/runner contract is the next implementation work, not a verified capability.
+
 
 | Surface | Current state | Remaining gate |
 |---|---|---|

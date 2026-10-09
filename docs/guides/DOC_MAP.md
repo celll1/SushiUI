@@ -41,6 +41,7 @@ machine-local working material.
 | [docs/guides/MINIMAX_H3_HYBRID_LOADER_DESIGN.md](MINIMAX_H3_HYBRID_LOADER_DESIGN.md) | Current MiniMax-H3 hybrid-loader contract. |
 | [docs/guides/MINIMAX_MUSIC3_DESIGN.md](MINIMAX_MUSIC3_DESIGN.md) | Current MiniMax Music 3 integration and refusal boundary. |
 | [docs/guides/IRIS_3B_DESIGN.md](IRIS_3B_DESIGN.md) | Iris native pixel-space foundation, verification and pending public integration gates. |
+| [docs/guides/IRIS_3B_TRAINING_OPTION_CENSUS.md](IRIS_3B_TRAINING_OPTION_CENSUS.md) | Exhaustive central training-default inventory with bounded Iris evidence and outstanding individual reviews. |
 | [docs/guides/IRIS_3B_IMPLEMENTATION_PLAN.md](IRIS_3B_IMPLEMENTATION_PLAN.md) | Iris generation/training/UI plan and option feasibility evaluation. |
 | [docs/guides/MING_IMAGE_01_DESIGN.md](MING_IMAGE_01_DESIGN.md) | Implemented Ming Design/Layer integration contract, Qwen feature mapping, U-Net layout and unverified owner/GPU gates. |
 | [docs/audits/MING_IMAGE_01_SOURCE_AUDIT.md](../audits/MING_IMAGE_01_SOURCE_AUDIT.md) | Pinned Ming source/configuration audit and provenance constraints; no GPU/API acceptance. |

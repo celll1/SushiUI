@@ -1,0 +1,242 @@
+{
+  "training_method": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_training_test.py",
+    "scope": "tiny native full adapter／flow math と export dtype。全 training method は未実装。"
+  },
+  "base_model_path": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_training_test.py",
+    "scope": "tiny native full adapter／flow math と export dtype。全 training method は未実装。"
+  },
+  "train_unet": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_training_test.py",
+    "scope": "tiny native full adapter／flow math と export dtype。全 training method は未実装。"
+  },
+  "unet_lr": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_training_test.py",
+    "scope": "tiny native full adapter／flow math と export dtype。全 training method は未実装。"
+  },
+  "reconstruction_loss_weight": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_training_test.py",
+    "scope": "tiny native full adapter／flow math と export dtype。全 training method は未実装。"
+  },
+  "output_dtype": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_training_test.py",
+    "scope": "tiny native full adapter／flow math と export dtype。全 training method は未実装。"
+  },
+  "lora_rank": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_lora_test.py",
+    "scope": "dense additive／DoRA の train／save／generate／resume。packed DoRA は明示拒否。"
+  },
+  "lora_alpha": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_lora_test.py",
+    "scope": "dense additive／DoRA の train／save／generate／resume。packed DoRA は明示拒否。"
+  },
+  "adapter_algorithm": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_lora_test.py",
+    "scope": "dense additive／DoRA の train／save／generate／resume。packed DoRA は明示拒否。"
+  },
+  "weight_decompose": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_lora_test.py",
+    "scope": "dense additive／DoRA の train／save／generate／resume。packed DoRA は明示拒否。"
+  },
+  "text_encoding_mode": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_full_trainer_test.py",
+    "scope": "TE 四 mode と RGB 入力。latent disk cache は非適用・拒否。全 interval 値の性能は未検証。"
+  },
+  "text_encoding_swap_interval": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_full_trainer_test.py",
+    "scope": "TE 四 mode と RGB 入力。latent disk cache は非適用・拒否。全 interval 値の性能は未検証。"
+  },
+  "text_encoding_prefetch_depth": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_full_trainer_test.py",
+    "scope": "TE 四 mode と RGB 入力。latent disk cache は非適用・拒否。全 interval 値の性能は未検証。"
+  },
+  "latent_encoding_mode": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_full_trainer_test.py",
+    "scope": "TE 四 mode と RGB 入力。latent disk cache は非適用・拒否。全 interval 値の性能は未検証。"
+  },
+  "multi_noise_timesteps": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_full_trainer_test.py",
+    "scope": "batched CFG null／shared MNT／accumulation／scheduled sample の subset。MNT×fused の全組合せは未検証。"
+  },
+  "cfg_uncond_drop_rate": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_full_trainer_test.py",
+    "scope": "batched CFG null／shared MNT／accumulation／scheduled sample の subset。MNT×fused の全組合せは未検証。"
+  },
+  "cfg_uncond_drop_per_mnt": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_full_trainer_test.py",
+    "scope": "batched CFG null／shared MNT／accumulation／scheduled sample の subset。MNT×fused の全組合せは未検証。"
+  },
+  "gradient_accumulation_steps": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_full_trainer_test.py",
+    "scope": "batched CFG null／shared MNT／accumulation／scheduled sample の subset。MNT×fused の全組合せは未検証。"
+  },
+  "sample_every": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_full_trainer_test.py",
+    "scope": "batched CFG null／shared MNT／accumulation／scheduled sample の subset。MNT×fused の全組合せは未検証。"
+  },
+  "attention_backend": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_attention_test.py",
+    "scope": "native／shared attention 配線と native replay。外部 GPU kernel は未受入。"
+  },
+  "gradient_checkpointing": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_attention_test.py",
+    "scope": "native／shared attention 配線と native replay。外部 GPU kernel は未受入。"
+  },
+  "resume_from_checkpoint": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_memory_test.py",
+    "scope": "tiny native／residual の full／LoRA 更新、保存、optimizer 継続。全保存単位・batch size は未検証。"
+  },
+  "save_every": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_memory_test.py",
+    "scope": "tiny native／residual の full／LoRA 更新、保存、optimizer 継続。全保存単位・batch size は未検証。"
+  },
+  "seed": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_memory_test.py",
+    "scope": "tiny native／residual の full／LoRA 更新、保存、optimizer 継続。全保存単位・batch size は未検証。"
+  },
+  "total_steps": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_memory_test.py",
+    "scope": "tiny native／residual の full／LoRA 更新、保存、optimizer 継続。全保存単位・batch size は未検証。"
+  },
+  "epochs": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_memory_test.py",
+    "scope": "tiny native／residual の full／LoRA 更新、保存、optimizer 継続。全保存単位・batch size は未検証。"
+  },
+  "batch_size": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_memory_test.py",
+    "scope": "tiny native／residual の full／LoRA 更新、保存、optimizer 継続。全保存単位・batch size は未検証。"
+  },
+  "blocks_to_swap": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_memory_test.py",
+    "scope": "CPU conductor replay／writeback／group ownership と refusals。物理 CUDA は未受入。"
+  },
+  "block_swap_ring_size": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_memory_test.py",
+    "scope": "CPU conductor replay／writeback／group ownership と refusals。物理 CUDA は未受入。"
+  },
+  "num_optimizer_groups": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_memory_test.py",
+    "scope": "CPU conductor replay／writeback／group ownership と refusals。物理 CUDA は未受入。"
+  },
+  "block_swap_h2d_only": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_memory_test.py",
+    "scope": "CPU conductor replay／writeback／group ownership と refusals。物理 CUDA は未受入。"
+  },
+  "activation_dispatch_enable": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_memory_test.py",
+    "scope": "RGB family predictor isolation。Iris GPU calibration は未受入。"
+  },
+  "full_finetune_dequantize_int8_base": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_quantized_training_test.py",
+    "scope": "INT8／ConvRot／FP8 full の明示 materialization と provenance。損失を伴う初期化。"
+  },
+  "use_ema": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_ema_test.py",
+    "scope": "CPU shadow 更新、cadence、full／LoRA export／resume。CUDA EMA と fused 併用は未受入。"
+  },
+  "ema_decay": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_ema_test.py",
+    "scope": "CPU shadow 更新、cadence、full／LoRA export／resume。CUDA EMA と fused 併用は未受入。"
+  },
+  "ema_update_every": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_ema_test.py",
+    "scope": "CPU shadow 更新、cadence、full／LoRA export／resume。CUDA EMA と fused 併用は未受入。"
+  },
+  "ema_device": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_ema_test.py",
+    "scope": "CPU shadow 更新、cadence、full／LoRA export／resume。CUDA EMA と fused 併用は未受入。"
+  },
+  "dit_rewiring_mode": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_rewiring_test.py",
+    "scope": "native 二 stream residual／hybrid full と residual LoRA、artifact 継承。hybrid swap／REPA は未対応。"
+  },
+  "dit_rewiring_spec": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_rewiring_test.py",
+    "scope": "native 二 stream residual／hybrid full と residual LoRA、artifact 継承。hybrid swap／REPA は未対応。"
+  },
+  "regularization_type": {
+    "status": "実装可能・未配線",
+    "evidence": "backend/core/training/ops/iris_3b_ops.py",
+    "scope": "Iris は予測 RGB x0 を算出済みだが共有 SNR／Energy regularizer を呼ばない。shift 後 sigma による timestep weight を接続する。UI checkbox は weights のみ変更し、runner は regularization_type を選択するため両者の配線修正も必要。"
+  },
+  "snr_regularization_weight": {
+    "status": "実装可能・未配線",
+    "evidence": "backend/core/training/ops/iris_3b_ops.py",
+    "scope": "Iris は予測 RGB x0 を算出済みだが共有 SNR／Energy regularizer を呼ばない。shift 後 sigma による timestep weight を接続する。UI checkbox は weights のみ変更し、runner は regularization_type を選択するため両者の配線修正も必要。"
+  },
+  "snr_timestep_adaptive": {
+    "status": "実装可能・未配線",
+    "evidence": "backend/core/training/ops/iris_3b_ops.py",
+    "scope": "Iris は予測 RGB x0 を算出済みだが共有 SNR／Energy regularizer を呼ばない。shift 後 sigma による timestep weight を接続する。UI checkbox は weights のみ変更し、runner は regularization_type を選択するため両者の配線修正も必要。"
+  },
+  "snr_penalty_mode": {
+    "status": "実装可能・未配線",
+    "evidence": "backend/core/training/ops/iris_3b_ops.py",
+    "scope": "Iris は予測 RGB x0 を算出済みだが共有 SNR／Energy regularizer を呼ばない。shift 後 sigma による timestep weight を接続する。UI checkbox は weights のみ変更し、runner は regularization_type を選択するため両者の配線修正も必要。"
+  },
+  "energy_regularization_weight": {
+    "status": "実装可能・未配線",
+    "evidence": "backend/core/training/ops/iris_3b_ops.py",
+    "scope": "Iris は予測 RGB x0 を算出済みだが共有 SNR／Energy regularizer を呼ばない。shift 後 sigma による timestep weight を接続する。UI checkbox は weights のみ変更し、runner は regularization_type を選択するため両者の配線修正も必要。"
+  },
+  "energy_timestep_adaptive": {
+    "status": "実装可能・未配線",
+    "evidence": "backend/core/training/ops/iris_3b_ops.py",
+    "scope": "Iris は予測 RGB x0 を算出済みだが共有 SNR／Energy regularizer を呼ばない。shift 後 sigma による timestep weight を接続する。UI checkbox は weights のみ変更し、runner は regularization_type を選択するため両者の配線修正も必要。"
+  },
+  "energy_penalty_mode": {
+    "status": "実装可能・未配線",
+    "evidence": "backend/core/training/ops/iris_3b_ops.py",
+    "scope": "Iris は予測 RGB x0 を算出済みだが共有 SNR／Energy regularizer を呼ばない。shift 後 sigma による timestep weight を接続する。UI checkbox は weights のみ変更し、runner は regularization_type を選択するため両者の配線修正も必要。"
+  },
+  "energy_normalize_by_pixels": {
+    "status": "実装可能・未配線",
+    "evidence": "backend/core/training/ops/iris_3b_ops.py",
+    "scope": "Iris は予測 RGB x0 を算出済みだが共有 SNR／Energy regularizer を呼ばない。shift 後 sigma による timestep weight を接続する。UI checkbox は weights のみ変更し、runner は regularization_type を選択するため両者の配線修正も必要。"
+  },
+  "min_snr_gamma": {
+    "status": "現状未消費・shared 通知",
+    "evidence": "backend/core/training/base_trainer.py",
+    "scope": "epsilon-target の SD weighting は native Iris velocity objective に接続されていない。flow 用 weighting を導入するなら別 objective 評価が必要。現状は unused-key notice。"
+  }
+}

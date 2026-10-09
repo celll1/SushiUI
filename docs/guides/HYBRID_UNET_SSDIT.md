@@ -71,7 +71,8 @@ payload for these edges; replayed element counts are reported separately.
 `hybrid_skip_storage_test.py` verifies CPU/CUDA output equality, input and all
 learned-parameter gradients, checkpointed and CPU-saved checkpoint inputs,
 forward CPU ownership and execution-device inference. CUDA gradients are checked
-within FP32 accumulation tolerance; CPU gradients and all outputs match exactly.
+within FP32 accumulation tolerance; CPU gradients use accumulation tolerances
+and all outputs match exactly.
 The combined CPU graph/native/partition suites passed 60 tests, and the storage
 suite passed 16 CPU/CUDA cases. API checks cover CPU and unchanged legacy
 roundtrips and unsupported-policy rejection. These use synthetic tensor grids;
@@ -353,6 +354,158 @@ and full multi-step sampling are excluded. Raw records are in
 `<PRIVATE_EVIDENCE>/hybrid_anima_mode_parity_2026-10.json`; executable probe is
 `local/verification/hybrid_anima_mode_parity.py`. Existing runs were not changed.
 
+## Bounded real-caption quality comparison
+
+On 2026-10-10 three temporary runs trained native Anima, legacy residual U-Net
+and the new hybrid preset for 200 updates on the same 32 API-revalidated
+rating:general images. Here **native means no U-Net and no codec swap**;
+all three use Anima's native 16ch/8x VAE. Conditions were 512px, batch 1,
+BF16, AdamW8bit, LR 5e-5 constant, normal sigma sampling (mean 0.9, std 0.3),
+seed 718, 24 native checkpoint blocks and activation dispatch. The LLM adapter
+was frozen; partition, global adapter, EMA and Block Swap were disabled.
+Conditioning dropout was 0.1. This is an equal-update comparison, not an
+equal-GPU-time comparison or the 1024px compute matrix.
+
+Native Anima produced a recognizable person before training. Legacy and hybrid
+produced identical fine-grid/no-figure step-0 PNGs, confirming that zero-output
+correction initialization inherits the legacy topology's initial degradation.
+At steps 100/200, native generation also developed severe fragmented/block
+artifacts. Its sigma-0.6211 single-step debug prediction retained rough color
+structure but lost the target's sharp figure. Legacy and hybrid samples remained
+fragmented after 200 updates. Increasing CFG from 1 to 4 on all three saved
+checkpoints did not establish quality recovery; hybrid CFG-4 retained a strong
+fine-grid pattern. Only prompt 0 is compared at step 0; three fixed general tag
+prompts were generated at steps 100 and 200, and prompt 0 was checked at CFG 4.
+
+All 567 native/legacy and 632 hybrid optimizer entries reached step 200. The
+hybrid's 65 added tensors all advanced; every final spatial/skip projection was
+finite and nonzero. Final losses were 0.16454 / 0.16153 / 0.17947 respectively.
+These are functionality facts, not evidence of recovered generation quality.
+
+The inherited learning-rate/timestep setup therefore does not provide a stable
+native quality control. The follow-up below isolates learning-rate sensitivity; do
+not attribute all post-training failure to U-Net topology or promise that longer
+training fixes it. Separate the native learning/conditioning issue from the
+initial U-Net degradation before selecting a production preset or extending
+this experiment. The noising/velocity sign and timestep range match the
+[sd-scripts Anima full-training implementation](https://github.com/kohya-ss/sd-scripts/blob/main/anima_train.py#L486-L517);
+that source comparison does not validate this optimizer/caption/sampler lifecycle.
+
+Evidence, declarations, sample hashes and optimizer checks are tracked in
+`<PRIVATE_EVIDENCE>/hybrid_anima_quality_2026-10.json`. General-only sample/debug
+files and logs are retained in ignored `local/verification/hybrid_anima_quality/`.
+No images or model weights are committed. The used temporary runs, checkpoints
+and dataset are removed after recording evidence; owner run #174 is unchanged.
+
+### Native learning-rate control and teacher initialization
+
+Two further native-only 200-update controls kept the same data and settings.
+Enabling stochastic rounding at LR 5e-5 still produced fragmented prompt-0
+samples. With rounding enabled and LR reduced to 5e-6, prompt 0 retained a
+recognizable person at both steps 100 and 200. All 567 optimizer counters reached
+200, and representative embedding/attention weights changed, so this was not
+merely an unchanged model. Rounding consumes RNG; the comparison to rounding-off
+is not an exact paired-noise experiment. These small controls identify settings
+sensitivity, not a universally safe LR or long-run quality acceptance. No
+production default or owner run was changed. Records are in
+`<PRIVATE_EVIDENCE>/hybrid_anima_native_controls_2026-10.json`.
+
+A separate prototype freezes every native parameter and fits only the hybrid's
+65 added tensors (4,958,208 parameters) to the native model's velocity output.
+The same model serves as teacher with topology temporarily disabled during
+no-grad calls; no second base model is resident. It uses 28 general-only fit
+images and four held-out images, 512px, native VAE, batch 1, AdamW8bit with
+rounding, LR 1e-3 and 300 updates. Selection/noise generators are independent
+of optimizer randomness. Held-out mean MSE at sigma 0.05/0.5/0.95 falls from
+0.654/0.101/0.069 to 0.185/0.031/0.019 in 93.3 seconds of fitting; peak allocated
+GPU memory is 4.17 GiB. These exclude encoding, validation and sampling time.
+
+CFG-1 generation changes from a fine grid with no figure to partial face, hair
+and glasses structure, but severe fragmentation remains; CFG 4 does not repair
+it. This is evidence for continuing initialization research, not a production
+initialization contract or quality acceptance. The prototype and images remain
+ignored local artifacts; only measurements and declarations are tracked in
+`<PRIVATE_EVIDENCE>/hybrid_anima_teacher_init_2026-10.json`.
+
+Continuing from those module weights for another 2,000 updates at LR 5e-4
+uses a fresh optimizer and resets the private exposure RNG; this is not a
+training-resume test. Held-out mean MSE falls further to 0.138/0.022/0.007.
+Fitting takes 610.3 seconds with the same 4.17 GiB allocated peak. The native
+teacher PNG is unchanged, and the starting hybrid PNG exactly matches the
+first probe's final PNG. Prompt 0 now produces a recognizable portrait, with
+irregular contours at CFG 1 and substantially less grid noise at CFG 4.
+
+Two held-out prompts were generated through native and hybrid models at CFG
+1/4. At CFG 4, one hybrid retains the single-person silhouette, hair and
+background colors but distorts facial detail. The other fails to preserve
+the native two-person composition and produces a small single figure with
+a dark/banded background. This does not establish general quality acceptance
+or justify switching the production preset. Measurements and all eight sample
+hashes are in `<PRIVATE_EVIDENCE>/hybrid_anima_teacher_init_extended_2026-10.json`.
+The native control run DB rows/checkpoints have been removed after archival;
+their temporary general-image dataset remains while initialization experiments
+use it. Owner run #174 remains unchanged.
+
+A separate 300-update prototype adds a zero-initialized per-channel gain on
+each correction's existing depthwise output, alongside its rank-64 branch.
+It adds 22,528 parameters. Initial teacher and hybrid PNGs exactly match the
+rank-only probe, and a CPU check confirms that a zero gain preserves a learned
+correction's output while receiving finite nonzero gradients. After fitting,
+held-out MSE is 0.186/0.031/0.015 versus 0.185/0.031/0.019 for rank-only; prompt
+0 remains severely fragmented at CFG 1/4. This short experiment establishes no
+clear generation benefit, so the branch is not added to production. Optimizer
+rounding RNG differs with the extra tensors even though exposure/noise use
+private unchanged generators. This does not rule out other training setups.
+Evidence is in `<PRIVATE_EVIDENCE>/hybrid_anima_teacher_diagonal_2026-10.json`;
+its experimental module state is not loadable by the production factory.
+
+### Shared teacher ownership
+
+`core/rewiring/initialization.py:frozen_native_teacher` borrows a resident
+hybrid model as its native teacher without duplicating base weights. Only
+`rewiring_modules` parameters become trainable. Teacher calls disable topology
+under `no_grad` and restore it even when forward raises. Context exit restores
+every parameter flag, per-module train/eval mode, topology and CPU/device RNG;
+it clears fit gradients and releases the escaped teacher's model/parameter
+references. Existing training gradients, native/shared parameter aliases,
+nested ownership and active Block Swap are refused before changing ownership.
+
+Six CPU tests cover update isolation, exception/cancellation restoration,
+gradient preservation and ownership refusals. A real Anima GPU check matches
+native teacher output exactly, observes added-module gradients with no native
+gradients, and restores flags, modes and CPU/CUDA RNG without changing fitted
+weights. The caller still owns residency, fit optimizer, inputs, fresh-checkpoint
+policy and provenance. This utility does not roll back partially fitted weights
+and is not yet a production automatic-initialization option.
+
+### Initialized model: bounded full fine-tuning and resume
+
+After the 2,300-update initialization, a further prototype collects 1,568 raw
+native velocity/input pairs along CFG-4 generation trajectories for the 28 fit
+prompts (28 steps each, conditional and unconditional calls). Collection takes
+101.6 seconds; 1,000 added-module updates at LR 3e-4 take 241.1 seconds with a
+4.17 GiB allocated peak. Prompt 0's CFG-1 contours improve; held-out generation
+retains more figure structure, but bands/text and facial defects remain.
+Data-noising held-out MSE slightly worsens, so this is not a universal improvement.
+
+The 3,300-update module weights were explicitly exported onto unchanged native
+Anima weights for a temporary run. The API's step-0 RGB pixels exactly match
+the isolated initialized model; PNG bytes differ because training adds metadata.
+Full FT then completes 200 updates on the same 32 general images at 512px,
+batch 1, LR 5e-6, AdamW8bit with rounding, native VAE and CFG-4 samples.
+Prompt 0's face/glasses visibly improve while retaining its figure. Prompt 1's
+two-person back-view composition is retained, with rough background/detail.
+Prompt 2 is generated but not visually reviewed. Final loss is 0.14186.
+
+Resume from step 200 restores all 632 named optimizer entries with none fresh
+and completes step 201. All counters reach 201, including 65 hybrid entries;
+all 65 added tensors are finite and the 18 final projections are nonzero.
+This establishes a useful initialization/fine-tuning direction and artifact
+continuation. It does not establish long-run, joint-VAE-swap, equal-total-GPU-time
+quality, or a paired low-LR zero-init comparison. Automatic initialization,
+provenance persistence and public API/UI wiring remain to be implemented.
+Evidence is in `<PRIVATE_EVIDENCE>/hybrid_anima_initialized_full_ft_2026-10.json`.
+
 ## Actual Anima training lifecycle
 
 A temporary general-only eight-image dataset exercised full-parameter training
@@ -376,6 +529,52 @@ The temporary run, dataset, checkpoints and generated image were removed, and
 the prior Ming Layer model was restored. Evidence is tracked in
 `<PRIVATE_EVIDENCE>/hybrid_anima_lifecycle_2026-10.json`; full probe logs remain
 under `local/verification/hybrid_anima_lifecycle/logs/`.
+
+## Initialization lineage
+
+`core/rewiring/provenance.py` defines `sushi.hybrid.initialization` and its
+canonical SHA-256. The version-1 record identifies the native source, calibration
+selection fingerprint, original hybrid declaration, seed, sample count, ordered
+data-noising/teacher-trajectory phases and the initially fitted module weights.
+Hashes record lineage; they are not compared against later fine-tuned weights.
+No image pixels or captions are stored in this record.
+
+Anima, Ming and Qwen's full checkpoint metadata writers and native loaders preserve
+the record. Ming covers Design/Layer and floating/packed packages; Qwen covers
+split artifacts, hybrid Diffusers directories and training bundles.
+Codec rebasing and skip residency changes retain lineage when architecture,
+native block layout and learned module layout remain the same. Malformed,
+incomplete or mismatched records fail before use; shard/index records must agree.
+The common frozen teacher context refuses to fit an initialized artifact again.
+Missing metadata remains unknown, rather than being upgraded to a success record.
+The earlier prototype-only hint is not migrated automatically.
+
+CPU tests exercise small native loaders, subsequent gradient updates and
+save/reload, as well as corrupt metadata, module layout changes and shard/index
+and directory-wide lineage disagreement. Missing metadata remains unknown.
+
+`core/rewiring/fitting.py` provides the common fitting transaction. Architecture
+owners supply native examples, velocity extraction, fresh optimizers, residency
+and private input/noise RNG. Each declared phase starts a fresh optimizer over
+exactly the added parameters and uses its declared learning rate. Data-noising
+examples may call the borrowed teacher directly; trajectory examples require
+captured native velocity targets. Progress counts completed updates.
+Non-finite loss/gradients/weights, incomplete phases, exceptions and cancellation
+roll back added weights in place. Native flags, modes, topology and Torch RNG
+are restored by the teacher context. Only successful completion publishes lineage
+with the actual fitted module-state digest. The main optimizer/EMA are not used.
+
+CPU tests confirm that weights changed before cancellation and then return
+exactly to their original values, with no success record. A seven-block,
+width-24 native Anima CUDA probe also completes three fitting updates, preserves
+all native weights and CPU/CUDA RNG, and rolls back an actual update when the
+progress callback cancels. It uses synthetic inputs and verifies execution rather
+than official-weight quality; recorded in
+`<PRIVATE_EVIDENCE>/hybrid_fitting_transaction_2026-10.json`.
+Automatic preparation, API/UI recipe selection, production residency/cancellation
+plumbing and official-weight GPU acceptance of this shared transaction remain
+to be wired. This infrastructure alone does not initialize fresh weights or
+establish image quality.
 
 ## Mutable Block Swap integration
 

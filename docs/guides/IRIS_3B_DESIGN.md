@@ -666,6 +666,60 @@ notice and 317 pending reviews among 385 central defaults. No API schema/default
 or backend runtime behavior changed in this acceptance pass.
 
 
+### Public hybrid initialization execution
+
+Main's committed initialized-export, cancellation job, recipe lineage and training
+controls through `cb558ce7` are merged; owner's uncommitted work is excluded.
+Iris now binds the shared initialization job to native RGB data-noising and
+captured native DPM++ velocity trajectories. It fits only the declared hybrid
+modules, preserves floating or packed native weights, excludes held-out items
+from fitting, and restores flags, modes, attention callables, topology, residency
+and RNG after success/cancellation/failure. The native encoder output is cast to
+the model execution dtype; BF16 is covered as well as FP32 and packed formats.
+
+The source preflight checks selected/loaded path, model configuration, exact
+native tensor layout and values after loader dtype conversion, no adapters or
+existing rewiring, resident ownership and output nonexistence. Official packages
+and standalone floating/INT8/ConvRot/FP8 sources are accepted. Sharded execution
+remains an explicit pending refusal. Export streams the original native weight
+payload bytes, rebases raw official names under `transformer.`, appends only fitted
+module tensors and preserves initialization lineage/configuration. Source
+checksum/identity, module checksum, temporary-file cleanup and no-overwrite
+publication are verified. Source selection in job status retains the requested
+package path so the UI can use the published artifact from a directory source.
+
+`iris_3b_initialization_job_test.py` has 29 CPU cases covering independent shifted
+data-noising input/model-time math, excluded held-out conditioning, captured native
+velocity targets, floating/BF16/three packed formats and official package payload
+preservation; source identity/preflight refusals; successful/cancelled exclusive
+jobs; source/module changes and copy cancellation. A real in-memory dataset and
+ASGI HTTP requests cover schema, start/status, saved artifact inspection and
+404/409 errors, without starting a server. Existing shared ownership/cancellation
+and Iris teacher/artifact tests remain relevant. No official-weight GPU fitting
+quality or memory performance is claimed by these tiny cases.
+
+The training editor exposes the initializer for native Iris and Anima. The panel
+checks schema support for its actual architecture and shares job progress,
+cancellation, error handling and completed-result selection. Inspection exposes
+Iris lineage; selection refreshes the model list, selects the artifact, switches
+to inherited topology and clears unrelated resume state. API documentation is
+updated first and frontend request/response/default/polling/use-result paths are
+statically reviewed. Owner build/type-check and running-owner API/GPU acceptance
+remain pending.
+
+The broader integration regression exposed a pre-existing Iris probe failure
+when Ming initialization inspection handed it a JSON manifest. The architecture
+probe now returns non-match for safetensors header errors; direct Iris loading
+still raises the strict error. A negative-format test and the real Ming bundle
+inspection cases cover this dispatch boundary.
+
+The complete Iris/shared hybrid regression passes 667 tests with 12
+CUDA-dependent skips after the dispatch fix. Changed backend compilation and real
+API/loader/initializer/trainer imports pass, OpenAPI parses, and CUDA remains
+uninitialized. The unchanged 385-option census check passes (67 bounded CPU
+reviews, one unused-key notice, 317 pending individual reviews).
+
+
 | Surface | Current state | Remaining gate |
 |---|---|---|
 | Official source/license | Vendored, pinned; LICENSE/NOTICE preserved | Continued file-level parity audit |
@@ -680,7 +734,7 @@ or backend runtime behavior changed in this acceptance pass.
 | Shared attention | Native/Flash/Sage/TQ conduit wiring, mask/GQA/mode policy and full/LoRA replay CPU verified | External GPU kernels and owner build |
 | INT8 ConvRot / INT8 / FP8 | CPU packed save/load/aliases/forward/gradients and official ConvRot derivative verified | Runtime controls, optimized quantized training, GPU error/image acceptance |
 | Depth / restoration | Upstream native code present | Separate package operation routing and UI |
-| Iris U-net/hybrid | Public residual full/LoRA and learned hybrid full; native RGB teacher fitting/rollback, lineage, streams, gradients, packed artifacts, train/resume and generation CPU verified | Block swap/REPA/partition integration and actual-weight GPU acceptance |
+| Iris U-net/hybrid | Public residual full/LoRA and learned hybrid full; native RGB teacher fitting/rollback, public initialization job/publication, lineage, streams, gradients, packed artifacts, train/resume and generation CPU verified | Block swap/REPA/partition integration and actual-weight GPU acceptance |
 | OpenAPI / public defaults / frontend | Image model/default/sampler and generation CFG controls wired; static review | Remaining advanced controls, full operation review; owner build |
 | Native VAE training | Non-applicable to VAE-free Iris | Public preflight refusal |
 

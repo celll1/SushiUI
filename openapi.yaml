@@ -4024,15 +4024,18 @@ paths:
               schema: {$ref: '#/components/schemas/HybridInitializationJob'}
     post:
       tags: [models]
-      summary: Initialize a new hybrid U-Net from the loaded native Anima
+      summary: Initialize a new hybrid U-Net from the loaded native Anima or Iris
       description: >-
         Reserves the model lifecycle gate before returning. Refuses generation,
         training, adapters, existing rewiring and VAE swap. Encodes selected dataset
-        items with native VAE/TE residency, fits only added modules and publishes
+        items with native VAE/TE residency (Iris uses RGB pixels without a VAE), fits only added modules and publishes
         a new standalone checkpoint beside the source without overwriting it.
         Restores the loaded native model after completion, cancellation or failure.
         Runtime calibration has no rating filter; callers choose authorized data.
-        This execution binding currently supports Anima. Ming/Qwen lineage support
+        This execution binding supports Anima and Iris. Iris uses native RGB data
+        noising and native DPM++ teacher trajectories, and accepts an official
+        package or standalone floating/packed native checkpoint. Sharded Iris
+        initialization execution is refused. Ming/Qwen lineage support
         does not yet imply an initialization execution binding.
       requestBody:
         required: true

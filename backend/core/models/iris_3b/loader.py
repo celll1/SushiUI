@@ -6,7 +6,7 @@ from pathlib import Path
 
 from omegaconf import OmegaConf
 from omegaconf.errors import OmegaConfBaseException
-from safetensors import safe_open
+from safetensors import safe_open, SafetensorError
 import torch
 
 from core.models.common.single_file_format import read_state_dict, save_single_file_state
@@ -66,7 +66,7 @@ def is_iris_package(path):
     try:
         inspect_package(path)
         return True
-    except (ValueError, OSError, TypeError, KeyError, OmegaConfBaseException):
+    except (ValueError, OSError, TypeError, KeyError, OmegaConfBaseException, SafetensorError):
         return False
 
 

@@ -388,7 +388,8 @@ def _inspect_iris(path):
     from core.rewiring.hybrid_spec import default_hybrid_spec
     cfg,weights,prefixed=inspect_package(path)
     config=adapter.native_config(cfg.model);streams=adapter.streams(config)
-    topology=read_artifact_topology(weights) if prefixed else None
+    from .artifacts import read_artifact_declarations
+    topology,initialization=read_artifact_declarations(weights)
     if topology is not None:topology=adapter.validate_topology_identity(topology,config)
     edges=DIT_REWIRING_REGION_DEFAULTS['edge_blocks']
     initial=build_spec('iris_3b',streams,[dict(id='r0',stream='main',parent=None,
@@ -396,7 +397,7 @@ def _inspect_iris(path):
         down_factor=DIT_REWIRING_REGION_DEFAULTS['down_factor'],**OPERATORS)],config)
     default=adapter.default_topology(config)
     from .parameters import parameter_counts
-    return dict(parameter_counts=parameter_counts('iris_3b',config),architecture='iris_3b',streams=streams,base_config_sha256=digest(config),
+    return dict(initialization=initialization,parameter_counts=parameter_counts('iris_3b',config),architecture='iris_3b',streams=streams,base_config_sha256=digest(config),
         block_layout_sha256=digest(sorted(streams,key=lambda value:value['name'])),
         topology=topology,topology_sha256=None if topology is None else digest(topology),
         default_spec=default,initial_spec=initial,

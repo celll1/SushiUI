@@ -16,8 +16,8 @@ const errorMessage = (error: unknown) => {
     : error instanceof Error ? error.message : "Initialization request failed";
 };
 
-export default function HybridInitializationPanel({ modelPath, spec, onUse }: {
-  modelPath: string; spec: HybridDiTRewiringSpec | null; onUse: (path: string) => void | Promise<void>;
+export default function HybridInitializationPanel({ modelPath, architecture, spec, onUse }: {
+  modelPath: string; architecture: string; spec: HybridDiTRewiringSpec | null; onUse: (path: string) => void | Promise<void>;
 }) {
   const [datasets, setDatasets] = useState<Dataset[]>([]);
   const [datasetId, setDatasetId] = useState("");
@@ -39,7 +39,7 @@ export default function HybridInitializationPanel({ modelPath, spec, onUse }: {
       const { spec: _spec, item_ids: _ids, ...defaults } = schema.initialization_defaults;
       setSettings(JSON.stringify(defaults, null, 2));
       setDatasets(data.datasets);
-      setSupported(schema.initializer_architectures.includes("anima"));
+      setSupported(schema.initializer_architectures.includes(architecture));
     }).catch(err => { if (!cancelled) setError(errorMessage(err)); });
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
@@ -52,7 +52,7 @@ export default function HybridInitializationPanel({ modelPath, spec, onUse }: {
     };
     void poll();
     return () => { cancelled = true; alive.current = false; clearTimeout(timer); };
-  }, []);
+  }, [architecture]);
   const start = async () => {
     if (actionPending.current || pending || active(job) || !spec) return;
     setPending(true); actionPending.current = true; setError(null);
@@ -89,7 +89,7 @@ export default function HybridInitializationPanel({ modelPath, spec, onUse }: {
   const percent = job?.total ? Math.min(100, 100 * (job.completed ?? 0) / job.total) : 0;
   return <details className="rounded border border-gray-700 p-3 text-xs">
     <summary className="cursor-pointer text-sky-300">Initialize hybrid modules with the native teacher</summary>
-    <p className="my-2 text-gray-400">Load this native Anima in Generate first, with adapters and VAE swap disabled.
+    <p className="my-2 text-gray-400">Load this native model in Generate first, with adapters and VAE swap disabled.
       Initialization freezes its existing weights and writes a new checkpoint beside the source.
       The final holdout images are excluded from fitting. Closing this panel leaves the job running.</p>
     <fieldset disabled={busy} className="space-y-2">
@@ -99,7 +99,7 @@ export default function HybridInitializationPanel({ modelPath, spec, onUse }: {
           <option key={ds.id} value={ds.id}>{ds.name} (#{ds.id}, {ds.total_items} items)</option>)}
       </select></label>
       <label className="block">New checkpoint filename <input className="ml-2 rounded bg-gray-800 p-2"
-        value={name} placeholder="anima-hybrid.safetensors" onChange={e => setName(e.target.value)} /></label>
+        value={name} placeholder="initialized-hybrid.safetensors" onChange={e => setName(e.target.value)} /></label>
       <details><summary>Fitting settings and ordered phases</summary>
         <p className="my-2 text-gray-400">Defaults come from the API. Optional item_ids selects explicit dataset items in order;
           otherwise the first sample_count IDs are used.</p>

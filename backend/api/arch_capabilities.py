@@ -383,7 +383,7 @@ def _add_training_feature_unsupported(arch: str, feature: str, reason: str,
     TRAINING_FEATURE_UNSUPPORTED.setdefault(arch, {})[feature] = entry
 
 
-for _feature in ("block_swap", "fused_optimizer_groups", "text_encoder_training", "reference_images"):
+for _feature in ("fused_optimizer_groups", "text_encoder_training", "reference_images"):
     _add_training_feature_unsupported("iris_3b", _feature, "Iris integration of this training control is pending")
 _add_training_feature_unsupported("iris_3b", "vae", "Iris trains native RGB pixels without a VAE")
 _add_training_feature_unsupported("iris_3b", "vae_swap", "Iris pixel/codec migration is not implemented")

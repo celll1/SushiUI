@@ -12,7 +12,7 @@ All weight streaming uses `offload_transfer_engine.py`.
 | Mutable training blocks | `MutableLruTransferEngine` through `LayerOffloadConductor` | after fused update |
 | SenseNova branch bundles | `MutableLruTransferEngine` through `BranchedLayerOffloadConductor` | method-aware |
 
-The mutable path is wired for Z-Image, Anima, Lens, Ideogram 4, MiniT2I,
+The mutable path is wired for Iris-3B, Z-Image, Anima, Lens, Ideogram 4, MiniT2I,
 Krea 2, FLUX.2, LTX-2.3, MiniMax-H3, ACE-Step 1.5, and SenseNova. MiniMax-H3
 supports LoRA only; its quantized base and trainable adapters are packed in
 separate dtype planes. SenseNova keys each physical layer by MoT branch: LoRA
@@ -25,6 +25,11 @@ Krea 2 and ACE-Step stream their native block/layer lists; SenseNova streams
 branch-qualified MoT layers; MiniMax Music 3 independently streams its AR and
 flow stages. The other generation backends retain their explicit-loop drivers,
 which use the same immutable transfer engine underneath.
+
+Iris streams its native trunk followed by the Pixel head; shared modulation cores
+stay resident. Full and additive packed-base CPU transport/replay ownership is
+verified; physical CUDA acceptance remains pending. Iris hybrid and fused optimizer
+groups remain refused; see `docs/guides/IRIS_3B_DESIGN.md`.
 
 ## Required settings
 

@@ -28565,7 +28565,11 @@ components:
           default: 0
           description: >-
             Number of transformer layers streamed between CPU and GPU during
-            training. SenseNova accepts 0 through 41 and uses branch-aware
+            training. Iris counts trunk blocks followed by Pixel-head blocks
+            (0 through 27 for the official 24+4 layout). Its shared modulation
+            cores remain resident. Iris requires CUDA and gradient checkpointing;
+            shared fused-update restrictions apply. Hybrid Iris remains incompatible
+            with Block Swap. SenseNova accepts 0 through 41 and uses branch-aware
             slots: the understanding and generation halves of the same physical
             layer are independent transfer keys. It requires gradient
             checkpointing when non-zero. With SenseNova LoRA only frozen base

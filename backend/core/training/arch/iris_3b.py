@@ -33,8 +33,8 @@ class Iris3BArchHandler(ArchHandler):
         ops.load_components(trainer)
 
     def setup_block_swap(self, trainer):
-        if trainer.blocks_to_swap:
-            raise ValueError("Iris block swap integration is pending")
+        from core.models.iris_3b.training_memory import setup_block_swap
+        setup_block_swap(trainer)
 
     def setup_attention_backend(self, trainer):
         ops.setup_attention_backend(trainer)

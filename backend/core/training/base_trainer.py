@@ -11811,6 +11811,11 @@ class BaseTrainer(ABC):
             return "sensenova_text", max(1, mean_tokens), 1, 1, len(token_rows)
 
         shape = mnt_latents.shape
+        if architecture == "iris_3b":
+            if len(shape) != 4 or shape[1] != 3:
+                raise ValueError("Iris activation workload requires RGB [B,3,H,W]")
+            lh,lw,lt,bs = BaseTrainer._actdispatch_latent_key(mnt_latents)
+            return "iris_3b",lh,lw,lt,bs
         if len(shape) == 3:
             # ACE-Step and Qwen 2.1 both use [B, sequence, channels]. Keep their
             # predictors separate: their per-token activation costs differ by

@@ -319,6 +319,54 @@ shared fused-backward/Block-Swap restrictions continue to apply.
 | `ema_update_every` | Applied-update cadence saved/restored | Resume between updates; legacy and invalid-state cases |
 | `ema_device` | Shared CPU or parameter-device shadow placement | CPU verified; CUDA placement/cost unverified |
 
+## Training memory ownership
+
+Iris Block Swap now connects to the shared mutable conductor after full/adapter
+trainability is set. Its layer order is native trunk followed by Pixel head;
+`blocks_to_swap` selects the tail of that combined list. Shared modulation cores
+stay outside transfer ownership. Initial staging moves only resident weights and
+keeps streamed blocks on CPU, preserving packed frozen buffers. Full packed
+initialization materializes on CPU before staging when explicitly enabled; the
+adapter does not repeat the already-completed materialization or whole-model move.
+
+CPU transfer-engine acceptance covers native/residual full and LoRA/LoHa/LoKr
+with floating, INT8, ConvRot and FP8 bases, ring sizes one and two, batched rectangular
+inputs, two fused per-parameter SGD updates, input/text gradients, parameter identity,
+dirty writeback and parking/restoring slots. This uses the real shared conductor
+hooks/fences/engine with CPU transport; physical CUDA transfer and real optimizer
+GPU acceptance remain pending. Full update parameters are exact in the CPU oracle;
+adapter updates allow rtol 1e-6/atol 1e-12 after a measured 1.11e-15 difference
+in a 9.01e-9 LoRA update from changed autograd view layout.
+
+The combined Iris/staging/mutable-residency/capability regression passed 254 tests
+and 356 subtests, with six CUDA-only skips. Final early-refusal checks passed eight
+cases; changed backend compiled and real API/trainer imports kept CUDA uninitialized.
+
+Early validation refuses invalid layer counts, missing checkpointing, non-CUDA
+requests and H2D-only mutable policy. Hybrid Block Swap remains refused. Fused
+optimizer groups remain pending: arbitrary groups can retain multiple streamed
+blocks until the whole group updates, so the manual per-parameter oracle does not
+prove that ownership. The public Block Swap path uses shared supported fused
+per-parameter optimizers and retains their precision/accumulation/EMA restrictions.
+
+Activation dispatch uses a separate `iris_3b` family keyed by RGB dimensions and
+batch, preventing latent-image measurements from calibrating the pixel model.
+Existing shared saved-tensor sync/async offload policies remain in use; actual Iris
+GPU memory calibration and transfer measurements are outstanding. Frontend static
+review confirms the capability-controlled Block Swap control and Iris ownership
+explanation; owner build/type-check remains pending.
+
+| Public option | Iris implementation | Evidence / remaining gate |
+|---|---|---|
+| `blocks_to_swap` | Combined trunk/PiT tail via mutable conductor | CPU replay/writeback ownership; physical CUDA acceptance pending |
+| `block_swap_ring_size` | Shared transfer slots | Rings 1/2 CPU oracle; CUDA slot measurements pending |
+| `use_pinned_memory` | Shared master/staging policy | Pageable CPU oracle; physical pinned transfers pending |
+| `block_swap_h2d_only` | Refused for mutable Iris swap | Explicit preflight refusal |
+| `gradient_checkpointing` | Native full checkpoint for both stacks | Required by mutable replay; output/input/text/update oracles |
+| `num_optimizer_groups` | Still refused pending grouping ownership | Per-parameter replay does not verify cross-block optimizer groups |
+| `activation_dispatch_enable` and predictor controls | Shared dispatch with separate RGB family | Predictor isolation verified; Iris GPU calibration pending |
+| `activation_offload_transfer_mode`, `activation_offload_pinned_budget_mb` | Shared sync/async saved-tensor staging | Iris-specific GPU transfer acceptance pending |
+
 ## Implementation table (intermediate)
 
 | Surface | Current state | Remaining gate |

@@ -14,7 +14,8 @@ class Iris3BFullParameterAdapter(BaseFullParameterAdapter):
         from api.param_defaults import TRAINING_DEFAULTS
         choice=trainer.config.get("full_finetune_dequantize_int8_base",TRAINING_DEFAULTS["full_finetune_dequantize_int8_base"])
         if type(choice) is not bool:raise ValueError("Iris full materialization requires a boolean opt-in")
-        if choice:
+        from core.models.iris_3b.training_quantization import packed_contract
+        if choice and packed_contract(trainer.transformer) is not None:
             from core.models.iris_3b.quantization import materialize_model
             device=next(trainer.transformer.parameters()).device
             trainer.transformer.to("cpu")

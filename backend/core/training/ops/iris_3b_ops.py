@@ -23,6 +23,10 @@ def load_components(trainer):
         raise ValueError("Iris text-encoder training integration is pending")
     if trainer.config.get("vae_path"):
         raise ValueError("Iris uses native RGB pixels and has no VAE")
+    from core.models.iris_3b.training_memory import validate_configuration,stage_model
+    if trainer.blocks_to_swap:
+        from core.models.iris_3b.loader import inspect_package
+        validate_configuration(trainer,inspect_package(trainer.model_path)[0].model)
     components = load(trainer.model_path, dtype=trainer.weight_dtype,
                       text_encoder_path=trainer.config.get("text_encoder_path") or None)
     from core.models.iris_3b.residual_unet import configure_training_topology
@@ -39,7 +43,7 @@ def load_components(trainer):
     trainer.iris_3b_config = components["config"]
     trainer.iris_3b_encoder = components["text_encoder"]
     trainer.iris_text_cache_identity = text_cache_identity(trainer.iris_3b_encoder.cfg)
-    trainer.transformer = components["transformer"].train().to(trainer.device)
+    trainer.transformer = stage_model(trainer,components["transformer"].train())
     trainer.transformer_original = trainer.transformer
     trainer.transformer_uncond = None
     trainer.text_encoder = trainer.iris_3b_encoder.decoder

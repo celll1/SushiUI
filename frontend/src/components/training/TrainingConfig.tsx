@@ -6353,6 +6353,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
         {/* Block Swap Settings (VRAM Optimization) */}
         <div className="break-inside-avoid border border-gray-700 rounded p-4 space-y-3">
           <h3 className="text-sm font-medium text-gray-300 mb-3">Block Swap (Training VRAM Optimization)</h3>
+          {baseModelArch === "iris_3b" && <p className="text-xs text-gray-400">
+            Counts trunk blocks followed by Pixel-head blocks. Shared modulation cores stay resident.
+            Requires gradient checkpointing and a fused optimizer update path. Hybrid U-Net is currently incompatible.
+          </p>}
 
           {blockSwapUnsupported && (
             <p className="text-xs text-yellow-500">

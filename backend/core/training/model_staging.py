@@ -5,9 +5,14 @@ from torch import nn
 
 
 def stage_dense_block_model(model, layers, blocks_to_swap, device):
-    from core.memory_management.layer_offload_strategy import LayerOffloadStrategy
     from core.training.adapters.base_adapter import reject_quantized_base
     reject_quantized_base(model, model_label="Dense block staging")
+    return stage_block_model(model,layers,blocks_to_swap,device)
+
+
+def stage_block_model(model, layers, blocks_to_swap, device):
+    """Stage parameter/buffer ownership, preserving packed frozen block dtypes."""
+    from core.memory_management.layer_offload_strategy import LayerOffloadStrategy
     strategy = LayerOffloadStrategy(len(layers), blocks_to_swap, torch.device(device))
     modules = list(model.modules())
     block_owners = {}

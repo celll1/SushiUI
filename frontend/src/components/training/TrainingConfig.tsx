@@ -918,6 +918,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const isMiniMaxH3Model = getModelArchitecture(baseModelPath) === "minimax_h3";
   const isQwenImage21Model = getModelArchitecture(baseModelPath) === "qwen_image_21";
   const isMingImageModel = getModelArchitecture(baseModelPath) === "ming_image_01";
+  const isIris3BModel = getModelArchitecture(baseModelPath) === "iris_3b";
   const preservingRestoredRecipe = restoredRecipeRef.current?.base_model_path === baseModelPath
     && restoredRecipeRef.current?.training_method === trainingMethod;
   useEffect(() => {
@@ -979,7 +980,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       adapter_lr: (trainingMethod === "lora" || trainingMethod === "full_finetune") &&
         (isQwenImage21Model || isAnimaModel(baseModelPath) || isMingImageModel) ? params.adapter_lr : null,
       qwen_convrot_training_forward: params.qwen_convrot_training_forward,
-      full_finetune_dequantize_int8_base: (isQwenImage21Model || isMingImageModel) && trainingMethod === "full_finetune"
+      full_finetune_dequantize_int8_base: (isQwenImage21Model || isMingImageModel || isIris3BModel) && trainingMethod === "full_finetune"
         ? params.full_finetune_dequantize_int8_base : undefined,
       training_export_format: (isQwenImage21Model || isMingImageModel) && trainingMethod === "full_finetune"
         ? params.training_export_format : undefined,
@@ -4725,7 +4726,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               </div>
             )}
 
-            {(isQwenImage21Model || isMingImageModel) && trainingMethod === "full_finetune" && (
+            {(isQwenImage21Model || isMingImageModel || isIris3BModel) && trainingMethod === "full_finetune" && (
               <label className="mb-3 flex items-start gap-2 text-xs text-gray-300">
                 <input
                   type="checkbox"
@@ -4733,7 +4734,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   onChange={(e) => updateParam("full_finetune_dequantize_int8_base", e.target.checked)}
                   className="mt-0.5 h-4 w-4"
                 />
-                <span>Allow one-time quantized-base dequantization for full fine-tuning. Ming supports INT8, E4M3 fallback and ConvRot in the DiT and trainable conditioner path; Qwen supports ConvRot. The starting weights remain lossy; training uses floating weights.</span>
+                <span>Allow one-time quantized-base dequantization for full fine-tuning. Ming supports INT8, E4M3 fallback and ConvRot in the DiT and trainable conditioner path; Qwen supports ConvRot; Iris supports INT8, FP8 and ConvRot denoiser weights. The starting weights remain lossy; training uses floating weights.</span>
               </label>
             )}
 

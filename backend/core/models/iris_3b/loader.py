@@ -116,6 +116,10 @@ def load_model(path, *, dtype=torch.bfloat16):
     if missing:
         raise ValueError(f"Missing Iris tensors: {sorted(missing)[:8]}")
     model.load_state_dict(state, strict=True, assign=True)
+    if prefixed:
+        from core.models.common.single_file_format import read_metadata
+        from .quantization import restore_initialization
+        restore_initialization(model,read_metadata(str(weights)).get("iris_full_initialization"))
     return model, cfg
 
 
@@ -128,6 +132,9 @@ def save_model(model, cfg, path, *, max_shard_bytes=None, extra_metadata=None, d
         raise ValueError("Iris packed export must preserve stored dtypes")
     metadata = {"model_type": MODEL_TYPE, "format": "pt", CONFIG_KEY: json.dumps(configuration(cfg)),
                 "has_text_encoder": "false", "has_vae": "false"}
+    initialization=getattr(model,"_iris_full_initialization",None)
+    if initialization is not None:
+        metadata["iris_full_initialization"]=json.dumps(initialization,sort_keys=True)
     if set(extra_metadata or {}) & set(metadata):
         raise ValueError("Iris checkpoint metadata cannot override architecture declarations")
     metadata.update(extra_metadata or {})

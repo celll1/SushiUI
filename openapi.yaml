@@ -27925,7 +27925,8 @@ components:
             Ming-Image 0.1 INT8/ConvRot/E4M3 fallback DiT weights and the
             conditioner when native conditioner groups are trainable into
             floating weights on the full-fine-tune backward path once before
-            optimizer creation. Quantization loss remains in the starting
+            optimizer creation. Iris-3B also supports INT8/ConvRot/FP8 denoiser
+            materialization with shared-core references preserved. Quantization loss remains in the starting
             weights. Unsupported for other architectures and training methods.
         training_export_format:
           type: string

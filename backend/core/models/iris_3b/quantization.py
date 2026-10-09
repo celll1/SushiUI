@@ -135,3 +135,53 @@ def convert_model(model,format,*,progress_callback=None):
         if progress_callback is not None:progress_callback(len(audit),path)
     install_packed_runtime(model,dtype)
     return {"format":format,"converted":len(audit),"layers":audit}
+
+
+def materialize_model(model,dtype):
+    from core.models.ideogram4.vendor.int8_linear import Int8Linear
+    from core.models.ideogram4.vendor.fp8_linear import Fp8Linear
+    from core.models.common.convrot_int8_linear import ConvRotInt8Linear
+    if dtype not in (torch.float32,torch.float16,torch.bfloat16):
+        raise ValueError("Iris materialization requires a floating training dtype")
+    counts={"int8":0,"fp8":0,"int8_convrot":0}
+    targets=[(path,child) for path,child in model.named_modules()
+             if isinstance(child,(Int8Linear,Fp8Linear))]
+    if any(child.weight.device.type!="cpu" for _,child in targets):
+        raise ValueError("Iris materialization requires CPU-resident packed weights")
+    for path,child in targets:
+        if isinstance(child,ConvRotInt8Linear):
+            from comfy_kitchen.backends.eager.quantization import dequantize_int8_convrot_weight
+            weight=dequantize_int8_convrot_weight(child.weight,child.weight_scale.reshape(-1,1),256).to(dtype)
+            kind="int8_convrot"
+        else:
+            weight=child.weight.to(dtype)*child.weight_scale.to(dtype).reshape(-1,1)
+            kind="int8" if isinstance(child,Int8Linear) else "fp8"
+        if not torch.isfinite(weight).all():raise ValueError(f"Iris nonfinite materialized weight: {path}")
+        replacement=nn.Linear(child.in_features,child.out_features,bias=child.bias is not None,
+                              device="meta",dtype=dtype)
+        replacement.weight=nn.Parameter(weight.detach().contiguous())
+        if child.bias is not None:replacement.bias=nn.Parameter(child.bias.detach().to(dtype).clone())
+        replacement.train(child.training)
+        replace_linear(model,path,replacement)
+        counts[kind]+=1
+    if not targets:return getattr(model,"_iris_full_initialization",None)
+    install_packed_runtime(model,dtype)
+    report={"schema_version":1,"formats":counts,"weight_dtype":str(dtype).removeprefix("torch."),
+            "lossy_source":True,"execution":"materialized_floating"}
+    model._iris_full_initialization=report
+    return report
+
+
+def restore_initialization(model,raw):
+    import json
+    if raw is None:return
+    value=json.loads(raw)
+    if (not isinstance(value,dict) or set(value)!={"schema_version","formats","weight_dtype","lossy_source","execution"}
+        or type(value["schema_version"]) is not int or value["schema_version"]!=1
+        or value["execution"]!="materialized_floating" or value["lossy_source"] is not True
+        or value["weight_dtype"] not in {"float32","float16","bfloat16"}
+        or not isinstance(value["formats"],dict) or set(value["formats"])!={"int8","fp8","int8_convrot"}
+        or any(type(count) is not int or count<0 for count in value["formats"].values())
+        or not sum(value["formats"].values())):
+        raise ValueError("Invalid Iris full initialization metadata")
+    model._iris_full_initialization=value

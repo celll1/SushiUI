@@ -97,8 +97,8 @@ output dtype; packed export refuses dtype conversion. The native timestep MLP
 reads parameter dtype, so packed execution installs the same timestep computation
 using the declared compute dtype. The vendor source remains unchanged.
 Replacing a shared modulation owner also rebinds each hidden block reference;
-loading and conversion both preserve dual/single alias identity. Full training
-continues to refuse packed bases; quantized adapter training is a remaining gate.
+loading and conversion both preserve dual/single alias identity. Packed-base
+training and explicit full materialization are described below.
 
 `subapps/fp8_quantize/quantize_iris_3b.py` converts a CPU-resident native/exported
 source and writes a SHA256/per-layer error audit. ConvRot rotates in FP32 using
@@ -122,8 +122,40 @@ The derivative SHA256 is
 `32b3731e69d6d3d81468e709edf85d3e37ac13b574c4e4db66cf7a64c3e131b5`,
 recorded in the local audit and download manifest.
 
+## Quantized training contract
+
+INT8, ConvRot and FP8 bases support additive LoRA, LoHa and LoKr through the
+shared trainer. Training pins each packed Linear to autograd-visible dequantized
+execution, including no-input-gradient layers; it does not change global kernel
+flags. Checkpoints record the base format counts, compute dtype and forward
+contract. Resume requires the same contract. Generation restores that execution
+for the request and restores flags/modules after success, cancellation or failure.
+Dense DoRA remains supported; packed DoRA refuses before tree modification.
+
+Full training requires the existing `full_finetune_dequantize_int8_base` opt-in.
+It restores packed Linear weights to FP32/FP16/BF16 on CPU before optimizer setup,
+rebinds hidden modulation aliases and records the lossy starting-weight provenance
+in full checkpoints. Floating checkpoint resume retains provenance without requiring
+the original opt-in again. API preflight and the full-training checkbox include Iris.
+The checkbox reads the existing schema default; no separate default was introduced.
+The optimized frozen-base ConvRot training controls and final ConvRot export job
+remain pending. This phase uses dequantized execution, not fused-training acceptance.
+
+The 27 CPU cases cover three formats and three additive families through both
+native-tree and actual shared-trainer save/resume/update paths, full trainer
+materialization and continuation, packed DoRA refusal, cancellation rollback,
+and materialized native forward/input-gradient parity. Actual-weight GPU training
+and owner frontend build/type-check remain pending. Frontend static review covers
+checkbox visibility for full training, payload omission for other methods/models,
+schema defaults and restored recipe state; generation and cancellation reuse the
+existing operation paths.
+
 ## Verification as of 2026-10-10
 
+- Quantized-training phase: all Iris tests plus shared training capability, CFG
+  resolver and metric-demand gates passed (145 cases). Changed Python compiled,
+  routes/pipeline/full and LoRA trainers imported and OpenAPI parsed with CUDA
+  uninitialized. Frontend static review passed; owner build/type-check is pending.
 - Iris native/generation/hooks/full-trainer plus shared capability/CFG suites:
   115 tests passed after the packed-artifact phase, including the architecture-mirror gate. All changed Python compiled, routes/full trainer/train runner
   imported and OpenAPI parsed with CUDA uninitialized. Shared sample plumbing
@@ -198,10 +230,10 @@ recorded in the local audit and download manifest.
 | Native/shared velocity training hooks | Public full trainer; CPU math/gradients/MNT/reconstruction/REPA captures verified | Remaining options and EMA acceptance |
 | DPM++ / Euler / Heun sampling | Public pipeline wired, CPU verified | Running API lifecycle and actual-weight GPU images |
 | Img2img / mask operation | Pipeline wired, exact CPU source/mask preservation | Outpaint acceptance and full resize policies |
-| Generation LoRA / training adapters | LoRA/LoHa/LoKr/DoRA CPU train/save/resume/generation/stack/cleanup verified | Quantized pair gates and actual-weight GPU |
-| Full / LoRA / ReLoRA / ControlNet training | Public full and LoRA training save/resume verified; ReLoRA/ControlNet pending and refused | Quantized training and actual-weight GPU coverage |
+| Generation LoRA / training adapters | Dense LoRA/LoHa/LoKr/DoRA and packed additive families CPU train/save/resume/generation/cleanup verified | Packed DoRA implementation and actual-weight GPU |
+| Full / LoRA / ReLoRA / ControlNet training | Public full/LoRA save/resume; packed full opt-in materialization and additive training CPU verified | ReLoRA/ControlNet, remaining options and actual-weight GPU |
 | Cache / REPA / loss options / memory options | Four TE modes, content-identified cache, MNT/CFG/accumulation and REPA hooks CPU verified | Full option matrix, remaining memory paths |
-| INT8 ConvRot / INT8 / FP8 | CPU packed save/load/aliases/forward/gradients and official ConvRot derivative verified | Runtime controls, quantized training, GPU error/image acceptance |
+| INT8 ConvRot / INT8 / FP8 | CPU packed save/load/aliases/forward/gradients and official ConvRot derivative verified | Runtime controls, optimized quantized training, GPU error/image acceptance |
 | Depth / restoration | Upstream native code present | Separate package operation routing and UI |
 | Iris U-net/hybrid | Shared main changes merged | Stream/PiT grid, module/artifact/optimizer ownership |
 | OpenAPI / public defaults / frontend | Basic image model/default/sampler wiring; static review | Advanced controls, full operation review; owner build |

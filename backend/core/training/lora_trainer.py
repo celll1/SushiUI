@@ -328,6 +328,8 @@ class LoRATrainer(BaseTrainer):
                     raise ValueError(f"Ming LoRA resume {field} does not match this run")
 
         if getattr(self,"is_iris_3b",False):
+            from core.models.iris_3b.training_quantization import validate_resume
+            validate_resume(self,metadata)
             expected={"model_type":"iris_3b","lora_rank":str(self.lora_rank),
                       "lora_alpha":str(self.lora_alpha)}
             if any(metadata.get(key)!=value for key,value in expected.items()):

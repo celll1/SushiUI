@@ -11,6 +11,15 @@ class Iris3BFullParameterAdapter(BaseFullParameterAdapter):
         trainer = self.trainer
         if getattr(trainer, "train_text_encoder", False):
             raise ValueError("Iris text-encoder training integration is pending")
+        from api.param_defaults import TRAINING_DEFAULTS
+        choice=trainer.config.get("full_finetune_dequantize_int8_base",TRAINING_DEFAULTS["full_finetune_dequantize_int8_base"])
+        if type(choice) is not bool:raise ValueError("Iris full materialization requires a boolean opt-in")
+        if choice:
+            from core.models.iris_3b.quantization import materialize_model
+            device=next(trainer.transformer.parameters()).device
+            trainer.transformer.to("cpu")
+            try:materialize_model(trainer.transformer,trainer.weight_dtype)
+            finally:trainer.transformer.to(device)
         reject_quantized_base(trainer.transformer, model_label="Iris-3B")
         trainer.transformer.requires_grad_(bool(trainer.train_unet)).train()
         trainer.text_encoder.requires_grad_(False).eval()
@@ -49,7 +58,11 @@ class Iris3BLoRAAdapter(BaseLoRAAdapter):
         from core.adapters import is_adapter_covered
         from .base_adapter import LORA_COMPONENT_UNET
         owner=self.trainer
-        reject_quantized_base(owner.transformer,model_label="Iris adapter base")
+        from core.models.iris_3b.training_quantization import packed_contract,pin_dequantized
+        owner.iris_packed_base_training=packed_contract(owner.transformer)
+        if self.adapter_spec.weight_decompose and owner.iris_packed_base_training is not None:
+            raise ValueError("Iris DoRA requires a floating base; materialize before training")
+        pin_dequantized(owner.transformer)
         owner.transformer.requires_grad_(False).train()
         owner.text_encoder.requires_grad_(False).eval()
         count=0
@@ -73,6 +86,7 @@ class Iris3BLoRAAdapter(BaseLoRAAdapter):
             LORA_COMPONENT_UNET:lambda:resolve_component_lr(self.trainer,"unet_lr",label="Iris adapter")})
 
     def checkpoint_metadata(self,lora_layers,step,epoch):
-        return {"model_type":"iris_3b","modelspec.architecture":"iris_3b","format":"pt",
+        from core.models.iris_3b.training_quantization import checkpoint_metadata
+        return {**checkpoint_metadata(self.trainer),"model_type":"iris_3b","modelspec.architecture":"iris_3b","format":"pt",
             "lora_rank":str(self.lora_rank),"lora_alpha":str(self.lora_alpha),
             "step":str(step),"epoch":str(epoch)}

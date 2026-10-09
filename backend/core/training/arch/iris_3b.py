@@ -17,7 +17,8 @@ class Iris3BArchHandler(ArchHandler):
     wires_sample_step_progress = True
     adapter_capability = declare_adapter_capability("iris_3b", additive_family=True,
         initial_dora="dense_only", additive_reason="Iris decomposed LoHa/LoKr integration is pending",
-        quantized_base_reason="Iris quantized adapter integration is pending")
+        quantized_base_additive_family=True,
+        quantized_base_reason="Additive Iris adapters use a pinned dequant forward; DoRA requires a floating base")
 
     def lora_adapter_class(self):
         from core.training.adapters.iris_3b_adapter import Iris3BLoRAAdapter

@@ -39,7 +39,10 @@ def generation_adapters(model,configs,*,resolve_path,warn=None):
     components=[AdapterComponent(name="transformer",module=model,
         iter_targets=iter_lora_slots,build_branch=build)]
     try:
-        session.load(session.parse(configs),components)
-        yield session
+        files=session.parse(configs)
+        from .training_quantization import generation_policy
+        with generation_policy(model,files):
+            session.load(files,components)
+            yield session
     finally:
         session.release()

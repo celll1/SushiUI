@@ -1,0 +1,93 @@
+"""Iris image operations with staged conditioner and pixel-space previews."""
+
+import random
+import numpy as np
+from PIL import Image, ImageFilter
+import torch
+
+from api.param_defaults import image_defaults_for_arch
+from core.models.iris_3b.runtime import IrisCancelled, sample
+
+
+def pixels_to_image(pixels):
+    values = ((pixels[0].float().clamp(-1, 1) + 1) * 127.5).round()
+    return Image.fromarray(values.permute(1, 2, 0).to('cpu', torch.uint8).numpy())
+
+
+class Iris3BMixin:
+    def _iris_3b_preflight(self, params):
+        if not self.iris_3b_components:
+            raise RuntimeError("Iris-3B is not loaded")
+        for key in ("loras", "controlnets", "style_transfer", "style_transfers", "vae_path",
+                    "text_encoder_path", "enable_block_swap", "nag_enable", "spectrum_enable",
+                    "fbcache_enable", "use_torch_compile", "input_latent_id", "vae_tiling"):
+            if params.get(key):
+                raise ValueError(f"Iris-3B {key} integration is pending")
+        for key in ("unet_quantization", "text_encoder_quantization"):
+            if params.get(key) not in (None, "", "none"):
+                raise ValueError(f"Iris-3B {key} integration is pending")
+        return image_defaults_for_arch("iris_3b") | params
+
+    def _iris_3b_generate(self, params, source_image=None, mask_image=None,
+                          progress_callback=None, step_callback=None):
+        params = self._iris_3b_preflight(params)
+        components = self.iris_3b_components
+        model, cfg, encoder = components['transformer'], components['config'], components['text_encoder']
+        width, height = int(params['width']), int(params['height'])
+        if width <= 0 or height <= 0 or width % cfg.model.patch_size or height % cfg.model.patch_size:
+            raise ValueError(f"Iris-3B width/height must be multiples of {cfg.model.patch_size}")
+        if step_callback is not None:
+            raise ValueError("Iris-3B LoRA step scheduling integration is pending")
+        if self.cancel_requested:
+            raise IrisCancelled("Iris generation cancelled")
+        seed = int(params['seed'])
+        if seed < 0:
+            seed = random.SystemRandom().randrange(2**32)
+        source = mask = None
+        if source_image is not None:
+            filters = {'lanczos': Image.Resampling.LANCZOS, 'bicubic': Image.Resampling.BICUBIC,
+                       'bilinear': Image.Resampling.BILINEAR, 'nearest': Image.Resampling.NEAREST}
+            method = params['resampling_method']
+            if method not in filters:
+                raise ValueError(f"Unsupported Iris resampling method: {method}")
+            image = source_image.convert('RGB').resize((width,height), filters[method])
+            source = torch.from_numpy(np.asarray(image).copy()).permute(2,0,1).unsqueeze(0).float()/127.5-1
+        if mask_image is not None:
+            image = mask_image.convert('L').resize((width,height),Image.Resampling.BILINEAR)
+            if params['mask_blur']:
+                image = image.filter(ImageFilter.GaussianBlur(float(params['mask_blur'])))
+            mask = torch.from_numpy(np.asarray(image).copy()).unsqueeze(0).unsqueeze(0).float()/255
+        try:
+            te_device = 'cpu' if params['cpu_text_encoding'] else self.device
+            encoder.to(te_device)
+            positive = encoder.encode([params['prompt']])
+            negative = encoder.null(params['negative_prompt']) if float(params['cfg_scale']) != 1 else None
+            encoder.to('cpu')
+            if self.device != 'cpu':
+                torch.cuda.empty_cache()
+            model.to(self.device).eval()
+            def progress(step, total, clean):
+                if progress_callback is not None:
+                    progress_callback(step-1, total, clean.detach(), None, clean.detach())
+            pixels = sample(model,cfg,positive,negative,height=height,width=width,
+                steps=int(params['steps']),cfg_scale=float(params['cfg_scale']),seed=seed,
+                device=self.device,sampler=params['sampler'],source=source,mask=mask,
+                strength=float(params['denoising_strength']) if source is not None else 1.,
+                step_callback=progress,cancelled=lambda: self.cancel_requested)
+            return pixels_to_image(pixels), seed, 0
+        finally:
+            encoder.to('cpu')
+            model.to('cpu')
+            if self.device != 'cpu':
+                torch.cuda.empty_cache()
+
+    def _generate_txt2img_iris_3b(self, params, progress_callback=None, step_callback=None):
+        return self._iris_3b_generate(params,progress_callback=progress_callback,step_callback=step_callback)
+
+    def _generate_img2img_iris_3b(self, params, init_image, progress_callback=None, step_callback=None):
+        return self._iris_3b_generate(params,source_image=init_image,
+            progress_callback=progress_callback,step_callback=step_callback)
+
+    def _generate_inpaint_iris_3b(self, params, init_image, mask_image, progress_callback=None, step_callback=None):
+        return self._iris_3b_generate(params,source_image=init_image,mask_image=mask_image,
+            progress_callback=progress_callback,step_callback=step_callback)

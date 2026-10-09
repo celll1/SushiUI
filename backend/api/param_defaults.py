@@ -872,12 +872,17 @@ LORA_ITEM_DEFAULTS: Dict[str, Any] = {
 # contract as the video routes' `model_fields_set`/`Form(None)` split. Declared
 # Form() defaults stay the base values; the schema documents one stable shape.
 #
-# Scoped to `steps`/`cfg_scale` only: SenseNova's upstream reference operating
+# Architecture-specific image operating points: SenseNova's upstream reference operating
 # point (`SENSENOVA_GENERATION_DEFAULTS` above) is otherwise unused by any
 # route, so every real SenseNova request was served the shared 20/7.0 instead
 # of the documented 50/4.0 -- worse there than on a latent-space arch because
 # SenseNova decodes no VAE to absorb CFG overshoot.
+IRIS_3B_GENERATION_DEFAULTS: Dict[str, Any] = {
+    "steps": 100, "cfg_scale": 3.0, "sampler": "dpmpp_2m",
+}
+
 IMAGE_GEN_ARCH_OVERLAYS: Dict[str, Dict[str, Any]] = {
+    "iris_3b": dict(IRIS_3B_GENERATION_DEFAULTS),
     "sensenova": {
         "steps": SENSENOVA_GENERATION_DEFAULTS["steps"],
         "cfg_scale": SENSENOVA_GENERATION_DEFAULTS["cfg_scale"],

@@ -903,7 +903,7 @@ paths:
                     type: object
                     description: >-
                       Architecture name -> the image default keys (`steps`,
-                      `cfg_scale`) that differ from the shared `txt2img`/
+                      `cfg_scale`, `sampler`) that differ from the shared `txt2img`/
                       `img2img`/`inpaint`/`outpaint` base defaults on that
                       architecture.
                     additionalProperties:
@@ -913,6 +913,10 @@ paths:
                       sensenova:
                         steps: 50
                         cfg_scale: 4.0
+                      iris_3b:
+                        steps: 100
+                        cfg_scale: 3.0
+                        sampler: dpmpp_2m
                   lora_item:
                     type: object
                     description: >-
@@ -14860,6 +14864,7 @@ components:
           type: string
           default: euler
           example: "euler_a"
+          description: Omission resolves through image_arch_overlays for the loaded architecture (Iris-3B uses dpmpp_2m); an explicit sampler is preserved. GET /samplers lists compatible choices.
         schedule_type:
           type: string
           default: uniform
@@ -20451,6 +20456,7 @@ components:
           example: zero_token_tail_v1
 
     LoadedModelInfo:
+      description: Loaded image/video/audio model facts; Iris-3B uses type iris_3b and native RGB pixel-space generation with no VAE.
       type: object
       additionalProperties: true
       properties:

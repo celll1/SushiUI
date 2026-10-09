@@ -2025,6 +2025,8 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
       else if (prevHadOverlay && base?.steps !== undefined) next.steps = base.steps as number;
       if ("cfg_scale" in overlay) next.cfg_scale = overlay.cfg_scale as number;
       else if (prevHadOverlay && base?.cfg_scale !== undefined) next.cfg_scale = base.cfg_scale as number;
+      if ("sampler" in overlay) next.sampler = overlay.sampler as typeof next.sampler;
+      else if (prevHadOverlay && base?.sampler !== undefined) next.sampler = base.sampler as typeof next.sampler;
       return next;
     });
   }, [isVideo, imageDefaultsArch, generationDefaults, params.image_defaults_arch]);

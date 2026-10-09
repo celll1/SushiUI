@@ -210,7 +210,7 @@ FEATURE_LABELS: Dict[str, str] = {
 # ARCH_UNSUPPORTED[arch][feature] = short factual reason the feature has no
 # effect on that architecture.
 # ---------------------------------------------------------------------------
-_DIT_ARCHS = ["zimage", "flux2", "ideogram4", "lens", "minit2i", "anima", "krea2", "qwen_image_21", "ming_image_01", "ltx2", "acestep",
+_DIT_ARCHS = ["iris_3b", "zimage", "flux2", "ideogram4", "lens", "minit2i", "anima", "krea2", "qwen_image_21", "ming_image_01", "ltx2", "acestep",
               "minimax_h3", "minimax_music3", "sensenova", "yue2"]
 # Both Spectrum and FBCache are wired for every image DiT arch through the
 # same shared pattern (spectrum_params=params -> build_output_forecaster() /
@@ -602,6 +602,13 @@ def _add(arch: str, feature: str, reason: str) -> None:
 def _add_supported_values(arch: str, feature: str, values: List[str]) -> None:
     ARCH_SUPPORTED_VALUES.setdefault(arch, {})[feature] = list(values)
 
+
+# Internal Iris native paths are exposed incrementally after their runtime gates.
+for _feature in ("lora", "controlnets", "style_transfer", "unet_quantization",
+                 "text_encoder_quantization", "block_swap", "cfg_schedule", "advanced_cfg",
+                 "nag", "spectrum", "fbcache", "te_override", "vae_override", "vae_tiling",
+                 "attention_type", "attention_impl"):
+    _add("iris_3b", _feature, "Iris-3B integration of this control is pending")
 
 # use_torch_compile: only wired into the U-Net (SD1.5/SDXL) path; DiT archs
 # run their own forward and never consult it.

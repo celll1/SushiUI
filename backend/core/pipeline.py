@@ -29,7 +29,7 @@ from core.prompts.processors import PromptEditingProcessor
 from core.inference.schedulers import get_scheduler
 from core.inference.custom_sampling import custom_sampling_loop, custom_img2img_sampling_loop, custom_inpaint_sampling_loop
 from core.inference.generation_timing import generation_timer
-from core.pipeline_backends import ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, Ideogram4Mixin, MiniT2IMixin, Krea2Mixin, QwenImage21Mixin, MingImage01Mixin, LTX2Mixin, AceStepMixin, MiniMaxH3Mixin, MiniMaxMusic3Mixin, SenseNovaMixin, SenseNovaSDXLChimeraMixin, YuE2Mixin
+from core.pipeline_backends import Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, Ideogram4Mixin, MiniT2IMixin, Krea2Mixin, QwenImage21Mixin, MingImage01Mixin, LTX2Mixin, AceStepMixin, MiniMaxH3Mixin, MiniMaxMusic3Mixin, SenseNovaMixin, SenseNovaSDXLChimeraMixin, YuE2Mixin
 
 LAST_MODEL_CONFIG_FILE = Path("last_model.json")
 
@@ -37,6 +37,7 @@ LAST_MODEL_CONFIG_FILE = Path("last_model.json")
 # of the component-dict architectures, shared by the model-reload cleanup and by
 # release_gpu_memory(): a new architecture is listed here once.
 ARCH_COMPONENT_SETS = (
+    ("iris_3b_components", "Iris-3B", "is_iris_3b_model"),
     ("zimage_components", "Z-Image", "is_zimage_model"),
     ("flux2_components", "FLUX.2", "is_flux2_model"),
     ("anima_components", "Anima", "is_anima_model"),
@@ -139,7 +140,7 @@ def offload_component_to_cpu(name: str, component, released: List[tuple]) -> int
     return nbytes
 
 
-class DiffusionPipelineManager(ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, Ideogram4Mixin, MiniT2IMixin, Krea2Mixin, QwenImage21Mixin, MingImage01Mixin, LTX2Mixin, AceStepMixin, MiniMaxH3Mixin, MiniMaxMusic3Mixin, SenseNovaMixin, SenseNovaSDXLChimeraMixin, YuE2Mixin):
+class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, Ideogram4Mixin, MiniT2IMixin, Krea2Mixin, QwenImage21Mixin, MingImage01Mixin, LTX2Mixin, AceStepMixin, MiniMaxH3Mixin, MiniMaxMusic3Mixin, SenseNovaMixin, SenseNovaSDXLChimeraMixin, YuE2Mixin):
     def __init__(self):
         self.txt2img_pipeline: Optional[StableDiffusionPipeline] = None
         self.img2img_pipeline: Optional[StableDiffusionImg2ImgPipeline] = None
@@ -194,6 +195,8 @@ class DiffusionPipelineManager(ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, I
         self.is_ideogram4_model: bool = False
 
         # MiniT2I components (pixel-space MM-JiT + FLAN-T5, NO VAE). Flow matching, x0 pred.
+        self.iris_3b_components: Optional[Dict[str, Any]] = None
+        self.is_iris_3b_model = False
         self.minit2i_components: Optional[Dict[str, Any]] = None
         self.is_minit2i_model: bool = False
 
@@ -295,6 +298,8 @@ class DiffusionPipelineManager(ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, I
         generation request.  Returns one of:
           "flux2", "zimage", "sdxl", "sd15", or "unknown".
         """
+        if self.is_iris_3b_model:
+            return "iris_3b"
         if self.is_flux2_model:
             return "flux2"
         if self.is_zimage_model:
@@ -718,6 +723,20 @@ class DiffusionPipelineManager(ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, I
                 self._save_last_model(source_type, source, pipeline_type)
 
                 print("[Pipeline] FLUX.2 model loaded successfully")
+                return
+
+            if isinstance(model_result, dict) and model_result.get("type") == "iris_3b":
+                self.iris_3b_components = model_result
+                self.is_iris_3b_model = True
+                self.current_model = model_id
+                self.current_attention_type = "normal"
+                self.current_model_info = {
+                    "source_type": source_type, "source": source, "type": "iris_3b",
+                    "is_v_prediction": False, "generation_available": True,
+                    "latent_channels": 3, "vae_type": "none", "vae_scale_factor": 1,
+                    "dit_rewiring_token_stride": model_result["config"].model.patch_size,
+                }
+                self._save_last_model(source_type, source, pipeline_type)
                 return
 
             # Check if Anima (must come before Z-Image since both have "transformer")
@@ -4378,6 +4397,8 @@ class DiffusionPipelineManager(ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, I
             return self._generate_txt2img_ideogram4(params, progress_callback, step_callback)
 
         # MiniT2I handling (pixel-space MM-JiT)
+        if self.is_iris_3b_model:
+            return self._generate_txt2img_iris_3b(params, progress_callback, step_callback)
         if self.is_minit2i_model:
             return self._generate_txt2img_minit2i(params, progress_callback, step_callback)
         if self.is_krea2_model:
@@ -5078,6 +5099,7 @@ class DiffusionPipelineManager(ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, I
         if params.get("input_latent_id") and (
             self.is_zimage_model or self.is_flux2_model or self.is_anima_model
             or self.is_lens_model or self.is_ideogram4_model or self.is_minit2i_model
+            or self.is_iris_3b_model
             or self.is_krea2_model or self.is_ltx2_model or self.is_sensenova_model
             or self.is_qwen_image_21_model
             or self.is_sensenova_sdxl_chimera_model
@@ -5109,6 +5131,8 @@ class DiffusionPipelineManager(ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, I
         if self.is_ideogram4_model:
             return self._generate_img2img_ideogram4(params, init_image, progress_callback, step_callback)
 
+        if self.is_iris_3b_model:
+            return self._generate_img2img_iris_3b(params, init_image, progress_callback, step_callback)
         if self.is_minit2i_model:
             return self._generate_img2img_minit2i(params, init_image, progress_callback, step_callback)
         if self.is_krea2_model:
@@ -5881,6 +5905,8 @@ class DiffusionPipelineManager(ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, I
             return self._generate_inpaint_ideogram4(params, init_image, mask_image, progress_callback, step_callback)
 
         # MiniT2I inpaint (repaint approach)
+        if self.is_iris_3b_model:
+            return self._generate_inpaint_iris_3b(params, init_image, mask_image, progress_callback, step_callback)
         if self.is_minit2i_model:
             return self._generate_inpaint_minit2i(params, init_image, mask_image, progress_callback, step_callback)
         if self.is_krea2_model:

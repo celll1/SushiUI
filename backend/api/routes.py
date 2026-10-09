@@ -1289,7 +1289,7 @@ async def generate_txt2img(
     ming_image_01_layers: int = Form(GENERATION_DEFAULTS["ming_image_01_layers"], ge=1),
     ming_image_01_partition: str = Form(json.dumps(GENERATION_DEFAULTS["ming_image_01_partition"])),
     qwen_image_21_partition: str = Form(json.dumps(GENERATION_DEFAULTS["qwen_image_21_partition"])),
-    sampler: str = Form("euler"),
+    sampler: Optional[str] = Form(None),
     schedule_type: str = Form("uniform"),
     seed: int = Form(-1),
     ancestral_seed: int = Form(-1),
@@ -1601,21 +1601,17 @@ async def generate_txt2img(
         }
         params.update(_override_meta)
 
-        # Per-architecture image defaults (steps/cfg_scale only, IMAGE_GEN_ARCH_OVERLAYS)
-        # for the fields this request OMITTED -- fills an omitted steps/cfg_scale
-        # from the loaded arch's overlay (SenseNova's 50/4.0) instead of the shared
-        # 20/7.0. `_img_arch` is the same `current_model_info["type"]` string the
-        # video routes read.
+        # Omitted values follow the loaded architecture; explicit values survive.
         _img_arch = (pipeline_manager.current_model_info or {}).get("type")
         _img_omitted = {key for key, value in (
-            ("steps", steps), ("cfg_scale", cfg_scale),
+            ("steps", steps), ("cfg_scale", cfg_scale), ("sampler", sampler),
         ) if value is None}
         _img_defaults = resolve_image_defaults(params, set(params) - _img_omitted, _img_arch,
             profile=(pipeline_manager.current_model_info or {}).get("profile"))
         # The sentinel locals are still None for an omitted field; re-read them
         # so later code that uses the local rather than `params` sees the
         # resolved value.
-        steps, cfg_scale = params["steps"], params["cfg_scale"]
+        steps, cfg_scale, sampler = params["steps"], params["cfg_scale"], params["sampler"]
 
         # Log params without large base64 data
         print(f"txt2img generation params: {sanitize_params_for_logging(params)}")
@@ -2301,7 +2297,7 @@ async def generate_img2img(
     qwen_image_21_partition: str = Form(json.dumps(GENERATION_DEFAULTS["qwen_image_21_partition"])),
     denoising_strength: float = Form(0.75),
     img2img_fix_steps: bool = Form(True),
-    sampler: str = Form("euler"),
+    sampler: Optional[str] = Form(None),
     schedule_type: str = Form("uniform"),
     seed: int = Form(-1),
     ancestral_seed: int = Form(-1),
@@ -2636,14 +2632,14 @@ async def generate_img2img(
         # see /generate/txt2img's identical block for the reason.
         _img_arch = (pipeline_manager.current_model_info or {}).get("type")
         _img_omitted = {key for key, value in (
-            ("steps", steps), ("cfg_scale", cfg_scale),
+            ("steps", steps), ("cfg_scale", cfg_scale), ("sampler", sampler),
         ) if value is None}
         _img_defaults = resolve_image_defaults(params, set(params) - _img_omitted, _img_arch,
             profile=(pipeline_manager.current_model_info or {}).get("profile"))
         # See /generate/txt2img: the sentinel locals are still None for an
         # omitted field, and `steps` is used below (progress callback,
         # actual_steps).
-        steps, cfg_scale = params["steps"], params["cfg_scale"]
+        steps, cfg_scale, sampler = params["steps"], params["cfg_scale"], params["sampler"]
 
         print(f"img2img generation params: {sanitize_params_for_logging(params)}")
 
@@ -7769,7 +7765,7 @@ async def generate_inpaint(
     qwen_image_21_partition: str = Form(json.dumps(GENERATION_DEFAULTS["qwen_image_21_partition"])),
     denoising_strength: float = Form(0.75),
     img2img_fix_steps: bool = Form(True),
-    sampler: str = Form("euler"),
+    sampler: Optional[str] = Form(None),
     schedule_type: str = Form("uniform"),
     seed: int = Form(-1),
     ancestral_seed: int = Form(-1),
@@ -8156,14 +8152,14 @@ async def generate_inpaint(
         # see /generate/txt2img's identical block for the reason.
         _img_arch = (pipeline_manager.current_model_info or {}).get("type")
         _img_omitted = {key for key, value in (
-            ("steps", steps), ("cfg_scale", cfg_scale),
+            ("steps", steps), ("cfg_scale", cfg_scale), ("sampler", sampler),
         ) if value is None}
         _img_defaults = resolve_image_defaults(params, set(params) - _img_omitted, _img_arch,
             profile=(pipeline_manager.current_model_info or {}).get("profile"))
         # See /generate/txt2img: the sentinel locals are still None for an
         # omitted field, and `steps` is used below (progress callback,
         # actual_steps).
-        steps, cfg_scale = params["steps"], params["cfg_scale"]
+        steps, cfg_scale, sampler = params["steps"], params["cfg_scale"], params["sampler"]
 
         print(f"inpaint generation params: {sanitize_params_for_logging(params)}")
 
@@ -8390,7 +8386,7 @@ async def generate_outpaint(
     # docs/guides/MODEL_FACTS.md's sensenova row for the full account.
     denoising_strength: float = Form(OUTPAINT_DEFAULTS["denoising_strength"]),
     img2img_fix_steps: bool = Form(OUTPAINT_DEFAULTS["img2img_fix_steps"]),
-    sampler: str = Form(OUTPAINT_DEFAULTS["sampler"]),
+    sampler: Optional[str] = Form(None),
     schedule_type: str = Form(OUTPAINT_DEFAULTS["schedule_type"]),
     seed: int = Form(OUTPAINT_DEFAULTS["seed"]),
     ancestral_seed: int = Form(OUTPAINT_DEFAULTS["ancestral_seed"]),
@@ -8881,14 +8877,14 @@ async def generate_outpaint(
         # field on this route.
         _img_arch = (pipeline_manager.current_model_info or {}).get("type")
         _img_omitted = {key for key, value in (
-            ("steps", steps), ("cfg_scale", cfg_scale),
+            ("steps", steps), ("cfg_scale", cfg_scale), ("sampler", sampler),
         ) if value is None}
         _img_defaults = resolve_image_defaults(params, set(params) - _img_omitted, _img_arch, OUTPAINT_DEFAULTS,
             profile=(pipeline_manager.current_model_info or {}).get("profile"))
         # See /generate/txt2img: the sentinel locals are still None for an
         # omitted field, and `steps` is used below (progress callback,
         # actual_steps).
-        steps, cfg_scale = params["steps"], params["cfg_scale"]
+        steps, cfg_scale, sampler = params["steps"], params["cfg_scale"], params["sampler"]
 
         print(f"outpaint generation params: {sanitize_params_for_logging(params)}")
 
@@ -10664,10 +10660,17 @@ async def get_samplers():
             pipeline_manager.is_lens_model or
             pipeline_manager.is_ideogram4_model or
             pipeline_manager.is_minit2i_model or
-            pipeline_manager.is_krea2_model
+            pipeline_manager.is_krea2_model or
+            pipeline_manager.is_iris_3b_model
         )
 
-        if is_flow_matching:
+        if pipeline_manager.is_iris_3b_model:
+            samplers_list = [
+                {"id": "dpmpp_2m", "name": "DPM++ 2M (Native Iris Flow)"},
+                {"id": "euler", "name": "Euler (Flow Match)"},
+                {"id": "heun", "name": "Heun (Flow Match)"},
+            ]
+        elif is_flow_matching:
             # Flow Matching samplers (Z-Image, FLUX.2)
             # Only Euler and Heun are truly different; other names map to Euler
             samplers_list = [

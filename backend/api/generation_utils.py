@@ -161,7 +161,7 @@ def process_controlnet_configs(
 # model's current clean-image estimate from the very first step.
 _PRED_X0_PREVIEW_ARCHS = frozenset({
     "anima", "zimage", "flux2", "lens", "ideogram4", "minit2i", "krea2",
-    "qwen_image_21", "ming_image_01", "sensenova",
+    "qwen_image_21", "ming_image_01", "sensenova", "iris_3b",
 })
 
 
@@ -255,7 +255,7 @@ def preview_arch_kwargs(
         # checkpoint that declares a VAE emits latents instead, and
         # `vae_preview_kind` (set just above, non-None exactly then) clears this
         # flag inside decode_latent.
-        "is_minit2i": is_minit2i or model_type == "sensenova",
+        "is_minit2i": is_minit2i or model_type in {"sensenova", "iris_3b"},
         "minit2i_vae_type": (
             (pipeline_manager.minit2i_components or {}).get("vae_type", "none")
             if is_minit2i else "none"

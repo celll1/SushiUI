@@ -1,6 +1,6 @@
 # Iris-3B integration
 
-Status: native foundation implemented; public generation/training/UI wiring pending.
+Status: native foundation and basic image generation wiring implemented; training and advanced controls pending.
 The plan is [IRIS_3B_IMPLEMENTATION_PLAN.md](IRIS_3B_IMPLEMENTATION_PLAN.md).
 
 ## Native contract
@@ -31,9 +31,17 @@ One mask value denotes generated pixels. Zero-strength img2img returns the sourc
 The upstream null disk cache lacks base-weight identity, so the wrapper computes
 null embeddings per request until shared-cache integration is implemented.
 
-These are internal model functions. They do not yet make Iris selectable in the
-public API, generation panels or trainer registry. Advanced generation controls
-and shared training options must be wired and verified before capability exposure.
+The model loader and pipeline recognize Iris native directories, raw release files
+and exported artifacts. The generation API routes txt2img/img2img/inpaint through
+the pixel sampler; outpaint uses the existing canvas/inpaint orchestration. The
+four image panels consume the schema-owned 100-step/CFG-3/DPM++ defaults, and
+GET /samplers reports the three implemented choices. Explicit sampler requests
+remain authoritative. Preview treats predicted clean RGB as pixels without a VAE.
+
+The trainer registry and advanced generation controls remain pending. The API
+capability table marks those controls pending, and the pipeline refuses active
+adapter/quantization/component/memory controls that have not been wired. These
+are intermediate implementation boundaries, not the final integration scope.
 
 ## Verification as of 2026-10-09
 
@@ -41,6 +49,14 @@ and shared training options must be wired and verified before capability exposur
   dual/single GQA trunk, layerwise text adapter and pixel head, independent
   velocity/time math, native solver output equality, mask/source preservation,
   cancel, exact saved tensor restoration, strict refusal and optimizer continuation.
+- `backend/tests/iris_3b_generation_test.py`: 7 CPU cases passed for public model
+  detection, PIL output/progress/seed, exact source/mask preservation, error/cancel
+  cleanup, per-architecture omitted versus explicit sampler defaults and RGB preview.
+  Combined with native tests: 18 passed. Changed Python compiled, routes/pipeline
+  imported and OpenAPI parsed with CUDA uninitialized.
+- Frontend static review covered model types and schema-default transitions in all
+  four image panels. Owner build/type-check and actual API/GPU image acceptance
+  remain pending; CPU mixin tests do not substitute for those checks.
 - 122 upstream native/flow/text/activation-checkpoint tests passed against the
   vendored namespace. Three upstream distributed-trainer/Muon cases were excluded
   because those implementations are deliberately not vendored. Official configs
@@ -72,15 +88,15 @@ and shared training options must be wired and verified before capability exposur
 | Official package / floating loader | CPU verified against real T2I weights and TE | GPU generation |
 | Native/shared artifact save/reload | CPU verified, single/sharded | Integration with trainer checkpoint state |
 | Native velocity training loss | CPU forward/backward verified | Shared dataset/trainer/options/EMA/resume |
-| DPM++ / Euler / Heun sampling | Internal CPU verified | API lifecycle, actual TE and GPU images |
-| Img2img / mask operation | Internal CPU verified | Inpaint/outpaint API/UI and resize policies |
+| DPM++ / Euler / Heun sampling | Public pipeline wired, CPU verified | Running API lifecycle and actual-weight GPU images |
+| Img2img / mask operation | Pipeline wired, exact CPU source/mask preservation | Outpaint acceptance and full resize policies |
 | Generation LoRA / training adapters | Pending | Shared session, pair-specific round trips |
 | Full / LoRA / ReLoRA / ControlNet training | Pending assessment and wiring | Public preflight and real trainer coverage |
 | Cache / REPA / loss options / memory options | Pending assessment and wiring | Option-by-option applicability evidence |
 | INT8 ConvRot / FP8 / other quantization | Pending assessment | Targets, shared modulation references, reload/error measurements |
 | Depth / restoration | Upstream native code present | Separate package operation routing and UI |
 | Iris U-net/hybrid | Shared main changes merged | Stream/PiT grid, module/artifact/optimizer ownership |
-| OpenAPI / public defaults / frontend | Pending | Types, operations, state/error/cancel review; owner build |
+| OpenAPI / public defaults / frontend | Basic image model/default/sampler wiring; static review | Advanced controls, full operation review; owner build |
 | Native VAE training | Non-applicable to VAE-free Iris | Public preflight refusal |
 
 The final table will enumerate each public training option and distinguish

@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from omegaconf import OmegaConf
+from omegaconf.errors import OmegaConfBaseException
 from safetensors import safe_open
 import torch
 
@@ -41,6 +42,8 @@ def configuration(cfg):
 
 def inspect_package(path):
     path = Path(path)
+    if path.name == "model.safetensors" and (path.parent / "config.yaml").is_file():
+        path = path.parent
     if path.is_dir():
         config_path, weights = path / "config.yaml", path / "model.safetensors"
         if not config_path.is_file() or not weights.is_file():
@@ -63,7 +66,7 @@ def is_iris_package(path):
     try:
         inspect_package(path)
         return True
-    except (ValueError, OSError, TypeError, KeyError):
+    except (ValueError, OSError, TypeError, KeyError, OmegaConfBaseException):
         return False
 
 
@@ -121,3 +124,11 @@ def load_text_encoder(cfg, model_path, text_encoder_path=None):
     if not selected.is_dir() or not (selected / "config.json").is_file():
         raise ValueError("Iris requires a local Qwen3-VL text_encoder directory or explicit override")
     return IrisTextEncoder(replace(cfg.text_encoder, pretrained=str(selected)), device="cpu")
+
+
+def load_components(path, *, dtype=torch.bfloat16, text_encoder_path=None):
+    model, cfg = load_model(path, dtype=dtype)
+    encoder = load_text_encoder(cfg, path, text_encoder_path)
+    return {"type": MODEL_TYPE, "transformer": model.eval().requires_grad_(False),
+            "config": cfg, "text_encoder": encoder, "tokenizer": encoder.tokenizer,
+            "vae": None, "vae_type": "none", "vae_scale_factor": 1}

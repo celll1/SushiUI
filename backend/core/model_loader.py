@@ -8,7 +8,7 @@ from safetensors.torch import load_file
 from pathlib import Path
 
 ModelSource = Literal["safetensors", "diffusers", "huggingface", "gguf"]
-ModelType = Literal["sd15", "sdxl", "zimage", "flux2", "anima", "lens", "ideogram4", "minit2i", "krea2", "qwen_image_21", "ming_image_01", "ltx2", "acestep", "minimax_h3", "minimax_music3", "sensenova", "sensenova_sdxl_chimera", "yue2"]
+ModelType = Literal["iris_3b", "sd15", "sdxl", "zimage", "flux2", "anima", "lens", "ideogram4", "minit2i", "krea2", "qwen_image_21", "ming_image_01", "ltx2", "acestep", "minimax_h3", "minimax_music3", "sensenova", "sensenova_sdxl_chimera", "yue2"]
 
 class ModelLoader:
     """Handles loading models from various sources"""
@@ -611,6 +611,8 @@ class ModelLoader:
             return "zimage"
         if mt in ("minit2i", "krea2", "qwen_image_21", "anima", "lens", "ideogram4", "sensenova", "sensenova_sdxl_chimera", "ltx2", "minimax_h3"):
             return mt
+        if mt in ("iris_3b", "iris-3b"):
+            return "iris_3b"
         if mt == "siglip2_vision_encoder":
             return "vision_encoder"
         return None
@@ -646,6 +648,10 @@ class ModelLoader:
         # not a filesystem path — handled by the in-memory build path in the loader.
         if isinstance(model_path, str) and model_path.startswith("scratch:minit2i:"):
             return "minit2i"
+
+        from core.models.iris_3b.loader import is_iris_package
+        if is_iris_package(model_path):
+            return "iris_3b"
 
         from core.models.ming_image_01.discovery import discover_native_package
         if discover_native_package(model_path) is not None:
@@ -2337,6 +2343,10 @@ class ModelLoader:
             model_type, text_encoder_file, clip_projection_file)
         ModelLoader._refuse_hybrid_on_other_arch(model_type, hybrid)
 
+        if model_type == "iris_3b":
+            from core.models.iris_3b.loader import load_components
+            return load_components(file_path)
+
         # FLUX.2 format
         if model_type == "flux2":
             print(f"[ModelLoader] Loading as FLUX.2 Klein (Flux2Transformer2DModel)")
@@ -2829,6 +2839,10 @@ class ModelLoader:
         ModelLoader._refuse_load_time_te_choice(
             model_type, text_encoder_file, clip_projection_file)
         ModelLoader._refuse_hybrid_on_other_arch(model_type, hybrid)
+
+        if model_type == "iris_3b":
+            from core.models.iris_3b.loader import load_components
+            return load_components(model_path)
 
         # Z-Image uses component-based loading
         if model_type == "zimage":

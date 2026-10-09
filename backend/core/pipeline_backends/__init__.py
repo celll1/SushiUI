@@ -5,6 +5,7 @@ verbatim from the former monolithic pipeline.py. They are composed onto the sing
 DiffusionPipelineManager instance, so `self.*` cross-references resolve via the MRO.
 """
 
+from core.pipeline_backends.iris_3b import Iris3BMixin
 from core.pipeline_backends.zimage import ZImageMixin
 from core.pipeline_backends.flux2 import Flux2Mixin
 from core.pipeline_backends.anima import AnimaMixin
@@ -23,6 +24,7 @@ from core.pipeline_backends.sensenova_sdxl_chimera import SenseNovaSDXLChimeraMi
 from core.pipeline_backends.yue2 import YuE2Mixin
 
 __all__ = [
+    "Iris3BMixin",
     "ZImageMixin",
     "Flux2Mixin",
     "AnimaMixin",

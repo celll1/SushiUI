@@ -657,6 +657,8 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
       else if (prevHadOverlay && base?.steps !== undefined) next.steps = base.steps;
       if ("cfg_scale" in overlay) next.cfg_scale = overlay.cfg_scale as number;
       else if (prevHadOverlay && base?.cfg_scale !== undefined) next.cfg_scale = base.cfg_scale;
+      if ("sampler" in overlay) next.sampler = overlay.sampler as typeof next.sampler;
+      else if (prevHadOverlay && base?.sampler !== undefined) next.sampler = base.sampler as typeof next.sampler;
       return next;
     });
   }, [isAudio, isVideo, imageDefaultsArch, generationDefaults, params.image_defaults_arch]);

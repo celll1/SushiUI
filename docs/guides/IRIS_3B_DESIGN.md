@@ -874,3 +874,28 @@ LoRA follows its own FP32 adapter dtype rather than `output_dtype`. These are
 bounded CPU receipts, not live API, GPU or changing-dataset resume acceptance.
 The training panel now explains completed-epoch semantics and sources the edited
 save control defaults from the schema. Owner build/type-check remains pending.
+
+### Normalized attention guidance
+
+Iris generation and training previews now consume all six existing NAG controls.
+The per-forward attention route applies the shared L2 normalization/blend to
+image tokens after joint attention and before native gates/projection. Text
+outputs and the CFG unconditional branch remain unchanged; the guided image
+attention is written to both positive and NAG-negative groups. Text adapter and
+PiT self-attention retain their native operation. The instance-local override
+restores previous routes even if an attention operation raises.
+
+`nag_sigma_end` uses the noise-to-signal ratio `s/(1-s)` of the native flow level,
+matching the shared sigma interpretation; zero keeps NAG active throughout.
+Blank NAG negative prompt uses the operation's negative prompt. NAG off,
+alpha zero and scale one skip extra conditioning/model batches. The original
+sampler remains bit-exact when NAG is disabled.
+
+CPU receipts cover the independent attention-output formula, CFG on/off across
+three samplers, cutoff values, nested routing and errors, actual full/LoRA Heun
+previews, YAML/runner controls, and residual/hybrid topology retention. Related
+regression: 209 cases, plus three rewired/error cases. Actual-weight GPU,
+external-kernel and packed-weight NAG acceptance remain pending. Four image
+panels now source NAG numeric fallbacks from central defaults and preserve zero
+values; the capability response exposes NAG and all training-preview fields.
+The training panel explains Iris cutoff units; owner build/type-check is pending.

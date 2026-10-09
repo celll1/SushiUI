@@ -33,7 +33,7 @@ def test_yaml_runner_roundtrip_preserves_guidance_and_zero_bounds(kind):
     assert resolved["sampler"] == "heun"
     assert (resolved["width"], resolved["height"], resolved["sample_steps"],
             resolved["guidance_scale"], resolved["seed"], resolved["sample_every"]) == (32,32,2,1.,17,1)
-    for key in ("schedule_type", "nag_enable", "sensenova_cfg_norm"):
+    for key in ("schedule_type", "sensenova_cfg_norm"):
         assert key not in section
 
 
@@ -52,7 +52,7 @@ def test_real_training_preview_consumes_controls_and_records_png(tmp_path, monke
     calls = []
     original = iris_3b_ops.sample
     def sampled(model, cfg, positive, negative, **kwargs):
-        assert kwargs["guidance"] == values
+        assert {key:kwargs["guidance"][key] for key in CONTROL_KEYS} == values
         assert (negative is not None) == (kind != "constant")
         assert kwargs["sampler"] == "heun" and kwargs["seed"] == 17
         calls.append(1)
@@ -78,7 +78,8 @@ def test_real_training_preview_consumes_controls_and_records_png(tmp_path, monke
                 assert image.info["sampler"] == "heun"
                 assert image.info["prompt"] == "red fox"
                 assert image.info["negative_prompt"] == "blue cat"
-                assert "schedule_type" not in image.info and "nag_enable" not in image.info
+                assert "schedule_type" not in image.info
+                assert image.info["nag_enable"] == "False"
         assert owner.transformer.training
         assert next(owner.iris_3b_encoder.decoder.parameters()).device.type == "cpu"
         assert list(owner.output_dir.glob("*step_000001.safetensors"))

@@ -182,7 +182,9 @@ def train_step(trainer, ctx):
 
 
 def generate_sample(trainer, ctx):
+    from core.models.iris_3b.nag import NAG_KEYS, resolve_nag, enabled as nag_enabled
     guidance = resolve_guidance({key: getattr(ctx, key) for key in CONTROL_KEYS})
+    guidance.update(resolve_nag({key:getattr(ctx,key) for key in NAG_KEYS}))
     encoder, model = trainer.iris_3b_encoder, trainer.transformer
     encoder_device = next(encoder.decoder.parameters()).device
     was_training = model.training
@@ -192,6 +194,7 @@ def generate_sample(trainer, ctx):
         positive = encoder.encode([ctx.prompt])
         negative = (encoder.null(ctx.negative_prompt)
                     if requires_negative(ctx.guidance_scale, guidance) else None)
+        nag_negative=encoder.null(guidance["nag_negative_prompt"] or ctx.negative_prompt) if nag_enabled(guidance) else None
         encoder.to("cpu")
         model.to(trainer.device).eval()
         def cancelled():
@@ -204,7 +207,8 @@ def generate_sample(trainer, ctx):
             width=ctx.width, height=ctx.height, steps=ctx.num_inference_steps,
             cfg_scale=ctx.guidance_scale, seed=ctx.seed, sampler=ctx.sampler,
             device=trainer.device, step_callback=progress,
-            cancelled=cancelled, guidance=guidance)
+            cancelled=cancelled, guidance=guidance, nag_negative=nag_negative,
+            attention_type=trainer.attention_backend)
         from core.pipeline_backends.iris_3b import pixels_to_image
         return pixels_to_image(output)
     finally:

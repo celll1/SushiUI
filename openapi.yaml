@@ -15433,6 +15433,7 @@ components:
         nag_enable:
           type: boolean
           default: false
+          description: Normalized Attention Guidance. Iris applies L2 guidance to joint attention image tokens; its sigma cutoff is the noise-to-signal ratio s/(1-s).
         nag_scale:
           type: number
           default: 5.0
@@ -29464,7 +29465,7 @@ components:
         sample_nag_enable:
           type: boolean
           default: false
-          description: Enables Normalized Attention Guidance for SD1.5/SDXL previews.
+          description: Enables Normalized Attention Guidance for supported previews, including Iris pixel-space joint attention. Iris sigma cutoff uses the noise-to-signal ratio s/(1-s).
         sample_nag_scale:
           type: number
           default: 5.0

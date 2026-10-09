@@ -8657,6 +8657,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <input type="checkbox" checked={Boolean(params.sample_nag_enable)} onChange={(e) => updateParam("sample_nag_enable", e.target.checked)} />
                 Enable NAG
               </label>}
+              {sampleNagSupported && params.sample_nag_enable && trainingSampleArch === "iris_3b" && <p className="text-xs text-gray-500 mt-2">Iris applies NAG to joint attention image tokens. Sigma end uses the noise-to-signal ratio; 0 keeps NAG active throughout sampling.</p>}
               {sampleNagSupported && params.sample_nag_enable && <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mt-3">
                 {([
                   ['sample_nag_scale', 'NAG scale'], ['sample_nag_tau', 'NAG tau'],

@@ -463,5 +463,35 @@
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_checkpoint_options_test.py",
     "scope": "tiny Iris full/LoRA × MNT 1/2 の実共有 trainer。3 batch × 4 epoch で step/epoch cadence を独立期待値と照合、最終保存の重複なし、weight保持3とoptimizer保持1、run_nameとstate対応、full BF16/LoRA FP32保存を確認。epoch は推定item数ではなく実batch境界。GPU、disk-full、動的dataset変更/epoch resume はこの検証の対象外。"
+  },
+  "sample_nag_enable": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_nag_test.py",
+    "scope": "joint attention画像tokenへの共有L2 NAG独立式、CFG有無×3sampler、cutoff 0/3/100000のnoise/signal単位、scale1 no-op、nested/例外復元、native/residual/hybrid、実full/LoRA Heun preview、YAML/runnerの6値とzero cutoffをCPU検証。TE・PiT attentionは変更しない。実weight GPU、packed NAG、外部kernel、owner buildは未受入。"
+  },
+  "sample_nag_scale": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_nag_test.py",
+    "scope": "joint attention画像tokenへの共有L2 NAG独立式、CFG有無×3sampler、cutoff 0/3/100000のnoise/signal単位、scale1 no-op、nested/例外復元、native/residual/hybrid、実full/LoRA Heun preview、YAML/runnerの6値とzero cutoffをCPU検証。TE・PiT attentionは変更しない。実weight GPU、packed NAG、外部kernel、owner buildは未受入。"
+  },
+  "sample_nag_tau": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_nag_test.py",
+    "scope": "joint attention画像tokenへの共有L2 NAG独立式、CFG有無×3sampler、cutoff 0/3/100000のnoise/signal単位、scale1 no-op、nested/例外復元、native/residual/hybrid、実full/LoRA Heun preview、YAML/runnerの6値とzero cutoffをCPU検証。TE・PiT attentionは変更しない。実weight GPU、packed NAG、外部kernel、owner buildは未受入。"
+  },
+  "sample_nag_alpha": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_nag_test.py",
+    "scope": "joint attention画像tokenへの共有L2 NAG独立式、CFG有無×3sampler、cutoff 0/3/100000のnoise/signal単位、scale1 no-op、nested/例外復元、native/residual/hybrid、実full/LoRA Heun preview、YAML/runnerの6値とzero cutoffをCPU検証。TE・PiT attentionは変更しない。実weight GPU、packed NAG、外部kernel、owner buildは未受入。"
+  },
+  "sample_nag_sigma_end": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_nag_test.py",
+    "scope": "joint attention画像tokenへの共有L2 NAG独立式、CFG有無×3sampler、cutoff 0/3/100000のnoise/signal単位、scale1 no-op、nested/例外復元、native/residual/hybrid、実full/LoRA Heun preview、YAML/runnerの6値とzero cutoffをCPU検証。TE・PiT attentionは変更しない。実weight GPU、packed NAG、外部kernel、owner buildは未受入。"
+  },
+  "sample_nag_negative_prompt": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_nag_test.py",
+    "scope": "joint attention画像tokenへの共有L2 NAG独立式、CFG有無×3sampler、cutoff 0/3/100000のnoise/signal単位、scale1 no-op、nested/例外復元、native/residual/hybrid、実full/LoRA Heun preview、YAML/runnerの6値とzero cutoffをCPU検証。TE・PiT attentionは変更しない。実weight GPU、packed NAG、外部kernel、owner buildは未受入。"
   }
 }

@@ -8,6 +8,7 @@ import torch
 from api.param_defaults import image_defaults_for_arch
 from core.models.iris_3b.runtime import IrisCancelled, sample
 from core.models.iris_3b.guidance import resolve_guidance, requires_negative
+from core.models.iris_3b.nag import resolve_nag, enabled as nag_enabled
 
 
 def pixels_to_image(pixels):
@@ -35,7 +36,7 @@ class Iris3BMixin:
         if not self.iris_3b_components:
             raise RuntimeError("Iris-3B is not loaded")
         for key in ("controlnets", "style_transfer", "style_transfers", "vae_path",
-                    "text_encoder_path", "enable_block_swap", "nag_enable", "spectrum_enable",
+                    "text_encoder_path", "enable_block_swap", "spectrum_enable",
                     "fbcache_enable", "use_torch_compile", "input_latent_id", "vae_tiling"):
             if params.get(key):
                 raise ValueError(f"Iris-3B {key} integration is pending")
@@ -45,6 +46,7 @@ class Iris3BMixin:
         from core.models.iris_3b.attention import validate_selection
         resolved=image_defaults_for_arch("iris_3b") | params
         resolve_guidance(resolved)
+        resolve_nag(resolved)
         validate_selection(resolved['attention_type'])
         if resolved['attention_impl']!='conduit':
             raise ValueError("Iris attention_impl requires conduit")
@@ -53,7 +55,7 @@ class Iris3BMixin:
     def _iris_3b_generate(self, params, source_image=None, mask_image=None,
                           progress_callback=None, step_callback=None):
         params = self._iris_3b_preflight(params)
-        guidance = resolve_guidance(params)
+        guidance = resolve_guidance(params) | resolve_nag(params)
         components = self.iris_3b_components
         model, cfg, encoder = components['transformer'], components['config'], components['text_encoder']
         width, height = int(params['width']), int(params['height'])
@@ -78,6 +80,7 @@ class Iris3BMixin:
             positive = encoder.encode([params['prompt']])
             negative = (encoder.null(params['negative_prompt'])
                         if requires_negative(float(params['cfg_scale']), guidance) else None)
+            nag_negative=encoder.null(guidance['nag_negative_prompt'] or params['negative_prompt']) if nag_enabled(guidance) else None
             encoder.to('cpu')
             if self.device != 'cpu':
                 torch.cuda.empty_cache()
@@ -102,7 +105,8 @@ class Iris3BMixin:
                     step_callback=progress,before_step=before_step,
                     cancelled=lambda: self.cancel_requested, guidance=guidance,
                     fix_steps=params["img2img_fix_steps"],
-                    outpaint_noise_init=params.get("_outpaint_noise_init",False))
+                    outpaint_noise_init=params.get("_outpaint_noise_init",False),
+                    nag_negative=nag_negative,attention_type=params["attention_type"])
             return pixels_to_image(pixels), seed, 0
         finally:
             encoder.to('cpu')

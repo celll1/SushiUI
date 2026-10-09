@@ -4332,7 +4332,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
                   min={1}
                   max={10}
                   step={0.5}
-                  value={params.nag_scale || 5.0}
+                  value={params.nag_scale ?? (generationDefaults?.inpaint.nag_scale as number)}
                   onChange={(e) => setParams({ ...params, nag_scale: parseFloat(e.target.value) })}
                 />
                 <Slider
@@ -4340,7 +4340,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
                   min={1.0}
                   max={5.0}
                   step={0.1}
-                  value={params.nag_tau || 3.5}
+                  value={params.nag_tau ?? (generationDefaults?.inpaint.nag_tau as number)}
                   onChange={(e) => setParams({ ...params, nag_tau: parseFloat(e.target.value) })}
                 />
                 <Slider
@@ -4348,7 +4348,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
                   min={0.05}
                   max={1.0}
                   step={0.05}
-                  value={params.nag_alpha || 0.25}
+                  value={params.nag_alpha ?? (generationDefaults?.inpaint.nag_alpha as number)}
                   onChange={(e) => setParams({ ...params, nag_alpha: parseFloat(e.target.value) })}
                 />
                 <Slider
@@ -4356,7 +4356,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
                   min={0.0}
                   max={5.0}
                   step={0.1}
-                  value={params.nag_sigma_end ?? 3.0}
+                  value={params.nag_sigma_end ?? (generationDefaults?.inpaint.nag_sigma_end as number)}
                   onChange={(e) => setParams({ ...params, nag_sigma_end: parseFloat(e.target.value) })}
                 />
               </div>

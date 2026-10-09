@@ -20,15 +20,19 @@ def validate_selection(backend):
     return canonical
 
 
-def install_attention(model,backend):
+def install_attention(model,backend,*,nag=None):
     selected=validate_selection(backend)
-    def scaled(q,k,v,backend=None,attn_mask=None,enable_gqa=False):
-        mode=AttentionMode.TRAINING if torch.is_grad_enabled() else AttentionMode.INFERENCE
-        return dispatch_attention(q,k,v,backend=selected,attn_mask=attn_mask,
-                                  enable_gqa=enable_gqa,mode=mode,layout="BHSD")
     snapshots=[]
     for module in model.modules():
         if not isinstance(module,(SelfAttention,JointAttention,SingleStreamBlock)):continue
+        def scaled(q,k,v,backend=None,attn_mask=None,enable_gqa=False,_module=module):
+            mode=AttentionMode.TRAINING if torch.is_grad_enabled() else AttentionMode.INFERENCE
+            out=dispatch_attention(q,k,v,backend=selected,attn_mask=attn_mask,
+                                   enable_gqa=enable_gqa,mode=mode,layout="BHSD")
+            if nag is not None and isinstance(_module,(JointAttention,SingleStreamBlock)):
+                from .nag import guide_attention
+                out=guide_attention(out,nag)
+            return out
         original=type(module).forward
         # Isolate kernel lookup without changing vendor or process-wide globals.
         namespace=dict(original.__globals__,scaled_dot_product=scaled)
@@ -42,8 +46,8 @@ def install_attention(model,backend):
 
 
 @contextmanager
-def attention_backend(model,backend):
-    snapshots=install_attention(model,backend)
+def attention_backend(model,backend,*,nag=None):
+    snapshots=install_attention(model,backend,nag=nag)
     try:yield
     finally:
         for module,previous in snapshots:

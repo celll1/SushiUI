@@ -421,6 +421,8 @@ TRAINING_SAMPLE_SUPPORTED_PARAMS["iris_3b"] = [
     "sample_sampler", "sample_cfg_schedule_type", "sample_cfg_schedule_min",
     "sample_cfg_schedule_max", "sample_cfg_schedule_power", "sample_cfg_rescale_snr_alpha",
     "sample_dynamic_threshold_percentile", "sample_dynamic_threshold_mimic_scale",
+    "sample_nag_enable", "sample_nag_scale", "sample_nag_tau", "sample_nag_alpha",
+    "sample_nag_sigma_end", "sample_nag_negative_prompt",
 ]
 TRAINING_SAMPLE_SUPPORTED_PARAMS["sensenova"] = [
     "sample_cfg_schedule_type",
@@ -619,7 +621,7 @@ def _add_supported_values(arch: str, feature: str, values: List[str]) -> None:
 # Internal Iris native paths are exposed incrementally after their runtime gates.
 for _feature in ("controlnets", "style_transfer", "unet_quantization",
                  "text_encoder_quantization", "block_swap",
-                 "nag", "spectrum", "fbcache", "te_override", "vae_override", "vae_tiling"):
+                 "spectrum", "fbcache", "te_override", "vae_override", "vae_tiling"):
     _add("iris_3b", _feature, "Iris-3B integration of this control is pending")
 
 _add_supported_values("iris_3b", "attention_type", ["normal", "native", "sdpa", "none", "flash", "sage", "tq"])

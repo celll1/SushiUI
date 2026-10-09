@@ -4,6 +4,7 @@ import math
 import torch
 
 from .guidance import GuidedSolver, resolve_guidance, requires_negative
+from .nag import resolve_nag, enabled as nag_enabled
 from .vendor.flow.schedule import resolution_shift
 from .vendor.flow.transport import RectifiedFlow
 
@@ -23,8 +24,9 @@ def training_loss(model, cfg, pixels, embeddings, mask, *, timestep_idx=None, no
 @torch.no_grad()
 def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, seed,
            device, sampler, strength=1.0, source=None, mask=None, step_callback=None,
-           cancelled=None, before_step=None, guidance=None, fix_steps=None, outpaint_noise_init=False):
+           cancelled=None, before_step=None, guidance=None, fix_steps=None, outpaint_noise_init=False, nag_negative=None, attention_type=None):
     controls = resolve_guidance(guidance)
+    nag_controls = resolve_nag(guidance)
     patch = cfg.model.patch_size
     if any(type(value) is not int or value <= 0 or value % patch for value in (height, width)):
         raise ValueError(f"Iris dimensions must be positive multiples of {patch}")
@@ -70,12 +72,28 @@ def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, s
         null = negative.embeddings.to(device=device, dtype=dtype).expand(batch, *([-1] * (cond.ndim - 1)))
         null_mask = negative.mask.to(device=device).expand(batch, -1)
         cfg_mask = torch.cat([null_mask, cond_mask])
+    nag_text = nag_mask = None
+    if nag_enabled(nag_controls):
+        if nag_negative is None:
+            raise ValueError("Iris NAG requires negative conditioning")
+        nag_text=nag_negative.embeddings.to(device=device,dtype=dtype).expand(batch,*([-1]*(cond.ndim-1)))
+        nag_mask=nag_negative.mask.to(device=device).expand(batch,-1)
     def check_cancel():
         if cancelled is not None and cancelled():
             raise IrisCancelled("Iris generation cancelled")
     def predict(x, time, text):
         check_cancel()
         selected_mask = cond_mask if text is cond else cfg_mask
+        sigma=float(time[0])/cfg.flow.num_train_timesteps
+        noise_ratio=sigma/max(1-sigma,1e-8)
+        if nag_text is not None and (nag_controls["nag_sigma_end"]==0 or noise_ratio>=nag_controls["nag_sigma_end"]):
+            from .attention import attention_backend
+            from api.param_defaults import GENERATION_DEFAULTS
+            start=0 if text is cond else batch
+            context=(batch,start,min(cfg.model.text_len,text.shape[1]),nag_controls)
+            with attention_backend(model,attention_type or GENERATION_DEFAULTS["attention_type"],nag=context):
+                output=model(torch.cat([x,x[start:start+batch]]).to(dtype),torch.cat([time,time[start:start+batch]]),torch.cat([text,nag_text]),y_mask=torch.cat([selected_mask,nag_mask])).x
+            return output[:x.shape[0]].float()
         return model(x.to(dtype), time, text, y_mask=selected_mask).x.float()
     solver = GuidedSolver(predict, num_timesteps=cfg.flow.num_train_timesteps,
                            cfg_scale=cfg_scale, prediction=cfg.flow.prediction, controls=controls)

@@ -564,9 +564,10 @@ caption contents; existing records without a recipe remain readable.
 
 The public execution binding supports floating native Anima and unsharded,
 floating native Qwen split packages, plus floating Ming Design/Layer DiTs including indexed shards.
-Iris accepts an official package or standalone floating/packed checkpoint; it
+Iris accepts an official package or single/indexed floating/packed checkpoint; it
 fits native RGB inputs without a VAE and publishes a standalone initialized file.
-Sharded Iris initialization execution remains pending. See `IRIS_3B_DESIGN.md`.
+Iris verifies each shard and copies its native payload into the standalone result.
+See `IRIS_3B_DESIGN.md` for source identity and CPU acceptance.
 Ming retains packed conditioner assets if present. Qwen/Ming save a sibling package directory;
 `output_name` is its directory basename, while Anima/Iris require a safetensors
 filename. Existing topology, VAE swap, adapters and missing source assets are

@@ -96,6 +96,7 @@ export default function HybridInitializationPanel({ modelPath, architecture, spe
       Initialization freezes its existing weights and writes a new checkpoint beside the source.
       {architecture === "qwen_image_21" && " Qwen writes a package directory with this name; original TE/VAE assets must remain available."}
       {architecture === "ming_image_01" && " Ming copies native assets into a new package. Layer initialization uses a native-generated canvas and one layer with the calibration image as reference."}
+      {architecture === "iris_3b" && " Iris accepts a native single file or shard index and writes a standalone checkpoint; its text-encoder assets must remain available."}
       The final holdout images are excluded from fitting. Closing this panel leaves the job running.</p>
     <fieldset disabled={busy} className="space-y-2">
       <label className="block">Calibration dataset <select className="ml-2 rounded bg-gray-800 p-2"

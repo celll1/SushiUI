@@ -181,7 +181,7 @@ def test_public_source_preflight_and_native_identity(tmp_path,format,official):
         _checked_source(manager,options)
 
 
-@pytest.mark.parametrize("bad", ["source","output","gradient","offloader","sharded"])
+@pytest.mark.parametrize("bad", ["source","output","gradient","offloader"])
 def test_public_preflight_refuses_conflicting_sources_and_ownership(tmp_path,bad):
     components,source,spec,items,options=native(tmp_path)
     options["spec"]=spec
@@ -195,9 +195,6 @@ def test_public_preflight_refuses_conflicting_sources_and_ownership(tmp_path,bad
         parameter.grad=torch.zeros_like(parameter)
     elif bad=="offloader":
         components["transformer"]._block_offloader=object()
-    else:
-        source=Path(save_model(components["transformer"],components["config"],tmp_path/"sharded.safetensors",max_shard_bytes=12000))
-        manager.current_model_info["source"]=options["model_path"]=str(source)
     with pytest.raises((ValueError,FileExistsError)):
         _checked_source(manager,options)
 

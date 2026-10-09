@@ -680,15 +680,15 @@ the model execution dtype; BF16 is covered as well as FP32 and packed formats.
 The source preflight checks selected/loaded path, model configuration, exact
 native tensor layout and values after loader dtype conversion, no adapters or
 existing rewiring, resident ownership and output nonexistence. Official packages
-and standalone floating/INT8/ConvRot/FP8 sources are accepted. Sharded execution
-remains an explicit pending refusal. Export streams the original native weight
+and single/indexed floating/INT8/ConvRot/FP8 sources are accepted. Export streams
+the original native weight
 payload bytes, rebases raw official names under `transformer.`, appends only fitted
 module tensors and preserves initialization lineage/configuration. Source
 checksum/identity, module checksum, temporary-file cleanup and no-overwrite
 publication are verified. Source selection in job status retains the requested
 package path so the UI can use the published artifact from a directory source.
 
-`iris_3b_initialization_job_test.py` has 29 CPU cases covering independent shifted
+`iris_3b_initialization_job_test.py` has 28 CPU cases covering independent shifted
 data-noising input/model-time math, excluded held-out conditioning, captured native
 velocity targets, floating/BF16/three packed formats and official package payload
 preservation; source identity/preflight refusals; successful/cancelled exclusive
@@ -800,3 +800,37 @@ files compile and real API/initialization imports leave CUDA uninitialized; the
 OpenAPI parses. Frontend static review covers schema-driven visibility, the
 package/file output distinction and existing job ownership/cancel/result paths.
 Owner UI/build and official-weight Iris GPU acceptance remain pending.
+
+## Indexed Iris hybrid initialization
+
+Public initialization now accepts SushiUI `.safetensors.index.json` sources, in
+addition to single files and official packages. Index mappings must name adjacent
+shards with exactly their declared tensor keys and matching native metadata.
+Duplicate JSON keys, missing shards, path escapes and metadata/layout disagreement
+are refused before fitting. Source identity binds the index and every shard in
+sorted filename order using length-prefixed names and per-file SHA-256; single
+file identity remains its ordinary SHA-256 for existing lineage compatibility.
+
+Publication copies each shard's native payload bytes in order, adjusts tensor
+offsets in the new header and appends fitted modules. It writes one standalone
+checkpoint beside the index and never overwrites a destination. Index reads are
+bounded to 16 MiB, native payload copies to 8 MiB chunks; only fitted module
+tensors are materialized for export. Source checksums/identities are checked
+before atomic publication, and cancellation/failure removes the temporary file.
+
+`iris_3b_sharded_initialization_test.py` has 15 CPU cases: FP32/BF16/INT8/ConvRot/FP8
+preflight, fitting, native payload byte comparison, strict lineage reload and
+finite hybrid forwards matching the fitted model; malformed sources, index/shard
+changes after fitting, cancellation during header verification and completed/copy-cancelled
+exclusive jobs. An export
+guard fails if any native tensor is materialized. Native model/RNG restoration
+and original source bytes are verified. Actual-weight GPU and owner UI/build
+acceptance remain pending. The panel explains indexed input/standalone output
+and the required external text-encoder assets.
+
+Verification: all Iris initialization/lineage tests and shared/Ming job/export
+regressions passed (86 tests). Changed Python files compile, real API/initializer
+imports leave CUDA uninitialized, OpenAPI parses and the option census passes.
+Frontend static review confirms existing schema visibility, selected-index job
+ownership, cancellation/error display and result selection; owner build/type-check
+remains pending.

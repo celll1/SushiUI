@@ -61,13 +61,10 @@ def initialize_loaded_iris(components, source, spec, items, options, progress, c
         rng_devices = [device.index if device.index is not None else torch.cuda.current_device()] if device.type == "cuda" else []
         with torch.random.fork_rng(devices=rng_devices):
             torch.manual_seed(options["seed"])
-            source_hash = hashlib.sha256()
-            completed = 0
-            with Path(source).open("rb") as stream:
-                while chunk := stream.read(8*1024*1024):
-                    source_hash.update(chunk)
-                    completed += len(chunk)
-                    report("source_verification",completed,Path(source).stat().st_size,"bytes")
+            from .iris_source import inspect_source, source_identity
+            bundle = inspect_source(source, cancelled=cancelled)
+            source_hash, _ = source_identity(bundle, cancelled=cancelled,
+                progress=lambda done,total: report("source_verification",done,total,"bytes"))
             selection = torch.Generator().manual_seed(options["seed"])
             noise_rng = torch.Generator(device=device).manual_seed(options["seed"])
             for root in roots:
@@ -156,7 +153,7 @@ def initialize_loaded_iris(components, source, spec, items, options, progress, c
                         raise ValueError("Initialization optimizer cannot enable stochastic rounding")
                 return result
 
-            fit_teacher_modules(model,phases,predict,optimizer,source_sha256=source_hash.hexdigest(),
+            fit_teacher_modules(model,phases,predict,optimizer,source_sha256=source_hash,
                 calibration_sha256=digest(dict(items=fingerprints,resolution=options["resolution"])),
                 sample_count=len(items),seed=options["seed"],clip_norm=options["clip_norm"],
                 recipe=dict(schema_version=1,settings={key:options[key] for key in RECIPE_FIELDS}),

@@ -157,8 +157,8 @@ def _checked_iris_source(manager,options):
     if requested!=Path(info.get("source") or "").resolve():
         raise ValueError("Initialization source must match the loaded Iris model")
     cfg,source,prefixed=inspect_package(requested)
-    if source.suffix.lower()!=".safetensors":
-        raise ValueError("Iris initialization requires a single native weight file; shards are pending")
+    from core.rewiring.iris_source import inspect_source
+    bundle = inspect_source(source)
     validate_output_name(options["output_name"])
     output=source.parent/options["output_name"]
     if output.exists() or output.is_symlink():
@@ -176,14 +176,16 @@ def _checked_iris_source(manager,options):
     if getattr(model,"_block_offloader",None) is not None or any(p.grad is not None for p in model.parameters()):
         raise ValueError("Initialization requires resident Iris blocks without existing gradients")
     prefix="transformer." if prefixed else ""
-    with safe_open(str(source),framework="pt",device="cpu") as handle:
-        state=model.state_dict()
-        if set(handle.keys())!={prefix+name for name in state}:
-            raise ValueError("Loaded Iris tensor layout differs from source; remove adapters and reload the base")
-        for name,value in state.items():
-            original=handle.get_tensor(prefix+name)
-            if original.shape!=value.shape or not torch.equal(original.to(dtype=value.dtype),value.detach().cpu()):
-                raise ValueError("Loaded Iris weights differ from source; reload the native base")
+    state=model.state_dict()
+    if set(bundle.weight_map)!={prefix+name for name in state}:
+        raise ValueError("Loaded Iris tensor layout differs from source; remove adapters and reload the base")
+    for shard in bundle.weights:
+        with safe_open(str(shard),framework="pt",device="cpu") as handle:
+            for key in handle.keys():
+                value=state[key.removeprefix(prefix)]
+                original=handle.get_tensor(key)
+                if original.shape!=value.shape or not torch.equal(original.to(dtype=value.dtype),value.detach().cpu()):
+                    raise ValueError("Loaded Iris weights differ from source; reload the native base")
     spec=options["spec"] or inspected["hybrid_default_spec"]
     if spec is None or spec.get("method")!="hybrid_unet_ssdit":
         raise ValueError("Iris initialization requires a hybrid U-Net declaration")

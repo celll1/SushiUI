@@ -641,9 +641,9 @@ def _build_train_section(
     # Resolution curriculum (low-res warmup -> target) — training-only, arch-agnostic.
     # Read unconditionally; inert unless res_curriculum_enable and warmup_steps>0.
     # SSoT: TRAINING_DEFAULTS.
-    train["res_curriculum_enable"] = p.get("res_curriculum_enable", False)
-    train["res_curriculum_warmup_steps"] = p.get("res_curriculum_warmup_steps", 0)
-    train["res_curriculum_warmup_scale"] = p.get("res_curriculum_warmup_scale", 0.5)
+    train["res_curriculum_enable"] = p.get("res_curriculum_enable", TRAINING_DEFAULTS["res_curriculum_enable"])
+    train["res_curriculum_warmup_steps"] = p.get("res_curriculum_warmup_steps", TRAINING_DEFAULTS["res_curriculum_warmup_steps"])
+    train["res_curriculum_warmup_scale"] = p.get("res_curriculum_warmup_scale", TRAINING_DEFAULTS["res_curriculum_warmup_scale"])
 
     # ---- Lens (bf16-native dual-stream DiT) — other archs ignore. ----
     # These were reachable from param_defaults, routes, openapi and the training

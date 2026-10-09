@@ -731,6 +731,7 @@ reviews, one unused-key notice, 317 pending individual reviews).
 | Generation LoRA / training adapters | Dense LoRA/LoHa/LoKr/DoRA/DoHa/DoKr and packed additive families CPU train/save/resume/generation/cleanup verified | Packed decomposition refused; actual-weight GPU |
 | Full / LoRA / ReLoRA / ControlNet training | Public full/LoRA save/resume; gated ReLoRA complete bundle download/relocated resume CPU verified | Extended ReLoRA/ControlNet, remaining options and actual-weight GPU |
 | Cache / REPA / loss options / memory options | Four TE modes, content-identified cache, MNT/CFG/accumulation, RGB SNR/Energy/both and REPA hooks CPU verified | Remaining individual options, memory paths and GPU acceptance |
+| Resolution curriculum / crop / ordinary bucketing | Native full/LoRA RGB input, phase caches and mid-epoch/boundary continuation CPU verified | Batch>1, multiple-base curriculum, priority/concept/hybrid combinations and actual-weight GPU |
 | Shared attention | Native/Flash/Sage/TQ conduit wiring, mask/GQA/mode policy and full/LoRA replay CPU verified | External GPU kernels and owner build |
 | INT8 ConvRot / INT8 / FP8 | CPU packed artifacts and actual-weight ConvRot basic GPU txt2img recorded | Broader quantization GPU parity, runtime controls and optimized training |
 | Depth / restoration | Upstream native code present | Separate package operation routing and UI |
@@ -1302,3 +1303,37 @@ Changed backend modules and the new test passed `py_compile` and real imports;
 CUDA remained uninitialized. The regenerated census has 117 CPU-partial,
 266 unassessed, one static/model-input-inapplicable and one shared-unused entry
 among 385 defaults. Frontend build/type-check remains owner-run.
+
+### RGB resolution curriculum, caches and continuation
+
+`iris_3b_curriculum_test.py` exercises real shared full/LoRA trainers with native
+patch-16 backbones, two nonuniform 192×192 RGB sources, base 128, scale .5,
+one requested warmup step, batch size one and two epochs/four steps. The switch
+rounds up to the first epoch's two-step boundary. Sixteen runs cover bucketing
+on/off, RGB `swap_onthefly`/`pre_encoded_cache`, and resume at steps one/two.
+Captured clean RGB tensors at the real `iris_3b_ops.train_step` boundary are
+checked against independent PIL resizing, with shapes 64,64,128,128. Continuation
+inputs match the corresponding uninterrupted tensors exactly. Both warmup and
+normal image caches are populated before training in precache mode; a phase
+switch does not reuse pixels from the wrong grid.
+
+Ten additional full/LoRA runs cover disabled curriculum, zero warmup steps,
+scale .9 snapping back to base 128, warmup longer than the complete run, and
+active full-image epoch crop planning. Crop planning explicitly takes precedence
+and disables the curriculum. This boundary is reflected in OpenAPI and the UI;
+the frontend warning is limited to an active SDXL/Iris crop configuration with
+bucketing enabled. API/YAML omitted and explicit curriculum values are checked
+against the central defaults. Backend and UI fallbacks now read those defaults.
+
+These receipts establish RGB data-pipeline and resume-input behavior. They do
+not establish identical final weights, actual-weight GPU training, multiple-base
+or random curriculum, batch sizes greater than one, priority/concept combinations,
+or hybrid graph acceptance. Frontend review covers schema names, default source,
+edit values and warning conditions; owner build/type-check and UI acceptance
+remain pending.
+
+Verification: 79 CPU cases passed across 28 curriculum cases, 28 ordinary
+bucketing cases, non-bucket epoch alignment and resume bookkeeping. Changed
+backend modules and the new test passed compilation and real imports with CUDA
+uninitialized. Census: 120 CPU-partial, 263 unassessed, one static/model-input-
+inapplicable and one shared-unused entry out of 385 defaults.

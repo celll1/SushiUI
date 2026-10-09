@@ -6,8 +6,8 @@
 未個別評価の項目は未完了の評価・実装作業です。GPU／API／owner UI acceptance は別 gate です。
 
 - 全 defaults: 385
-- CPU 一部検証: 117
-- 未個別評価: 266
+- CPU 一部検証: 120
+- 未個別評価: 263
 - 現状未消費・shared 通知: 1
 - 静的確認・モデル入力非適用: 1
 - Defaults declaration SHA-256: `98af0c0d08fad9c1c32eb03bed452794b6221b02f8f2a23aadcca4aaf9a10cfc`
@@ -256,9 +256,9 @@
 | `blockskip_enable` | `False` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `blockskip_front` | `4` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `blockskip_back` | `4` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
-| `res_curriculum_enable` | `False` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
-| `res_curriculum_warmup_steps` | `0` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
-| `res_curriculum_warmup_scale` | `0.5` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
+| `res_curriculum_enable` | `False` | CPU 一部検証: [backend/tests/iris_3b_curriculum_test.py](../../backend/tests/iris_3b_curriculum_test.py)<br>tiny native patch16 full/LoRA × bucketing有無 × RGB swap-on-the-fly/precache × step1途中/step2境界再開。192角RGB2画像・base128/scale.5・warmup1stepをepoch境界2stepへ切上げ、実train_step入力64→128と独立PIL oracle・継続画素完全一致を確認。disabled/zero steps/.9 snap同解像度/全warmup/crop優先も実trainer検証。API/YAML中央defaultと明示値を照合。batch>1、多base/random、priority/concept、hybrid、実weight GPU、最終weight一致は未受入。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
+| `res_curriculum_warmup_steps` | `0` | CPU 一部検証: [backend/tests/iris_3b_curriculum_test.py](../../backend/tests/iris_3b_curriculum_test.py)<br>tiny native patch16 full/LoRA × bucketing有無 × RGB swap-on-the-fly/precache × step1途中/step2境界再開。192角RGB2画像・base128/scale.5・warmup1stepをepoch境界2stepへ切上げ、実train_step入力64→128と独立PIL oracle・継続画素完全一致を確認。disabled/zero steps/.9 snap同解像度/全warmup/crop優先も実trainer検証。API/YAML中央defaultと明示値を照合。batch>1、多base/random、priority/concept、hybrid、実weight GPU、最終weight一致は未受入。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
+| `res_curriculum_warmup_scale` | `0.5` | CPU 一部検証: [backend/tests/iris_3b_curriculum_test.py](../../backend/tests/iris_3b_curriculum_test.py)<br>tiny native patch16 full/LoRA × bucketing有無 × RGB swap-on-the-fly/precache × step1途中/step2境界再開。192角RGB2画像・base128/scale.5・warmup1stepをepoch境界2stepへ切上げ、実train_step入力64→128と独立PIL oracle・継続画素完全一致を確認。disabled/zero steps/.9 snap同解像度/全warmup/crop優先も実trainer検証。API/YAML中央defaultと明示値を照合。batch>1、多base/random、priority/concept、hybrid、実weight GPU、最終weight一致は未受入。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `multi_noise_timesteps` | `1` | CPU 一部検証: [backend/tests/iris_3b_mnt_test.py](../../backend/tests/iris_3b_mnt_test.py)<br>tiny native full／LoRA、MNT=3 の 4 noise mode、trajectory alpha=0/0.7/1、奇数 antithetic、native RGB/grid 入力と3 applied optimizer updates、uniform→logit-normal resume morph を検証。MNT×fused／全 accumulation／実重み GPU は未受入。 | [backend/core/models/iris_3b/relora_bundle.py](../../backend/core/models/iris_3b/relora_bundle.py)<br>[backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py) |
 | `multi_noise_mode` | `"independent"` | CPU 一部検証: [backend/tests/iris_3b_mnt_test.py](../../backend/tests/iris_3b_mnt_test.py)<br>independent／shared／trajectory／antithetic の tiny full／LoRA 実学習。noise が native RGB forward へ届き shared 同値・antithetic 正負 pairing を検証。mode ごとの収束／実重み GPU は未受入。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `trajectory_blend_alpha` | `0.7` | CPU 一部検証: [backend/tests/iris_3b_mnt_test.py](../../backend/tests/iris_3b_mnt_test.py)<br>0／0.7／1 の tiny full／LoRA 実学習と独立 anchor／innovation 数式の一致。uniform→logit-normal resume morph で alpha=0.7 を継続。全値の統計・実重み GPU は未受入。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |

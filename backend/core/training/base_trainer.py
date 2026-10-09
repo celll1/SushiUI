@@ -16622,13 +16622,11 @@ class BaseTrainer(ABC):
         self._rc_warmup_res = None
         self._rc_switch_epoch = 0
         self._rc_current_phase = None  # "warmup" | "normal"
-        _rc_enable = bool(self.config.get("res_curriculum_enable", False))
-        _rc_warmup_steps = int(self.config.get("res_curriculum_warmup_steps", 0) or 0)
-        _rc_scale = float(self.config.get("res_curriculum_warmup_scale", 0.5) or 0.5)
+        _rc_enable = bool(self.config.get("res_curriculum_enable", _TRAINING_DEFAULTS["res_curriculum_enable"]))
+        _rc_warmup_steps = int(self.config.get("res_curriculum_warmup_steps", _TRAINING_DEFAULTS["res_curriculum_warmup_steps"]) or 0)
+        _rc_scale = float(self.config.get("res_curriculum_warmup_scale", _TRAINING_DEFAULTS["res_curriculum_warmup_scale"]) or _TRAINING_DEFAULTS["res_curriculum_warmup_scale"])
         if _rc_enable and self.crop_planner is not None:
-            # Crop augmentation owns per-epoch re-bucketing (SDXL); the curriculum's
-            # phase re-bucket would fight it. Disable explicitly instead of logging
-            # ENABLED and silently being overridden.
+            # Crop planning owns the resolution grid in both SDXL and Iris.
             print(f"{self.log_prefix} [ResCurriculum] DISABLED: crop augmentation is "
                   f"active and owns per-epoch bucketing - the two features do not combine.")
             _rc_enable = False

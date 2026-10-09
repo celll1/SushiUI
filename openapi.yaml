@@ -28647,9 +28647,9 @@ components:
             Resolution curriculum (training-only, arch-agnostic data-pipeline
             feature): warm up at a lower resolution, then switch to the target
             (base_resolutions) at an epoch boundary. Lower resolution => fewer
-            latent tokens => cheaper attention per step, so warmup steps are far
-            faster. Default off; requires res_curriculum_warmup_steps > 0 to take
-            effect.
+            latent or RGB patch tokens => cheaper attention per step. Default off;
+            requires res_curriculum_warmup_steps > 0 to take effect. Epoch-dynamic
+            crop augmentation takes precedence and disables this curriculum.
         res_curriculum_warmup_steps:
           type: 'integer'
           default: 0

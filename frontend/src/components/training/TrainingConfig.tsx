@@ -8893,7 +8893,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <label className="flex items-center space-x-2 cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={params.res_curriculum_enable ?? false}
+                    checked={params.res_curriculum_enable ?? schemaTrainingDefaults?.res_curriculum_enable}
                     onChange={(e) => updateParam("res_curriculum_enable", e.target.checked)}
                     className="w-4 h-4 text-blue-600 bg-gray-700 border-gray-600 rounded"
                   />
@@ -8902,15 +8902,16 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <p className="text-xs text-gray-500">
                   Starts below the selected base resolutions, then switches to them at an
                   epoch boundary. This reduces early-step attention cost.
+                  {params.enable_bucketing && (isSDXLModel(baseModelPath) || isIris3BModel) && params.crop_augment_enable && " Epoch-dynamic crop augmentation takes precedence; warmup is inactive while crop augmentation is enabled."}
                 </p>
-                {params.res_curriculum_enable && (
+                {(params.res_curriculum_enable ?? schemaTrainingDefaults?.res_curriculum_enable) && (
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs text-gray-400 mb-1">Warmup steps</label>
                       <NumberInput
                         min={0} step={1}
-                        value={params.res_curriculum_warmup_steps ?? 0}
-                        defaultValue={0}
+                        value={params.res_curriculum_warmup_steps ?? schemaTrainingDefaults?.res_curriculum_warmup_steps!}
+                        defaultValue={schemaTrainingDefaults?.res_curriculum_warmup_steps!}
                         placeholder="e.g. 500"
                         onCommit={(v) => updateParam("res_curriculum_warmup_steps", v)}
                         className="w-full px-3 py-2 text-sm"
@@ -8920,8 +8921,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       <label className="block text-xs text-gray-400 mb-1">Linear scale</label>
                       <NumberInput
                         min={0.1} max={0.99} step="any" parse="float"
-                        value={params.res_curriculum_warmup_scale ?? 0.5}
-                        defaultValue={0.5}
+                        value={params.res_curriculum_warmup_scale ?? schemaTrainingDefaults?.res_curriculum_warmup_scale!}
+                        defaultValue={schemaTrainingDefaults?.res_curriculum_warmup_scale!}
                         placeholder="0.5"
                         onCommit={(v) => updateParam("res_curriculum_warmup_scale", v)}
                         className="w-full px-3 py-2 text-sm"

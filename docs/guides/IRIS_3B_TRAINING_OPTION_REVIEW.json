@@ -593,5 +593,20 @@
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_bucketing_test.py",
     "scope": "tiny native patch16 full/LoRA × resize/center crop/random crop × max/random × step2途中/step4境界再開。元128×96画像4件・base32/64・seed23・RGB on-the-fly・batch1・8stepで独立PIL入力oracleと継続画素を照合。API/YAML中央defaultと明示値を確認。random割当はsetup時であり毎epoch再抽選ではない。固定RGB cache、batch>1、priority/concept/curriculum、changed dataset、実weight GPUはこの検証の対象外。"
+  },
+  "res_curriculum_enable": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_curriculum_test.py",
+    "scope": "tiny native patch16 full/LoRA × bucketing有無 × RGB swap-on-the-fly/precache × step1途中/step2境界再開。192角RGB2画像・base128/scale.5・warmup1stepをepoch境界2stepへ切上げ、実train_step入力64→128と独立PIL oracle・継続画素完全一致を確認。disabled/zero steps/.9 snap同解像度/全warmup/crop優先も実trainer検証。API/YAML中央defaultと明示値を照合。batch>1、多base/random、priority/concept、hybrid、実weight GPU、最終weight一致は未受入。"
+  },
+  "res_curriculum_warmup_steps": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_curriculum_test.py",
+    "scope": "tiny native patch16 full/LoRA × bucketing有無 × RGB swap-on-the-fly/precache × step1途中/step2境界再開。192角RGB2画像・base128/scale.5・warmup1stepをepoch境界2stepへ切上げ、実train_step入力64→128と独立PIL oracle・継続画素完全一致を確認。disabled/zero steps/.9 snap同解像度/全warmup/crop優先も実trainer検証。API/YAML中央defaultと明示値を照合。batch>1、多base/random、priority/concept、hybrid、実weight GPU、最終weight一致は未受入。"
+  },
+  "res_curriculum_warmup_scale": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_curriculum_test.py",
+    "scope": "tiny native patch16 full/LoRA × bucketing有無 × RGB swap-on-the-fly/precache × step1途中/step2境界再開。192角RGB2画像・base128/scale.5・warmup1stepをepoch境界2stepへ切上げ、実train_step入力64→128と独立PIL oracle・継続画素完全一致を確認。disabled/zero steps/.9 snap同解像度/全warmup/crop優先も実trainer検証。API/YAML中央defaultと明示値を照合。batch>1、多base/random、priority/concept、hybrid、実weight GPU、最終weight一致は未受入。"
   }
 }

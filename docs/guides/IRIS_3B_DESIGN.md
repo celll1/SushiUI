@@ -1006,8 +1006,7 @@ live model, and export failure restores wrapper ownership. These receipts are ob
 by bypassing the public architecture refusal **only inside tests**.
 
 Public ReLoRA remains refused and the frontend reflects that capability. Remaining
-required work includes rewind-safe publication of a complete bundle, pre-merge
-retention ordering, EMA/fused/streamed memory integration and actual-weight GPU
+required work includes rewind-safe publication of a complete bundle, EMA/fused/streamed memory integration and actual-weight GPU
 acceptance. Existing LoRA/shared retention regression and this foundation pass 93 CPU
 tests; changed backend compilation and imports leave CUDA uninitialized. This is an
 artifact foundation, not a claim of completed public ReLoRA support.
@@ -1036,7 +1035,7 @@ this is not a bitwise claim (observed differences include 7.45e-9 in a
 post-merge weight and 1.19e-7 in a resumed residual-model loss). Corrupt
 counter/reset/random records refuse before text encoder construction. Tests still
 bypass only the public capability gate. Public training UI continues
-to reflect that gate; complete bundle publication/rewind, pre-merge retention,
+to reflect that gate; complete bundle publication/rewind,
 EMA/fused/offload, MNT and actual-weight GPU acceptance remain pending.
 
 Continuation/reset-receipt tests pass 21 CPU cases; the accompanying artifact,
@@ -1045,3 +1044,29 @@ regressions pass 128 cases. Backend compilation and real imports leave CUDA
 uninitialized. Frontend static review confirms training method refusal reads
 `training_unsupported` from the served capability table; owner build/typecheck
 remains pending.
+
+
+### ReLoRA recovery generation retention
+
+New Iris pre-merge exports live under `relora_premerge/`. They are independently
+ordered by step/merge number and use the configured checkpoint keep count (zero
+keeps all). Their base companions rotate as a pair. Recovery exports no longer
+compete with ordinary checkpoints, appear as latest resume candidates, or cause
+same-step DB/EMA cleanup. Recovery pruning waits for a known complete checkpoint
+bundle at or beyond the newest recovery step; orphan companion cleanup obeys the
+same gate. Unknown filenames are preserved.
+
+Three real tiny ReLoRA runs with keep counts zero/one/two verify the latest normal
+adapter, base, optimizer and state survive; complete recovery pairs are retained
+and old pairs removed together. Incomplete bundle progress preserves recovery
+files. These three cases and 35 shared ReLoRA schedule cases pass after the final
+retention change; earlier resume/artifact/interrupted-save/space regressions also
+passed. Public ReLoRA remains gated: whole-bundle publication and rewind, EMA,
+fused/offload, MNT and real-weight GPU acceptance are still separate requirements.
+
+Owner main through `506344c7` is merged into this worktree. Its Qwen hybrid
+partition context and Anima codec/quality evidence are retained; Qwen partition
+plus Iris hybrid-adapter regressions pass 25 CPU cases and changed backend modules
+compile/import without CUDA initialization. Anima compute improvements do not
+prove quality recovery. Iris operates in RGB without a VAE, so codec-swap results
+are not Iris acceptance evidence. Owner frontend build/typecheck remains pending.

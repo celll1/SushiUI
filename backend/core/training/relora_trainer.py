@@ -310,7 +310,11 @@ class ReLoRATrainer(LoRATrainer):
             global_step: Current global step
             epoch: Current epoch
         """
-        checkpoint_path = self.output_dir / f"{self.run_name}_step_{global_step:06d}_premerge_{self.merge_count}.safetensors"
+        directory = self.output_dir
+        if getattr(self, "is_iris_3b", False):
+            directory = directory / "relora_premerge"
+            directory.mkdir(parents=True, exist_ok=True)
+        checkpoint_path = directory / f"{self.run_name}_step_{global_step:06d}_premerge_{self.merge_count}.safetensors"
         try:
             self.adapter.save_checkpoint(
                 self.lora_layers, global_step, epoch, checkpoint_path
@@ -318,6 +322,31 @@ class ReLoRATrainer(LoRATrainer):
             print(f"{self.log_prefix} Saved pre-merge checkpoint: {checkpoint_path.name}")
         except Exception as e:
             print(f"{self.log_prefix} WARNING: Failed to save pre-merge checkpoint: {e}")
+
+    def _cleanup_old_checkpoints(self, max_step_saves_to_keep: int):
+        super()._cleanup_old_checkpoints(max_step_saves_to_keep)
+        if not getattr(self, "is_iris_3b", False) or max_step_saves_to_keep <= 0:
+            return
+        from .base_trainer import (CHECKPOINT_BUNDLE_STAGES, _checkpoint_member_files,
+                                   _checkpoint_step_from_name)
+        directory = self.output_dir / "relora_premerge"
+        entries = [path for path in directory.glob("*_premerge_*.safetensors")
+                   if (not path.name.endswith("_relora_base.safetensors")
+                       and path.stem.rsplit("_premerge_", 1)[1].isdigit())]
+        entries.sort(key=lambda path: (_checkpoint_step_from_name(path.name) or 0,
+                     int(path.stem.rsplit("_premerge_", 1)[1])), reverse=True)
+        progress = getattr(self, "_checkpoint_bundle_progress", None)
+        latest_recovery = max((_checkpoint_step_from_name(path.name) or 0 for path in entries), default=0)
+        if (not isinstance(progress, tuple) or progress[0] < latest_recovery
+                or not set(progress[1]).issuperset(CHECKPOINT_BUNDLE_STAGES)):
+            return
+        for entry in entries[max_step_saves_to_keep:]:
+            for member in _checkpoint_member_files(entry):
+                self._safe_unlink(member)
+        for companion in directory.glob("*_relora_base.safetensors"):
+            adapter = companion.with_name(companion.name.removesuffix("_relora_base.safetensors") + ".safetensors")
+            if not adapter.is_file():
+                self._safe_unlink(companion)
 
     def _get_trainable_param_ids(self) -> Set[int]:
         """

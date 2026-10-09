@@ -579,7 +579,8 @@ panel closes. A completed artifact is applied only by an explicit button after
 refreshing the model index; this switches topology to inheritance and clears the
 old resume checkpoint. Stale polling responses cannot overwrite action results.
 UI types, paths and state transitions are statically reviewed; owner build and
-interactive acceptance remain pending. Official-weight Ming GPU acceptance remains pending.
+interactive acceptance remain pending. Official-weight Ming Design/Layer GPU
+initialization and restored generation are verified below.
 Real Anima API acceptance used three general images (two fit, one
 holdout), two noising updates and one native-trajectory update at 512px. It
 completed export, inspect and reload of the fitted artifact. Cancellation was
@@ -664,9 +665,35 @@ are preserved on completion, cancellation and publication failure.
 Real tiny Design/Layer CPU tests execute encoding, native trajectories, fitting,
 package publication and strict reload; shared API ownership tests and source
 guards also pass. Schema capability and frontend package-name controls are wired
-and statically reviewed. Official-weight GPU/dtype acceptance and owner frontend
-build remain pending. Evidence:
+and statically reviewed. Owner frontend build remains pending. CPU evidence:
 `<PRIVATE_EVIDENCE>/hybrid_ming_initialization_2026-10.json`.
+
+Real public Design GPU acceptance used the official five-shard BF16 DiT with
+the previously verified packed conditioner, three authorized general images
+(two fit, one held out), 512px, four teacher steps and three fitting updates.
+The completed package reloaded through the native loader; four-step CFG=1
+generation and VAE decode succeeded (gallery image 11622), with the restored
+generation spec exactly matching the initialization spec. A second job was
+cancelled after its first optimizer update, terminated at update two with no
+error and published no package. GPU usage returned to approximately 2.2GiB;
+after restoring the owner's Ming Layer and restarting the API it was 1.9GiB.
+Both inventoried temporary model packages were removed and the model index
+refreshed, restoring approximately 61GiB of disk space. This proves functionality
+on Design, not quality recovery, Layer acceptance or paired throughput. Evidence:
+`<PRIVATE_EVIDENCE>/hybrid_ming_design_initialization_api_2026-10.json`.
+
+Real public Layer GPU acceptance used the official nine-shard FP32 saved DiT,
+loaded in BF16, with the verified packed conditioner. Three authorized general
+images (two fit, one held out), 512px, four teacher steps and three fitting
+updates completed through native reference/vision conditioning and ordered
+canvas-plus-layer teacher targets. The new package reloaded strictly; a reference
+generation produced and decoded `auxiliary_canvas` and `layer_1` (private verification case/11624). Both outputs carry exactly the initialized topology. API-reported
+generation peak allocated/reserved memory was 19.214/19.451GiB; these are
+generation measurements, not initializer peaks. The owner Layer model was
+restored, both inventoried temporary packages removed, and the index refreshed,
+restoring approximately 84GiB. Functionality is verified; quality recovery and
+a separate real-GPU Layer cancellation probe are not claimed. Evidence:
+`<PRIVATE_EVIDENCE>/hybrid_ming_layer_initialization_api_2026-10.json`.
 
 Missing metadata remains unknown, rather than being upgraded to a success record.
 The earlier prototype-only hint is not migrated automatically.
@@ -693,10 +720,10 @@ all native weights and CPU/CUDA RNG, and rolls back an actual update when the
 progress callback cancels. It uses synthetic inputs and verifies execution rather
 than official-weight quality; recorded in
 `<PRIVATE_EVIDENCE>/hybrid_fitting_transaction_2026-10.json`.
-Automatic preparation, API/UI recipe selection, production residency/cancellation
-plumbing and official-weight GPU acceptance of this shared transaction remain
-to be wired. This infrastructure alone does not initialize fresh weights or
-establish image quality.
+Automatic preparation, API/UI recipe selection and production residency/cancellation
+are implemented by the architecture owners described above. Their real-GPU
+acceptance is separate from this synthetic transaction probe. Neither establishes
+recovered image quality by itself.
 
 ### Initialized artifact publication and inspection
 
@@ -722,7 +749,7 @@ Unknown lineage stays unknown. Model-path changes clear prior inspection state,
 and cancelled/stale inspections cannot overwrite a later model selection.
 Frontend types, response contract and these state transitions were reviewed
 statically; owner build/type checking remains pending. The automatic initialization
-job and its execution/progress/cancel UI remain unfinished.
+job and its execution/progress/cancel UI are wired as described above.
 
 A synthetic small Anima was fitted, exported and inspected through the restarted
 real REST API: all 150 native tensors remained exact, source checksum was unchanged,
@@ -730,6 +757,41 @@ lineage round-tripped and a native source returned null lineage. The loaded Ming
 Layer model stayed unchanged and CUDA was untouched. Temporary probe files were
 removed. This verifies artifact/API plumbing, not official-weight quality; see
 `<PRIVATE_EVIDENCE>/hybrid_initialized_export_2026-10.json`.
+
+## Adapter artifact work in progress
+
+Hybrid LoRA remains refused until its complete save/load/resume contract is
+wired. `core/adapters/full_module.py` now supplies the shared full-module tensor
+protocol for auxiliary convolution/skip weights, separate from low-rank algebra.
+It exports every parameter and persistent buffer, without a synthetic alpha;
+the trainer exporter respects this per-module declaration. Loading prepares all
+exact keys/shapes and finite dtype conversions before mutation, preserves live
+parameter identities, and rejects changed module layouts. Nine CPU regressions
+cover round-trip, optimizer ownership, full/ordinary mixed export, invalid keys,
+shapes, integer/non-finite tensors and FP16 overflow with no partial mutation.
+The combined existing algebra suite reports 106 passed and one unrelated
+capability-census failure: its ordinary-LoRA test assumes every table row is
+enabled, but the unchanged Chimera row is explicitly empty.
+
+Remaining integration must register the resolved hybrid modules as one stable
+`rewiring_modules` payload, exclude their layers from low-rank target discovery,
+and carry the existing topology and initialization metadata. Resume must restore
+this payload before training, with exact named optimizer ownership. Generation
+now prepares full-module weights on CPU, validates exact layout and finite dtype
+conversion, then installs the payload and native low-rank branches transactionally
+for Anima, Qwen and Ming. `sushi.rewiring.full_module=1` declares the complete
+`rewiring_modules.*` tensor namespace; undeclared or incomplete payloads are
+refused. A hybrid adapter without structural weights cannot initialize a native
+base. The common session owns auxiliary cleanup, including component replacement
+and model teardown, preserving the original module object and initialization
+lineage. Tests compare actual native forward outputs before/after install,
+restore exact outputs on unload/release/replacement, and exercise real safetensors
+files through all three generation loaders. A full-module payload supplies structural weights rather
+than a scalable low-rank delta; its initial contract requires one owner at
+strength one with no step-range modulation. Conflicting payload owners must be
+refused, not silently summed or overwritten. Training/resume and joint acceptance
+remain required before removing the training gate; generation support alone does
+not enable hybrid LoRA training.
 
 ## Mutable Block Swap integration
 

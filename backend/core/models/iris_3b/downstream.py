@@ -114,6 +114,7 @@ class DownstreamModel:
         total=math.prod(len(tile_positions(side,tile,tile//2)) for side in work)
         completed=0
         original=self.predictor.restore_tile
+        original_attribute=self.predictor.__dict__.get("restore_tile")
         def restore_tile(x):
             nonlocal completed
             self._check(cancelled)
@@ -133,6 +134,7 @@ class DownstreamModel:
             self._check(cancelled)
             return DownstreamResult(result)
         finally:
-            self.predictor.restore_tile=original
+            if original_attribute is None:self.predictor.__dict__.pop("restore_tile",None)
+            else:self.predictor.restore_tile=original_attribute
             try:self.predictor.to("cpu")
             finally:self._lock.release()

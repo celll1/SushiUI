@@ -8,6 +8,7 @@ import Img2ImgPanel from "@/components/generation/Img2ImgPanel";
 import Img2TxtPanel from "@/components/generation/Img2TxtPanel";
 import InpaintPanel from "@/components/generation/InpaintPanel";
 import OutpaintPanel from "@/components/generation/OutpaintPanel";
+import IrisDownstreamPanel from "@/components/generation/IrisDownstreamPanel";
 import UpscalePanel from "@/components/generation/UpscalePanel";
 import FloatingGallery, { GalleryEntry } from "@/components/common/FloatingGallery";
 import GenerationQueue from "@/components/common/GenerationQueue";
@@ -24,10 +25,10 @@ export default function GeneratePage() {
   );
 }
 
-type GenerateTab = "txt2img" | "img2img" | "img2txt" | "inpaint" | "outpaint" | "upscale";
+type GenerateTab = "txt2img" | "img2img" | "img2txt" | "inpaint" | "outpaint" | "upscale" | "iris_downstream";
 
 function tabFromParam(value: string | null): GenerateTab {
-  return value === "img2img" || value === "img2txt" || value === "inpaint" || value === "outpaint" || value === "upscale"
+  return value === "img2img" || value === "img2txt" || value === "inpaint" || value === "outpaint" || value === "upscale" || value === "iris_downstream"
     ? value
     : "txt2img";
 }
@@ -159,6 +160,7 @@ function GeneratePageContent() {
           >
             Upscale
           </button>
+          <button onClick={() => setActiveTab("iris_downstream")} className={`app-tab ${activeTab === "iris_downstream" ? "app-tab-active" : ""}`}>Iris depth / restore</button>
           </div>
         </header>
 
@@ -169,6 +171,7 @@ function GeneratePageContent() {
           {activeTab === "img2txt" && canImg2Txt && <Img2TxtPanel />}
           {activeTab === "inpaint" && <InpaintPanel onTabChange={(tab) => setActiveTab(tab)} />}
           {activeTab === "outpaint" && <OutpaintPanel onTabChange={(tab) => setActiveTab(tab)} />}
+          {activeTab === "iris_downstream" && <IrisDownstreamPanel />}
           {activeTab === "upscale" && <UpscalePanel onTabChange={(tab) => setActiveTab(tab)} />}
         </div>
       </main>

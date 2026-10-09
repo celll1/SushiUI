@@ -4356,3 +4356,14 @@ STYLE_TRAINING_METRICS_QUERY_DEFAULTS: Dict[str, Any] = {
     # Uniform decimation budget of the dense per-step rows; 0 = no limit.
     "max_points": 2000,
 }
+
+
+IRIS_DOWNSTREAM_DEFAULTS: Dict[str, Any] = {
+    "task": "depth",
+    "max_side": 1024,
+    "scale": 4.0,
+    "color_fix": True,
+    "attention_type": "native",
+    "input_short_side": 512,
+    "input_long_side": 1024,
+}

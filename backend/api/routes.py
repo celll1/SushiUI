@@ -179,7 +179,10 @@ from api.training_run_helpers import (
     validate_gpu_index,
 )
 
+from api.iris_downstream_routes import router as iris_downstream_router
+
 router = APIRouter()
+router.include_router(iris_downstream_router)
 router.include_router(schema_router)
 router.include_router(style_training_router)
 router.include_router(captioner_router)

@@ -10074,3 +10074,42 @@ export const transformMingPrompt = async (request: MingPromptRequest, signal?: A
   })).data;
 export const clearMingPromptCache = async (): Promise<number> =>
   (await api.post("/prompt-assist/ming-image-01/cache/clear")).data.deleted;
+
+
+export interface IrisDownstreamParams {
+  model_path: string;
+  task: "depth" | "restoration";
+  max_side: number;
+  scale: number;
+  color_fix: boolean;
+  attention_type: string;
+  input_short_side: number;
+  input_long_side: number;
+}
+
+export const getIrisDownstreamDefaults = async (): Promise<Omit<IrisDownstreamParams, "model_path">> =>
+  (await api.get("/schema/iris-downstream-defaults")).data;
+
+export interface IrisDownstreamResponse {
+  success: boolean;
+  image: Pick<GeneratedImage, "id" | "filename" | "width" | "height">;
+  actual_seed: number;
+  depth_image_id: number | null;
+  warnings: Array<{ code: string | null; message: string }>;
+}
+
+export const generateIrisDownstream = async (params: IrisDownstreamParams, image: File | string) => {
+  const form = new FormData();
+  if (typeof image === "string") {
+    const response = await fetch(image);
+    if (!response.ok) throw new Error("Iris input image is unavailable");
+    form.append("image", await response.blob(), "input.png");
+  } else form.append("image", image);
+  for (const key of ["model_path", "task", "max_side", "scale", "color_fix", "attention_type", "input_short_side", "input_long_side"] as const) {
+    form.append(key, String(params[key]));
+  }
+  return (await postGenerationRequest<IrisDownstreamResponse>("/generate/iris-downstream", form)).data;
+};
+
+export const irisDepthDownloadUrl = (imageId: number): string =>
+  `${api.defaults.baseURL}/images/${imageId}/iris-depth`;

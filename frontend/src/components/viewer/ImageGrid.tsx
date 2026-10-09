@@ -13,7 +13,7 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { SlidersHorizontal, X, Info, ArrowLeft, Download, Maximize, Camera, Trash2 } from "lucide-react";
-import { getImages, getImage, getImageByHash, deleteImage, GeneratedImage, ImageFilters } from "@/utils/api";
+import { irisDepthDownloadUrl, getImages, getImage, getImageByHash, deleteImage, GeneratedImage, ImageFilters } from "@/utils/api";
 import Card from "../common/Card";
 import Button from "../common/Button";
 import GalleryFilter from "./GalleryFilter";
@@ -2152,6 +2152,12 @@ export default function ImageGrid() {
                       ))}
                     </div>
                   </div>
+                )}
+
+                {selectedImage.generation_type === "iris_depth" && (
+                  <a className="text-blue-400 underline" href={irisDepthDownloadUrl(selectedImage.id)} download>
+                    Download relative log depth (.npy)
+                  </a>
                 )}
 
                 {selectedImage.image_hash && (

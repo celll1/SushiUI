@@ -65,6 +65,78 @@ tags:
     description: Developer-mode diagnostics (VRAM inspection)
 
 paths:
+  /schema/iris-downstream-defaults:
+    get:
+      summary: Iris depth and restoration defaults
+      responses:
+        '200':
+          description: Canonical defaults
+          content:
+            application/json:
+              schema:
+                type: object
+  /generate/iris-downstream:
+    post:
+      summary: Estimate Iris relative log depth or restore an image
+      description: Uses a local task package and frozen empty prompt. Shares generation
+        status, cancellation and GPU coordination; no loaded T2I model is required.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/IrisDownstreamRequest'
+      responses:
+        '200':
+          description: Saved gallery image and optional raw depth image id
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  image:
+                    type: object
+                  actual_seed:
+                    type: integer
+                  depth_image_id:
+                    type: integer
+                    nullable: true
+                  warnings:
+                    type: array
+                    items:
+                      type: object
+        '400':
+          description: Invalid local task package, image or settings
+        '409':
+          description: Model state busy or cancelled
+        '422':
+          description: Invalid multipart values
+        '500':
+          description: Inference or publication failed
+  /images/{image_id}/iris-depth:
+    get:
+      summary: Download raw Iris relative log depth
+      parameters:
+      - in: path
+        name: image_id
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Float32 NumPy relative log depth, affine-invariant and not metric
+            depth
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: Gallery image or array not found
+        '403':
+          description: Artifact escapes output directory
   /schema/captioner-batch-defaults:
     get:
       tags: [captioner]
@@ -12197,6 +12269,64 @@ components:
       bearerFormat: JWT
 
   schemas:
+    IrisDownstreamRequest:
+      type: object
+      required:
+      - image
+      - model_path
+      properties:
+        image:
+          type: string
+          format: binary
+        model_path:
+          type: string
+          description: Existing local task package directory
+          example: <PRIVATE_PATH>
+        task:
+          type: string
+          enum:
+          - depth
+          - restoration
+          default: depth
+          example: depth
+        max_side:
+          type: integer
+          minimum: 0
+          maximum: 4096
+          default: 1024
+          example: 1024
+          description: Depth long-side limit; zero preserves source resolution
+        scale:
+          type: number
+          minimum: 0.25
+          maximum: 4
+          default: 4.0
+          example: 4.0
+          description: Restoration output scale after input budget resize
+        color_fix:
+          type: boolean
+          default: true
+          example: true
+          description: Native restoration wavelet color correction
+        attention_type:
+          type: string
+          default: native
+          example: native
+          description: Shared dense attention backend
+        input_short_side:
+          type: integer
+          minimum: 64
+          maximum: 512
+          default: 512
+          example: 512
+          description: Restoration input short-side budget; may downscale uploaded input
+        input_long_side:
+          type: integer
+          minimum: 64
+          maximum: 1024
+          default: 1024
+          example: 1024
+          description: Restoration input long-side budget; may downscale uploaded input
     HybridDiTActivationLayout:
       type: object
       required: [basis, entries, streams]

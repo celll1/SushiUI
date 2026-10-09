@@ -44,6 +44,8 @@ import {
   generateOutpaintAudio,
   generateOutpaintVideo,
   generateUpscale,
+  generateIrisDownstream,
+  IrisDownstreamParams,
   getResultFilename,
   getImageResultFiles,
   getResultPlaybackFilename,
@@ -61,6 +63,7 @@ import {
 // narrows what may dispatch.
 const CLAIMED_TYPES: readonly QueueItem["type"][] = [
   "upscale",
+  "iris_downstream",
   "outpaint",
   "outpaint_vid",
   "outpaint_aud",
@@ -103,7 +106,7 @@ const isCancelledError = (error: any) => {
 // spandrel checkpoint alone, and UpscalePanel never held its queue on
 // `modelLoaded`. Everything else waits, since a queue can outlive a backend
 // restart and dispatching then earns a 400 about the wrong thing.
-const NO_MODEL_REQUIRED: readonly QueueItem["type"][] = ["upscale"];
+const NO_MODEL_REQUIRED: readonly QueueItem["type"][] = ["upscale", "iris_downstream"];
 
 const RESCHEDULE_MS = 100;
 
@@ -188,6 +191,27 @@ export default function GenerationQueueProcessor() {
       label: file.role === "auxiliary_canvas" ? "Auxiliary canvas" : file.role?.replace("layer_", "Layer "),
     }));
   }, [appendResult]);
+
+  const runIrisDownstream = useCallback(async (item: QueueItem) => {
+    try {
+      if (!item.inputImage) throw new Error("No Iris input image available");
+      const result = await generateIrisDownstream(item.params as IrisDownstreamParams, item.inputImage);
+      const url = `/outputs/${result.image.filename}`;
+      publishCompletedResult({ panel: "iris_downstream", kind: "image", url,
+        info: { width: result.image.width, height: result.image.height, depthImageId: result.depth_image_id ?? undefined },
+        params: item.params, warnings: result.warnings?.map((entry: {message: string}) => entry.message) });
+      appendResult({ url, kind: "image" });
+      busyRef.current = false;
+      completeCurrentItem();
+      scheduleNext();
+    } catch (error: any) {
+      const cancelled = isCancelledError(error);
+      busyRef.current = false;
+      publishFailure({ panel: "iris_downstream", itemId: item.id, cancelled });
+      failCurrentItem(isGenerationStalledError(error) ? error.message : errorDetail(error));
+      scheduleNext();
+    }
+  }, [appendResult, completeCurrentItem, failCurrentItem, publishCompletedResult, publishFailure, scheduleNext]);
 
   const runUpscale = useCallback(async (item: QueueItem) => {
     try {
@@ -968,6 +992,9 @@ export default function GenerationQueueProcessor() {
 
   const dispatch = useCallback(async (nextItem: QueueItem) => {
     switch (nextItem.type) {
+      case "iris_downstream":
+        await runIrisDownstream(nextItem);
+        return;
       case "upscale":
         await runUpscale(nextItem);
         return;
@@ -1013,7 +1040,7 @@ export default function GenerationQueueProcessor() {
         failCurrentItem();
         return;
     }
-  }, [failCurrentItem, runUpscale, runOutpaintImage, runOutpaintVideo, runOutpaintAudio,
+  }, [failCurrentItem, runIrisDownstream, runUpscale, runOutpaintImage, runOutpaintVideo, runOutpaintAudio,
       runInpaint, runInpaintVideo, runImage, runImg2Txt, runTxt2Vid, runImg2Vid, runChainVid, runAudio]);
 
   const process = useCallback(async () => {

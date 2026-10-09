@@ -734,7 +734,7 @@ reviews, one unused-key notice, 317 pending individual reviews).
 | Resolution curriculum / crop / ordinary bucketing | Native full/LoRA RGB input, phase caches and mid-epoch/boundary continuation CPU verified | Batch>1, multiple-base curriculum, priority/concept/hybrid combinations and actual-weight GPU |
 | Shared attention | Native/Flash/Sage/TQ conduit wiring, mask/GQA/mode policy and full/LoRA replay CPU verified | External GPU kernels and owner build |
 | INT8 ConvRot / INT8 / FP8 | CPU packed artifacts and actual-weight ConvRot basic GPU txt2img recorded | Broader quantization GPU parity, runtime controls and optimized training |
-| Depth / restoration | Dedicated strict local package preflight and native runtime; tiny CPU output parity, tile progress/cancel and cleanup verified | Public API/UI routing, official-weight GPU and raw-depth artifact delivery |
+| Depth / restoration | Public dedicated API, shared queue panel and gallery/raw-depth download; strict local runtime and CPU ASGI inference/publication verified | Official-weight GPU, owner UI/build and live lifecycle/resource acceptance |
 | Iris U-net/hybrid | Public residual/hybrid full/LoRA; native RGB teacher fitting/rollback, public initialization job/publication, lineage, streams, gradients, packed artifacts, train/resume and generation CPU verified | Block swap/partition integration and actual-weight GPU acceptance |
 | OpenAPI / public defaults / frontend | Image model/default/sampler and generation CFG controls wired; static review | Remaining advanced controls, full operation review; owner build |
 | Native VAE training | Non-applicable to VAE-free Iris | Public preflight refusal |
@@ -1379,3 +1379,58 @@ user-facing shipped operation. Existing generation/training registries are uncha
 Verification: 47 CPU cases passed across dedicated downstream, native artifact/flow
 and production T2I pipeline tests. Changed backend files passed compilation and
 real imports with CUDA uninitialized. Vendored upstream files were not modified.
+
+### Public downstream API, shared queue and raw-depth delivery
+
+`POST /api/v1/generate/iris-downstream` accepts an uploaded image, required local
+task package path, task, depth max-side, restoration scale/color correction/input
+budgets and shared attention selection. Defaults live in `IRIS_DOWNSTREAM_DEFAULTS`
+in `param_defaults.py`, served by `/schema/iris-downstream-defaults`; OpenAPI is
+updated for multipart inputs, defaults, bounds, result and error contracts.
+The operation uses `start_generation`, the coordinated generation slot and the
+context-preserving executor. `/cancel` is honored before model load and between
+forwards. Cancellation of the awaiting task shields and drains its worker before
+releasing the GPU slot. This code path is present; real client disconnect and
+GPU/train coordination are not yet accepted by a runtime receipt.
+
+No selected T2I model is required or replaced. The dedicated model loads on CPU,
+runs on the configured pipeline device and is offloaded/released after its work.
+Restoration input budgets only downscale; original/effective/output dimensions
+and original source hash are persisted. A resize emits `iris_input_budget`.
+The frozen task model and empty prompt run independently of T2I LoRA or CFG.
+
+Each result is saved as a unique gallery PNG with full Sushi parameters. Depth
+also publishes a float32 `.depth.npy` beside it, and
+`GET /api/v1/images/{image_id}/iris-depth` requires an Iris depth gallery record
+and a resolved path inside the outputs directory. Publication errors before DB
+commit remove this request's owned PNG/NumPy files. Committed records retain
+their artifacts; thumbnail failure produces a warning. NumPy downloads are
+relative log depth, not metric depth.
+
+The new Iris depth/restore tab uses the global generation queue, including its
+no-loaded-model dispatch path, persistent-in-session result ownership, shared
+progress and non-modal failures. Queue payloads explicitly include all request
+fields and the uploaded image. Panel defaults come from the server; saved local settings are overlaid by type,
+and task changes clear the package path. FileReader ownership prevents stale/unmounted uploads
+from updating state. Output image and raw depth download links are available in
+the panel; the gallery detail also offers the raw-depth link after navigation.
+
+Static frontend review covered API form names/default source, queue claim/dispatch
+and panel ownership, tab deep links, upload lifetime, cancellation and failure
+handling, unmount/remount result visibility and gallery downloads. Owner build,
+type-check, actual browser operation, large requests, and official-weight GPU
+inference remain separate pending gates. CPU HTTP tests use real tiny native
+models and an isolated SQLite gallery, with the GPU coordination slot stubbed;
+they do not establish actual GPU scheduling or training pause behavior.
+
+Verification: 52 CPU tests passed across downstream ASGI routes, native runtime
+and the existing T2I production pipeline. The new HTTP cases exercise real tiny
+native models, SQLite gallery persistence, exact float32 depth download shape,
+invalid form/image/package errors, cancellation before load and during tiles,
+failed DB publication cleanup, input-budget resize provenance/warnings and
+absolute/relative traversal refusal. A blocked CPU worker fixture verifies that
+awaiting-task cancellation keeps the coordinated slot and generation reservation
+until the worker ends, then releases both; physical GPU behavior is not inferred.
+Changed backend files passed compilation and real imports without initializing
+CUDA. The owner backend was not restarted or changed. Owner UI/build and actual
+weight GPU downstream inference remain pending.

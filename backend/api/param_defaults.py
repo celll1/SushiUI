@@ -3507,6 +3507,8 @@ def validate_reconstruction_loss_weight(value: Any) -> float:
 # (base_trainer.train) also resolves it when no timestep_sampling is supplied, so
 # non-UI/API callers get the right default too. "_default" is the global fallback.
 TIMESTEP_SAMPLING_DEFAULTS_BY_ARCH: Dict[str, Any] = {
+    "iris_3b": {"distribution": "logit_normal", "mean": 0.0, "std": 1.0,
+                "min_timestep": 0.0, "max_timestep": 1.0},
     "_default": {"distribution": "uniform", "min_timestep": 0.0, "max_timestep": 1.0},
     # MiniT2I: t=1=data convention; mean=-0.8 biases toward the noise side.
     "minit2i": {"distribution": "logit_normal", "mean": -0.8, "std": 0.8,
@@ -3540,6 +3542,9 @@ TIMESTEP_SAMPLING_DEFAULTS_BY_ARCH: Dict[str, Any] = {
 # the common 28/7 values for compatibility; config generation consults this map
 # only when those fields were omitted by the caller.
 TRAINING_SAMPLE_DEFAULTS_BY_ARCH: Dict[str, Dict[str, Any]] = {
+    "iris_3b": {"sample_steps": IRIS_3B_GENERATION_DEFAULTS["steps"],
+                "sample_cfg_scale": IRIS_3B_GENERATION_DEFAULTS["cfg_scale"],
+                "sample_sampler": IRIS_3B_GENERATION_DEFAULTS["sampler"]},
     "_default": {
         "sample_steps": TRAINING_DEFAULTS["sample_steps"],
         "sample_cfg_scale": TRAINING_DEFAULTS["sample_cfg_scale"],

@@ -252,13 +252,16 @@ for _method in ("relora", "controlnet"):
     _add_training_unsupported("ming_image_01", _method,
         "Ming adapter training integration is pending")
 
+for _method in ("lora", "relora"):
+    _add_training_unsupported("iris_3b", _method, "Iris adapter training integration is pending")
+
 # Every architecture with a training arch handler. Mirrors
 # `core.training.arch.ARCH_REGISTRY`, which cannot be imported here (it pulls
 # the whole trainer stack into the API process); `training_capability_test.py`
 # asserts the two sets are equal, in the same style as that module's own
 # `_EXPECTED_ARCH_KEYS`.
 TRAINING_DECLARED_ARCHS = frozenset({
-    "sd15", "sdxl", "zimage", "anima", "lens", "ideogram4", "minit2i",
+    "iris_3b", "sd15", "sdxl", "zimage", "anima", "lens", "ideogram4", "minit2i",
     "krea2", "qwen_image_21", "flux2", "ltx2", "minimax_h3", "acestep", "sensenova",
     "sensenova_sdxl_chimera", "yue2", "ming_image_01",
 })
@@ -380,6 +383,11 @@ def _add_training_feature_unsupported(arch: str, feature: str, reason: str,
     TRAINING_FEATURE_UNSUPPORTED.setdefault(arch, {})[feature] = entry
 
 
+for _feature in ("block_swap", "fused_optimizer_groups", "text_encoder_training", "reference_images"):
+    _add_training_feature_unsupported("iris_3b", _feature, "Iris integration of this training control is pending")
+_add_training_feature_unsupported("iris_3b", "vae", "Iris trains native RGB pixels without a VAE")
+_add_training_feature_unsupported("iris_3b", "vae_swap", "Iris pixel/codec migration is not implemented")
+
 assert set(CONCEPT_ORDER_SUPPORT) == set(TRAINING_DECLARED_ARCHS), (
     "Every declared training architecture needs a concept-order contract"
 )
@@ -409,6 +417,7 @@ for _arch in ("zimage", "flux2", "anima", "lens", "minit2i", "krea2"):
         "sample_cfg_schedule_type", "sample_cfg_schedule_min",
         "sample_cfg_schedule_max", "sample_cfg_schedule_power",
     ]
+TRAINING_SAMPLE_SUPPORTED_PARAMS["iris_3b"] = ["sample_sampler"]
 TRAINING_SAMPLE_SUPPORTED_PARAMS["sensenova"] = [
     "sample_cfg_schedule_type",
     "sample_cfg_schedule_min",
@@ -1521,7 +1530,7 @@ _CFG_NULL_STAGES: Dict[str, str] = {
     # prompt path as a nonempty one. Distilled variants are refused at run start.
     **{arch: "caption" for arch in (
         "sd15", "sdxl", "zimage", "anima", "flux2", "krea2",
-        "qwen_image_21", "ltx2",
+        "qwen_image_21", "ltx2", "iris_3b",
     )},
     # MiniT2I's inference uncond branch is `u_text=text, u_mask=zeros_like(mask)`
     # and MMJiT.forward replaces every masked text row with the learned

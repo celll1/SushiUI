@@ -452,6 +452,7 @@ QUANTIZED_LINEAR_ARCHS = tuple(sorted({"ideogram4", "minimax_h3", "sensenova", *
 # can appear in either tuple above needs an entry; ``arch_names`` falls back to
 # the raw id so a missing one degrades to "anima" rather than raising.
 ARCH_DISPLAY_NAMES: Dict[str, str] = {
+    "iris_3b": "Iris-3B",
     "anima": "Anima",
     "krea2": "Krea 2",
     "ideogram4": "Ideogram 4",

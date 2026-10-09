@@ -33,4 +33,5 @@ class Iris3BFullParameterAdapter(BaseFullParameterAdapter):
             path = Path(str(path)+".safetensors")
         path.parent.mkdir(parents=True, exist_ok=True)
         return Path(save_model(self.trainer.transformer, self.trainer.iris_3b_config,
-                               path, extra_metadata={"step":str(step), "epoch":str(epoch)}))
+                               path, dtype=getattr(self.trainer, "output_dtype", None),
+                               extra_metadata={"step":str(step), "epoch":str(epoch)}))

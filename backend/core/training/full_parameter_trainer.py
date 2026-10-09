@@ -222,6 +222,9 @@ class FullParameterTrainer(BaseTrainer):
         elif self.is_ideogram4:
             self.adapter = Ideogram4FullParameterAdapter(self)
             print(f"{self.log_prefix} Using Ideogram4FullParameterAdapter")
+        elif self.is_iris_3b:
+            from .adapters.iris_3b_adapter import Iris3BFullParameterAdapter
+            self.adapter = Iris3BFullParameterAdapter(self)
         elif self.is_minit2i:
             self.adapter = MiniT2IFullParameterAdapter(self)
             print(f"{self.log_prefix} Using MiniT2IFullParameterAdapter")

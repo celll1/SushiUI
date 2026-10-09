@@ -3363,6 +3363,7 @@ class BaseTrainer(ABC):
         self.is_lens  = (model_type == "lens")
         self.is_ideogram4 = (model_type == "ideogram4")
         self.is_minit2i = (model_type == "minit2i")
+        self.is_iris_3b = (model_type == "iris_3b")
         self.is_krea2 = (model_type == "krea2")
         self.is_qwen_image_21 = (model_type == "qwen_image_21")
         self.is_ming_image_01 = (model_type == "ming_image_01")
@@ -3387,7 +3388,10 @@ class BaseTrainer(ABC):
             minit2i_ops, krea2_ops, qwen_image_21_ops, flux2_ops, ltx2_ops, acestep_ops,
             minimax_h3_ops, sensenova_ops, sensenova_sdxl_chimera_ops, yue2_ops,
         )
-        if self.is_ming_image_01:
+        if self.is_iris_3b:
+            from core.training.ops import iris_3b_ops
+            iris_3b_ops.load_components(self)
+        elif self.is_ming_image_01:
             from core.training.ops import ming_image_01_ops
             ming_image_01_ops.load_components(self)
         elif self.is_yue2:
@@ -4471,6 +4475,7 @@ class BaseTrainer(ABC):
         self.is_lens  = (model_type == "lens")
         self.is_ideogram4 = (model_type == "ideogram4")
         self.is_minit2i = (model_type == "minit2i")
+        self.is_iris_3b = (model_type == "iris_3b")
         self.is_krea2 = (model_type == "krea2")
         self.is_qwen_image_21 = (model_type == "qwen_image_21")
         self.is_ming_image_01 = (model_type == "ming_image_01")
@@ -4481,6 +4486,12 @@ class BaseTrainer(ABC):
         self.is_sensenova_sdxl_chimera = (model_type == "sensenova_sdxl_chimera")
         self.is_yue2 = (model_type == "yue2")
         self.is_sdxl = False
+
+        if self.is_iris_3b:
+            self.model_path = checkpoint_path
+            from core.training.ops import iris_3b_ops
+            iris_3b_ops.load_components(self)
+            return
 
         if self.is_ideogram4:
             self.model_path = checkpoint_path
@@ -10039,6 +10050,8 @@ class BaseTrainer(ABC):
             return self.encode_prompt_lens(caption)
         elif self.is_ideogram4:
             return self.encode_prompt_ideogram4(caption)
+        elif self.is_iris_3b:
+            return self.arch.encode_prompt(self, caption, requires_grad=requires_grad)
         elif self.is_minit2i:
             return self.encode_prompt_minit2i(caption, requires_grad=requires_grad)
         elif self.is_krea2:
@@ -10202,7 +10215,9 @@ class BaseTrainer(ABC):
         """
         if not captions:
             return []
-
+        if self.is_iris_3b:
+            from core.training.ops.iris_3b_ops import encode_prompts
+            return encode_prompts(self, captions, requires_grad=requires_grad)
         if self.is_anima:
             from core.models.anima.anima_pipeline_ops import encode_prompts_batched
             results = encode_prompts_batched(
@@ -10343,7 +10358,7 @@ class BaseTrainer(ABC):
         if move_with_mutable_conductors(
                 self._main_model_module(), self.device, self._layer_offload_conductors()):
             return
-        if self.is_zimage or self.is_anima or self.is_lens or self.is_ideogram4 or self.is_minit2i or self.is_krea2 or self.is_qwen_image_21 or self.is_ltx2 or self.is_acestep or self.is_minimax_h3 or self.is_sensenova:
+        if self.is_zimage or self.is_anima or self.is_lens or self.is_ideogram4 or self.is_minit2i or getattr(self, "is_iris_3b", False) or self.is_krea2 or self.is_qwen_image_21 or self.is_ltx2 or self.is_acestep or self.is_minimax_h3 or self.is_sensenova:
             if self.transformer_original is not None:
                 self.transformer_original.to(self.device)
         else:
@@ -10369,7 +10384,7 @@ class BaseTrainer(ABC):
                 self._main_model_module(), "cpu", self._layer_offload_conductors()):
             torch.cuda.empty_cache()
             return
-        if self.is_zimage or self.is_anima or self.is_lens or self.is_ideogram4 or self.is_minit2i or self.is_krea2 or self.is_qwen_image_21 or self.is_ltx2 or self.is_acestep or self.is_minimax_h3 or self.is_sensenova:
+        if self.is_zimage or self.is_anima or self.is_lens or self.is_ideogram4 or self.is_minit2i or getattr(self, "is_iris_3b", False) or self.is_krea2 or self.is_qwen_image_21 or self.is_ltx2 or self.is_acestep or self.is_minimax_h3 or self.is_sensenova:
             if self.transformer_original is not None:
                 self.transformer_original.to("cpu")
         else:
@@ -10420,7 +10435,7 @@ class BaseTrainer(ABC):
         """Return the main module for device and optimizer-state ownership."""
         if getattr(self, "is_ming_image_01", False):
             return self.ming_image_01_components.transformer
-        if self.is_zimage or self.is_anima or self.is_lens or self.is_ideogram4 or self.is_minit2i or self.is_krea2 or self.is_qwen_image_21 or self.is_ltx2 or self.is_acestep or self.is_minimax_h3 or self.is_sensenova:
+        if self.is_zimage or self.is_anima or self.is_lens or self.is_ideogram4 or self.is_minit2i or getattr(self, "is_iris_3b", False) or self.is_krea2 or self.is_qwen_image_21 or self.is_ltx2 or self.is_acestep or self.is_minimax_h3 or self.is_sensenova:
             return getattr(self, "transformer_original", None)
         return getattr(self, "unet", None)
 
@@ -10619,7 +10634,7 @@ class BaseTrainer(ABC):
         # fully self-contained (pixel no-VAE + latent early-return paths) and returns
         # the final CPU/training-dtype tensor directly (no shared post-amble). The two
         # sub-branch bodies moved VERBATIM to ops/minit2i_ops.vae_encode (P5).
-        if self.is_minit2i or self.is_sensenova:
+        if self.is_minit2i or self.is_sensenova or self.is_iris_3b:
             return self.arch.vae_encode(self, image_tensor, image=image, width=width, height=height)
 
         vae_device = next(self.vae.parameters()).device
@@ -12496,7 +12511,7 @@ class BaseTrainer(ABC):
                 debug_reference_image_paths=batch_reference_paths if debug_save_path else None,
             )
             loss, pred_loss, recon_loss = self.arch.train_step(self, ctx)
-        elif self.is_minit2i:
+        elif self.is_minit2i or self.is_iris_3b:
             # mnt_latents: [B, 3, H, W] in [-1,1] (pixel-space, no VAE)
             # mnt_text_embeddings: [B, L, 1024]; mnt_attention_mask: [B, L]
             # P6c: route via the arch handler; ops/minit2i_ops.train_step (verbatim).
@@ -15166,8 +15181,8 @@ class BaseTrainer(ABC):
         """
         # MiniT2I: pixel-space, no VAE. The "latent" is just the [-1,1] RGB image,
         # so encode_image is a cheap CPU op — no model offloading needed.
-        if self.is_minit2i:
-            print(f"{self.log_prefix} [Latent Regeneration] MiniT2I pixel-latent for: {image_path}")
+        if self.is_minit2i or self.is_iris_3b:
+            print(f"{self.log_prefix} [Latent Regeneration] Pixel input for: {image_path}")
             image = Image.open(image_path)
             latent = self.encode_image(image=image, target_width=width, target_height=height)
             image.close()
@@ -15391,6 +15406,9 @@ class BaseTrainer(ABC):
         (the critical correctness point for per-item lyrics support).
         """
         import hashlib
+        if getattr(self, "is_iris_3b", False):
+            payload = self.iris_text_cache_identity + "\0" + caption
+            return hashlib.sha256(payload.encode()).hexdigest()
         if lyrics:
             return hashlib.md5(f"{caption}\x1elyrics:{lyrics}".encode()).hexdigest()
         return hashlib.md5(caption.encode()).hexdigest()
@@ -15476,7 +15494,7 @@ class BaseTrainer(ABC):
                     caption_hash = self._text_cache_key(caption, lyrics)
                     embeds_path = cache_dir / f"{caption_hash}_embeds.pt"
 
-                    if self.is_zimage or self.is_lens or self.is_ideogram4 or self.is_minit2i or self.is_krea2 or self.is_qwen_image_21:
+                    if self.is_zimage or self.is_lens or self.is_ideogram4 or self.is_minit2i or getattr(self, "is_iris_3b", False) or self.is_krea2 or self.is_qwen_image_21:
                         auxiliary_path = cache_dir / f"{caption_hash}_mask.pt"
                     elif self.is_ltx2:
                         # LTX-2.3 aux is a dict {audio_text_embedding, mask, fps};
@@ -15536,7 +15554,7 @@ class BaseTrainer(ABC):
                         try:
                             torch.save(embeds_cpu, embeds_path)
 
-                            if (self.is_zimage or self.is_lens or self.is_ideogram4 or self.is_minit2i or self.is_krea2 or self.is_qwen_image_21) and auxiliary_cpu is not None:
+                            if (self.is_zimage or self.is_lens or self.is_ideogram4 or self.is_minit2i or getattr(self, "is_iris_3b", False) or self.is_krea2 or self.is_qwen_image_21) and auxiliary_cpu is not None:
                                 mask_path = cache_dir / f"{caption_hash}_mask.pt"
                                 torch.save(auxiliary_cpu, mask_path)
                             elif self.is_ltx2 and auxiliary_cpu is not None:
@@ -15608,7 +15626,7 @@ class BaseTrainer(ABC):
         caption_hash = self._text_cache_key(caption, lyrics)
         embeds_path = cache_dir / f"{caption_hash}_embeds.pt"
 
-        if self.is_zimage or self.is_lens or self.is_ideogram4 or self.is_minit2i or self.is_krea2 or self.is_qwen_image_21:
+        if self.is_zimage or self.is_lens or self.is_ideogram4 or self.is_minit2i or getattr(self, "is_iris_3b", False) or self.is_krea2 or self.is_qwen_image_21:
             auxiliary_path = cache_dir / f"{caption_hash}_mask.pt"
         elif self.is_ltx2:
             auxiliary_path = cache_dir / f"{caption_hash}_ltx2aux.pt"
@@ -16358,6 +16376,7 @@ class BaseTrainer(ABC):
             # uniform [0,1]. This keeps non-UI/API callers consistent with the UI.
             from api.param_defaults import TIMESTEP_SAMPLING_DEFAULTS_BY_ARCH
             arch = (
+                "iris_3b" if self.is_iris_3b else
                 "minit2i" if self.is_minit2i else
                 "zimage" if self.is_zimage else
                 "flux2" if self.is_flux2 else
@@ -16796,9 +16815,9 @@ class BaseTrainer(ABC):
         # RGB image, so a disk latent cache would store full-resolution RGB tensors
         # (~48x a VAE latent) while saving only a trivial resize/normalise. Force
         # on-the-fly GPU encoding to skip the upfront caching pass and disk usage.
-        if self.is_minit2i and not getattr(self, "minit2i_latent", False) \
+        if (self.is_iris_3b or (self.is_minit2i and not getattr(self, "minit2i_latent", False))) \
                 and latent_encoding_mode != "onthefly_gpu":
-            print(f"{self.log_prefix} MiniT2I (pixel-space) detected: forcing "
+            print(f"{self.log_prefix} {self.arch.name} (pixel-space) detected: forcing "
                   f"latent_encoding_mode='onthefly_gpu' (was '{latent_encoding_mode}') - "
                   f"no VAE, so disk latent caching is wasteful")
             latent_encoding_mode = "onthefly_gpu"
@@ -19314,7 +19333,7 @@ class BaseTrainer(ABC):
                                         print(f"{self.log_prefix}   Expected: [1, C, {eh}, {ew}]  Got: {list(latent.shape)}")
                                         print(f"{self.log_prefix}   Regenerating latent...")
                                         latent = self._regenerate_single_latent(item["image_path"], width, height, cache, latent_caches)
-                                elif self.is_minit2i:
+                                elif self.is_minit2i or self.is_iris_3b:
                                     # Pixel-space: "latent" is the [-1,1] RGB image [1, 3, H, W] (full res, no VAE downscale).
                                     if (latent.ndim != 4 or latent.shape[1] != 3
                                             or latent.shape[2] != height or latent.shape[3] != width):
@@ -19900,7 +19919,7 @@ class BaseTrainer(ABC):
                     if _te_recompute_per_mnt:
                         # Placeholders only -- the MNT loop rebuilds aux per iteration.
                         pass
-                    elif self.is_zimage or self.is_lens or self.is_ideogram4 or self.is_minit2i or self.is_krea2 or self.is_qwen_image_21:
+                    elif self.is_zimage or self.is_lens or self.is_ideogram4 or self.is_minit2i or getattr(self, "is_iris_3b", False) or self.is_krea2 or self.is_qwen_image_21:
                         attention_mask = self._collate_text_masks(
                             auxiliary_data_list, text_seq_len
                         )
@@ -20240,7 +20259,7 @@ class BaseTrainer(ABC):
                                     mnt_auxiliary_data_list, mnt_text_seq_len
                                 )
                                 mnt_pooled_embeddings = None
-                            elif self.is_lens or self.is_ideogram4 or self.is_minit2i or self.is_krea2 or self.is_qwen_image_21:
+                            elif self.is_lens or self.is_ideogram4 or self.is_minit2i or getattr(self, "is_iris_3b", False) or self.is_krea2 or self.is_qwen_image_21:
                                 # encoder_mask per sample: [L] → stacked to [B, L]
                                 mnt_attention_mask = self._collate_text_masks(
                                     mnt_auxiliary_data_list, mnt_text_seq_len

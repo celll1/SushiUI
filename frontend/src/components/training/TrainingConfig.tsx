@@ -1549,8 +1549,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       ...prev,
       sample_steps: overlay.sample_steps as number,
       sample_cfg_scale: overlay.sample_cfg_scale as number,
+      sample_sampler: (overlay.sample_sampler ?? trainingDefaults?.sample_sampler ?? prev.sample_sampler) as typeof prev.sample_sampler,
     }));
-  }, [baseModelPath, sampleDefaultArch, trainingSampleDefaultsByArch]);
+  }, [baseModelPath, sampleDefaultArch, trainingSampleDefaultsByArch, trainingDefaults]);
 
   useEffect(() => {
     if (!baseModelPath || !trainingGuidanceLossDefaultsByArch) return;

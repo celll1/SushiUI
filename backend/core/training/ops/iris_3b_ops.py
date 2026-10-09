@@ -1,13 +1,15 @@
 """Iris training hooks over the native discrete pixel-flow contract."""
 
 from contextlib import nullcontext
+from dataclasses import asdict
+from hashlib import sha256
+import json
 from pathlib import Path
 
 import torch
 import torch.nn.functional as F
 
 from core.models.iris_3b.vendor.flow.transport import RectifiedFlow
-from core.models.iris_3b.vendor.text.base import TextEncoding
 from core.models.iris_3b.runtime import sample
 from core.training.mnt import training_noise_like
 
@@ -15,6 +17,8 @@ from core.training.mnt import training_noise_like
 def load_components(trainer):
     from core.models.iris_3b.loader import load_components as load
 
+    if trainer.attention_backend not in ("sdpa", "native", "normal"):
+        raise ValueError("Iris shared attention backend integration is pending")
     if getattr(trainer, "train_text_encoder", False):
         raise ValueError("Iris text-encoder training integration is pending")
     if trainer.config.get("vae_path"):
@@ -23,6 +27,7 @@ def load_components(trainer):
                       text_encoder_path=trainer.config.get("text_encoder_path") or None)
     trainer.iris_3b_config = components["config"]
     trainer.iris_3b_encoder = components["text_encoder"]
+    trainer.iris_text_cache_identity = text_cache_identity(trainer.iris_3b_encoder.cfg)
     trainer.transformer = components["transformer"].train().to(trainer.device)
     trainer.transformer_original = trainer.transformer
     trainer.transformer_uncond = None
@@ -36,14 +41,33 @@ def load_components(trainer):
     trainer.transformer.activation_checkpointing = "full" if trainer.gradient_checkpointing else "none"
 
 
-def encode_prompt(trainer, prompt, *, requires_grad=False):
-    if requires_grad:
+def text_cache_identity(cfg):
+    digest = sha256(b"iris-qwen3vl-template-v1")
+    digest.update(json.dumps(asdict(cfg), sort_keys=True).encode())
+    root = Path(cfg.pretrained)
+    files = sorted(path for path in root.rglob("*") if path.is_file() and
+                   path.suffix in (".safetensors", ".json", ".model", ".txt"))
+    for path in files:
+        digest.update(str(path.relative_to(root)).encode())
+        with path.open("rb") as handle:
+            for chunk in iter(lambda: handle.read(1024*1024), b""):
+                digest.update(chunk)
+    return digest.hexdigest()
+
+
+def encode_prompts(trainer, prompts, *, requires_grad=False):
+    if requires_grad and getattr(trainer, "train_text_encoder", False):
         raise ValueError("Iris text-encoder training integration is pending")
     encoder = trainer.iris_3b_encoder
     # Shared residency moves the decoder; synchronize the wrapper's input device.
     encoder.device = next(encoder.decoder.parameters()).device
-    encoded = encoder.encode([prompt])
-    return encoded.embeddings.detach().cpu(), encoded.mask[0].detach().cpu()
+    encoded = encoder.encode(list(prompts))
+    states, masks = encoded.embeddings.detach().cpu(), encoded.mask.detach().cpu()
+    return [(states[index:index+1], masks[index]) for index in range(len(prompts))]
+
+
+def encode_prompt(trainer, prompt, *, requires_grad=False):
+    return encode_prompts(trainer, [prompt], requires_grad=requires_grad)[0]
 
 
 def _validate_pixels(trainer, pixels):
@@ -70,37 +94,38 @@ def _flow(trainer, pixels):
 
 def train_step(trainer, ctx):
     cfg = trainer.iris_3b_config
-    pixels = ctx.latents.to(device=trainer.device, dtype=trainer.training_dtype)
-    _validate_pixels(trainer, pixels)
+    images = ctx.latents.to(device=trainer.device, dtype=trainer.training_dtype)
+    _validate_pixels(trainer, images)
     embeddings = ctx.text_embeddings.to(device=trainer.device, dtype=trainer.weight_dtype)
     mask = ctx.attention_mask.to(trainer.device)
-    flow = _flow(trainer, pixels)
+    flow = _flow(trainer, images)
     times = ctx.timesteps
     if times is None and getattr(trainer, "timestep_sampler", None) is not None:
-        times = trainer.timestep_sampler.sample(pixels.shape[0], trainer.device)
+        times = trainer.timestep_sampler.sample(images.shape[0], trainer.device)
     if times is None:
-        indices = flow.sample_timesteps(pixels.shape[0], device=trainer.device)
+        indices = flow.sample_timesteps(images.shape[0], device=trainer.device)
     else:
         times = times.to(device=trainer.device, dtype=torch.float32)
-        if times.shape != (pixels.shape[0],) or not torch.isfinite(times).all() or (times < 0).any() or (times > 1).any():
+        if times.shape != (images.shape[0],) or not torch.isfinite(times).all() or (times < 0).any() or (times > 1).any():
             raise ValueError("Iris timestep sampler requires finite [B] values in [0,1]")
         # The shared sampler produces unshifted index density, not model sigma.
         indices = (times * cfg.flow.num_train_timesteps).long().clamp(max=cfg.flow.num_train_timesteps-1)
-    noise = training_noise_like(trainer, pixels)
-    noisy, model_time = flow.schedule.add_noise(pixels, noise, indices)
+    noise = training_noise_like(trainer, images)
+    noisy, model_time = flow.schedule.add_noise(images, noise, indices)
     depth = getattr(trainer.transformer, "_repa_tap_depth", None)
     capture = (int(depth)+1,) if getattr(trainer, "repa_enable", False) and ctx.repa_pixels is not None and depth is not None else ()
     precision = torch.autocast(device_type=torch.device(trainer.device).type, dtype=trainer.training_dtype) if trainer.mixed_precision else nullcontext()
     with precision:
         output = trainer.transformer(noisy.to(trainer.weight_dtype), model_time,
                                      embeddings, y_mask=mask, capture=capture)
-    prediction, target = output.x.float(), (noise-pixels).float()
+    prediction = output.x.float()
+    target = (noise-images).float()
     loss = F.mse_loss(prediction, target)
     trainer.stash_cfg_null_per_sample_loss(prediction, target)
     pred_loss = loss.detach()
     sigma = flow.schedule.sigma_at(indices).view(-1,1,1,1)
-    clean = noisy.float()-sigma*prediction
-    recon = F.mse_loss(clean, pixels.float())
+    pred_x0 = noisy.float()-sigma*prediction
+    recon = F.mse_loss(pred_x0, images.float())
     weight = float(getattr(trainer, "reconstruction_loss_weight", 0.) or 0.)
     loss = (1-weight)*loss + weight*recon if weight else loss
     if capture:
@@ -109,15 +134,15 @@ def train_step(trainer, ctx):
         tap = output.features[capture[0]]
         patch = cfg.model.patch_size
         loss = apply_repa_loss(trainer, loss, tap, ctx.repa_pixels,
-                              pixels.shape[-2]//patch, pixels.shape[-1]//patch)
+                              images.shape[-2]//patch, images.shape[-1]//patch)
     if getattr(trainer, "convergence_diagnostics_enable", False):
-        trainer.capture_predicted_latent(clean.detach())
+        trainer.capture_predicted_latent(pred_x0.detach())
     if ctx.debug_save_path is not None:
         destination = Path(ctx.debug_save_path)
         destination.mkdir(parents=True, exist_ok=True)
         torch.save({"model_type":"iris_3b", "vae_type":"none", "is_latent":False,
-                    "latents":pixels[:1].detach().cpu(), "noisy_latents":noisy[:1].detach().cpu(),
-                    "predicted_latent":clean[:1].detach().cpu(), "predicted_velocity":prediction[:1].detach().cpu(),
+                    "latents":images[:1].detach().cpu(), "noisy_latents":noisy[:1].detach().cpu(),
+                    "predicted_latent":pred_x0[:1].detach().cpu(), "predicted_velocity":prediction[:1].detach().cpu(),
                     "timestep":float(sigma[0].detach().cpu()), "loss":float(pred_loss),
                     "recon_loss":float(recon.detach())}, destination/"debug_latents.pt")
     return loss, pred_loss, recon.detach()
@@ -129,7 +154,7 @@ def generate_sample(trainer, ctx):
     was_training = model.training
     model_device = next(model.parameters()).device
     try:
-        encoder.to(trainer.device)
+        encoder.to("cpu" if getattr(trainer, "_text_encoding_mode", None) == "cpu_prefetch" else trainer.device)
         positive = encoder.encode([ctx.prompt])
         negative = encoder.null(ctx.negative_prompt) if ctx.guidance_scale != 1 else None
         encoder.to("cpu")

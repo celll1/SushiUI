@@ -280,7 +280,7 @@ def test_only_the_delivered_architectures_declare_a_stage():
     assert declared == {
         **{arch: "caption" for arch in (
             "sd15", "sdxl", "zimage", "anima", "flux2", "krea2",
-            "qwen_image_21", "ltx2", "sensenova_sdxl_chimera",
+            "qwen_image_21", "ltx2", "sensenova_sdxl_chimera", "iris_3b",
         )},
         "minit2i": "collated",
         "ming_image_01": "collated",

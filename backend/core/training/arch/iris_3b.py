@@ -1,4 +1,4 @@
-"""Iris pixel-flow training handler; public registration follows spine acceptance."""
+"""Iris pixel-flow hooks for the shared training spine."""
 
 from core.training.arch.base_arch import ArchHandler, declare_adapter_capability
 from core.models.components.wiring import IRIS_3B_WIRING
@@ -57,7 +57,8 @@ class Iris3BArchHandler(ArchHandler):
             depth=len(trainer.transformer.blocks))
 
     def train_step(self, trainer, ctx):
-        return ops.train_step(trainer, ctx)
+        from core.training.ops import iris_3b_ops
+        return iris_3b_ops.train_step(trainer, ctx)
 
     def sample(self, trainer, sample_ctx):
         return ops.generate_sample(trainer, sample_ctx)

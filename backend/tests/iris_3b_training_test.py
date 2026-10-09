@@ -161,3 +161,17 @@ def test_sample_progress_and_stop_restore_modes_and_devices():
         Iris3BArchHandler().sample(trainer,sample_ctx)
     assert trainer.transformer.training
     assert next(trainer.text_encoder.parameters()).device.type=='cpu'
+
+
+@pytest.mark.parametrize("dtype", [torch.float32, torch.float16, torch.bfloat16])
+def test_full_checkpoint_export_dtype_preserves_live_parameters(tmp_path, dtype):
+    trainer, _, _, _ = fixture()
+    trainer.output_dtype=dtype
+    before=deepcopy(trainer.transformer.state_dict())
+    path=Iris3BFullParameterAdapter(trainer).write_checkpoint(2,1,tmp_path/'export.safetensors')
+    with safe_open(str(path),framework="pt") as reader:
+        assert all(reader.get_tensor(key).dtype==dtype for key in reader.keys())
+    restored,_=load_model(path,dtype=torch.float32)
+    for key,value in trainer.transformer.state_dict().items():
+        assert torch.equal(value,before[key])
+        assert torch.equal(restored.state_dict()[key],value.to(dtype).float())

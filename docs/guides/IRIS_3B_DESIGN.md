@@ -38,12 +38,12 @@ four image panels consume the schema-owned 100-step/CFG-3/DPM++ defaults, and
 GET /samplers reports the three implemented choices. Explicit sampler requests
 remain authoritative. Preview treats predicted clean RGB as pixels without a VAE.
 
-The trainer registry and advanced generation controls remain pending. The API
+The trainer registry now exposes full-parameter training; advanced generation controls remain pending. The API
 capability table marks those controls pending, and the pipeline refuses active
 adapter/quantization/component/memory controls that have not been wired. These
 are intermediate implementation boundaries, not the final integration scope.
 
-## Shared training hooks (not yet public)
+## Shared training integration
 
 The Iris handler and `ops/iris_3b_ops.py` implement pixel encoding, masked
 layerwise text conditioning, the native discrete/shifted velocity objective,
@@ -55,12 +55,36 @@ zero-based while native capture keys are one-based.
 
 The full-parameter adapter owns transformer gradient selection, component LR and
 strict artifact writing with step/epoch metadata. The original local text encoder
-remains frozen. TE training, adapters, shared block swap/attention, and full
-trainer dataset/cache/API/UI registration remain pending. Importable hooks alone
-do not expose a public training architecture.
+remains frozen. The registry, dataset flow, mask collation, transformer ownership,
+checkpoint restoration, CFG null-caption stage and schema/UI sample defaults are
+connected. All four text-residency modes are exercised through FullParameterTrainer.
+Text cache keys include the encoder config, template revision and local weight/tokenizer
+content hashes. RGB inputs bypass the wasteful latent disk cache. Checkpoints honor
+output dtype without changing live parameters, and retain the local TE reference
+when saved outside the original package directory.
 
-## Verification as of 2026-10-09
+TE training, adapters and shared block swap/attention remain pending. Unsupported
+attention selections fail before the model loads. Full training is CPU verified;
+actual-weight GPU/API and owner UI acceptance remain pending.
 
+## Verification as of 2026-10-10
+
+- Iris native/generation/hooks/full-trainer plus shared capability/CFG suites:
+  90 tests passed. All changed Python compiled, routes/full trainer/train runner
+  imported and OpenAPI parsed with CUDA uninitialized. Shared sample plumbing
+  reached 120 passes before an existing Ideogram4 fixture expected refusal despite
+  its current experimental sample capability. Owner frontend build/type-check is
+  still pending; static review covered training model/default transitions and
+  schema-owned sample sampler selection.
+- `backend/tests/iris_3b_full_trainer_test.py`: real CPU FullParameterTrainer updates,
+  checkpoint/state saving and restoration pass for on-the-fly, swap, pre-encoded
+  cache and CPU prefetch. Resumed training creates the next checkpoint. A two-item
+  batch combines CFG null captions, shared-noise MNT, gradient accumulation and
+  scheduled DPM++ PNG samples. These cases use a deterministic tiny encoder;
+  real Qwen encoding was verified separately, as recorded below.
+- The cross-architecture velocity-sign AST suite encounters an existing YuE2
+  token-loop handler without a delegated ops import. Iris velocity/reconstruction
+  math is covered independently by exact loss/gradient comparisons below.
 - `backend/tests/iris_3b_native_test.py`: 11 CPU cases passed. They exercise the
   dual/single GQA trunk, layerwise text adapter and pixel head, independent
   velocity/time math, native solver output equality, mask/source preservation,
@@ -101,7 +125,7 @@ do not expose a public training architecture.
   matched exactly in the measured tiny case, while the largest updated-weight
   difference was 7.45e-8 after tensor layouts changed on reload. The test uses
   rtol 1e-6/atol 1e-7 for continued updates and exact equality before continuation.
-- Main hybrid work through `f53f422b` was merged into the independent branch.
+- Main hybrid work through `73f8f976` was merged into the independent branch.
   Iris native hybrid execution has not yet been connected.
 
 ## Implementation table (intermediate)
@@ -110,13 +134,13 @@ do not expose a public training architecture.
 |---|---|---|
 | Official source/license | Vendored, pinned; LICENSE/NOTICE preserved | Continued file-level parity audit |
 | Official package / floating loader | CPU verified against real T2I weights and TE | GPU generation |
-| Native/shared artifact save/reload | CPU verified, single/sharded | Integration with trainer checkpoint state |
-| Native/shared velocity training hooks | CPU math/gradients/MNT/reconstruction/REPA captures verified | Shared dataset/trainer registration, remaining options and EMA |
+| Native/shared artifact save/reload | CPU verified, single/sharded and shared trainer state/resume | Actual-weight GPU acceptance |
+| Native/shared velocity training hooks | Public full trainer; CPU math/gradients/MNT/reconstruction/REPA captures verified | Remaining options and EMA acceptance |
 | DPM++ / Euler / Heun sampling | Public pipeline wired, CPU verified | Running API lifecycle and actual-weight GPU images |
 | Img2img / mask operation | Pipeline wired, exact CPU source/mask preservation | Outpaint acceptance and full resize policies |
 | Generation LoRA / training adapters | Pending | Shared session, pair-specific round trips |
-| Full / LoRA / ReLoRA / ControlNet training | Internal full adapter save/optimizer continuation verified; other modes pending | Public preflight and full trainer coverage |
-| Cache / REPA / loss options / memory options | Pending assessment and wiring | Option-by-option applicability evidence |
+| Full / LoRA / ReLoRA / ControlNet training | Public full training save/resume verified; other modes pending and refused | Adapter wiring and actual-weight GPU coverage |
+| Cache / REPA / loss options / memory options | Four TE modes, content-identified cache, MNT/CFG/accumulation and REPA hooks CPU verified | Full option matrix, remaining memory paths |
 | INT8 ConvRot / FP8 / other quantization | Pending assessment | Targets, shared modulation references, reload/error measurements |
 | Depth / restoration | Upstream native code present | Separate package operation routing and UI |
 | Iris U-net/hybrid | Shared main changes merged | Stream/PiT grid, module/artifact/optimizer ownership |

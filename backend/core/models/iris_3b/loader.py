@@ -108,13 +108,16 @@ def load_model(path, *, dtype=torch.bfloat16):
     return model, cfg
 
 
-def save_model(model, cfg, path, *, max_shard_bytes=None, extra_metadata=None):
+def save_model(model, cfg, path, *, max_shard_bytes=None, extra_metadata=None, dtype=None):
+    if dtype not in (None, torch.float32, torch.float16, torch.bfloat16):
+        raise ValueError("Iris checkpoint export requires fp32, fp16 or bf16")
     metadata = {"model_type": MODEL_TYPE, "format": "pt", CONFIG_KEY: json.dumps(configuration(cfg)),
                 "has_text_encoder": "false", "has_vae": "false"}
     if set(extra_metadata or {}) & set(metadata):
         raise ValueError("Iris checkpoint metadata cannot override architecture declarations")
     metadata.update(extra_metadata or {})
-    state = {"transformer." + key: value.detach().cpu().contiguous() for key, value in model.state_dict().items()}
+    state = {"transformer." + key: value.detach().to(device="cpu", dtype=dtype or value.dtype).contiguous()
+             for key, value in model.state_dict().items()}
     kwargs = {} if max_shard_bytes is None else {"max_shard_bytes": max_shard_bytes}
     return save_single_file_state(state, metadata, str(path), **kwargs)
 
@@ -123,7 +126,8 @@ def load_text_encoder(cfg, model_path, text_encoder_path=None):
     from .text_encoder import IrisTextEncoder
     base = Path(model_path)
     sibling = (base if base.is_dir() else base.parent) / "text_encoder"
-    selected = Path(text_encoder_path) if text_encoder_path else sibling
+    declared = Path(cfg.text_encoder.pretrained)
+    selected = Path(text_encoder_path) if text_encoder_path else (sibling if sibling.is_dir() else declared)
     if not selected.is_dir() or not (selected / "config.json").is_file():
         raise ValueError("Iris requires a local Qwen3-VL text_encoder directory or explicit override")
     return IrisTextEncoder(replace(cfg.text_encoder, pretrained=str(selected)), device="cpu")
@@ -132,6 +136,7 @@ def load_text_encoder(cfg, model_path, text_encoder_path=None):
 def load_components(path, *, dtype=torch.bfloat16, text_encoder_path=None):
     model, cfg = load_model(path, dtype=dtype)
     encoder = load_text_encoder(cfg, path, text_encoder_path)
+    cfg.text_encoder = encoder.cfg
     return {"type": MODEL_TYPE, "transformer": model.eval().requires_grad_(False),
             "config": cfg, "text_encoder": encoder, "tokenizer": encoder.tokenizer,
             "vae": None, "vae_type": "none", "vae_scale_factor": 1}

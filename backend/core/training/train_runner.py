@@ -2949,7 +2949,7 @@ def _resolve_training_sample_config(
         "height": section.get("height", TRAINING_DEFAULTS["sample_height"]),
         "sample_steps": section.get("sample_steps", arch_defaults["sample_steps"]),
         "guidance_scale": section.get("guidance_scale", arch_defaults["sample_cfg_scale"]),
-        "sampler": section.get("sampler", TRAINING_DEFAULTS["sample_sampler"]),
+        "sampler": section.get("sampler", arch_defaults.get("sample_sampler", TRAINING_DEFAULTS["sample_sampler"])),
         "schedule_type": section.get("schedule_type", TRAINING_DEFAULTS["sample_schedule_type"]),
         "cfg_schedule_type": section.get("cfg_schedule_type", TRAINING_DEFAULTS["sample_cfg_schedule_type"]),
         "cfg_schedule_min": section.get("cfg_schedule_min", TRAINING_DEFAULTS["sample_cfg_schedule_min"]),

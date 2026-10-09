@@ -354,6 +354,7 @@ export const videoCanvasExceedsEnvelope = (
 // Human-readable architecture names. Used where a model's architecture is shown
 // to the user; MiniMax H3's entry also carries its required attribution.
 const ARCH_DISPLAY_NAMES: Record<string, string> = {
+  iris_3b: "Iris-3B",
   sd15: "Stable Diffusion 1.5",
   sdxl: "SDXL",
   zimage: "Z-Image",

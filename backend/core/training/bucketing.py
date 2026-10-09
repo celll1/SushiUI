@@ -114,8 +114,11 @@ def get_bucket_sizes(resolution: int = 512, divisibility: int = 8) -> List[Bucke
         if height % divisibility != 0:
             height = height - (height % divisibility)
 
-        bucket_list.append(BucketResolution(width, height))
+        if width > 0 and height > 0:
+            bucket_list.append(BucketResolution(width, height))
 
+    if not bucket_list:
+        raise ValueError(f"Resolution {resolution} is too small for pixel alignment {divisibility}")
     return bucket_list
 
 

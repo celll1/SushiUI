@@ -1061,9 +1061,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
         : params.base_resolutions,
       bucket_strategy: params.enable_bucketing ? params.bucket_strategy : undefined,
       multi_resolution_mode: params.enable_bucketing ? params.multi_resolution_mode : undefined,
-      // Epoch-dynamic crop augmentation (SDXL only; requires bucketing)
-      crop_augment_enable: params.enable_bucketing ? params.crop_augment_enable : false,
-      crop_smaller_scale_range: params.crop_smaller_scale_range ?? [0.5, 0.9],
+      // Epoch-dynamic crop augmentation requires bucketing.
+      crop_augment_enable: params.enable_bucketing && (isSDXLModel(baseModelPath) || isIris3BModel)
+        ? params.crop_augment_enable : false,
+      crop_smaller_scale_range: params.crop_smaller_scale_range ?? schemaTrainingDefaults?.crop_smaller_scale_range,
       unet_lr: localUnetLrText ? parseFloat(localUnetLrText) : null,
       text_encoder_lr: localTextEncoderLrText ? parseFloat(localTextEncoderLrText) : null,
       text_encoder_1_lr: localTextEncoder1LrText ? parseFloat(localTextEncoder1LrText) : null,
@@ -8969,35 +8970,35 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 </p>
               </div>
 
-              {/* Epoch-dynamic crop augmentation (SDXL only) */}
-              {isSDXLModel(baseModelPath) && (
+              {/* Epoch-dynamic crop augmentation */}
+              {schemaTrainingDefaults && (isSDXLModel(baseModelPath) || isIris3BModel) && (
               <div className="border-t border-gray-700 pt-3">
                 <label className="flex items-center space-x-2 cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={params.crop_augment_enable ?? false}
+                    checked={params.crop_augment_enable ?? schemaTrainingDefaults.crop_augment_enable!}
                     onChange={(e) => updateParam("crop_augment_enable", e.target.checked)}
                     className="w-4 h-4 text-blue-600 bg-gray-700 border-gray-600 rounded"
                   />
-                  <span className="text-sm text-gray-300">Epoch-dynamic crop augmentation (SDXL)</span>
+                  <span className="text-sm text-gray-300">Epoch-dynamic crop augmentation ({isIris3BModel ? "Iris RGB" : "SDXL"})</span>
                 </label>
                 <p className="text-xs text-gray-500 mt-1">
                   Per (image, epoch), two independent axes decide presentation: crop
                   (full image vs random crop) and bucket size (largest-fitting vs smaller).
-                  Re-bucketed each epoch. Forces on-the-fly latent encoding (no latent
-                  cache). SDXL only.
+                  Re-bucketed each epoch. Forces on-the-fly {isIris3BModel ? "RGB" : "latent"} encoding
+                  without a fixed image cache.
                 </p>
 
-                {params.crop_augment_enable && (
+                {(params.crop_augment_enable ?? schemaTrainingDefaults.crop_augment_enable!) && (
                   <div className="mt-3 space-y-3 pl-2 border-l-2 border-gray-700">
                     {/* Mix proportions (2x2 axes) */}
                     <div>
                       <label className="block text-sm text-gray-400 mb-1">
-                        Full-image probability: {(params.crop_full_image_prob ?? 0.7).toFixed(2)}
+                        Full-image probability: {(params.crop_full_image_prob ?? schemaTrainingDefaults.crop_full_image_prob!).toFixed(2)}
                       </label>
                       <input
                         type="range" min={0} max={1} step={0.05}
-                        value={params.crop_full_image_prob ?? 0.7}
+                        value={params.crop_full_image_prob ?? schemaTrainingDefaults.crop_full_image_prob!}
                         onChange={(e) => updateParam("crop_full_image_prob", parseFloat(e.target.value))}
                         className="w-full"
                       />
@@ -9005,11 +9006,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     </div>
                     <div>
                       <label className="block text-sm text-gray-400 mb-1">
-                        Max-bucket probability: {(params.crop_max_bucket_prob ?? 0.7).toFixed(2)}
+                        Max-bucket probability: {(params.crop_max_bucket_prob ?? schemaTrainingDefaults.crop_max_bucket_prob!).toFixed(2)}
                       </label>
                       <input
                         type="range" min={0} max={1} step={0.05}
-                        value={params.crop_max_bucket_prob ?? 0.7}
+                        value={params.crop_max_bucket_prob ?? schemaTrainingDefaults.crop_max_bucket_prob!}
                         onChange={(e) => updateParam("crop_max_bucket_prob", parseFloat(e.target.value))}
                         className="w-full"
                       />
@@ -9022,8 +9023,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                         <label className="block text-sm text-gray-400 mb-1">Min area ratio</label>
                         <NumberInput
                           min={0.01} max={1} step="any" parse="float"
-                          value={params.crop_min_area_ratio ?? 0.25}
-                          defaultValue={0.25}
+                          value={params.crop_min_area_ratio ?? schemaTrainingDefaults.crop_min_area_ratio!}
+                          defaultValue={schemaTrainingDefaults.crop_min_area_ratio!}
                           placeholder="0.25"
                           onCommit={(v) => updateParam("crop_min_area_ratio", v)}
                           className="w-full px-3 py-2 text-sm"
@@ -9033,8 +9034,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                         <label className="block text-sm text-gray-400 mb-1">Min short side (px)</label>
                         <NumberInput
                           min={64} step={64}
-                          value={params.crop_min_short_side_px ?? 512}
-                          defaultValue={512}
+                          value={params.crop_min_short_side_px ?? schemaTrainingDefaults.crop_min_short_side_px!}
+                          defaultValue={schemaTrainingDefaults.crop_min_short_side_px!}
                           placeholder="512"
                           onCommit={(v) => updateParam("crop_min_short_side_px", v)}
                           className="w-full px-3 py-2 text-sm"
@@ -9046,7 +9047,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       <div>
                         <label className="block text-sm text-gray-400 mb-1">Crop aspect</label>
                         <select
-                          value={params.crop_aspect_mode ?? "source"}
+                          value={params.crop_aspect_mode ?? schemaTrainingDefaults.crop_aspect_mode!}
                           onChange={(e) => updateParam("crop_aspect_mode", e.target.value as "source" | "free")}
                           className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-sm"
                         >
@@ -9057,7 +9058,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       <div>
                         <label className="block text-sm text-gray-400 mb-1">Crop position</label>
                         <select
-                          value={params.crop_position_mode ?? "random"}
+                          value={params.crop_position_mode ?? schemaTrainingDefaults.crop_position_mode!}
                           onChange={(e) => updateParam("crop_position_mode", e.target.value as "random" | "corner")}
                           className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-sm"
                         >
@@ -9072,7 +9073,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       <div>
                         <label className="block text-sm text-gray-400 mb-1">Smaller-bucket mode</label>
                         <select
-                          value={params.crop_smaller_bucket_mode ?? "base_res"}
+                          value={params.crop_smaller_bucket_mode ?? schemaTrainingDefaults.crop_smaller_bucket_mode!}
                           onChange={(e) => updateParam("crop_smaller_bucket_mode", e.target.value as "base_res" | "scale_range")}
                           className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-sm"
                         >
@@ -9084,7 +9085,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       <div>
                         <label className="block text-sm text-gray-400 mb-1">Full-image crop position</label>
                         <select
-                          value={params.full_crop_position_mode ?? "center"}
+                          value={params.full_crop_position_mode ?? schemaTrainingDefaults.full_crop_position_mode!}
                           onChange={(e) => updateParam("full_crop_position_mode", e.target.value as "center" | "fixed_corner" | "random")}
                           className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-sm"
                         >
@@ -9100,10 +9101,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                         <label className="block text-sm text-gray-400 mb-1">Smaller scale min</label>
                         <NumberInput
                           min={0.1} max={1} step="any" parse="float"
-                          value={(params.crop_smaller_scale_range ?? [0.5, 0.9])[0]}
-                          defaultValue={0.5}
+                          value={(params.crop_smaller_scale_range ?? schemaTrainingDefaults.crop_smaller_scale_range!)[0]}
+                          defaultValue={schemaTrainingDefaults.crop_smaller_scale_range![0]}
                           placeholder="0.5"
-                          onCommit={(v) => updateParam("crop_smaller_scale_range", [v, (params.crop_smaller_scale_range ?? [0.5, 0.9])[1]])}
+                          onCommit={(v) => updateParam("crop_smaller_scale_range", [v, (params.crop_smaller_scale_range ?? schemaTrainingDefaults.crop_smaller_scale_range!)[1]])}
                           className="w-full px-3 py-2 text-sm"
                         />
                       </div>
@@ -9111,10 +9112,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                         <label className="block text-sm text-gray-400 mb-1">Smaller scale max (≤ 1.0)</label>
                         <NumberInput
                           min={0.1} max={1} step="any" parse="float"
-                          value={(params.crop_smaller_scale_range ?? [0.5, 0.9])[1]}
-                          defaultValue={0.9}
+                          value={(params.crop_smaller_scale_range ?? schemaTrainingDefaults.crop_smaller_scale_range!)[1]}
+                          defaultValue={schemaTrainingDefaults.crop_smaller_scale_range![1]}
                           placeholder="0.9"
-                          onCommit={(v) => updateParam("crop_smaller_scale_range", [(params.crop_smaller_scale_range ?? [0.5, 0.9])[0], v])}
+                          onCommit={(v) => updateParam("crop_smaller_scale_range", [(params.crop_smaller_scale_range ?? schemaTrainingDefaults.crop_smaller_scale_range!)[0], v])}
                           className="w-full px-3 py-2 text-sm"
                         />
                       </div>
@@ -9124,15 +9125,15 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       <label className="block text-sm text-gray-400 mb-1">Plan seed (0 = train seed)</label>
                       <NumberInput
                         min={0} step={1}
-                        value={params.crop_plan_seed ?? 0}
-                        defaultValue={0}
+                        value={params.crop_plan_seed ?? schemaTrainingDefaults.crop_plan_seed!}
+                        defaultValue={schemaTrainingDefaults.crop_plan_seed!}
                         placeholder="0"
                         onCommit={(v) => updateParam("crop_plan_seed", v)}
                         className="w-full px-3 py-2 text-sm"
                       />
                     </div>
                     <p className="text-xs text-gray-500">
-                      Micro-conditioning: kohya (original_size = full image). Crops are
+                      {isIris3BModel ? "Iris uses the cropped RGB pixels directly." : "Micro-conditioning: kohya (original_size = full image)."} Crops are
                       deterministic per (seed, epoch, image) for reproducible resume.
                     </p>
                   </div>

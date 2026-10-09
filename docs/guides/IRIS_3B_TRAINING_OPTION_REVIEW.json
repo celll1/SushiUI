@@ -513,5 +513,65 @@
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_relora_resume_test.py",
     "scope": "public ReLoRA は拒否を維持。テスト内限定で ordinary LoRA × AdamW FP32 の full_reset と restart warmup 0/2 を検証。merged base/optimizer/LR timeline/乱数の継続、正当な空state resetと破損の識別。pruning2方式、他値/optimizer/precision、MNT・EMA・fused/offload・GPU は未受入。"
+  },
+  "crop_augment_enable": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_crop_test.py",
+    "scope": "patch16 の tiny Iris full/LoRA × 2x2 crop/bucket軸 × plan seed 0/23。RGB入力を独立PIL crop/resizeと照合し、4更新と中間再開後2入力の同一性、fixed-cache/swap指定のon-the-fly切替を検証。24 planner組合せで source/free、random/corner、base_res/scale_range、full center/fixed_corner/random、seed分離と正の16整列を確認。API→YAML→編集と中央defaultを往復。小画像fallback検証。実重みGPU、他確率/範囲、priority/concept/dataset変更との組合せは未受入。"
+  },
+  "crop_full_image_prob": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_crop_test.py",
+    "scope": "patch16 の tiny Iris full/LoRA × 2x2 crop/bucket軸 × plan seed 0/23。RGB入力を独立PIL crop/resizeと照合し、4更新と中間再開後2入力の同一性、fixed-cache/swap指定のon-the-fly切替を検証。24 planner組合せで source/free、random/corner、base_res/scale_range、full center/fixed_corner/random、seed分離と正の16整列を確認。API→YAML→編集と中央defaultを往復。小画像fallback検証。実重みGPU、他確率/範囲、priority/concept/dataset変更との組合せは未受入。"
+  },
+  "crop_max_bucket_prob": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_crop_test.py",
+    "scope": "patch16 の tiny Iris full/LoRA × 2x2 crop/bucket軸 × plan seed 0/23。RGB入力を独立PIL crop/resizeと照合し、4更新と中間再開後2入力の同一性、fixed-cache/swap指定のon-the-fly切替を検証。24 planner組合せで source/free、random/corner、base_res/scale_range、full center/fixed_corner/random、seed分離と正の16整列を確認。API→YAML→編集と中央defaultを往復。小画像fallback検証。実重みGPU、他確率/範囲、priority/concept/dataset変更との組合せは未受入。"
+  },
+  "crop_min_area_ratio": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_crop_test.py",
+    "scope": "patch16 の tiny Iris full/LoRA × 2x2 crop/bucket軸 × plan seed 0/23。RGB入力を独立PIL crop/resizeと照合し、4更新と中間再開後2入力の同一性、fixed-cache/swap指定のon-the-fly切替を検証。24 planner組合せで source/free、random/corner、base_res/scale_range、full center/fixed_corner/random、seed分離と正の16整列を確認。API→YAML→編集と中央defaultを往復。小画像fallback検証。実重みGPU、他確率/範囲、priority/concept/dataset変更との組合せは未受入。"
+  },
+  "crop_min_short_side_px": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_crop_test.py",
+    "scope": "patch16 の tiny Iris full/LoRA × 2x2 crop/bucket軸 × plan seed 0/23。RGB入力を独立PIL crop/resizeと照合し、4更新と中間再開後2入力の同一性、fixed-cache/swap指定のon-the-fly切替を検証。24 planner組合せで source/free、random/corner、base_res/scale_range、full center/fixed_corner/random、seed分離と正の16整列を確認。API→YAML→編集と中央defaultを往復。小画像fallback検証。実重みGPU、他確率/範囲、priority/concept/dataset変更との組合せは未受入。"
+  },
+  "crop_aspect_mode": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_crop_test.py",
+    "scope": "patch16 の tiny Iris full/LoRA × 2x2 crop/bucket軸 × plan seed 0/23。RGB入力を独立PIL crop/resizeと照合し、4更新と中間再開後2入力の同一性、fixed-cache/swap指定のon-the-fly切替を検証。24 planner組合せで source/free、random/corner、base_res/scale_range、full center/fixed_corner/random、seed分離と正の16整列を確認。API→YAML→編集と中央defaultを往復。小画像fallback検証。実重みGPU、他確率/範囲、priority/concept/dataset変更との組合せは未受入。"
+  },
+  "crop_position_mode": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_crop_test.py",
+    "scope": "patch16 の tiny Iris full/LoRA × 2x2 crop/bucket軸 × plan seed 0/23。RGB入力を独立PIL crop/resizeと照合し、4更新と中間再開後2入力の同一性、fixed-cache/swap指定のon-the-fly切替を検証。24 planner組合せで source/free、random/corner、base_res/scale_range、full center/fixed_corner/random、seed分離と正の16整列を確認。API→YAML→編集と中央defaultを往復。小画像fallback検証。実重みGPU、他確率/範囲、priority/concept/dataset変更との組合せは未受入。"
+  },
+  "crop_smaller_bucket_mode": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_crop_test.py",
+    "scope": "patch16 の tiny Iris full/LoRA × 2x2 crop/bucket軸 × plan seed 0/23。RGB入力を独立PIL crop/resizeと照合し、4更新と中間再開後2入力の同一性、fixed-cache/swap指定のon-the-fly切替を検証。24 planner組合せで source/free、random/corner、base_res/scale_range、full center/fixed_corner/random、seed分離と正の16整列を確認。API→YAML→編集と中央defaultを往復。小画像fallback検証。実重みGPU、他確率/範囲、priority/concept/dataset変更との組合せは未受入。"
+  },
+  "crop_smaller_scale_range": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_crop_test.py",
+    "scope": "patch16 の tiny Iris full/LoRA × 2x2 crop/bucket軸 × plan seed 0/23。RGB入力を独立PIL crop/resizeと照合し、4更新と中間再開後2入力の同一性、fixed-cache/swap指定のon-the-fly切替を検証。24 planner組合せで source/free、random/corner、base_res/scale_range、full center/fixed_corner/random、seed分離と正の16整列を確認。API→YAML→編集と中央defaultを往復。小画像fallback検証。実重みGPU、他確率/範囲、priority/concept/dataset変更との組合せは未受入。"
+  },
+  "full_crop_position_mode": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_crop_test.py",
+    "scope": "patch16 の tiny Iris full/LoRA × 2x2 crop/bucket軸 × plan seed 0/23。RGB入力を独立PIL crop/resizeと照合し、4更新と中間再開後2入力の同一性、fixed-cache/swap指定のon-the-fly切替を検証。24 planner組合せで source/free、random/corner、base_res/scale_range、full center/fixed_corner/random、seed分離と正の16整列を確認。API→YAML→編集と中央defaultを往復。小画像fallback検証。実重みGPU、他確率/範囲、priority/concept/dataset変更との組合せは未受入。"
+  },
+  "crop_plan_seed": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_crop_test.py",
+    "scope": "patch16 の tiny Iris full/LoRA × 2x2 crop/bucket軸 × plan seed 0/23。RGB入力を独立PIL crop/resizeと照合し、4更新と中間再開後2入力の同一性、fixed-cache/swap指定のon-the-fly切替を検証。24 planner組合せで source/free、random/corner、base_res/scale_range、full center/fixed_corner/random、seed分離と正の16整列を確認。API→YAML→編集と中央defaultを往復。小画像fallback検証。実重みGPU、他確率/範囲、priority/concept/dataset変更との組合せは未受入。"
+  },
+  "crop_microcond_mode": {
+    "status": "静的確認・モデル入力非適用",
+    "evidence": "backend/tests/iris_3b_crop_test.py",
+    "scope": "IrisはSDXL time_idsをforwardへ渡さない。selectorは保存・再開fingerprintに含まれるが、kohya/noneでCropSpecとRGB領域は変わらない。metadata往復のみ確認し、モデル入力制御としての対応は宣言しない。"
   }
 }

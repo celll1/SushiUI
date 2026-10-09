@@ -16388,19 +16388,19 @@ class BaseTrainer(ABC):
         if self._temporal_spec() is not None:
             self._annotate_video_items(datasets, base_resolutions)
 
-        # Epoch-dynamic crop planner (SDXL only). Re-buckets each item per epoch from a
-        # constrained random crop (scale/crop extrapolation). Requires bucketing + SDXL.
-        # When disabled (default), the code path below is unchanged.
+        # SDXL consumes crop time_ids; Iris consumes the same planned RGB window.
         self.crop_planner = None
-        if bool(self.config.get("crop_augment_enable", False)):
-            if not self.is_sdxl:
-                print(f"{self.log_prefix} crop_augment_enable ignored: only supported for SDXL")
+        if bool(self.config.get("crop_augment_enable", _TRAINING_DEFAULTS["crop_augment_enable"])):
+            if not (self.is_sdxl or self.is_iris_3b):
+                print(f"{self.log_prefix} crop_augment_enable ignored: only supported for SDXL and Iris-3B")
+            elif bucket_manager is None and self.is_iris_3b:
+                raise ValueError("Iris epoch-dynamic crop augmentation requires enable_bucketing")
             elif bucket_manager is None:
                 print(f"{self.log_prefix} crop_augment_enable ignored: requires enable_bucketing")
             else:
                 from core.training.crop_planner import CropPlanner
                 _cfg = dict(self.config)
-                if int(_cfg.get("crop_plan_seed", 0) or 0) == 0:
+                if int(_cfg.get("crop_plan_seed", _TRAINING_DEFAULTS["crop_plan_seed"]) or 0) == 0:
                     # Only a CONFIGURED run seed derives the crop plan. A drawn
                     # one would change the plan's fingerprint every launch, and
                     # a resume reads a changed fingerprint as "crop params
@@ -16411,7 +16411,7 @@ class BaseTrainer(ABC):
                     config=_cfg,
                     base_resolutions=bucket_manager.base_resolutions,
                     multi_resolution_mode=bucket_manager.multi_resolution_mode,
-                    divisibility=8,
+                    divisibility=self._arch_pixel_align(),
                 )
                 print(f"{self.log_prefix} Epoch-dynamic crop augmentation ENABLED "
                       f"(full_prob={self.crop_planner.full_image_prob}, "

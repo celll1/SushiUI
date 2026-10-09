@@ -28075,6 +28075,7 @@ components:
           type: 'string'
           default: 'max'
         crop_augment_enable:
+          description: Epoch-dynamic crop and bucket planning for SDXL or Iris-3B; requires bucketing and on-the-fly image encoding. Iris does not consume SDXL micro-conditioning.
           type: 'boolean'
           default: false
         crop_full_image_prob:

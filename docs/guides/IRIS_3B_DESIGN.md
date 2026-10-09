@@ -1217,3 +1217,45 @@ weight/loss tolerances. Imports and compilation of all changed backend files and
 OpenAPI parsing pass with CUDA uninitialized. The census remains 102 partial CPU
 reviews, 282 pending individual reviews and one shared unused-key notice; this
 bundle change does not broaden those per-option claims.
+
+
+## Epoch-dynamic RGB crop and bucket planning
+
+Iris full/LoRA now use the shared crop planner: each image/epoch selects a
+full-image or constrained crop window and a largest-fitting or smaller bucket.
+The planner and bucket grid use the loaded architecture's pixel alignment
+(16 for release Iris). Planned windows reach the existing PIL crop/resize path
+before Iris RGB normalization. Dynamic crops force on-the-fly encoding; fixed
+pixel/latent caches cannot represent changing windows. Bucketing is required.
+Invalid zero-sized bucket candidates after alignment are excluded, with an
+explicit error if the requested resolution admits no positive candidate.
+
+The native and LoRA CPU fixtures use patch 16 and nonuniform RGB images.
+The four presentation quadrants, explicit/derived crop seed, actual weight
+updates, intermediate checkpoint restoration and exact resumed RGB inputs are
+verified. Separate planner cases cover both aspect/position/smaller-bucket modes,
+all three full-image positions, deterministic RNG isolation and small-source
+fallback. Inputs match an independent PIL crop/resize oracle within 2e-7.
+Training fixtures use source 128×96, base grids 32/64, probabilities 0/1, area
+ratio .8 and source minimum 64; planner cases use source 211×157 and grids
+128/256. These are functional bounds, not actual-weight GPU performance or all
+augmentation combinations. Priority/concept training, changed datasets, random
+multi-resolution mode and crop-related resolution curriculum combinations remain
+separate acceptance work. Fixtures restore original source dimensions before
+resume, matching the real dataset reload contract.
+
+API/YAML/edit round trips preserve explicit crop values and resolve omitted
+values from `TRAINING_DEFAULTS`. The frontend shows the controls for Iris, uses
+schema-owned defaults, and submits the switch only for supported architectures
+with bucketing enabled. Its Iris text describes RGB inputs; SDXL micro-conditioning
+is not presented as an Iris feature. The selector is still preserved in the plan
+fingerprint, but changing it does not change Iris's cropped pixels or model
+inputs. Owner build/type-check and live UI acceptance remain pending.
+
+Verification: 214 CPU tests passed across Iris crop training, batch-loop alignment,
+non-bucket epoch alignment, resume bookkeeping and temporal bucketing. The shared
+non-bucket test fixture now delegates the existing bucket-metadata helper used by
+its caption-sync method. Changed backend modules passed compilation and guarded
+real imports without initializing CUDA. The option census records 113 CPU-partial,
+270 unassessed, one static/model-input-inapplicable and one shared-unused entry
+(out of 385); these counts do not imply complete option or GPU acceptance.

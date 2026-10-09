@@ -340,8 +340,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
   // Advanced (Phase 3e: migrated to params)
   const [availableCheckpoints, setAvailableCheckpoints] = useState<Array<{step: number, filename: string}>>([]);
-  const saveEvery = params.save_every ?? 100;
-  const saveEveryUnit = (params.save_every_unit ?? "steps") as "steps" | "epochs";
+  const saveEvery = params.save_every ?? schemaTrainingDefaults?.save_every;
+  const saveEveryUnit = (params.save_every_unit ?? schemaTrainingDefaults?.save_every_unit) as "steps" | "epochs";
   const maxStepSavesToKeep = params.max_step_saves_to_keep ?? null;
   const maxOptimizerSavesToKeep = params.max_optimizer_saves_to_keep ?? DEFAULT_PARAMS.max_optimizer_saves_to_keep;
   const sampleEvery = params.sample_every ?? DEFAULT_PARAMS.sample_every!;
@@ -8033,14 +8033,17 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               type="number"
               min="0"
               value={saveEvery}
-              onChange={(e) => updateParam("save_every", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("save_every", 100); }}
+              onChange={(e) => updateParam("save_every", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("save_every", schemaTrainingDefaults?.save_every); }}
               className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-sm focus:outline-none focus:border-blue-500"
               placeholder={saveEveryUnit === "steps" ? "e.g., 100" : "e.g., 1"}
             />
+            {saveEveryUnit === "epochs" && (
+              <p className="text-xs text-gray-500 mt-1">Epoch intervals use completed dataset passes, including bucketing and multiple noise timesteps.</p>
+            )}
             {saveEvery === 0 && (
               <p className="text-xs text-yellow-400 mt-1">
-                0 = never save periodically. A checkpoint is still attempted if you
-                stop the run or it fails, but that attempt can produce nothing —
+                0 = never save periodically. Successful completion writes a final checkpoint.
+                A checkpoint is also attempted if you stop the run or it fails, but that attempt can produce nothing —
                 a failure that leaves the CUDA context dead, or one detected
                 before any training happened, writes no checkpoint. With 0 there
                 is no earlier checkpoint to fall back on.

@@ -859,3 +859,18 @@ assertions explicitly disable paste feathering; the common default feather
 policy intentionally blends its boundary. Advanced outpaint controls and real
 GPU images remain pending. Frontend contracts/default fallback and labels were
 reviewed statically; the owner still runs build/type-check.
+
+### Checkpoint option acceptance
+
+The shared trainer now honors epoch save units at actual completed batch passes.
+All four image-training runner branches pass the epoch interval explicitly;
+nominal item-count conversion is retained only as a diagnostic estimate.
+Iris full/LoRA CPU runs verify 3 batches over 4 epochs with MNT 1/2, step versus
+epoch intervals, final-save deduplication, weight retention 3, optimizer retention
+1, run-name/state pairing and finite exported tensors. Two additional runs
+verify final saves before the first epoch interval and midway through a later
+pass. Full output is BF16;
+LoRA follows its own FP32 adapter dtype rather than `output_dtype`. These are
+bounded CPU receipts, not live API, GPU or changing-dataset resume acceptance.
+The training panel now explains completed-epoch semantics and sources the edited
+save control defaults from the schema. Owner build/type-check remains pending.

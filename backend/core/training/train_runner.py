@@ -2912,17 +2912,7 @@ def _warn_removed_cache_keys(process_config: Dict[str, Any]) -> None:
 
 def _resolve_save_every_n_steps(save_every_unit: str, save_every: int,
                                  dataset_item_count: int, batch_size: int) -> int:
-    """
-    Convert a `save_every`/`save_every_unit` pair to save_every_n_steps.
-
-    This is an approximation used only to seed the trainer's save cadence
-    before bucketing/dataloader construction; the trainer recalculates the
-    real steps-per-epoch once the actual batch count is known. It does not
-    account for gradient_accumulation_steps or dataset repeats/multiplicity
-    (neither did the four call sites this replaces, which computed this
-    identically). Ceil division so a trailing partial batch counts as a step,
-    matching how the trainer's own dataloader yields a final short batch.
-    """
+    """Legacy step estimate; epoch mode uses the trainer's actual batch boundary."""
     if save_every_unit == 'epochs':
         steps_per_epoch = (dataset_item_count + batch_size - 1) // batch_size
         return save_every * steps_per_epoch
@@ -3627,7 +3617,7 @@ def main():
             save_every_n_steps = _resolve_save_every_n_steps(
                 save_every_unit, save_every, len(dataset_items), train_config.get('batch_size', 1))
             if save_every_unit == 'epochs':
-                print(f"[TrainRunner] Converted save_every={save_every} epochs to save_every_n_steps={save_every_n_steps}")
+                print(f"[TrainRunner] Checkpoint cadence: every {save_every} completed epochs (initial estimate: {save_every_n_steps} steps)")
 
             print(f"[TrainRunner] Max step saves to keep: {max_step_saves_to_keep} "
                   f"(optimizer states: {max_optimizer_saves_to_keep})")
@@ -3684,6 +3674,7 @@ def main():
                 total_steps=total_steps_config,  # Pass total_steps from YAML
                 batch_size=train_config.get('batch_size', 1),
                 save_every_n_steps=save_every_n_steps,
+                save_every_n_epochs=save_every if save_every_unit == "epochs" else 0,
                 sample_every_n_steps=sample_config["sample_every"],
                 sample_prompts=sample_prompts,
                 sample_guidance_scale=sample_guidance_scale,
@@ -4036,7 +4027,7 @@ def main():
             save_every_n_steps = _resolve_save_every_n_steps(
                 save_every_unit, save_every, len(dataset_items), train_config.get('batch_size', 1))
             if save_every_unit == 'epochs':
-                print(f"[TrainRunner] Converted save_every={save_every} epochs to save_every_n_steps={save_every_n_steps}")
+                print(f"[TrainRunner] Checkpoint cadence: every {save_every} completed epochs (initial estimate: {save_every_n_steps} steps)")
 
             print(f"[TrainRunner] Max step saves to keep: {max_step_saves_to_keep} "
                   f"(optimizer states: {max_optimizer_saves_to_keep})")
@@ -4084,6 +4075,7 @@ def main():
                 total_steps=total_steps_config,
                 batch_size=train_config.get('batch_size', 1),
                 save_every_n_steps=save_every_n_steps,
+                save_every_n_epochs=save_every if save_every_unit == "epochs" else 0,
                 sample_every_n_steps=sample_config["sample_every"],
                 sample_prompts=sample_prompts,
                 sample_guidance_scale=sample_guidance_scale,
@@ -4477,7 +4469,7 @@ def main():
             save_every_n_steps = _resolve_save_every_n_steps(
                 save_every_unit, save_every, len(dataset_items), train_config.get('batch_size', 1))
             if save_every_unit == 'epochs':
-                print(f"[TrainRunner] Converted save_every={save_every} epochs to save_every_n_steps={save_every_n_steps}")
+                print(f"[TrainRunner] Checkpoint cadence: every {save_every} completed epochs (initial estimate: {save_every_n_steps} steps)")
 
             print(f"[TrainRunner] Max step saves to keep: {max_step_saves_to_keep} "
                   f"(optimizer states: {max_optimizer_saves_to_keep})")
@@ -4534,6 +4526,7 @@ def main():
                 total_steps=total_steps_config,  # Pass total_steps from YAML
                 batch_size=train_config.get('batch_size', 1),
                 save_every_n_steps=save_every_n_steps,
+                save_every_n_epochs=save_every if save_every_unit == "epochs" else 0,
                 sample_every_n_steps=sample_config["sample_every"],
                 sample_prompts=sample_prompts,
                 sample_guidance_scale=sample_guidance_scale,
@@ -4853,7 +4846,7 @@ def main():
             save_every_n_steps = _resolve_save_every_n_steps(
                 save_every_unit, save_every, len(dataset_items), train_config.get('batch_size', 1))
             if save_every_unit == 'epochs':
-                print(f"[TrainRunner] Converted save_every={save_every} epochs to save_every_n_steps={save_every_n_steps}")
+                print(f"[TrainRunner] Checkpoint cadence: every {save_every} completed epochs (initial estimate: {save_every_n_steps} steps)")
 
             print(f"[TrainRunner] Max step saves to keep: {max_step_saves_to_keep} "
                   f"(optimizer states: {max_optimizer_saves_to_keep})")
@@ -4882,6 +4875,7 @@ def main():
                 total_steps=total_steps_config,
                 batch_size=train_config.get('batch_size', 1),
                 save_every_n_steps=save_every_n_steps,
+                save_every_n_epochs=save_every if save_every_unit == "epochs" else 0,
                 sample_every_n_steps=sample_config["sample_every"],
                 sample_prompts=sample_prompts,
                 sample_guidance_scale=sample_guidance_scale,

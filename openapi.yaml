@@ -27932,11 +27932,13 @@ components:
           description: |
             Periodic checkpoint interval, in the unit given by
             `save_every_unit`. **0 means never save periodically** — the run
-            still writes a checkpoint on interrupt or on an emergency exit.
+            still writes a final checkpoint on successful completion and attempts
+            a checkpoint on interrupt or on an emergency exit.
             Negative values are refused.
         save_every_unit:
           type: 'string'
           default: 'steps'
+          description: Steps or completed dataset epochs. Epoch cadence follows actual batches and MNT, including bucketing.
         max_step_saves_to_keep:
           type: 'integer'
           nullable: true

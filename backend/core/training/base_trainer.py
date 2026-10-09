@@ -15925,6 +15925,7 @@ class BaseTrainer(ABC):
         priority_training: Optional[Dict] = None,
         concept_batch_order: Optional[Dict] = None,
         resume_dataset_change_policy: str = _TRAINING_DEFAULTS["resume_dataset_change_policy"],
+        save_every_n_epochs: int = 0,
     ):
         """
         Main training loop.
@@ -15934,6 +15935,7 @@ class BaseTrainer(ABC):
             num_epochs: Number of training epochs
             batch_size: Batch size per step
             save_every_n_steps: Save checkpoint every N steps
+            save_every_n_epochs: Save at completed epoch boundaries; overrides step cadence
             sample_every_n_steps: Generate sample every N steps
             sample_prompts: List of sample prompt dicts [{positive, negative, condition_image_path?}, ...]
             optimizer_type: Optimizer type
@@ -15965,6 +15967,9 @@ class BaseTrainer(ABC):
         # periodic_intervals. gradient_accumulation_steps is not optional, so 0
         # folds to 1 rather than disabling the optimizer step.
         save_every_n_steps = normalize_interval(save_every_n_steps)
+        save_every_n_epochs = normalize_interval(save_every_n_epochs)
+        if save_every_n_epochs:
+            save_every_n_steps = 0
         sample_every_n_steps = normalize_interval(sample_every_n_steps)
         debug_latents_every = normalize_interval(debug_latents_every)
         convergence_diagnostics_interval = normalize_interval(convergence_diagnostics_interval)
@@ -16066,9 +16071,11 @@ class BaseTrainer(ABC):
         if (self.crop_decode_loss_enable and self.crop_decode_loss_weight > 0
                 and crop_decode_loss_is_consumed(self, _arch_name)):
             print(f"{self.log_prefix} Crop decode auxiliary loss: ENABLED (weight={self.crop_decode_loss_weight}, metric={self.crop_decode_loss_metric}, margin={self.crop_decode_loss_margin_cells}, out={self.crop_decode_loss_out_cells})")
-        if save_every_n_steps == 0:
+        if save_every_n_epochs:
+            print(f"{self.log_prefix} Periodic checkpointing: every {save_every_n_epochs} completed epochs")
+        elif save_every_n_steps == 0:
             print(f"{self.log_prefix} Periodic checkpointing: DISABLED (save_every=0); "
-                  f"only interrupt/emergency saves will write a checkpoint")
+                  f"final/interrupt/emergency saves remain enabled")
 
         # Compute dataset fingerprint for change detection on resume
         # This is stored in training state and compared when resuming
@@ -21208,8 +21215,12 @@ class BaseTrainer(ABC):
                         # Also bound cached pools for variable video/audio shapes.
                         torch.cuda.empty_cache()
 
-                    # Save checkpoint (check against global_step which increments per MNT iteration)
-                    if interval_due(global_step, save_every_n_steps):
+                    if save_every_n_epochs:
+                        save_due = (interval_due(epoch + 1, save_every_n_epochs)
+                                    and batch_idx == len(batches) - 1)
+                    else:
+                        save_due = interval_due(global_step, save_every_n_steps)
+                    if save_due:
                         # Transient Windows file locks (antivirus / indexer) can raise
                         # PermissionError mid-save; a single such failure must NOT kill a
                         # multi-hour run. Treat the periodic save as best-effort: log and

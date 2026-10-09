@@ -111,8 +111,8 @@
   },
   "save_every": {
     "status": "CPU 一部検証",
-    "evidence": "backend/tests/iris_3b_memory_test.py",
-    "scope": "tiny native／residual の full／LoRA 更新、保存、optimizer 継続。全保存単位・batch size は未検証。"
+    "evidence": "backend/tests/iris_3b_checkpoint_options_test.py",
+    "scope": "tiny Iris full/LoRA × MNT 1/2 の実共有 trainer。3 batch × 4 epoch で step/epoch cadence を独立期待値と照合、最終保存の重複なし、weight保持3とoptimizer保持1、run_nameとstate対応、full BF16/LoRA FP32保存を確認。epoch は推定item数ではなく実batch境界。GPU、disk-full、動的dataset変更/epoch resume はこの検証の対象外。"
   },
   "seed": {
     "status": "CPU 一部検証",
@@ -446,7 +446,22 @@
   },
   "max_optimizer_saves_to_keep": {
     "status": "CPU 一部検証",
-    "evidence": "backend/tests/iris_3b_scheduler_test.py",
-    "scope": "全9 scheduler（alias含む）× tiny full/LoRA × accumulation 1/2 × global/unet group override。AdamW FP32・layer decay 3 group の LR を独立式と照合し、同一totalの中間 checkpointから optimizer再開。beta1=.8/beta2=.95/eps=1e-6/WD=.04 を実 group 照合、clip=.07 を独立 FP64 norm/scale と全grad照合。optimizer保存上限3で中間状態を保持。18 API/YAML/edit 往復。実weight GPU、他optimizer、runtime retarget、reset時rewarmupの組合せは未検証。"
+    "evidence": "backend/tests/iris_3b_checkpoint_options_test.py",
+    "scope": "tiny Iris full/LoRA × MNT 1/2 の実共有 trainer。3 batch × 4 epoch で step/epoch cadence を独立期待値と照合、最終保存の重複なし、weight保持3とoptimizer保持1、run_nameとstate対応、full BF16/LoRA FP32保存を確認。epoch は推定item数ではなく実batch境界。GPU、disk-full、動的dataset変更/epoch resume はこの検証の対象外。"
+  },
+  "run_name": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_checkpoint_options_test.py",
+    "scope": "tiny Iris full/LoRA × MNT 1/2 の実共有 trainer。3 batch × 4 epoch で step/epoch cadence を独立期待値と照合、最終保存の重複なし、weight保持3とoptimizer保持1、run_nameとstate対応、full BF16/LoRA FP32保存を確認。epoch は推定item数ではなく実batch境界。GPU、disk-full、動的dataset変更/epoch resume はこの検証の対象外。"
+  },
+  "save_every_unit": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_checkpoint_options_test.py",
+    "scope": "tiny Iris full/LoRA × MNT 1/2 の実共有 trainer。3 batch × 4 epoch で step/epoch cadence を独立期待値と照合、最終保存の重複なし、weight保持3とoptimizer保持1、run_nameとstate対応、full BF16/LoRA FP32保存を確認。epoch は推定item数ではなく実batch境界。GPU、disk-full、動的dataset変更/epoch resume はこの検証の対象外。"
+  },
+  "max_step_saves_to_keep": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_checkpoint_options_test.py",
+    "scope": "tiny Iris full/LoRA × MNT 1/2 の実共有 trainer。3 batch × 4 epoch で step/epoch cadence を独立期待値と照合、最終保存の重複なし、weight保持3とoptimizer保持1、run_nameとstate対応、full BF16/LoRA FP32保存を確認。epoch は推定item数ではなく実batch境界。GPU、disk-full、動的dataset変更/epoch resume はこの検証の対象外。"
   }
 }

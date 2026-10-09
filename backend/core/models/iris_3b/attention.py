@@ -26,6 +26,12 @@ def install_attention(model,backend,*,nag=None):
     for module in model.modules():
         if not isinstance(module,(SelfAttention,JointAttention,SingleStreamBlock)):continue
         def scaled(q,k,v,backend=None,attn_mask=None,enable_gqa=False,_module=module):
+            # Match SDPA autocast before the shared dispatch validates Q/K/V.
+            if torch.is_autocast_enabled(q.device.type):
+                eligible=(torch.float16,torch.bfloat16,torch.float32)
+                if all(t.dtype in eligible for t in (q,k,v)):
+                    dtype=torch.get_autocast_dtype(q.device.type)
+                    q,k,v=(t.to(dtype=dtype) for t in (q,k,v))
             mode=AttentionMode.TRAINING if torch.is_grad_enabled() else AttentionMode.INFERENCE
             out=dispatch_attention(q,k,v,backend=selected,attn_mask=attn_mask,
                                    enable_gqa=enable_gqa,mode=mode,layout="BHSD")

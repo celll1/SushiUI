@@ -131,3 +131,48 @@ def test_real_trainer_selected_backend_checkpoint_replay(tmp_path,monkeypatch,me
         assert calls and all(calls)
         assert (owner.output_dir/'run_step_000001.safetensors').is_file()
     finally:owner.cleanup()
+
+
+@pytest.mark.parametrize('dtype',[torch.bfloat16,torch.float16])
+@pytest.mark.parametrize('training',[False,True])
+def test_fp32_weights_autocast_matches_native_output_and_gradients(dtype,training):
+    native,_=fixture();native.requires_grad_(training)
+    routed=deepcopy(native)
+    source,time,text,mask=inputs()
+    x=source.clone().requires_grad_(training);y=source.clone().requires_grad_(training)
+    with torch.set_grad_enabled(training),torch.autocast('cpu',dtype=dtype):
+        expected=native(x,time,text,y_mask=mask).x
+        with attention_backend(routed,'native'):
+            actual=routed(y,time,text,y_mask=mask).x
+        torch.testing.assert_close(actual,expected,rtol=0,atol=0)
+        if training:
+            actual.float().square().mean().backward()
+            expected.float().square().mean().backward()
+            torch.testing.assert_close(y.grad,x.grad,rtol=0.02,atol=2e-6)
+            for name,parameter in native.named_parameters():
+                other=dict(routed.named_parameters())[name]
+                if parameter.grad is None:assert other.grad is None
+                else:torch.testing.assert_close(other.grad,parameter.grad,rtol=0.02,atol=2e-6)
+
+
+def test_autocast_routes_half_inputs_to_external_backend(monkeypatch):
+    model=torch.nn.Sequential(SelfAttention(64,4,qkv_bias=True))
+    seen=[]
+    native=BACKENDS['native'].fn
+    def kernel(q,k,v,**kwargs):
+        seen.append((q.dtype,k.dtype,v.dtype))
+        return native(q,k,v,**kwargs)
+    monkeypatch.setitem(BACKENDS,'flash',replace(BACKENDS['flash'],fn=kernel))
+    with attention_backend(model,'flash'),torch.no_grad(),torch.autocast('cpu',dtype=torch.bfloat16):
+        model(torch.randn(2,5,64))
+    assert seen==[(torch.bfloat16,)*3]
+
+
+@pytest.mark.parametrize('autocast',[False,True])
+def test_invalid_qkv_dtypes_still_refused(autocast):
+    model=torch.nn.Sequential(SelfAttention(64,4,qkv_bias=True))
+    q=torch.randn(1,4,5,16,dtype=torch.float64 if autocast else torch.float32)
+    k=q.clone();v=q.float() if autocast else q.bfloat16()
+    with attention_backend(model,'native'),torch.autocast('cpu',enabled=autocast,dtype=torch.bfloat16):
+        kernel=model[0].forward.__func__.__globals__['scaled_dot_product']
+        with pytest.raises(ValueError,match='same dtype'):kernel(q,k,v)

@@ -734,7 +734,7 @@ reviews, one unused-key notice, 317 pending individual reviews).
 | Resolution curriculum / crop / ordinary bucketing | Native full/LoRA RGB input, phase caches and mid-epoch/boundary continuation CPU verified | Batch>1, multiple-base curriculum, priority/concept/hybrid combinations and actual-weight GPU |
 | Shared attention | Native/Flash/Sage/TQ conduit wiring, mask/GQA/mode policy and full/LoRA replay CPU verified | External GPU kernels and owner build |
 | INT8 ConvRot / INT8 / FP8 | CPU packed artifacts and actual-weight ConvRot basic GPU txt2img recorded | Broader quantization GPU parity, runtime controls and optimized training |
-| Depth / restoration | Public dedicated API, shared queue panel and gallery/raw-depth download; strict local runtime and CPU ASGI inference/publication verified | Official-weight GPU, owner UI/build and live lifecycle/resource acceptance |
+| Depth / restoration | Public dedicated API, shared queue panel and gallery/raw-depth download; CPU ASGI plus official-weight native GPU depth / 9-tile restoration verified | Owner UI/build, live lifecycle/resource acceptance and broader quality / downstream training |
 | Iris U-net/hybrid | Public residual/hybrid full/LoRA; native RGB teacher fitting/rollback, public initialization job/publication, lineage, streams, gradients, packed artifacts, train/resume and generation CPU verified | Block swap/partition integration and actual-weight GPU acceptance |
 | OpenAPI / public defaults / frontend | Image model/default/sampler and generation CFG controls wired; static review | Remaining advanced controls, full operation review; owner build |
 | Native VAE training | Non-applicable to VAE-free Iris | Public preflight refusal |
@@ -1434,3 +1434,34 @@ until the worker ends, then releases both; physical GPU behavior is not inferred
 Changed backend files passed compilation and real imports without initializing
 CUDA. The owner backend was not restarted or changed. Owner UI/build and actual
 weight GPU downstream inference remain pending.
+
+
+### Official downstream GPU inference and autocast correction
+
+Official depth and upscaler packages now pass standalone production-runtime GPU
+inference on the accepted 1024px fox image. Depth emits finite 1024px float32
+relative log depth and its colorized PNG. Restoration applies the central input
+budget to 512px, runs nine overlapping 1024px tile forwards and publishes 2048px
+with native color correction. All raw predictions are finite before clamp.
+Evidence and limits: `docs/audits/IRIS_3B_GPU_DOWNSTREAM_2026_10.md`.
+
+The first physical depth run exposed mixed Q/K/V dtype under FP32 weights and
+BF16 autocast. The Iris instance-local conduit now reproduces native SDPA's
+eligible-input autocast before shared validation. CPU native/routed forward and
+backward comparisons cover FP16/BF16; external backends receive half inputs in
+mocked tests. This does not close actual Flash/Sage/TQ GPU acceptance. The shared
+dispatch contract and vendor are unchanged. Attention/runtime/HTTP regression:
+62 CPU cases; compilation and real imports pass with no CPU-test CUDA context.
+
+Owner main was read through `dc1a85f9`: Qwen native-codec INT8 hybrid LoRA now has
+bounded three-update restoration/generation evidence, and Anima's experimental
+packed-64 codec retains the reduced token grid with improved held-out cycle MSE
+versus its matched pooled-16 baseline. DiT/RoPE/noise-field and free-running
+packed-codec generation remain unverified there. These cross-architecture probes
+are not Iris acceptance; the packed codec experiment is not adopted here.
+
+The operation implementation table reflects bounded basic official-weight GPU
+acceptance. Live REST/GPU coordination, owner UI/build, broader quality, training
+and remaining training-option coverage stay pending; the full integration goal
+remains open. Previous downstream paragraphs' GPU-pending statements are superseded
+only within this explicitly recorded inference scope.

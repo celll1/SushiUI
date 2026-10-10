@@ -4330,3 +4330,19 @@ standard branch, preprocessing/cache, strict sidecar continuation, additional
 memory/partition combinations and official GPU acceptance remain required. Public
 census counts remain258 CPU,5 GPU,9 refusal-only,89 foreign,20 unassessed and4
 notices (385). Main7d24f293 was read-only and not modified.
+
+## Native control inventory progress (2026-10-10)
+
+Native control artifacts now have header-only geometry validation and discovery,
+plus an architecture-bound manager loader with separate frozen caches, source
+invalidation and unload cleanup. Full loading also validates finite payloads.
+Final related CPU regression:383 passed; compile and real imports keep CUDA
+uninitialized. Meta inspection does not rewind shared CPU RNG. Existing inventory/info handler
+contracts and frontend types remain unchanged. See the
+[control training design](IRIS_3B_CONTROL_TRAINING_DESIGN.md) for receipt and scope.
+
+Public Iris generation-session and training-runner wiring remain pending; this
+change does not enable public control capabilities. Census stays258 CPU,5 GPU,
+9 refusal-only,89 foreign,20 unassessed and4 notices (385). Code LICENSE and the
+pinned official weights card were re-fetched: both declare Apache-2.0; the card
+also identifies the external Qwen3-VL-4B-Instruct encoder as Apache-2.0.

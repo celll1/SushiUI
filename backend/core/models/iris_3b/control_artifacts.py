@@ -56,7 +56,7 @@ def _constant(value):
     raise ValueError("Iris control declaration contains a nonfinite JSON constant")
 
 
-def _parse(metadata, model):
+def _parse(metadata, model=None):
     if metadata.get("model_type") != "iris_3b" or metadata.get("artifact_type") != ARTIFACT_TYPE:
         raise ValueError("Not a native Iris LLLite control artifact")
     raw = metadata.get(METADATA_KEY)
@@ -75,7 +75,7 @@ def _parse(metadata, model):
             or any(type(v) is not int or v < 1 for v in dims.values()) or dims["input_channels"] not in (3,4)):
         raise ValueError("Iris control declaration dimensions are invalid")
     _counter(value["step"],"step");_counter(value["epoch"],"epoch")
-    if canonical_json(value["base"]) != canonical_json(base_contract(model)):
+    if model is not None and canonical_json(value["base"]) != canonical_json(base_contract(model)):
         raise ValueError("Iris control artifact base configuration/topology/targets disagree")
     return value
 
@@ -91,29 +91,65 @@ def _finite_state(state, expected):
     if len(dtypes) != 1:raise ValueError("Iris control payload requires one floating parameter dtype")
 
 
-def _read(path, model, dimensions=None):
+def _header(handle, model, dimensions=None):
     from .control_network import IrisLLLiteControl
+    spec = _parse(handle.metadata() or {},model)
+    if dimensions is not None and canonical_json(spec["dimensions"]) != canonical_json(dimensions):
+        raise ValueError("Iris control resume/pretrained dimensions cannot change")
+    with torch.device("meta"):
+        template = IrisLLLiteControl(model,**spec["dimensions"])
+    expected = template.state_dict()
+    if set(handle.keys()) != set(expected):raise ValueError("Iris control payload tensor names disagree")
+    dtypes=set()
+    for name,tensor in expected.items():
+        header = handle.get_slice(name)
+        if tuple(header.get_shape()) != tuple(tensor.shape) or header.get_dtype() not in _FLOAT_DTYPES:
+            raise ValueError(f"Iris control payload tensor header disagrees: {name}")
+        dtypes.add(header.get_dtype())
+    if len(dtypes)!=1:raise ValueError("Iris control payload requires one floating parameter dtype")
+    return template,spec
+
+
+def inspect_control(path):
+    """Validate standalone declaration/tensor headers; loading also checks finite values."""
+    from omegaconf import OmegaConf
+    from .vendor.config import ModelConfig
+    from .vendor.models import IrisDiT
+    from .residual_unet import restore_topology
+    from .partition_global import install
     with safe_open(str(path),framework="pt",device="cpu") as handle:
-        spec = _parse(handle.metadata() or {},model)
-        if dimensions is not None and canonical_json(spec["dimensions"]) != canonical_json(dimensions):
-            raise ValueError("Iris control resume/pretrained dimensions cannot change")
-        with torch.random.fork_rng(devices=[]),torch.device("meta"):
-            template = IrisLLLiteControl(model,**spec["dimensions"])
-        expected = template.state_dict()
-        if set(handle.keys()) != set(expected):raise ValueError("Iris control payload tensor names disagree")
-        for name,tensor in expected.items():
-            header = handle.get_slice(name)
-            if tuple(header.get_shape()) != tuple(tensor.shape) or header.get_dtype() not in _FLOAT_DTYPES:
-                raise ValueError(f"Iris control payload tensor header disagrees: {name}")
-        state = {name:handle.get_tensor(name) for name in expected}
-    _finite_state(state,expected)
+        spec=_parse(handle.metadata() or {})
+        base=spec["base"]
+        if (not isinstance(base,dict) or set(base)!={"architecture","model","topology","global_summary","targets"}
+                or base["architecture"]!="iris_3b" or not isinstance(base["model"],dict)
+                or not isinstance(base["targets"],dict) or not base["targets"]):
+            raise ValueError("Iris control standalone base declaration is invalid")
+        cfg=OmegaConf.to_object(OmegaConf.merge(OmegaConf.structured(ModelConfig),base["model"]))
+        cfg.validate()
+        if cfg.in_channels!=3:raise ValueError("Iris control base requires RGB channels")
+        depth=cfg.depth+(cfg.pixel.depth if cfg.pixel.enabled else 0)
+        if not depth<=len(base["targets"])<=3*depth:
+            raise ValueError("Iris control target count disagrees with base depth")
+        with torch.device("meta"):
+            model=IrisDiT(cfg)
+            if base["topology"] is not None:restore_topology(model,base["topology"])
+            if base["global_summary"] is not None:install(model,base["global_summary"])
+            _,validated=_header(handle,model)
+        return validated
+
+
+def _read(path, model, dimensions=None):
+    with safe_open(str(path),framework="pt",device="cpu") as handle:
+        template,spec=_header(handle,model,dimensions)
+        state = {name:handle.get_tensor(name) for name in template.state_dict()}
+    _finite_state(state,template.state_dict())
     return template,state,spec
 
 
 def save_control(network, model, path, *, step, epoch):
     spec = declaration(network,model,step=step,epoch=epoch)
     state = {name:value.detach().cpu().contiguous().clone() for name,value in network.state_dict().items()}
-    with torch.random.fork_rng(devices=[]),torch.device("meta"):
+    with torch.device("meta"):
         from .control_network import IrisLLLiteControl
         expected = IrisLLLiteControl(model,**spec["dimensions"]).state_dict()
     _finite_state(state,expected)

@@ -313,6 +313,49 @@ control strength/window/discovery and official-weight acceptance remain required
 All 20 public control-option census rows remain unassessed; private core and tiny
 CPU previews do not establish public feature parity.
 
+## Native control inventory and manager lifecycle (2026-10-10)
+
+`inspect_control` validates native declarations and tensor headers without loading
+payload values or initializing CUDA. It reconstructs native/residual/hybrid base
+geometry on meta, including saved global summaries, then checks canonical base
+contracts and exact tensor keys/shapes/uniform floating dtype. Discovery does not
+check finite tensor values; actual `load_control` does. Native artifact metadata
+wins filename exclusions, while malformed native artifacts cannot fall through
+into SD filename/key heuristics.
+
+`ControlNetManager.load_iris_control` requires the compatible Iris base and keeps
+native controls separate from SD/LLLite caches. Cache identity includes resolved
+path, file mtime/size, canonical base geometry, device and dtype. Cached modules
+must remain frozen/eval with the requested placement. Loading checks source
+stability and assigns the cache only after complete finite-payload validation;
+failed replacement preserves the previous cache without returning it as a
+successful load. Compatibility is geometry-based, not tied to base weight bytes.
+Generic SD loading refuses native Iris artifacts. Individual/all unload clears
+native caches. Meta constructors avoid process RNG snapshot/restore, including
+the shared hybrid constructor; physical initialization retains its existing RNG
+protection.
+
+New CPU manager cases:46. They cover three topologies, RGB/mask, F32/F16/BF16,
+malformed declarations/headers, cache invalidation/isolation, standalone unload,
+filename exclusions, additional directories, saved summaries, existing async
+inventory/info handlers and actual manager-loaded controlled sampling. Handler
+calls are direct, not HTTP/server acceptance. Frontend static review confirms the
+existing `ControlNetInfo` shape is unchanged; LLLite info still reports empty
+layers. No frontend build/type-check was run.
+
+Related final CPU regression:383 passed, terminal exit0, including artifacts,
+controlled sampling, native trainer, shared preview staging and hybrid
+initialization. Changed backend files compile and real imports keep CUDA
+uninitialized. Host TEMP log: `iris-control-manager-final383.txt`. The earlier
+46-case log passed before final unload placement review; the final383 run includes
+the standalone-unload correction and verifies generic SD refusal preserves cache.
+
+This completes artifact discovery and a native manager loader, not the public
+Iris generation pipeline/session or training runner. Multiple controls, strength
+windows/layer weights, preprocessing/cache, standard native control, public
+runner/API/UI capability enablement and official-weight GPU acceptance remain
+required. All 20 public control-option rows remain unassessed.
+
 ## Required next gates
 
 - Extend the private attention bindings to retained-token routing, shared-base

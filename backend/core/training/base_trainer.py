@@ -18397,12 +18397,16 @@ class BaseTrainer(ABC):
                                         "_danbooru_image_bytes": _ri.image_bytes,
                                         "_danbooru": True,
                                     }, _pseudo_ds))
-                                _spliced.append(_danb_batch)
-                                _injected += 1
+                                if self.is_iris_3b and self.crop_planner is not None:
+                                    from core.models.iris_3b.online_crops import plan_batches
+                                    _planned=plan_batches(_danb_batch,self.crop_planner,epoch,self._unfittable_buckets)
+                                else:_planned=[_danb_batch]
+                                _spliced.extend(_planned)
+                                _injected += len(_planned)
                     if _injected:
                         batches = _spliced
                         print(f"{self.log_prefix} [DanbooruAug] Injected {_injected} batch(es) "
-                              f"x{_inj_n} img into epoch {epoch + 1} (total batches now {len(batches)})")
+                              f"into epoch {epoch + 1} (total batches now {len(batches)})")
 
                 # Initialize swap mode buffer if needed (all architectures)
                 # Use dict keyed by image_path for robust lookup (immune to index misalignment)

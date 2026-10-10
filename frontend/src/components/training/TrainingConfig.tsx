@@ -8477,9 +8477,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
         <DanbooruAugmentationSection params={params} updateParam={updateParam}
           notice={isIris3BModel ? (trainingMethod === "controlnet"
             ? (conditioningMode === "outpaint"
-              ? "Online Iris Control images supply both the RGB target and outpaint known region."
-              : "Online Iris Control images require a selected condition preprocessor. Paired references remain usable for local dataset images.")
-            : "Iris has no VAE and processes RGB images on the fly. Saved latent cache modes resolve to on-the-fly processing; the latent swap interval is unused. Online images remain active.") : null} />
+              ? "Online Iris Control images supply both the RGB target and outpaint known region. Enabled epoch crops are planned at injection."
+              : "Online Iris Control images require a selected condition preprocessor. Enabled epoch crops are planned at injection. Paired references remain usable for local dataset images.")
+            : "Iris has no VAE and processes RGB images on the fly. Saved latent cache modes resolve to on-the-fly processing; the latent swap interval is unused. Online images remain active and receive enabled epoch crops at injection.") : null} />
         {/* Advanced Settings */}
         <div className="break-inside-avoid border border-gray-700 rounded p-4 space-y-3">
           <h3 className="text-sm font-medium text-gray-300 mb-3">Advanced Settings</h3>

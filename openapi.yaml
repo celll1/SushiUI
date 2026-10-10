@@ -28586,7 +28586,7 @@ components:
           type: 'string'
           default: 'max'
         crop_augment_enable:
-          description: Epoch-dynamic crop and bucket planning for SDXL or Iris-3B; requires bucketing and on-the-fly image encoding. Native Iris Control reuses the target crop on its conditions. Iris does not consume SDXL micro-conditioning.
+          description: Epoch-dynamic crop and bucket planning for SDXL or Iris-3B; requires bucketing and on-the-fly image encoding. Iris plans newly injected sources before grouping by target shape and starting text prefetch. Native Iris Control reuses the target crop on its conditions. Iris does not consume SDXL micro-conditioning.
           type: 'boolean'
           default: false
         crop_full_image_prob:

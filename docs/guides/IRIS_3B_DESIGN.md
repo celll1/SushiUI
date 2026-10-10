@@ -4954,3 +4954,18 @@ compile/import checks and matching defaults/descriptions/capability example.
 Injected center/random crops are covered; epoch-local CropSpec planning of
 later queue injections remains separate. Physical Control GPU and owner UI
 acceptance remain pending. See the latest Control design and385-row census.
+
+
+Epoch crop planning now reaches newly injected Iris sources before text prefetch,
+with per-item seeded CropSpec, shape-homogeneous grouping and unfit-bucket
+exclusion. Native Full/LoRA and Standard/LLLite Control update paths are CPU
+verified, including actual multi-item drain splitting and Control sample/save/
+resume. This closes the earlier epoch-local planning gap; exact asynchronous
+collector queue replay, physical GPU and owner UI acceptance remain pending.
+
+
+Injected epoch crop receipt:110 related backend and49 frontend cases pass,
+including actual multi-item Control source drains split by target dimensions.
+Three production compile/import checks leave CUDA untouched; public crop
+description/default and385-row census match. Main7d24f293 has no tracked changes
+to incorporate. Physical GPU/live network/owner UI gates remain pending.

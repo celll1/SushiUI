@@ -15435,7 +15435,7 @@ class TrainingRunCreateRequest(BaseModel):
     bucket_strategy: str = Field(default=TRAINING_DEFAULTS["bucket_strategy"], description='Image geometry: resize, aspect-preserving center crop or random crop. Native Iris Control replays the exact target transforms on paired/generated conditions and builds outpaint from the transformed target RGB.')
     multi_resolution_mode: str = "max"  # "max" or "random"
     # Epoch-dynamic crop augmentation for SDXL and native Iris.
-    crop_augment_enable: bool = Field(default=TRAINING_DEFAULTS["crop_augment_enable"], description='Epoch-dynamic crop and bucket planning for SDXL or Iris-3B; requires bucketing and on-the-fly image encoding. Native Iris Control reuses the target crop on its conditions. Iris does not consume SDXL micro-conditioning.')
+    crop_augment_enable: bool = Field(default=TRAINING_DEFAULTS["crop_augment_enable"], description='Epoch-dynamic crop and bucket planning for SDXL or Iris-3B; requires bucketing and on-the-fly image encoding. Iris plans newly injected sources before grouping by target shape and starting text prefetch. Native Iris Control reuses the target crop on its conditions. Iris does not consume SDXL micro-conditioning.')
     crop_full_image_prob: float = TRAINING_DEFAULTS["crop_full_image_prob"]
     crop_max_bucket_prob: float = TRAINING_DEFAULTS["crop_max_bucket_prob"]
     crop_min_area_ratio: float = TRAINING_DEFAULTS["crop_min_area_ratio"]

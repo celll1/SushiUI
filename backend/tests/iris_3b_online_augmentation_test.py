@@ -31,13 +31,21 @@ def settings(profile):
 @pytest.mark.parametrize("text_mode",["onthefly_gpu","swap_onthefly","pre_encoded_cache","cpu_prefetch"])
 @pytest.mark.parametrize("requested_mode",["onthefly_gpu","pre_encoded_cache"])
 @pytest.mark.parametrize("profile",[0,1])
-def test_injected_rgb_and_caption_reach_actual_training(tmp_path,monkeypatch,method,text_mode,requested_mode,profile):
+def test_injected_rgb_and_caption_reach_actual_training(tmp_path,monkeypatch,method,text_mode,requested_mode,profile,epoch_crops=False):
     from core.training.lora_trainer import LoRATrainer
     from core.training.arch.iris_3b import Iris3BArchHandler
     from core.training import danbooru_image_augment as module
     from core.tagger import download_speed_monitor
     owner,data,root=setup(tmp_path,monkeypatch,text_mode)
+    if epoch_crops:
+        from core.training.base_trainer import BaseTrainer
+        real_encode=BaseTrainer.encode_image
+        def encode(trainer,*args,**kwargs):
+            if kwargs["image"].getpixel((0,0))==(240,240,240):assert kwargs.get("crop_box") is not None
+            return real_encode(trainer,*args,**kwargs)
+        monkeypatch.setattr(BaseTrainer,"encode_image",encode)
     options=settings(profile)
+    if epoch_crops:options.update(crop_augment_enable=True,crop_full_image_prob=0.,crop_max_bucket_prob=1.,crop_min_area_ratio=.3,crop_min_short_side_px=8)
     options.update(seed=17,text_encoding_mode=text_mode,latent_encoding_mode=requested_mode)
     if method=="lora":
         owner.cleanup()
@@ -83,19 +91,22 @@ def test_injected_rgb_and_caption_reach_actual_training(tmp_path,monkeypatch,met
         lambda:SimpleNamespace(configure=lambda **kwargs:monitor.append(kwargs),metrics=lambda:{}))
     seen=[];real=Iris3BArchHandler.train_step
     def train_step(self,trainer,ctx):
+        if epoch_crops and ctx.latents.mean()>.8:
+            assert trainer.crop_planner is not None
         seen.append((ctx.latents.detach().clone(),ctx.text_embeddings.detach().clone()))
         return real(self,trainer,ctx)
     monkeypatch.setattr(Iris3BArchHandler,"train_step",train_step)
     try:
         before={name:value.clone() for name,value in owner.transformer.state_dict().items()}
         owner.train([data],num_epochs=1,total_steps=profile+2,batch_size=1,optimizer_type="adamw",
-            save_every_n_steps=1,sample_every_n_steps=0,enable_bucketing=False,base_resolutions=[32],
+            save_every_n_steps=1,sample_every_n_steps=0,enable_bucketing=epoch_crops,base_resolutions=[32],
             text_encoding_mode=text_mode,latent_encoding_mode=requested_mode)
         assert collectors[0]._stop.is_set()
         assert owner._latent_encoding_mode=="onthefly_gpu"
         assert len(seen)==profile+2
         injected=[pair for pair in seen if pair[0].mean()>.8]
-        assert len(injected)==1 and injected[0][0].shape==(profile+1,3,32,32)
+        assert len(injected)==1 and injected[0][0].shape[:2]==(profile+1,3)
+        if not epoch_crops:assert injected[0][0].shape[-2:]==(32,32)
         torch.testing.assert_close(injected[0][0],torch.full_like(injected[0][0],240/127.5-1))
         assert torch.isfinite(injected[0][1]).all() and not torch.equal(injected[0][1][:1],seen[0][1][:1])
         assert any(not torch.equal(value,before[name]) for name,value in owner.transformer.state_dict().items())
@@ -142,3 +153,8 @@ def test_api_and_yaml_preserve_online_recipe(package,method,profile):
     restored=TrainingRunCreateRequest.model_validate(yaml.safe_load(yaml.safe_dump(request.model_dump())))
     assert restored.latent_encoding_mode=="pre_encoded_cache"
     assert all(getattr(restored,key)==value for key,value in options.items())
+
+
+@pytest.mark.parametrize("method",["full","lora"])
+def test_injected_epoch_crops_reach_full_and_lora(tmp_path,monkeypatch,method):
+    test_injected_rgb_and_caption_reach_actual_training(tmp_path,monkeypatch,method,"cpu_prefetch","pre_encoded_cache",0,True)

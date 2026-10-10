@@ -1254,8 +1254,8 @@ this fixture subset, physical CUDA and owner browser/build acceptance remain ope
 
 Eight additional real-collector/mock-network fixtures exercise center/random
 crops on injected non-square RGBA sources with Standard/LLLite generated-cache
-and outpaint conditions, updates, samples and saved-state continuation. Newly
-injected items do not receive the earlier epoch-local crop planner's CropSpec;
+and outpaint conditions, updates, samples and saved-state continuation. At that stage, newly
+injected items did not receive the earlier epoch-local crop planner's CropSpec;
 they follow the active bucket strategy. This is the shared queue boundary, not
 proof of epoch crop augmentation on injected items or exact queue restoration.
 
@@ -1280,3 +1280,49 @@ request types, optional field serialization, bucketing-gated crop enablement,
 restored recipes, native/legacy help, state adjustment and unchanged cancellation
 paths. Owner build/type-check/browser and physical GPU/live-network acceptance
 remain pending. Main HEAD7d24f293 was read only.
+
+
+## Epoch crop planning at image injection
+
+Newly collected Iris image sources now receive the current epoch's CropSpec
+when drained into training, using the existing configured planner seed and
+danbooru://post identity. Header dimensions come from compressed bytes without
+a full pixel decode. Target dimensions and CropSpec are attached to cloned
+items; compressed payloads and captions remain intact. Known unfit dimensions
+are excluded. Items are grouped by resulting dimensions before text prefetch,
+so a single collector drain can produce multiple homogeneous training batches.
+Non-Iris and crop-disabled runs retain the original drained batch.
+
+This applies to native Iris Full/LoRA and Control. The target encoder consumes
+the per-item CropSpec, and Control's exact transform replay/outpaint RGB path
+remains responsible for condition alignment. Progress uses the post-splice
+training batches; collector total_injected_batches remains its original drain
+metric and can differ from the number of shape-split training batches. Native
+frontend augmentation help and the public crop description explain planning
+at injection. No parameter, default or checkpoint format is added.
+
+Bounded CPU evidence covers two Full/LoRA source-crop forwarding fixtures, four
+Standard/LLLite generated-cache/outpaint injection crop lifecycles, four multi-
+item Control lifecycles whose drains actually split into different target
+shapes, and real-planner grouping/epoch/exclusion/payload preservation. Control
+cases check independent target/condition pixels, updates, frozen bases, samples,
+saved-state restore and continuation. Live network, exact asynchronous queue
+restoration, physical GPU and owner browser/build acceptance remain pending.
+
+
+Injected epoch crop receipt:110 distinct related backend cases pass. The online
+Control/Full/LoRA plus real-planner suite109 passes (TEMP/iris-injected-epoch-
+crops-regression.txt); four actual multi-item split assertions pass again in
+TEMP/iris-injected-epoch-crops-split-final.txt. The public schema contract case
+passes separately (TEMP/iris-injected-epoch-crops-contract.txt), exercising seven
+frontend cases with zero skips. Existing Control frontend cases42 pass (TEMP/
+iris-injected-epoch-crops-ui.txt), for49 distinct frontend cases.
+
+Three production modules compile/import with CUDA untouched, and the changed
+crop description/default match OpenAPI/TRAINING_DEFAULTS (TEMP/iris-injected-
+epoch-crops-import.txt). The385-row census write/check passes. Static frontend
+review confirms the existing bucketing-gated crop flag, restored config handling,
+optional request types and the updated augmentation notice; cancellation paths
+are unchanged. Owner build/type-check/browser, physical CUDA and live network
+remain open. Main HEAD7d24f293 and status were read only; no tracked main edits
+were present.

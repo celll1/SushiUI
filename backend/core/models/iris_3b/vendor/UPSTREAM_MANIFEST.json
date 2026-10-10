@@ -285,10 +285,11 @@
     {
       "path": "text/qwen3_vl.py",
       "upstream_sha256": "5b3cbbd8fee2f7563897fc0be5a5b7655ec9edaf3d1d71e199ca4ead93dd70aa",
-      "adapted_lf_sha256": "23c525f46d571faf788ca2eb88e6ea66f53975b97603628dc995a851eaaea829",
+      "adapted_lf_sha256": "7c76ec975d35940e82654363de85fd7484bc53eb6b312fb2625165fce2bbd2bf",
       "changes": [
         "import namespace",
-        "modification notice"
+        "modification notice",
+        "local-only tokenizer and model loading"
       ]
     }
   ]

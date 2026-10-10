@@ -18,14 +18,12 @@ interface TextEncoderOverrideSelectorProps {
   loadedArch?: string | null;
 }
 
-// A candidate is compatible when its arch matches the loaded model's arch
-// family. If either arch is unknown, don't hide the candidate (avoid false
-// negatives) — the existing `disabled` prop already restricts TE overrides
-// to sd15/sdxl archs server-side, this only narrows the visible list.
+// Unknown candidates stay visible; the backend validates exact geometry.
 export function isTeCompatible(
   te: TextEncoderEntry,
   loadedArch: string | null | undefined
 ): boolean {
+  if (loadedArch === "iris_3b") return !te.te_type || te.te_type.toLowerCase() === "qwen3_vl";
   if (!loadedArch || !te.arch) return true;
   return te.arch.toLowerCase() === loadedArch.toLowerCase();
 }
@@ -81,6 +79,12 @@ export default function TextEncoderOverrideSelector({
         options={options}
         disabled={loading || disabled}
       />
+      {loadedArch === "iris_3b" && (
+        <p className="text-xs text-gray-500">
+          Select a local dense Qwen3-VL encoder with matching width and hidden layers.
+          Default restores the original encoder. The server validates compatibility.
+        </p>
+      )}
       {loading && (
         <p className="text-xs text-gray-500">Scanning model directory...</p>
       )}

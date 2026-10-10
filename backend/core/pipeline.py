@@ -2196,13 +2196,17 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
             torch.cuda.empty_cache()
 
     def load_override_te(self, te_path: Optional[str]):
-        """Swap the text encoder for SD1.5/SDXL (idempotent).
+        """Swap the text encoder for SD1.5/SDXL/Iris (idempotent).
 
         Two sound cases (FABLE decision): (1) a custom-TE checkpoint
         (``pipeline._sushi_te`` present) reloads its encoder body from ``te_path``
         via ``te_registry.load_te`` while the trained bridge adapters stay; (2) a
         stock CLIP encoder is substituted. ``te_path`` None RESTORES the original.
         """
+        if self.is_iris_3b_model:
+            from core.models.iris_3b.encoder_override import select_encoder
+            select_encoder(self, te_path)
+            return
         if not te_path:
             self._restore_override_te()
             return

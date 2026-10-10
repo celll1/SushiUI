@@ -632,7 +632,7 @@ def _add_supported_values(arch: str, feature: str, values: List[str]) -> None:
 # Internal Iris native paths are exposed incrementally after their runtime gates.
 for _feature in ("controlnets", "style_transfer", "unet_quantization",
                  "text_encoder_quantization", "block_swap",
-                 "spectrum", "fbcache", "te_override", "vae_override", "vae_tiling"):
+                 "spectrum", "fbcache", "vae_override", "vae_tiling"):
     _add("iris_3b", _feature, "Iris-3B integration of this control is pending")
 
 _add_supported_values("iris_3b", "attention_type", ["normal", "native", "sdpa", "none", "flash", "sage", "tq"])
@@ -1026,12 +1026,11 @@ for _a in _DIT_ARCHS:
     _add(_a, "flatten_in_loop",
          "in-loop hard background flatten is only implemented for the SD1.5/SDXL sampling loops")
 
-# TE override: only sound on SD1.5/SDXL, where either a custom-TE checkpoint's
-# trained bridge adapters absorb the swap, or a stock CLIP encoder is substituted
-# for a matching-hidden CLIP. Every DiT arch feeds its text encoder into
-# arch-specific fusion / stacked-layer connectors trained for that exact geometry,
-# with no adapter to absorb a raw TE-file swap.
+# Iris validates local Qwen3-VL width and selected-layer availability.
+# Other DiT encoders remain paired with their architecture-specific connectors.
 for _a in _DIT_ARCHS:
+    if _a == "iris_3b":
+        continue
     _add(_a, "te_override",
          "text-encoder override is only supported on SD1.5/SDXL; this architecture's text encoder feeds arch-specific fusion trained for that exact geometry")
 # SenseNova has no separate text encoder AT ALL (the generic reason above talks

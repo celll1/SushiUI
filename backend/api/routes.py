@@ -1363,7 +1363,7 @@ async def generate_txt2img(
     ref_images: List[UploadFile] = File(default=[]),  # FLUX.2 Image Edit / Vision Encoder reference images
     vision_encoder_path: Optional[str] = Form(None),  # Path to SigLIP2 vision encoder safetensors
     vae_path: Optional[str] = Form(GENERATION_DEFAULTS["vae_path"]),  # Per-generation VAE override (dir or standalone VAE)
-    text_encoder_path: Optional[str] = Form(GENERATION_DEFAULTS["text_encoder_path"]),  # Per-generation TE override (SD1.5/SDXL only)
+    text_encoder_path: Optional[str] = Form(GENERATION_DEFAULTS["text_encoder_path"]),  # Per-generation TE override (SD1.5/SDXL/Iris)
     pid_sr_output: str = Form(GENERATION_DEFAULTS["pid_sr_output"]),  # PiD decoder only: "4x" | "original"
     pid_use_gemma: bool = Form(GENERATION_DEFAULTS["pid_use_gemma"]),  # PiD decoder only: opt-in runtime Gemma captioner
     pid_low_vram: bool = Form(GENERATION_DEFAULTS["pid_low_vram"]),  # PiD decoder only: opt-in row-chunked low-VRAM decode (default off, bit-identical when off)
@@ -2371,7 +2371,7 @@ async def generate_img2img(
     preview_decoder: str = Form("matrix"),  # Live-preview decoder for FLUX.2-VAE models: "matrix" | "taef2"
     vision_encoder_path: Optional[str] = Form(None),  # Path to SigLIP2 vision encoder safetensors
     vae_path: Optional[str] = Form(GENERATION_DEFAULTS["vae_path"]),  # Per-generation VAE override (dir or standalone VAE)
-    text_encoder_path: Optional[str] = Form(GENERATION_DEFAULTS["text_encoder_path"]),  # Per-generation TE override (SD1.5/SDXL only)
+    text_encoder_path: Optional[str] = Form(GENERATION_DEFAULTS["text_encoder_path"]),  # Per-generation TE override (SD1.5/SDXL/Iris)
     pid_sr_output: str = Form(GENERATION_DEFAULTS["pid_sr_output"]),  # PiD decoder only: "4x" | "original"
     pid_use_gemma: bool = Form(GENERATION_DEFAULTS["pid_use_gemma"]),  # PiD decoder only: opt-in runtime Gemma captioner
     pid_low_vram: bool = Form(GENERATION_DEFAULTS["pid_low_vram"]),  # PiD decoder only: opt-in row-chunked low-VRAM decode (default off, bit-identical when off)
@@ -7859,7 +7859,7 @@ async def generate_inpaint(
     preview_decoder: str = Form("matrix"),  # Live-preview decoder for FLUX.2-VAE models: "matrix" | "taef2"
     vision_encoder_path: Optional[str] = Form(None),  # Path to SigLIP2 vision encoder safetensors
     vae_path: Optional[str] = Form(GENERATION_DEFAULTS["vae_path"]),  # Per-generation VAE override (dir or standalone VAE)
-    text_encoder_path: Optional[str] = Form(GENERATION_DEFAULTS["text_encoder_path"]),  # Per-generation TE override (SD1.5/SDXL only)
+    text_encoder_path: Optional[str] = Form(GENERATION_DEFAULTS["text_encoder_path"]),  # Per-generation TE override (SD1.5/SDXL/Iris)
     pid_sr_output: str = Form(GENERATION_DEFAULTS["pid_sr_output"]),  # PiD decoder only: "4x" | "original"
     pid_use_gemma: bool = Form(GENERATION_DEFAULTS["pid_use_gemma"]),  # PiD decoder only: opt-in runtime Gemma captioner
     pid_low_vram: bool = Form(GENERATION_DEFAULTS["pid_low_vram"]),  # PiD decoder only: opt-in row-chunked low-VRAM decode (default off, bit-identical when off)
@@ -8525,7 +8525,7 @@ async def generate_outpaint(
     preview_decoder: str = Form("matrix"),  # Live-preview decoder for FLUX.2-VAE models: "matrix" | "taef2"
     vision_encoder_path: Optional[str] = Form(OUTPAINT_DEFAULTS["vision_encoder_path"]),  # Path to SigLIP2 vision encoder safetensors
     vae_path: Optional[str] = Form(OUTPAINT_DEFAULTS["vae_path"]),  # Per-generation VAE override (dir or standalone VAE)
-    text_encoder_path: Optional[str] = Form(OUTPAINT_DEFAULTS["text_encoder_path"]),  # Per-generation TE override (SD1.5/SDXL only)
+    text_encoder_path: Optional[str] = Form(OUTPAINT_DEFAULTS["text_encoder_path"]),  # Per-generation TE override (SD1.5/SDXL/Iris)
     pid_sr_output: str = Form(OUTPAINT_DEFAULTS["pid_sr_output"]),  # PiD decoder only: "4x" | "original"
     pid_use_gemma: bool = Form(OUTPAINT_DEFAULTS["pid_use_gemma"]),  # PiD decoder only: opt-in runtime Gemma captioner
     pid_low_vram: bool = Form(OUTPAINT_DEFAULTS["pid_low_vram"]),  # PiD decoder only: opt-in row-chunked low-VRAM decode (default off, bit-identical when off)

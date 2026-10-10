@@ -16123,10 +16123,12 @@ components:
           type: string
           nullable: true
           description: |
-            Per-generation text-encoder override (SD1.5/SDXL only). Path to a
-            standalone text encoder. On other architectures it is
-            accepted-but-ignored with a warning. None uses the loaded model's own
-            text encoder.
+            Per-generation text-encoder override for SD1.5/SDXL and Iris-3B.
+            Iris requires a local dense Qwen3-VL directory with matching hidden
+            width and all configured hidden layers. Invalid Iris candidates
+            return 400 before generation; a load failure preserves the active
+            encoder and fails the request. None restores the original encoder.
+            Other architectures accept but ignore this field with a warning.
           example: "models/text_encoders/clip-vit-large"
         pid_sr_output:
           type: string

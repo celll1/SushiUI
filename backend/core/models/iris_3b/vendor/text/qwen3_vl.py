@@ -1,4 +1,4 @@
-# Adapted for SushiUI: import namespace only; upstream revision in UPSTREAM.md.
+# Adapted for SushiUI: namespace and local-only loading; upstream revision in UPSTREAM.md.
 """Qwen3-VL language-stack text encoder."""
 
 import logging
@@ -49,7 +49,7 @@ class Qwen3VLTextEncoder(TextEncoder):
                 f"{cfg.on_caption_overflow!r}"
             )
 
-        self.tokenizer = AutoTokenizer.from_pretrained(cfg.pretrained)
+        self.tokenizer = AutoTokenizer.from_pretrained(cfg.pretrained, local_files_only=True)
         # The padded batch is assembled here instead of by the tokenizer: the
         # template suffix is appended after the caption is truncated, so the
         # assistant-turn marker can never be the part that gets cut.
@@ -84,6 +84,7 @@ class Qwen3VLTextEncoder(TextEncoder):
         dtype = getattr(torch, cfg.dtype)
         model = Qwen3VLForConditionalGeneration.from_pretrained(
             cfg.pretrained,
+            local_files_only=True,
             dtype=dtype,
             attn_implementation=cfg.attn_implementation,
         )

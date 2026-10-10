@@ -2183,3 +2183,51 @@ four image routes and queue dispatch; no API fields/defaults or UI controls were
 added. Owner frontend build/type-check and actual-weight GPU cache checks remain
 pending. Main remains at private detail-fusion candidate `cb1b4ad4`; no public
 factory/payload/default adoption is inferred from that bounded experiment.
+
+
+## Generation text-encoder override (2026-10-10)
+
+| Surface | Implemented evidence | Remaining acceptance |
+|---|---|---|
+| Per-generation `text_encoder_path` / Default restore | Qwen3-VL header preflight, atomic local load, original encoder/tokenizer/config restoration, toy real-weight native generation/cache parity and ASGI 400 refusal | Official 4B/GPU residency and quality; full successful HTTP/gallery override lifecycle and owner UI execution |
+| Shared frontend selector | Iris enabled in all four image panels; Qwen3-VL candidate filtering/help, existing queue/retry request field and Default selection | Owner build/type-check and UI acceptance |
+
+The generation-only override accepts a standalone local dense Qwen3-VL directory
+or a directory with a `text_encoder/` child. Before a generation opens, the gate
+checks model family, hidden width and availability of every Iris-selected layer;
+packed/quantized encoder configs are refused. It reuses the native text template,
+layer extraction and mask convention. Matching geometry alone does not prove
+quality with alternative encoder weights. Training's component contract is
+unchanged; this does not enable external text-encoder fine-tuning.
+
+Selection constructs a frozen CPU replacement completely before rebinding the
+component references. Same-directory requests reuse the selected object. A failed
+load leaves the prior encoder, tokenizer, config and original snapshot intact,
+and raises a request error rather than silently generating with another encoder.
+Default restores the actual original references, even after multiple overrides.
+The original decoder remains retained on CPU while overridden; this can double
+encoder host memory. Prompt-cache owner identity isolates different encoders and
+permits reuse when restoring the original. Both tokenizer and Qwen model loads
+are local-files-only. Direct sampling refuses an override that was not applied.
+
+Verification: 98 distinct related CPU cases pass. The 14 new cases include two
+real local toy Qwen3-VL packages (2 layers, width32), frozen encoder state,
+different conditioning after a weight switch, native generation and cache-hit
+byte parity, nested-directory resolution, idempotence/default restoration,
+header-only rejection, malformed configs and failed loads from both the original
+and an already-overridden state. Real ASGI txt2img rejects an incompatible encoder
+with HTTP400 without opening generation; candidate classification and the shared
+OpenAPI field are checked. Compilation and real imports complete with CUDA
+uninitialized. Frontend static review covers enabled architecture, filtering,
+field propagation for all four panels/queue and the existing error/default paths;
+owner build/type-check is pending. No API parameter/default was introduced.
+
+Main advanced to `ba40bf6c` while this work was in progress. Its private detail
+fusion candidate completed held-prompt checks and matched222-update supervised
+Full FT controls. Both converted arms lose figures/hands/objects more than the
+native control despite similar active/zero-rate losses; the recipe is rejected
+for default/quality acceptance. Inference gain-off ablations also preserve the
+original coarse compositions, so earlier initialization gains do not establish
+a direct inference benefit. No public payload/default promotion or Iris adoption
+follows from these measurements. Follow the next retained-information/update
+allocation investigation before porting an accepted improvement.

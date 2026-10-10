@@ -24,3 +24,8 @@ and default forwards do not route tokens. Both features share the RNG record.
 Trunk checkpoint regions may be limited to a training-configured prefix; pixel
 regions retain the global policy. Mutable-swapped trunk blocks always retain
 checkpointing. The same prefix resolver is used by SushiUI rewired forwards.
+
+
+`text/qwen3_vl.py` restricts tokenizer/model loading to local files. Generation
+encoder overrides reuse the native template and selected-layer conditioning;
+SushiUI owns header preflight and atomic selection outside the vendor tree.

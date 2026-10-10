@@ -37,13 +37,20 @@ class Iris3BMixin:
         if not self.iris_3b_components:
             raise RuntimeError("Iris-3B is not loaded")
         for key in ("controlnets", "style_transfer", "style_transfers", "vae_path",
-                    "text_encoder_path", "enable_block_swap", "spectrum_enable",
+                    "enable_block_swap", "spectrum_enable",
                     "fbcache_enable", "use_torch_compile", "input_latent_id", "vae_tiling"):
             if params.get(key):
                 raise ValueError(f"Iris-3B {key} integration is pending")
         for key in ("unet_quantization", "text_encoder_quantization"):
             if params.get(key) not in (None, "", "none"):
                 raise ValueError(f"Iris-3B {key} integration is pending")
+        if params.get("text_encoder_path"):
+            from pathlib import Path
+            from core.models.iris_3b.encoder_override import inspect_encoder
+            cfg = self.iris_3b_components["config"].text_encoder
+            selected = inspect_encoder(params["text_encoder_path"], cfg)
+            if selected != str(Path(cfg.pretrained).resolve()):
+                raise ValueError("Iris text encoder override must be applied before sampling")
         from core.models.iris_3b.attention import validate_selection
         resolved=image_defaults_for_arch("iris_3b") | params
         resolve_guidance(resolved)

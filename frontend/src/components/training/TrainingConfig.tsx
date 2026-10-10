@@ -3028,7 +3028,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
           </div>
           )}
 
-          {!tokenRoutingUnsupported && (trainingMethod === "lora" || trainingMethod === "full_finetune") && (
+          {!tokenRoutingUnsupported && (trainingMethod === "lora" || trainingMethod === "full_finetune" || (isIris3BModel && trainingMethod === "controlnet")) && (
             <div className="mt-2 p-3 bg-gray-800/60 border border-gray-700 rounded space-y-2">
               <label className="flex gap-2 text-sm text-gray-300">
                 <input type="checkbox" checked={Boolean(params.tread_enable ?? schemaTrainingDefaults?.tread_enable)}
@@ -3057,7 +3057,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <p className="text-xs text-gray-500">
                 A random image-token subset bypasses the routed span and returns afterward.
                 Sampling uses all tokens. Keep REPA taps outside the span.
-                {isIris3BModel && " Iris keeps every text token and restores the complete patch grid before pixel refinement. The end is capped at trunk depth. Use native topology and disable Block Swap; quality effects are unmeasured."}
+                {isIris3BModel && " Iris keeps every text token and restores the complete patch grid before pixel refinement. The end is capped at trunk depth. Standard and LLLite Control use the same kept tokens as the base. Use native topology and disable Block Swap and region training; quality effects are unmeasured."}
               </p>
             </div>
           )}

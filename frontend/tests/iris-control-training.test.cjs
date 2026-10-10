@@ -192,3 +192,35 @@ test('legacy outpaint help keeps crop alignment restriction', () => {
   assert.match(result.props.className, /border-yellow/);
   assert.match(JSON.stringify(result), /will fail training at startup/);
 });
+
+let treadGate, treadInput;
+function findTread(node) {
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken
+    && node.getText(source).startsWith('!tokenRoutingUnsupported &&')
+    && ts.isParenthesizedExpression(node.right) && ts.isJsxElement(node.right.expression)) treadGate = node.left.getText(source);
+  if (ts.isJsxSelfClosingElement(node) && node.tagName.getText(source) === 'input'
+    && node.getText(source).includes('checked={Boolean(params.tread_enable')) treadInput = node.getText(source);
+  ts.forEachChild(node, findTread);
+}
+findTread(source); assert.ok(treadGate); assert.ok(treadInput);
+for (const [method, iris, unsupported, expected] of [
+  ['controlnet', true, false, true], ['controlnet', false, false, false],
+  ['lora', true, false, true], ['full_finetune', true, false, true],
+  ['controlnet', true, true, false], ['relora', true, false, false],
+]) {
+  test(`TREAD visibility ${method} Iris=${iris} refused=${unsupported}`, () => {
+    assert.equal(vm.runInNewContext(treadGate, { trainingMethod: method, isIris3BModel: iris,
+      tokenRoutingUnsupported: unsupported }), expected);
+  });
+}
+test('Iris Control TREAD toggle persists its checked value', () => {
+  const updates = []; const scope = { exports: {}, params: { tread_enable: false },
+    schemaTrainingDefaults: { tread_enable: false }, updateParam: (...args) => updates.push(args),
+    require: () => ({ jsx: (tag, props) => ({ tag, props }) }) };
+  vm.runInNewContext(ts.transpileModule('exports.result = (' + treadInput + ');', {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX }
+  }).outputText, scope);
+  assert.equal(scope.exports.result.props.disabled, false);
+  scope.exports.result.props.onChange({ target: { checked: true } });
+  assert.deepEqual(updates, [['tread_enable', true]]);
+});

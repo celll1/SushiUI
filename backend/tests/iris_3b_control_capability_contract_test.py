@@ -37,7 +37,7 @@ def test_served_iris_control_capabilities_reach_frontend_without_stale_pins(tmp_
     native=training_required_values("iris_3b","controlnet")
     assert "crop_augment_enable" not in entries
     assert set(entries["bucket_strategy"]["values"])=={"resize","crop","random_crop"}
-    for key in ("blocks_to_swap","num_optimizer_groups","dit_partition_training_enabled","qwen_partition_training_enabled"):
+    for key in ("tread_enable","blocks_to_swap","num_optimizer_groups","dit_partition_training_enabled","qwen_partition_training_enabled"):
         assert key not in entries and key not in native
     assert set(entries["latent_encoding_mode"]["values"])=={"swap_onthefly","onthefly_gpu","pre_encoded_cache"}
     fixture=tmp_path/"capabilities.json";fixture.write_text(json.dumps(payload),encoding="utf-8")

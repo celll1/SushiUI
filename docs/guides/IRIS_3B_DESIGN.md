@@ -4969,3 +4969,18 @@ including actual multi-item Control source drains split by target dimensions.
 Three production compile/import checks leave CUDA untouched; public crop
 description/default and385-row census match. Main7d24f293 has no tracked changes
 to incorporate. Physical GPU/live network/owner UI gates remain pending.
+
+Native Standard/LLLite Control now accepts TREAD: base and Control branches
+share one sorted image-token route, retain all text and restore the full patch
+grid before PiT/sampling. Independent float/ConvRot output/gradient, checkpoint
+and actual train/sample/save/RNG-resume fixtures pass. Public capability/UI
+retain this option. Residual/hybrid, Block Swap and regional combinations remain
+refused; official Control GPU and owner UI acceptance remain open. See the
+latest Control training design and385-row option census for bounded evidence.
+
+Native Control TREAD receipt:595 distinct related backend and56 frontend cases
+pass. Six changed production modules compile/import with CUDA untouched; four
+TREAD defaults/descriptions, the DiT provenance hash, served capability example
+and385-row census match. Static frontend review is complete; owner browser/
+build/type-check and official Control GPU/quality/memory remain open. Main
+7d24f293 has no tracked new edits to incorporate.

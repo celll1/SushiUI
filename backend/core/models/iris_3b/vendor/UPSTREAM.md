@@ -60,4 +60,10 @@ outputs; backward replay does not depend on temporary block hooks.
 
 SushiUI native Control training marks its frozen eval-mode base for requested
 checkpoint replay under enabled autograd. No-grad inference and other eval models
-retain no checkpoint regions; this does not enable other training-mode features.
+retain no checkpoint regions. Other training features have independent gates.
+
+SushiUI native Control TREAD uses one sorted image-token index set for the frozen
+base, LLLite condition features and Standard's independent DiT branch. Routed
+trunk residuals retain that sparse geometry; PiT residuals return to the full
+grid. Eval/no-grad Control calls retain every token and draw no routing RNG.
+The shared-index keyword is optional and does not change the upstream API path.

@@ -266,6 +266,7 @@ class IrisDiT(nn.Module):
         y_mask: torch.Tensor | None = None,
         block_skip_config: dict | None = None,
         tread_config: dict | None = None,
+        tread_indices: torch.Tensor | None = None,
         blockskip_config: dict | None = None,
         partition_input=None,
         control_context=None,
@@ -294,10 +295,10 @@ class IrisDiT(nn.Module):
         grid = (height // p, width // p)
         from core.models.iris_3b.partition import region_rope,validate_input
         if partition_input is not None:validate_input(partition_input,grid)
-        from core.models.iris_3b.control_network import prepare_context,controlled_block
-        control_context=prepare_context(self,x,control_context,partition_input,time=t,text=y,mask=y_mask)
-        if control_context is not None and (tread_config or blockskip_config):
-            raise ValueError("Iris control with TREAD/folded BlockSkip is pending")
+        from core.models.iris_3b.control_network import prepare_context,controlled_block,control_entries
+        control_context=prepare_context(self,x,control_context,partition_input,time=t,text=y,mask=y_mask,validate_only=bool(tread_config))
+        if control_context is not None and blockskip_config:
+            raise ValueError("Iris control with folded BlockSkip is pending")
         n_patches = grid[0] * grid[1]
 
         patches = F.unfold(x, kernel_size=p, stride=p).transpose(1, 2)  # [B, L, p*p*C]
@@ -307,6 +308,7 @@ class IrisDiT(nn.Module):
         t_emb = self.t_embedder(t)  # [B, 1, D]
         cond = F.silu(t_emb)
 
+        input_text = y
         y = y[:, : cfg.text_len]
         if self._adapter_needs_mask:
             if y_mask is None:
@@ -330,14 +332,26 @@ class IrisDiT(nn.Module):
         every = self.ac_selective_every
 
         route_start, route_end, kept_indices = 0, 0, None
-        if self.training and tread_config:
+        control_routing = control_context is not None and torch.is_grad_enabled() and any(c.network.training for c in control_entries(control_context))
+        if (self.training or tread_indices is not None or control_routing) and tread_config:
             ratio = float(tread_config["drop_ratio"])
             route_start, route_end = int(tread_config["start_block"]), min(len(self.blocks),int(tread_config["end_block"]))
             if not math.isfinite(ratio) or not 0 <= ratio < 1 or not 0 <= route_start < route_end:
                 raise ValueError("Iris resolved TREAD requires ratio [0,1) and a valid trunk span")
             if s.shape[1] > 1 and round(s.shape[1]*ratio) > 0:
                 from core.training.token_routing import select_kept_indices, gather_tokens, scatter_tokens
-                kept_indices = select_kept_indices(s.shape[1],ratio,s.device)
+                if tread_indices is None:kept_indices=select_kept_indices(s.shape[1],ratio,s.device)
+                else:
+                    if (not isinstance(tread_indices,torch.Tensor) or tread_indices.dtype!=torch.long
+                            or tread_indices.device!=s.device or tread_indices.ndim!=1
+                            or tread_indices.numel()!=max(1,s.shape[1]-round(s.shape[1]*ratio))
+                            or (tread_indices<0).any() or (tread_indices>=s.shape[1]).any()
+                            or (tread_indices[1:]<=tread_indices[:-1]).any()):
+                        raise ValueError("Iris shared TREAD indices must be sorted, unique and match the route")
+                    kept_indices=tread_indices
+        if control_context is not None and tread_config:
+            control_context=prepare_context(self,x,control_context,partition_input,time=t,text=input_text,mask=y_mask,
+                tread_config=tread_config if self.training or control_routing else None,tread_indices=kept_indices)
         full_s, full_rope = None, rope_img
         skip_mask, eligible, inv_keep = None, set(), 1.0
         if self.training and block_skip_config:
@@ -365,7 +379,8 @@ class IrisDiT(nn.Module):
                     rope_img = full_rope.index_select(0,kept_indices)
                 if skip_mask is None or not skip_mask[i]:
                     previous_s, previous_y = s, y
-                    s, y = run_region(self, controlled_block(block,control_context,stream="blocks",index=i,grid=grid), (s, y, cond, rope_img, rope_txt), main_policy(self,policy,i), i, every)
+                    s, y = run_region(self, controlled_block(block,control_context,stream="blocks",index=i,grid=grid,
+                        token_indices=kept_indices if route_start<=i<route_end else None), (s, y, cond, rope_img, rope_txt), main_policy(self,policy,i), i, every)
                     if i in eligible:
                         s = previous_s + (s-previous_s)*inv_keep
                         y = previous_y + (y-previous_y)*inv_keep

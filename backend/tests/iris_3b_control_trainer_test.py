@@ -133,7 +133,7 @@ def test_native_constructor_refuses_unwired_combinations_before_component_loadin
     if bad=="swap":opts["blocks_to_swap"]=-1
     if bad=="standard_unfused":opts.update(controlnet_type="standard",blocks_to_swap=1,train_config={"optimizer":"adamw"})
     if bad=="compile":opts["train_config"]={"torch_compile":"default"}
-    if bad=="routing":opts["train_config"]={"tread_enable":True}
+    if bad=="routing":opts["train_config"]={"blockskip_enable":True}
     kwargs=dict(model_path=str(root),output_dir=str(tmp_path/"fail"),controlnet_type="lllite")
     kwargs.update(opts)
     with pytest.raises(ValueError,match="nonnegative" if bad=="swap" else "optimizer groups" if bad=="standard_unfused" else "pending"):Iris3BControlTrainer(**kwargs)

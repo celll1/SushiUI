@@ -1326,3 +1326,39 @@ optional request types and the updated augmentation notice; cancellation paths
 are unchanged. Owner build/type-check/browser, physical CUDA and live network
 remain open. Main HEAD7d24f293 and status were read only; no tracked main edits
 were present.
+
+Native Control TREAD now routes the same sorted image-token subset in the frozen
+base, Standard private branch and LLLite condition features. The sparse trunk
+outputs scatter back to the full patch grid before PiT; text tokens remain
+complete. Full-grid sampling and saved-state/RNG continuation are CPU verified.
+Native float/INT8 ConvRot output and all-Control-gradient oracles cover dual,
+single and combined spans with checkpointing off/on. Public request/YAML/runner
+and capability-driven UI keep TREAD enabled for Iris Control.
+
+Zero/rounded-zero, eval and no-grad Control paths retain full-grid outputs and
+consume no routing RNG. Shared indices must be sorted, unique, correctly sized
+and on the token device. Native topology is required; residual/hybrid, Block
+Swap and regional-training combinations remain pre-load refusals. Folded
+BlockSkip, Control compilation and stochastic-depth integration remain separate
+work. Physical Control GPU, quality/memory and owner UI acceptance remain open.
+See `backend/tests/iris_3b_control_token_routing_test.py` and the385-row census.
+
+Control TREAD receipt:595 distinct related backend cases pass. The native
+routing/Control branch/projection/trainer/public-runner/capability regression
+suite290 passes (TEMP/iris-control-tread-regression.txt). The307-case sampling/
+bundle/zero-route suite passes (TEMP/iris-control-tread-sampling.txt), with two
+zero-route cases overlapping the first corpus. Those cases additionally check
+rounded-zero and zero ratios after the final fixture edit.
+
+Frontend Control tests49 pass (TEMP/iris-control-tread-ui-final.txt); the served
+ASGI capability contract runs seven additional frontend cases with zero skips,
+for56 distinct frontend cases. Static review confirms existing optional API
+fields/schema defaults, Control-specific visibility, checked-value persistence,
+restored/deferred config handling and existing error/cancellation paths. Owner
+build/type-check/browser acceptance is separate and remains pending.
+
+Six changed production modules compile and import without CUDA initialization;
+four TREAD defaults/descriptions and the adapted DiT provenance hash match
+(TEMP/iris-control-tread-import.txt). The385-row census write/check passes.
+Main7d24f293 was inspected read-only and has no tracked owner edits to incorporate.
+Official-weight Control GPU and quality/memory acceptance remain open.

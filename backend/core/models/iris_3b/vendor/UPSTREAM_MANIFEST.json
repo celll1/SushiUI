@@ -150,12 +150,13 @@
     {
       "path": "models/dit.py",
       "upstream_sha256": "c7ffdf46a466765995ffdd057f491bb5c52055d6ebc5e1b287db73f654a467fd",
-      "adapted_lf_sha256": "07b6437310401c7acd2c4c912e49c9849be76c7f8ccf3f0e737d1434047fdac9",
+      "adapted_lf_sha256": "c19c79bc77c0e7c7be5b34ad69b928576e6d86ef65b243df272567b05cb84332",
       "changes": [
         "import namespace",
         "modification notice",
         "optional SushiUI checkpoint input CPU storage dispatch",
-        "optional SushiUI RGB global summary embedding injection"
+        "optional SushiUI RGB global summary embedding injection",
+        "optional SushiUI shared native Control TREAD indices and conditional feature routing"
       ]
     },
     {

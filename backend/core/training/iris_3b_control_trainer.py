@@ -15,9 +15,11 @@ def validate_control_configuration(train, control):
     """Run before loading the base for both generated YAML and direct construction."""
     if control.get("type", TRAINING_DEFAULTS["controlnet_type"]) not in ("lllite","standard"):
         raise ValueError("Iris control type requires standard or lllite")
-    for key in ("tread_enable", "blockskip_enable"):
+    for key in ("blockskip_enable",):
         if train.get(key, TRAINING_DEFAULTS[key]):
             raise ValueError(f"Iris control {key} integration is pending")
+    from core.models.iris_3b.training_contract import validate_token_routing
+    validate_token_routing(train)
     for key in ("blocks_to_swap", "num_optimizer_groups"):
         value=train.get(key,TRAINING_DEFAULTS[key])
         if type(value) is not int or value < 0:
@@ -64,6 +66,14 @@ class Iris3BControlTrainer(ControlNetTrainer):
             if key in kwargs: checked[key] = kwargs[key]
         control=dict(kwargs, type=kwargs.get("controlnet_type",TRAINING_DEFAULTS["controlnet_type"]))
         validate_control_configuration(checked,control)
+        if checked.get("tread_enable",TRAINING_DEFAULTS["tread_enable"]) and checked.get("tread_drop_ratio",TRAINING_DEFAULTS["tread_drop_ratio"]):
+            from core.models.iris_3b.loader import inspect_package
+            from core.rewiring.artifacts import read_artifact_topology
+            cfg,weights,prefixed=inspect_package(kwargs["model_path"])
+            from core.models.iris_3b.training_contract import validate_token_routing
+            validate_token_routing(checked,cfg.model.depth)
+            if checked.get("dit_rewiring_mode")=="configure" or checked.get("dit_rewiring_spec") or prefixed and read_artifact_topology(weights) is not None:
+                raise ValueError("Iris Control TREAD requires native topology; residual/hybrid routing is pending")
         config["training_method"] = "controlnet"
         kwargs["train_config"] = config
         super().__init__(**kwargs)

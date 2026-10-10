@@ -79,10 +79,10 @@ def control_entries(context):
     raise ValueError("Iris control requires an explicit native context")
 
 
-def prepare_context(model,images,context,partition_input,*,time=None,text=None,mask=None,validate_only=False):
+def prepare_context(model,images,context,partition_input,*,time=None,text=None,mask=None,validate_only=False,tread_config=None,tread_indices=None):
     if context is None:return None
     if isinstance(context,IrisControlBundle):
-        return IrisControlBundle(tuple(prepare_context(model,images,entry,partition_input,time=time,text=text,mask=mask,validate_only=validate_only)
+        return IrisControlBundle(tuple(prepare_context(model,images,entry,partition_input,time=time,text=text,mask=mask,validate_only=validate_only,tread_config=tread_config,tread_indices=tread_indices)
             for entry in control_entries(context)))
     if not isinstance(context,IrisControlContext):raise ValueError("Iris control requires an explicit native context")
     from .control_conditioning import IrisControlField
@@ -122,11 +122,11 @@ def prepare_context(model,images,context,partition_input,*,time=None,text=None,m
     if standard and context.strength != 0 and not validate_only:
         if time is None or text is None:
             raise ValueError("Iris standard branch requires native noisy pixels, time and text")
-        context=context.network.prepare(context,images,time,text,mask,partition_input)
+        context=context.network.prepare(context,images,time,text,mask,partition_input,tread_config=tread_config,tread_indices=tread_indices)
     return context
 
 
-def controlled_block(block,context,*,stream,index,grid):
+def controlled_block(block,context,*,stream,index,grid,token_indices=None):
     if context is None:return block
     all_entries=tuple(c for c in control_entries(context) if c.strength!=0)
     standard_entries=tuple(c for c in all_entries if c.block_residuals is not None)
@@ -140,6 +140,7 @@ def controlled_block(block,context,*,stream,index,grid):
     targets=[(prefix+"."+name,getattr(owner,name,None)) for name in names if getattr(owner,name,None) is not None]
     def execute(*args):
         fields=tuple((c,c.field.main_tokens(c.box,grid)) for c in entries)
+        if token_indices is not None:fields=tuple((c,tokens.index_select(1,token_indices)) for c,tokens in fields)
         text_prefix=args[1].shape[1] if single else 0
         handles=[]
         try:

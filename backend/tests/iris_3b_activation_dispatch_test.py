@@ -138,3 +138,58 @@ def test_api_yaml_edit_actual_constructor_preserves_all_dispatch_options(tmp_pat
             monkeypatch.setattr(torch.cuda,name,lambda *a,**k:pytest.fail('CPU trainer read CUDA'))
         assert trainer._activation_dispatch_begin(torch.zeros(1,3,32,32))==(None,None)
     finally:trainer.cleanup()
+
+
+INVALID=[('activation_dispatch_enable','false'),('activation_dispatch_allow_batch_reduction',1),
+    ('activation_dispatch_margin_gb',-1.),('activation_dispatch_margin_gb',float('nan')),
+    ('activation_dispatch_seed_coef',float('inf')),('activation_dispatch_seed_coef',True),
+    ('activation_dispatch_residual_frac',-.1),('activation_dispatch_residual_frac',1.1),
+    ('activation_dispatch_threshold_mb',-1),('activation_dispatch_threshold_mb',1.5),
+    ('activation_offload_pinned_budget_mb',63),('activation_offload_pinned_budget_mb',16385),
+    ('activation_offload_transfer_mode','bad')]
+
+
+@pytest.mark.parametrize('key,value',INVALID)
+def test_raw_and_constructor_refuse_dispatch_settings_before_weight_load(tmp_path,monkeypatch,key,value):
+    from core.training.activation_dispatch_config import validate_options
+    from core.training.train_runner import _prepare_training_process_config
+    from core.models.iris_3b.loader import save_model
+    from iris_3b_native_test import fixture_model
+    from core.training.full_parameter_trainer import FullParameterTrainer
+    options={key:value}
+    with pytest.raises(ValueError,match=key):validate_options(options)
+    document=dict(config=dict(process=[dict(train=options,datasets=[])]))
+    with pytest.raises(ValueError,match=key):_prepare_training_process_config(document,'missing-model')
+    model,cfg,_,_=fixture_model();root=save_model(model,cfg,tmp_path/'iris.safetensors')
+    monkeypatch.setattr('core.models.iris_3b.loader.load_components',lambda *a,**k:pytest.fail('loaded weights'))
+    with pytest.raises(ValueError,match=key):
+        FullParameterTrainer(model_path=str(root),output_dir=str(tmp_path/'bad'),device='cpu',
+            weight_dtype='fp32',training_dtype='fp32',mixed_precision=False,train_config=options)
+
+
+@pytest.mark.parametrize('key,value',[row for row in INVALID if not isinstance(row[1],bool)
+    and row[0] not in {'activation_dispatch_enable','activation_dispatch_allow_batch_reduction'}])
+def test_api_refuses_invalid_dispatch_numbers_and_mode(tmp_path,key,value):
+    from api.routes import TrainingRunCreateRequest
+    with pytest.raises(ValueError,match=key):
+        TrainingRunCreateRequest(base_model_path=str(tmp_path/'missing'),training_method='lora',**{key:value})
+
+
+def test_dispatch_bounds_and_defaults_match_openapi_and_accept_endpoints():
+    import yaml
+    from api.routes import TrainingRunCreateRequest
+    from api.param_defaults import TRAINING_DEFAULTS
+    from core.training.activation_dispatch_config import validate_options
+    runtime=TrainingRunCreateRequest.model_json_schema()['properties']
+    public=yaml.safe_load((Path(__file__).parents[2]/'openapi.yaml').read_text(encoding='utf-8'))['components']['schemas']['TrainingRunCreateRequest']['properties']
+    for key in ['margin_gb','seed_coef','residual_frac','threshold_mb']:
+        name='activation_dispatch_'+key
+        assert runtime[name]['default']==public[name]['default']==TRAINING_DEFAULTS[name]
+        assert runtime[name]['minimum']==public[name]['minimum']==0
+        assert runtime[name]['description']==public[name]['description']
+    assert runtime['activation_dispatch_residual_frac']['maximum']==public['activation_dispatch_residual_frac']['maximum']==1
+    for fraction in [0.,1.]:
+        validate_options(dict(activation_dispatch_margin_gb=0.,activation_dispatch_seed_coef=0.,
+            activation_dispatch_residual_frac=fraction,activation_dispatch_threshold_mb=0,
+            activation_offload_pinned_budget_mb=64))
+    validate_options(dict(activation_offload_transfer_mode='ASYNC',activation_offload_pinned_budget_mb=16384))

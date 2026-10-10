@@ -157,7 +157,7 @@
   "activation_dispatch_enable": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_activation_dispatch_test.py",
-    "scope": "RGB family predictor isolation。Iris GPU calibration は未受入。 追加: virtual CUDA2 telemetryの実BaseTrainer dispatcherでRGB32×48/batch4 family隔離、独立cold-start式によるfast/offload/escalateとmicro2、選択device全query/cap/peak、測定値校正・固定/fused batch縮小禁止・低threshold結果をdefault fitから除外確認。sync/async context引数・mock engine再利用とbudget確認。実tiny full/LoRA constructor・API/YAML/edit8field往復、CUDAavailableでもCPU学習はtelemetryを読まない確認。物理D2H/H2D、実pinned arena/event、GPU割当/VRAM/速度/品質・実micro学習gradient・公開worker・owner UIは未受入。"
+    "scope": "RGB family predictor isolation。Iris GPU calibration は未受入。 追加: virtual CUDA2 telemetryの実BaseTrainer dispatcherでRGB32×48/batch4 family隔離、独立cold-start式によるfast/offload/escalateとmicro2、選択device全query/cap/peak、測定値校正・固定/fused batch縮小禁止・低threshold結果をdefault fitから除外確認。sync/async context引数・mock engine再利用とbudget確認。実tiny full/LoRA constructor・API/YAML/edit8field往復、CUDAavailableでもCPU学習はtelemetryを読まない確認。物理D2H/H2D、実pinned arena/event、GPU割当/VRAM/速度/品質・実micro学習gradient・公開worker・owner UIは未受入。 追加共有preflight: APIの有限/非負float・fraction[0,1]・非負int threshold、raw YAML/constructorの厳格bool/数値/int/mode/budget拒否を重みロード前に確認。nullではなく省略時に中央既定値、0/fraction端点/budget端点保持。API既存coercionとraw型拒否は別契約。GPU転送/性能未受入。"
   },
   "full_finetune_dequantize_int8_base": {
     "status": "CPU 一部検証",
@@ -1022,36 +1022,36 @@
   "activation_dispatch_allow_batch_reduction": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_activation_dispatch_test.py",
-    "scope": "virtual CUDA2 telemetryの実BaseTrainer dispatcherでRGB32×48/batch4 family隔離、独立cold-start式によるfast/offload/escalateとmicro2、選択device全query/cap/peak、測定値校正・固定/fused batch縮小禁止・低threshold結果をdefault fitから除外確認。sync/async context引数・mock engine再利用とbudget確認。実tiny full/LoRA constructor・API/YAML/edit8field往復、CUDAavailableでもCPU学習はtelemetryを読まない確認。物理D2H/H2D、実pinned arena/event、GPU割当/VRAM/速度/品質・実micro学習gradient・公開worker・owner UIは未受入。"
+    "scope": "virtual CUDA2 telemetryの実BaseTrainer dispatcherでRGB32×48/batch4 family隔離、独立cold-start式によるfast/offload/escalateとmicro2、選択device全query/cap/peak、測定値校正・固定/fused batch縮小禁止・低threshold結果をdefault fitから除外確認。sync/async context引数・mock engine再利用とbudget確認。実tiny full/LoRA constructor・API/YAML/edit8field往復、CUDAavailableでもCPU学習はtelemetryを読まない確認。物理D2H/H2D、実pinned arena/event、GPU割当/VRAM/速度/品質・実micro学習gradient・公開worker・owner UIは未受入。 追加共有preflight: APIの有限/非負float・fraction[0,1]・非負int threshold、raw YAML/constructorの厳格bool/数値/int/mode/budget拒否を重みロード前に確認。nullではなく省略時に中央既定値、0/fraction端点/budget端点保持。API既存coercionとraw型拒否は別契約。GPU転送/性能未受入。"
   },
   "activation_dispatch_margin_gb": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_activation_dispatch_test.py",
-    "scope": "virtual CUDA2 telemetryの実BaseTrainer dispatcherでRGB32×48/batch4 family隔離、独立cold-start式によるfast/offload/escalateとmicro2、選択device全query/cap/peak、測定値校正・固定/fused batch縮小禁止・低threshold結果をdefault fitから除外確認。sync/async context引数・mock engine再利用とbudget確認。実tiny full/LoRA constructor・API/YAML/edit8field往復、CUDAavailableでもCPU学習はtelemetryを読まない確認。物理D2H/H2D、実pinned arena/event、GPU割当/VRAM/速度/品質・実micro学習gradient・公開worker・owner UIは未受入。"
+    "scope": "virtual CUDA2 telemetryの実BaseTrainer dispatcherでRGB32×48/batch4 family隔離、独立cold-start式によるfast/offload/escalateとmicro2、選択device全query/cap/peak、測定値校正・固定/fused batch縮小禁止・低threshold結果をdefault fitから除外確認。sync/async context引数・mock engine再利用とbudget確認。実tiny full/LoRA constructor・API/YAML/edit8field往復、CUDAavailableでもCPU学習はtelemetryを読まない確認。物理D2H/H2D、実pinned arena/event、GPU割当/VRAM/速度/品質・実micro学習gradient・公開worker・owner UIは未受入。 追加共有preflight: APIの有限/非負float・fraction[0,1]・非負int threshold、raw YAML/constructorの厳格bool/数値/int/mode/budget拒否を重みロード前に確認。nullではなく省略時に中央既定値、0/fraction端点/budget端点保持。API既存coercionとraw型拒否は別契約。GPU転送/性能未受入。"
   },
   "activation_dispatch_seed_coef": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_activation_dispatch_test.py",
-    "scope": "virtual CUDA2 telemetryの実BaseTrainer dispatcherでRGB32×48/batch4 family隔離、独立cold-start式によるfast/offload/escalateとmicro2、選択device全query/cap/peak、測定値校正・固定/fused batch縮小禁止・低threshold結果をdefault fitから除外確認。sync/async context引数・mock engine再利用とbudget確認。実tiny full/LoRA constructor・API/YAML/edit8field往復、CUDAavailableでもCPU学習はtelemetryを読まない確認。物理D2H/H2D、実pinned arena/event、GPU割当/VRAM/速度/品質・実micro学習gradient・公開worker・owner UIは未受入。"
+    "scope": "virtual CUDA2 telemetryの実BaseTrainer dispatcherでRGB32×48/batch4 family隔離、独立cold-start式によるfast/offload/escalateとmicro2、選択device全query/cap/peak、測定値校正・固定/fused batch縮小禁止・低threshold結果をdefault fitから除外確認。sync/async context引数・mock engine再利用とbudget確認。実tiny full/LoRA constructor・API/YAML/edit8field往復、CUDAavailableでもCPU学習はtelemetryを読まない確認。物理D2H/H2D、実pinned arena/event、GPU割当/VRAM/速度/品質・実micro学習gradient・公開worker・owner UIは未受入。 追加共有preflight: APIの有限/非負float・fraction[0,1]・非負int threshold、raw YAML/constructorの厳格bool/数値/int/mode/budget拒否を重みロード前に確認。nullではなく省略時に中央既定値、0/fraction端点/budget端点保持。API既存coercionとraw型拒否は別契約。GPU転送/性能未受入。"
   },
   "activation_dispatch_residual_frac": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_activation_dispatch_test.py",
-    "scope": "virtual CUDA2 telemetryの実BaseTrainer dispatcherでRGB32×48/batch4 family隔離、独立cold-start式によるfast/offload/escalateとmicro2、選択device全query/cap/peak、測定値校正・固定/fused batch縮小禁止・低threshold結果をdefault fitから除外確認。sync/async context引数・mock engine再利用とbudget確認。実tiny full/LoRA constructor・API/YAML/edit8field往復、CUDAavailableでもCPU学習はtelemetryを読まない確認。物理D2H/H2D、実pinned arena/event、GPU割当/VRAM/速度/品質・実micro学習gradient・公開worker・owner UIは未受入。"
+    "scope": "virtual CUDA2 telemetryの実BaseTrainer dispatcherでRGB32×48/batch4 family隔離、独立cold-start式によるfast/offload/escalateとmicro2、選択device全query/cap/peak、測定値校正・固定/fused batch縮小禁止・低threshold結果をdefault fitから除外確認。sync/async context引数・mock engine再利用とbudget確認。実tiny full/LoRA constructor・API/YAML/edit8field往復、CUDAavailableでもCPU学習はtelemetryを読まない確認。物理D2H/H2D、実pinned arena/event、GPU割当/VRAM/速度/品質・実micro学習gradient・公開worker・owner UIは未受入。 追加共有preflight: APIの有限/非負float・fraction[0,1]・非負int threshold、raw YAML/constructorの厳格bool/数値/int/mode/budget拒否を重みロード前に確認。nullではなく省略時に中央既定値、0/fraction端点/budget端点保持。API既存coercionとraw型拒否は別契約。GPU転送/性能未受入。"
   },
   "activation_dispatch_threshold_mb": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_activation_dispatch_test.py",
-    "scope": "virtual CUDA2 telemetryの実BaseTrainer dispatcherでRGB32×48/batch4 family隔離、独立cold-start式によるfast/offload/escalateとmicro2、選択device全query/cap/peak、測定値校正・固定/fused batch縮小禁止・低threshold結果をdefault fitから除外確認。sync/async context引数・mock engine再利用とbudget確認。実tiny full/LoRA constructor・API/YAML/edit8field往復、CUDAavailableでもCPU学習はtelemetryを読まない確認。物理D2H/H2D、実pinned arena/event、GPU割当/VRAM/速度/品質・実micro学習gradient・公開worker・owner UIは未受入。"
+    "scope": "virtual CUDA2 telemetryの実BaseTrainer dispatcherでRGB32×48/batch4 family隔離、独立cold-start式によるfast/offload/escalateとmicro2、選択device全query/cap/peak、測定値校正・固定/fused batch縮小禁止・低threshold結果をdefault fitから除外確認。sync/async context引数・mock engine再利用とbudget確認。実tiny full/LoRA constructor・API/YAML/edit8field往復、CUDAavailableでもCPU学習はtelemetryを読まない確認。物理D2H/H2D、実pinned arena/event、GPU割当/VRAM/速度/品質・実micro学習gradient・公開worker・owner UIは未受入。 追加共有preflight: APIの有限/非負float・fraction[0,1]・非負int threshold、raw YAML/constructorの厳格bool/数値/int/mode/budget拒否を重みロード前に確認。nullではなく省略時に中央既定値、0/fraction端点/budget端点保持。API既存coercionとraw型拒否は別契約。GPU転送/性能未受入。"
   },
   "activation_offload_transfer_mode": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_activation_dispatch_test.py",
-    "scope": "virtual CUDA2 telemetryの実BaseTrainer dispatcherでRGB32×48/batch4 family隔離、独立cold-start式によるfast/offload/escalateとmicro2、選択device全query/cap/peak、測定値校正・固定/fused batch縮小禁止・低threshold結果をdefault fitから除外確認。sync/async context引数・mock engine再利用とbudget確認。実tiny full/LoRA constructor・API/YAML/edit8field往復、CUDAavailableでもCPU学習はtelemetryを読まない確認。物理D2H/H2D、実pinned arena/event、GPU割当/VRAM/速度/品質・実micro学習gradient・公開worker・owner UIは未受入。"
+    "scope": "virtual CUDA2 telemetryの実BaseTrainer dispatcherでRGB32×48/batch4 family隔離、独立cold-start式によるfast/offload/escalateとmicro2、選択device全query/cap/peak、測定値校正・固定/fused batch縮小禁止・低threshold結果をdefault fitから除外確認。sync/async context引数・mock engine再利用とbudget確認。実tiny full/LoRA constructor・API/YAML/edit8field往復、CUDAavailableでもCPU学習はtelemetryを読まない確認。物理D2H/H2D、実pinned arena/event、GPU割当/VRAM/速度/品質・実micro学習gradient・公開worker・owner UIは未受入。 追加共有preflight: APIの有限/非負float・fraction[0,1]・非負int threshold、raw YAML/constructorの厳格bool/数値/int/mode/budget拒否を重みロード前に確認。nullではなく省略時に中央既定値、0/fraction端点/budget端点保持。API既存coercionとraw型拒否は別契約。GPU転送/性能未受入。"
   },
   "activation_offload_pinned_budget_mb": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_activation_dispatch_test.py",
-    "scope": "virtual CUDA2 telemetryの実BaseTrainer dispatcherでRGB32×48/batch4 family隔離、独立cold-start式によるfast/offload/escalateとmicro2、選択device全query/cap/peak、測定値校正・固定/fused batch縮小禁止・低threshold結果をdefault fitから除外確認。sync/async context引数・mock engine再利用とbudget確認。実tiny full/LoRA constructor・API/YAML/edit8field往復、CUDAavailableでもCPU学習はtelemetryを読まない確認。物理D2H/H2D、実pinned arena/event、GPU割当/VRAM/速度/品質・実micro学習gradient・公開worker・owner UIは未受入。"
+    "scope": "virtual CUDA2 telemetryの実BaseTrainer dispatcherでRGB32×48/batch4 family隔離、独立cold-start式によるfast/offload/escalateとmicro2、選択device全query/cap/peak、測定値校正・固定/fused batch縮小禁止・低threshold結果をdefault fitから除外確認。sync/async context引数・mock engine再利用とbudget確認。実tiny full/LoRA constructor・API/YAML/edit8field往復、CUDAavailableでもCPU学習はtelemetryを読まない確認。物理D2H/H2D、実pinned arena/event、GPU割当/VRAM/速度/品質・実micro学習gradient・公開worker・owner UIは未受入。 追加共有preflight: APIの有限/非負float・fraction[0,1]・非負int threshold、raw YAML/constructorの厳格bool/数値/int/mode/budget拒否を重みロード前に確認。nullではなく省略時に中央既定値、0/fraction端点/budget端点保持。API既存coercionとraw型拒否は別契約。GPU転送/性能未受入。"
   }
 }

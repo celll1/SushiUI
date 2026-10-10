@@ -116,6 +116,18 @@ def _resolve_activation_dispatch_settings(
     explicit arguments remain the fallback for direct programmatic callers.
     """
     config = train_config or {}
+    from .activation_dispatch_config import validate_options
+    fallbacks = {
+        "activation_dispatch_enable": enable,
+        "activation_dispatch_allow_batch_reduction": allow_batch_reduction,
+        "activation_dispatch_margin_gb": margin_gb,
+        "activation_dispatch_seed_coef": seed_coef,
+        "activation_dispatch_residual_frac": residual_frac,
+        "activation_dispatch_threshold_mb": threshold_mb,
+        "activation_offload_transfer_mode": transfer_mode,
+        "activation_offload_pinned_budget_mb": pinned_budget_mb,
+    }
+    validate_options(fallbacks | dict(config))
     return {
         "enable": bool(config.get("activation_dispatch_enable", enable)),
         "allow_batch_reduction": bool(config.get(

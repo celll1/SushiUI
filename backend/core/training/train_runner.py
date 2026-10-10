@@ -1679,6 +1679,8 @@ def _prepare_training_process_config(
     """Extract and preflight the process block before dataset work begins."""
     process_config = config['config']['process'][0]
     train_config = process_config['train']
+    from .activation_dispatch_config import validate_options
+    validate_options(train_config)
     network_config = process_config.get('network', {})
     network_type = network_config.get('type', 'lora')
     from core.training.concept_batch_order import ConceptOrderConfig

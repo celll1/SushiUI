@@ -2107,3 +2107,40 @@ on200 matched frozen-body exposures. Contrast error improves while field error
 and held face/figure quality worsen; the recipe is rejected and remains private.
 No Iris objective, topology or initialization adopts it. Fusion-boundary diagnosis
 and quality-preserving public U-net acceptance remain open.
+
+
+### Dispatcher preflight validation
+
+The shared dispatcher now validates raw settings before dataset preparation and
+constructor model loading. Margin and seed coefficient must be finite and
+nonnegative; resident fraction is finite in[0,1]; threshold is a nonnegative
+integer. Raw flags require booleans, transfer mode accepts sync/async (existing
+case-normalization retained for direct callers), and pinned budget remains an
+integer in[64,16384]. Invalid values are refused even while dispatch is disabled,
+so enabling a stored recipe later cannot reveal a poisoned predictor. Zero margin,
+seed and threshold, fraction0/1 and budget endpoints remain accepted.
+
+OpenAPI was updated first and API range/finite defaults/descriptions match runtime
+schema. API retains Pydantic's existing coercion; raw YAML/constructor type checks
+are stricter, so this is not a claim that API rejects every coercible bool/string.
+Twenty-four added Iris tests verify malformed settings, raw missing-model preflight,
+constructor refusal before weight loader, API bounds and endpoint/default parity.
+Frontend min/max controls and existing request error propagation were statically
+reviewed; owner build/browser validation remains outstanding.
+
+The initial related run passes90 cases. A broader shared/Anima/Ming/YuE2 pass
+reports133 passes and one stale Ming expectation: its conditioner LoRA path is
+already allowed by unchanged HEAD code. The fixture now accepts that path and adds
+a ReLoRA refusal control. Final Ming+Iris suites pass51; the combined distinct
+set is185 passing CPU cases. No production Ming training boundary changed.
+Backend py_compile and real imports leave CUDA uninitialized. No GPU transfer,
+performance or all-architecture combination acceptance follows from these tests.
+The census remains154 bounded CPU,5 bounded GPU,6 pending refusals,44 foreign
+static reviews,174 unassessed and2 notices, total385.
+
+Main cb1b4ad4 introduces optional private channelwise boundary-detail fusion with
+15 new plus32 existing CPU cases and matched active/zero-rate frozen-body arms.
+Two gains totaling4096 weights improve the bounded CFG4 face/two-person examples; CFG1 still
+fragments. It remains a candidate pending held prompts and matched Full FT, with
+no public preset/factory/payload/UI adoption. Iris will follow the accepted public
+contract; no unaccepted topology change is imported here.

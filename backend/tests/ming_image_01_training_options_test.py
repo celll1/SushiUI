@@ -70,7 +70,7 @@ def test_actual_api_to_yaml_and_openapi_frontend_contract():
 
 
 @pytest.mark.parametrize("architecture,method,allowed", [("ming_image_01", "full_finetune", True),
-    ("qwen_image_21", "full_finetune", False), ("ming_image_01", "lora", False)])
+    ("qwen_image_21", "full_finetune", False), ("ming_image_01", "lora", True), ("ming_image_01", "relora", False)])
 def test_write_boundary_rejects_options_on_wrong_architecture_or_method(monkeypatch, architecture, method, allowed):
     from fastapi import HTTPException
     from api.routes import _check_ming_conditioner_params

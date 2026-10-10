@@ -15769,10 +15769,14 @@ class TrainingRunCreateRequest(BaseModel):
     activation_dispatch_allow_batch_reduction: bool = TRAINING_DEFAULTS[
         "activation_dispatch_allow_batch_reduction"
     ]
-    activation_dispatch_margin_gb: float = TRAINING_DEFAULTS["activation_dispatch_margin_gb"]
-    activation_dispatch_seed_coef: float = TRAINING_DEFAULTS["activation_dispatch_seed_coef"]
-    activation_dispatch_residual_frac: float = TRAINING_DEFAULTS["activation_dispatch_residual_frac"]
-    activation_dispatch_threshold_mb: int = TRAINING_DEFAULTS["activation_dispatch_threshold_mb"]
+    activation_dispatch_margin_gb: float = Field(default=TRAINING_DEFAULTS["activation_dispatch_margin_gb"], ge=0, allow_inf_nan=False,
+        description='Finite nonnegative safety headroom (GB) kept free when deciding offload, to avoid driver spill')
+    activation_dispatch_seed_coef: float = Field(default=TRAINING_DEFAULTS["activation_dispatch_seed_coef"], ge=0, allow_inf_nan=False,
+        description='Finite nonnegative initial GB per workload cell used to predict unseen buckets, refined by online calibration. Iris uses RGB pixels rather than VAE latents.')
+    activation_dispatch_residual_frac: float = Field(default=TRAINING_DEFAULTS["activation_dispatch_residual_frac"], ge=0, le=1, allow_inf_nan=False,
+        description='Finite initial resident activation fraction in [0,1], superseded by measured offload calibration.')
+    activation_dispatch_threshold_mb: int = Field(default=TRAINING_DEFAULTS["activation_dispatch_threshold_mb"], ge=0,
+        description='Nonnegative integer minimum saved-tensor size (MB) to offload to CPU. Zero includes every otherwise eligible tensor.')
     activation_offload_transfer_mode: Literal["sync", "async"] = TRAINING_DEFAULTS[
         "activation_offload_transfer_mode"
     ]

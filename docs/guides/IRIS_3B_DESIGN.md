@@ -3543,3 +3543,59 @@ diff whitespace and regenerated census/check pass.
 The census is220 bounded CPU,5 bounded GPU,9 refusal-only,89 foreign static,
 58 unassessed and4 notices (385 total). Evaluation and implementation continue;
 owner UI and hardware acceptance remain separate gates.
+
+
+### Foundation ReLoRA moment pruning and continuation
+
+`iris_3b_relora_pruning_test.py` adds18 CPU cases. Six actual Iris foundation
+runs cover magnitude/random pruning and ratios0/.5/1 with ordinary FP32 AdamW,
+merge every2 steps and restart warmup0. Public API/YAML carries the chosen
+strategy and fraction. At every real reset, an independent sorted-percentile
+or seeded-random reference verifies each selected moment exactly, while step
+counters remain unchanged. Zero preserves the moments; one clears them.
+Magnitude removes ties at its threshold, so the exact removed proportion is
+not promised. Only floating standard AdamW moments are covered; quantized
+8-bit moment pruning is not accepted by this receipt.
+
+Step2 bundles restore their optimizer state and continue to step4. RNG, step
+counters and optimizer param-group settings are compared strictly. FP32 model
+and moment continuation uses absolute2*float32-epsilon (~2.384e-7), with no
+relative tolerance. The random/.5 case exceeded the older foundation resume
+bound1e-7 by reaching ~1.34e-7, so this receipt is explicitly not bit-exact
+floating continuation. The reset-time independent oracle remains exact.
+Existing general foundation continuation tests keep their previous1e-7 bound.
+
+Pruning ratio validation now rejects malformed raw values and nonfinite or
+out-of-range fractions before trainer model guards, and before generating the
+base YAML. Public API bounds match the OpenAPI contract. API, config generator,
+runner, trainer and shared reset helper use the central default definition.
+Moment iteration is fixed to exp_avg then exp_avg_sq, so random draws do not
+change assignment with process hash-seed ordering. Historical checkpoints made
+with the former unordered implementation are not claimed to reproduce their
+old random masks exactly across this implementation change.
+
+The public Iris ReLoRA gate stays active and is checked through the real
+constructor with a weight-loading tripwire. The six foundation runs bypass only
+that architecture guard. They do not verify public UI acceptance, extended
+EMA/fused/offload/MNT/REPA combinations or official-weight CUDA execution.
+This receipt evaluates implementation feasibility without advertising ReLoRA
+as a publicly accepted Iris method.
+
+Frontend static review covers the pruning slider's numeric range, request and
+preset restoration, API types, strategy selection and shared submit/error paths.
+Labels now describe the fraction removed and magnitude ties, instead of an
+ambiguous fraction kept. Owner browser/build/type-check remain pending.
+fp8_base_dtype's training-time floating-base conversion remains unassessed;
+existing packed FP8 artifact support is not evidence that this setting works.
+
+
+Verification passes85 CPU cases across the new pruning suite, existing Iris
+foundation continuation, shared ReLoRA LR schedule and config regressions.
+The seven raw-ratio cases are rerun after adding a base-YAML-generation
+tripwire; all pass. Changed backend/test modules pass py_compile and real API
+imports with CUDA uninitialized. OpenAPI parsing, diff whitespace and
+regenerated census/check pass. Main remains at f9c44b60.
+
+The census is221 bounded CPU,5 bounded GPU,9 refusal-only,89 foreign static,
+57 unassessed and4 notices (385 total). Remaining options, implementation and
+owner acceptance continue; this receipt does not complete the integration.

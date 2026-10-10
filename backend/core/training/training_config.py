@@ -1159,6 +1159,9 @@ class TrainingConfigGenerator:
         """
         p = _prepare_params(p, legacy_kwargs)
 
+        from core.training.relora_utils import validate_pruning_ratio
+        pruning_ratio = validate_pruning_ratio(p.get("optimizer_pruning_ratio", TRAINING_DEFAULTS["optimizer_pruning_ratio"]))
+
         # Generate base LoRA config YAML using the same params dict
         lora_yaml = TrainingConfigGenerator.generate_lora_config(
             p,
@@ -1179,7 +1182,7 @@ class TrainingConfigGenerator:
             "merge_unit": p.get("relora_merge_unit", "steps"),
             "restart_warmup_steps": p.get("restart_warmup_steps", 100),
             "optimizer_reset_strategy": p.get("optimizer_reset_strategy", "full_reset"),
-            "optimizer_pruning_ratio": p.get("optimizer_pruning_ratio", 0.9),
+            "optimizer_pruning_ratio": pruning_ratio,
         }
 
         return yaml.dump(config, default_flow_style=False, sort_keys=False, allow_unicode=True)

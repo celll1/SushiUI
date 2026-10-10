@@ -1633,5 +1633,10 @@
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_host_memory_options_test.py",
     "scope": "Full/LoRA × AdamW/Lion ring-buffer × false/true: real API/YAML optimizer choice, factory and constructor bind the trainer-owned persistent HostOptimizerStateAllocator when enabled, absent when disabled. CUDA extension loading/map initialization mocked; state is lazy, so no actual ring-buffer state allocation/update/pinning or memory savings claim. Plain AdamW warns option is unsupported, performs real CPU updates, saves and restores moments and continues step2→4 without a host allocator. Malformed raw flag refuses preweights. UI discloses a restored stale flag on non-ring optimizer and offers schema-default reset. Existing shared host-state/resume tests remain separate bounded evidence; actual Iris CUDA ring-buffer acceptance pending."
+  },
+  "optimizer_pruning_ratio": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_relora_pruning_test.py",
+    "scope": "Foundation Iris ReLoRA only: public method gate intentionally bypassed in six actual CPU train/merge cases (magnitude/random × ratios0/.5/1). API→YAML ratio/strategy, independent sorted-percentile/seeded-random references verify every selected AdamW moment at actual resets; steps retained. Step2 checkpoint→step4 continuation preserves RNG/step/param-group config strictly and FP32 weights/moments within absolute2×FP32-epsilon continuation tolerance (not bit-exact). Invalid API range/nonfinite and malformed raw constructor ratios refuse early. API/YAML/runner/trainer/shared reset defaults central; random moment order fixed. Public Iris ReLoRA still refuses before weights; this is implementation feasibility evidence, not public support, 8-bit state pruning, extended EMA/fused/offload/MNT/REPA or official-weight CUDA acceptance."
   }
 }

@@ -16158,7 +16158,7 @@ class TrainingRunCreateRequest(BaseModel):
     relora_merge_unit: str = "steps"  # "steps" or "epochs"
     restart_warmup_steps: int = 100  # Warmup steps after each merge cycle
     optimizer_reset_strategy: str = "full_reset"  # "full_reset", "magnitude_pruning", "random_pruning"
-    optimizer_pruning_ratio: float = 0.9  # Pruning ratio for pruning strategies (0.0-1.0)
+    optimizer_pruning_ratio: float = Field(default=TRAINING_DEFAULTS["optimizer_pruning_ratio"], ge=0, le=1, allow_inf_nan=False, description="ReLoRA moment pruning fraction. Zero preserves moments; one clears them. Magnitude ties at the threshold are removed, so the exact removed count may differ from the requested fraction. Unused with full_reset.")
 
     # ControlNet-specific parameters
     controlnet_type: str = "standard"  # "standard" (diffusers ControlNetModel) or "lllite" (sd-scripts compatible)

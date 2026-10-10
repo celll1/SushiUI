@@ -3430,8 +3430,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               >
                 <option value="full_reset">Full Reset (Clear all optimizer state)</option>
-                <option value="magnitude_pruning">Magnitude Pruning (Keep top-N% by magnitude)</option>
-                <option value="random_pruning">Random Pruning (Randomly keep N%)</option>
+                <option value="magnitude_pruning">Magnitude Pruning (clear smallest moments)</option>
+                <option value="random_pruning">Random Pruning (clear moments randomly)</option>
               </select>
             </div>
 
@@ -3449,7 +3449,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   onChange={(e) => updateParam("optimizer_pruning_ratio", parseFloat(e.target.value))}
                   className="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer"
                 />
-                <p className="text-xs text-gray-500 mt-1">Fraction of optimizer state entries to prune (set to 0)</p>
+                <p className="text-xs text-gray-500 mt-1">Fraction of moment entries to clear. 0 preserves them; 1 clears them all. Magnitude ties can increase the cleared fraction.</p>
               </div>
             )}
           </div>

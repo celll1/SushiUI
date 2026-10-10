@@ -3858,7 +3858,7 @@ def main():
             relora_merge_unit = relora_config.get('merge_unit', 'steps')
             restart_warmup_steps = relora_config.get('restart_warmup_steps', 100)
             optimizer_reset_strategy = relora_config.get('optimizer_reset_strategy', 'full_reset')
-            optimizer_pruning_ratio = relora_config.get('optimizer_pruning_ratio', 0.9)
+            optimizer_pruning_ratio = relora_config.get('optimizer_pruning_ratio', TRAINING_DEFAULTS['optimizer_pruning_ratio'])
 
             print(f"[TrainRunner] ReLoRA config: merge_every={relora_merge_every} {relora_merge_unit}, "
                   f"restart_warmup={restart_warmup_steps}, reset_strategy={optimizer_reset_strategy}")

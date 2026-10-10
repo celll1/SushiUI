@@ -25,6 +25,8 @@ import json
 from pathlib import Path
 from typing import Dict, Optional, Set
 
+from api.param_defaults import TRAINING_DEFAULTS
+
 import torch
 import torch.nn as nn
 
@@ -87,7 +89,7 @@ class ReLoRATrainer(LoRATrainer):
         relora_merge_unit: str = "steps",
         restart_warmup_steps: int = 100,
         optimizer_reset_strategy: str = "full_reset",
-        optimizer_pruning_ratio: float = 0.9,
+        optimizer_pruning_ratio: float = TRAINING_DEFAULTS["optimizer_pruning_ratio"],
         **kwargs,
     ):
         """
@@ -117,7 +119,8 @@ class ReLoRATrainer(LoRATrainer):
         self.relora_merge_unit = relora_merge_unit
         self.restart_warmup_steps = restart_warmup_steps
         self.optimizer_reset_strategy = optimizer_reset_strategy
-        self.optimizer_pruning_ratio = optimizer_pruning_ratio
+        from .relora_utils import validate_pruning_ratio
+        self.optimizer_pruning_ratio = validate_pruning_ratio(optimizer_pruning_ratio)
 
         # Merge tracking
         self.merge_count = 0

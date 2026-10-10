@@ -4894,11 +4894,23 @@ wiring, not every option combination or full model parity.
 Native Standard/LLLite Control now supports region training with full-canvas
 condition fields and full-image normalized outpaint maps. The independent
 stitched-output gradient oracle and public request-YAML-runner acceptance live in
-iris_3b_control_partition_test.py. Outpaint seam-gradient loss across regions,
-physical CUDA memory/quality and incompatible partition combinations remain open;
+iris_3b_control_partition_test.py. Outpaint seam-gradient loss across regions is now connected.
+Physical CUDA memory/quality and incompatible partition combinations remain open;
 see the Native Control region training section in IRIS_3B_CONTROL_TRAINING_DESIGN.md.
 
 Final Control region acceptance:233 backend passes and40 related frontend passes;
 all five production modules compile/import without CUDA initialization. Pydantic/
 OpenAPI descriptions and central defaults match;385-row census audit passes.
 Receipts and limits are in the latest Control training design section.
+
+
+Cross-region Control seam loss now uses full-canvas RGB derivatives with RNG-
+preserved regional replay. Floating/ConvRot gradient oracles, CPU scaled/RNG
+failure oracles and native public continuation are recorded in the latest Control
+training design. Positive weights add one regional forward; official-weight GPU
+memory/quality/timing and owner frontend build remain pending.
+
+Seam acceptance receipts:252 related backend cases plus final Control60 (56
+overlap;256 distinct bounded CPU cases), frontend40, five production compile/
+imports with CUDA untouched, matching Pydantic/OpenAPI descriptions/defaults and
+passing385-row census. See the latest Control design for receipt paths and gates.

@@ -27881,8 +27881,8 @@ components:
             are shared across the full canvas; cores contribute area-weighted loss.
             Native Iris Standard/LLLite Control also supports aligned condition fields,
             ring-weighted outpaint maps and full-image loss normalization. Control
-            partitioning requires outpaint_seam_grad_lambda=0; seam-gradient loss
-            across region boundaries remains pending. Sampling remains full-frame.
+            outpaint seam-gradient loss includes region boundaries. Nonzero seam
+            weights add a second forward pass per region. Sampling remains full-frame.
             Local attention changes the objective relative to full-frame attention. Iris
             fused backward, block swap, REPA, TREAD, stochastic depth, folded BlockSkip,
             crop decode loss and additional regularization combinations remain pending
@@ -30374,7 +30374,7 @@ components:
           example: 1
         outpaint_seam_grad_lambda:
           type: 'number'
-          description: "Outpaint conditioning: weight of the cross-seam prediction-error continuity term, computed on the native prediction (model output minus target) across known/generate boundary pairs and added to the per-sample loss before Min-SNR weighting. 0.0 (default) disables the term entirely."
+          description: "Outpaint conditioning: weight of the cross-seam prediction-error continuity term, computed on the native prediction (model output minus target) across known/generate boundary pairs and added to the per-sample loss before Min-SNR weighting. 0.0 (default) disables the term entirely. Native Iris region training includes seams across partition boundaries; a nonzero weight adds a second forward pass per region."
           default: 0.0
           minimum: 0.0
           example: 0.0

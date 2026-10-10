@@ -1031,9 +1031,9 @@ unchanged.
 
 Core losses use the full-image mask mean when normalization is enabled. Applying
 each core's own mask mean would change the objective when mask coverage differs.
-Ring-weighted masks are supported. Outpaint seam-gradient loss across region
-boundaries remains unimplemented and is refused before loading when partitioning
-is requested; direct region execution also checks the constraint. Samples remain
+Ring-weighted masks and cross-region outpaint seam gradients are supported.
+Positive seam weights use full-canvas RGB derivatives and replay each region
+forward; zero retains the ordinary single-forward regional path. Samples remain
 full-frame. Existing partition incompatibilities (fused backward, Block Swap,
 REPA, TREAD, stochastic depth, folded BlockSkip and auxiliary crop loss) remain.
 
@@ -1057,3 +1057,44 @@ Related frontend suites40 passed (TEMP/iris-control-partition-ui.txt). Static UI
 review confirms shared option serialization/defaults and available Iris controls;
 no new state/cancellation path was introduced. Owner build/type-check remains
 pending. The385-row census write/check passes with unchanged bounded status counts.
+
+
+## Cross-region outpaint seam gradients
+
+Positive seam weights now include known/generate boundary pairs across regional
+cores. A graph-free regional pass produces the stitched RGB canvas. The native
+full-image objective differentiates an RGB leaf; its already-scaled derivative is
+then replayed through one regional model graph at a time. This also preserves the
+direct target/reconstruction input derivatives. Each region restores its original
+Torch RNG state, and final RNG/checkpoint policies restore on replay exceptions.
+Zero seam weight retains the existing single-forward region path. This computes
+the full-canvas loss of regional predictions, not full-frame attention.
+
+The extra pass trades forward time and full RGB output/gradient storage for
+avoiding simultaneous retention of every region's model graph. CUDA peak-memory
+and timing have not been measured. CPU acceptance compares full stitched-image
+loss and all Control/text/condition gradients for Standard/LLLite, 2/4 regions,
+normalization and checkpoint ON/OFF, seam OFF/ON. Four additional INT8 ConvRot
+base cases verify the positive-seam gradients. Randomized forwards with a CPU
+16x scaler oracle verify image-input gradients, a single scaling application,
+no-grad/grad pass order, exact final RNG and exception restoration. This is not
+physical CUDA GradScaler acceptance.
+
+Actual native Control training uses positive seam weights with MNT2/GAS2,
+guidance ON/OFF, samples, updated artifacts, restore and continuation. Canonical/
+legacy public request-YAML-runner paths also accept positive seams. UI/OpenAPI
+explain the added forward cost and retain central defaults. Owner build/type-check
+and official-weight Control GPU acceptance remain pending.
+
+
+Final receipts: related five-file regression252 passed (TEMP/
+iris-control-partition-seam-acceptance.txt); final direct-autograd Control suite60
+passed, including the four added packed-base cases (TEMP/
+iris-control-seam-direct-backward-final.txt). The suites overlap in56 cases:
+256 distinct bounded CPU cases. Frontend suites40 passed (TEMP/
+iris-control-seam-ui.txt). Five production files compile/import with CUDA
+untouched; Pydantic/OpenAPI descriptions and central defaults match. The385-row
+census write/check passes. The final replay passes RGB derivatives directly to
+autograd, avoiding an extra regional RGB product allocation. Static UI review
+confirms the existing seam field, serialization and Iris option paths; owner
+build/type-check/browser and physical CUDA acceptance remain pending.

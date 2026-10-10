@@ -3581,5 +3581,5 @@ See iris_3b_control_memory_test.py and the latest control design.
 
 Native Iris Standard/LLLite Control region training is CPU verified for aligned
 full-canvas conditions, weighted/normalized outpaint maps, 2/4 regions and actual
-update/sample/save/resume. Partition outpaint seam-gradient loss remains refused;
+update/sample/save/resume. Partition outpaint seam-gradient loss now includes cross-region boundary pairs;
 official-weight GPU memory/quality remains pending. See the latest Control design.

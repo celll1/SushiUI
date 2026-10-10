@@ -1,5 +1,7 @@
 """Control partition loss/gradient oracle and real lifecycle acceptance."""
 from copy import deepcopy
+from dataclasses import replace
+from types import SimpleNamespace
 import pytest
 import torch
 from iris_3b_training_test import fixture
@@ -19,15 +21,19 @@ from core.training.ops.iris_3b_ops import prepare_training_pair
 @pytest.mark.parametrize("count",[2,4])
 @pytest.mark.parametrize("normalize",[False,True])
 @pytest.mark.parametrize("checkpointing",[False,True])
-def test_control_region_gradients_match_independent_stitched_objective(kind,count,normalize,checkpointing):
+@pytest.mark.parametrize("seam_lambda",[0.,.3])
+def test_control_region_gradients_match_independent_stitched_objective(kind,count,normalize,checkpointing,seam_lambda,replay_probe=False,fail_replay=False,base_format=None):
     owner,ctx,_,_=fixture()
+    if base_format:
+        from core.models.iris_3b.quantization import convert_model
+        assert convert_model(owner.transformer,base_format)["converted"]>0
     owner.transformer.requires_grad_(False).eval()
     owner.transformer.activation_checkpointing="full" if checkpointing else "none"
     owner.transformer._iris_control_checkpoint_replay=checkpointing
     owner.config=dict(training_method="controlnet",dit_partition_training_enabled=True,dit_partition_mode="fixed",
         dit_partition_fixed_count=count,dit_partition_halo_tokens=2,
         dit_partition_gradient_checkpointing_blocks=1 if checkpointing else 0)
-    owner.outpaint_loss_normalize=normalize;owner.outpaint_seam_grad_lambda=0.
+    owner.outpaint_loss_normalize=normalize;owner.outpaint_seam_grad_lambda=seam_lambda
     owner.use_grad_scaler=False;owner.reconstruction_loss_weight=.35
     owner._collect_concept_sample_loss=True
     if kind=="standard":
@@ -41,6 +47,7 @@ def test_control_region_gradients_match_independent_stitched_objective(kind,coun
             if parameter.requires_grad:parameter.add_(torch.randn_like(parameter)*.03)
     owner.controlnet=network;owner.adapter=Iris3BControlAdapter(owner,kind,4)
     ctx.latents=torch.randn(2,3,16,24).clamp(-1,1)
+    if replay_probe:ctx.latents.requires_grad_()
     owner._active_mnt_noise=torch.randn_like(ctx.latents)
     ctx.use_condition_images=True;ctx.condition_images=torch.rand(2,4,16,24,requires_grad=True)
     weights=torch.zeros(2,1,16,24);weights[0,:,:,13:]=2.;weights[1,:,:7,:]=.3
@@ -53,6 +60,23 @@ def test_control_region_gradients_match_independent_stitched_objective(kind,coun
     noisy,time,noise,sigma=prepare_training_pair(owner,ctx.latents,ctx.timesteps)
     p=owner.iris_3b_config.model.patch_size
     crop=lambda v,b:v[...,p*b.top:p*b.bottom,p*b.left:p*b.right]
+    replay_modes=[];scaler_calls=[]
+    if replay_probe:
+        original=owner.transformer.forward;ref_original=reference.forward
+        def randomized(*args,**kwargs):
+            result=original(*args,**kwargs)
+            factor=.75+torch.rand(())
+            replay_modes.append(torch.is_grad_enabled())
+            if fail_replay and torch.is_grad_enabled():raise RuntimeError("injected seam replay failure")
+            return replace(result,x=result.x*factor)
+        def ref_randomized(*args,**kwargs):
+            result=ref_original(*args,**kwargs)
+            return replace(result,x=result.x*(.75+torch.rand(())))
+        owner.transformer.forward=randomized;reference.forward=ref_randomized
+        owner.use_grad_scaler=True
+        def scale_loss(loss):scaler_calls.append(True);return loss*16
+        owner.grad_scaler=SimpleNamespace(scale=scale_loss)
+    rng_start=torch.random.get_rng_state()
     predictions=[]
     for region in plan.regions:
         context=ref_control.context(reference_condition,strength=1.)
@@ -67,10 +91,27 @@ def test_control_region_gradients_match_independent_stitched_objective(kind,coun
     recon=(noisy-sigma*stitched-ctx.latents).square().mean((1,2,3))
     combined=.65*pred+.35*recon
     scale=.37
-    (combined.mean()*scale).backward()
+    (combined.mean()*scale*(16 if replay_probe else 1)).backward()
+    rng_final=torch.random.get_rng_state()
+    if replay_probe:
+        image_grad=ctx.latents.grad.clone();ctx.latents.grad=None
+        torch.random.set_rng_state(rng_start)
     base_policy=getattr(owner.transformer,"_training_gradient_checkpointing_blocks",None)
     branch_policy=getattr(getattr(network,"branch",None),"_training_gradient_checkpointing_blocks",None)
+    if fail_replay:
+        with pytest.raises(RuntimeError,match="injected seam replay failure"):
+            backward_regions(owner,ctx,plan=plan,backward_scale=scale)
+        assert torch.equal(torch.random.get_rng_state(),rng_final)
+        assert len(scaler_calls)==1
+        assert getattr(owner.transformer,"_training_gradient_checkpointing_blocks",None)==base_policy
+        assert getattr(getattr(network,"branch",None),"_training_gradient_checkpointing_blocks",None)==branch_policy
+        return
     result=backward_regions(owner,ctx,plan=plan,backward_scale=scale)
+    if replay_probe:
+        assert replay_modes==[False]*count+[True]*count
+        assert torch.equal(torch.random.get_rng_state(),rng_final)
+        assert len(scaler_calls)==1
+        torch.testing.assert_close(ctx.latents.grad,image_grad,rtol=1e-4,atol=1e-7)
     assert getattr(owner.transformer,"_training_gradient_checkpointing_blocks",None)==base_policy
     assert getattr(getattr(network,"branch",None),"_training_gradient_checkpointing_blocks",None)==branch_policy
     torch.testing.assert_close(torch.tensor(result),torch.stack((combined.mean(),pred.mean(),recon.mean())).detach(),rtol=1e-5,atol=1e-7)
@@ -96,7 +137,7 @@ def test_actual_partition_control_update_sample_save_and_resume(tmp_path,monkeyp
         dit_partition_halo_tokens=2,gradient_checkpointing=True)
     if guided:config.update(qwen_guidance_loss_weight=.5,qwen_guidance_loss_mix_mode="blend",
         qwen_guidance_loss_scale=2.,qwen_guidance_loss_extrapolation_max_rms=.1)
-    def trainer(resume=None):return make(root,tmp_path/"control/run",mode,resume,controlnet_type=kind,train_config=config)
+    def trainer(resume=None):return make(root,tmp_path/"control/run",mode,resume,controlnet_type=kind,train_config=config,outpaint_seam_grad_lambda=.2)
     options=dict(num_epochs=3,batch_size=1,multi_noise_timesteps=2,gradient_accumulation_steps=2,
         save_every_n_steps=1,sample_every_n_steps=1,sample_prompts=[{"positive":"fox"}],
         sample_width=32,sample_height=32,sample_steps=2,sample_sampler="euler",enable_bucketing=False,
@@ -131,7 +172,7 @@ def test_public_request_yaml_runner_partition_control(tmp_path,monkeypatch,kind,
         controlnet_type=kind,lllite_conditioning_channels=5,lllite_rank=3,conditioning_mode="outpaint",
         train_text_encoder=False,bucket_strategy="resize",optimizer="adamw",weight_dtype="fp32",
         training_dtype="fp32",mixed_precision=False,attention_backend="native",attention_impl="conduit",
-        dit_partition_mode="fixed",dit_partition_fixed_count=2,outpaint_loss_normalize=True,**{key:True})
+        dit_partition_mode="fixed",dit_partition_fixed_count=2,outpaint_loss_normalize=True,outpaint_seam_grad_lambda=.2,**{key:True})
     payload=request.model_dump();payload["_explicit_fields"]=sorted(request.model_fields_set)
     output=tmp_path/"public"
     config=yaml.safe_load(TrainingConfigGenerator.generate_controlnet_config(payload,
@@ -145,3 +186,17 @@ def test_public_request_yaml_runner_partition_control(tmp_path,monkeypatch,kind,
             latent_encoding_mode="onthefly_gpu",text_encoding_mode="cpu_prefetch",optimizer_type="adamw")
         assert (output/"public_step_000001.safetensors").is_file()
     finally:owner.cleanup()
+
+
+@pytest.mark.parametrize("kind",["lllite","standard"])
+@pytest.mark.parametrize("fail",[False,True])
+def test_seam_replay_rng_scaled_input_gradients_and_failure_restore(kind,fail):
+    test_control_region_gradients_match_independent_stitched_objective(
+        kind,4,True,True,.3,replay_probe=True,fail_replay=fail)
+
+
+@pytest.mark.parametrize("kind",["lllite","standard"])
+@pytest.mark.parametrize("count",[2,4])
+def test_packed_base_partition_seam_gradient_oracle(kind,count):
+    test_control_region_gradients_match_independent_stitched_objective(
+        kind,count,True,True,.3,base_format="int8_convrot")

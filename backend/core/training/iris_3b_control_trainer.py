@@ -18,11 +18,6 @@ def validate_control_configuration(train, control):
     for key in ("tread_enable", "blockskip_enable"):
         if train.get(key, TRAINING_DEFAULTS[key]):
             raise ValueError(f"Iris control {key} integration is pending")
-    from core.models.iris_3b.partition_training import config_value
-    if (config_value(train,"training_enabled")
-            and control.get("conditioning_mode",TRAINING_DEFAULTS["conditioning_mode"])=="outpaint"
-            and control.get("outpaint_seam_grad_lambda",TRAINING_DEFAULTS["outpaint_seam_grad_lambda"])):
-        raise ValueError("Iris partition Control seam-gradient loss is pending")
     for key in ("blocks_to_swap", "num_optimizer_groups"):
         value=train.get(key,TRAINING_DEFAULTS[key])
         if type(value) is not int or value < 0:

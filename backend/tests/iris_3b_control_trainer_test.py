@@ -123,7 +123,7 @@ def test_resume_selection_and_counter_contract(tmp_path, monkeypatch, bad):
     finally:owner.cleanup()
 
 
-@pytest.mark.parametrize("bad", ["swap", "partition", "compile", "routing", "standard_unfused"])
+@pytest.mark.parametrize("bad", ["swap", "compile", "routing", "standard_unfused"])
 def test_native_constructor_refuses_unwired_combinations_before_component_loading(tmp_path,monkeypatch,bad):
     from core.training.ops import iris_3b_ops
     donor,_,root=setup(tmp_path,monkeypatch,"cpu_prefetch");donor.cleanup()
@@ -132,7 +132,6 @@ def test_native_constructor_refuses_unwired_combinations_before_component_loadin
     opts={}
     if bad=="swap":opts["blocks_to_swap"]=-1
     if bad=="standard_unfused":opts.update(controlnet_type="standard",blocks_to_swap=1,train_config={"optimizer":"adamw"})
-    if bad=="partition":opts.update(train_config={"dit_partition_training_enabled":True},conditioning_mode="outpaint",outpaint_seam_grad_lambda=.1)
     if bad=="compile":opts["train_config"]={"torch_compile":"default"}
     if bad=="routing":opts["train_config"]={"tread_enable":True}
     kwargs=dict(model_path=str(root),output_dir=str(tmp_path/"fail"),controlnet_type="lllite")

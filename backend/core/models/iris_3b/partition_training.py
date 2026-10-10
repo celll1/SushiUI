@@ -99,8 +99,6 @@ def backward_regions(trainer,ctx,*,plan,backward_scale):
     clean=ctx.latents.to(device=trainer.device,dtype=trainer.training_dtype);_validate_pixels(trainer,clean)
     from .control_training import control_context,loss_reduction
     reducer=loss_reduction(trainer,ctx,clean)
-    if reducer is not None and reducer.seam_lambda:
-        raise ValueError('Iris partition Control seam-gradient loss is pending')
     p=trainer.iris_3b_config.model.patch_size
     if tuple(clean.shape[-2:])!=(plan.full_height*p,plan.full_width*p):raise ValueError('Iris partition plan disagrees with full canvas')
     validate_partition_regions(plan.full_height,plan.full_width,plan.regions)
@@ -143,9 +141,22 @@ def backward_regions(trainer,ctx,*,plan,backward_scale):
                 from core.training.ops.qwen_image_21_ops import _capped_guidance_scale
                 distance=(sigma*(target-null_canvas)).square().flatten(1).mean(1)
                 effective=_capped_guidance_scale(sigma.flatten(),declaration,distance,cap)
+        seam=None
+        if reducer is not None and reducer.seam_lambda:
+            from .partition_seam import prepare
+            from core.training.compile_rng import restore
+            seam=prepare(trainer,plan=plan,clean=clean,noisy=noisy,model_time=model_time,
+                embeddings=embeddings,mask=mask,summary_pixels=summary_pixels,control=control,
+                reducer=reducer,target=target,sigma=sigma,declaration=declaration,mix=mix,
+                selected=selected,null_canvas=null_canvas,effective=effective,weight=weight,
+                backward_scale=backward_scale,shared_graph=shared_graph,precision=precision)
+            scopes.callback(restore,seam.final_rng,trainer.device)
+            totals=seam.totals;pred_items=seam.prediction_loss;combined_items=seam.combined_loss
+            guidance_metrics=seam.metrics
         for index,region in enumerate(plan.regions):
             check=getattr(trainer,'_check_stop_requested',None)
             if check is not None:check()
+            if seam is not None:restore(seam.states[index],trainer.device)
             with precision():
                 prediction=trainer.transformer(crop(noisy,region.input).to(trainer.weight_dtype),model_time,
                     embeddings,y_mask=mask,partition_input=IrisPartitionInput(plan.full_height,plan.full_width,region.input,summary_pixels),
@@ -153,28 +164,32 @@ def backward_regions(trainer,ctx,*,plan,backward_scale):
             prediction=crop(prediction,region.core_in_input).float()
             expected=crop(target,region.core)
             if prediction.shape!=expected.shape:raise ValueError('Iris partition prediction disagrees with supervised core')
-            _,per_item,metrics=objective(trainer,prediction,expected,
-                None if null_canvas is None else crop(null_canvas,region.core),sigma.flatten(),
-                declaration,mix,selected,effective_scale_override=effective,
-                loss_reducer=None if reducer is None else reducer.region(PartitionBox(
-                    p*region.core.top,p*region.core.left,p*region.core.bottom,p*region.core.right)))
-            recovered=crop(noisy,region.core).float()-sigma*prediction
-            recon=(recovered-crop(clean,region.core).float()).square().mean((1,2,3))
-            combined=(1-weight)*per_item+weight*recon
-            fraction=region.core.tokens/plan.full_tokens
-            for key in ("normal","guided"):
-                if key in metrics:guidance_metrics[key]=guidance_metrics.get(key,0)+fraction*metrics[key]
-            for key in ("mix_weight","selected_fraction","effective_scale"):
-                if key in metrics:guidance_metrics[key]=metrics[key]
-            scaled=combined.mean()*fraction*backward_scale
             retain=shared_graph and index+1<len(plan.regions)
-            if getattr(trainer,'use_grad_scaler',False):trainer.grad_scaler.scale(scaled).backward(retain_graph=retain)
-            else:scaled.backward(retain_graph=retain)
-            totals+=fraction*torch.stack((combined.mean().detach(),per_item.mean().detach(),recon.mean().detach()))
-            pred_items+=fraction*per_item.detach();combined_items+=fraction*combined.detach()
+            if seam is not None:
+                torch.autograd.backward(prediction,crop(seam.gradient,region.core),retain_graph=retain)
+            else:
+                _,per_item,metrics=objective(trainer,prediction,expected,
+                    None if null_canvas is None else crop(null_canvas,region.core),sigma.flatten(),
+                    declaration,mix,selected,effective_scale_override=effective,
+                    loss_reducer=None if reducer is None else reducer.region(PartitionBox(
+                        p*region.core.top,p*region.core.left,p*region.core.bottom,p*region.core.right)))
+                recovered=crop(noisy,region.core).float()-sigma*prediction
+                recon=(recovered-crop(clean,region.core).float()).square().mean((1,2,3))
+                combined=(1-weight)*per_item+weight*recon
+                fraction=region.core.tokens/plan.full_tokens
+                for key in ("normal","guided"):
+                    if key in metrics:guidance_metrics[key]=guidance_metrics.get(key,0)+fraction*metrics[key]
+                for key in ("mix_weight","selected_fraction","effective_scale"):
+                    if key in metrics:guidance_metrics[key]=metrics[key]
+                scaled=combined.mean()*fraction*backward_scale
+                if getattr(trainer,'use_grad_scaler',False):trainer.grad_scaler.scale(scaled).backward(retain_graph=retain)
+                else:scaled.backward(retain_graph=retain)
+                totals+=fraction*torch.stack((combined.mean().detach(),per_item.mean().detach(),recon.mean().detach()))
+                pred_items+=fraction*per_item.detach();combined_items+=fraction*combined.detach()
             if stitched is not None:
                 box=region.core;stitched[...,p*box.top:p*box.bottom,p*box.left:p*box.right]=prediction.detach().cpu()
-            del prediction,per_item,recon,recovered,combined,scaled
+            if seam is None:del per_item,recon,recovered,combined,scaled
+            del prediction
     if declaration is not None:
         if null_canvas is not None:
             guidance_metrics["null_clean_rms"]=(sigma*(target-null_canvas)).square().flatten(1).mean(1).sqrt().detach()

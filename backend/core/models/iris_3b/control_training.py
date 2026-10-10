@@ -61,7 +61,7 @@ class RGBControlReduction:
 
     def region(self,box):
         if self.seam_lambda:
-            raise ValueError("Iris partition Control seam-gradient loss is pending")
+            raise ValueError("Iris positive seam-gradient loss requires full-canvas partition replay")
         weights=self.weights[...,box.top:box.bottom,box.left:box.right]
         denominator=self.weights.flatten(1).mean(1).clamp_min(1e-8) if self.normalize else 1.
         def reduce(prediction,target):

@@ -48,6 +48,7 @@ from api.training_media import PreviewSize
 from core.datasets.previews import DatasetPreviewSize
 from auth import create_access_token, verify_credentials, require_auth
 from api.param_defaults import (
+    CONTROLNET_PREPROCESSOR_DEFAULTS, CONTROLNET_PREVIEW_DEFAULTS,
     CONTROLNET_ITEM_DEFAULTS, GENERATION_DEFAULTS, IMG2TXT_DEFAULTS, TXT2IMG_DEFAULTS, IMG2IMG_DEFAULTS, INPAINT_DEFAULTS,
     OUTPAINT_DEFAULTS, OUTPAINT_VIDEO_DEFAULTS, INPAINT_VIDEO_DEFAULTS,
     UPSCALE_DEFAULTS, TXT2VID_DEFAULTS, IMG2VID_DEFAULTS, REF2VID_DEFAULTS,
@@ -329,6 +330,8 @@ class ControlNetConfig(BaseModel):
     is_reference_guide: bool = CONTROLNET_ITEM_DEFAULTS["is_reference_guide"] # Reference Guide mode: blend latent toward reference image
     preprocessor: Optional[str] = CONTROLNET_ITEM_DEFAULTS["preprocessor"] # Preprocessor type (auto-detected if None)
     enable_preprocessor: bool = CONTROLNET_ITEM_DEFAULTS["enable_preprocessor"] # Whether to apply preprocessing
+    use_input_image: bool = CONTROLNET_ITEM_DEFAULTS["use_input_image"]
+    preprocessor_params: Optional[dict] = CONTROLNET_ITEM_DEFAULTS["preprocessor_params"]
     # Training-free reference-style transfer (StyleAligned/VSP-style KV injection).
     # When true, this entry is NOT a real ControlNet: image_base64 is the style
     # reference image, strength maps to ref_k_strength, start_step/end_step gate
@@ -11609,43 +11612,33 @@ async def detect_controlnet_preprocessor(model_path: str):
 async def preprocess_controlnet_image(
     image: UploadFile = File(...),
     preprocessor: str = Form(...),
-    low_threshold: int = Form(100),
-    high_threshold: int = Form(200),
-    down_sampling_rate: float = Form(2.0),
-    sharpness: float = Form(1.0),
-    kernel_size: int = Form(15),
-    blur_strength: float = Form(None)
+    low_threshold: int = Form(CONTROLNET_PREPROCESSOR_DEFAULTS["low_threshold"]),
+    high_threshold: int = Form(CONTROLNET_PREPROCESSOR_DEFAULTS["high_threshold"]),
+    down_sampling_rate: float = Form(CONTROLNET_PREPROCESSOR_DEFAULTS["down_sampling_rate"]),
+    sharpness: float = Form(CONTROLNET_PREPROCESSOR_DEFAULTS["sharpness"]),
+    kernel_size: int = Form(CONTROLNET_PREPROCESSOR_DEFAULTS["kernel_size"]),
+    blur_strength: Optional[float] = Form(CONTROLNET_PREPROCESSOR_DEFAULTS["blur_strength"]),
+    native_iris: bool = Form(CONTROLNET_PREVIEW_DEFAULTS["native_iris"])
 ):
-    """Preprocess an image for ControlNet
-
-    Args:
-        image: Image file to preprocess
-        preprocessor: Type of preprocessor to use (canny, depth_midas, openpose, etc.)
-        low_threshold: Low threshold for Canny (default: 100)
-        high_threshold: High threshold for Canny (default: 200)
-        down_sampling_rate: Down sampling rate for tile preprocessors (default: 2.0)
-        sharpness: Sharpness for tile_colorfix+sharp (default: 1.0)
-        kernel_size: Kernel size for Gaussian blur (default: 15, deprecated)
-        blur_strength: Blur strength as percentage of image size (0.0-10.0, recommended)
-
-    Returns:
-        Preprocessed image as base64 string
-    """
+    """Return a PNG preview; native Iris preserves alpha and refuses failed detectors."""
     try:
         image_bytes = await image.read()
-        image_pil = Image.open(io.BytesIO(image_bytes))
+        try:
+            image_pil = Image.open(io.BytesIO(image_bytes))
+            image_pil.load()
+        except Exception as exc:
+            if native_iris: raise APIError("Iris control image cannot be decoded",status_code=422,code="iris_control_invalid") from exc
+            raise
 
-        preprocessed = controlnet_preprocessor.preprocess(
-            image_pil,
-            preprocessor,
-            low_threshold=low_threshold,
-            high_threshold=high_threshold,
-            down_sampling_rate=down_sampling_rate,
-            sharpness=sharpness,
-            kernel_size=kernel_size,
-            blur_strength=blur_strength
-        )
-        
+        options=dict(low_threshold=low_threshold,high_threshold=high_threshold,
+            down_sampling_rate=down_sampling_rate,sharpness=sharpness,kernel_size=kernel_size,blur_strength=blur_strength)
+        if native_iris:
+            from core.models.iris_3b.control_generation import preprocess_condition
+            try:preprocessed=await asyncio.to_thread(preprocess_condition,image_pil,preprocessor,options)
+            except Exception as exc:
+                raise APIError(str(exc),status_code=422,code="iris_control_invalid") from exc
+        else:preprocessed=controlnet_preprocessor.preprocess(image_pil,preprocessor,**options)
+
         buffered = io.BytesIO()
         preprocessed.save(buffered, format="PNG")
         import base64
@@ -11656,6 +11649,8 @@ async def preprocess_controlnet_image(
             "preprocessor": preprocessor
         }
         
+    except APIError:
+        raise
     except Exception as e:
         print(f"Error preprocessing image: {e}")
         import traceback

@@ -15,6 +15,7 @@ Supports various preprocessors for ControlNet models:
 import cv2
 import numpy as np
 from PIL import Image
+from api.param_defaults import CONTROLNET_PREPROCESSOR_DEFAULTS
 from typing import Optional, Literal
 import torch
 
@@ -128,7 +129,7 @@ class ControlNetPreprocessor:
         image_np = np.array(image)
 
         if preprocessor_type == "canny":
-            result = self._preprocess_canny(image_np, **kwargs)
+            result = self._preprocess_canny(image_np, **{key:value for key,value in kwargs.items() if key in ("low_threshold","high_threshold")})
         elif preprocessor_type.startswith("depth"):
             result = self._preprocess_depth(image_np, preprocessor_type, **kwargs)
         elif preprocessor_type.startswith("openpose"):
@@ -163,7 +164,7 @@ class ControlNetPreprocessor:
 
         return Image.fromarray(result)
 
-    def _preprocess_canny(self, image_np: np.ndarray, low_threshold: int = 100, high_threshold: int = 200) -> np.ndarray:
+    def _preprocess_canny(self, image_np: np.ndarray, low_threshold: int = CONTROLNET_PREPROCESSOR_DEFAULTS["low_threshold"], high_threshold: int = CONTROLNET_PREPROCESSOR_DEFAULTS["high_threshold"]) -> np.ndarray:
         """Apply Canny edge detection"""
         if len(image_np.shape) == 3:
             gray = cv2.cvtColor(image_np, cv2.COLOR_RGB2GRAY)
@@ -415,7 +416,7 @@ class ControlNetPreprocessor:
             traceback.print_exc()
             return image_np
 
-    def _preprocess_blur(self, image_np: np.ndarray, kernel_size: int = 15, blur_strength: float = None, **kwargs) -> np.ndarray:
+    def _preprocess_blur(self, image_np: np.ndarray, kernel_size: int = CONTROLNET_PREPROCESSOR_DEFAULTS["kernel_size"], blur_strength: float = CONTROLNET_PREPROCESSOR_DEFAULTS["blur_strength"], **kwargs) -> np.ndarray:
         """Apply Gaussian blur (for tile/blur models)
 
         Args:
@@ -452,7 +453,7 @@ class ControlNetPreprocessor:
             return image_np
         elif tile_type == "tile_resample":
             # Resample with downsampling
-            down_rate = kwargs.get("down_sampling_rate", 2.0)
+            down_rate = kwargs.get("down_sampling_rate", CONTROLNET_PREPROCESSOR_DEFAULTS["down_sampling_rate"])
             if down_rate <= 1.0:
                 return image_np
 
@@ -465,8 +466,8 @@ class ControlNetPreprocessor:
             return upsampled
         elif tile_type == "tile_colorfix" or tile_type == "tile_colorfix+sharp":
             # Color-preserving downsampling with optional sharpening
-            down_rate = kwargs.get("down_sampling_rate", 2.0)
-            sharpness = kwargs.get("sharpness", 1.0) if "sharp" in tile_type else 0.0
+            down_rate = kwargs.get("down_sampling_rate", CONTROLNET_PREPROCESSOR_DEFAULTS["down_sampling_rate"])
+            sharpness = kwargs.get("sharpness", CONTROLNET_PREPROCESSOR_DEFAULTS["sharpness"]) if "sharp" in tile_type else 0.0
 
             h, w = image_np.shape[:2]
             new_h, new_w = int(h / down_rate), int(w / down_rate)

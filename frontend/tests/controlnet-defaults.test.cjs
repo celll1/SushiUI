@@ -64,3 +64,19 @@ test('actual selector add operation does nothing without defaults or a model can
   assert.deepEqual(addItem(null), []); assert.deepEqual(addItem({}), []);
   assert.deepEqual(addItem({ controlnet_item: defaults }, []), []);
 });
+
+
+test('new entries own processor settings from schema UI defaults', () => {
+  const ui = { low_threshold: 35, high_threshold: 170, down_sampling_rate: 4, sharpness: 2, kernel_size: 7, blur_strength: 3 };
+  const first = create(defaults, 'first', ui), second = create(defaults, 'second', ui);
+  first.preprocessor_params.blur_strength = 9;
+  assert.equal(ui.blur_strength, 3); assert.equal(second.preprocessor_params.blur_strength, 3);
+  assert.equal(addItem({ controlnet_item: defaults, controlnet_preprocessor_ui: ui })[0][1].preprocessor_params.blur_strength, 3);
+});
+
+test('stored source flag and explicit legacy kernel blur override UI defaults', () => {
+  const params = { blur_strength: null, kernel_size: 5 };
+  const actual = create({ ...defaults, use_input_image: true, preprocessor_params: params }, 'native', { blur_strength: 4 });
+  assert.equal(actual.use_input_image, true); assert.equal(actual.preprocessor_params.blur_strength, null);
+  actual.preprocessor_params.kernel_size = 11; assert.equal(params.kernel_size, 5);
+});

@@ -12,6 +12,7 @@ import {
   getControlNets,
   getControlNetInfo,
   ControlNetInfo,
+  ControlNetPreprocessorParams,
   detectControlNetPreprocessor,
   preprocessControlNetImage,
   getAvailablePreprocessors,
@@ -34,6 +35,8 @@ export interface ControlNetConfig {
   is_reference_guide?: boolean;
   preprocessor?: string;
   enable_preprocessor: boolean;
+  use_input_image?: boolean;
+  preprocessor_params?: ControlNetPreprocessorParams | null;
   is_style_transfer?: boolean;
   style_adain_strength?: number;
   style_blocks?: string;
@@ -182,6 +185,7 @@ function ControlNetLayerWeights({ controlnetPath, weights, onChange, disabled, l
 export default function ControlNetSelector({ value, onChange, disabled, storageKey, inputImagePreview, hideImageInput, imageInputOverride }: ControlNetSelectorPropsWithStorage) {
   const { isBackendReady, modelLoaded, modelInfo, generationDefaults } = useStartup();
   const qwenImage21NativeConditioning = modelInfo?.type === "qwen_image_21";
+  const irisNativeConditioning = modelInfo?.type === "iris_3b";
   const mingNativeConditioning = modelInfo?.type === "ming_image_01";
   const [availableControlNets, setAvailableControlNets] = useState<Array<{ path: string; name: string }>>([]);
   const [editingImageIndex, setEditingImageIndex] = useState<number | null>(null);
@@ -189,6 +193,7 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
   const [controlnetInfoCache, setControlnetInfoCache] = useState<Map<string, ControlNetInfo>>(new Map());
   const [modelTypes, setModelTypes] = useState<Map<number, string>>(new Map());
   const mountedRef = useRef(true);
+  const lastConfigSnapshotRef = useRef(JSON.stringify(value));
   const latestValueRef = useRef(value);
   latestValueRef.current = value;
 
@@ -206,16 +211,45 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
   const [preprocessedPreviews, setPreprocessedPreviews] = useState<Map<number, string>>(new Map());
   const [showPreprocessed, setShowPreprocessed] = useState<Map<number, boolean>>(new Map());
   const [isPreprocessing, setIsPreprocessing] = useState<Map<number, boolean>>(new Map());
-  const [downSamplingRate, setDownSamplingRate] = useState<Map<number, number>>(new Map());
-  const [sharpness, setSharpness] = useState<Map<number, number>>(new Map());
-  const [blurStrength, setBlurStrength] = useState<Map<number, number>>(new Map());
+  const [preprocessorErrors, setPreprocessorErrors] = useState<Map<number, string>>(new Map());
+  const previewRevisionRef = useRef(new Map<number, number>());
+  const sourcePreviewRef = useRef(inputImagePreview);
+  sourcePreviewRef.current = inputImagePreview;
+  const imagePreviewsRef = useRef(imagePreviews);
+  imagePreviewsRef.current = imagePreviews;
+  const processorOptions = (cn: ControlNetConfig) => ({
+    ...(cn.preprocessor_params != null
+      ? generationDefaults?.controlnet_preprocessor
+      : generationDefaults?.controlnet_preprocessor_ui),
+    ...cn.preprocessor_params,
+  });
+  const invalidatePreview = (index: number) => {
+    previewRevisionRef.current.set(index, (previewRevisionRef.current.get(index) ?? 0) + 1);
+    setPreprocessedPreviews(prev => { const next = new Map(prev); next.delete(index); return next; });
+    setIsPreprocessing(prev => new Map(prev).set(index, false));
+    setPreprocessorErrors(prev => { const next = new Map(prev); next.delete(index); return next; });
+  };
 
   // Helper function to call onChange without image_base64 to prevent localStorage overflow
   const notifyChange = (configs: ControlNetConfig[]) => {
     // Remove image_base64 from configs before passing to parent
     const cleanConfigs = configs.map(({ image_base64, ...rest }) => rest as ControlNetConfig);
+    lastConfigSnapshotRef.current = JSON.stringify(cleanConfigs);
+    latestValueRef.current = cleanConfigs;
     onChange(cleanConfigs);
   };
+
+  useEffect(() => {
+    for (const key of previewRevisionRef.current.keys()) invalidatePreview(key);
+  }, [inputImagePreview, irisNativeConditioning]);
+
+  useEffect(() => {
+    const snapshot = JSON.stringify(value);
+    if (snapshot !== lastConfigSnapshotRef.current) {
+      for (const key of previewRevisionRef.current.keys()) invalidatePreview(key);
+      lastConfigSnapshotRef.current = snapshot;
+    }
+  }, [value]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -406,7 +440,7 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
   const addControlNet = () => {
     if (availableControlNets.length === 0) return;
 
-    const newControlNet = createControlNetItem(generationDefaults?.controlnet_item, availableControlNets[0]?.path || "");
+    const newControlNet = createControlNetItem(generationDefaults?.controlnet_item, availableControlNets[0]?.path || "", generationDefaults?.controlnet_preprocessor_ui);
     if (!newControlNet) return;
 
     notifyChange([...value, newControlNet]);
@@ -443,6 +477,9 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
   };
 
   const removeControlNet = async (index: number) => {
+    for (const key of previewRevisionRef.current.keys()) invalidatePreview(key);
+    setPreprocessedPreviews(new Map());
+    setPreprocessorErrors(new Map());
     // Delete the image reference before removing the ControlNet
     await deleteImageReference(index);
 
@@ -468,7 +505,8 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
 
   const updateControlNet = async (index: number, updates: Partial<ControlNetConfig>) => {
     console.log('[ControlNetSelector] updateControlNet called:', { index, updates });
-    const newValue = [...value];
+    invalidatePreview(index);
+    const newValue = [...latestValueRef.current];
     newValue[index] = { ...newValue[index], ...updates };
     if (updates.model_path && updates.model_path !== value[index].model_path && updates.layer_weights === undefined) {
       newValue[index].layer_weights = {};
@@ -497,7 +535,9 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
       const result = await detectControlNetPreprocessor(modelPath);
       console.log(`[ControlNetSelector] Detected preprocessor for ${modelPath}:`, result);
 
-      const newValue = [...currentValue];
+      if (!mountedRef.current || latestValueRef.current[index]?.model_path !== modelPath) return;
+      invalidatePreview(index);
+      const newValue = [...latestValueRef.current];
       newValue[index] = {
         ...newValue[index],
         preprocessor: result.preprocessor,
@@ -515,46 +555,46 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
   };
 
   const preprocessImage = async (index: number, forcePreprocessor?: string) => {
-    const imageData = imagePreviews.get(index);
-    const cn = value[index];
-
-    // Use forced preprocessor or current config
+    let cn = latestValueRef.current[index];
+    if (!cn) return;
+    const imageData = cn.use_input_image ? sourcePreviewRef.current : imagePreviewsRef.current.get(index);
     const preprocessor = forcePreprocessor || cn.preprocessor;
-
-    if (!imageData || !cn.enable_preprocessor || !preprocessor || preprocessor === "none") {
-      console.log(`[ControlNetSelector] Skipping preprocessing: imageData=${!!imageData}, enable=${cn.enable_preprocessor}, preprocessor=${preprocessor}`);
-      return;
+    invalidatePreview(index);
+    if (!imageData || !cn.enable_preprocessor || !preprocessor || preprocessor === "none") return;
+    const options = processorOptions(cn);
+    if (!cn.preprocessor_params) {
+      cn = { ...cn, preprocessor_params: options };
+      const updated = [...latestValueRef.current]; updated[index] = cn; notifyChange(updated);
     }
-
+    const revision = previewRevisionRef.current.get(index);
+    const fingerprint = JSON.stringify(cn);
+    const isCurrent = () => mountedRef.current && previewRevisionRef.current.get(index) === revision
+      && JSON.stringify(latestValueRef.current[index]) === fingerprint
+      && (cn.use_input_image ? sourcePreviewRef.current : imagePreviewsRef.current.get(index)) === imageData;
     setIsPreprocessing(prev => new Map(prev).set(index, true));
-
     try {
       const response = await fetch(imageData);
+      if (!response.ok) throw new Error("Control image could not be loaded");
       const blob = await response.blob();
-
-      console.log(`[ControlNetSelector] Preprocessing image with ${preprocessor}...`);
-      const result = await preprocessControlNetImage(blob, preprocessor, {
-        downSamplingRate: downSamplingRate.get(index) ?? 2.0,
-        sharpness: sharpness.get(index) ?? 1.0,
-        blurStrength: blurStrength.get(index) ?? 1.5
-      });
-
-      setPreprocessedPreviews(prev => new Map(prev).set(index, result.preprocessed_image));
-      console.log(`[ControlNetSelector] Preprocessing complete for index ${index}`);
+      if (!isCurrent()) return;
+      const result = await preprocessControlNetImage(blob, preprocessor, options, irisNativeConditioning);
+      if (isCurrent()) setPreprocessedPreviews(prev => new Map(prev).set(index, result.preprocessed_image));
     } catch (error) {
-      console.error("Failed to preprocess image:", error);
+      if (isCurrent()) setPreprocessorErrors(prev => new Map(prev).set(index, error instanceof Error ? error.message : String(error)));
     } finally {
-      setIsPreprocessing(prev => new Map(prev).set(index, false));
+      if (isCurrent()) setIsPreprocessing(prev => new Map(prev).set(index, false));
     }
   };
 
   const handleImageUpload = (index: number, file: File) => {
+    invalidatePreview(index);
     const reader = new FileReader();
     reader.onload = async (e) => {
       const fullDataUrl = e.target?.result as string;
       const base64Data = fullDataUrl.split(",")[1];
 
-      setImagePreviews(prev => new Map(prev).set(index, fullDataUrl));
+      imagePreviewsRef.current = new Map(imagePreviewsRef.current).set(index, fullDataUrl);
+      setImagePreviews(imagePreviewsRef.current);
 
       await saveImageReference(index, base64Data);
 
@@ -1044,6 +1084,15 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
                   )}
                 </div>
 
+                {irisNativeConditioning && (
+                  <label className="text-xs text-gray-300">
+                    <input type="checkbox" checked={!!cn.use_input_image}
+                      disabled={disabled || (!inputImagePreview && !cn.use_input_image)}
+                      onChange={e => void updateControlNet(index, { use_input_image: e.target.checked })} />
+                    Use generation input image (inpaint uses its known-region mask)
+                  </label>
+                )}
+                {preprocessorErrors.has(index) && <p role="alert" className="text-xs text-red-400">{preprocessorErrors.get(index)}</p>}
                 {/* Right column: Parameter sliders */}
                 {cn.enable_preprocessor && cn.preprocessor && (
                   <div className="space-y-2">
@@ -1053,17 +1102,17 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
                         {/* Down Sampling Rate slider for tile preprocessors */}
                         <div>
                           <label className="block text-xs text-gray-400 mb-1">
-                            Down Sampling Rate: {(downSamplingRate.get(index) ?? 2.0).toFixed(1)}
+                            Down Sampling Rate: {processorOptions(cn).down_sampling_rate?.toFixed(1)}
                           </label>
                           <input
                             type="range"
                             min="1.0"
                             max="8.0"
                             step="0.1"
-                            value={downSamplingRate.get(index) ?? 2.0}
+                            value={processorOptions(cn).down_sampling_rate}
                             onChange={(e) => {
                               const newRate = parseFloat(e.target.value);
-                              setDownSamplingRate(prev => new Map(prev).set(index, newRate));
+                              void updateControlNet(index, { preprocessor_params: { ...processorOptions(cn), down_sampling_rate: newRate } });
                             }}
                             onMouseUp={() => preprocessImage(index)}
                             disabled={disabled}
@@ -1075,17 +1124,17 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
                         {cn.preprocessor === "tile_colorfix+sharp" && (
                           <div>
                             <label className="block text-xs text-gray-400 mb-1">
-                              Sharpness: {(sharpness.get(index) ?? 1.0).toFixed(1)}
+                              Sharpness: {processorOptions(cn).sharpness?.toFixed(1)}
                             </label>
                             <input
                               type="range"
                               min="0.0"
                               max="3.0"
                               step="0.1"
-                              value={sharpness.get(index) ?? 1.0}
+                              value={processorOptions(cn).sharpness}
                               onChange={(e) => {
                                 const newSharpness = parseFloat(e.target.value);
-                                setSharpness(prev => new Map(prev).set(index, newSharpness));
+                                void updateControlNet(index, { preprocessor_params: { ...processorOptions(cn), sharpness: newSharpness } });
                               }}
                               onMouseUp={() => preprocessImage(index)}
                               disabled={disabled}
@@ -1100,22 +1149,30 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
                     {cn.preprocessor === "blur" && (
                       <div>
                         <label className="block text-xs text-gray-400 mb-1">
-                          Blur Strength: {(blurStrength.get(index) ?? 1.5).toFixed(1)}% of image size
+                          Blur Strength: {processorOptions(cn).blur_strength == null
+                            ? `kernel ${processorOptions(cn).kernel_size ?? "(API default)"}`
+                            : `${processorOptions(cn).blur_strength?.toFixed(1)}% of image size`}
                         </label>
                         <input
                           type="range"
                           min="0.1"
                           max="10.0"
                           step="0.1"
-                          value={blurStrength.get(index) ?? 1.5}
+                          value={processorOptions(cn).blur_strength ?? ""}
                           onChange={(e) => {
                             const newStrength = parseFloat(e.target.value);
-                            setBlurStrength(prev => new Map(prev).set(index, newStrength));
+                            void updateControlNet(index, { preprocessor_params: { ...processorOptions(cn), blur_strength: newStrength } });
                           }}
                           onMouseUp={() => preprocessImage(index)}
-                          disabled={disabled}
+                          disabled={disabled || processorOptions(cn).blur_strength == null}
                           className="w-full"
                         />
+                        {processorOptions(cn).blur_strength == null && generationDefaults?.controlnet_preprocessor_ui?.blur_strength != null && (
+                          <button type="button" disabled={disabled} className="text-xs text-blue-400"
+                            onClick={() => void updateControlNet(index, { preprocessor_params: {
+                              ...processorOptions(cn), blur_strength: generationDefaults?.controlnet_preprocessor_ui?.blur_strength,
+                            } })}>Use percentage blur</button>
+                        )}
                       </div>
                     )}
                   </div>

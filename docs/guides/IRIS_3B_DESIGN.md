@@ -4398,3 +4398,42 @@ Generation-job HTTP, input-image reuse, preprocessor-option/preview and mask/GPU
 acceptance remain required before enabling the public control capability. Owner
 frontend build/type-check and real-browser receipts are pending. Training runner
 and public control-training census remain unchanged.
+
+
+## Native control source and preprocessing transport (2026-10-11)
+
+`use_input_image` now selects the prepared generation RGB source, bypassing stale
+control payloads. Inpaint/outpaint reuse attaches the inverse of the resized,
+blurred generation mask as known alpha. RGB img2img reuse does not invent alpha;
+mask-control artifacts still refuse missing explicit known regions.
+`preprocessor_params` owns the six shared processor arguments. Native generation
+and HTTP preview use the same strict processor helper and preserve existing
+alpha through preprocessing. Canny dispatch now filters unrelated endpoint
+kwargs, fixing the legacy preview TypeError as well.
+
+API processor defaults are centralized, including nullable percentage blur;
+legacy omission keeps kernel-based blur. Separate schema UI choices preserve the
+previous explicit percentage setting. New frontend entries copy those choices;
+stored partial settings resolve against API defaults, and explicit null remains
+kernel mode. The frontend saves knobs with the entry, submits snake-case values,
+clears stale source payloads, displays preview errors and guards asynchronous
+responses across source/model/settings/removal/unmount changes. External settings
+restoration invalidates previews; own option persistence does not cancel itself.
+OpenAPI now describes the actual JSON/data-URL preview response and arguments.
+
+Validation:23 new bounded CPU/ASGI HTTP cases,124 related backend cases passed;
+9 changed production backend files compiled and real imports left CUDA
+uninitialized. Frontend actual-function/synthetic component cases:28 passed,
+including source reuse, settings persistence, nullable blur, API multipart
+transport and stale responses. Receipts: TEMP/iris-preprocessor-tests.txt and
+TEMP/iris-preprocessor-ui.txt. Static review covered types/defaults, persistence,
+preview error and cancellation guards, source selection and submission. These
+are not owner build/type-check or browser/GPU receipts. Preview does not yet
+receive the inpaint mask from the panel; full mask-preview parity remains pending.
+
+Public generation capability remains gated on full generation-job HTTP and
+mask/official-weight device acceptance. Public native training-runner wiring,
+standard native control and the20 unassessed training options remain pending.
+The385-option census remains258 bounded CPU,5 bounded GPU,9 refusal-only,
+89 foreign static,20 unassessed and4 notices; no generation-only work promotes
+training rows. Main7d24f293 was checked read-only and left untouched.

@@ -990,6 +990,13 @@ paths:
                         steps: 100
                         cfg_scale: 3.0
                         sampler: dpmpp_2m
+                  controlnet_preprocessor:
+                    $ref: '#/components/schemas/ControlNetPreprocessorDefaults'
+                  controlnet_preprocessor_ui:
+                    type: object
+                    description: Explicit UI processor choices. Inherits API processor defaults except percentage blur_strength is 1.5; API omission remains kernel-based blur.
+                    additionalProperties: true
+                    example: {low_threshold: 100, high_threshold: 200, down_sampling_rate: 2.0, sharpness: 1.0, kernel_size: 15, blur_strength: 1.5}
                   controlnet_item:
                     $ref: '#/components/schemas/ControlNetItemDefaults'
                   lora_item:
@@ -5165,6 +5172,7 @@ paths:
       tags: [controlnet]
       summary: Preprocess image with ControlNet preprocessor
       operationId: preprocessImage
+      description: Native Iris preview uses the same RGB processing and alpha preservation as generation, with strict detector errors. Legacy previews retain existing fallback semantics.
       requestBody:
         required: true
         content:
@@ -5178,17 +5186,44 @@ paths:
                   format: binary
                 preprocessor:
                   type: string
-                resolution:
-                  type: integer
-                  default: 512
+                native_iris:
+                  type: boolean
+                  default: false
+                low_threshold:
+                  $ref: '#/components/schemas/ControlNetPreprocessorDefaults/properties/low_threshold'
+                high_threshold:
+                  $ref: '#/components/schemas/ControlNetPreprocessorDefaults/properties/high_threshold'
+                down_sampling_rate:
+                  $ref: '#/components/schemas/ControlNetPreprocessorDefaults/properties/down_sampling_rate'
+                sharpness:
+                  $ref: '#/components/schemas/ControlNetPreprocessorDefaults/properties/sharpness'
+                kernel_size:
+                  $ref: '#/components/schemas/ControlNetPreprocessorDefaults/properties/kernel_size'
+                blur_strength:
+                  $ref: '#/components/schemas/ControlNetPreprocessorDefaults/properties/blur_strength'
       responses:
         '200':
-          description: Preprocessed image
+          description: PNG preview encoded as a data URL
           content:
-            image/png:
+            application/json:
               schema:
-                type: string
-                format: binary
+                type: object
+                required: [preprocessed_image, preprocessor]
+                properties:
+                  preprocessed_image:
+                    type: string
+                    example: data:image/png;base64,...
+                  preprocessor:
+                    type: string
+                    example: canny
+        '422':
+          description: Invalid form input or native Iris processor failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Legacy preprocessing failed
 
   /taglist/{category}:
     get:
@@ -23332,10 +23367,52 @@ components:
             `segments[].reference_ids` recomputed) when validation succeeded,
             else null.
 
+    ControlNetPreprocessorDefaults:
+      type: object
+      required: [low_threshold, high_threshold, down_sampling_rate, sharpness, kernel_size, blur_strength]
+      properties:
+        low_threshold:
+          type: integer
+          default: 100
+        high_threshold:
+          type: integer
+          default: 200
+        down_sampling_rate:
+          type: number
+          default: 2.0
+        sharpness:
+          type: number
+          default: 1.0
+        kernel_size:
+          type: integer
+          default: 15
+        blur_strength:
+          type: number
+          nullable: true
+          default: null
+
+    ControlNetPreprocessorParams:
+      type: object
+      additionalProperties: false
+      description: Optional explicit processor arguments, persisted with the control entry. Null percentage blur retains kernel-based behavior.
+      properties:
+        low_threshold:
+          $ref: '#/components/schemas/ControlNetPreprocessorDefaults/properties/low_threshold'
+        high_threshold:
+          $ref: '#/components/schemas/ControlNetPreprocessorDefaults/properties/high_threshold'
+        down_sampling_rate:
+          $ref: '#/components/schemas/ControlNetPreprocessorDefaults/properties/down_sampling_rate'
+        sharpness:
+          $ref: '#/components/schemas/ControlNetPreprocessorDefaults/properties/sharpness'
+        kernel_size:
+          $ref: '#/components/schemas/ControlNetPreprocessorDefaults/properties/kernel_size'
+        blur_strength:
+          $ref: '#/components/schemas/ControlNetPreprocessorDefaults/properties/blur_strength'
+
     ControlNetItemDefaults:
       type: object
       description: Defaults of one controlnets entry from backend/api/param_defaults.py. Step bounds use the inclusive 0..1000 sampling-step scale.
-      required: [image_base64, strength, start_step, end_step, layer_weights, prompt, is_lllite, is_reference_guide, preprocessor, enable_preprocessor, is_style_transfer]
+      required: [image_base64, strength, start_step, end_step, layer_weights, prompt, is_lllite, is_reference_guide, preprocessor, enable_preprocessor, is_style_transfer, use_input_image, preprocessor_params]
       properties:
         image_base64:
           type: string
@@ -23377,6 +23454,15 @@ components:
           type: boolean
           default: false
 
+        use_input_image:
+          type: boolean
+          default: false
+        preprocessor_params:
+          allOf:
+            - $ref: '#/components/schemas/ControlNetPreprocessorParams'
+          nullable: true
+          default: null
+
     ControlNetRequestItem:
       type: object
       required: [model_path]
@@ -23406,11 +23492,19 @@ components:
           $ref: '#/components/schemas/ControlNetItemDefaults/properties/enable_preprocessor'
         is_style_transfer:
           $ref: '#/components/schemas/ControlNetItemDefaults/properties/is_style_transfer'
+        use_input_image:
+          $ref: '#/components/schemas/ControlNetItemDefaults/properties/use_input_image'
+        preprocessor_params:
+          $ref: '#/components/schemas/ControlNetItemDefaults/properties/preprocessor_params'
       description: >-
         One controlnets JSON entry (or corresponding uploaded condition image).
         Omitted fields resolve from controlnet_item schema defaults. Native Iris
         LLLite accepts RGB conditions or RGBA source conditions whose alpha is the
-        known mask; unknown RGB becomes neutral gray. Strength must be finite;
+        known mask; unknown RGB becomes neutral gray. use_input_image selects the
+        generation source image instead of an uploaded control. Inpaint/outpaint
+        reuse derives known alpha from the prepared inverse generation mask;
+        img2img mask control still requires explicit alpha or a mask.
+        preprocessor_params carries the same arguments used by preview. Strength must be finite;
         integer bounds must satisfy 0 <= start_step <= end_step <= 1000. Layer
         weights use exact native projection names. Separate control prompts,
         style transfer and reference guide are unsupported for native Iris.

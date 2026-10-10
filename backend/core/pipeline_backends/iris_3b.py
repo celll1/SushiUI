@@ -66,7 +66,6 @@ class Iris3BMixin:
                           progress_callback=None, step_callback=None):
         params = self._iris_3b_preflight(params)
         from core.models.iris_3b.control_generation import request_controls,generation_controls
-        controls=request_controls(params)
         guidance = resolve_guidance(params) | resolve_nag(params)
         components = self.iris_3b_components
         model, cfg, encoder = components['transformer'], components['config'], components['text_encoder']
@@ -86,6 +85,9 @@ class Iris3BMixin:
             if params['mask_blur']:
                 image = image.filter(ImageFilter.GaussianBlur(float(params['mask_blur'])))
             mask = torch.from_numpy(np.asarray(image).copy()).unsqueeze(0).unsqueeze(0).float()/255
+        prepared_input=pixels_to_image(source) if source is not None else None
+        known_mask=Image.fromarray(((1-mask[0,0])*255).round().to('cpu',torch.uint8).numpy()) if mask is not None else None
+        controls=request_controls(params,input_image=prepared_input,known_mask=known_mask)
         try:
             te_device = 'cpu' if params['cpu_text_encoding'] else self.device
             positive, negative, nag_negative = encode_conditioning(

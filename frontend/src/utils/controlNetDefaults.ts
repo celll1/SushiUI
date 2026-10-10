@@ -1,8 +1,9 @@
-import type { ControlNetConfig, ControlNetItemDefaults } from "./api";
+import type { ControlNetConfig, ControlNetItemDefaults, ControlNetPreprocessorParams } from "./api";
 
 export function createControlNetItem(
   defaults: ControlNetItemDefaults | null | undefined,
   modelPath: string,
+  processorDefaults?: ControlNetPreprocessorParams,
 ): ControlNetConfig | null {
   if (!defaults) return null;
   return {
@@ -18,5 +19,9 @@ export function createControlNetItem(
     preprocessor: defaults.preprocessor ?? undefined,
     enable_preprocessor: defaults.enable_preprocessor,
     is_style_transfer: defaults.is_style_transfer,
+    use_input_image: defaults.use_input_image,
+    preprocessor_params: defaults.preprocessor_params
+      ? { ...defaults.preprocessor_params }
+      : processorDefaults ? { ...processorDefaults } : undefined,
   };
 }

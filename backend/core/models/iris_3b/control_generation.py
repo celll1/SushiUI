@@ -7,7 +7,25 @@ import torch
 from .control_network import IrisControlBundle
 
 
-def request_controls(params):
+def preprocess_condition(image, name, options=None, processor=None):
+    from api.controlnet_preprocessors import resolve_preprocessor_params
+    from core.extensions.controlnet_preprocessor import ControlNetPreprocessor
+    options = resolve_preprocessor_params(options)
+    processor = processor or ControlNetPreprocessor(device="cpu")
+    alpha = image.convert("RGBA").getchannel("A") if "A" in image.getbands() or "transparency" in image.info else None
+    try:
+        result = processor.preprocess(image.convert("RGB"), name, _strict=True, **options)
+    except Exception as exc:
+        raise ValueError(f"Iris control preprocessor failed: {name}") from exc
+    if not isinstance(result, Image.Image):
+        raise ValueError("Iris control preprocessor must return an image")
+    if alpha is not None:
+        result = result.convert("RGBA")
+        result.putalpha(alpha.resize(result.size, Image.Resampling.BILINEAR))
+    return result
+
+
+def request_controls(params, *, input_image=None, known_mask=None):
     configs=params.get("controlnets")
     images=params.get("controlnet_images")
     if configs is None:configs=[]
@@ -26,6 +44,15 @@ def request_controls(params):
     result=[]
     for index,config in enumerate(configs):
         image=config.get("image")
+        if config["use_input_image"]:
+            if not isinstance(input_image, Image.Image):
+                raise ValueError("Iris control input reuse requires an input image")
+            image=input_image.copy()
+            if known_mask is not None:
+                if known_mask.size != image.size:
+                    raise ValueError("Iris control known mask must match the prepared input image")
+                image=image.convert("RGBA")
+                image.putalpha(known_mask.convert("L"))
         if image is None and images:
             decoded=images[index]
             if isinstance(decoded,dict):
@@ -45,13 +72,7 @@ def request_controls(params):
         if config["enable_preprocessor"]:
             if name is None:name=processor.detect_preprocessor_from_model_name(config["model_path"])
             if name not in (None,"","none"):
-                alpha=image.convert("RGBA").getchannel("A") if "A" in image.getbands() or "transparency" in image.info else None
-                try:image=processor.preprocess(image.convert("RGB"),name,_strict=True)
-                except Exception as exc:raise ValueError(f"Iris control preprocessor failed: {name}") from exc
-                if not isinstance(image,Image.Image):raise ValueError("Iris control preprocessor must return an image")
-                if alpha is not None:
-                    image=image.convert("RGBA")
-                    image.putalpha(alpha.resize(image.size,Image.Resampling.BILINEAR))
+                image=preprocess_condition(image,name,config["preprocessor_params"],processor)
         result.append(dict(config,image=image))
     return result
 

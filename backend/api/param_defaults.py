@@ -901,7 +901,21 @@ CONTROLNET_ITEM_DEFAULTS: Dict[str, Any] = {
     "preprocessor": None,
     "enable_preprocessor": True,
     "is_style_transfer": False,
+    "use_input_image": False,
+    "preprocessor_params": None,
 }
+
+
+CONTROLNET_PREPROCESSOR_DEFAULTS: Dict[str, Any] = {
+    "low_threshold": 100,
+    "high_threshold": 200,
+    "down_sampling_rate": 2.0,
+    "sharpness": 1.0,
+    "kernel_size": 15,
+    "blur_strength": None,
+}
+CONTROLNET_PREPROCESSOR_UI_DEFAULTS = CONTROLNET_PREPROCESSOR_DEFAULTS | {"blur_strength": 1.5}
+CONTROLNET_PREVIEW_DEFAULTS = {"native_iris": False}
 
 
 # ---------------------------------------------------------------------------

@@ -70,6 +70,9 @@ def process_controlnet_configs(
                 from api.error_handlers import APIError
                 raise APIError(str(exc),status_code=422,code="iris_control_invalid") from exc
             raise
+        if strict_native and cn_config["use_input_image"]:
+            controlnet_images.append(dict(cn_config,image=None))
+            continue
         if cn_config.get("is_style_transfer"):
             if not cn_config.get("image_base64"):
                 print(f"[ControlNet {idx}] WARNING: is_style_transfer entry has no image_base64; skipping.")
@@ -144,6 +147,8 @@ def process_controlnet_configs(
                     "is_reference_guide": cn_config["is_reference_guide"],
                     "preprocessor": cn_config["preprocessor"],
                     "enable_preprocessor": cn_config["enable_preprocessor"],
+                    "use_input_image": cn_config["use_input_image"],
+                    "preprocessor_params": cn_config["preprocessor_params"],
                 })
             except Exception as e:
                 if strict_native:

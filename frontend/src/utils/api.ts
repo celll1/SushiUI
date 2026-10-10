@@ -388,7 +388,7 @@ const loadControlNetImages = async (
       // If use_input_image is true, don't need to load image (backend will use input image)
       if (cn.use_input_image) {
         console.log(`[API] ControlNet ${index}: use_input_image=true, skipping image load`);
-        return cn;
+        return { ...cn, image_base64: undefined };
       }
 
       // If image_base64 is already set (e.g., from loop generation), use it directly
@@ -674,6 +674,15 @@ export interface LoRAInfo extends Partial<LoRAAdapterDetection> {
   } | null;
 }
 
+export interface ControlNetPreprocessorParams {
+  low_threshold?: number;
+  high_threshold?: number;
+  down_sampling_rate?: number;
+  sharpness?: number;
+  kernel_size?: number;
+  blur_strength?: number | null;
+}
+
 export interface ControlNetConfig {
   model_path: string;
   image_base64?: string;
@@ -686,6 +695,8 @@ export interface ControlNetConfig {
   is_reference_guide?: boolean;
   preprocessor?: string;
   enable_preprocessor: boolean;
+  use_input_image?: boolean;
+  preprocessor_params?: ControlNetPreprocessorParams | null;
   is_style_transfer?: boolean;
   style_adain_strength?: number;
   style_blocks?: string;
@@ -1891,6 +1902,8 @@ export interface ControlNetItemDefaults {
   is_reference_guide: boolean;
   preprocessor: string | null;
   enable_preprocessor: boolean;
+  use_input_image?: boolean;
+  preprocessor_params?: ControlNetPreprocessorParams | null;
   is_style_transfer: boolean;
 }
 
@@ -1960,6 +1973,8 @@ export interface GenerationDefaultsResponse {
   // Optional so an older backend without the key still type-checks.
   lora_item?: Record<string, unknown>;
   controlnet_item?: ControlNetItemDefaults;
+  controlnet_preprocessor?: Required<ControlNetPreprocessorParams>;
+  controlnet_preprocessor_ui?: Required<ControlNetPreprocessorParams>;
 }
 
 // One PARAM_BOUNDS entry (backend/api/param_defaults.py). `builtin` is
@@ -5495,29 +5510,16 @@ export const detectControlNetPreprocessor = async (modelPath: string): Promise<{
 export const preprocessControlNetImage = async (
   imageBlob: Blob,
   preprocessor: string,
-  options: {
-    lowThreshold?: number;
-    highThreshold?: number;
-    downSamplingRate?: number;
-    sharpness?: number;
-    blurStrength?: number;
-  } = {}
+  options: ControlNetPreprocessorParams = {},
+  nativeIris?: boolean,
 ): Promise<{ preprocessed_image: string; preprocessor: string }> => {
   const formData = new FormData();
   formData.append("image", imageBlob);
   formData.append("preprocessor", preprocessor);
-  formData.append("low_threshold", (options.lowThreshold ?? 100).toString());
-  formData.append("high_threshold", (options.highThreshold ?? 200).toString());
-
-  if (options.downSamplingRate !== undefined) {
-    formData.append("down_sampling_rate", options.downSamplingRate.toString());
+  for (const [key, value] of Object.entries(options)) {
+    if (value !== undefined && value !== null) formData.append(key, value.toString());
   }
-  if (options.sharpness !== undefined) {
-    formData.append("sharpness", options.sharpness.toString());
-  }
-  if (options.blurStrength !== undefined) {
-    formData.append("blur_strength", options.blurStrength.toString());
-  }
+  if (nativeIris !== undefined) formData.append("native_iris", String(nativeIris));
 
   const response = await api.post("/controlnet/preprocess-image", formData, {
     headers: {

@@ -680,7 +680,7 @@ export interface ControlNetConfig {
   strength: number;
   start_step: number;
   end_step: number;
-  layer_weights?: { down: number; mid: number; up: number };
+  layer_weights?: Record<string, number>;
   prompt?: string;
   is_lllite: boolean;
   is_reference_guide?: boolean;
@@ -5420,6 +5420,9 @@ export interface ControlNetInfo {
   layers: string[];
   is_lllite: boolean;
   exists: boolean;
+  architecture?: string | null;
+  input_channels?: number | null;
+  supports_layer_weights?: boolean;
   error?: string;
 }
 

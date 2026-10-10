@@ -162,7 +162,8 @@ def test_existing_async_inventory_and_info_handlers_identify_native_artifact(tmp
     assert {"path":path.name,"name":path.name} in inventory["controlnets"]
     info=asyncio.run(routes.get_controlnet_info(path.name))
     assert info["name"]==path.name and info["path"]==path.name and info["exists"] is True
-    assert info["is_lllite"] is True and info["layers"]==[]
+    assert info["is_lllite"] is True and set(info["layers"])==set(spec["base"]["targets"])
+    assert info["architecture"]=="iris_3b" and info["input_channels"]==3 and info["supports_layer_weights"] is True
     assert torch.equal(rng,torch.get_rng_state()) and not torch.cuda.is_initialized()
 
 

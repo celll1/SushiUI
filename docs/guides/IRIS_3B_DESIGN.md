@@ -4362,3 +4362,20 @@ Public generation capability stays disabled until intake/defaults/OpenAPI,
 preprocessing, layer-info/UI and official-weight acceptance are complete. Training
 runner/standard-control acceptance and20 unassessed public control-training rows
 remain pending. Main7d24f293 was inspected read-only and left untouched.
+
+## Native control information and frontend editor progress (2026-10-10)
+
+The existing control-info API now returns native projection names, architecture,
+condition channels and layer-weight support with synchronized OpenAPI. Missing or
+malformed native artifacts have explicit error metadata. Legacy SD control types
+retain their behavior. The frontend native layer editor supports exact projection
+weights, reset, RGB/RGBA guidance and asynchronous lookup cleanup; API types now
+allow native weight maps. Related CPU regression:138 passed; Node component
+cases:10 passed. API compile and real imports keep CUDA uninitialized.
+Static review and synthetic component tests are recorded
+in the [control design](IRIS_3B_CONTROL_TRAINING_DESIGN.md).
+
+Public generation capability still awaits intake/defaults/preprocessing and
+mask/GPU/owner acceptance. No owner build/type-check or real-browser receipt is
+claimed. Public control-training census counts remain unchanged; main7d24f293
+was inspected read-only and left untouched.

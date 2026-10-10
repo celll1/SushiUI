@@ -64,7 +64,7 @@ interface ControlNetLayerWeightsProps {
   weights: { [layerName: string]: number };
   onChange: (weights: { [layerName: string]: number }) => void;
   disabled?: boolean;
-  loadControlNetInfo: (path: string) => Promise<ControlNetInfo | null>;
+  loadControlNetInfo: (path: string, forceReload?: boolean) => Promise<ControlNetInfo | null>;
   modelLoaded?: boolean;
 }
 
@@ -72,31 +72,40 @@ function ControlNetLayerWeights({ controlnetPath, weights, onChange, disabled, l
   const [layers, setLayers] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isLllite, setIsLllite] = useState(false);
+  const [nativeChannels, setNativeChannels] = useState<number | null>(null);
+  const [infoError, setInfoError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (controlnetPath) {
-      loadLayers();
+    let active = true;
+    setLayers([]);
+    setIsLllite(false);
+    setNativeChannels(null);
+    setInfoError(null);
+    if (!controlnetPath) {
+      setIsLoading(false);
+      return;
     }
+    setIsLoading(true);
+    loadControlNetInfo(controlnetPath, true).then((info) => {
+      if (!active) return;
+      if (!info || !info.exists) {
+        setInfoError(info?.error || "Model information unavailable");
+        return;
+      }
+      const native = info.architecture === "iris_3b";
+      const weighted = info.supports_layer_weights ?? !info.is_lllite;
+      setIsLllite(info.is_lllite && !weighted);
+      setNativeChannels(native ? info.input_channels ?? null : null);
+      setLayers(weighted ? info.layers : []);
+    }).catch((error) => {
+      if (active) setInfoError(String(error));
+    }).finally(() => {
+      if (active) setIsLoading(false);
+    });
+    return () => { active = false; };
   }, [controlnetPath, modelLoaded]);
 
-  const loadLayers = async () => {
-    setIsLoading(true);
-    try {
-      const info = await loadControlNetInfo(controlnetPath);
-      if (info) {
-        setIsLllite(info.is_lllite);
-        if (info.layers && !info.is_lllite) {
-          setLayers(info.layers);
-        } else {
-          setLayers([]);
-        }
-      }
-    } catch (error) {
-      console.error("Failed to load ControlNet layers:", error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  if (infoError) return <div className="p-4 text-sm text-red-400">{infoError}</div>;
 
   if (isLoading) {
     return (
@@ -114,6 +123,38 @@ function ControlNetLayerWeights({ controlnetPath, weights, onChange, disabled, l
         </div>
         <div className="text-xs text-gray-400">
           This is a lightweight ControlNet model. Layer weights are not applicable.
+        </div>
+      </div>
+    );
+  }
+
+  if (nativeChannels !== null) {
+    return (
+      <div className="space-y-2">
+        <p className="text-xs text-gray-400">
+          {nativeChannels === 4 ? "Iris condition: RGBA image; alpha marks the known region." : "Iris condition: RGB image."}
+        </p>
+        <button type="button" className="text-xs text-blue-400" disabled={disabled}
+          onClick={() => onChange({})}>Use default weights</button>
+        <div className="max-h-64 overflow-y-auto space-y-1">
+          {layers.map((layer) => (
+            <label key={layer} className="flex items-center gap-2 text-xs">
+              <span className="flex-1 min-w-0 truncate" title={layer}>{layer}</span>
+              <input type="number" step="any" value={weights[layer] ?? ""} placeholder="Default"
+                aria-label={`${layer} weight`} disabled={disabled}
+                className="w-24 rounded bg-gray-800 px-2 py-1"
+                onChange={(event) => {
+                  const next = { ...weights };
+                  if (event.currentTarget.value === "") delete next[layer];
+                  else {
+                    const weight = event.currentTarget.valueAsNumber;
+                    if (!Number.isFinite(weight)) return;
+                    next[layer] = weight;
+                  }
+                  onChange(next);
+                }} />
+            </label>
+          ))}
         </div>
       </div>
     );
@@ -147,6 +188,8 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
   const [controlnetInfoCache, setControlnetInfoCache] = useState<Map<string, ControlNetInfo>>(new Map());
   const [modelTypes, setModelTypes] = useState<Map<number, string>>(new Map());
   const mountedRef = useRef(true);
+  const latestValueRef = useRef(value);
+  latestValueRef.current = value;
 
   // Use panel-specific storage key for images, fallback to generic key
   const IMAGE_STORAGE_KEY = storageKey ? `${storageKey}_images` : "controlnet_images";
@@ -331,15 +374,15 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
     }
   };
 
-  const loadControlNetInfo = async (controlnetPath: string): Promise<ControlNetInfo | null> => {
+  const loadControlNetInfo = async (controlnetPath: string, forceReload?: boolean): Promise<ControlNetInfo | null> => {
     // Check cache first
-    if (controlnetInfoCache.has(controlnetPath)) {
+    if (!forceReload && controlnetInfoCache.has(controlnetPath)) {
       return controlnetInfoCache.get(controlnetPath)!;
     }
 
     try {
       const info = await getControlNetInfo(controlnetPath);
-      if (mountedRef.current) setControlnetInfoCache((prev) => new Map(prev).set(controlnetPath, info));
+      if (info.exists && mountedRef.current) setControlnetInfoCache((prev) => new Map(prev).set(controlnetPath, info));
       return info;
     } catch (error) {
       console.error("Failed to load ControlNet info:", error);
@@ -349,9 +392,9 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
 
   const detectModelType = async (controlnetPath: string, index: number) => {
     try {
-      const info = await loadControlNetInfo(controlnetPath);
-      if (info && mountedRef.current) {
-        const modelType = info.is_lllite ? "LLLite" : "Standard";
+      const info = await loadControlNetInfo(controlnetPath, true);
+      if (info?.exists && mountedRef.current && latestValueRef.current[index]?.model_path === controlnetPath) {
+        const modelType = info.architecture === "iris_3b" ? "Iris LLLite" : info.is_lllite ? "LLLite" : "Standard";
         setModelTypes((prev) => new Map(prev).set(index, modelType));
       }
     } catch (error) {
@@ -434,6 +477,9 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
     console.log('[ControlNetSelector] updateControlNet called:', { index, updates });
     const newValue = [...value];
     newValue[index] = { ...newValue[index], ...updates };
+    if (updates.model_path && updates.model_path !== value[index].model_path && updates.layer_weights === undefined) {
+      newValue[index].layer_weights = {};
+    }
     console.log('[ControlNetSelector] New value:', newValue[index]);
     notifyChange(newValue);
 
@@ -663,12 +709,12 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
                   <div className="mt-1">
                     <span
                       className={`inline-block text-xs px-2 py-0.5 rounded ${
-                        modelTypes.get(index) === "LLLite"
+                        modelTypes.get(index)?.endsWith("LLLite")
                           ? "bg-blue-600 text-blue-100"
                           : "bg-gray-600 text-gray-100"
                       }`}
                     >
-                      {modelTypes.get(index) === "LLLite" ? "⚡ ControlNet-LLLite" : "🎯 Standard ControlNet"}
+                      {modelTypes.get(index) === "Iris LLLite" ? "Iris ControlNet-LLLite" : modelTypes.get(index) === "LLLite" ? "⚡ ControlNet-LLLite" : "🎯 Standard ControlNet"}
                     </span>
                   </div>
                 )}
@@ -871,7 +917,7 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
                 {!cn.is_reference_guide && !cn.is_style_transfer && (
                 <div>
                   <label className="block text-sm font-medium text-gray-300 mb-2">
-                    U-Net Block Weights
+                    {modelTypes.get(index) === "Iris LLLite" ? "Control Projection Weights" : "U-Net Block Weights"}
                   </label>
                   <ControlNetLayerWeights
                     controlnetPath={cn.model_path}

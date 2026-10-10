@@ -23329,31 +23329,48 @@ components:
 
     ControlNetInfo:
       type: object
-      required:
-        - name
-        - path
+      description: Header-based model information. Native Iris payload values are validated when loading, not during discovery.
+      required: [name, path, layers, is_lllite, exists, architecture, input_channels, supports_layer_weights]
       properties:
         name:
           type: string
-          description: ControlNet model name
-          example: "control_canny-fp16"
+          description: ControlNet model filename
+          example: iris_control.safetensors
         path:
           type: string
-          description: Relative path to model file
-          example: "controlnet/control_canny-fp16.safetensors"
-        type:
+          description: Requested relative or absolute model path
+          example: iris_control.safetensors
+        layers:
+          type: array
+          items:
+            type: string
+          description: Standard SD layer identifiers or exact native Iris projection names. Legacy SD LLLite reports an empty list.
+          example: [blocks.0.attn.q_proj_x, pixel_blocks.0.attn.q_proj_x]
+        is_lllite:
+          type: boolean
+          example: true
+        exists:
+          type: boolean
+          description: False for missing paths or invalid native Iris headers; error explains the failure.
+          example: true
+        architecture:
           type: string
-          enum: [standard, lllite]
-          description: ControlNet type
-          default: standard
-        size:
+          nullable: true
+          description: iris_3b for validated native Iris controls; null for legacy/unknown architecture or failed inspection.
+          example: iris_3b
+        input_channels:
           type: integer
-          description: File size in bytes
-          example: 1456734208
-        hash:
+          nullable: true
+          description: Native Iris condition channels (3 RGB or 4 RGB plus known mask); null for legacy controls or failed inspection.
+          example: 4
+        supports_layer_weights:
+          type: boolean
+          description: True for standard SD and native Iris LLLite; false for legacy SD LLLite and failed inspection.
+          example: true
+        error:
           type: string
-          description: Model hash (SHA256)
-          example: "a1b2c3d4e5f6..."
+          description: Inspection failure message, present when exists is false.
+          example: ControlNet model not found
 
     ControlNetListResponse:
       type: object

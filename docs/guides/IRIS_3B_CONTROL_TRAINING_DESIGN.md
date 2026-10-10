@@ -405,6 +405,51 @@ work. The 385-option public census remains unchanged, including20 unassessed
 control-training rows. Main7d24f293 was inspected read-only; no new Iris/U-Net
 structural delta or tracked working change was available.
 
+## Public control information and native layer editor (2026-10-10)
+
+The existing `/controlnets/{controlnet_path}/info` router now reports validated
+native Iris projection names, `architecture`, `input_channels`, and
+`supports_layer_weights`. Native inspection runs once on headers without loading
+payload values or creating CUDA state. Missing paths or malformed native headers
+return the existing200 error shape with `exists:false`, empty layers, null native
+metadata and disabled weights. Legacy standard/LLLite and directory information
+retain their layer semantics. OpenAPI now describes the actual response fields;
+the previously advertised but absent type/size/hash fields were removed.
+
+Frontend `ControlNetConfig.layer_weights` accepts a projection-name map. The native
+editor lists exact names with numeric inputs, full-name titles/accessibility labels,
+finite negative/positive values, deletion of an explicit weight and a reset to
+inherited weights. RGB/RGBA-known-mask requirements appear next to the editor.
+Legacy standard controls retain the graph; legacy LLLite keeps weights disabled.
+Model changes clear inherited projection keys unless the caller supplies new
+weights. Metadata is refreshed for the layer reader; errors remain visible and
+failed lookups are not cached. Effect cleanup discards late/unmounted responses,
+and the model badge checks the current selection before applying async results.
+
+16 new in-process ASGI HTTP cases exercise the actually registered info router:
+three topologies and RGB/mask, missing/bad headers, legacy SD/LLLite/directory,
+encoded nested/absolute paths and nonfinite payloads (header discovery succeeds;
+actual loading refuses). Assertions use the checked-in OpenAPI required fields,
+property types and nullability. This is router/HTTP acceptance, not production
+middleware/authentication or a running-server receipt.
+
+Final related CPU regression:138 passed, terminal exit0. Changed API routes
+compile and real imports keep CUDA uninitialized. Host TEMP log:
+`iris-control-info-final138.txt`. Frontend Node log:
+`iris-control-info-ui-final.txt` (10 passed).
+
+10 Node component cases execute the extracted native layer component with a
+synthetic hook/JSX harness, using the repository's existing test style. They cover
+native names/inputs/reset, legacy graph/LLLite, errors, stale responses, unmount
+and empty selection. They are not a real-browser/React renderer acceptance or an
+owner frontend build/type-check. Static review covers API types, optional new
+fields for older hosts, model-change/reset paths and async/error handling.
+
+Public generation capability remains disabled until request intake/defaults,
+preprocessing, mask/output contracts and official-weight/owner acceptance are
+complete. Training runner and standard control are also still pending. All20
+control-training rows remain unassessed; the385-option census is unchanged.
+
 ## Required next gates
 
 - Extend the private attention bindings to retained-token routing, shared-base
@@ -421,8 +466,8 @@ structural delta or tracked working change was available.
   and feather planners where their semantics match native RGB.
 - Verify public map/planner construction against the implemented full-frame RGB
   weighted objective; extend reduction and seam accounting to partitioned control.
-- Finish public generation intake/defaults/errors, shared preprocessing and
-  native layer-info/UI operations; verify mask/outpaint API condition contracts
+- Finish public generation intake/defaults/errors and shared preprocessing;
+  verify the connected native layer-info/UI operations, mask/outpaint API condition contracts
   and official-weight device residency for the connected native generation session.
 - Verify actual Full control/LLLite MNT/GAS, optimizer/artifact continuation,
   packed frozen bases, auxiliary/memory combinations and owner/GPU acceptance.

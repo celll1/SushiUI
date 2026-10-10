@@ -10830,17 +10830,27 @@ async def get_controlnet_info(controlnet_path: str):
     """Get information about a specific ControlNet model"""
     try:
         def inspect_controlnet():
+            path = controlnet_manager._resolve_controlnet_path(controlnet_path)
+            if path is None or not path.exists():
+                raise ValueError("ControlNet model not found")
+            if controlnet_manager.is_iris_control_model(controlnet_path):
+                from core.models.iris_3b.control_artifacts import inspect_control
+                spec = inspect_control(path)
+                return True, list(spec["base"]["targets"]), "iris_3b", spec["dimensions"]["input_channels"], True
             is_lllite = controlnet_manager.is_lllite_model(controlnet_path)
             layers = controlnet_manager.get_controlnet_layers(controlnet_path) if not is_lllite else []
-            return is_lllite, layers
+            return is_lllite, layers, None, None, not is_lllite
 
-        is_lllite, layers = await asyncio.to_thread(inspect_controlnet)
+        is_lllite, layers, architecture, input_channels, supports_layer_weights = await asyncio.to_thread(inspect_controlnet)
         return {
             "name": os.path.basename(controlnet_path),
             "path": controlnet_path,
             "layers": layers,
             "is_lllite": is_lllite,
-            "exists": True
+            "exists": True,
+            "architecture": architecture,
+            "input_channels": input_channels,
+            "supports_layer_weights": supports_layer_weights,
         }
     except Exception as e:
         print(f"Error getting ControlNet info: {e}")
@@ -10850,6 +10860,9 @@ async def get_controlnet_info(controlnet_path: str):
             "layers": [],
             "is_lllite": False,
             "exists": False,
+            "architecture": None,
+            "input_channels": None,
+            "supports_layer_weights": False,
             "error": str(e)
         }
 

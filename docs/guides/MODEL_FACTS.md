@@ -3583,3 +3583,10 @@ Native Iris Standard/LLLite Control region training is CPU verified for aligned
 full-canvas conditions, weighted/normalized outpaint maps, 2/4 regions and actual
 update/sample/save/resume. Partition outpaint seam-gradient loss now includes cross-region boundary pairs;
 official-weight GPU memory/quality remains pending. See the latest Control design.
+
+
+Iris Standard/LLLite online Control images now derive preprocessing or outpaint
+conditions from the same retained source as their RGB targets. Real collector
+CPU decoding/drain with mocked networking, RGBA alignment and trainer continuation
+are verified; paired-only online recipes without a processor are refused before
+loading. Live-network/learned-detector/official-weight GPU acceptance remains open.

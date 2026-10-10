@@ -48,8 +48,9 @@ def validate_control_configuration(train, control):
     names=processors(control.get("condition_preprocessors"))
     if names and control.get("conditioning_mode",TRAINING_DEFAULTS["conditioning_mode"])=="outpaint":
         raise ValueError("Iris outpaint conditioning cannot combine with image preprocessors")
-    if names and train.get("danbooru_aug_enable",TRAINING_DEFAULTS["danbooru_aug_enable"]):
-        raise ValueError("Iris generated conditions with online image augmentation require paired exposure alignment, which is pending")
+    if (train.get("danbooru_aug_enable",TRAINING_DEFAULTS["danbooru_aug_enable"])
+            and control.get("conditioning_mode",TRAINING_DEFAULTS["conditioning_mode"])=="preprocessor" and not names):
+        raise ValueError("Iris online Control images require at least one condition preprocessor")
 
 
 class Iris3BControlTrainer(ControlNetTrainer):
@@ -168,8 +169,12 @@ class Iris3BControlTrainer(ControlNetTrainer):
         self._iris_condition_provider.seed = self.run_seed
         return self._iris_condition_provider
 
-    def load_native_condition(self,item,width,height,epoch):
-        return self.condition_provider().load(item,width,height,epoch)
+    @property
+    def supports_generated_online_conditions(self):
+        return bool(self.condition_preprocessors)
+
+    def load_native_condition(self,item,width,height,epoch,*,source_bytes=None):
+        return self.condition_provider().load(item,width,height,epoch,source_bytes=source_bytes)
 
     def train(self, datasets, *args, **kwargs):
         arguments = inspect.signature(BaseTrainer.train).bind(self, datasets, *args, **kwargs).arguments

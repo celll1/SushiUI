@@ -37,7 +37,7 @@ test('Iris type choices expose native Standard and LLLite', () => {
 });
 test('Iris selecting outpaint preserves its four-channel LLLite', () => {
   const h = render('conditioningMode', true); h.tree.props.onChange({ target: { value: 'outpaint' } });
-  assert.deepEqual(h.updates, [['conditioning_mode', 'outpaint']]);
+  assert.deepEqual(JSON.parse(JSON.stringify(h.updates)), [['conditioning_mode', 'outpaint'], ['condition_preprocessors', []]]);
 });
 test('legacy selecting outpaint keeps the required Standard transition', () => {
   const h = render('conditioningMode', false); h.tree.props.onChange({ target: { value: 'outpaint' } });

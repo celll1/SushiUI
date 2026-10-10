@@ -1098,3 +1098,45 @@ census write/check passes. The final replay passes RGB derivatives directly to
 autograd, avoiding an extra regional RGB product allocation. Static UI review
 confirms the existing seam field, serialization and Iris option paths; owner
 build/type-check/browser and physical CUDA acceptance remain pending.
+
+
+## Online injected Control images
+
+Native Standard/LLLite now admits the shared online collector when selected
+processors can derive each injected image's condition. Outpaint already admits
+own-source images; its RGB path now retains the injected source through target
+and condition decoding. Previously the target consumed _danbooru_image_bytes,
+so later conditioning tried to open the synthetic danbooru:// path. The retained
+reference is per item; no compressed source is added to persistent dataset state.
+Paired-only preprocessing with online injection and no selected processor is
+refused before component loading. Static paired references keep priority.
+
+RGBA flattening and full-source processor-before-resize semantics stay shared.
+pre_generate caches new online sources on first use with the existing pixel/key
+validation and atomic publication. Cache signatures include the changed provider
+source; old entries are derived artifacts and are regenerated when needed.
+Online dataset contents remain dynamic; exact restoration of a live collector's
+queue is not claimed. The existing Control crop/geometry limits remain enforced.
+
+CPU fixtures use the real collector header decode, bucket assignment and drain
+with a mock network client. A non-square RGBA source checks target/generated-
+condition alignment and outpaint known-region/mask weights, plus live/cached
+processing, Standard/LLLite updates, samples after injection, saved-state restore,
+continuation and collector shutdown under two text residency modes and two saved latent-mode recipes.
+Public request-YAML-runner construction also verifies recipe propagation. Live
+network, learned-detector and official-weight Control GPU acceptance remain open.
+Frontend explains the selected-processor requirement and clears processors when
+Iris switches to outpaint; legacy LLLite still selects Standard in outpaint.
+Owner frontend build/type-check/browser acceptance remains pending.
+
+
+Final receipt: TEMP/iris-control-online-images-regression-final.txt,130 passing
+backend cases (29 new native Control online cases plus existing condition-cache,
+Full/LoRA online and Control regressions). Frontend suites40 passed (TEMP/
+iris-control-online-ui.txt). Four changed production modules compile/import with
+CUDA untouched (TEMP/iris-control-online-import-final.txt); the two updated
+Pydantic field descriptions/defaults match OpenAPI/TRAINING_DEFAULTS. The385-row
+census write/check passes. Static frontend review confirms optional processor
+serialization, recipe restoration, functional state updates for mode/processor
+clearing, cancellation paths and the existing augmentation component. Owner
+build/type-check/browser remains pending. Main HEAD7d24f293 was read only.

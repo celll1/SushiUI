@@ -4914,3 +4914,16 @@ Seam acceptance receipts:252 related backend cases plus final Control60 (56
 overlap;256 distinct bounded CPU cases), frontend40, five production compile/
 imports with CUDA untouched, matching Pydantic/OpenAPI descriptions/defaults and
 passing385-row census. See the latest Control design for receipt paths and gates.
+
+
+Native Control online injection now retains each source through target and
+condition decoding. Standard/LLLite generated processors and outpaint are
+connected; paired-only online preprocessing requires a selected processor.
+CPU real-collector/mock-network update, sample, save/resume and public recipe
+receipts are in iris_3b_control_online_images_test.py and the latest Control
+training design. Live collection/learned-detector/GPU acceptance remains open.
+
+Online Control receipt:130 backend passes,40 related frontend passes, four
+production compile/import checks with CUDA untouched and matching public schema/
+central defaults. The385-row census audit passes; the latest Control design
+records exact scope and remaining live-network/GPU/owner-build gates.

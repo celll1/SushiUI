@@ -17614,12 +17614,10 @@ class BaseTrainer(ABC):
                     print(f"{self.log_prefix} [DanbooruAug] Disabled: requires "
                           f"latent_encoding_mode swap_onthefly/onthefly_gpu "
                           f"(got {latent_encoding_mode}).")
-                elif getattr(self, "use_condition_images", False) and not getattr(self, "_is_outpaint_mode", False):
-                    # ControlNet condition-image training needs a paired condition
-                    # image per sample, which Danbooru-injected samples don't have.
-                    # Outpaint conditioning_mode is exempt: its condition is built
-                    # from each item's OWN image (no paired dataset), so a
-                    # Danbooru-injected sample is just as usable as any other item.
+                elif (getattr(self,"use_condition_images",False)
+                        and not getattr(self,"_is_outpaint_mode",False)
+                        and not getattr(self,"supports_generated_online_conditions",False)):
+                    # Injected images need generated conditioning or outpaint.
                     print(f"{self.log_prefix} [DanbooruAug] Disabled: not supported "
                           f"with ControlNet condition-image training.")
                 else:
@@ -19279,6 +19277,8 @@ class BaseTrainer(ABC):
                         width = item.get("width") or item.get("bucket_width")
                         height = item.get("height") or item.get("bucket_height")
                         image_path = item["image_path"]
+                        _iris_condition_source_bytes=(item.get("_danbooru_image_bytes")
+                            if self.is_iris_3b and getattr(self,"use_condition_images",False) else None)
                         # Outside the per-mode try/except below on purpose: this must not
                         # be absorbed as a corrupt image (run 121).
                         self._assert_item_pixel_align(item, width, height)
@@ -19737,14 +19737,9 @@ class BaseTrainer(ABC):
                                 # images are ignored entirely in this mode.
                                 try:
                                     from core.utils.crop_mask_condition import build_crop_mask_condition
-                                    # Danbooru-injected items (fake "danbooru://" image_path,
-                                    # no real file on disk) carry their pixels in
-                                    # _danbooru_image_bytes instead -- same convention as the
-                                    # latent-load branch above. NOTE: onthefly_gpu latent
-                                    # loading nulls this after its own use (same item, earlier
-                                    # in this per-item loop), so it is only available here for
-                                    # modes that don't consume it first.
+                                    # Injected images have no filesystem path; Iris retains their source for conditioning.
                                     _danb_b = item.get("_danbooru_image_bytes")
+                                    if _danb_b is None and self.is_iris_3b:_danb_b=_iris_condition_source_bytes
                                     if _danb_b is not None:
                                         full_image = flatten_to_rgb(Image.open(BytesIO(_danb_b))).resize(
                                             (width, height), Image.LANCZOS
@@ -19798,7 +19793,8 @@ class BaseTrainer(ABC):
                                     condition_images_list.append(None)
                                     loss_weight_maps_list.append(None)
                             elif self.is_iris_3b:
-                                condition_images_list.append(self.load_native_condition(item,width,height,epoch))
+                                condition_images_list.append(self.load_native_condition(item,width,height,epoch,
+                                    **({"source_bytes":_iris_condition_source_bytes} if _iris_condition_source_bytes is not None else {})))
                                 loss_weight_maps_list.append(None)
                             else:
                                 reference_images = item.get("reference_images", [])

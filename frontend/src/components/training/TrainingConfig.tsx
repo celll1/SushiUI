@@ -3505,8 +3505,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 onChange={(e) => {
                   const mode = e.target.value as "preprocessor" | "outpaint";
                   updateParam("conditioning_mode", mode);
-                  // Outpaint conditioning is structurally incompatible with LLLite
-                  // (4-ch crop+mask cond vs. LLLite's hardcoded 3-ch encoder).
+                  if (mode === "outpaint" && isIris3BModel) updateParam("condition_preprocessors", []);
+                  // Legacy LLLite accepts RGB only.
                   if (mode === "outpaint" && controlnetType === "lllite" && !isIris3BModel) {
                     updateParam("controlnet_type", "standard");
                   }
@@ -3747,7 +3747,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     </label>
                   ))}
                 </div>
-                <p className="text-xs text-gray-500 mt-1">{isIris3BModel ? "Paired references take priority. Otherwise preprocess the full source, then resize to the target. Selection is deterministic per image and epoch. Online image augmentation with generated conditions remains pending." : "Auto-generate condition images when reference images are not provided. Multiple selections = random per image."}</p>
+                <p className="text-xs text-gray-500 mt-1">{isIris3BModel ? "Paired references take priority. Otherwise preprocess the full source, then resize to the target. Selection is deterministic per image and epoch. Online images derive conditions from their training source. Pre-generate mode caches new images on first use." : "Auto-generate condition images when reference images are not provided. Multiple selections = random per image."}</p>
               </div>
             )}
 
@@ -3767,7 +3767,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
             {/* Condition image for sample generation is now configured per-prompt in the Sample Generation section */}
 
-            <p className="text-xs text-gray-500">ControlNet training freezes UNet/VAE/Text Encoder. Only the ControlNet module is trained.</p>
+            <p className="text-xs text-gray-500">{isIris3BModel ? "Iris Control training freezes the RGB transformer and text decoder. Only native Control weights are trained." : "ControlNet training freezes UNet/VAE/Text Encoder. Only the ControlNet module is trained."}</p>
           </div>
         )}
 
@@ -8472,7 +8472,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
         )}
 
         <DanbooruAugmentationSection params={params} updateParam={updateParam}
-          notice={isIris3BModel ? "Iris has no VAE and processes RGB images on the fly. Saved latent cache modes resolve to on-the-fly processing; the latent swap interval is unused. Online images remain active." : null} />
+          notice={isIris3BModel ? (trainingMethod === "controlnet"
+            ? (conditioningMode === "outpaint"
+              ? "Online Iris Control images supply both the RGB target and outpaint known region."
+              : "Online Iris Control images require a selected condition preprocessor. Paired references remain usable for local dataset images.")
+            : "Iris has no VAE and processes RGB images on the fly. Saved latent cache modes resolve to on-the-fly processing; the latent swap interval is unused. Online images remain active.") : null} />
         {/* Advanced Settings */}
         <div className="break-inside-avoid border border-gray-700 rounded p-4 space-y-3">
           <h3 className="text-sm font-medium text-gray-300 mb-3">Advanced Settings</h3>

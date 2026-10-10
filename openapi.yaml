@@ -29157,7 +29157,7 @@ components:
         danbooru_aug_enable:
           type: 'boolean'
           default: false
-          description: Online image batch injection. Iris native RGB training resolves latent_encoding_mode to onthefly_gpu, so injected images remain active when a saved recipe carries a latent cache mode.
+          description: Online image batch injection. Iris native RGB Full/LoRA training resolves latent_encoding_mode to onthefly_gpu, so injected images remain active when a saved recipe carries a latent cache mode. Native Iris Control supports generated preprocessing or outpaint from the injected source. Paired-only Control without a selected processor is refused before loading.
         danbooru_aug_queries:
           type: 'string'
           default: ''
@@ -30314,7 +30314,7 @@ components:
           default: 64
           description: Low-rank residual width for LLLite; native Iris Standard uses a full DiT branch and ignores this value.
         condition_preprocessors:
-          description: Native Iris accepts canonical names from /controlnet/preprocessors. Paired references take priority; generated conditions process the full RGB source and then resize to the target. Multiple choices are selected deterministically per run seed, epoch and image identity. Outpaint or online image augmentation cannot combine with generated preprocessing.
+          description: Native Iris accepts canonical names from /controlnet/preprocessors. Paired references take priority; generated conditions process the full RGB source and then resize to the target. Multiple choices are selected deterministically per run seed, epoch and image identity. Outpaint cannot combine with generated preprocessing. Online injected Control images require a selected processor and derive conditions from the same source as their targets; pre_generate caches new sources on first use.
           type: 'array'
           items:
             type: 'string'

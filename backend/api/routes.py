@@ -15582,7 +15582,7 @@ class TrainingRunCreateRequest(BaseModel):
     # Online Danbooru augmentation (image-generation). SSOT: TRAINING_DEFAULTS.
     # No vocabulary expansion (diffusion text conditioning is open-vocab);
     # interrupt-batch injection of extra Danbooru images only.
-    danbooru_aug_enable: bool = TRAINING_DEFAULTS["danbooru_aug_enable"]
+    danbooru_aug_enable: bool = Field(default=TRAINING_DEFAULTS["danbooru_aug_enable"], description='Online image batch injection. Iris native RGB Full/LoRA training resolves latent_encoding_mode to onthefly_gpu, so injected images remain active when a saved recipe carries a latent cache mode. Native Iris Control supports generated preprocessing or outpaint from the injected source. Paired-only Control without a selected processor is refused before loading.')
     danbooru_aug_queries: str = TRAINING_DEFAULTS["danbooru_aug_queries"]
     danbooru_aug_weight_static: float = TRAINING_DEFAULTS["danbooru_aug_weight_static"]
     danbooru_aug_deficiency_enable: bool = TRAINING_DEFAULTS["danbooru_aug_deficiency_enable"]
@@ -16186,7 +16186,7 @@ class TrainingRunCreateRequest(BaseModel):
     controlnet_init_from_unet: bool = True  # Initialize ControlNet from base UNet weights (standard only)
     lllite_conditioning_channels: int = 32  # Conditioning channels for LLLite
     lllite_rank: int = 64  # Rank for LLLite linear layers
-    condition_preprocessors: Optional[List[str]] = None  # controlnet-aux preprocessor types (e.g., ["canny", "hed"])
+    condition_preprocessors: Optional[List[str]] = Field(default=TRAINING_DEFAULTS["condition_preprocessors"], description='Native Iris accepts canonical names from /controlnet/preprocessors. Paired references take priority; generated conditions process the full RGB source and then resize to the target. Multiple choices are selected deterministically per run seed, epoch and image identity. Outpaint cannot combine with generated preprocessing. Online injected Control images require a selected processor and derive conditions from the same source as their targets; pre_generate caches new sources on first use.')
     condition_cache_mode: str = "on_the_fly"  # "pre_generate" or "on_the_fly"
     # Outpaint-native conditioning (PART B)
     conditioning_mode: str = "preprocessor"  # "preprocessor" (default) or "outpaint"

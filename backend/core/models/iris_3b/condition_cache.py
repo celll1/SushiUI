@@ -50,8 +50,8 @@ class IrisConditionProvider:
         digest=hashlib.sha256(json.dumps([self.seed,epoch,str(identity)],ensure_ascii=False).encode()).digest()
         return self.names[int.from_bytes(digest[:8],"big")%len(self.names)]
 
-    def source(self, item):
-        payload=item.get("_danbooru_image_bytes")
+    def source(self, item, source_bytes=None):
+        payload=source_bytes if source_bytes is not None else item.get("_danbooru_image_bytes")
         if payload is not None:
             from io import BytesIO
             with Image.open(BytesIO(payload)) as image:return flatten_to_rgb(image).copy()
@@ -96,11 +96,11 @@ class IrisConditionProvider:
                 completed+=1
                 if progress:progress("condition_cache",completed,total,detail="Preparing control conditions")
 
-    def load(self,item,width,height,epoch):
+    def load(self,item,width,height,epoch,*,source_bytes=None):
         references=item.get("reference_images") or []
         if references:
             with Image.open(references[0]) as image:condition=flatten_to_rgb(image).copy()
         else:
-            condition=self.processed(self.source(item),self.selected(epoch,item["image_path"]))
+            condition=self.processed(self.source(item,source_bytes),self.selected(epoch,item["image_path"]))
         condition=condition.resize((width,height),Image.Resampling.LANCZOS)
         return torch.from_numpy(np.asarray(condition).copy()).permute(2,0,1).unsqueeze(0).float()/255

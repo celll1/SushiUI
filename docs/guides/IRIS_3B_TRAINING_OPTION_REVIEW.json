@@ -72,7 +72,7 @@
   "multi_noise_timesteps": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_mnt_test.py",
-    "scope": "tiny native full／LoRA、MNT=3 の 4 noise mode、trajectory alpha=0/0.7/1、奇数 antithetic、native RGB/grid 入力と3 applied optimizer updates、uniform→logit-normal resume morph を検証。MNT×fused／全 accumulation／実重み GPU は未受入。"
+    "scope": "tiny native full／LoRA、MNT=3 の 4 noise mode、trajectory alpha=0/0.7/1、奇数 antithetic、native RGB/grid 入力と3 applied optimizer updates、uniform→logit-normal resume morph を検証。MNT×fused／全 accumulation／実重み GPU は未受入。 追加concept倍率GAS3/MNT2の途中保存勾配・step2→6再開をiris_3b_concept_order_testで確認。"
   },
   "cfg_uncond_drop_rate": {
     "status": "CPU 一部検証",
@@ -87,7 +87,7 @@
   "gradient_accumulation_steps": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_full_trainer_test.py",
-    "scope": "batched CFG null／shared MNT／accumulation／scheduled sample の subset。MNT×fused の全組合せは未検証。"
+    "scope": "batched CFG null／shared MNT／accumulation／scheduled sample の subset。MNT×fused の全組合せは未検証。 追加concept倍率GAS3/MNT2の途中保存勾配・step2→6再開をiris_3b_concept_order_testで確認。"
   },
   "sample_every": {
     "status": "CPU 一部検証",
@@ -972,11 +972,11 @@
   "concept_batch_order": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_concept_order_test.py",
-    "scope": "tiny native full/LoRA、fixed2・uniform_int2..3、swap_onthefly/cpu_prefetch、caption shuffle・CFG-null・MNT2/GAS2。step2→4 の再開入力列は完全一致、LoRA最終重み完全一致、full最終重みはFP32許容差付き。全concept選択/alias/倍率/GPU・公開worker・UIは未受入。"
+    "scope": "tiny native full/LoRA、fixed2・uniform_int2..3、swap_onthefly/cpu_prefetch、caption shuffle・CFG-null・MNT2/GAS2。step2→4 の再開入力列は完全一致、LoRA最終重み完全一致、full最終重みはFP32許容差付き。全concept選択/alias/倍率/GPU・公開worker・UIは未受入。 追加GAS3未完了窓の保存勾配復元・MNT step2→6 continuationも確認。full最大差2.43e-8、追加caseのみatol3e-8。実dataset選択変更の検証はiris_3b_dataset_resume_test。 再開first backward前の保存勾配全tensor完全一致も確認。"
   },
   "resume_dataset_change_policy": {
     "status": "CPU 一部検証",
-    "evidence": "backend/tests/iris_3b_concept_order_test.py",
-    "scope": "変更なしdatasetのstrict/rebase_remainingでconcept倍率full/LoRA再開。保存ledger version2をrebaseで確認。実dataset選択変更・保持dataset内部変更拒否・existing policyは未検証、このsubsetでその機能の完了を主張しない。"
+    "evidence": "backend/tests/iris_3b_dataset_resume_test.py",
+    "scope": "tiny native full/LoRAで実dataset追加・削除のrebase/version2 ledger・完了exposure非再実行・optimizer全moment/counter持越しを確認。strict選択変更拒否、concept保持dataset caption/tag内部変更拒否、existing epoch再開始を明示step8とepoch由来global target6で確認。API/YAML/edit3policy roundtrip。全変更種別・GPU・公開worker・owner UIは未受入。"
   }
 }

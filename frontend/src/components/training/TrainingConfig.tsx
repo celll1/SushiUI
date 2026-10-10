@@ -8245,6 +8245,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             <p className="text-xs text-gray-500 mt-1">
               Restart epoch keeps weights, optimizer and step count, rebuilding batch order
               from the new dataset. Previously seen images can be trained again.
+              In restart mode, completed steps still count toward the run's step limit.
+              An epoch-based limit is recalculated from the selected data; increase the limit
+              if you want to train a complete new epoch after restarting.
               Continue remaining batches requires a checkpoint saved with this mode enabled.
               It accepts dataset selection changes and rejects changes inside retained datasets.
               Validation runs after model and optimizer loading, so an incompatible selection stops then.

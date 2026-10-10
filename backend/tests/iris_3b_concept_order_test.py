@@ -8,9 +8,10 @@ from iris_3b_full_trainer_test import setup,cpu_threads
 
 
 @pytest.mark.parametrize('method',['lora','full_finetune'])
-@pytest.mark.parametrize('mode,randomized,policy',[('swap_onthefly',False,'strict'),
-    ('cpu_prefetch',True,'strict'),('cpu_prefetch',True,'rebase_remaining')])
-def test_real_iris_concept_multiplier_resume_matches_continuous(tmp_path,monkeypatch,method,mode,randomized,policy):
+@pytest.mark.parametrize('mode,randomized,policy,gas',[('swap_onthefly',False,'strict',2),
+    ('cpu_prefetch',True,'strict',2),('cpu_prefetch',True,'rebase_remaining',2),
+    ('cpu_prefetch',True,'rebase_remaining',3)])
+def test_real_iris_concept_multiplier_resume_matches_continuous(tmp_path,monkeypatch,method,mode,randomized,policy,gas):
     from core.training.full_parameter_trainer import FullParameterTrainer
     from core.training.lora_trainer import LoRATrainer
     initial,data,root=setup(tmp_path,monkeypatch,mode);initial.cleanup()
@@ -34,8 +35,8 @@ def test_real_iris_concept_multiplier_resume_matches_continuous(tmp_path,monkeyp
             training_dtype='fp32',mixed_precision=False,attention_backend='native',
             train_config=cfg.copy(),resume_from_checkpoint=resume)
     def train(owner,resume=None):
-        owner.train([data],num_epochs=2,total_steps=4,batch_size=2,multi_noise_timesteps=2,
-            gradient_accumulation_steps=2,save_every_n_steps=1,sample_every_n_steps=0,
+        owner.train([data],num_epochs=2,total_steps=6 if gas==3 else 4,batch_size=2,multi_noise_timesteps=2,
+            gradient_accumulation_steps=gas,save_every_n_steps=1,sample_every_n_steps=0,
             max_step_saves_to_keep=5,max_optimizer_saves_to_keep=5,enable_bucketing=False,
             base_resolutions=[32],latent_encoding_mode='onthefly_gpu',text_encoding_mode=mode,
             text_encoding_swap_interval=2,concept_batch_order=concept,
@@ -54,6 +55,10 @@ def test_real_iris_concept_multiplier_resume_matches_continuous(tmp_path,monkeyp
         state=json.loads((baseline.output_dir/'run_step_000002_state.json').read_text())
         assert state['concept_batch_plan']['version']==2
         assert state['concept_batch_plan']['multiplier_samples']>0
+        if gas==3:
+            assert state['occurrence_gradients']['parameter_count']>0
+            assert state['occurrence_gradients']['gas']==3
+            assert (baseline.output_dir/state['occurrence_gradients']['file']).is_file()
         if policy=='rebase_remaining':assert state['resume_batch_plan']['version']==2
         else:assert state['resume_batch_plan'] is None
         destination=tmp_path/'resumed/run';destination.mkdir(parents=True)
@@ -67,7 +72,18 @@ def test_real_iris_concept_multiplier_resume_matches_continuous(tmp_path,monkeyp
             saved=load_model(destination/'run_step_000002.safetensors',dtype=torch.float32)[0].state_dict()
             for key,value in resumed.transformer.state_dict().items():
                 assert torch.equal(value,saved[key]),'initial '+key
-        restored_hook=resumed.transformer.register_forward_pre_hook(trace,with_kwargs=True)
+        pending=(torch.load(destination/state['occurrence_gradients']['file'],weights_only=True)
+                 if gas==3 else None)
+        def resumed_trace(module,args,kwargs):
+            if not rows and pending is not None:
+                from core.training.occurrence_checkpoint import named_parameters
+                from core.training.base_trainer import all_optimizers
+                for name,parameter in named_parameters(resumed,all_optimizers(resumed)).items():
+                    gradient=pending['gradients'].get(name)
+                    if gradient is None:assert parameter.grad is None,name
+                    else:assert torch.equal(parameter.grad,gradient),name
+            trace(module,args,kwargs)
+        restored_hook=resumed.transformer.register_forward_pre_hook(resumed_trace,with_kwargs=True)
         roh=resumed.transformer.register_forward_hook(lambda m,a,o:outputs.append(o.x.detach().clone()))
         try:
             train(resumed,'latest')
@@ -80,7 +96,7 @@ def test_real_iris_concept_multiplier_resume_matches_continuous(tmp_path,monkeyp
             actual=resumed.transformer.state_dict()
             for key,value in baseline.transformer.state_dict().items():
                 if method=='lora':assert torch.equal(value,actual[key]),key
-                else:torch.testing.assert_close(value,actual[key],rtol=1e-7,atol=2e-8,msg=key)
+                else:torch.testing.assert_close(value,actual[key],rtol=1e-7,atol=3e-8 if gas==3 else 2e-8,msg=key)
             assert {float(s['step']) for s in resumed.optimizer.state.values()}=={2.}
         finally:
             restored_hook.remove();roh.remove();resumed.cleanup()

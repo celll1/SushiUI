@@ -1814,3 +1814,48 @@ not. Its normalized image-grid diagnostic has six CPU tests. This motivates a
 matched field-only versus intermediate-feature-alignment experiment, without
 proving a generation cause or accepting a public remedy. No Iris training loss,
 structural initialization or defaults adopt this experimental change.
+
+
+### Dataset-selection resume and unfinished accumulation windows
+
+Actual tiny full/LoRA continuation now replaces selected dataset b with c while
+retaining a. Under rebase_remaining, the version2 ledger preserves the completed
+prefix exactly, removes b's remaining entries, includes c's two multiplier
+exposures and does not reexecute completed occurrence IDs. Independently recorded
+clean RGB rows match the revised ledger. First restarted loss evaluation observes
+exact saved weights and every saved optimizer state tensor/counter. Strict rejects
+selection changes; concept rebase rejects a retained caption/tag change before
+loss evaluation and before creating step3 weights. These are real trainer tests,
+not source-fragment execution. Dataset reordering, path/dimension edits, other
+caption modes and GPU/public worker execution remain unverified Iris scopes.
+
+Existing policy rebuilds epoch0, can repeat old a exposures and preserves optimizer
+progress. With explicit global target8, two old plus six new updates reach8. With
+one epoch and no explicit target, the new six-exposure plan supplies global target6;
+two old updates count toward it and only four new exposures execute. The initial
+new test assumed eight in the epoch-derived case and failed; source and real
+execution establish the shared total-target semantics, so no production stop-rule
+change is made. The frontend explanation now states completed steps count toward
+the limit and that a larger limit is needed to train an entire restarted epoch.
+Its types, default resolution, three policy choices, request spread, concept
+serialization and edit restoration were statically reviewed. API/YAML/edit
+roundtrips cover all three policies for both methods. Owner build/typecheck,
+browser acceptance and HTTP worker start/cancel/resume remain separate.
+
+An added MNT2/GAS3 multiplier test saves step2 before the first optimizer update,
+with nonempty named pending gradients, and resumes to step6/two updates. All saved
+gradients match exactly before the first restarted backward. Inputs
+remain bitwise equal; LoRA final weights match exactly. Full maximum absolute
+weight difference is2.43e-8, with that case's atol3e-8 and rtol1e-7; earlier GAS2
+assertions keep atol2e-8. The additional tolerance follows measurement and does
+not declare bitwise full continuation. Existing shared gradient persistence works;
+there is no production resume repair in this change.69 distinct cases pass across
+Iris and shared epoch/ledger/gradient suites, with the strengthened ten-case concept
+suite rerun afterward. py_compile and real imports keep CUDA uninitialized. Census
+counts stay unchanged.
+
+Main18c618b2 rejects the matched200-update Anima field-plus-feature recipe after
+held images worsen. Frozen body hashes and65 optimizer counters are verified, but
+16/20 taps are native block outputs before local refinement, not full stage output.
+The prior diagnostic carries the same limitation. Post-refiner inspection and
+compressed concat fusion are future experiments; no Iris recipe/default changes.

@@ -1,5 +1,5 @@
 """Merged Iris base companions for ReLoRA adapter artifacts."""
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -46,8 +46,17 @@ def write_base(trainer,adapter_path,step,epoch):
     count=int(trainer.merge_count)-int("_premerge_" in path.stem)
     if count<0:raise ValueError("Iris ReLoRA completed merge count is negative")
     try:
-        with native_base(trainer.transformer) as base:
-            save_model(base,trainer.iris_3b_config,temporary,
+        encoder = getattr(trainer,"iris_3b_encoder",None)
+        bundled = (any(name.startswith("lora_te1_") for name in getattr(trainer,"lora_layers",{}))
+                   or bool(getattr(encoder,"_iris_decoder_checkpoint_identity",None)))
+        with ExitStack() as stack:
+            base = stack.enter_context(native_base(trainer.transformer))
+            text_decoder = None
+            if bundled:
+                from .text_artifacts import decoder_artifact
+                decoder = stack.enter_context(native_base(encoder.decoder))
+                text_decoder = decoder_artifact(decoder)
+            save_model(base,trainer.iris_3b_config,temporary,text_decoder=text_decoder,
                 extra_metadata={"iris_relora_completed_merges":str(count),
                                 "step":str(step),"epoch":str(epoch)})
         temporary.replace(companion)

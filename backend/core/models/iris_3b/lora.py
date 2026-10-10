@@ -56,6 +56,12 @@ def validate_text_adapter_resume(trainer, metadata, tensors):
         raise ValueError("Iris text adapter configuration has no declared decoder branches")
     if saved:
         validate_text_adapter_identity(trainer.text_encoder, metadata)
+        from .relora_artifacts import META_BASE
+        if META_BASE in metadata:
+            import json
+            required = json.loads(metadata[META_BASE])["sha256"]
+            if getattr(trainer.text_encoder,"_iris_relora_base_sha256",None) != required:
+                raise ValueError("Iris ReLoRA text adapter requires its recorded merged decoder base")
 
 
 def iter_text_lora_slots(decoder):
@@ -102,6 +108,8 @@ def generation_adapters(model,configs,*,resolve_path,warn=None,decoder=None):
         if file.apply_to_text_encoder and any(key.startswith("lora_te1_") for key in file.tensors):
             try:
                 validate_text_adapter_identity(decoder,file.metadata)
+                if META_BASE in file.metadata and getattr(decoder,"_iris_relora_base_sha256",None) != required:
+                    raise ValueError("Iris ReLoRA text adapter requires its recorded merged decoder base")
             except ValueError as exc:
                 raise AdapterIncompatible(str(exc)) from exc
         return normalise_lora_state_dict(file.tensors)

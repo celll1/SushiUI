@@ -202,6 +202,8 @@ def load_components(path, *, dtype=torch.bfloat16, text_encoder_path=None, text_
         artifact = read_decoder_artifact(weights)
         if artifact is not None:
             restore_component(encoder, artifact)
+            if hasattr(model,"_iris_relora_base_sha256"):
+                encoder.decoder._iris_relora_base_sha256 = model._iris_relora_base_sha256
     cfg.text_encoder = encoder.cfg
     return {"type": MODEL_TYPE, "transformer": model.eval().requires_grad_(False),
             "config": cfg, "text_encoder": encoder, "tokenizer": encoder.tokenizer,

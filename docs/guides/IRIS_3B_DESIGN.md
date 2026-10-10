@@ -5331,7 +5331,7 @@ so transient adapter embeddings need not pollute the frozen-base cache.
 | --- | --- | --- |
 | Scheduled sampler conditioning | Native Euler/Heun/DPM++2M parity; decoder sessions now feed refreshed positive/negative/NAG encoding after activation changes | Official-weight GPU acceptance |
 | Adapter conditioning cache | TE adapter requests bypass the shared cache and retain only the last active-state encoding within the request; frozen-base entries remain independent | Optional cross-request adapter cache optimization |
-| TE adapter training/public exposure | Full and LoRA are public; actual shared-trainer lifecycle/latest continuation, six adapter families, generation and API/UI capability paths are CPU verified | ReLoRA/Control TE ownership, official-weight GPU and owner UI/build acceptance |
+| TE adapter training/public exposure | Full and LoRA are public; actual shared-trainer lifecycle/latest continuation, six adapter families, generation and API/UI capability paths are CPU verified | ReLoRA/Control TE shared-trainer/API/UI exposure, official-weight GPU and owner UI/build acceptance |
 
 CPU verification:195 cases pass across scheduled conditioning, prompt cache,
 native model, generation pipeline, NAG and guidance suites. Changed backend
@@ -5425,6 +5425,39 @@ static cases pass,13 total. Both ordinary stochastic guidance and per-MNT
 sigma-null encoding retain differentiable current decoder adapters and update
 their factors. No GPU context was created. Receipt:
 TEMP/iris-lora-text-final-contract.txt. The385-row census was regenerated and
-`--check` passed; eight refusal-only rows still include TE ReLoRA/Control and
-vision/reference or native-codec boundaries. The broader integration goal
+`--check` passed; eight refusal-only rows cover vision/reference and native-codec boundaries.
+TE ReLoRA/Control remain method restrictions on the CPU-subset TE row. The broader integration goal
+remains active.
+
+
+## ReLoRA decoder companion groundwork
+
+ReLoRA base export now temporarily unwraps both DiT and decoder adapters through
+one ExitStack and writes the merged dense decoder into the native companion.
+The decoder is also retained when a later denoiser-only run starts from a learned
+bundled decoder. The existing sibling filename/digest/counter record and bundle
+schema remain applicable; the file digest now covers any bundled decoder too.
+Loading that companion attaches the same base digest to both model components.
+A decoder adapter's generation and resume gates require both its normalized
+configuration and the recorded merged decoder identity. A fresh external decoder
+with matching shapes/configuration cannot substitute for the merged decoder.
+Writer failures restore the original module slots in both components.
+
+This is artifact/generation groundwork, not public ReLoRA TE acceptance. The
+new tests use actual public LoRA trainer weights plus the shared merge/reinit
+primitives, then update nonzero residual factors. They verify exact merged-decoder
+restore, combined base+residual text conditioning and DiT prediction within
+rtol2e-5/atol2e-6, identity refusals, writer rollback and later frozen-decoder
+retention. The full ReLoRATrainer merge/reset/warmup/save/latest TE lifecycle,
+optimizer/RNG continuation, API/OpenAPI method capability and frontend exposure
+remain required before removing the public TE ReLoRA guard.
+
+Verification:126 unique CPU cases pass (61 artifact/session cases and69 existing
+ReLoRA resume/bundle/recovery/retention cases with four overlapping cases). The
+four strengthened text+DiT prediction cases pass again in the final focused
+run. Four changed backend files compile; normal API-root and three changed
+production modules import with CUDA uninitialized. Receipts:
+TEMP/iris-relora-text-artifacts.txt, iris-relora-text-artifacts-final.txt and
+iris-relora-text-prediction.txt. Main remains7d24f293; observed GPU usage was
+19875MiB/73%, so no GPU acceptance run was attempted. The integration goal
 remains active.

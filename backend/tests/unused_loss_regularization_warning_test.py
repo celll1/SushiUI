@@ -215,9 +215,8 @@ def test_minimax_h3_warns(capsys):
 
 
 def test_controlnet_never_consumes_it(capsys):
-    """train_step_controlnet ignores the weight on every architecture, so a
-    ControlNet run warns even for an arch whose own train_step consumes it."""
-    for arch in sorted(ARCH_REGISTRY):
+    """SD-style control bypasses native architecture losses."""
+    for arch in sorted(set(ARCH_REGISTRY)-{"iris_3b"}):
         trainer = _fake_trainer(reconstruction_loss_weight=0.5,
                                 use_condition_images=True)
         _warn(trainer, arch)
@@ -399,9 +398,8 @@ def test_crop_decode_non_consuming_archs_match_known_ops_without_it():
 
 
 def test_crop_decode_controlnet_never_consumes_it(capsys):
-    """train_step_controlnet never calls compute_crop_decode_loss, so a
-    ControlNet run warns even on an arch whose own train_step folds it in."""
-    for arch in sorted(ARCH_REGISTRY):
+    """SD-style control bypasses native architecture losses."""
+    for arch in sorted(set(ARCH_REGISTRY)-{"iris_3b"}):
         _warn(_crop_trainer(use_condition_images=True), arch)
         out = capsys.readouterr().out
         assert "crop_decode_loss_weight=0.3" in out, arch
@@ -564,13 +562,21 @@ def test_enabled_line_is_guarded_by_the_same_consumption_predicate():
     assert any(isinstance(n, ast.FunctionDef) and n.name == "train" for n in enclosing)
 
 
-def test_consumption_predicate_is_false_for_controlnet_on_every_arch():
+def test_control_consumption_predicate_includes_native_iris_exception():
     for arch in sorted(ARCH_REGISTRY):
         trainer = _crop_trainer(use_condition_images=True)
-        assert crop_decode_loss_is_consumed(trainer, arch) is False, arch
+        assert crop_decode_loss_is_consumed(trainer, arch) is (arch=="iris_3b"), arch
 
 
 def test_consumption_predicate_matches_the_declarations():
     for arch, cls in sorted(ARCH_REGISTRY.items()):
         trainer = _crop_trainer()
         assert crop_decode_loss_is_consumed(trainer, arch) is cls.consumes_crop_decode_loss, arch
+
+
+def test_native_iris_control_consumes_declared_losses_without_false_warnings(capsys):
+    trainer=_crop_trainer(use_condition_images=True)
+    trainer.snr_regularization_loss=object();trainer.energy_regularization_loss=object()
+    trainer.reconstruction_loss_weight=.3
+    _warn(trainer,"iris_3b")
+    assert capsys.readouterr().out==""

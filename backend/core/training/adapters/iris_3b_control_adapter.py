@@ -51,7 +51,7 @@ class Iris3BControlAdapter(BaseControlNetAdapter):
         self.checkpoint_metadata=restore_control(controlnet,self.trainer.transformer,checkpoint_path)
         return self.checkpoint_metadata["step"]
 
-    def predict(self,controlnet,noisy_pixels,timesteps,text_embeddings,condition_images,*,y_mask=None,partition_input=None):
+    def make_context(self,controlnet,condition_images):
         if any(p.requires_grad for p in self.trainer.transformer.parameters()):
             raise ValueError("Iris control requires all base transformer parameters frozen")
         if (not isinstance(condition_images,torch.Tensor) or not condition_images.is_floating_point()
@@ -59,7 +59,10 @@ class Iris3BControlAdapter(BaseControlNetAdapter):
             raise ValueError("Iris control conditioning requires finite floating RGB[/known-mask] in [0,1]")
         parameter=next(controlnet.parameters())
         condition=condition_images.to(device=parameter.device,dtype=parameter.dtype)
-        context=controlnet.context(condition,strength=1.)
+        return controlnet.context(condition,strength=1.)
+
+    def predict(self,controlnet,noisy_pixels,timesteps,text_embeddings,condition_images,*,y_mask=None,partition_input=None):
+        context=self.make_context(controlnet,condition_images)
         return self.trainer.transformer(noisy_pixels,timesteps,text_embeddings,y_mask=y_mask,
             partition_input=partition_input,control_context=context)
 

@@ -469,11 +469,11 @@ class TestSuppliesDeclaration:
             trainer = _FakeTrainer()
             assert predicted_latent_is_supplied(trainer, arch) is cls.supplies_predicted_latent
 
-    def test_predicate_is_false_for_controlnet_on_every_arch(self):
+    def test_predicate_includes_native_iris_control(self):
         for arch in sorted(ARCH_REGISTRY):
             trainer = _FakeTrainer()
             trainer.use_condition_images = True
-            assert predicted_latent_is_supplied(trainer, arch) is False, arch
+            assert predicted_latent_is_supplied(trainer, arch) is (arch=="iris_3b"), arch
 
 
 def test_enabled_line_names_what_this_run_cannot_measure():

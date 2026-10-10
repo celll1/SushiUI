@@ -2424,15 +2424,8 @@ def _repa_pixel_cache_entries(size: int) -> int:
 
 
 def crop_decode_loss_is_consumed(trainer, arch_name: str) -> bool:
-    """Whether this run's forward folds the crop-decode auxiliary loss in.
-
-    ControlNet training answers False on every architecture: its forward is
-    ``BaseTrainer.train_step_controlnet``, which never calls
-    ``compute_crop_decode_loss``. Otherwise the run's own ArchHandler decides,
-    via ``consumes_crop_decode_loss``; the registry is only the fallback for a
-    trainer that has not bound one yet.
-    """
-    if bool(getattr(trainer, "use_condition_images", False)):
+    """Iris control dispatches native ops; SD-style control bypasses this producer."""
+    if bool(getattr(trainer, "use_condition_images", False)) and arch_name != "iris_3b":
         return False
     arch_handler = getattr(trainer, "arch", None)
     if arch_handler is None:
@@ -2442,16 +2435,8 @@ def crop_decode_loss_is_consumed(trainer, arch_name: str) -> bool:
 
 
 def predicted_latent_is_supplied(trainer, arch_name: str) -> bool:
-    """Whether this run's forward reaches the producer of the diagnostics' x_0.
-
-    Same shape and same ControlNet caveat as ``crop_decode_loss_is_consumed``:
-    ``train_step_controlnet`` never calls ``compute_crop_decode_loss``, which is
-    the sole producer, so a ControlNet run answers False on every architecture.
-    Otherwise the run's own ArchHandler decides via
-    ``supplies_predicted_latent``; the registry is only the fallback for a
-    trainer that has not bound one yet.
-    """
-    if bool(getattr(trainer, "use_condition_images", False)):
+    """Iris control dispatches native ops; SD-style control bypasses this producer."""
+    if bool(getattr(trainer, "use_condition_images", False)) and arch_name != "iris_3b":
         return False
     arch_handler = getattr(trainer, "arch", None)
     if arch_handler is None:
@@ -5333,39 +5318,11 @@ class BaseTrainer(ABC):
         return result
 
     def _warn_unused_loss_weighting_keys(self, arch_name: str) -> None:
-        """Warn once, in a single block, about configured loss-weighting keys
-        that this run will not read.
-
-        Consumption is verified against the actual op-dispatch code, not
-        inferred:
-          - min_snr_gamma: read only in ops/sd_sdxl_ops.py (sd15, sdxl), gated
-            on prediction_target == "epsilon". BaseTrainer.train_step_controlnet
-            (ControlNet training, self.use_condition_images) reads it too, for
-            every architecture ControlNetTrainer supports (sd15, sdxl, zimage,
-            flux2), with the same prediction_target == "epsilon" gate. No other
-            op module references min_snr_gamma.
-          - snr_regularization_loss / energy_regularization_loss: read only in
-            ops/sd_sdxl_ops.py, ops/flux2_ops.py, ops/zimage_ops.py, ops/iris_3b_ops.py
-            (sd15, sdxl, flux2, zimage, iris_3b). train_step_controlnet never
-            reads either attribute, so ControlNet training consumes neither.
-          - reconstruction_loss_weight: per-arch consumption is declared by
-            ArchHandler.consumes_reconstruction_loss_weight, not listed here
-            (unused_loss_regularization_warning_test.py pins each declaration
-            against the arch's ops module). train_step_controlnet never reads
-            it, so a ControlNet run drops it on every architecture.
-          - crop_decode_loss_weight: same shape, declared by
-            ArchHandler.consumes_crop_decode_loss and decided by
-            crop_decode_loss_is_consumed(), which the "Crop decode auxiliary
-            loss: ENABLED" line in train() reads too so the two cannot disagree.
-        This function only prints; it does not alter self.min_snr_gamma,
-        self.snr_regularization_loss, self.energy_regularization_loss,
-        self.reconstruction_loss_weight, or self.crop_decode_loss_*, so loss
-        computation is unaffected either way.
-        """
+        """Report actual loss consumption; Iris control uses the native RGB ops."""
         use_condition_images = bool(getattr(self, "use_condition_images", False))
         prediction_target = getattr(self, "prediction_target", "epsilon")
         min_snr_archs = {"sd15", "sdxl", "zimage", "flux2"} if use_condition_images else {"sd15", "sdxl"}
-        regularization_archs = set() if use_condition_images else {"sd15", "sdxl", "flux2", "zimage", "iris_3b"}
+        regularization_archs = {"iris_3b"} if use_condition_images else {"sd15", "sdxl", "flux2", "zimage", "iris_3b"}
 
         unused = []
         if self.min_snr_gamma > 0:
@@ -5383,14 +5340,14 @@ class BaseTrainer(ABC):
                 )
         if getattr(self, "snr_regularization_loss", None) is not None and arch_name not in regularization_archs:
             reason = (
-                "not read by ControlNet training (train_step_controlnet) on any architecture"
+                "not read by ControlNet training (train_step_controlnet) on this architecture"
                 if use_condition_images
                 else f"not read by architecture '{arch_name or 'unknown'}'"
             )
             unused.append(f"snr_regularization_* (regularization_type=snr): {reason}")
         if getattr(self, "energy_regularization_loss", None) is not None and arch_name not in regularization_archs:
             reason = (
-                "not read by ControlNet training (train_step_controlnet) on any architecture"
+                "not read by ControlNet training (train_step_controlnet) on this architecture"
                 if use_condition_images
                 else f"not read by architecture '{arch_name or 'unknown'}'"
             )
@@ -5401,10 +5358,10 @@ class BaseTrainer(ABC):
             if arch_handler is None:
                 from core.training.arch import ARCH_REGISTRY
                 arch_handler = ARCH_REGISTRY.get(arch_name)
-            if use_condition_images:
+            if use_condition_images and arch_name != "iris_3b":
                 unused.append(
                     f"reconstruction_loss_weight={recon_weight}: not read by ControlNet "
-                    f"training (train_step_controlnet) on any architecture"
+                    f"training (train_step_controlnet) on this architecture"
                 )
             elif not getattr(arch_handler, "consumes_reconstruction_loss_weight", False):
                 unused.append(
@@ -5415,7 +5372,7 @@ class BaseTrainer(ABC):
         if (bool(getattr(self, "crop_decode_loss_enable", False)) and crop_weight > 0
                 and not crop_decode_loss_is_consumed(self, arch_name)):
             reason = (
-                "not read by ControlNet training (train_step_controlnet) on any architecture"
+                "not read by ControlNet training (train_step_controlnet) on this architecture"
                 if use_condition_images
                 else f"not read by architecture '{arch_name or 'unknown'}'"
             )
@@ -12592,10 +12549,15 @@ class BaseTrainer(ABC):
                 debug_reference_image_paths=batch_reference_paths if debug_save_path else None,
                 repa_pixels=mnt_repa_pixels,
                 cfg_drop_mask=cfg_drop_mask,
+                use_condition_images=bool(self.is_iris_3b and use_condition_images),
+                condition_images=condition_images_batch if self.is_iris_3b and use_condition_images else None,
+                condition_loss_weight_map=loss_weight_maps_batch if self.is_iris_3b and use_condition_images else None,
             )
             if self.is_iris_3b:
                 from core.models.iris_3b.partition_training import region_count
                 if region_count(self,mnt_latents)>1:
+                    if ctx.use_condition_images:
+                        raise ValueError("Iris partitioned control training is pending; full-frame control is required")
                     return self._execute_iris_partitioned_forward_backward(ctx,loss_scale=loss_scale)
             loss, pred_loss, recon_loss = self.arch.train_step(self, ctx)
         elif self.is_flux2:

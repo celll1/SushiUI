@@ -120,11 +120,11 @@ def apply_null_condition(features, mask, drop_mask, blank):
 
 
 def objective(trainer, prediction, target, null_prediction, sigma, declaration, mix, selected,
-              *, effective_scale_override=None):
+              *, effective_scale_override=None, loss_reducer=None):
     if prediction.ndim!=4 or prediction.shape!=target.shape or prediction.shape[1]!=3:
         raise ValueError("Iris guidance objective requires matching BCHW RGB velocity tensors")
     check_vector(sigma,prediction.shape[0])
-    normal=(prediction.float()-target.float()).square().flatten(1).mean(1)
+    normal=(prediction.float()-target.float()).square().flatten(1).mean(1) if loss_reducer is None else loss_reducer(prediction,target)
     if declaration is None:return normal.mean(),normal,dict(normal=normal.mean().detach())
     check_vector(mix,len(sigma),label="loss mix");check_vector(selected,len(sigma),label="guided selection",boolean=True)
     effective=torch.full_like(sigma,declaration[4],dtype=torch.float32) if declaration[5]=="constant" else 1+(declaration[4]-1)*sigma.float()
@@ -145,7 +145,7 @@ def objective(trainer, prediction, target, null_prediction, sigma, declaration, 
         effective=effective_scale_override.detach().to(device=sigma.device,dtype=torch.float32)
     elif cap>0:effective=_capped_guidance_scale(sigma,declaration,distance,cap)
     guided_target=null+effective[:,None,None,None]*(target.float()-null)
-    guided=(prediction.float()-guided_target).square().flatten(1).mean(1)
+    guided=(prediction.float()-guided_target).square().flatten(1).mean(1) if loss_reducer is None else loss_reducer(prediction,guided_target)
     per_item=(1-mix)*normal+mix*guided
     metrics=dict(normal=normal.mean().detach(),guided=guided[selected].mean().detach() if bool(selected.any()) else normal.new_zeros(()),
                  selected_fraction=selected.float().mean(),mix_weight=(_guidance_mix_weight(sigma,declaration[3],*declaration[6:])*declaration[2]).mean().detach(),effective_scale=effective.detach(),
@@ -166,7 +166,7 @@ def validate_training_configuration(options):
         raise ValueError("Iris sigma-null scheduling requires cfg_uncond_drop_per_mnt=true with MNT > 1")
 
 
-def teacher_prediction(trainer,noisy,model_time,selected,*,partition_input=None):
+def teacher_prediction(trainer,noisy,model_time,selected,*,partition_input=None,control_context=None):
     if not bool(selected.any()):return None
     check=getattr(trainer,"_check_stop_requested",None)
     if check is not None:check()
@@ -184,7 +184,8 @@ def teacher_prediction(trainer,noisy,model_time,selected,*,partition_input=None)
     # Exit the null autocast scope before the positive forward to keep parameter casts differentiable.
     with torch.no_grad(),precision:
         output=trainer.transformer(noisy[indices].to(trainer.weight_dtype),model_time[indices],features,
-            y_mask=mask,**({"partition_input":partition_input} if partition_input is not None else {})).x
+            y_mask=mask,**({"partition_input":partition_input} if partition_input is not None else {}),
+            **({"control_context":control_context.select(indices)} if control_context is not None else {})).x
         result=output.new_zeros(noisy.shape,dtype=torch.float32)
         result[indices]=output.float()
     return result

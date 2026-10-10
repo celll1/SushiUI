@@ -159,6 +159,49 @@ conv/affine formulas, excluding the base/TE, activations, workspaces, allocator 
 optimizer scalar overhead. They are not a measured VRAM peak or throughput promise.
 Receipt: static geometry（非公開証跡）.
 
+## Native training dispatch receipt (2026-10-10)
+
+The shared forward/backward dispatcher now passes explicit full-frame condition
+images and RGB loss maps into Iris native ops. The base remains frozen; only
+separate control parameters receive optimizer gradients. This receipt uses the
+actual shared dispatcher with a FullParameterTrainer donor, not the public
+ControlNetTrainer constructor, runner or API lifecycle.
+
+The positive prediction and selected frozen null teacher use the same explicit
+condition context. Weighted native velocity loss supports per-item normalization
+and cross-seam error differences. Native reconstruction, concept/per-item loss,
+RGB crop auxiliary loss, SNR/energy regularizers and convergence diagnostics remain
+reachable. Legacy chart fields named `eps_*` contain Iris RGB velocity error;
+`t` contains actual noise sigma. Empty monitored regions retain NaN for the
+existing chart sanitization. Invalid conditions/maps refuse before noise sampling;
+FP32 weight overflow and broadcast/non-RGB prediction contracts refuse explicitly.
+Partitioned control currently refuses; this reduction accepts full-frame runs only.
+
+Eighty-one tiny CPU cases compare independent cell/edge loss formulas and every
+control/input/text/condition gradient across native/residual/hybrid topologies,
+normal/blended/stochastic guidance, normalization and weighted/unweighted loss.
+They also exercise actual shared backward dispatch, frozen base bits, RGB crop
+loss, auxiliary callbacks, metrics and malformed-input guards. The final selection
+including warning tests passes 118 cases. Changed backend files compile and real
+imports leave CUDA uninitialized. Host TEMP log:
+`iris-control-training-final.txt`, terminal exit 0.
+
+The broader earlier selection passes 513 cases and has three existing failures:
+two convergence tests reference absent Git object
+`032cf97722eaae4b10ad4b6866baaa9afd065902`; another requires Ming to declare
+`supplies_predicted_latent` in its own class body. The same three selected tests
+from HEAD 798704ac reproduce those failures; Ming source was not edited. Logs:
+`iris-control-training-regression.txt` and
+`iris-control-diagnostics-head-baseline.txt`. The broad selection is not wholly
+green; the final 118-case selection covers subsequent shape/overflow guards and
+guidance-only metric logging.
+
+Public control capability remains disabled. Paired dataset geometry, preprocessing,
+cache/planner construction, actual ControlNetTrainer freeze/factory/resume/sample
+lifecycle, partition control, standard native branch and generation/API/frontend
+acceptance remain required. The 20 control options remain unassessed in the public
+385-option census; private consumers do not establish public feature acceptance.
+
 ## Required next gates
 
 - Extend the private attention bindings to retained-token routing, shared-base
@@ -171,8 +214,8 @@ Receipt: static geometry（非公開証跡）.
 - Route supplied/preprocessed conditions and both cache modes through identical
   crop/resize geometry. Reuse shared processors and deterministic outpaint crop
   and feather planners where their semantics match native RGB.
-- Implement known/generate/seam RGB weighting, normalization and cross-seam loss
-  with independent objective and per-item gradient comparisons.
+- Verify public map/planner construction against the implemented full-frame RGB
+  weighted objective; extend reduction and seam accounting to partitioned control.
 - Connect generation artifact discovery, strength/window/cleanup and matching
   image/outpaint conditioning; wire OpenAPI/defaults/types/frontend operations.
 - Verify actual Full control/LLLite MNT/GAS, optimizer/artifact continuation,

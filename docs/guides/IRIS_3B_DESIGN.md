@@ -4263,3 +4263,25 @@ The census changes only consumer links;258 CPU,5 GPU,9 refusal-only,89 foreign,
 20 unassessed and4 notices remain (385). Main9d3dbc4b and its tracked working tree
 are read-only/unchanged. See
 [IRIS_3B_CONTROL_TRAINING_DESIGN.md](IRIS_3B_CONTROL_TRAINING_DESIGN.md) for next gates.
+
+## Native control training dispatch progress (2026-10-10)
+
+Explicit condition images and full-frame RGB weight maps now reach native Iris
+ops through actual shared forward/backward dispatch. Conditioned positive/null
+teacher prediction, weighted/normalized velocity loss, cross-seam loss,
+reconstruction, RGB crop auxiliary loss and diagnostics have independent tiny CPU
+loss/gradient coverage. New tests:81; final selection:118 passed. Broader earlier
+selection:513 passed, three existing convergence failures reproduced from HEAD
+798704ac test source (missing Git baseline object and Ming declaration). Changed
+backend files compile and real imports keep CUDA uninitialized.
+
+This is private integration, not public ControlNetTrainer/runner acceptance.
+Partition control refuses explicitly. Constructor/freeze/resume/sample, paired
+condition/cache/planner geometry, standard branch, generation and API/frontend
+remain required. The census remains258 CPU,5 GPU,9 refusal-only,89 foreign,
+20 unassessed and4 notices (385). See
+[control training design](IRIS_3B_CONTROL_TRAINING_DESIGN.md) for evidence and gates.
+
+Main advanced read-only from9d3dbc4b to7d24f293, changing only Anima reconstruction
+metrics and related tests/docs. No additional Iris/U-Net structural change occurs
+in that delta. Main has not been modified by this task.

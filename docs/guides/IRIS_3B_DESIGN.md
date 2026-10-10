@@ -2984,3 +2984,20 @@ open. Changed backend files pass py_compile and real API/config/runner imports,
 with CUDA uninitialized. The census moves this one item from unassessed to bounded
 CPU:173 CPU,5 GPU,6 refusal-only,44 foreign static,155 unassessed and2 notices,
 total385. This does not establish complete dataset_configs or live rescan coverage.
+
+
+## Foreign-key feasibility assessment (2026-10-10)
+
+[The source-scope audit](../audits/IRIS_3B_FOREIGN_OPTION_SCOPE_AUDIT.md) assesses33
+previously unassessed architecture-specific settings against handler, loader,
+objective, adapter and UI dispatch. They belong to Anima/Lens/Ideogram4/MiniT2I/
+Krea2/Ming/SenseNova/Qwen/H3 components; serializing their keys does not connect
+those components to Iris. They are recorded as foreign-architecture static
+reviews, not CPU/GPU implemented features or runtime refusal acceptance.
+
+The audit explicitly retains shared partition aliases and legacy CFG dropout
+spelling as open work. Comparable Iris fine-grained scopes, scratch initialization,
+fused ConvRot kernels and custom schedule behavior also remain implementation
+questions rather than being declared complete through foreign-key classification.
+No backend/UI/default behavior changed. The census is173 bounded CPU,5 bounded
+GPU,6 refusal-only,77 foreign static,122 unassessed and2 notices, total385.

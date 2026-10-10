@@ -1148,5 +1148,170 @@
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_dataset_rescan_test.py",
     "scope": "共有preflight rescanのoff/path/smart/force×物理画像追加削除/caption-only drift×Iris full/LoRA。実SQLite/画像/sidecarでdetect_drift、実scanner、raw training snapshotの画像経路・caption・寸法を確認し、そのsnapshotで実native RGB MNT2の2 optimizer更新・重み更新・有限性を確認。省略YAMLは中央defaultを参照、明示bool/nullは保持。frontendはschema default、読込中disable/placeholder、legacy bool表示・submitを静的確認。API start/WS skipのlive lifecycle、走査中変更、大規模dataset、GPU/owner UI/buildは未受入。thumbnail作成のみstub; scan/DB/snapshot/学習は実経路。"
+  },
+  "anima_lora_scope": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/training/arch/anima.py",
+    "scope": "Anima handler/scopeとAnimaFullParameterAdapterのattention/mod/llm_adapter groups専用。IrisのQwen layerwise bridgeは別のtrain_adapter/adapter_lr経路。Anima名の値をIrisへ転用しない。Iris fine-grained attention/MLP scopeの同等化を完了と主張しない。 2026-10-10 source/handler/adapter dispatchとfrontend architecture gatesの静的評価。CPU/GPU対応や不正値拒否の受入証拠ではない。詳細 docs/audits/IRIS_3B_FOREIGN_OPTION_SCOPE_AUDIT.md。"
+  },
+  "train_llm_adapter": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/training/arch/anima.py",
+    "scope": "Anima handler/scopeとAnimaFullParameterAdapterのattention/mod/llm_adapter groups専用。IrisのQwen layerwise bridgeは別のtrain_adapter/adapter_lr経路。Anima名の値をIrisへ転用しない。Iris fine-grained attention/MLP scopeの同等化を完了と主張しない。 2026-10-10 source/handler/adapter dispatchとfrontend architecture gatesの静的評価。CPU/GPU対応や不正値拒否の受入証拠ではない。詳細 docs/audits/IRIS_3B_FOREIGN_OPTION_SCOPE_AUDIT.md。"
+  },
+  "anima_attn_mlp_lr_factor": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/training/arch/anima.py",
+    "scope": "Anima handler/scopeとAnimaFullParameterAdapterのattention/mod/llm_adapter groups専用。IrisのQwen layerwise bridgeは別のtrain_adapter/adapter_lr経路。Anima名の値をIrisへ転用しない。Iris fine-grained attention/MLP scopeの同等化を完了と主張しない。 2026-10-10 source/handler/adapter dispatchとfrontend architecture gatesの静的評価。CPU/GPU対応や不正値拒否の受入証拠ではない。詳細 docs/audits/IRIS_3B_FOREIGN_OPTION_SCOPE_AUDIT.md。"
+  },
+  "anima_mod_lr_factor": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/training/arch/anima.py",
+    "scope": "Anima handler/scopeとAnimaFullParameterAdapterのattention/mod/llm_adapter groups専用。IrisのQwen layerwise bridgeは別のtrain_adapter/adapter_lr経路。Anima名の値をIrisへ転用しない。Iris fine-grained attention/MLP scopeの同等化を完了と主張しない。 2026-10-10 source/handler/adapter dispatchとfrontend architecture gatesの静的評価。CPU/GPU対応や不正値拒否の受入証拠ではない。詳細 docs/audits/IRIS_3B_FOREIGN_OPTION_SCOPE_AUDIT.md。"
+  },
+  "anima_llm_adapter_lr_factor": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/training/arch/anima.py",
+    "scope": "Anima handler/scopeとAnimaFullParameterAdapterのattention/mod/llm_adapter groups専用。IrisのQwen layerwise bridgeは別のtrain_adapter/adapter_lr経路。Anima名の値をIrisへ転用しない。Iris fine-grained attention/MLP scopeの同等化を完了と主張しない。 2026-10-10 source/handler/adapter dispatchとfrontend architecture gatesの静的評価。CPU/GPU対応や不正値拒否の受入証拠ではない。詳細 docs/audits/IRIS_3B_FOREIGN_OPTION_SCOPE_AUDIT.md。"
+  },
+  "lens_lora_scope": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/training/adapters/lens_adapter.py",
+    "scope": "Lens handlerがscopeをparseし、Lens adapterの独立img/txt branch groupsにfactorを適用。Iris handlerはIris adapterを返しLens group factoryを呼ばない。Irisのdual/single/PiT scopesの拡張は別の実装課題。 2026-10-10 source/handler/adapter dispatchとfrontend architecture gatesの静的評価。CPU/GPU対応や不正値拒否の受入証拠ではない。詳細 docs/audits/IRIS_3B_FOREIGN_OPTION_SCOPE_AUDIT.md。"
+  },
+  "lens_img_lr_factor": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/training/adapters/lens_adapter.py",
+    "scope": "Lens handlerがscopeをparseし、Lens adapterの独立img/txt branch groupsにfactorを適用。Iris handlerはIris adapterを返しLens group factoryを呼ばない。Irisのdual/single/PiT scopesの拡張は別の実装課題。 2026-10-10 source/handler/adapter dispatchとfrontend architecture gatesの静的評価。CPU/GPU対応や不正値拒否の受入証拠ではない。詳細 docs/audits/IRIS_3B_FOREIGN_OPTION_SCOPE_AUDIT.md。"
+  },
+  "lens_txt_lr_factor": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/training/adapters/lens_adapter.py",
+    "scope": "Lens handlerがscopeをparseし、Lens adapterの独立img/txt branch groupsにfactorを適用。Iris handlerはIris adapterを返しLens group factoryを呼ばない。Irisのdual/single/PiT scopesの拡張は別の実装課題。 2026-10-10 source/handler/adapter dispatchとfrontend architecture gatesの静的評価。CPU/GPU対応や不正値拒否の受入証拠ではない。詳細 docs/audits/IRIS_3B_FOREIGN_OPTION_SCOPE_AUDIT.md。"
+  },
+  "ideogram4_lora_scope": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/training/adapters/ideogram4_adapter.py",
+    "scope": "Ideogram4 handler/adapterと別transformer_uncondのobjective/optimizer groups用。Iris CFGは同一RGB velocity modelのcond/null forwardであり独立uncond modelを持たない。共有cfg_uncond_drop_rateとは別。 2026-10-10 source/handler/adapter dispatchとfrontend architecture gatesの静的評価。CPU/GPU対応や不正値拒否の受入証拠ではない。詳細 docs/audits/IRIS_3B_FOREIGN_OPTION_SCOPE_AUDIT.md。"
+  },
+  "ideogram4_train_uncond": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/training/adapters/ideogram4_adapter.py",
+    "scope": "Ideogram4 handler/adapterと別transformer_uncondのobjective/optimizer groups用。Iris CFGは同一RGB velocity modelのcond/null forwardであり独立uncond modelを持たない。共有cfg_uncond_drop_rateとは別。 2026-10-10 source/handler/adapter dispatchとfrontend architecture gatesの静的評価。CPU/GPU対応や不正値拒否の受入証拠ではない。詳細 docs/audits/IRIS_3B_FOREIGN_OPTION_SCOPE_AUDIT.md。"
+  },
+  "ideogram4_uncond_loss_weight": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/training/adapters/ideogram4_adapter.py",
+    "scope": "Ideogram4 handler/adapterと別transformer_uncondのobjective/optimizer groups用。Iris CFGは同一RGB velocity modelのcond/null forwardであり独立uncond modelを持たない。共有cfg_uncond_drop_rateとは別。 2026-10-10 source/handler/adapter dispatchとfrontend architecture gatesの静的評価。CPU/GPU対応や不正値拒否の受入証拠ではない。詳細 docs/audits/IRIS_3B_FOREIGN_OPTION_SCOPE_AUDIT.md。"
+  },
+  "ideogram4_lr_factor": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/training/adapters/ideogram4_adapter.py",
+    "scope": "Ideogram4 handler/adapterと別transformer_uncondのobjective/optimizer groups用。Iris CFGは同一RGB velocity modelのcond/null forwardであり独立uncond modelを持たない。共有cfg_uncond_drop_rateとは別。 2026-10-10 source/handler/adapter dispatchとfrontend architecture gatesの静的評価。CPU/GPU対応や不正値拒否の受入証拠ではない。詳細 docs/audits/IRIS_3B_FOREIGN_OPTION_SCOPE_AUDIT.md。"
+  },
+  "minit2i_lora_scope": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/training/ops/minit2i_ops.py",
+    "scope": "MiniT2I handler/adapterのscopeとFLAN-T5/load-time scratch/final-layer initialization用。IrisはQwen3-VL/native Iris model loaderを呼ぶ。Iris TE LoRA/scratch parityが実装済みとは扱わない。minit2i_label_drop_rateはshared legacy CFG aliasのためこの分類から除外。 2026-10-10 source/handler/adapter dispatchとfrontend architecture gatesの静的評価。CPU/GPU対応や不正値拒否の受入証拠ではない。詳細 docs/audits/IRIS_3B_FOREIGN_OPTION_SCOPE_AUDIT.md。"
+  },
+  "minit2i_te_lora_scope": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/training/ops/minit2i_ops.py",
+    "scope": "MiniT2I handler/adapterのscopeとFLAN-T5/load-time scratch/final-layer initialization用。IrisはQwen3-VL/native Iris model loaderを呼ぶ。Iris TE LoRA/scratch parityが実装済みとは扱わない。minit2i_label_drop_rateはshared legacy CFG aliasのためこの分類から除外。 2026-10-10 source/handler/adapter dispatchとfrontend architecture gatesの静的評価。CPU/GPU対応や不正値拒否の受入証拠ではない。詳細 docs/audits/IRIS_3B_FOREIGN_OPTION_SCOPE_AUDIT.md。"
+  },
+  "minit2i_lr_factor": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/training/ops/minit2i_ops.py",
+    "scope": "MiniT2I handler/adapterのscopeとFLAN-T5/load-time scratch/final-layer initialization用。IrisはQwen3-VL/native Iris model loaderを呼ぶ。Iris TE LoRA/scratch parityが実装済みとは扱わない。minit2i_label_drop_rateはshared legacy CFG aliasのためこの分類から除外。 2026-10-10 source/handler/adapter dispatchとfrontend architecture gatesの静的評価。CPU/GPU対応や不正値拒否の受入証拠ではない。詳細 docs/audits/IRIS_3B_FOREIGN_OPTION_SCOPE_AUDIT.md。"
+  },
+  "minit2i_flan_t5_path": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/training/ops/minit2i_ops.py",
+    "scope": "MiniT2I handler/adapterのscopeとFLAN-T5/load-time scratch/final-layer initialization用。IrisはQwen3-VL/native Iris model loaderを呼ぶ。Iris TE LoRA/scratch parityが実装済みとは扱わない。minit2i_label_drop_rateはshared legacy CFG aliasのためこの分類から除外。 2026-10-10 source/handler/adapter dispatchとfrontend architecture gatesの静的評価。CPU/GPU対応や不正値拒否の受入証拠ではない。詳細 docs/audits/IRIS_3B_FOREIGN_OPTION_SCOPE_AUDIT.md。"
+  },
+  "minit2i_scratch_init_from": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/training/ops/minit2i_ops.py",
+    "scope": "MiniT2I handler/adapterのscopeとFLAN-T5/load-time scratch/final-layer initialization用。IrisはQwen3-VL/native Iris model loaderを呼ぶ。Iris TE LoRA/scratch parityが実装済みとは扱わない。minit2i_label_drop_rateはshared legacy CFG aliasのためこの分類から除外。 2026-10-10 source/handler/adapter dispatchとfrontend architecture gatesの静的評価。CPU/GPU対応や不正値拒否の受入証拠ではない。詳細 docs/audits/IRIS_3B_FOREIGN_OPTION_SCOPE_AUDIT.md。"
+  },
+  "minit2i_inherit_final_layer": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/training/ops/minit2i_ops.py",
+    "scope": "MiniT2I handler/adapterのscopeとFLAN-T5/load-time scratch/final-layer initialization用。IrisはQwen3-VL/native Iris model loaderを呼ぶ。Iris TE LoRA/scratch parityが実装済みとは扱わない。minit2i_label_drop_rateはshared legacy CFG aliasのためこの分類から除外。 2026-10-10 source/handler/adapter dispatchとfrontend architecture gatesの静的評価。CPU/GPU対応や不正値拒否の受入証拠ではない。詳細 docs/audits/IRIS_3B_FOREIGN_OPTION_SCOPE_AUDIT.md。"
+  },
+  "krea2_lora_scope": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/training/adapters/krea2_adapter.py",
+    "scope": "Krea2 handler/adapterとKrea2 discrete-flow objective用。Irisはcheckpoint cfg.flowとresolution_shiftを使うnative RGB discrete scheduleでありKrea2 parameterを読まない。 2026-10-10 source/handler/adapter dispatchとfrontend architecture gatesの静的評価。CPU/GPU対応や不正値拒否の受入証拠ではない。詳細 docs/audits/IRIS_3B_FOREIGN_OPTION_SCOPE_AUDIT.md。"
+  },
+  "krea2_lr_factor": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/training/adapters/krea2_adapter.py",
+    "scope": "Krea2 handler/adapterとKrea2 discrete-flow objective用。Irisはcheckpoint cfg.flowとresolution_shiftを使うnative RGB discrete scheduleでありKrea2 parameterを読まない。 2026-10-10 source/handler/adapter dispatchとfrontend architecture gatesの静的評価。CPU/GPU対応や不正値拒否の受入証拠ではない。詳細 docs/audits/IRIS_3B_FOREIGN_OPTION_SCOPE_AUDIT.md。"
+  },
+  "krea2_discrete_flow_shift": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/training/adapters/krea2_adapter.py",
+    "scope": "Krea2 handler/adapterとKrea2 discrete-flow objective用。Irisはcheckpoint cfg.flowとresolution_shiftを使うnative RGB discrete scheduleでありKrea2 parameterを読まない。 2026-10-10 source/handler/adapter dispatchとfrontend architecture gatesの静的評価。CPU/GPU対応や不正値拒否の受入証拠ではない。詳細 docs/audits/IRIS_3B_FOREIGN_OPTION_SCOPE_AUDIT.md。"
+  },
+  "ming_image_01_sample_layers": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/models/ming_image_01/training_options.py",
+    "scope": "Ming Design/Layer previewとnative caption/vision conditioner group/rates用。IrisはRGB B3HWでlayer frame axisとMing caption/vision bridgeを持たず、独自y_embedder bridgeのみを選択する。 2026-10-10 source/handler/adapter dispatchとfrontend architecture gatesの静的評価。CPU/GPU対応や不正値拒否の受入証拠ではない。詳細 docs/audits/IRIS_3B_FOREIGN_OPTION_SCOPE_AUDIT.md。"
+  },
+  "ming_conditioner_groups": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/models/ming_image_01/training_options.py",
+    "scope": "Ming Design/Layer previewとnative caption/vision conditioner group/rates用。IrisはRGB B3HWでlayer frame axisとMing caption/vision bridgeを持たず、独自y_embedder bridgeのみを選択する。 2026-10-10 source/handler/adapter dispatchとfrontend architecture gatesの静的評価。CPU/GPU対応や不正値拒否の受入証拠ではない。詳細 docs/audits/IRIS_3B_FOREIGN_OPTION_SCOPE_AUDIT.md。"
+  },
+  "ming_conditioner_lrs": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/models/ming_image_01/training_options.py",
+    "scope": "Ming Design/Layer previewとnative caption/vision conditioner group/rates用。IrisはRGB B3HWでlayer frame axisとMing caption/vision bridgeを持たず、独自y_embedder bridgeのみを選択する。 2026-10-10 source/handler/adapter dispatchとfrontend architecture gatesの静的評価。CPU/GPU対応や不正値拒否の受入証拠ではない。詳細 docs/audits/IRIS_3B_FOREIGN_OPTION_SCOPE_AUDIT.md。"
+  },
+  "sensenova_sample_timestep_shift": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/training/ops/sensenova_ops.py",
+    "scope": "SenseNova MoT generation/sampleとFM KV streaming用。Iris sample key capabilityからSenseNova controlsは除外され、Iris generate_sampleはnative flow/CFGとIris conditioning cacheを使う。Iris timestep schedule拡張の同等化を済みとはしない。 2026-10-10 source/handler/adapter dispatchとfrontend architecture gatesの静的評価。CPU/GPU対応や不正値拒否の受入証拠ではない。詳細 docs/audits/IRIS_3B_FOREIGN_OPTION_SCOPE_AUDIT.md。"
+  },
+  "sensenova_sample_img_cfg_scale": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/training/ops/sensenova_ops.py",
+    "scope": "SenseNova MoT generation/sampleとFM KV streaming用。Iris sample key capabilityからSenseNova controlsは除外され、Iris generate_sampleはnative flow/CFGとIris conditioning cacheを使う。Iris timestep schedule拡張の同等化を済みとはしない。 2026-10-10 source/handler/adapter dispatchとfrontend architecture gatesの静的評価。CPU/GPU対応や不正値拒否の受入証拠ではない。詳細 docs/audits/IRIS_3B_FOREIGN_OPTION_SCOPE_AUDIT.md。"
+  },
+  "sensenova_sample_cfg_norm": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/training/ops/sensenova_ops.py",
+    "scope": "SenseNova MoT generation/sampleとFM KV streaming用。Iris sample key capabilityからSenseNova controlsは除外され、Iris generate_sampleはnative flow/CFGとIris conditioning cacheを使う。Iris timestep schedule拡張の同等化を済みとはしない。 2026-10-10 source/handler/adapter dispatchとfrontend architecture gatesの静的評価。CPU/GPU対応や不正値拒否の受入証拠ではない。詳細 docs/audits/IRIS_3B_FOREIGN_OPTION_SCOPE_AUDIT.md。"
+  },
+  "sensenova_sample_kv_cache_streaming": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/training/ops/sensenova_ops.py",
+    "scope": "SenseNova MoT generation/sampleとFM KV streaming用。Iris sample key capabilityからSenseNova controlsは除外され、Iris generate_sampleはnative flow/CFGとIris conditioning cacheを使う。Iris timestep schedule拡張の同等化を済みとはしない。 2026-10-10 source/handler/adapter dispatchとfrontend architecture gatesの静的評価。CPU/GPU対応や不正値拒否の受入証拠ではない。詳細 docs/audits/IRIS_3B_FOREIGN_OPTION_SCOPE_AUDIT.md。"
+  },
+  "qwen_debug_latent_view": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/training/ops/qwen_image_21_ops.py",
+    "scope": "Qwen latent debugとQwen transformer_variant/ConvRot BF16 backward cache・prefetch用。Iris packed baseは別quantization/training_memory ownershipとdequant-forward契約。Qwen設定を保存できてもIris性能・適用の証拠にはならない。Iris fused-kernel実装/測定は未完了。 2026-10-10 source/handler/adapter dispatchとfrontend architecture gatesの静的評価。CPU/GPU対応や不正値拒否の受入証拠ではない。詳細 docs/audits/IRIS_3B_FOREIGN_OPTION_SCOPE_AUDIT.md。"
+  },
+  "qwen_convrot_training_forward": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/training/ops/qwen_image_21_ops.py",
+    "scope": "Qwen latent debugとQwen transformer_variant/ConvRot BF16 backward cache・prefetch用。Iris packed baseは別quantization/training_memory ownershipとdequant-forward契約。Qwen設定を保存できてもIris性能・適用の証拠にはならない。Iris fused-kernel実装/測定は未完了。 2026-10-10 source/handler/adapter dispatchとfrontend architecture gatesの静的評価。CPU/GPU対応や不正値拒否の受入証拠ではない。詳細 docs/audits/IRIS_3B_FOREIGN_OPTION_SCOPE_AUDIT.md。"
+  },
+  "qwen_convrot_backward_cache_blocks": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/training/ops/qwen_image_21_ops.py",
+    "scope": "Qwen latent debugとQwen transformer_variant/ConvRot BF16 backward cache・prefetch用。Iris packed baseは別quantization/training_memory ownershipとdequant-forward契約。Qwen設定を保存できてもIris性能・適用の証拠にはならない。Iris fused-kernel実装/測定は未完了。 2026-10-10 source/handler/adapter dispatchとfrontend architecture gatesの静的評価。CPU/GPU対応や不正値拒否の受入証拠ではない。詳細 docs/audits/IRIS_3B_FOREIGN_OPTION_SCOPE_AUDIT.md。"
+  },
+  "qwen_convrot_backward_prefetch_depth": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/training/ops/qwen_image_21_ops.py",
+    "scope": "Qwen latent debugとQwen transformer_variant/ConvRot BF16 backward cache・prefetch用。Iris packed baseは別quantization/training_memory ownershipとdequant-forward契約。Qwen設定を保存できてもIris性能・適用の証拠にはならない。Iris fused-kernel実装/測定は未完了。 2026-10-10 source/handler/adapter dispatchとfrontend architecture gatesの静的評価。CPU/GPU対応や不正値拒否の受入証拠ではない。詳細 docs/audits/IRIS_3B_FOREIGN_OPTION_SCOPE_AUDIT.md。"
+  },
+  "audio_loss_weight": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/training/ops/minimax_h3_ops.py",
+    "scope": "MiniMax-H3 joint video/audio lossのaudio branch重み。Iris native architectureにはaudio head/targetがなくRGB velocity lossのみ。音声objectiveの追加は単なるweight配線では実現しない。 2026-10-10 source/handler/adapter dispatchとfrontend architecture gatesの静的評価。CPU/GPU対応や不正値拒否の受入証拠ではない。詳細 docs/audits/IRIS_3B_FOREIGN_OPTION_SCOPE_AUDIT.md。"
   }
 }

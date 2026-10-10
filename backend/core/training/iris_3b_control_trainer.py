@@ -35,8 +35,12 @@ def validate_control_configuration(train, control):
         raise ValueError("Iris control condition_cache_mode requires on_the_fly or pre_generate")
     if control.get("conditioning_mode",TRAINING_DEFAULTS["conditioning_mode"]) not in ("preprocessor","outpaint"):
         raise ValueError("Iris control conditioning_mode requires preprocessor or outpaint")
-    if control.get("condition_preprocessors"):
-        raise ValueError("Iris training condition preprocessors/cache integration is pending; supply paired references or use outpaint")
+    from core.models.iris_3b.condition_cache import processors
+    names=processors(control.get("condition_preprocessors"))
+    if names and control.get("conditioning_mode",TRAINING_DEFAULTS["conditioning_mode"])=="outpaint":
+        raise ValueError("Iris outpaint conditioning cannot combine with image preprocessors")
+    if names and train.get("danbooru_aug_enable",TRAINING_DEFAULTS["danbooru_aug_enable"]):
+        raise ValueError("Iris generated conditions with online image augmentation require paired exposure alignment, which is pending")
 
 
 class Iris3BControlTrainer(ControlNetTrainer):
@@ -115,9 +119,25 @@ class Iris3BControlTrainer(ControlNetTrainer):
             state = json.loads(state_path.read_text(encoding="utf-8"))
             if state.get("global_step") != step:
                 raise ValueError("Iris control checkpoint and training state step disagree")
+            seed = state.get("iris_control_condition_seed")
+            if seed is not None:
+                if type(seed) is not int or seed < 0:
+                    raise ValueError("Iris control condition seed requires a nonnegative integer")
+                self.run_seed = seed
 
     def _cleanup_old_checkpoints(self, max_step_saves_to_keep):
         return BaseTrainer._cleanup_old_checkpoints(self, max_step_saves_to_keep)
+
+    def condition_provider(self):
+        if not hasattr(self,"_iris_condition_provider"):
+            from core.models.iris_3b.condition_cache import IrisConditionProvider
+            self._iris_condition_provider=IrisConditionProvider(self.condition_preprocessors,
+                self.condition_cache_mode,self.output_dir,self.run_seed)
+        self._iris_condition_provider.seed = self.run_seed
+        return self._iris_condition_provider
+
+    def load_native_condition(self,item,width,height,epoch):
+        return self.condition_provider().load(item,width,height,epoch)
 
     def train(self, datasets, *args, **kwargs):
         arguments = inspect.signature(BaseTrainer.train).bind(self, datasets, *args, **kwargs).arguments
@@ -126,6 +146,8 @@ class Iris3BControlTrainer(ControlNetTrainer):
             raise ValueError("Iris control requires aligned resize geometry without crop augmentation")
         if arguments.get("latent_encoding_mode", TRAINING_DEFAULTS["latent_encoding_mode"]) == "pre_encoded_cache":
             raise ValueError("Iris control pre-encoded image crop alignment is pending")
+        if not self._is_outpaint_mode:
+            self.condition_provider().prepare(datasets,progress=arguments.get("progress_callback"),stop_check=self._check_stop_requested)
         return super().train(datasets, *args, **kwargs)
 
     def generate_sample(self, *args, **kwargs):
@@ -134,3 +156,8 @@ class Iris3BControlTrainer(ControlNetTrainer):
         options=dict(arguments.arguments);options.pop("self")
         options["seed"]=self._resolve_sample_seed(options["seed"])
         return self._dispatch_sample(**options)
+
+    def cleanup(self):
+        provider=getattr(self,"_iris_condition_provider",None)
+        if provider is not None:provider.processor.loaded_preprocessors.clear()
+        super().cleanup()

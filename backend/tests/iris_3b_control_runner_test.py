@@ -134,7 +134,7 @@ def test_request_yaml_runner_native_updates_and_resume(tmp_path,monkeypatch,mode
     (dict(blocks_to_swap=1),"blocks_to_swap"),(dict(num_optimizer_groups=2),"num_optimizer_groups"),
     (dict(lllite_rank=0),"positive integer"),(dict(lllite_conditioning_channels=True),"positive integer"),
     (dict(condition_cache_mode="broken"),"condition_cache_mode"),
-    (dict(condition_preprocessors=["invert"]),"preprocessors/cache integration"),(dict(torch_compile="default"),"torch.compile")])
+    (dict(condition_preprocessors=["unknown"]),"canonical processor names"),(dict(torch_compile="default"),"torch.compile")])
 def test_yaml_preflight_refuses_before_loading(tmp_path,monkeypatch,patch,message):
     donor,_,root=setup(tmp_path,monkeypatch,"cpu_prefetch");donor.cleanup()
     import core.models.iris_3b.loader as loader

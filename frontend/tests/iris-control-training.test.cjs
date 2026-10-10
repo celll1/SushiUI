@@ -43,9 +43,9 @@ test('legacy selecting outpaint keeps the required Standard transition', () => {
   assert.deepEqual(h.updates, [['conditioning_mode', 'outpaint'], ['controlnet_type', 'standard']]);
   assert.equal(render('controlnetType', false, 'outpaint').tree.props.children[1].props.disabled, true);
 });
-test('Iris paired condition label does not promise unimplemented auto preprocessing', () => {
+test('Iris conditioning choice describes both paired references and source processing', () => {
   const h = render('conditioningMode', true);
-  assert.equal(h.tree.props.children[0].props.children, 'Paired reference image');
+  assert.equal(h.tree.props.children[0].props.children, 'Paired reference / source preprocessing');
 });
 
 function defaults(params, schemaTrainingDefaults) {
@@ -70,4 +70,37 @@ test('restored values survive schema defaults and missing defaults invent no val
   assert.deepEqual(defaults({ controlnet_type: 'standard', controlnet_init_from_unet: true, lllite_conditioning_channels: 9, lllite_rank: 7 },
     { controlnet_type: 'lllite', lllite_rank: 3 }), { controlnetType: 'standard', controlnetInitFromUnet: true, llliteConditioningChannels: 9, llliteRank: 7 });
   assert.deepEqual(defaults({}, null), {});
+});
+
+let processorEffect;
+function findEffect(node) {
+  if (ts.isCallExpression(node) && node.expression.getText(source) === 'useEffect' && node.arguments[0]?.getText(source).includes('getAvailablePreprocessors')) processorEffect = node.arguments[0].getText(source);
+  ts.forEachChild(node, findEffect);
+}
+findEffect(source); assert.ok(processorEffect);
+function processorLookup(iris = true, ready = true) {
+  let resolve, reject; const pending = new Promise((yes, no) => { resolve = yes; reject = no; });
+  const names = [], errors = []; let calls = 0;
+  const scope = { exports: {}, isIris3BModel: iris, capabilitiesReady: ready,
+    getAvailablePreprocessors: () => { calls++; return pending; },
+    setNativeConditionProcessors: value => names.push(JSON.parse(JSON.stringify(value))),
+    setNativeConditionProcessorError: value => errors.push(value) };
+  const compiled = ts.transpileModule('exports.cleanup = (' + processorEffect + ')();', { compilerOptions: { target: ts.ScriptTarget.ES2020 } });
+  vm.runInNewContext(compiled.outputText, scope);
+  return { names, errors, resolve, reject, cleanup: scope.exports.cleanup, get calls() { return calls; } };
+}
+const flushLookup = () => new Promise(resolve => setImmediate(resolve));
+test('native processor choices come from the backend inventory', async () => {
+  const h = processorLookup(); h.resolve({ preprocessors: [{ id: 'canny' }, { id: 'scribble_pidinet' }] }); await flushLookup();
+  assert.deepEqual(h.names, [['canny', 'scribble_pidinet']]); assert.deepEqual(h.errors, [null]);
+});
+test('processor lookup waits for backend capabilities and native architecture', () => {
+  assert.equal(processorLookup(false).calls, 0); assert.equal(processorLookup(true, false).calls, 0);
+});
+test('processor lookup failure is visible', async () => {
+  const h = processorLookup(); h.reject(new Error('backend unavailable')); await flushLookup(); assert.match(h.errors[1], /backend unavailable/);
+});
+test('late lookup result and error cannot update after unmount', async () => {
+  const success = processorLookup(); success.cleanup(); success.resolve({ preprocessors: [{ id: 'canny' }] }); await flushLookup(); assert.deepEqual(success.names, []);
+  const failure = processorLookup(); failure.cleanup(); failure.reject(new Error('late')); await flushLookup(); assert.deepEqual(failure.errors, [null]);
 });

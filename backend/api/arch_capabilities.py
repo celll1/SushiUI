@@ -1219,7 +1219,7 @@ for _a in sorted(TRAINING_DECLARED_ARCHS - {"sd15", "sdxl", "sensenova", "iris_3
         "(controlnet_trainer._create_adapter selects ControlNetSDXLAdapter or "
         "ControlNetSD15Adapter and has no branch for this architecture)")
 
-for _param, _value in (("controlnet_type", "lllite"), ("condition_preprocessors", None), ("bucket_strategy", "resize"),
+for _param, _value in (("controlnet_type", "lllite"), ("bucket_strategy", "resize"),
                         ("crop_augment_enable", False), ("blocks_to_swap", 0),
                         ("num_optimizer_groups", 0), ("tread_enable", False),
                         ("dit_partition_training_enabled", False),

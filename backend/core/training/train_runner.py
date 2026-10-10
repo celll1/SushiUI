@@ -2816,6 +2816,8 @@ def _apply_training_progress(run, phase, step, total, epoch=0, loss=None,
         run.phase_detail = f"Planning crop schedule: {step}/{total} images"
     elif phase == "latent_cache":
         run.phase_detail = f"Encoding latents: {step}/{total} items"
+    elif phase == "condition_cache":
+        run.phase_detail = detail or f"Preparing control conditions: {step}/{total} images"
     elif phase == "text_encoder_cache":
         run.phase_detail = f"Encoding captions: {step}/{total} captions"
     elif phase == "sampling":

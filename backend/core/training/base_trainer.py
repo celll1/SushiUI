@@ -5577,6 +5577,8 @@ class BaseTrainer(ABC):
             "gauss_next": random_state[2],
         }
         if getattr(self, "is_iris_3b", False):
+            if self.config.get("training_method") == "controlnet":
+                state_serializable["iris_control_condition_seed"] = self.run_seed
             live_random = random.getstate()
             state_serializable["iris_step_python_random_state"] = {
                 "version": live_random[0], "state": list(live_random[1]),
@@ -19794,6 +19796,9 @@ class BaseTrainer(ABC):
                                     print(f"{self.log_prefix} WARNING: Failed to build outpaint condition for {image_path}: {e}")
                                     condition_images_list.append(None)
                                     loss_weight_maps_list.append(None)
+                            elif self.is_iris_3b:
+                                condition_images_list.append(self.load_native_condition(item,width,height,epoch))
+                                loss_weight_maps_list.append(None)
                             else:
                                 reference_images = item.get("reference_images", [])
                                 if reference_images:

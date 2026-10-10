@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { X, Save, FolderOpen, Trash2 } from "lucide-react";
-import { getDiTRewiringSchema, createTrainingRun, updateTrainingRun, listDatasets, Dataset, TrainingRun, getModels, DatasetConfigItem, SenseNovaTaskView, getRandomCaption, getSamplers, getScheduleTypes, listTrainingPresets, createTrainingPreset, deleteTrainingPreset, TrainingPreset, getTrainingRunParams, updateTrainingConfig, getControlNets, SamplePrompt, TrainingRunCreateRequest, listTrainingRuns, trainingMethodUnsupportedReason, trainingFeatureUnsupportedReason, trainingRequiredValues, TrainingRequiredValue, trainingFeatureAdvisory, TrainingFeatureAdvisory, archDisplayName, cfgUncondDropDefault, trainingSampleParameterSupported, trainingSampleNote, trainableAdapterAlgorithms, adapterTrainingRefusalReason, weightDecomposeTrainable, decomposedAdapterFamily, getLrSchedulePreview, LrSchedulePreview, getDatasetLatentCache, LatentCacheStatus } from "@/utils/api";
+import { getDiTRewiringSchema, createTrainingRun, updateTrainingRun, listDatasets, Dataset, TrainingRun, getModels, DatasetConfigItem, SenseNovaTaskView, getRandomCaption, getSamplers, getScheduleTypes, listTrainingPresets, createTrainingPreset, deleteTrainingPreset, TrainingPreset, getTrainingRunParams, updateTrainingConfig, getControlNets, getAvailablePreprocessors, SamplePrompt, TrainingRunCreateRequest, listTrainingRuns, trainingMethodUnsupportedReason, trainingFeatureUnsupportedReason, trainingRequiredValues, TrainingRequiredValue, trainingFeatureAdvisory, TrainingFeatureAdvisory, archDisplayName, cfgUncondDropDefault, trainingSampleParameterSupported, trainingSampleNote, trainableAdapterAlgorithms, adapterTrainingRefusalReason, weightDecomposeTrainable, decomposedAdapterFamily, getLrSchedulePreview, LrSchedulePreview, getDatasetLatentCache, LatentCacheStatus } from "@/utils/api";
 import { useStartup } from "@/contexts/StartupContext";
 import { fetchTrainingDefaults } from "@/utils/api";
 import { saveTempImage, loadTempImage, deleteTempImageRef } from "@/utils/tempImageStorage";
@@ -971,6 +971,19 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const isQwenImage21Model = getModelArchitecture(baseModelPath) === "qwen_image_21";
   const isMingImageModel = getModelArchitecture(baseModelPath) === "ming_image_01";
   const isIris3BModel = getModelArchitecture(baseModelPath) === "iris_3b";
+  const [nativeConditionProcessors, setNativeConditionProcessors] = useState<string[]>([]);
+  const [nativeConditionProcessorError, setNativeConditionProcessorError] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    if (!isIris3BModel || !capabilitiesReady) return;
+    setNativeConditionProcessorError(null);
+    getAvailablePreprocessors().then(result => {
+      if (active) setNativeConditionProcessors(result.preprocessors.map(value => value.id));
+    }).catch(error => {
+      if (active) setNativeConditionProcessorError(error instanceof Error ? error.message : String(error));
+    });
+    return () => { active = false; };
+  }, [isIris3BModel, capabilitiesReady]);
   const preservingRestoredRecipe = restoredRecipeRef.current?.base_model_path === baseModelPath
     && restoredRecipeRef.current?.training_method === trainingMethod;
   useEffect(() => {
@@ -3500,7 +3513,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 }}
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               >
-                <option value="preprocessor">{isIris3BModel ? "Paired reference image" : "Preprocessor (paired / aux)"}</option>
+                <option value="preprocessor">{isIris3BModel ? "Paired reference / source preprocessing" : "Preprocessor (paired / aux)"}</option>
                 <option value="outpaint">Outpaint-native (crop→full)</option>
               </select>
               <p className="text-xs text-gray-500 mt-1">Outpaint-native builds a self-supervised crop-to-full conditioning pair from each dataset item's own image (no paired condition images needed).</p>
@@ -3714,13 +3727,13 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             {conditioningMode === "preprocessor" && (
               <div>
                 <label className="block text-xs text-gray-400 mb-1">Condition Image Preprocessors</label>
+                {isIris3BModel && nativeConditionProcessorError && <p role="alert" className="text-xs text-red-400">Could not load processor choices: {nativeConditionProcessorError}</p>}
                 <div className="flex flex-wrap gap-2 mt-1">
-                  {["canny", "hed", "lineart", "lineart_anime", "depth_midas", "depth_zoe", "normal_bae", "openpose", "pidi", "shuffle", "teed", "anyline"].map((pp) => (
+                  {(isIris3BModel ? nativeConditionProcessors : ["canny", "hed", "lineart", "lineart_anime", "depth_midas", "depth_zoe", "normal_bae", "openpose", "pidi", "shuffle", "teed", "anyline"]).map((pp) => (
                     <label key={pp} className="flex items-center space-x-1 cursor-pointer">
                       <input
                         type="checkbox"
                         checked={conditionPreprocessors.includes(pp)}
-                        disabled={isIris3BModel}
                         onChange={(e) => {
                           if (e.target.checked) {
                             updateParam("condition_preprocessors", [...conditionPreprocessors, pp]);
@@ -3734,7 +3747,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     </label>
                   ))}
                 </div>
-                <p className="text-xs text-gray-500 mt-1">{isIris3BModel ? "Training preprocessor/cache generation is pending. Supply paired reference images or choose Outpaint-native." : "Auto-generate condition images when reference images are not provided. Multiple selections = random per image."}</p>
+                <p className="text-xs text-gray-500 mt-1">{isIris3BModel ? "Paired references take priority. Otherwise preprocess the full source, then resize to the target. Selection is deterministic per image and epoch. Online image augmentation with generated conditions remains pending." : "Auto-generate condition images when reference images are not provided. Multiple selections = random per image."}</p>
               </div>
             )}
 
@@ -3743,7 +3756,6 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <label className="block text-xs text-gray-400 mb-1">Cache Mode</label>
                 <select
                   value={conditionCacheMode}
-                  disabled={isIris3BModel}
                   onChange={(e) => updateParam("condition_cache_mode", e.target.value as "on_the_fly" | "pre_generate")}
                   className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
                 >

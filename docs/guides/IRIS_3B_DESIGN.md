@@ -4484,3 +4484,48 @@ The exhaustive385-option table now records275 bounded CPU,5 bounded GPU,
 rows are controlnet_init_from_unet and condition_cache_mode. The CPU control-type
 receipt covers LLLite and Standard refusal, not Standard implementation.
 Main7d24f293 was inspected read-only; only owner's untracked cache remains.
+
+
+## Native training conditions and cache progress (2026-10-11)
+
+Iris LLLite training now consumes canonical processor selections obtained from
+`/api/v1/controlnet/preprocessors`. A paired reference takes priority; otherwise
+the full source image is processed before resizing to the target RGB geometry.
+Selection depends on restored run seed, epoch and source identity without
+consuming training RNG. `on_the_fly` computes per batch without disk cache;
+`pre_generate` prepares every selected processor for the initial eligible
+dataset with cancellation and `condition_cache` progress. Later new or changed
+items are computed on demand. Missing sources and detector failures propagate.
+
+Derived PNGs under the run's `cache/iris_conditions` identify source pixels,
+processor code, canonical defaults and dependency versions. Payload hashes are
+validated; changed inputs and corrupt entries regenerate. Atomic publication
+leaves no partial entry on failure. Replacing external detector weights without
+changing dependency versions is not tracked by this signature. Learned detector
+execution and device residency still require separate acceptance.
+
+Resize-only geometry remains required. Crop/pre-encoded alignment, online
+augmentation with generated conditions, Standard native control and its
+copy/random initialization remain pending. The frontend exposes fetched canonical
+choices and cache modes, rejects stale lookup results after unmount, shows lookup
+errors, and monitors condition-cache progress. Static review covers API types,
+defaults, state transitions, error and cancellation paths; owner build/type-check
+and actual browser acceptance remain pending.
+
+Bounded CPU receipts cover independent none/invert/canny pixel oracles, paired
+priority, both cache modes through the actual public runner constructor and real
+optimizer updates, and random-seed checkpoint continuation. The modes produce
+identical four-update weights for a fixed seed. These do not establish full
+DB-backed worker/HTTP, official-weight control GPU or all processor combinations.
+The exhaustive385-option census now records277 bounded CPU,5 bounded GPU,
+9 refusal-only,89 foreign static,1 unassessed and4 notices.
+`controlnet_init_from_unet` is the remaining unassessed row. Generation-job HTTP
+and public generation capability acceptance remain unfinished.
+
+Validation:176 related backend cases passed; five changed production modules
+compile and import with CUDA untouched. Actual frontend JSX/function tests:38
+passed. OpenAPI YAML parses and the385-row census check passes. Receipts:
+TEMP/iris-condition-cache-resume-final.txt and TEMP/iris-condition-cache-ui-final.txt.
+Condition seed is stored in the Iris control training-state sidecar; legacy
+sidecars lacking it retain configured seed and cannot establish identical
+generated-condition selection with a newly drawn random seed.

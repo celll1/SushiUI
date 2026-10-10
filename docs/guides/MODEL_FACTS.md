@@ -3523,8 +3523,9 @@ The public runner selects the Iris-specific frozen-base LLLite trainer.
 Paired RGB and self-supervised RGB/RGBA outpaint, native artifacts, inventory
 path weight initialization and MNT/GAS batch-boundary continuation have bounded
 CPU receipts. Seam rings use pixels rather than SD latent cells. Frontend/schema
-contracts expose its required settings. Standard native control and training
-processor/cache generation remain pending; nonempty processor selection is
-refused rather than ignored. Full worker/HTTP, official-weight control GPU and
+contracts expose its required settings. Canonical source preprocessing and validated pre-generated caches are connected
+for static resize-aligned datasets, with paired-reference priority and restored
+seed selection. Classical processors have bounded CPU receipts; learned detector
+success, online augmentation/crop alignment and Standard native control remain pending. Full worker/HTTP, official-weight control GPU and
 owner UI/build receipts remain open. See the latest
 [control design](IRIS_3B_CONTROL_TRAINING_DESIGN.md).

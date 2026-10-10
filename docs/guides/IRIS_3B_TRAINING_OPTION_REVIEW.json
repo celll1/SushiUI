@@ -1910,8 +1910,13 @@
     "scope": "Public request→generated YAML→runner preflight→actual main() constructor expression→native Iris trainer: tiny FP32 32px, paired RGB / outpaint RGB / outpaint RGBA, CPU-prefetch and onthefly TE, MNT2/GAS2 updates and batch-boundary optimizer/artifact continuation. Nondefault crop/anchor/feather/loss knobs arrive intact; 1/2-pixel seam rings match an independent per-pixel neighborhood oracle. Relative inventory path warm-start restores native control weights without optimizer/cursor resume. Standard control remains unimplemented and is explicitly refused; LLLite init_from_unet does not copy base weights. This is bounded constructor-path/actual trainer evidence, not full DB/worker subprocess HTTP or official-weight GPU/owner UI acceptance; arbitrary crops, partition, swap, compile, pretrained mismatch combinations and all-value sweeps are not implied."
   },
   "condition_preprocessors": {
-    "status": "CPU 拒否検証（未実装）",
-    "evidence": "backend/tests/iris_3b_control_runner_test.py",
-    "scope": "Native public YAML refuses non-empty training condition_preprocessors before base loading; these shared fields have no image-generation/cache consumer in the current trainer. Paired reference conditions and self-supervised outpaint are connected. Implementing native preprocessing and both cache modes remains required; generation-only preprocessing receipts do not prove training support."
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_condition_cache_test.py",
+    "scope": "canonical 27候補の契約、none/invert/canny の非正方形入力と paired 優先、full-source処理後resize、seed/epoch/image選択、2 cache modeのpublic runner実更新/再開、破損・入力変更・停止・atomic公開をCPU確認。learned detector成功/GPU、online augmentation/crop alignment、全worker HTTPは未受入。"
+  },
+  "condition_cache_mode": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_condition_cache_test.py",
+    "scope": "canonical 27候補の契約、none/invert/canny の非正方形入力と paired 優先、full-source処理後resize、seed/epoch/image選択、2 cache modeのpublic runner実更新/再開、破損・入力変更・停止・atomic公開をCPU確認。learned detector成功/GPU、online augmentation/crop alignment、全worker HTTPは未受入。"
   }
 }

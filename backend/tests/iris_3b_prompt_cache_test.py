@@ -210,3 +210,26 @@ def test_tokenizer_metadata_change_invalidates():
     encoder.tokenizer.vocab_size = 101
     conditions(instance)
     assert len(encoder.calls) == 4
+
+
+def test_adapter_cache_identity_and_bypass_keep_base_entry_independent():
+    instance, encoder = setup()
+    from api.param_defaults import image_defaults_for_arch
+    values = image_defaults_for_arch("iris_3b") | request()
+    guidance = resolve_guidance(values) | resolve_nag(values)
+    cfg = instance.iris_3b_components["config"].text_encoder
+    def run(**kwargs):
+        return encode_conditioning(encoder, cfg, values, guidance, "cpu", "model-a", **kwargs)[0].embeddings
+    baseline = run().clone()
+    encoder.positive.embeddings.add_(1)
+    adapted = run(cache_identity=("adapter-digest", .5, True)).clone()
+    assert not torch.equal(adapted, baseline)
+    encoder.positive.embeddings.add_(1)
+    assert torch.equal(run(cache_identity=("adapter-digest", .5, True)), adapted)
+    live = run(cache_enabled=False).clone()
+    assert not torch.equal(live, adapted)
+    encoder.positive.embeddings.add_(1)
+    assert not torch.equal(run(cache_enabled=False), live)
+    assert torch.equal(run(), baseline)
+    assert torch.equal(run(cache_identity=("adapter-digest", .5, True)), adapted)
+    assert encoder.moves[-1] == "cpu"

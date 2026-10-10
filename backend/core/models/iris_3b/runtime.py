@@ -24,7 +24,7 @@ def training_loss(model, cfg, pixels, embeddings, mask, *, timestep_idx=None, no
 @torch.no_grad()
 def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, seed,
            device, sampler, strength=1.0, source=None, mask=None, step_callback=None,
-           cancelled=None, before_step=None, guidance=None, fix_steps=None, outpaint_noise_init=False, nag_negative=None, attention_type=None, schedule_type=None, control_context=None):
+           cancelled=None, before_step=None, guidance=None, fix_steps=None, outpaint_noise_init=False, nag_negative=None, attention_type=None, schedule_type=None, control_context=None, conditioning_provider=None):
     from .sampling_schedule import time_grid, validate_schedule
     schedule_type = validate_schedule(schedule_type)
     controls = resolve_guidance(guidance)
@@ -82,22 +82,27 @@ def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, s
         raise IrisCancelled("Iris generation cancelled")
     if source is not None and strength == 0:
         return source.clone()
-    cond = positive.embeddings.to(device=device, dtype=dtype)
-    cond_mask = positive.mask.to(device=device)
-    null = None
-    cfg_mask = None
-    if requires_negative(cfg_scale, controls):
-        if negative is None:
-            raise ValueError("Iris CFG requires negative/null conditioning")
-        null = negative.embeddings.to(device=device, dtype=dtype).expand(batch, *([-1] * (cond.ndim - 1)))
-        null_mask = negative.mask.to(device=device).expand(batch, -1)
-        cfg_mask = torch.cat([null_mask, cond_mask])
-    nag_text = nag_mask = None
-    if nag_enabled(nag_controls):
-        if nag_negative is None:
-            raise ValueError("Iris NAG requires negative conditioning")
-        nag_text=nag_negative.embeddings.to(device=device,dtype=dtype).expand(batch,*([-1]*(cond.ndim-1)))
-        nag_mask=nag_negative.mask.to(device=device).expand(batch,-1)
+    def prepare_conditioning(positive, negative, nag_negative):
+        if positive.embeddings.shape[0] != batch:
+            raise ValueError("Iris scheduled conditioning must preserve batch size")
+        cond = positive.embeddings.to(device=device, dtype=dtype)
+        cond_mask = positive.mask.to(device=device)
+        null = None
+        cfg_mask = None
+        if requires_negative(cfg_scale, controls):
+            if negative is None:
+                raise ValueError("Iris CFG requires negative/null conditioning")
+            null = negative.embeddings.to(device=device, dtype=dtype).expand(batch, *([-1] * (cond.ndim - 1)))
+            null_mask = negative.mask.to(device=device).expand(batch, -1)
+            cfg_mask = torch.cat([null_mask, cond_mask])
+        nag_text = nag_mask = None
+        if nag_enabled(nag_controls):
+            if nag_negative is None:
+                raise ValueError("Iris NAG requires negative conditioning")
+            nag_text=nag_negative.embeddings.to(device=device,dtype=dtype).expand(batch,*([-1]*(cond.ndim-1)))
+            nag_mask=nag_negative.mask.to(device=device).expand(batch,-1)
+        return cond, cond_mask, null, cfg_mask, nag_text, nag_mask
+    cond, cond_mask, null, cfg_mask, nag_text, nag_mask = prepare_conditioning(positive, negative, nag_negative)
     def check_cancel():
         if cancelled is not None and cancelled():
             raise IrisCancelled("Iris generation cancelled")
@@ -139,6 +144,11 @@ def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, s
             current_control=bundle.at_step(index-1,total)
         if before_step is not None:
             before_step(index-1,total)
+        if conditioning_provider is not None:
+            check_cancel()
+            # Refresh after adapter activation; Heun corrections share this step's encoding.
+            cond, cond_mask, null, cfg_mask, nag_text, nag_mask = prepare_conditioning(
+                *conditioning_provider(index-1,total))
         if mask is not None:
             known = (1 - s) * source + s * noise
             x = mask * x + (1 - mask) * known

@@ -5315,3 +5315,27 @@ parity. That final case passes in TEMP/iris-full-text-sharded-lifecycle.txt.
 The typed-prop UI recheck passes in iris-full-text-final-ui-typed.txt, including
 Full TE6 and Control7 frontend cases and frozen-bundle retention. This replaces
 its earlier UI receipt; no frontend type-check/build was run.
+
+
+## TE adapter generation groundwork: scheduled conditioning
+
+The sampler now accepts an internal conditioning provider after per-step adapter
+activation. It refreshes positive, CFG-negative and NAG-negative tensors and
+masks together; Heun's correction uses the same step's encoding. The provider
+receives the actual denoising step count for truncated img2img schedules and
+never runs after observed cancellation. Existing callers retain fixed encoding.
+The live encoder cache accepts an adapter-state identity or a read/write bypass,
+so transient adapter embeddings need not pollute the frozen-base cache.
+
+| TE adapter surface | Current evidence | Remaining work |
+| --- | --- | --- |
+| Scheduled sampler conditioning | Native Euler/Heun/DPM++2M fixed-provider exact parity; changing CFG embeddings/masks reach every prediction | Connect installed decoder adapters and cache identity in generation pipeline |
+| Adapter conditioning cache | Separate identity entries and live bypass preserve the frozen-base entry | Derive identity from loaded decoder adapter weights, strength and active state |
+| Public TE LoRA training/generation | Still explicitly pending; Full decoder training remains supported | Decoder target/key serialization, optimizer/resume, session installation, API/UI capability changes and official-weight acceptance |
+
+CPU verification:195 cases pass across scheduled conditioning, prompt cache,
+native model, generation pipeline, NAG and guidance suites. Changed backend
+files compile and production modules import with CUDA uninitialized. No GPU
+or frontend build acceptance is claimed. Receipt:
+TEMP/iris-scheduled-conditioning-final.txt. This is preparatory implementation,
+not a claim that public TE LoRA is enabled or the integration goal is complete.

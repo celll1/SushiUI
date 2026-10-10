@@ -3577,3 +3577,9 @@ sampling and resume are CPU verified with floating/ConvRot bases; Standard needs
 groups or fused backward, while LLLite adapters remain resident. Physical CUDA
 transfer and official-weight Control acceptance remain pending.
 See iris_3b_control_memory_test.py and the latest control design.
+
+
+Native Iris Standard/LLLite Control region training is CPU verified for aligned
+full-canvas conditions, weighted/normalized outpaint maps, 2/4 regions and actual
+update/sample/save/resume. Partition outpaint seam-gradient loss remains refused;
+official-weight GPU memory/quality remains pending. See the latest Control design.

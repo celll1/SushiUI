@@ -1,4 +1,4 @@
-"""Native Iris LLLite lifecycle and pre-load runner configuration gates."""
+"""Native Iris Control lifecycle and pre-load runner configuration gates."""
 import inspect
 import json
 from pathlib import Path
@@ -15,10 +15,14 @@ def validate_control_configuration(train, control):
     """Run before loading the base for both generated YAML and direct construction."""
     if control.get("type", TRAINING_DEFAULTS["controlnet_type"]) not in ("lllite","standard"):
         raise ValueError("Iris control type requires standard or lllite")
-    for key in ("tread_enable", "blockskip_enable",
-                "dit_partition_training_enabled", "qwen_partition_training_enabled"):
+    for key in ("tread_enable", "blockskip_enable"):
         if train.get(key, TRAINING_DEFAULTS[key]):
             raise ValueError(f"Iris control {key} integration is pending")
+    from core.models.iris_3b.partition_training import config_value
+    if (config_value(train,"training_enabled")
+            and control.get("conditioning_mode",TRAINING_DEFAULTS["conditioning_mode"])=="outpaint"
+            and control.get("outpaint_seam_grad_lambda",TRAINING_DEFAULTS["outpaint_seam_grad_lambda"])):
+        raise ValueError("Iris partition Control seam-gradient loss is pending")
     for key in ("blocks_to_swap", "num_optimizer_groups"):
         value=train.get(key,TRAINING_DEFAULTS[key])
         if type(value) is not int or value < 0:

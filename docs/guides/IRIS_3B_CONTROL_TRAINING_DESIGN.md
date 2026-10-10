@@ -1018,3 +1018,42 @@ statically reviewed. Owner build/type-check/browser acceptance remains pending.
 Official-weight Control GPU acceptance also remains pending. The385-row census
 retains its bounded status definitions; this closes public constructor/sampling
 wiring, not every option combination or full model parity.
+
+
+## Native Control region training
+
+Standard/LLLite now enter the shared native region backward path. A full-canvas
+condition field supplies aligned regional trunk/PiT tokens; its encoder graph is
+shared across sequential regions. Both the frozen base and Standard branch honor
+the partition checkpoint depth and restore their prior policies. Null-teacher
+prediction receives the same Control context. Native Full/LoRA behavior remains
+unchanged.
+
+Core losses use the full-image mask mean when normalization is enabled. Applying
+each core's own mask mean would change the objective when mask coverage differs.
+Ring-weighted masks are supported. Outpaint seam-gradient loss across region
+boundaries remains unimplemented and is refused before loading when partitioning
+is requested; direct region execution also checks the constraint. Samples remain
+full-frame. Existing partition incompatibilities (fused backward, Block Swap,
+REPA, TREAD, stochastic depth, folded BlockSkip and auxiliary crop loss) remain.
+
+The independent CPU oracle stitches every regional prediction into one full
+image, then compares loss, every Control parameter gradient, text/condition input
+gradients and frozen-base ownership with sequential backward. It covers Standard/
+LLLite, 2/4 cores, normalized/unnormalized maps and checkpoint ON/OFF. Actual
+trainer fixtures exercise preprocessor/outpaint, MNT2/GAS2, guidance ON/OFF,
+updated weights, per-step samples, saved-state restoration and continuation.
+Canonical/legacy API request-YAML-runner construction and update also pass.
+Official-weight GPU memory/quality and owner frontend build remain pending.
+See iris_3b_control_partition_test.py and the latest receipt below.
+
+
+Final receipt: TEMP/iris-control-partition-acceptance-final2.txt,233 passing
+backend cases (36 new Control region cases plus related native Full/LoRA/global/
+guidance and Control regressions). Five changed production modules, including
+api.routes, compile/import with CUDA untouched. The region/swap/group Pydantic
+field descriptions match OpenAPI, and their defaults match TRAINING_DEFAULTS.
+Related frontend suites40 passed (TEMP/iris-control-partition-ui.txt). Static UI
+review confirms shared option serialization/defaults and available Iris controls;
+no new state/cancellation path was introduced. Owner build/type-check remains
+pending. The385-row census write/check passes with unchanged bounded status counts.

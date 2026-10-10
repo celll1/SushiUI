@@ -6988,6 +6988,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   Local attention changes the training objective. CUDA memory, speed and quality remain unmeasured.
                   Requires conventional backward. Block swap, REPA, TREAD, stochastic depth, folded BlockSkip,
                   crop decode loss and extra regularization are pending.
+                  Standard and LLLite Control support aligned conditions and full-image outpaint loss normalization.
+                  Control region training requires seam-gradient loss to be zero; ring-weighted loss remains supported.
                 </p>
                 <label className="flex items-center gap-2 text-xs text-gray-300">
                   <input type="checkbox" disabled={loading}

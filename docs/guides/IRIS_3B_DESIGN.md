@@ -4889,3 +4889,16 @@ statically reviewed. Owner build/type-check/browser acceptance remains pending.
 Official-weight Control GPU acceptance also remains pending. The385-row census
 retains its bounded status definitions; this closes public constructor/sampling
 wiring, not every option combination or full model parity.
+
+
+Native Standard/LLLite Control now supports region training with full-canvas
+condition fields and full-image normalized outpaint maps. The independent
+stitched-output gradient oracle and public request-YAML-runner acceptance live in
+iris_3b_control_partition_test.py. Outpaint seam-gradient loss across regions,
+physical CUDA memory/quality and incompatible partition combinations remain open;
+see the Native Control region training section in IRIS_3B_CONTROL_TRAINING_DESIGN.md.
+
+Final Control region acceptance:233 backend passes and40 related frontend passes;
+all five production modules compile/import without CUDA initialization. Pydantic/
+OpenAPI descriptions and central defaults match;385-row census audit passes.
+Receipts and limits are in the latest Control training design section.

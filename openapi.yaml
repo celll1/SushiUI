@@ -27879,6 +27879,10 @@ components:
             native RGB Full/LoRA on native/residual/hybrid topology with conventional
             backward, including trainable global summaries. Noise and shifted timesteps
             are shared across the full canvas; cores contribute area-weighted loss.
+            Native Iris Standard/LLLite Control also supports aligned condition fields,
+            ring-weighted outpaint maps and full-image loss normalization. Control
+            partitioning requires outpaint_seam_grad_lambda=0; seam-gradient loss
+            across region boundaries remains pending. Sampling remains full-frame.
             Local attention changes the objective relative to full-frame attention. Iris
             fused backward, block swap, REPA, TREAD, stochastic depth, folded BlockSkip,
             crop decode loss and additional regularization combinations remain pending

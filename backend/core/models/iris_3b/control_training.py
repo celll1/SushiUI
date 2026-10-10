@@ -59,6 +59,17 @@ class RGBControlReduction:
             loss=loss+self.seam_lambda*numerator/denominator
         return loss
 
+    def region(self,box):
+        if self.seam_lambda:
+            raise ValueError("Iris partition Control seam-gradient loss is pending")
+        weights=self.weights[...,box.top:box.bottom,box.left:box.right]
+        denominator=self.weights.flatten(1).mean(1).clamp_min(1e-8) if self.normalize else 1.
+        def reduce(prediction,target):
+            if prediction.shape!=target.shape or prediction.shape!=(weights.shape[0],3,*weights.shape[-2:]):
+                raise ValueError("Iris Control region loss disagrees with core geometry")
+            return ((prediction.float()-target.float()).square()*weights).flatten(1).mean(1)/denominator
+        return reduce
+
     @staticmethod
     def _masked_mean(values,mask):
         count=mask.flatten(1).sum(1)

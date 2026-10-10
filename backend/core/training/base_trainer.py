@@ -12559,8 +12559,6 @@ class BaseTrainer(ABC):
             if self.is_iris_3b:
                 from core.models.iris_3b.partition_training import region_count
                 if region_count(self,mnt_latents)>1:
-                    if ctx.use_condition_images:
-                        raise ValueError("Iris partitioned control training is pending; full-frame control is required")
                     return self._execute_iris_partitioned_forward_backward(ctx,loss_scale=loss_scale)
             loss, pred_loss, recon_loss = self.arch.train_step(self, ctx)
         elif self.is_flux2:

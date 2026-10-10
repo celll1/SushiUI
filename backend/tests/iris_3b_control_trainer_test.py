@@ -132,7 +132,7 @@ def test_native_constructor_refuses_unwired_combinations_before_component_loadin
     opts={}
     if bad=="swap":opts["blocks_to_swap"]=-1
     if bad=="standard_unfused":opts.update(controlnet_type="standard",blocks_to_swap=1,train_config={"optimizer":"adamw"})
-    if bad=="partition":opts["train_config"]={"dit_partition_training_enabled":True}
+    if bad=="partition":opts.update(train_config={"dit_partition_training_enabled":True},conditioning_mode="outpaint",outpaint_seam_grad_lambda=.1)
     if bad=="compile":opts["train_config"]={"torch_compile":"default"}
     if bad=="routing":opts["train_config"]={"tread_enable":True}
     kwargs=dict(model_path=str(root),output_dir=str(tmp_path/"fail"),controlnet_type="lllite")

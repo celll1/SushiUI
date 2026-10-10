@@ -1,5 +1,5 @@
 """Core-weighted sequential Iris region backward under one full-canvas noise draw."""
-from contextlib import contextmanager,nullcontext
+from contextlib import contextmanager,nullcontext,ExitStack
 from dataclasses import replace
 import math
 import time
@@ -97,6 +97,10 @@ def backward_regions(trainer,ctx,*,plan,backward_scale):
         raise ValueError('Iris partition regularization is pending')
     from core.training.ops.iris_3b_ops import prepare_training_pair,_validate_pixels
     clean=ctx.latents.to(device=trainer.device,dtype=trainer.training_dtype);_validate_pixels(trainer,clean)
+    from .control_training import control_context,loss_reduction
+    reducer=loss_reduction(trainer,ctx,clean)
+    if reducer is not None and reducer.seam_lambda:
+        raise ValueError('Iris partition Control seam-gradient loss is pending')
     p=trainer.iris_3b_config.model.patch_size
     if tuple(clean.shape[-2:])!=(plan.full_height*p,plan.full_width*p):raise ValueError('Iris partition plan disagrees with full canvas')
     validate_partition_regions(plan.full_height,plan.full_width,plan.regions)
@@ -113,20 +117,25 @@ def backward_regions(trainer,ctx,*,plan,backward_scale):
     shared_graph=any(v.grad_fn is not None for v in (noisy,embeddings))
     pred_items=clean.new_zeros(clean.shape[0],dtype=torch.float32);combined_items=torch.zeros_like(pred_items)
     totals=clean.new_zeros(3,dtype=torch.float32)
-    capture=getattr(trainer,'convergence_diagnostics_enable',False) or ctx.debug_save_path is not None
+    capture=reducer is not None or getattr(trainer,'convergence_diagnostics_enable',False) or ctx.debug_save_path is not None
     stitched=torch.empty_like(clean,device='cpu',dtype=torch.float32) if capture else None
     profiling=config_value(trainer.config,"profile")
     if profiling and clean.device.type=="cuda":torch.cuda.synchronize(clean.device)
     started=time.perf_counter()
     precision=lambda:torch.autocast(device_type=torch.device(trainer.device).type,dtype=trainer.training_dtype) if trainer.mixed_precision else nullcontext()
     guidance_metrics={}
-    with checkpoint_scope(trainer.transformer,trainer.config):
+    with ExitStack() as scopes:
+        scopes.enter_context(checkpoint_scope(trainer.transformer,trainer.config))
+        branch=getattr(getattr(trainer,'controlnet',None),'branch',None)
+        if ctx.use_condition_images and branch is not None:scopes.enter_context(checkpoint_scope(branch,trainer.config))
+        control=control_context(trainer,ctx,clean)
+        shared_graph=shared_graph or (control is not None and control.field.values.grad_fn is not None)
         null_canvas=None;effective=None
         if declaration is not None and bool(selected.any()):
             null_canvas=torch.empty_like(target)
             for region in plan.regions:
                 context=IrisPartitionInput(plan.full_height,plan.full_width,region.input,summary_pixels)
-                teacher=teacher_prediction(trainer,crop(noisy,region.input),model_time,selected,partition_input=context)
+                teacher=teacher_prediction(trainer,crop(noisy,region.input),model_time,selected,partition_input=context,control_context=control)
                 core=region.core
                 null_canvas[...,p*core.top:p*core.bottom,p*core.left:p*core.right]=crop(teacher,region.core_in_input)
             cap=value(trainer.config,"guidance_loss_extrapolation_max_rms")
@@ -139,13 +148,16 @@ def backward_regions(trainer,ctx,*,plan,backward_scale):
             if check is not None:check()
             with precision():
                 prediction=trainer.transformer(crop(noisy,region.input).to(trainer.weight_dtype),model_time,
-                    embeddings,y_mask=mask,partition_input=IrisPartitionInput(plan.full_height,plan.full_width,region.input,summary_pixels)).x
+                    embeddings,y_mask=mask,partition_input=IrisPartitionInput(plan.full_height,plan.full_width,region.input,summary_pixels),
+                    **({"control_context":control} if control is not None else {})).x
             prediction=crop(prediction,region.core_in_input).float()
             expected=crop(target,region.core)
             if prediction.shape!=expected.shape:raise ValueError('Iris partition prediction disagrees with supervised core')
             _,per_item,metrics=objective(trainer,prediction,expected,
                 None if null_canvas is None else crop(null_canvas,region.core),sigma.flatten(),
-                declaration,mix,selected,effective_scale_override=effective)
+                declaration,mix,selected,effective_scale_override=effective,
+                loss_reducer=None if reducer is None else reducer.region(PartitionBox(
+                    p*region.core.top,p*region.core.left,p*region.core.bottom,p*region.core.right)))
             recovered=crop(noisy,region.core).float()-sigma*prediction
             recon=(recovered-crop(clean,region.core).float()).square().mean((1,2,3))
             combined=(1-weight)*per_item+weight*recon
@@ -171,6 +183,8 @@ def backward_regions(trainer,ctx,*,plan,backward_scale):
     if getattr(trainer,'_collect_concept_sample_loss',False):trainer._pending_concept_sample_loss=combined_items
     if stitched is not None:
         recovered=noisy.detach().float().cpu()-sigma.detach().float().cpu()*stitched
+        if reducer is not None:
+            reducer.monitor(trainer,stitched.to(clean),target,recovered.to(clean),clean,sigma)
         if getattr(trainer,'convergence_diagnostics_enable',False):trainer.capture_predicted_latent(recovered.to(clean))
         if ctx.debug_save_path is not None:
             from pathlib import Path

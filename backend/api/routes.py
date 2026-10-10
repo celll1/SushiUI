@@ -15659,7 +15659,7 @@ class TrainingRunCreateRequest(BaseModel):
     latent_encoding_swap_interval: int = Field(default=TRAINING_DEFAULTS["latent_encoding_swap_interval"], description="VAE swap buffer interval. Native Iris uses on-the-fly RGB processing, so this saved setting is unused.")
 
     # Block Swap settings (training VRAM optimization)
-    blocks_to_swap: int = 0  # Number of transformer blocks to swap (0 to disable)
+    blocks_to_swap: int = Field(default=TRAINING_DEFAULTS["blocks_to_swap"], description='Number of transformer layers streamed between CPU and GPU during training. Iris counts trunk blocks followed by Pixel-head blocks (0 through 27 for the official 24+4 layout). Its shared modulation cores remain resident. Iris requires CUDA and gradient checkpointing; shared fused-update restrictions apply. Native Iris Control streams the frozen base; Standard also streams its independent branch and requires fused optimizer groups or a fused-backward optimizer. LLLite keeps its adapter parameters resident and supports a regular optimizer with zero groups. Native Control sampling preserves mutable CPU masters. Hybrid Iris remains incompatible with Block Swap. SenseNova accepts 0 through 41 and uses branch-aware slots: the understanding and generation halves of the same physical layer are independent transfer keys. It requires gradient checkpointing when non-zero. With SenseNova LoRA only frozen base weights are streamed; full fine-tuning writes updated weights back to their CPU masters.')
     use_pinned_memory: bool = Field(default=TRAINING_DEFAULTS["use_pinned_memory"], description="Request pinned host buffers for block swap, including Iris trunk and Pixel-head blocks. Effective only when block swap is active; allocation may fall back to unpinned buffers. Separate from optimizer_state_host_resident.")
     sensenova_mot_phase_eviction: bool = TRAINING_DEFAULTS["sensenova_mot_phase_eviction"]
     # SenseNova full fine-tune only: split the backward at the prefix KV cache so
@@ -15775,7 +15775,7 @@ class TrainingRunCreateRequest(BaseModel):
         return value
     block_swap_h2d_only: bool = TRAINING_DEFAULTS["block_swap_h2d_only"]  # FLUX.2 LoRA: H2D-only swap (no device->host of frozen base)
     block_swap_ring_size: int = TRAINING_DEFAULTS["block_swap_ring_size"]  # GPU weight-buffer ring slots (>=1)
-    num_optimizer_groups: int = 0  # Number of optimizer groups for fused optimizer (0 to disable, recommended 4-10)
+    num_optimizer_groups: int = Field(default=TRAINING_DEFAULTS["num_optimizer_groups"], description="Fused optimizer group count. Iris requires Block Swap and at least one group per streamed block plus one resident group. Groups never span streamed blocks, and unused parameters do not delay their updates. Native Iris Standard Control separates resident weights and streamed branch blocks; frozen base parameters are excluded. Native LLLite groups contain only its resident adapter parameters. Zero selects the architecture's ordinary or per-parameter fused route.")
 
     # Per-bucket activation offload dispatcher (proactive, OOM-detection-free)
     activation_dispatch_enable: bool = TRAINING_DEFAULTS["activation_dispatch_enable"]
@@ -15856,7 +15856,7 @@ class TrainingRunCreateRequest(BaseModel):
             validate_training_features(self.model_dump(), architecture)
         return self
 
-    dit_partition_training_enabled: bool = Field(default=TRAINING_DEFAULTS["dit_partition_training_enabled"], description='Architecture-gated complete-coverage DiT region training. Iris supports native RGB Full/LoRA on native/residual/hybrid topology with conventional backward, including trainable global summaries. Noise and shifted timesteps are shared across the full canvas; cores contribute area-weighted loss. Local attention changes the objective relative to full-frame attention. Iris fused backward, block swap, REPA, TREAD, stochastic depth, folded BlockSkip, crop decode loss and additional regularization combinations remain pending and are refused.')
+    dit_partition_training_enabled: bool = Field(default=TRAINING_DEFAULTS["dit_partition_training_enabled"], description='Architecture-gated complete-coverage DiT region training. Iris supports native RGB Full/LoRA on native/residual/hybrid topology with conventional backward, including trainable global summaries. Noise and shifted timesteps are shared across the full canvas; cores contribute area-weighted loss. Native Iris Standard/LLLite Control also supports aligned condition fields, ring-weighted outpaint maps and full-image loss normalization. Control partitioning requires outpaint_seam_grad_lambda=0; seam-gradient loss across region boundaries remains pending. Sampling remains full-frame. Local attention changes the objective relative to full-frame attention. Iris fused backward, block swap, REPA, TREAD, stochastic depth, folded BlockSkip, crop decode loss and additional regularization combinations remain pending and are refused.')
     dit_partition_mode: Literal["fixed", "token_threshold"] = TRAINING_DEFAULTS["dit_partition_mode"]
     dit_partition_fixed_count: Literal[2, 4] = TRAINING_DEFAULTS["dit_partition_fixed_count"]
     dit_partition_full_frame_max_tokens: int = Field(

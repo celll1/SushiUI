@@ -2948,3 +2948,39 @@ publication/inspection path, not only request serialization. Census generation
 and check, changed-backend compilation/real imports and diff whitespace checks
 pass. CUDA remains uninitialized. Existing Transformers/CPU-autocast warnings
 remain; no production server or owner frontend build was started.
+
+
+## Dataset rescan defaults and Iris consumption (2026-10-10)
+
+Missing raw training configuration now persists the central rescan_before_training
+default instead of null. The UI submission and selector also consult fetched
+schema defaults; the selector is disabled with a loading placeholder before the
+schema arrives. Explicit legacy booleans keep their existing path/off meaning,
+and explicit null remains distinguishable in YAML. No API field or mode changes.
+
+| Mode | Physical data / snapshot evidence | Iris training evidence |
+|---|---|---|
+| off | Deleted images are skipped by the snapshot reader; newly added images remain unindexed; DB captions stay unchanged | Native full/LoRA consume the surviving snapshot |
+| path | Added/deleted paths trigger real reconciliation; caption-only edits alone do not trigger it | Native full/LoRA consume reconciled images/captions |
+| smart | Path and newer sidecar caption mtimes trigger reconciliation | Native full/LoRA consume updated caption-only snapshots |
+| force | Reconciliation occurs independent of drift | Native full/LoRA consume the refreshed snapshot |
+
+Seventeen new CPU cases cover four modes × path/caption-only changes × full/LoRA,
+plus central-default/legacy YAML preservation. They use physical RGB images,
+sidecars, SQLite, the real scanner and get_dataset_items_fast. Only thumbnail
+output is stubbed. Each snapshot then executes native Iris MNT2's two optimizer
+updates with finite changed weights. Eleven existing scan cancellation-dispatch,
+snapshot and orphan-cache cleanup cases also pass (28 total); these are bounded
+CPU contracts, not live HTTP start/WS skip lifecycle acceptance. Initial new
+fixtures used the wrong keyword-only helper signature and counted MNT2 as one
+optimizer update; corrected fixtures use the existing helper and two-update ABI.
+
+Static frontend review covers request types, schema loading, controlled select
+state, explicit off/legacy booleans, submission fallback and existing create/edit
+error paths. OpenAPI already documents the same four modes/default and legacy
+boolean contract; no endpoint/parameter shape changed. Owner build/type-check/
+browser, large datasets, concurrent filesystem mutation and GPU acceptance remain
+open. Changed backend files pass py_compile and real API/config/runner imports,
+with CUDA uninitialized. The census moves this one item from unassessed to bounded
+CPU:173 CPU,5 GPU,6 refusal-only,44 foreign static,155 unassessed and2 notices,
+total385. This does not establish complete dataset_configs or live rescan coverage.

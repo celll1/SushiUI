@@ -75,6 +75,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const restoredRecipeRef = useRef<Partial<TrainingRunCreateRequest> | null>(null);
   const { trainingDefaults, trainingSampleDefaultsByArch, trainingGuidanceLossDefaultsByArch, timestepDefaultsByArch, bundleVaeDefaultsByArch, archCapabilities } = useStartup();
   const schemaTrainingDefaults = trainingDefaults as Partial<TrainingRunCreateRequest> | null;
+  const rescanBeforeTraining = params.rescan_before_training ?? schemaTrainingDefaults?.rescan_before_training;
   const [rewiringArchitectures, setRewiringArchitectures] = useState<string[]>([]);
   const [validatedRewiring, setValidatedRewiring] = useState<{ modelPath: string; input: DiTRewiringSpec | null | undefined } | null>(null);
   useEffect(() => {
@@ -1165,7 +1166,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       outpaint_seam_ring_width: trainingMethod === "controlnet" && params.conditioning_mode === "outpaint" ? params.outpaint_seam_ring_width : undefined,
       outpaint_seam_grad_lambda: trainingMethod === "controlnet" && params.conditioning_mode === "outpaint" ? params.outpaint_seam_grad_lambda : undefined,
       outpaint_loss_normalize: trainingMethod === "controlnet" && params.conditioning_mode === "outpaint" ? params.outpaint_loss_normalize : undefined,
-      rescan_before_training: params.rescan_before_training ?? "off",
+      rescan_before_training: rescanBeforeTraining,
       priority_training: priorityEnabled && priorityText.trim() ? {
         entries: priorityText.trim().split("\n").map(line => line.trim()).filter(Boolean),
         multiplier: priorityMultiplier,
@@ -9000,14 +9001,16 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             </label>
             <select
               id="rescan-before-training"
+              disabled={!schemaTrainingDefaults}
               value={
-                typeof params.rescan_before_training === "boolean"
-                  ? (params.rescan_before_training ? "path" : "off")
-                  : (params.rescan_before_training ?? "off")
+                typeof rescanBeforeTraining === "boolean"
+                  ? (rescanBeforeTraining ? "path" : "off")
+                  : (rescanBeforeTraining ?? "")
               }
               onChange={(e) => updateParam("rescan_before_training", e.target.value as "off" | "path" | "smart" | "force")}
               className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-sm text-gray-200 focus:ring-blue-500 focus:border-blue-500"
             >
+              {!schemaTrainingDefaults && <option value="" disabled>Loading defaults...</option>}
               <option value="off">Off — skip pre-flight check</option>
               <option value="path">Path drift only — detect added / missing files</option>
               <option value="smart">Smart — path drift + caption mtime (catches in-place edits)</option>

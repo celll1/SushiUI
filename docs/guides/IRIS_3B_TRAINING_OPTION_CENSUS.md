@@ -6,11 +6,11 @@
 未個別評価の項目は未完了の評価・実装作業です。個別 GPU 検証と API／owner UI acceptance は別 gate です。
 
 - 全 defaults: 385
-- CPU 一部検証: 172
+- CPU 一部検証: 173
 - CPU 拒否検証（未実装）: 6
 - GPU 一部検証: 5
 - 他architecture専用（静的評価）: 44
-- 未個別評価: 156
+- 未個別評価: 155
 - 現状未消費・shared 通知: 1
 - 静的確認・モデル入力非適用: 1
 - Defaults declaration SHA-256: `ec05b1df3a187105e58b4c97b23af992ff62950a43ca7262b308f545919706f7`
@@ -327,7 +327,7 @@
 | `outpaint_loss_normalize` | `False` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `outpaint_edge_feather_min_px` | `0.0` | 未個別評価 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/controlnet_trainer.py](../../backend/core/training/controlnet_trainer.py) |
 | `outpaint_edge_feather_max_px` | `0.0` | 未個別評価 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/controlnet_trainer.py](../../backend/core/training/controlnet_trainer.py) |
-| `rescan_before_training` | `"off"` | 未個別評価 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/training_config.py](../../backend/core/training/training_config.py) |
+| `rescan_before_training` | `"off"` | CPU 一部検証: [backend/tests/iris_3b_dataset_rescan_test.py](../../backend/tests/iris_3b_dataset_rescan_test.py)<br>共有preflight rescanのoff/path/smart/force×物理画像追加削除/caption-only drift×Iris full/LoRA。実SQLite/画像/sidecarでdetect_drift、実scanner、raw training snapshotの画像経路・caption・寸法を確認し、そのsnapshotで実native RGB MNT2の2 optimizer更新・重み更新・有限性を確認。省略YAMLは中央defaultを参照、明示bool/nullは保持。frontendはschema default、読込中disable/placeholder、legacy bool表示・submitを静的確認。API start/WS skipのlive lifecycle、走査中変更、大規模dataset、GPU/owner UI/buildは未受入。thumbnail作成のみstub; scan/DB/snapshot/学習は実経路。 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/training_config.py](../../backend/core/training/training_config.py) |
 | `cfg_uncond_drop_rate` | `None` | CPU 一部検証: [backend/tests/iris_3b_full_trainer_test.py](../../backend/tests/iris_3b_full_trainer_test.py)<br>batched CFG null／shared MNT／accumulation／scheduled sample の subset。MNT×fused の全組合せは未検証。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/arch_capabilities.py](../../backend/api/arch_capabilities.py) |
 | `cfg_uncond_drop_per_mnt` | `True` | CPU 一部検証: [backend/tests/iris_3b_full_trainer_test.py](../../backend/tests/iris_3b_full_trainer_test.py)<br>batched CFG null／shared MNT／accumulation／scheduled sample の subset。MNT×fused の全組合せは未検証。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `anima_lora_scope` | `"attention,mlp,llm_adapter"` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |

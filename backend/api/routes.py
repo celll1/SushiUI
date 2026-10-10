@@ -15195,6 +15195,7 @@ class ConceptBatchOrderRequest(BaseModel):
         return self
 
 class TrainingRunCreateRequest(BaseModel):
+    """Iris rejects text/image/vision encoder training and reference conditioning before weights load; sample reference_image_path remains available for diagnostic GT only."""
     dataset_id: Optional[int] = None  # Deprecated - use dataset_configs instead
     dataset_configs: Optional[List[DatasetConfigItem]] = None  # Multiple datasets with filters
     run_name: Optional[str] = None  # Optional - will use UUID if not provided
@@ -15800,8 +15801,8 @@ class TrainingRunCreateRequest(BaseModel):
         from core.training.training_config import _detect_arch
         architecture = _detect_arch(self.base_model_path)
         if architecture == "iris_3b":
-            from core.models.iris_3b.training_contract import validate_training_objective
-            validate_training_objective(self.model_dump())
+            from core.models.iris_3b.training_contract import validate_training_options
+            validate_training_options(self.model_dump())
         if architecture == "anima":
             from core.models.anima.partition_training import validate_training_options
             validate_training_options(self.model_dump(), method=self.training_method)

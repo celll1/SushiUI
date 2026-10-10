@@ -708,5 +708,255 @@
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_full_export_test.py",
     "scope": "単一/shard native floating full checkpointから共通export jobがConvRot変換・保存・厳密reload・finite forward。元weight/state/optimizer bytes不変、既存出力拒否/置換・publish失敗復旧、packed/外部source拒否、fullのみpreflight・YAMLとschema一致。training_sample_images_testの独立ASGIで実background POST/GET export完了も確認。公式weight/GPU再生成・自動学習完了worker全経路・owner UIは未受入。"
+  },
+  "chimera_training_stage": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "Chimera固有のunderstanding/teacher/conditioning bridgeとsource/target flow座標・校正・prefix prefetch。Irisはnative RGB flowとy_embedderを使い、このChimera component/stageをロードしない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "chimera_flow_version": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "Chimera固有のunderstanding/teacher/conditioning bridgeとsource/target flow座標・校正・prefix prefetch。Irisはnative RGB flowとy_embedderを使い、このChimera component/stageをロードしない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "chimera_v2_parameterization": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "Chimera固有のunderstanding/teacher/conditioning bridgeとsource/target flow座標・校正・prefix prefetch。Irisはnative RGB flowとy_embedderを使い、このChimera component/stageをロードしない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "chimera_v2_latent_mean": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "Chimera固有のunderstanding/teacher/conditioning bridgeとsource/target flow座標・校正・prefix prefetch。Irisはnative RGB flowとy_embedderを使い、このChimera component/stageをロードしない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "chimera_v2_latent_centered_second_moment": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "Chimera固有のunderstanding/teacher/conditioning bridgeとsource/target flow座標・校正・prefix prefetch。Irisはnative RGB flowとy_embedderを使い、このChimera component/stageをロードしない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "chimera_v2_calibration": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "Chimera固有のunderstanding/teacher/conditioning bridgeとsource/target flow座標・校正・prefix prefetch。Irisはnative RGB flowとy_embedderを使い、このChimera component/stageをロードしない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "chimera_bridge_align_steps": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "Chimera固有のunderstanding/teacher/conditioning bridgeとsource/target flow座標・校正・prefix prefetch。Irisはnative RGB flowとy_embedderを使い、このChimera component/stageをロードしない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "chimera_allow_unaligned_scratch": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "Chimera固有のunderstanding/teacher/conditioning bridgeとsource/target flow座標・校正・prefix prefetch。Irisはnative RGB flowとy_embedderを使い、このChimera component/stageをロードしない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "chimera_conditioning_cache": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "Chimera固有のunderstanding/teacher/conditioning bridgeとsource/target flow座標・校正・prefix prefetch。Irisはnative RGB flowとy_embedderを使い、このChimera component/stageをロードしない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "chimera_prefix_prefetch": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "Chimera固有のunderstanding/teacher/conditioning bridgeとsource/target flow座標・校正・prefix prefetch。Irisはnative RGB flowとy_embedderを使い、このChimera component/stageをロードしない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "chimera_prefix_prefetch_device": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "Chimera固有のunderstanding/teacher/conditioning bridgeとsource/target flow座標・校正・prefix prefetch。Irisはnative RGB flowとy_embedderを使い、このChimera component/stageをロードしない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "chimera_prefix_prefetch_depth": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "Chimera固有のunderstanding/teacher/conditioning bridgeとsource/target flow座標・校正・prefix prefetch。Irisはnative RGB flowとy_embedderを使い、このChimera component/stageをロードしない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "chimera_bridge_lr": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "Chimera固有のunderstanding/teacher/conditioning bridgeとsource/target flow座標・校正・prefix prefetch。Irisはnative RGB flowとy_embedderを使い、このChimera component/stageをロードしない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "chimera_context_dropout": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "Chimera固有のunderstanding/teacher/conditioning bridgeとsource/target flow座標・校正・prefix prefetch。Irisはnative RGB flowとy_embedderを使い、このChimera component/stageをロードしない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "chimera_clip_hidden_weight": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "Chimera固有のunderstanding/teacher/conditioning bridgeとsource/target flow座標・校正・prefix prefetch。Irisはnative RGB flowとy_embedderを使い、このChimera component/stageをロードしない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "chimera_clip_pooled_weight": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "Chimera固有のunderstanding/teacher/conditioning bridgeとsource/target flow座標・校正・prefix prefetch。Irisはnative RGB flowとy_embedderを使い、このChimera component/stageをロードしない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "sensenova_mot_phase_eviction": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "SenseNova固有のMoT understanding/generation half、fm_modules、phase eviction/refiner/patch migration/noise calibration。Irisにはこれらのmodule/phase契約がない。shared BaseTrainerに属性を格納することはIrisで実行される証拠ではない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "sensenova_four_phase_eviction": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "SenseNova固有のMoT understanding/generation half、fm_modules、phase eviction/refiner/patch migration/noise calibration。Irisにはこれらのmodule/phase契約がない。shared BaseTrainerに属性を格納することはIrisで実行される証拠ではない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "sensenova_four_phase_shared_prefix": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "SenseNova固有のMoT understanding/generation half、fm_modules、phase eviction/refiner/patch migration/noise calibration。Irisにはこれらのmodule/phase契約がない。shared BaseTrainerに属性を格納することはIrisで実行される証拠ではない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "sensenova_four_phase_grad_reduction": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "SenseNova固有のMoT understanding/generation half、fm_modules、phase eviction/refiner/patch migration/noise calibration。Irisにはこれらのmodule/phase契約がない。shared BaseTrainerに属性を格納することはIrisで実行される証拠ではない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "sensenova_full_finetune_save_format": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "SenseNova固有のMoT understanding/generation half、fm_modules、phase eviction/refiner/patch migration/noise calibration。Irisにはこれらのmodule/phase契約がない。shared BaseTrainerに属性を格納することはIrisで実行される証拠ではない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "sensenova_mot_pageable_staging": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "SenseNova固有のMoT understanding/generation half、fm_modules、phase eviction/refiner/patch migration/noise calibration。Irisにはこれらのmodule/phase契約がない。shared BaseTrainerに属性を格納することはIrisで実行される証拠ではない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "sensenova_mot_overlap_transfer": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "SenseNova固有のMoT understanding/generation half、fm_modules、phase eviction/refiner/patch migration/noise calibration。Irisにはこれらのmodule/phase契約がない。shared BaseTrainerに属性を格納することはIrisで実行される証拠ではない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "sensenova_train_fm_modules": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "SenseNova固有のMoT understanding/generation half、fm_modules、phase eviction/refiner/patch migration/noise calibration。Irisにはこれらのmodule/phase契約がない。shared BaseTrainerに属性を格納することはIrisで実行される証拠ではない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "sensenova_train_generation_norms": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "SenseNova固有のMoT understanding/generation half、fm_modules、phase eviction/refiner/patch migration/noise calibration。Irisにはこれらのmodule/phase契約がない。shared BaseTrainerに属性を格納することはIrisで実行される証拠ではない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "sensenova_train_scopes": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "SenseNova固有のMoT understanding/generation half、fm_modules、phase eviction/refiner/patch migration/noise calibration。Irisにはこれらのmodule/phase契約がない。shared BaseTrainerに属性を格納することはIrisで実行される証拠ではない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "sensenova_gen_patch": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "SenseNova固有のMoT understanding/generation half、fm_modules、phase eviction/refiner/patch migration/noise calibration。Irisにはこれらのmodule/phase契約がない。shared BaseTrainerに属性を格納することはIrisで実行される証拠ではない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "sensenova_latent_refiner": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "SenseNova固有のMoT understanding/generation half、fm_modules、phase eviction/refiner/patch migration/noise calibration。Irisにはこれらのmodule/phase契約がない。shared BaseTrainerに属性を格納することはIrisで実行される証拠ではない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "sensenova_refiner_width": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "SenseNova固有のMoT understanding/generation half、fm_modules、phase eviction/refiner/patch migration/noise calibration。Irisにはこれらのmodule/phase契約がない。shared BaseTrainerに属性を格納することはIrisで実行される証拠ではない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "sensenova_refiner_depth": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "SenseNova固有のMoT understanding/generation half、fm_modules、phase eviction/refiner/patch migration/noise calibration。Irisにはこれらのmodule/phase契約がない。shared BaseTrainerに属性を格納することはIrisで実行される証拠ではない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "sensenova_refiner_training_mode": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "SenseNova固有のMoT understanding/generation half、fm_modules、phase eviction/refiner/patch migration/noise calibration。Irisにはこれらのmodule/phase契約がない。shared BaseTrainerに属性を格納することはIrisで実行される証拠ではない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "sensenova_refiner_lr_factor": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "SenseNova固有のMoT understanding/generation half、fm_modules、phase eviction/refiner/patch migration/noise calibration。Irisにはこれらのmodule/phase契約がない。shared BaseTrainerに属性を格納することはIrisで実行される証拠ではない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "sensenova_refiner_detach_mode": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "SenseNova固有のMoT understanding/generation half、fm_modules、phase eviction/refiner/patch migration/noise calibration。Irisにはこれらのmodule/phase契約がない。shared BaseTrainerに属性を格納することはIrisで実行される証拠ではない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "sensenova_refiner_detach_steps": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "SenseNova固有のMoT understanding/generation half、fm_modules、phase eviction/refiner/patch migration/noise calibration。Irisにはこれらのmodule/phase契約がない。shared BaseTrainerに属性を格納することはIrisで実行される証拠ではない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "sensenova_noise_scale_gain": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "SenseNova固有のMoT understanding/generation half、fm_modules、phase eviction/refiner/patch migration/noise calibration。Irisにはこれらのmodule/phase契約がない。shared BaseTrainerに属性を格納することはIrisで実行される証拠ではない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "sensenova_noise_scale_auto": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "SenseNova固有のMoT understanding/generation half、fm_modules、phase eviction/refiner/patch migration/noise calibration。Irisにはこれらのmodule/phase契約がない。shared BaseTrainerに属性を格納することはIrisで実行される証拠ではない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "yue2_training_objective": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "YuE2 Phase-A ABC AR plannerのobjective/target/truncationとscope。IrisはRGB velocity回帰とIris Linear target registryを使う。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "yue2_lora_scope": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "YuE2 Phase-A ABC AR plannerのobjective/target/truncationとscope。IrisはRGB velocity回帰とIris Linear target registryを使う。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "yue2_abc_mode": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "YuE2 Phase-A ABC AR plannerのobjective/target/truncationとscope。IrisはRGB velocity回帰とIris Linear target registryを使う。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "yue2_allow_truncated_targets": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "YuE2 Phase-A ABC AR plannerのobjective/target/truncationとscope。IrisはRGB velocity回帰とIris Linear target registryを使う。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "sdxl_te_type": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "SDXL CLIP/custom TE bridge用の型・hidden layer・sequence length・encoder更新。Irisは別取得Qwen3-VLのnative hidden-layer conditioningを使う。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "sdxl_te_hidden_layer": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "SDXL CLIP/custom TE bridge用の型・hidden layer・sequence length・encoder更新。Irisは別取得Qwen3-VLのnative hidden-layer conditioningを使う。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "sdxl_te_max_len": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "SDXL CLIP/custom TE bridge用の型・hidden layer・sequence length・encoder更新。Irisは別取得Qwen3-VLのnative hidden-layer conditioningを使う。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "sdxl_te_train_encoder": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "SDXL CLIP/custom TE bridge用の型・hidden layer・sequence length・encoder更新。Irisは別取得Qwen3-VLのnative hidden-layer conditioningを使う。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "train_text_encoder": {
+    "status": "CPU 拒否検証（未実装）",
+    "evidence": "backend/tests/iris_3b_component_contract_test.py",
+    "scope": "API LoRA/full、strict false/trueと直接trainerで未対応指定をweights/TE load前に拒否。診断reference_image_pathは利用可能。これは対象featureの実装完了ではなく未接続を明示するcontract。text/vision encoder/reference trainingの実装可能性・導入は未完了。"
+  },
+  "train_image_encoder": {
+    "status": "CPU 拒否検証（未実装）",
+    "evidence": "backend/tests/iris_3b_component_contract_test.py",
+    "scope": "API LoRA/full、strict false/trueと直接trainerで未対応指定をweights/TE load前に拒否。診断reference_image_pathは利用可能。これは対象featureの実装完了ではなく未接続を明示するcontract。text/vision encoder/reference trainingの実装可能性・導入は未完了。"
+  },
+  "train_vision_encoder": {
+    "status": "CPU 拒否検証（未実装）",
+    "evidence": "backend/tests/iris_3b_component_contract_test.py",
+    "scope": "API LoRA/full、strict false/trueと直接trainerで未対応指定をweights/TE load前に拒否。診断reference_image_pathは利用可能。これは対象featureの実装完了ではなく未接続を明示するcontract。text/vision encoder/reference trainingの実装可能性・導入は未完了。"
+  },
+  "use_reference_images": {
+    "status": "CPU 拒否検証（未実装）",
+    "evidence": "backend/tests/iris_3b_component_contract_test.py",
+    "scope": "API LoRA/full、strict false/trueと直接trainerで未対応指定をweights/TE load前に拒否。診断reference_image_pathは利用可能。これは対象featureの実装完了ではなく未接続を明示するcontract。text/vision encoder/reference trainingの実装可能性・導入は未完了。"
+  },
+  "gradient_routing_ve": {
+    "status": "CPU 拒否検証（未実装）",
+    "evidence": "backend/tests/iris_3b_component_contract_test.py",
+    "scope": "API LoRA/full、strict false/trueと直接trainerで未対応指定をweights/TE load前に拒否。診断reference_image_pathは利用可能。これは対象featureの実装完了ではなく未接続を明示するcontract。text/vision encoder/reference trainingの実装可能性・導入は未完了。"
+  },
+  "vision_encoder_path": {
+    "status": "CPU 拒否検証（未実装）",
+    "evidence": "backend/tests/iris_3b_component_contract_test.py",
+    "scope": "API LoRA/full、strict false/trueと直接trainerで未対応指定をweights/TE load前に拒否。診断reference_image_pathは利用可能。これは対象featureの実装完了ではなく未接続を明示するcontract。text/vision encoder/reference trainingの実装可能性・導入は未完了。"
   }
 }

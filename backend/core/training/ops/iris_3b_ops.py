@@ -18,8 +18,10 @@ from core.training.mnt import training_noise_like
 
 
 def load_components(trainer):
-    from core.models.iris_3b.training_contract import validate_training_objective
-    validate_training_objective(trainer.config)
+    from core.models.iris_3b.training_contract import validate_training_options
+    validate_training_options(dict(trainer.config,
+        train_text_encoder=(getattr(trainer, "train_text_encoder", False) or trainer.config.get("train_text_encoder", False)),
+        train_image_encoder=(getattr(trainer, "train_image_encoder", False) or trainer.config.get("train_image_encoder", False))))
     trainer.noise_process,trainer.prediction_target = "flow","velocity"
     from core.models.iris_3b.loader import load_components as load
 

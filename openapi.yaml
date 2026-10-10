@@ -26801,6 +26801,7 @@ components:
       required:
         - training_method
         - base_model_path
+      description: Iris rejects text/image/vision encoder training and reference conditioning before weights load; sample reference_image_path remains available for diagnostic GT only.
       properties:
         training_method:
           type: string

@@ -1706,3 +1706,35 @@ LR5e-6 versus5e-5 still fails two-person composition. The tenfold recipe is reje
 as a default remedy; native update reproducibility and quality remain open. Iris
 inherits none of these experimental settings. Frozen-body fitting is a proposed
 diagnostic, not replacement for full training support.
+
+
+### Component refusal and architecture-specific applicability
+
+Six unsupported component settings now fail request validation and direct Iris
+component preflight before native/TE weights load: text/image/vision encoder
+training, reference conditioning, vision-gradient routing and vision_encoder_path.
+Constructor defaults cannot mask config-only requests. Diagnostic sample references
+remain valid and independent. This makes the existing pending boundary explicit;
+it does not implement those training features.112 distinct CPU cases pass across
+component/objective/upload suites and four config-only regressions. Backend compile
+and real imports leave CUDA uninitialized. Frontend capabilities already disable
+TE/reference training and sanitize non-SD vision settings; owner browser/build is
+still pending. Restored unsupported recipes receive the API validation error.
+
+44 other-model controls now have individual source-path applicability review:
+Chimera stage/bridges/flow calibration, SenseNova MoT/refiner phases, YuE2 ABC
+planner and SDXL custom-TE bridging. See
+`docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md`. They are recorded separately
+from unfinished portable features, not counted as working Iris implementations or
+runtime refusal tests. No blanket portability claim is made for Qwen-prefixed
+partition/ConvRot aliases, bridge tuning, crop losses, TREAD or memory controls.
+Census:135 bounded CPU support reviews,5 bounded GPU reviews,6 CPU refusal reviews
+of pending integration,44 foreign-architecture static reviews,193 unassessed and
+2 prior notices, total385. Six refusal rows remain implementation work.
+
+Main8ca14ab7 adds a frozen-body Anima diagnostic with better coarse two-person
+structure at CFG4, remaining anatomy/scene defects and fragmented CFG1 outputs.
+It changes clipping and stochastic-rounding draw consumption too; it does not
+establish a sole cause or replace full training. Teacher field retention in joint
+adaptation is only a next experiment. No Iris default or topology is changed by
+these observations.

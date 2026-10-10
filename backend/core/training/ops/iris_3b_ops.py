@@ -178,19 +178,22 @@ def _flow(trainer, pixels):
     return cached[1]
 
 
+def discrete_training_indices(trainer, images, times):
+    times = times.to(device=trainer.device, dtype=torch.float32)
+    if times.shape != (images.shape[0],) or not torch.isfinite(times).all() or (times < 0).any() or (times > 1).any():
+        raise ValueError("Iris timestep sampler requires finite [B] values in [0,1]")
+    count = trainer.iris_3b_config.flow.num_train_timesteps
+    return (times * count).long().clamp(max=count-1)
+
+
 def prepare_training_pair(trainer, images, times):
-    cfg = trainer.iris_3b_config
     flow = _flow(trainer, images)
     if times is None and getattr(trainer, "timestep_sampler", None) is not None:
         times = trainer.timestep_sampler.sample(images.shape[0], trainer.device)
     if times is None:
         indices = flow.sample_timesteps(images.shape[0], device=trainer.device)
     else:
-        times = times.to(device=trainer.device, dtype=torch.float32)
-        if times.shape != (images.shape[0],) or not torch.isfinite(times).all() or (times < 0).any() or (times > 1).any():
-            raise ValueError("Iris timestep sampler requires finite [B] values in [0,1]")
-        # The shared sampler produces unshifted index density, not model sigma.
-        indices = (times * cfg.flow.num_train_timesteps).long().clamp(max=cfg.flow.num_train_timesteps-1)
+        indices = discrete_training_indices(trainer, images, times)
     noise = training_noise_like(trainer, images)
     noisy, model_time = flow.schedule.add_noise(images, noise, indices)
     sigma = flow.schedule.sigma_at(indices).view(-1,1,1,1)

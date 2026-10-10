@@ -4064,3 +4064,37 @@ checks pass. Main remains3a9e6063 and is untouched. The30 remaining unassessed
 options are guidance-loss/null-sigma settings and ControlNet/LLLite/conditioning/
 outpaint settings; they still require architecture-specific evaluation and
 implementation rather than a blanket foreign-architecture classification.
+
+
+### Guidance-loss mathematical foundation (2026-10-10)
+
+`training_guidance.py` now provides native shifted/discrete sigma lookup without
+resampling, strict guidance option validation, high-noise-only stochastic/blend
+selection, a joint sigma-null/guidance draw, and token-axis replacement for both
+3D and official layerwise 4D frozen text features. Null teacher velocities are
+detached. RGB velocity targets support constant/sigma extrapolation and a
+clean-space RMS cap. A scale override permits partition callers to use one
+full-image cap rather than independently changing the target in each region.
+The existing time-index calculation is extracted without changing ordinary
+training noise or loss behavior.
+
+This is a private mathematical foundation. It does not yet connect the null
+teacher forward, batch/MNT/OOM ownership, public training setup, API contract or
+frontend guidance controls. Existing public guidance refusals remain in effect;
+the ten guidance/null-sigma options remain unassessed in the implementation
+census. No GPU or official-weight guidance acceptance is claimed.
+
+
+Validation passes120 CPU cases:68 new independent guidance/null/sigma checks
+and52 existing ordinary/partition training checks. Independent RGB formulas
+verify per-item targets, prediction gradients, detached teacher ownership and
+cap bounds. Unequal-width regions with one shared full-image scale reproduce
+the full-image objective and gradient. This verifies the math, not a partition
+teacher execution path. Native sigma matches all three shift laws, two shifts
+and two shapes exactly without consuming RNG. Token replacement checks both
+layerwise layouts, unequal sequence lengths, unchanged inputs and selected
+blank/nonselected positive gradients. Invalid values, labels, draws, scale
+overrides and missing already-sampled timesteps refuse. Changed backend files
+compile and real API/helper imports leave CUDA uninitialized. The regenerated
+census retains248 CPU and30 unassessed options; no public feature is promoted.
+Main remains3a9e6063 and is untouched.

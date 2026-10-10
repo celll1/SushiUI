@@ -78,6 +78,8 @@ def validate_vae_options(options):
 
 
 def validate_training_options(options):
+    from .partition_training import validate_options
+    validate_options(options)
     from .training_quantization import resolve_fp8_base_dtype
     resolve_fp8_base_dtype(options)
     resolve_training_attention_impl(options)

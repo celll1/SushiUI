@@ -45,6 +45,12 @@ def load_components(trainer):
     from core.models.iris_3b.relora_artifacts import resume_base
     selected_path=resume_base(trainer)
     from core.models.iris_3b.checkpointing import block_limit,configure
+    from core.models.iris_3b.partition_training import config_value
+    partition_depth=config_value(trainer.config,"gradient_checkpointing_blocks")
+    if partition_depth is not None:
+        from core.models.iris_3b.loader import inspect_package
+        if partition_depth>inspect_package(selected_path)[0].model.depth:
+            raise ValueError("Iris partition checkpoint depth exceeds trunk depth")
     if block_limit(trainer.config) is not None:
         from core.models.iris_3b.loader import inspect_package
         block_limit(trainer.config,inspect_package(selected_path)[0].model.depth)
@@ -166,14 +172,9 @@ def _flow(trainer, pixels):
     return cached[1]
 
 
-def train_step(trainer, ctx):
+def prepare_training_pair(trainer, images, times):
     cfg = trainer.iris_3b_config
-    images = ctx.latents.to(device=trainer.device, dtype=trainer.training_dtype)
-    _validate_pixels(trainer, images)
-    embeddings = ctx.text_embeddings.to(device=trainer.device, dtype=trainer.weight_dtype)
-    mask = ctx.attention_mask.to(trainer.device)
     flow = _flow(trainer, images)
-    times = ctx.timesteps
     if times is None and getattr(trainer, "timestep_sampler", None) is not None:
         times = trainer.timestep_sampler.sample(images.shape[0], trainer.device)
     if times is None:
@@ -186,6 +187,17 @@ def train_step(trainer, ctx):
         indices = (times * cfg.flow.num_train_timesteps).long().clamp(max=cfg.flow.num_train_timesteps-1)
     noise = training_noise_like(trainer, images)
     noisy, model_time = flow.schedule.add_noise(images, noise, indices)
+    sigma = flow.schedule.sigma_at(indices).view(-1,1,1,1)
+    return noisy, model_time, noise, sigma
+
+
+def train_step(trainer, ctx):
+    cfg = trainer.iris_3b_config
+    images = ctx.latents.to(device=trainer.device, dtype=trainer.training_dtype)
+    _validate_pixels(trainer, images)
+    embeddings = ctx.text_embeddings.to(device=trainer.device, dtype=trainer.weight_dtype)
+    mask = ctx.attention_mask.to(trainer.device)
+    noisy, model_time, noise, sigma = prepare_training_pair(trainer, images, ctx.timesteps)
     depth = getattr(trainer.transformer, "_repa_tap_depth", None)
     capture = (int(depth)+1,) if getattr(trainer, "repa_enable", False) and ctx.repa_pixels is not None and depth is not None else ()
     precision = torch.autocast(device_type=torch.device(trainer.device).type, dtype=trainer.training_dtype) if trainer.mixed_precision else nullcontext()
@@ -203,7 +215,6 @@ def train_step(trainer, ctx):
     loss = F.mse_loss(prediction, target)
     trainer.stash_cfg_null_per_sample_loss(prediction, target)
     pred_loss = loss.detach()
-    sigma = flow.schedule.sigma_at(indices).view(-1,1,1,1)
     pred_x0 = noisy.float()-sigma*prediction
     recon = F.mse_loss(pred_x0, images.float())
     weight = float(getattr(trainer, "reconstruction_loss_weight", 0.) or 0.)

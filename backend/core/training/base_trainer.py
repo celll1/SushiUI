@@ -12593,6 +12593,10 @@ class BaseTrainer(ABC):
                 repa_pixels=mnt_repa_pixels,
                 cfg_drop_mask=cfg_drop_mask,
             )
+            if self.is_iris_3b:
+                from core.models.iris_3b.partition_training import region_count
+                if region_count(self,mnt_latents)>1:
+                    return self._execute_iris_partitioned_forward_backward(ctx,loss_scale=loss_scale)
             loss, pred_loss, recon_loss = self.arch.train_step(self, ctx)
         elif self.is_flux2:
             # FLUX.2 training with position IDs. The packing / position-ID prep
@@ -12792,6 +12796,26 @@ class BaseTrainer(ABC):
                 print(f"{self.log_prefix} [debug_latents] VAE decode failed: {debug_error}")
 
         return loss_value, pred_loss_value, recon_loss_value
+
+    def _execute_iris_partitioned_forward_backward(self, ctx, *, loss_scale):
+        from core.models.iris_3b.partition_training import backward_regions,training_plan
+        if fused_backward_active(self):
+            raise ValueError("Iris partition training requires conventional accumulated backward")
+        plan=training_plan(self,ctx.latents)
+        self._reset_fused_group_counters()
+        applied_before=self._applied_updates_now()
+        try:
+            result=backward_regions(self,ctx,plan=plan,
+                backward_scale=float(loss_scale)/float(getattr(self,"_grad_accum_steps",1) or 1))
+        except BaseException as exc:
+            self._note_partial_step_taint(applied_before,exc)
+            raise
+        self._flush_deferred_predicted_latent()
+        self._flush_deferred_controlnet_metrics()
+        self._flush_deferred_extra_metrics()
+        self._finish_repa_profile_call(0.0,self._flush_repa_loss_metric_after_backward())
+        self._flush_concept_sample_loss()
+        return result
 
     def _execute_anima_partitioned_forward_backward(self, *, mnt_latents, mnt_text_embeddings,
             anima_aux, timesteps, loss_scale, debug_save_path=None, debug_captions=None,

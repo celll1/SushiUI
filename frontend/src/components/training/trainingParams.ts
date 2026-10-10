@@ -339,6 +339,15 @@ export function presetConfigToParams(config: Record<string, any>): Record<string
     if (snake !== undefined && incoming[snake] === undefined) put(snake, value);
   }
 
+  for (const canonical of PARAM_KEYS.filter(key => key.startsWith("dit_partition_") || key === "dit_gradient_checkpointing_blocks")) {
+    if (incoming[canonical] !== undefined) continue;
+    const legacy = canonical.replace(/^dit_/, "qwen_");
+    const value = config[legacy] !== undefined ? config[legacy] : config[snakeToCamel(legacy)];
+    if (value !== undefined && (value !== null || canonical.endsWith("gradient_checkpointing_blocks"))) {
+      put(canonical, value);
+    }
+  }
+
   if (Object.keys(timestep).length > 0) {
     incoming.timestep_sampling = { ...timestep, ...(incoming.timestep_sampling || {}) };
   }

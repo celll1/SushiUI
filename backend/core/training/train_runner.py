@@ -1641,6 +1641,10 @@ def _apply_dit_checkpoint_contract(
         from core.models.iris_3b.checkpointing import block_limit
         depth = inspect_package(base_model_path)[0].model.depth
         block_limit(train_config, depth)
+        from core.models.iris_3b.partition_training import validate_options,config_value
+        validate_options(train_config)
+        limit=config_value(train_config,"gradient_checkpointing_blocks")
+        if limit is not None and limit>depth:raise ValueError("Iris partition checkpoint depth exceeds trunk depth")
     if architecture == "anima":
         from core.models.anima.residual_unet import preflight_artifact
         from core.models.anima.checkpointing import block_limit

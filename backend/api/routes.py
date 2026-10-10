@@ -15818,7 +15818,7 @@ class TrainingRunCreateRequest(BaseModel):
         architecture = _detect_arch(self.base_model_path)
         if architecture == "iris_3b":
             from core.models.iris_3b.training_contract import validate_training_options
-            validate_training_options(self.model_dump())
+            validate_training_options(self.model_dump(exclude_unset=True))
             if self.blockskip_enable:
                 from core.models.iris_3b.blockskip import validate as validate_blockskip
                 from core.models.iris_3b.loader import inspect_package
@@ -15827,6 +15827,12 @@ class TrainingRunCreateRequest(BaseModel):
             if block_limit(self.model_dump()) is not None:
                 from core.models.iris_3b.loader import inspect_package
                 block_limit(self.model_dump(),inspect_package(self.base_model_path)[0].model.depth)
+            from core.models.iris_3b.partition_training import config_value
+            limit=config_value(self.model_dump(exclude_unset=True),"gradient_checkpointing_blocks")
+            if limit is not None:
+                from core.models.iris_3b.loader import inspect_package
+                if limit>inspect_package(self.base_model_path)[0].model.depth:
+                    raise ValueError("Iris partition checkpoint depth exceeds trunk depth")
         if architecture == "anima":
             from core.models.anima.partition_training import validate_training_options
             validate_training_options(self.model_dump(), method=self.training_method)
@@ -15837,7 +15843,7 @@ class TrainingRunCreateRequest(BaseModel):
             validate_training_features(self.model_dump(), architecture)
         return self
 
-    dit_partition_training_enabled: bool = TRAINING_DEFAULTS["dit_partition_training_enabled"]
+    dit_partition_training_enabled: bool = Field(default=TRAINING_DEFAULTS["dit_partition_training_enabled"], description='Architecture-gated complete-coverage DiT region training. Iris supports native RGB Full/LoRA on native/residual/hybrid topology with conventional backward. Noise and shifted timesteps are shared across the full canvas; cores contribute area-weighted loss. Local attention changes the objective relative to full-frame attention. Iris global summaries, fused backward, block swap, REPA, TREAD, stochastic depth, folded BlockSkip, crop decode loss and additional regularization combinations remain pending and are refused.')
     dit_partition_mode: Literal["fixed", "token_threshold"] = TRAINING_DEFAULTS["dit_partition_mode"]
     dit_partition_fixed_count: Literal[2, 4] = TRAINING_DEFAULTS["dit_partition_fixed_count"]
     dit_partition_full_frame_max_tokens: int = Field(

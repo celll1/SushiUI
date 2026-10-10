@@ -1,0 +1,154 @@
+"""Core-weighted sequential Iris region backward under one full-canvas noise draw."""
+from contextlib import contextmanager,nullcontext
+from dataclasses import replace
+import math
+import time
+import torch
+from api.param_defaults import TRAINING_DEFAULTS
+from core.training.partition import PartitionBox,PartitionRegion
+from core.training.partition.core import validate_partition_regions
+from .partition import IrisPartitionAdapter,IrisPartitionInput
+
+
+def config_value(options,name):
+    canonical,legacy='dit_partition_'+name,'qwen_partition_'+name
+    a,b=options.get(canonical),options.get(legacy)
+    if a is not None and b is not None and a!=b:raise ValueError(f'{canonical} conflicts with {legacy}')
+    return a if a is not None else b if b is not None else TRAINING_DEFAULTS[canonical]
+
+
+def validate_options(options):
+    for name in ('training_enabled','profile','global_adapter_enabled'):
+        if type(config_value(options,name)) is not bool:raise ValueError(f'Iris dit_partition_{name} requires a boolean')
+    if config_value(options,'mode') not in ('fixed','token_threshold'):raise ValueError('Iris partition mode requires fixed or token_threshold')
+    if type(config_value(options,'fixed_count')) is not int or config_value(options,'fixed_count') not in (2,4):raise ValueError('Iris partition count requires 2 or 4')
+    for name in ('full_frame_max_tokens','global_rank','global_tokens'):
+        value=config_value(options,name)
+        if type(value) is not int or value<1:raise ValueError(f'Iris dit_partition_{name} requires a positive integer')
+    halo=config_value(options,'halo_tokens')
+    if type(halo) is not int or halo<0 or halo%2:raise ValueError('Iris partition halo requires a nonnegative even integer')
+    if type(config_value(options,'seed')) is not int:raise ValueError('Iris partition seed requires an integer')
+    lo,hi=config_value(options,'split_ratio_min'),config_value(options,'split_ratio_max')
+    if any(isinstance(v,bool) or not isinstance(v,(int,float)) or not math.isfinite(v) for v in (lo,hi)) or not 0<lo<=.5<=hi<1:
+        raise ValueError('Iris partition split ratios require 0 < min <= .5 <= max < 1')
+    checkpoint=config_value(options,'gradient_checkpointing_blocks')
+    if checkpoint is not None and (type(checkpoint) is not int or checkpoint<0):raise ValueError('Iris partition checkpoint depth requires a nonnegative integer or null')
+    if config_value(options,'global_adapter_enabled'):raise ValueError('Iris partition global summaries are pending')
+    if not config_value(options,'training_enabled'):return
+    for key in ('repa_enable','tread_enable','blockskip_enable','crop_decode_loss_enable','blocks_to_swap'):
+        if options.get(key,TRAINING_DEFAULTS[key]):raise ValueError(f'Iris partition training with {key} is pending')
+    if options.get('block_skip_rate',TRAINING_DEFAULTS['block_skip_rate']):raise ValueError('Iris partition stochastic depth is pending')
+    if options.get('regularization_type',TRAINING_DEFAULTS['regularization_type']) not in (None,'none'):
+        raise ValueError('Iris partition regularization is pending')
+
+
+def region_count(trainer,clean):
+    validate_options(trainer.config)
+    p=trainer.iris_3b_config.model.patch_size
+    if clean.ndim!=4 or clean.shape[1]!=3 or any(n%p for n in clean.shape[-2:]):raise ValueError('Iris partition requires aligned BCHW RGB pixels')
+    if not config_value(trainer.config,'training_enabled'):return 1
+    if config_value(trainer.config,'mode')=='fixed':return config_value(trainer.config,'fixed_count')
+    tokens=clean.shape[-2]*clean.shape[-1]//p**2;limit=config_value(trainer.config,'full_frame_max_tokens')
+    return 1 if tokens<=limit else 4 if tokens>=4*limit else 2
+
+
+def training_plan(trainer,clean):
+    count=region_count(trainer,clean)
+    if count==1:raise ValueError('Iris full-frame execution has no partition plan')
+    p=trainer.iris_3b_config.model.patch_size
+    topology=getattr(trainer.transformer,'_residual_unet_spec',None)
+    halo=config_value(trainer.config,'halo_tokens')
+    if (topology or {}).get('method')=='hybrid_unet_ssdit':
+        from core.rewiring.hybrid_partition import resolved_partition_halo
+        halo=max(resolved_partition_halo(topology,stream['name'],halo) for stream in topology['streams'])
+    plan=IrisPartitionAdapter().build_fixed_plan(clean.shape[-2]//p,clean.shape[-1]//p,count=count,halo=halo,
+        seed=config_value(trainer.config,'seed'),epoch=int(getattr(trainer,'_current_epoch',0)),
+        occurrence=int(getattr(trainer,'_current_batch_position',0)),
+        split_ratio_min=config_value(trainer.config,'split_ratio_min'),split_ratio_max=config_value(trainer.config,'split_ratio_max'))
+    from core.models.components.latent_adapter import topology_alignment
+    ah,aw=topology_alignment(topology)
+    if plan.full_height%ah or plan.full_width%aw:raise ValueError('Iris partition full canvas must align to cumulative U-Net factors')
+    regions=tuple(PartitionRegion(r.core,PartitionBox(r.input.top//ah*ah,r.input.left//aw*aw,
+        min(plan.full_height,(r.input.bottom+ah-1)//ah*ah),min(plan.full_width,(r.input.right+aw-1)//aw*aw))) for r in plan.regions)
+    validate_partition_regions(plan.full_height,plan.full_width,regions)
+    return replace(plan,regions=regions)
+
+
+@contextmanager
+def checkpoint_scope(model,options):
+    previous=getattr(model,'_training_gradient_checkpointing_blocks',None)
+    selected=config_value(options,'gradient_checkpointing_blocks')
+    if selected is not None and selected>len(model.blocks):raise ValueError('Iris partition checkpoint depth exceeds trunk depth')
+    model._training_gradient_checkpointing_blocks=previous if selected is None else selected
+    try:yield
+    finally:model._training_gradient_checkpointing_blocks=previous
+
+
+def backward_regions(trainer,ctx,*,plan,backward_scale):
+    validate_options(trainer.config)
+    if not math.isfinite(backward_scale) or backward_scale<0:raise ValueError('Iris partition backward scale requires a finite nonnegative value')
+    if any(getattr(trainer,name,None) is not None for name in ('snr_regularization_loss','energy_regularization_loss')):
+        raise ValueError('Iris partition regularization is pending')
+    from core.training.ops.iris_3b_ops import prepare_training_pair,_validate_pixels
+    clean=ctx.latents.to(device=trainer.device,dtype=trainer.training_dtype);_validate_pixels(trainer,clean)
+    p=trainer.iris_3b_config.model.patch_size
+    if tuple(clean.shape[-2:])!=(plan.full_height*p,plan.full_width*p):raise ValueError('Iris partition plan disagrees with full canvas')
+    validate_partition_regions(plan.full_height,plan.full_width,plan.regions)
+    embeddings=ctx.text_embeddings.to(device=trainer.device,dtype=trainer.weight_dtype)
+    mask=ctx.attention_mask.to(trainer.device)
+    noisy,model_time,noise,sigma=prepare_training_pair(trainer,clean,ctx.timesteps)
+    target=(noise-clean).float();weight=float(trainer.reconstruction_loss_weight)
+    if not math.isfinite(weight) or not 0<=weight<=1:raise ValueError('Iris reconstruction weight requires [0,1]')
+    crop=lambda value,box:value[...,p*box.top:p*box.bottom,p*box.left:p*box.right]
+    shared_graph=any(v.grad_fn is not None for v in (noisy,embeddings))
+    pred_items=clean.new_zeros(clean.shape[0],dtype=torch.float32);combined_items=torch.zeros_like(pred_items)
+    totals=clean.new_zeros(3,dtype=torch.float32)
+    capture=getattr(trainer,'convergence_diagnostics_enable',False) or ctx.debug_save_path is not None
+    stitched=torch.empty_like(clean,device='cpu',dtype=torch.float32) if capture else None
+    profiling=config_value(trainer.config,"profile")
+    if profiling and clean.device.type=="cuda":torch.cuda.synchronize(clean.device)
+    started=time.perf_counter()
+    precision=lambda:torch.autocast(device_type=torch.device(trainer.device).type,dtype=trainer.training_dtype) if trainer.mixed_precision else nullcontext()
+    with checkpoint_scope(trainer.transformer,trainer.config):
+        for index,region in enumerate(plan.regions):
+            check=getattr(trainer,'_check_stop_requested',None)
+            if check is not None:check()
+            with precision():
+                prediction=trainer.transformer(crop(noisy,region.input).to(trainer.weight_dtype),model_time,
+                    embeddings,y_mask=mask,partition_input=IrisPartitionInput(plan.full_height,plan.full_width,region.input)).x
+            prediction=crop(prediction,region.core_in_input).float()
+            expected=crop(target,region.core)
+            if prediction.shape!=expected.shape:raise ValueError('Iris partition prediction disagrees with supervised core')
+            per_item=(prediction-expected).square().mean((1,2,3))
+            recovered=crop(noisy,region.core).float()-sigma*prediction
+            recon=(recovered-crop(clean,region.core).float()).square().mean((1,2,3))
+            combined=(1-weight)*per_item+weight*recon
+            fraction=region.core.tokens/plan.full_tokens
+            scaled=combined.mean()*fraction*backward_scale
+            retain=shared_graph and index+1<len(plan.regions)
+            if getattr(trainer,'use_grad_scaler',False):trainer.grad_scaler.scale(scaled).backward(retain_graph=retain)
+            else:scaled.backward(retain_graph=retain)
+            totals+=fraction*torch.stack((combined.mean().detach(),per_item.mean().detach(),recon.mean().detach()))
+            pred_items+=fraction*per_item.detach();combined_items+=fraction*combined.detach()
+            if stitched is not None:
+                box=region.core;stitched[...,p*box.top:p*box.bottom,p*box.left:p*box.right]=prediction.detach().cpu()
+            del prediction,per_item,recon,recovered,combined,scaled
+    trainer._last_loss_per_sample=pred_items
+    if getattr(trainer,'_collect_concept_sample_loss',False):trainer._pending_concept_sample_loss=combined_items
+    if stitched is not None:
+        recovered=noisy.detach().float().cpu()-sigma.detach().float().cpu()*stitched
+        if getattr(trainer,'convergence_diagnostics_enable',False):trainer.capture_predicted_latent(recovered.to(clean))
+        if ctx.debug_save_path is not None:
+            from pathlib import Path
+            folder=Path(ctx.debug_save_path);folder.mkdir(parents=True,exist_ok=True)
+            torch.save(dict(model_type='iris_3b',vae_type='none',is_latent=False,latents=clean[:1].detach().cpu(),
+                noisy_latents=noisy[:1].detach().cpu(),predicted_latent=recovered[:1],predicted_velocity=stitched[:1],
+                timestep=float(sigma[0]),loss=float(totals[1]),recon_loss=float(totals[2]),partition_count=len(plan.regions)),folder/'debug_latents.pt')
+    if profiling:
+        if clean.device.type=="cuda":torch.cuda.synchronize(clean.device)
+        trainer._iris_partition_profile=dict(wall_ms=(time.perf_counter()-started)*1000,count=len(plan.regions),
+            largest_tokens=plan.largest_input_tokens,total_input_tokens=sum(r.input.tokens for r in plan.regions))
+        emit=getattr(trainer,'log_extra_metric',None)
+        if emit is not None:
+            for key,value in trainer._iris_partition_profile.items():emit('iris_partition_'+key,float(value))
+    return tuple(float(value) for value in totals)

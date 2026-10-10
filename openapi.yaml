@@ -27659,8 +27659,14 @@ components:
           type: boolean
           default: false
           description: >-
-            Enable architecture-gated complete-coverage DiT partition training.
-            Unsupported attention topologies are refused before model loading.
+            Architecture-gated complete-coverage DiT region training. Iris
+            supports native RGB Full/LoRA on native/residual/hybrid topology
+            with conventional backward. Noise and shifted timesteps are shared
+            across the full canvas; cores contribute area-weighted loss. Local
+            attention changes the objective relative to full-frame attention.
+            Iris global summaries, fused backward, block swap, REPA, TREAD,
+            stochastic depth, folded BlockSkip, crop decode loss and additional
+            regularization combinations remain pending and are refused.
         dit_partition_mode:
           type: string
           enum: [fixed, token_threshold]

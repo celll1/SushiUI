@@ -737,7 +737,7 @@ reviews, one unused-key notice, 317 pending individual reviews).
 | INT8 ConvRot / INT8 / FP8 | CPU packed artifacts and actual-weight ConvRot basic GPU txt2img recorded | Broader quantization GPU parity, runtime controls and optimized training |
 | Depth / restoration | Public dedicated API, shared queue panel and gallery/raw-depth download; CPU ASGI plus official-weight native GPU depth / 9-tile restoration verified | Owner UI/build, live lifecycle/resource acceptance and broader quality / downstream training |
 | Iris U-net/hybrid | Public residual/hybrid full/LoRA; native RGB teacher fitting/rollback, public initialization job/publication, lineage, streams, gradients, packed artifacts, train/resume and generation CPU verified | Block swap/partition integration and actual-weight GPU acceptance |
-| Iris partition forward | Native/residual/hybrid full-canvas DiT/PiT RoPE and checkpoint gradients verified on CPU | Region loss/backward dispatch, global summaries, API/UI capability and CUDA/quality acceptance |
+| Iris partition training | Native/residual/hybrid Full/LoRA region backward, global coordinates, loss oracle, MNT/GAS, checkpoint/resume, API/YAML/runner and UI settings wired; CPU subset verified | Global summaries, swap/fused/auxiliary combinations, live REST and CUDA/owner UI/quality acceptance |
 | OpenAPI / public defaults / frontend | Image model/default/sampler and generation CFG controls wired; static review | Remaining advanced controls, full operation review; owner build |
 | Native VAE training | Non-applicable to VAE-free Iris | Public preflight refusal |
 
@@ -3797,3 +3797,99 @@ uninitialized. Compile receipts use existing CPU FX/AOT backends, not CUDA
 Inductor performance; three existing cache-wrapper tracing warnings are
 reported without observed numerical failure. Census check and whitespace
 checks pass. Public partition training remains pending as stated above.
+
+
+### Public Iris complete-coverage region training (2026-10-10)
+
+This supersedes the previous foundation receipt's public partition refusal.
+Iris now declares its native text-updating partition adapter and supports
+Full/LoRA region training through the shared trainer, API/YAML/runner contract
+and Iris-specific frontend controls. Canonical settings and legacy
+qwen_partition aliases are resolved together. Raw malformed flags, halo,
+ratio/count/depth settings refuse; selected checkpoint depth is checked against
+the artifact header before weights. The typed API validates explicitly provided
+Iris fields before its later alias normalization, preventing schema defaults
+from masking legacy-only options or manufacturing alias conflicts.
+
+Noise and shifted Iris flow time are prepared once on the whole canvas. The
+same preparation helper owns ordinary forward semantics, which retain their
+existing oracle tests. Each region executes the native text/image/PiT function
+with global coordinates and supervises only its core. Velocity and x0 MSE
+blend using reconstruction_loss_weight; core area fractions sum to1. Backward
+also receives the shared microbatch/MNT loss scale divided by GAS. Shared
+conditioning/input graphs are retained only through the last region when
+needed. Trainable caption-bridge parameters remain part of every region's
+native forward and receive the weighted aggregate gradient.
+
+Token-threshold mode selects full/2/4 at limit/above/4×, counting native patch
+pixels rather than VAE latents. Fixed plans vary reproducibly with seed, epoch
+and occurrence. Residual/hybrid inputs expand to cumulative-factor alignment;
+hybrid halo is at least the required radius of both main and pixel streams.
+Small canvases may therefore retain full-image region inputs. A partition-only
+checkpoint prefix temporarily replaces the main prefix during each region
+forward/backward and is restored after success or cancellation. Pixel checkpoint
+policy is preserved. CPU wall/token profiling is opt-in; CUDA uses explicit
+synchronization for that opt-in measurement but is not accepted by CPU tests.
+
+An independent sum-of-region objective checks counts2/4 × halos0/2 ×
+reconstruction weights0/.35/1, one global noise call, shifted full-canvas flow,
+reported/per-item/concept losses, text-input and every participating parameter
+gradient. Actual Full/LoRA × native/residual/hybrid ×counts2/4 use plain AdamW,
+MNT2/GAS2 and checkpoint prefix1. Step2 optimizer state restores and continuation
+to4 agrees with an uninterrupted reference within absolute3e-7 FP32 (not a
+bit-exact floating promise). E4/E5 frozen packed native LoRA cases also resume;
+packed bits are compared exactly. Other packed types/algorithms and all memory
+combinations are not inferred from those two cases.
+
+The first continuation test tried resuming a step2 model after running its
+folder to4, at which point current optimizer-state ownership had advanced.
+Its intentional mismatch refusal was correct. The receipt now stops and saves
+at2, resumes its corresponding state and compares to a separate uninterrupted
+folder. Tests also use a genuinely splittable pixel canvas; undersized grids
+retain the shared planner's minimum-side refusal. Header/runner API cases use
+real registry instances, not an unbound adapter factory.
+
+Public canonical/legacy requests round-trip to YAML, runner header/depth
+validation and editable request extraction. The frontend panel uses schema
+values, states patch-token thresholds, local-attention/quality changes, loading
+gates, pending global-summary reset and unsupported combinations. Static
+review found old qwen_partition presets were dropped; preset conversion now
+maps both snake/camel aliases, preserves canonical false/null priority, and
+lets nullable checkpoint aliases clear. Nullable legacy required-field
+placeholders do not enable or reset unrelated fields.30 Node restore/preset/
+legacy-attention tests pass and modified TS/TSX syntax parses without errors.
+Owner build/type-check/browser remain pending.
+
+Global summaries are still unimplemented and refuse explicitly. Partition
+with Block Swap, fused backward, REPA, TREAD, stochastic depth, folded BlockSkip,
+crop decode loss or extra SNR/energy regularization is pending, not classified
+as architecturally impossible. Runtime fused/regularizer guards execute before
+region backward; raw enabled incompatibilities reject during preflight.
+Cancellation between regions restores the checkpoint prefix; no optimizer
+update is performed inside the region loop. Pixel debug snapshots and deferred
+full-canvas diagnostics are wired, but end-to-end UI debug/cancel acceptance
+and official-weight CUDA/VRAM/speed/quality remain outstanding.
+
+250 related CPU cases are covered:246 passed in the broad final run; its four
+API cases failed only at a test's unbound registry adapter call, corrected and
+rerun4/4 successfully. Changed backend/test modules compile and real API imports
+complete with CUDA uninitialized. The broader run includes existing bridge,
+crop-loss, regularization, rewiring and native forward regressions. No backend
+or frontend server is started; main remains3a9e6063 and is untouched.
+
+The census is242 bounded CPU,5 bounded GPU,9 refusal-only,89 foreign static,
+36 unassessed and4 notices (385 total).19 canonical/legacy partition options
+move to bounded CPU evaluation. The six global-summary settings and remaining
+objectives/control methods still require implementation evaluation. This
+receipt does not complete the requested integration or owner acceptance.
+
+
+Final static review also found the valid literal regularization_type='none'
+needed to remain disabled rather than triggering a pending-regularizer refusal.
+That boundary is corrected and checked through both raw and public requests.
+The final40-case partition suite passes after this correction, including all
+actual trainer/resume and API/alias cases. Backend compilation/real API import
+and exact API/OpenAPI partition-description equality are verified again with
+CUDA uninitialized.30 frontend unit tests and syntax parsing pass. Census and
+diff checks remain clean; global summaries and the stated extended combinations
+continue as unfinished implementation work.

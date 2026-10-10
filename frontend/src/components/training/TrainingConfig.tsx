@@ -6956,6 +6956,77 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               </div>
             )}
 
+            {isIris3BModel && schemaTrainingDefaults && (
+              <div className="pt-2 border-t border-gray-700 space-y-2">
+                <label className="flex items-center gap-2 text-xs text-gray-300">
+                  <input type="checkbox" disabled={loading}
+                    checked={params.dit_partition_training_enabled ?? schemaTrainingDefaults.dit_partition_training_enabled}
+                    onChange={(e) => updateParam("dit_partition_training_enabled", e.target.checked)} />
+                  Complete-Coverage Iris Region Training
+                </label>
+                <p className="text-xs text-gray-500">
+                  Shares full-image noise and timesteps; each pixel contributes once through its core.
+                  Local attention changes the training objective. CUDA memory, speed and quality remain unmeasured.
+                  Requires conventional backward. Block swap, REPA, TREAD, stochastic depth, folded BlockSkip,
+                  crop decode loss, extra regularization and global summaries are pending.
+                </p>
+                {!!params.dit_partition_global_adapter_enabled && <p className="text-xs text-amber-400">
+                  This saved global-summary setting is unsupported for Iris.
+                  <button type="button" disabled={loading} className="underline ml-1"
+                    onClick={() => updateParam("dit_partition_global_adapter_enabled", schemaTrainingDefaults.dit_partition_global_adapter_enabled)}>Reset to the schema default</button>.
+                </p>}
+                {(params.dit_partition_training_enabled ?? schemaTrainingDefaults.dit_partition_training_enabled) && <div className="grid grid-cols-2 gap-2">
+                  <label className="text-xs text-gray-400">When to partition
+                    <select disabled={loading} value={params.dit_partition_mode ?? schemaTrainingDefaults.dit_partition_mode}
+                      onChange={(e) => updateParam("dit_partition_mode", e.target.value as "fixed" | "token_threshold")}
+                      className="block w-full bg-gray-800 text-gray-200">
+                      <option value="token_threshold">Full / 2 / 4 regions by patch tokens</option>
+                      <option value="fixed">Fixed count for every image</option>
+                    </select>
+                  </label>
+                  <label className="text-xs text-gray-400">Fixed region count
+                    <select disabled={loading} value={params.dit_partition_fixed_count ?? schemaTrainingDefaults.dit_partition_fixed_count}
+                      onChange={(e) => updateParam("dit_partition_fixed_count", Number(e.target.value) as 2 | 4)}
+                      className="block w-full bg-gray-800 text-gray-200">
+                      <option value={2}>2</option><option value={4}>4</option>
+                    </select>
+                  </label>
+                  {([
+                    ["dit_partition_full_frame_max_tokens", "Full-frame patch-token limit", 1, undefined, 1],
+                    ["dit_partition_halo_tokens", "Halo in patch tokens (even)", 0, undefined, 2],
+                    ["dit_partition_split_ratio_min", "Minimum split ratio", 0.0001, 0.5, 0.01],
+                    ["dit_partition_split_ratio_max", "Maximum split ratio", 0.5, 0.9999, 0.01],
+                    ["dit_partition_seed", "Partition seed", undefined, undefined, 1],
+                  ] as const).map(([key, label, minimum, maximum, step]) => (
+                    <label key={key} className="text-xs text-gray-400">{label}
+                      <input type="number" disabled={loading} min={minimum} max={maximum} step={step}
+                        value={params[key] ?? schemaTrainingDefaults[key] ?? ""}
+                        onChange={(e) => updateParam(key, e.target.value === "" ? schemaTrainingDefaults[key] : Number(e.target.value))}
+                        className="block w-full bg-gray-800 text-gray-200" />
+                    </label>
+                  ))}
+                  <label className="text-xs text-gray-400">Partition checkpoint prefix
+                    <input type="number" disabled={loading} min={0} step={1} placeholder="Use main policy"
+                      value={params.dit_partition_gradient_checkpointing_blocks ?? ""}
+                      onChange={(e) => updateParam("dit_partition_gradient_checkpointing_blocks", e.target.value === "" ? null : Number(e.target.value))}
+                      className="block w-full bg-gray-800 text-gray-200" />
+                  </label>
+                  <label className="flex items-center gap-2 text-xs text-gray-400">
+                    <input type="checkbox" disabled={loading}
+                      checked={params.dit_partition_profile ?? schemaTrainingDefaults.dit_partition_profile}
+                      onChange={(e) => updateParam("dit_partition_profile", e.target.checked)} />
+                    Record region wall time and token counts
+                  </label>
+                  <p className="col-span-2 text-xs text-gray-500">
+                    Counts (pixel H / native patch size) × (pixel W / native patch size).
+                    At the limit: full frame; above: 2 regions; at 4×: 4 regions.
+                    U-net and hybrid inputs expand to aligned halos; small canvases may keep full-image inputs.
+                    Empty checkpoint prefix preserves the main policy. The server checks the saved depth.
+                  </p>
+                </div>}
+              </div>
+            )}
+
             {(isQwenImage21Model || isMingImageModel || isAnimaModel(baseModelPath)) && (
               <div className="pt-2 border-t border-gray-700 space-y-2">
                 <div className="flex items-center space-x-2">

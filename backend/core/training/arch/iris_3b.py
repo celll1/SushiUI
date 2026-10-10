@@ -10,6 +10,7 @@ class Iris3BArchHandler(ArchHandler):
     wiring = IRIS_3B_WIRING
     pixel_align = 16
     dit_checkpoint_block_count = 24
+    supports_dit_partition_training = True
     timestep_convention = "t0"
     velocity_sign = "eps_minus_x0"
     cfg_null_stage = "caption"
@@ -22,6 +23,10 @@ class Iris3BArchHandler(ArchHandler):
         initial_dora="dense_only", additive_reason="Iris dense LoRA/LoHa/LoKr and their decomposed forms are enabled",
         quantized_base_additive_family=True,
         quantized_base_reason="Additive Iris adapters use a pinned dequant forward; DoRA requires a floating base")
+
+    def dit_partition_adapter(self):
+        from core.models.iris_3b.partition import IrisPartitionAdapter
+        return IrisPartitionAdapter()
 
     def lora_adapter_class(self):
         from core.training.adapters.iris_3b_adapter import Iris3BLoRAAdapter

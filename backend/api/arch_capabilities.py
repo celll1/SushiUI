@@ -1220,16 +1220,14 @@ for _a in sorted(TRAINING_DECLARED_ARCHS - {"sd15", "sdxl", "sensenova", "iris_3
         "ControlNetSD15Adapter and has no branch for this architecture)")
 
 for _param, _value in (("bucket_strategy", "resize"),
-                        ("crop_augment_enable", False), ("blocks_to_swap", 0),
-                        ("num_optimizer_groups", 0), ("tread_enable", False),
-                        ("dit_partition_training_enabled", False),
-                        ("qwen_partition_training_enabled", False), ("torch_compile", "off")):
+                        ("crop_augment_enable", False), ("tread_enable", False),
+                        ("torch_compile", "off")):
     _add_training_required_value("iris_3b", _param, _value,
-        "Native Iris Standard/LLLite control currently uses aligned RGB with a frozen base; this combination is required",
+        "Native Iris Control requires aligned resize without crop augmentation; TREAD and compilation remain pending",
         methods=["controlnet"])
-_add_training_required_value("iris_3b", "latent_encoding_mode", "swap_onthefly",
-    "Native Iris control requires aligned on-the-fly RGB resizing",
-    methods=["controlnet"], values=["swap_onthefly", "onthefly_gpu"])
+_add_training_required_value("iris_3b", "latent_encoding_mode", TRAINING_DEFAULTS["latent_encoding_mode"],
+    "Native Iris resolves saved image encoding modes to live RGB without a VAE disk cache",
+    methods=["controlnet"], values=["swap_onthefly", "onthefly_gpu", "pre_encoded_cache"])
 
 # --- Block Swap -------------------------------------------------------------
 # `blocks_to_swap` is consumed on the training path by the per-arch

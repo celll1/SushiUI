@@ -4935,3 +4935,12 @@ cache. SD VAE outpaint cache refusals remain. Receipt:133 distinct related
 backend cases,40 frontend cases, three CUDA-free compile/import checks and
 matching public defaults/descriptions. Detailed scope and pending GPU/live
 network/owner UI acceptance are in the latest Control design and385-row census.
+
+
+Public Control capabilities now expose implemented memory/groups and canonical
+plus legacy region settings without resetting them to zero/false. The actual
+REST schema and OpenAPI example agree; frontend contract adjustment preserves
+separate supported profiles and admits all three saved RGB recipes. Receipt:
+196 related backend and47 distinct frontend cases, CUDA-free capability compile/
+import and census check. Runtime combination validation remains; physical GPU
+and owner browser/build/type-check gates are still open.

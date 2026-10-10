@@ -14494,6 +14494,12 @@ components:
             present, makes it conditional on the rest of the config. This table does not
             restate `training_feature_unsupported`: a parameter whose whole
             mechanism is missing is declared there instead.
+
+            Native Iris Control keeps aligned resize/no-crop, TREAD-off and
+            compile-off requirements. Implemented block swap, optimizer groups
+            and canonical/legacy region-training flags are not pinned to zero.
+            Its three saved image encoding modes resolve to live RGB. Runtime
+            combination validation still applies.
           additionalProperties:
             type: object
             additionalProperties:
@@ -14566,6 +14572,40 @@ components:
                 value: true
                 reason: "the generation branch is the artefact: SenseNovaLoRAAdapter refuses to save an understanding-only LoRA, since inference applies both branches from one file"
                 methods: [lora]
+            iris_3b:
+              bucket_strategy:
+                value: resize
+                reason: Native Iris Control requires aligned resize without crop augmentation; TREAD and compilation
+                  remain pending
+                methods:
+                - controlnet
+              crop_augment_enable:
+                value: false
+                reason: Native Iris Control requires aligned resize without crop augmentation; TREAD and compilation
+                  remain pending
+                methods:
+                - controlnet
+              tread_enable:
+                value: false
+                reason: Native Iris Control requires aligned resize without crop augmentation; TREAD and compilation
+                  remain pending
+                methods:
+                - controlnet
+              torch_compile:
+                value: 'off'
+                reason: Native Iris Control requires aligned resize without crop augmentation; TREAD and compilation
+                  remain pending
+                methods:
+                - controlnet
+              latent_encoding_mode:
+                value: swap_onthefly
+                reason: Native Iris resolves saved image encoding modes to live RGB without a VAE disk cache
+                values:
+                - swap_onthefly
+                - onthefly_gpu
+                - pre_encoded_cache
+                methods:
+                - controlnet
         training_feature_advisory:
           type: object
           description: |

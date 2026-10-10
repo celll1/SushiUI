@@ -1179,3 +1179,37 @@ capability-driven latent UI visibility and the new native RGB compatibility
 explanation; cancellation and operation paths are unchanged. Owner frontend
 build/type-check/browser and physical GPU/live-network acceptance remain open.
 Main HEAD7d24f293 was read only.
+
+
+## Public capability and frontend configuration boundary
+
+The served required-value table no longer pins native Control block swap or
+optimizer groups to zero, or canonical/legacy region-training flags to false.
+Those mechanisms have separate bounded CPU receipts above; obsolete pins caused
+the frontend configuration adjustment effect to erase supported input. All three
+saved image encoding modes are now admitted. Aligned resize/no-crop, TREAD-off
+and compile-off requirements remain; runtime combination validation is still
+authoritative. Removing a blanket UI pin does not accept every combination.
+
+The new acceptance fixture calls GET /api/v1/schema/arch-capabilities through
+ASGI, passes the actual response into frontend trainingRequiredValues and the
+actual TrainingConfig useEffect callback, and exercises separate memory, native
+region and legacy region profiles across the three image modes. Invalid geometry
+and pending execution modes still adjust; YAML restoration, preserved recipes
+and unloaded capabilities defer adjustment. Existing native update/save/resume,
+packed memory and region-gradient tests independently verify execution. This
+verifies state logic and public transport, not a rendered browser or owner build.
+
+
+Public contract receipt:196 distinct related backend cases pass (TEMP/
+iris-control-public-contract.txt), covering public runner construction, float
+and packed Control memory, regional gradient/lifecycle and online image recipes.
+The final cross-surface case passes again after adding OpenAPI example equality
+(TEMP/iris-control-public-contract-final.txt); its subprocess verifies seven
+frontend cases with zero skips against the actual served schema. Existing
+Control frontend suites40 pass (TEMP/iris-control-public-contract-ui.txt), for47
+distinct frontend cases. The changed capability module compiles/imports, and
+schema_routes imports with CUDA untouched (TEMP/iris-control-public-contract-
+import.txt). The385-row census write/check passes. Main HEAD7d24f293 was read
+only. GPU utilization was63% at observation; these CPU receipts leave physical
+Control GPU and owner build/type-check/browser acceptance pending.

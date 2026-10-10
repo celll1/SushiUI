@@ -1859,3 +1859,75 @@ held images worsen. Frozen body hashes and65 optimizer counters are verified, bu
 16/20 taps are native block outputs before local refinement, not full stage output.
 The prior diagnostic carries the same limitation. Post-refiner inspection and
 compressed concat fusion are future experiments; no Iris recipe/default changes.
+
+
+### Native patch-trunk stochastic depth
+
+Shared block_skip_rate/protect_start/protect_end were assembled by BaseTrainer
+but ignored by Iris. They now reach the native Iris forward through its training
+ops. The shared Bernoulli planner runs once outside checkpoint regions; dropped
+trunk blocks are identities and executed eligible residuals are scaled by1/(1-p)
+for both image and text streams. Protected blocks run unscaled. Pixel refinement
+always runs. Off/default/eval and fully protected forwards preserve outputs exactly,
+and zero/all-protected/eval paths consume no mask RNG. Sampling does not pass the
+training configuration and also gates on eval. Existing shared cap above0.35 is
+retained; central defaults replace touched literal fallbacks. Native topology only:
+existing rewiring validation rejects dropout, and Iris preflight refuses its
+unimplemented Block Swap/TREAD/folded BlockSkip combinations before weight loading.
+
+A real random-mask continuation test initially failed. Native ordinary checkpoint
+state did not preserve the Torch RNG used by this new feature. Stochastic-depth
+Iris state now carries CPU and selected-device CUDA RNG in a validated version1
+JSON record; it is restored once before the first resumed batch. Default/off
+checkpoints do not acquire the record. Older records without it remain loadable,
+but are not evidence of exact stochastic continuation. Same-device CPU epoch-boundary and mid-epoch restart
+reproduces masks, noisy RGB/time/text inputs and optimizer parameter step counters;
+LoRA final weights are exact, full uses rtol1e-6/atol1e-7. CUDA restoration, device
+migration, samples during random-mask continuation, MNT/fused/EMA and concept
+combinations with dropout remain acceptance work. Invalid record tests verify live
+CPU RNG stays unchanged on refusal. No CUDA replay claim follows from CPU tests.
+
+The independent oracle replaces dropped blocks with identity modules and wraps
+kept eligible dual/single blocks with algebraically independent residual blending.
+All parameter gradients match with and without checkpointing; backward does not
+redraw masks, and pixel attention still receives gradients. Actual full/LoRA .2
+and .9/capped.35 runs verify skipped weights unchanged, eval-mode periodic samples,
+saved step2/step3 continuation and optimizer counters. API/YAML/edit preserves all
+three controls and published/runtime descriptions/defaults match. Raw YAML and
+constructor Block Swap refusal precede weight loads. Iris now declares consumption
+of block-loop features, so shared REPA rejects eligible taps and accepts protected
+taps. Actual combined REPA+dropout/GPU and full quality remain unaccepted scopes.
+
+Frontend types, PARAM_KEYS/request pass-through, edit/preset restoration, central
+default loading, capability-based visibility and save/error paths were statically
+reviewed. Both native Anima and Iris get the shared controls; other architectures
+are declared unsupported because they do not consume these settings. That table
+is a UI applicability fact, not a new foreign-architecture runtime refusal claim.
+Owner build/typecheck/browser and public worker acceptance remain pending. Initial
+new tests also exposed an incorrect central-default alias introduced in this edit;
+it was fixed before final verification. Test-only mistakes (single-stream attention
+attribute, omitted training duration and preempting FP16 fixture guards) were fixed
+without changing those existing contracts. An intermediate OpenAPI text replacement
+left stale multiline text; it was corrected and parsed before tests. Census is142
+bounded CPU,5 bounded GPU,6 pending-component refusals,44 foreign-model static
+reviews,186 unassessed and2 notices, total385.
+
+Main6abfb9e1 confirms a post-refiner stage mismatch on12 cases and introduces an
+experimental zero-output compressed concat correction with six CPU cases. It is
+not installed by the public topology factory or accepted for quality/artifact
+lineage. This suggests a matched fusion comparison, not a proved degradation
+cause. No Iris fusion, initialization, training-loss or public default adopts it.
+
+
+The final related regression run passes162 cases; two additional mid-epoch random
+continuation cases also pass, totaling164 distinct cases. The strengthened
+stochastic suite is rerun after preserving the original positional y_mask argument
+order. py_compile and real imports leave CUDA uninitialized. No owner build or
+live worker result is implied.
+
+Main2dafe7f4 verifies private concat integration over11 CPU cases and200 matched
+GPU updates after fixing new-module residency. All100 optimizer counters and35
+new gradient tensors are observed, but held color/face/figure quality worsens at
+new-branch LR0.00025 and the recipe is rejected. A smaller new-branch LR is the
+next experiment. Public topology/artifact/default acceptance remains open; no
+Iris structural change adopts this experiment.

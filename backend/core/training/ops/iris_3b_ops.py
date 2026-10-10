@@ -19,7 +19,7 @@ from core.training.mnt import training_noise_like
 
 def load_components(trainer):
     from core.models.iris_3b.training_contract import validate_training_options
-    validate_training_options(dict(trainer.config,
+    validate_training_options(dict(trainer.config,blocks_to_swap=trainer.blocks_to_swap,
         train_text_encoder=(getattr(trainer, "train_text_encoder", False) or trainer.config.get("train_text_encoder", False)),
         train_image_encoder=(getattr(trainer, "train_image_encoder", False) or trainer.config.get("train_image_encoder", False))))
     trainer.noise_process,trainer.prediction_target = "flow","velocity"
@@ -153,7 +153,9 @@ def train_step(trainer, ctx):
     precision = torch.autocast(device_type=torch.device(trainer.device).type, dtype=trainer.training_dtype) if trainer.mixed_precision else nullcontext()
     with precision:
         output = trainer.transformer(noisy.to(trainer.weight_dtype), model_time,
-                                     embeddings, y_mask=mask, capture=capture)
+                                     embeddings, y_mask=mask, capture=capture,
+                                     **({"block_skip_config":trainer.block_skip_config}
+                                        if getattr(trainer,"block_skip_config",None) else {}))
     prediction = output.x.float()
     target = (noise-images).float()
     loss = F.mse_loss(prediction, target)

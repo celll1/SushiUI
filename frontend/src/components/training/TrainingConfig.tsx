@@ -701,6 +701,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     );
   const blockSwapUnsupported = unsupportedTrainingFeature("block_swap");
   const conceptOrderUnsupported = unsupportedTrainingFeature("concept_batch_order");
+  const stochasticDepthUnsupported = unsupportedTrainingFeature("stochastic_depth");
   const conceptOrderAdvisory = trainingFeatureAdvisory(
     archCapabilities, getModelArchitecture(baseModelPath), "concept_batch_order", trainingMethod);
   const fusedGroupsUnsupported = unsupportedTrainingFeature("fused_optimizer_groups");
@@ -2976,6 +2977,33 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               </>
             )}
           </div>
+          )}
+
+          {!stochasticDepthUnsupported && (trainingMethod === "lora" || trainingMethod === "full_finetune") && (
+            <div className="mt-2 p-3 bg-gray-800/60 border border-gray-700 rounded space-y-2">
+              <h4 className="text-sm text-gray-300">Stochastic Depth</h4>
+              <div className="grid grid-cols-3 gap-2">
+                {([
+                  ["block_skip_rate", "Drop probability", 0.35, 0.01],
+                  ["block_skip_protect_start", "Protected start", undefined, 1],
+                  ["block_skip_protect_end", "Protected end", undefined, 1],
+                ] as const).map(([key, label, max, step]) => (
+                  <label key={key} className="text-xs text-gray-400">
+                    {label}
+                    <input type="number" min={0} max={max} step={step}
+                      value={params[key] ?? schemaTrainingDefaults?.[key] ?? ""}
+                      disabled={params[key] === undefined && !schemaTrainingDefaults}
+                      onChange={(e) => updateParam(key, e.target.value === "" ? undefined : Number(e.target.value))}
+                      className="mt-1 w-full px-2 py-1 bg-gray-700 rounded" />
+                  </label>
+                ))}
+              </div>
+              <p className="text-xs text-gray-500">
+                Zero disables dropout. Protected blocks always run; eligible blocks are randomly
+                skipped during training. Sampling runs every block.
+                {isIris3BModel && " Iris applies this to the patch trunk and keeps all pixel refinement blocks. Use native topology and disable Block Swap. Its effect on image quality has not been evaluated."}
+              </p>
+            </div>
           )}
 
           {/* REPA (Representation Alignment): aligns a DiT hidden state with frozen

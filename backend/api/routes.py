@@ -15532,10 +15532,10 @@ class TrainingRunCreateRequest(BaseModel):
     tread_drop_ratio: float = TRAINING_DEFAULTS["tread_drop_ratio"]
     tread_start_block: int = TRAINING_DEFAULTS["tread_start_block"]
     tread_end_block: int = TRAINING_DEFAULTS["tread_end_block"]
-    # Low-rate stochastic depth (per-batch block dropout) — training-only (Anima).
-    block_skip_rate: float = TRAINING_DEFAULTS["block_skip_rate"]
-    block_skip_protect_start: int = TRAINING_DEFAULTS["block_skip_protect_start"]
-    block_skip_protect_end: int = TRAINING_DEFAULTS["block_skip_protect_end"]
+    # Patch-trunk dropout is training-only; pixel refinement always executes.
+    block_skip_rate: float = Field(default=TRAINING_DEFAULTS["block_skip_rate"], description="Training-only stochastic depth for native Anima and Iris. Eligible block residuals are scaled by 1/(1-rate); rates above 0.35 are capped. Iris applies dropout to its patch trunk only, requires Block Swap disabled and keeps every pixel block. Sampling runs every block.")
+    block_skip_protect_start: int = Field(default=TRAINING_DEFAULTS["block_skip_protect_start"], description="Inclusive start of the protected trunk-block span. Protected blocks always execute without residual scaling; the span is clamped to the trunk depth.")
+    block_skip_protect_end: int = Field(default=TRAINING_DEFAULTS["block_skip_protect_end"], description="Exclusive end of the protected trunk-block span. Iris requires nonnegative integer bounds with start <= end. Blocks outside the clamped span are eligible for dropout.")
     # DiT-BlockSkip (arXiv 2603.20755) — training-only MEMORY-REDUCTION for Anima LoRA.
     blockskip_enable: bool = TRAINING_DEFAULTS["blockskip_enable"]
     blockskip_front: int = TRAINING_DEFAULTS["blockskip_front"]

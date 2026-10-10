@@ -15,6 +15,7 @@ class Iris3BArchHandler(ArchHandler):
     consumes_reconstruction_loss_weight = True
     consumes_crop_decode_loss = False
     supplies_predicted_latent = True
+    consumes_block_loop_features = True
     wires_sample_step_progress = True
     adapter_capability = declare_adapter_capability("iris_3b", additive_family=True,
         initial_dora="dense_only", additive_reason="Iris dense LoRA/LoHa/LoKr and their decomposed forms are enabled",

@@ -7774,6 +7774,9 @@ export interface TrainingRunCreateRequest {
     multiplier: number;
   };
   concept_batch_order?: ConceptBatchOrderConfig;
+  block_skip_rate?: number;
+  block_skip_protect_start?: number;
+  block_skip_protect_end?: number;
 }
 
 export interface ConceptBatchOrderConfig {

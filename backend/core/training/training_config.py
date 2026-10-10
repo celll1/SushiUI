@@ -626,12 +626,9 @@ def _build_train_section(
     train["tread_drop_ratio"] = p.get("tread_drop_ratio", 0.5)
     train["tread_start_block"] = p.get("tread_start_block", 2)
     train["tread_end_block"] = p.get("tread_end_block", 26)
-    # Low-rate stochastic depth (per-batch block dropout) — training-only. Read
-    # unconditionally; non-Anima trainers ignore it (base_trainer only builds
-    # self.block_skip_config when block_skip_rate > 0). SSoT: TRAINING_DEFAULTS.
-    train["block_skip_rate"] = p.get("block_skip_rate", 0.0)
-    train["block_skip_protect_start"] = p.get("block_skip_protect_start", 6)
-    train["block_skip_protect_end"] = p.get("block_skip_protect_end", 22)
+    # Native Anima/Iris training consumes patch-trunk stochastic depth.
+    for key in ('block_skip_rate','block_skip_protect_start','block_skip_protect_end'):
+        train[key] = p.get(key, TRAINING_DEFAULTS[key])
     # DiT-BlockSkip (arXiv 2603.20755) — training-only memory-reduction for Anima
     # LoRA. Read unconditionally; base_trainer only builds self.blockskip_config
     # when blockskip_enable is True. SSoT: api/param_defaults.TRAINING_DEFAULTS.

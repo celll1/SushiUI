@@ -2780,14 +2780,9 @@ class BaseTrainer(ABC):
                 print("[TREAD] WARNING: torch_compile is on with routing - expect an "
                       "extra one-time recompile for the routed (reduced-token) shape.")
 
-        # Low-rate stochastic depth (per-batch block dropout) — training-only,
-        # currently wired for the Anima DiT (other archs ignore self.block_skip_config).
-        # Each step, eligible blocks (front/back, outside the protected middle span)
-        # are independently dropped with prob block_skip_rate; executed eligible
-        # blocks rescale their residual by 1/(1-rate). Sampling runs every block.
-        # Default OFF (self.block_skip_config is None).
+        # Native Anima/Iris drop eligible trunk blocks only during training.
         self.block_skip_config = None
-        _skip_rate = float(_tc.get("block_skip_rate", 0.0))
+        _skip_rate = float(_tc.get("block_skip_rate", _TRAINING_DEFAULTS["block_skip_rate"]))
         if _skip_rate > 0.0:
             # Cap the rate: high dropout on a pretrained DiT degrades quality fast.
             if _skip_rate > 0.35:
@@ -2797,8 +2792,8 @@ class BaseTrainer(ABC):
                 _skip_rate = 0.35
             self.block_skip_config = {
                 "skip_rate": _skip_rate,
-                "protect_start": int(_tc.get("block_skip_protect_start", 6)),
-                "protect_end": int(_tc.get("block_skip_protect_end", 22)),
+                "protect_start": int(_tc.get("block_skip_protect_start", _TRAINING_DEFAULTS["block_skip_protect_start"])),
+                "protect_end": int(_tc.get("block_skip_protect_end", _TRAINING_DEFAULTS["block_skip_protect_end"])),
             }
             print(f"[BlockSkip] Stochastic depth ENABLED: {self.block_skip_config} "
                   f"(training-only; sampling runs every block)")
@@ -5636,6 +5631,9 @@ class BaseTrainer(ABC):
                 "version": live_random[0], "state": list(live_random[1]),
                 "gauss_next": live_random[2],
             }
+            if self.block_skip_config is not None:
+                from core.models.iris_3b.training_rng import capture
+                state_serializable["iris_stochastic_rng_state"] = capture(self.device)
         temporary_state = state_file.with_suffix(".json.tmp")
         with open(temporary_state, 'w') as f:
             json.dump(state_serializable, f, indent=2)
@@ -16124,6 +16122,7 @@ class BaseTrainer(ABC):
         self._concept_batch_plan_state = None
         self._concept_multiplier_active = bool(concept_config and concept_config.multiplied)
         self._occurrence_pending_gradients = None
+        self._iris_pending_stochastic_rng = None
         self._concept_order_seed = self.run_seed
         if resume_dataset_change_policy not in ("existing", "strict", "rebase_remaining"):
             raise ValueError("Invalid resume_dataset_change_policy")
@@ -17289,6 +17288,8 @@ class BaseTrainer(ABC):
         if concept_config and resume_from_checkpoint and global_step > 0 and resume_training_state is None:
             raise ValueError("Cannot resume concept batch order without matching training state")
         if resume_training_state is not None:
+            if getattr(self,"is_iris_3b",False) and self.block_skip_config is not None:
+                self._iris_pending_stochastic_rng = resume_training_state.get("iris_stochastic_rng_state")
             if self._concept_multiplier_active:
                 self._occurrence_pending_gradients = resume_training_state.get("occurrence_gradients")
                 if resume_training_state.get("gradient_accumulation_steps") != gradient_accumulation_steps:
@@ -18846,6 +18847,11 @@ class BaseTrainer(ABC):
                     print(f"{self.log_prefix} Restored pending exposure gradients: "
                           f"{self._occurrence_pending_gradients['parameter_count']} parameter(s)")
                     self._occurrence_pending_gradients = None
+
+                if self._iris_pending_stochastic_rng is not None:
+                    from core.models.iris_3b.training_rng import restore
+                    restore(self._iris_pending_stochastic_rng,self.device)
+                    self._iris_pending_stochastic_rng = None
 
                 for batch_idx, batch in enumerate(tqdm(
                         occurrence_batches(batches, self.device), total=len(batches),

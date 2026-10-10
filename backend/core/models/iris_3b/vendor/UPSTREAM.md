@@ -9,3 +9,8 @@ upstream numerics. Imports use `core.models.iris_3b.vendor` instead of `iris3b`.
 The upstream distributed trainer, dataset and optimizer are not vendored; SushiUI
 owns the training loop and adapter subsystem. `config.py` retains upstream typed
 model/flow definitions; public API defaults belong to api/param_defaults.py.
+
+`models/dit.py` adds optional native training-only patch-trunk stochastic depth.
+It samples outside activation-checkpoint regions and rescales both streams' residuals.
+The pixel stack is unchanged; default/off/eval forwards retain upstream numerics.
+SushiUI owns its RNG checkpoint record in `training_rng.py` outside this vendor tree.

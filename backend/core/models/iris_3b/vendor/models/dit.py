@@ -1,4 +1,4 @@
-# Adapted for SushiUI: import namespace only; upstream revision in UPSTREAM.md.
+# Adapted for SushiUI: optional training dropout; provenance in UPSTREAM.md.
 """Dual-level pixel-space diffusion transformer, the Iris model.
 
 Level 1 (patch stage): text-conditioned transformer over p x p patch tokens.
@@ -8,6 +8,7 @@ are RGB velocities in pixel space.
 """
 
 import inspect
+import math
 import os
 from dataclasses import dataclass
 
@@ -263,6 +264,7 @@ class IrisDiT(nn.Module):
         y: torch.Tensor,
         capture: tuple[int, ...] = (),
         y_mask: torch.Tensor | None = None,
+        block_skip_config: dict | None = None,
     ) -> IrisOutput:
         """Predict flow velocity.
 
@@ -314,9 +316,23 @@ class IrisDiT(nn.Module):
         policy = self.activation_checkpointing if self.training else "none"
         every = self.ac_selective_every
 
+        skip_mask, eligible, inv_keep = None, set(), 1.0
+        if self.training and block_skip_config:
+            from core.training.block_dropout import compute_skip_mask
+            rate = float(block_skip_config["skip_rate"])
+            if not math.isfinite(rate) or not 0 <= rate < 1:
+                raise ValueError("Iris resolved stochastic depth rate must be in [0,1)")
+            skip_mask, eligible_indices = compute_skip_mask(len(self.blocks), rate,
+                block_skip_config["protect_start"], block_skip_config["protect_end"], s.device)
+            eligible, inv_keep = set(eligible_indices), 1.0 / (1.0-rate)
         features: dict[int, torch.Tensor] = {}
         for i, block in enumerate(self.blocks):
-            s, y = ac.run(block, (s, y, cond, rope_img, rope_txt), policy, i, every)
+            if skip_mask is None or not skip_mask[i]:
+                previous_s, previous_y = s, y
+                s, y = ac.run(block, (s, y, cond, rope_img, rope_txt), policy, i, every)
+                if i in eligible:
+                    s = previous_s + (s-previous_s)*inv_keep
+                    y = previous_y + (y-previous_y)*inv_keep
             if i + 1 in capture:
                 features[i + 1] = s
 

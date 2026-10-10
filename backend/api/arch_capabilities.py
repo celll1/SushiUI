@@ -287,6 +287,7 @@ TRAINING_DECLARED_ARCHS = frozenset({
 # ---------------------------------------------------------------------------
 TRAINING_FEATURE_PARAMS: Dict[str, List[str]] = {
     "concept_batch_order": ["concept_batch_order"],
+    "stochastic_depth": ["block_skip_rate", "block_skip_protect_start", "block_skip_protect_end"],
     "block_swap": ["blocks_to_swap", "use_pinned_memory", "block_swap_h2d_only",
                    "block_swap_ring_size"],
     "fused_optimizer_groups": ["num_optimizer_groups"],
@@ -353,6 +354,7 @@ TRAINING_FEATURE_PARAMS: Dict[str, List[str]] = {
 
 TRAINING_FEATURE_LABELS: Dict[str, str] = {
     "concept_batch_order": "Concept batch order and sample exposure multiplier",
+    "stochastic_depth": "training-only patch-trunk stochastic depth",
     "block_swap": "Block Swap (per-block CPU offload during training)",
     "fused_optimizer_groups": "Fused Optimizer Groups",
     "reference_images": "reference image conditioning",
@@ -381,6 +383,11 @@ def _add_training_feature_unsupported(arch: str, feature: str, reason: str,
     if methods:
         entry["methods"] = list(methods)
     TRAINING_FEATURE_UNSUPPORTED.setdefault(arch, {})[feature] = entry
+
+
+for _depth_arch in TRAINING_DECLARED_ARCHS - {"anima", "iris_3b"}:
+    _add_training_feature_unsupported(_depth_arch, "stochastic_depth",
+        "This architecture does not consume the shared block dropout settings")
 
 
 for _feature in ("text_encoder_training", "reference_images"):

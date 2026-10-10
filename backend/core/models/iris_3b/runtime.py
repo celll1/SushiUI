@@ -61,7 +61,7 @@ def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, s
             if (values.shape[0]!=batch or tuple(values.shape[-2:])!=(height,width)
                     or values.device!=next(model.parameters()).device or entry.box is not None):
                 raise ValueError("Iris sampling control must match the full batch/canvas/device")
-            prepare_context(model,values[:,:1].expand(-1,3,-1,-1),entry,None)
+            prepare_context(model,values[:,:1].expand(-1,3,-1,-1),entry,None,validate_only=True)
     def control_kwargs(copies):
         if current_control is None:return {}
         entries=control_entries(current_control)

@@ -12,8 +12,9 @@ def control_context(trainer,ctx,images):
         return None
     from core.training.adapters.iris_3b_control_adapter import Iris3BControlAdapter
     from .control_network import IrisLLLiteControl
+    from .standard_control import IrisStandardControl
     adapter=getattr(trainer,"adapter",None);network=getattr(trainer,"controlnet",None)
-    if not isinstance(adapter,Iris3BControlAdapter) or not isinstance(network,IrisLLLiteControl):
+    if not isinstance(adapter,Iris3BControlAdapter) or not isinstance(network,(IrisLLLiteControl,IrisStandardControl)):
         raise ValueError("Iris control requires its native control adapter/module")
     source=ctx.condition_images
     if (not isinstance(source,torch.Tensor) or source.ndim!=4 or source.shape[0]!=images.shape[0]

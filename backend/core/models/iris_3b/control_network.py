@@ -79,10 +79,10 @@ def control_entries(context):
     raise ValueError("Iris control requires an explicit native context")
 
 
-def prepare_context(model,images,context,partition_input,*,time=None,text=None,mask=None):
+def prepare_context(model,images,context,partition_input,*,time=None,text=None,mask=None,validate_only=False):
     if context is None:return None
     if isinstance(context,IrisControlBundle):
-        return IrisControlBundle(tuple(prepare_context(model,images,entry,partition_input,time=time,text=text,mask=mask)
+        return IrisControlBundle(tuple(prepare_context(model,images,entry,partition_input,time=time,text=text,mask=mask,validate_only=validate_only)
             for entry in control_entries(context)))
     if not isinstance(context,IrisControlContext):raise ValueError("Iris control requires an explicit native context")
     from .control_conditioning import IrisControlField
@@ -119,7 +119,7 @@ def prepare_context(model,images,context,partition_input,*,time=None,text=None,m
         context=replace(context,box=partition_input.box)
     region,_=context.field._region(context.box,None)
     if tuple(region.shape[-2:])!=tuple(images.shape[-2:]):raise ValueError("Iris control region disagrees with image pixels")
-    if standard and context.strength != 0:
+    if standard and context.strength != 0 and not validate_only:
         if time is None or text is None:
             raise ValueError("Iris standard branch requires native noisy pixels, time and text")
         context=context.network.prepare(context,images,time,text,mask,partition_input)

@@ -20955,7 +20955,7 @@ components:
           example: zero_token_tail_v1
 
     LoadedModelInfo:
-      description: Loaded image/video/audio model facts; Iris-3B uses type iris_3b and native RGB pixel-space generation with no VAE. Iris shared full_finetune and LoRA/LoHa/LoKr/dense DoRA training are registered; native frozen-base LLLite training has bounded CPU runner/update/resume receipts for paired RGB and RGB/RGBA outpaint, with required settings in schema/arch-capabilities. Standard remains pending; canonical training preprocessors and both cache modes are connected. Native and exported floating weights plus validated INT8/INT8 ConvRot/FP8 files load through the same model path; unfinished runtime quantization and training controls are reported through schema/arch-capabilities.
+      description: Loaded image/video/audio model facts; Iris-3B uses type iris_3b and native RGB pixel-space generation with no VAE. Iris shared full_finetune and LoRA/LoHa/LoKr/dense DoRA training are registered; native frozen-base Standard/LLLite training has bounded CPU runner/update/resume receipts for paired RGB and RGB/RGBA outpaint, with required settings in schema/arch-capabilities. Independent Standard DiT copy/random branches are connected; canonical training preprocessors and both cache modes are connected. Native and exported floating weights plus validated INT8/INT8 ConvRot/FP8 files load through the same model path; unfinished runtime quantization and training controls are reported through schema/arch-capabilities.
       type: object
       additionalProperties: true
       properties:
@@ -23556,7 +23556,7 @@ components:
           example: 4
         supports_layer_weights:
           type: boolean
-          description: True for standard SD and native Iris LLLite; false for legacy SD LLLite and failed inspection.
+          description: True for standard SD and native Iris Standard/LLLite; false for legacy SD LLLite and failed inspection.
           example: true
         error:
           type: string
@@ -30277,20 +30277,22 @@ components:
         controlnet_type:
           type: 'string'
           default: 'standard'
-          description: Iris-3B currently accepts native LLLite only, using a frozen RGB base and paired references or self-supervised outpaint; Standard remains pending; canonical source preprocessing and pre_generate/on_the_fly generated-condition modes use the same full-source processing then target resize.
+          description: Iris-3B accepts native Standard DiT and LLLite, using a frozen RGB base and paired references or self-supervised outpaint; Standard is an independent full DiT branch with zero image-block output projections; canonical source preprocessing and pre_generate/on_the_fly generated-condition modes use the same full-source processing then target resize.
         controlnet_pretrained_path:
           type: 'string'
           nullable: true
         controlnet_init_from_unet:
           type: 'boolean'
           default: true
-          description: Standard ControlNet can initialize from UNet. Native Iris LLLite creates zero-output projections and does not copy base weights for either flag value.
+          description: Standard ControlNet can initialize from UNet. Native Iris Standard copies the floating base DiT and saved U-Net topology when true, initializes randomly when false, and uses zero block-output projections in both cases. Native pretrained weights override initialization. Native Iris LLLite creates zero-output projections and does not copy base weights for either flag value.
         lllite_conditioning_channels:
           type: 'integer'
           default: 32
+          description: Condition encoder feature width for native Iris Standard and LLLite. RGB or RGB-plus-known-mask input channels are derived from conditioning_mode and outpaint_mask_channel.
         lllite_rank:
           type: 'integer'
           default: 64
+          description: Low-rank residual width for LLLite; native Iris Standard uses a full DiT branch and ignores this value.
         condition_preprocessors:
           description: Native Iris accepts canonical names from /controlnet/preprocessors. Paired references take priority; generated conditions process the full RGB source and then resize to the target. Multiple choices are selected deterministically per run seed, epoch and image identity. Outpaint or online image augmentation cannot combine with generated preprocessing.
           type: 'array'

@@ -1332,9 +1332,10 @@ class TrainingConfigGenerator:
         }
         if p.get("controlnet_pretrained_path"):
             controlnet_network_config["pretrained_path"] = p["controlnet_pretrained_path"]
+        if p.get("controlnet_type") == "lllite" or arch == "iris_3b":
+            controlnet_network_config["lllite_conditioning_channels"] = p.get("lllite_conditioning_channels", TRAINING_DEFAULTS["lllite_conditioning_channels"])
         if p.get("controlnet_type") == "lllite":
-            controlnet_network_config["lllite_conditioning_channels"] = p.get("lllite_conditioning_channels", 32)
-            controlnet_network_config["lllite_rank"] = p.get("lllite_rank", 64)
+            controlnet_network_config["lllite_rank"] = p.get("lllite_rank", TRAINING_DEFAULTS["lllite_rank"])
         if p.get("condition_preprocessors"):
             controlnet_network_config["condition_preprocessors"] = p["condition_preprocessors"]
             controlnet_network_config["condition_cache_mode"] = p.get("condition_cache_mode", "on_the_fly")

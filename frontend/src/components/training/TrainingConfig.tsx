@@ -3493,7 +3493,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 onChange={(e) => updateParam("controlnet_type", e.target.value as "standard" | "lllite")}
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               >
-                <option value="standard" disabled={isIris3BModel}>Standard (diffusers ControlNetModel){isIris3BModel ? " — Iris branch pending" : ""}</option>
+                <option value="standard">{isIris3BModel ? "Native Iris Standard DiT (RGB / known-mask)" : "Standard (diffusers ControlNetModel)"}</option>
                 <option value="lllite" disabled={conditioningMode === "outpaint" && !isIris3BModel}>{isIris3BModel ? "Native Iris LLLite (RGB / known-mask)" : "LLLite (kohya-ss sd-scripts compatible)"}{conditioningMode === "outpaint" && !isIris3BModel ? " - unavailable in Outpaint-native mode" : ""}</option>
               </select>
             </div>
@@ -3676,9 +3676,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     onChange={(e) => updateParam("controlnet_init_from_unet", e.target.checked)}
                     className="w-4 h-4"
                   />
-                  <span className="text-sm">Initialize from UNet weights</span>
+                  <span className="text-sm">{isIris3BModel ? "Initialize from base DiT weights" : "Initialize from UNet weights"}</span>
                 </label>
-                <p className="text-xs text-gray-500 mt-1">Copy UNet encoder weights to ControlNet for faster convergence</p>
+                <p className="text-xs text-gray-500 mt-1">{isIris3BModel ? "Copies the floating base DiT and its U-Net topology into an independent branch. Uncheck for random initialization. Pretrained weights override this choice. A full trainable DiT branch requires substantially more memory than LLLite." : "Copy UNet encoder weights to ControlNet for faster convergence"}</p>
               </div>
             )}
 
@@ -3697,10 +3697,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <p className="text-xs text-gray-500 mt-1">{isIris3BModel ? "Initialize native control weights. Optimizer/cursor continuation uses Resume from Checkpoint separately." : "Select an existing ControlNet checkpoint to resume training from"}</p>
             </div>
 
-            {controlnetType === "lllite" && (
+            {(controlnetType === "lllite" || isIris3BModel) && (
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-gray-400 mb-1">Conditioning Channels</label>
+                  <label className="block text-xs text-gray-400 mb-1">{isIris3BModel ? "Condition encoder width" : "Conditioning Channels"}</label>
                   <input
                     type="number"
                     value={llliteConditioningChannels}
@@ -3710,7 +3710,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
                   />
                 </div>
-                <div>
+                {controlnetType === "lllite" && <div>
                   <label className="block text-xs text-gray-400 mb-1">Rank</label>
                   <input
                     type="number"
@@ -3720,7 +3720,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     max="256"
                     className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
                   />
-                </div>
+                </div>}
               </div>
             )}
 

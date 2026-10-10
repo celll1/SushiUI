@@ -89,11 +89,12 @@ def image_source(path):
     Image.fromarray(values).save(path)
 
 
+@pytest.mark.parametrize("control_type",["lllite","standard"])
 @pytest.mark.parametrize("mode",["paired","outpaint_rgb","outpaint_mask"])
 @pytest.mark.parametrize("sampler",["euler","heun","dpmpp_2m"])
 @pytest.mark.parametrize("nag",[False,True])
 @pytest.mark.parametrize("explicit",[False,True])
-def test_actual_control_preview_native_output_and_known_pixels(tmp_path,monkeypatch,mode,sampler,nag,explicit):
+def test_actual_control_preview_native_output_and_known_pixels(tmp_path,monkeypatch,mode,sampler,nag,explicit,control_type):
     from core.training.ops import iris_3b_ops
     from core.models.iris_3b.control_sampling import prepare
     from core.pipeline_backends.iris_3b import pixels_to_image
@@ -102,10 +103,13 @@ def test_actual_control_preview_native_output_and_known_pixels(tmp_path,monkeypa
     path=data.items[0]["image_path"];image_source(path)
     data.items[0].update(width=48,height=24,reference_images=[path])
     owner=make(root,tmp_path/"control/run","preprocessor" if mode=="paired" else "outpaint",
-        outpaint_mask_channel=mode!="outpaint_rgb",outpaint_edge_feather_min_px=2,outpaint_edge_feather_max_px=2)
+        outpaint_mask_channel=mode!="outpaint_rgb",outpaint_edge_feather_min_px=2,outpaint_edge_feather_max_px=2,controlnet_type=control_type)
     owner._training_datasets=[data]
     with torch.no_grad():
-        for layer in owner.controlnet.residuals.values():layer.up.weight.normal_(std=.05)
+        if control_type=="lllite":
+            for layer in owner.controlnet.residuals.values():layer.up.weight.normal_(std=.05)
+        else:
+            for layer in owner.controlnet.outputs.values():layer.weight.normal_(std=.03)
     options=dict(prompt="red fox",height=32,width=32,num_inference_steps=3,guidance_scale=2.5,
         seed=17,sampler=sampler,negative_prompt="cat",nag_enable=nag,nag_scale=3.,nag_alpha=.4,
         condition_image_path=path if explicit else None)
@@ -277,3 +281,32 @@ def test_outpaint_preview_fixed_geometry_tracks_effective_run_seed(tmp_path,monk
         owner.run_seed=19
         second=owner.get_outpaint_planner();assert second is not first and second.seed==19
     finally:owner.cleanup()
+
+
+@pytest.mark.parametrize("control_type",["lllite","standard"])
+@pytest.mark.parametrize("mode",["on_the_fly","pre_generate"])
+@pytest.mark.parametrize("paired",[False,True])
+def test_actual_generated_condition_preview_honors_processing_and_paired_priority(tmp_path,monkeypatch,control_type,mode,paired):
+    donor,data,root=setup(tmp_path,monkeypatch,"cpu_prefetch");donor.cleanup()
+    path=data.items[0]["image_path"];image_source(path)
+    ref=tmp_path/"paired.png";Image.new("RGB",(13,21),(71,92,114)).save(ref)
+    data.items[0]["reference_images"]=[str(ref)] if paired else []
+    owner=make(root,tmp_path/"preview",controlnet_type=control_type,
+        condition_preprocessors=["invert"],condition_cache_mode=mode)
+    owner._training_datasets=[data]
+    original=owner.adapter.make_context;conditions=[]
+    def observe(network,condition):
+        conditions.append(condition.detach().clone());return original(network,condition)
+    monkeypatch.setattr(owner.adapter,"make_context",observe)
+    try:
+        result=owner.generate_sample(prompt="bird",height=32,width=32,num_inference_steps=2,
+            guidance_scale=2.,seed=17,sampler="euler",negative_prompt="cat")
+        assert result.size==(32,32) and len(conditions)==1
+        source=Image.open(ref if paired else path).convert("RGB")
+        if not paired:source=Image.fromarray(255-np.asarray(source))
+        expected=torch.from_numpy(np.asarray(source.resize((32,32),Image.Resampling.LANCZOS)).copy()).permute(2,0,1)[None].float()/255
+        torch.testing.assert_close(conditions[0],expected,rtol=0,atol=0)
+        entries=list(owner.condition_provider().folder.glob("*.png"))
+        assert len(entries)==int(mode=="pre_generate" and not paired)
+    finally:owner.cleanup()
+    assert not torch.cuda.is_initialized()

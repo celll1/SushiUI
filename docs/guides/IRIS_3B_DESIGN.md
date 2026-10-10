@@ -4576,3 +4576,56 @@ weight paths, stale lookup guards and error handling. Owner build/type-check
 and browser acceptance remain open. OpenAPI YAML parses. Receipts:
 TEMP/iris-standard-control-final.txt, TEMP/iris-standard-control-import-final.txt
 and TEMP/iris-standard-control-ui-final.txt. Main7d24f293 remains unchanged.
+
+
+## Public Standard control training and previews (2026-10-11)
+
+The public ControlNet runner now constructs native Standard or LLLite. Standard
+copies a floating base or initializes randomly; pretrained native weights
+override either choice. The branch's unused final RGB head stays frozen and
+outside the optimizer. The base stays frozen throughout. Native single-file
+artifacts, optimizer/state sidecars and batch-boundary resume use the same
+lifecycle for both control types. Standard/LLLite artifacts cannot initialize
+each other because their validated native dimensions and payloads differ.
+
+Generated Iris Standard YAML now retains condition encoder width, which was
+previously emitted only for LLLite. The UI offers both native control types,
+labels DiT copy/random initialization, explains full-branch memory cost, exposes
+encoder width for both types, and shows rank only for LLLite. Canonical defaults
+remain unchanged. Public schema no longer forces Iris control_type=lllite;
+resize/no-crop/on-the-fly/no-partition/no-swap requirements remain enforced.
+
+Training previews accept both modules. Implicit generated conditions now use
+the training condition provider rather than the raw source, with paired
+reference priority, full-source preprocessing before resize and deterministic
+preview epoch0. Explicit condition-image paths retain their supplied-condition
+meaning. Sampling validates field geometry without executing Standard before
+noisy pixels/time/text exist; each denoise call prepares its own native branch.
+
+Bounded CPU public-runner cases cover copy/random Standard, paired RGB and
+RGB/RGBA outpaint, two TE residencies and MNT2/GAS2 updates, saving and continuation.
+Native relative-path pretrained initialization restores weights without claiming
+optimizer resume. Both generated-condition cache modes produce identical updated
+Standard weights for a fixed seed and resume with restored random run seed.
+Actual previews cover all three native solvers, CFG/NAG, explicit/implicit
+conditions, known-pixel preservation, frozen base/control and restored modes.
+
+Full DB-backed worker subprocess and live training/generation job HTTP,
+Standard packed copied initialization, branch checkpoint/offload, control
+partition/swap combinations, learned detector success/device residency,
+official-weight control GPU and owner build/browser acceptance remain open.
+The385-row census remains278 bounded CPU,5 bounded GPU,9 refusal-only,89
+foreign static and4 notices; these labels do not assert every combination.
+
+Validation: public runner/capability/native branch group85 passed; generated
+condition cache group21 passed (overlaps earlier condition cases); preview,
+trainer, shared loss, Ming and native control regression group453 passed.
+Eight additional Standard cases compare uninterrupted and resumed final weights
+exactly across all four TE residencies and MNT1/2. Eight changed backend production
+modules compile and import with CUDA untouched. Frontend actual function/JSX
+cases45 passed; static review covers default/schema contract, type/copy/width/rank
+operation paths, restored recipe state, cancellation, preview cleanup and errors.
+Owner build/type-check/browser acceptance remain open. OpenAPI YAML parses and
+the385-row census check passes. Receipts: TEMP/iris-standard-runner-final.txt,
+TEMP/iris-standard-generated-conditions.txt, TEMP/iris-standard-preview-verified.txt,
+TEMP/iris-standard-exact-resume.txt and TEMP/iris-standard-runner-ui-verified.txt.

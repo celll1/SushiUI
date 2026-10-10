@@ -28,10 +28,11 @@ function render(name, iris, mode = 'preprocessor') {
   assert.deepEqual(compiled.diagnostics, []); vm.runInNewContext(compiled.outputText, scope);
   return { tree: scope.exports.tree, updates };
 }
-test('Iris type choices describe native LLLite and refuse Standard', () => {
+test('Iris type choices expose native Standard and LLLite', () => {
   const { tree } = render('controlnetType', true, 'outpaint');
   const options = tree.props.children;
-  assert.equal(options[0].props.disabled, true); assert.equal(options[1].props.disabled, false);
+  assert.equal(options[0].props.disabled, undefined); assert.equal(options[1].props.disabled, false);
+  assert.match(options[0].props.children, /Native Iris Standard DiT/);
   assert.match(options[1].props.children.join(''), /Native Iris LLLite/);
 });
 test('Iris selecting outpaint preserves its four-channel LLLite', () => {
@@ -103,4 +104,33 @@ test('processor lookup failure is visible', async () => {
 test('late lookup result and error cannot update after unmount', async () => {
   const success = processorLookup(); success.cleanup(); success.resolve({ preprocessors: [{ id: 'canny' }] }); await flushLookup(); assert.deepEqual(success.names, []);
   const failure = processorLookup(); failure.cleanup(); failure.reject(new Error('late')); await flushLookup(); assert.deepEqual(failure.errors, [null]);
+});
+
+
+test('native Standard selection submits its public type without changing conditioning', () => {
+  const h = render('controlnetType', true, 'outpaint');
+  h.tree.props.onChange({ target: { value: 'standard' } });
+  assert.deepEqual(h.updates, [['controlnet_type', 'standard']]);
+});
+
+
+let conditionDimensions;
+function findConditionDimensions(node) {
+  if (ts.isJsxExpression(node) && node.expression?.getText(source).includes('controlnetType === "lllite" || isIris3BModel')) conditionDimensions = node.expression.getText(source);
+  ts.forEachChild(node, findConditionDimensions);
+}
+findConditionDimensions(source); assert.ok(conditionDimensions);
+function dimensions(kind) {
+  const updates = []; const scope = { exports: {}, controlnetType: kind, isIris3BModel: true,
+    llliteConditioningChannels: 5, llliteRank: 3, schemaTrainingDefaults: { lllite_conditioning_channels: 5, lllite_rank: 3 },
+    updateParam: (...args) => updates.push(args), require: () => ({ jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) }) };
+  const compiled = ts.transpileModule('exports.tree = ' + conditionDimensions + ';', { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2020 } });
+  vm.runInNewContext(compiled.outputText, scope);
+  function nodes(tree) { if (!tree || typeof tree !== 'object') return []; if (Array.isArray(tree)) return tree.flatMap(nodes); return [tree, ...nodes(tree.props?.children)]; }
+  return { inputs: nodes(scope.exports.tree).filter(node => node.type === 'input'), updates };
+}
+test('native Standard exposes encoder width and omits the low-rank field', () => {
+  const standard = dimensions('standard'); assert.equal(standard.inputs.length, 1); assert.equal(standard.inputs[0].props.value, 5);
+  standard.inputs[0].props.onChange({ target: { value: '9' } }); assert.deepEqual(standard.updates, [['lllite_conditioning_channels', 9]]);
+  const lowrank = dimensions('lllite'); assert.equal(lowrank.inputs.length, 2); assert.equal(lowrank.inputs[1].props.value, 3);
 });

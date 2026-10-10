@@ -14,7 +14,7 @@ def make(root, folder, mode="preprocessor", resume=None, **options):
     config.update(options.pop("train_config", {}))
     return Iris3BControlTrainer(model_path=str(root), output_dir=str(folder),
         device="cpu",weight_dtype="fp32",training_dtype="fp32",mixed_precision=False,
-        attention_backend="native", controlnet_type="lllite",lllite_conditioning_channels=5,
+        attention_backend="native", controlnet_type=options.pop("controlnet_type","lllite"),lllite_conditioning_channels=5,
         lllite_rank=3,conditioning_mode=mode,train_config=config,
         resume_from_checkpoint=resume,**options)
 
@@ -123,14 +123,13 @@ def test_resume_selection_and_counter_contract(tmp_path, monkeypatch, bad):
     finally:owner.cleanup()
 
 
-@pytest.mark.parametrize("bad", ["standard", "swap", "partition", "compile", "routing"])
+@pytest.mark.parametrize("bad", ["swap", "partition", "compile", "routing"])
 def test_native_constructor_refuses_unwired_combinations_before_component_loading(tmp_path,monkeypatch,bad):
     from core.training.ops import iris_3b_ops
     donor,_,root=setup(tmp_path,monkeypatch,"cpu_prefetch");donor.cleanup()
     calls=[]
     monkeypatch.setattr(iris_3b_ops,"load_components",lambda *a,**kw:calls.append(True))
     opts={}
-    if bad=="standard":opts["controlnet_type"]="standard"
     if bad=="swap":opts["blocks_to_swap"]=1
     if bad=="partition":opts["train_config"]={"dit_partition_training_enabled":True}
     if bad=="compile":opts["train_config"]={"torch_compile":"default"}
@@ -141,22 +140,23 @@ def test_native_constructor_refuses_unwired_combinations_before_component_loadin
     assert not calls
 
 
+@pytest.mark.parametrize("control_type",["lllite","standard"])
 @pytest.mark.parametrize("text_mode", ["onthefly_gpu", "swap_onthefly", "pre_encoded_cache", "cpu_prefetch"])
 @pytest.mark.parametrize("mnt", [1,2])
-def test_actual_control_uninterrupted_and_resumed_updates_match(tmp_path,monkeypatch,text_mode,mnt):
+def test_actual_control_uninterrupted_and_resumed_updates_match(tmp_path,monkeypatch,text_mode,mnt,control_type):
     donor,data,root=setup(tmp_path,monkeypatch,"cpu_prefetch");donor.cleanup()
     data.items[0]["reference_images"]=[data.items[0]["image_path"]]
     opts=dict(num_epochs=8,batch_size=1,multi_noise_timesteps=mnt,
         save_every_n_steps=1,sample_every_n_steps=0,enable_bucketing=False,
         base_resolutions=[32],latent_encoding_mode="onthefly_gpu",text_encoding_mode=text_mode)
     config=dict(text_encoding_mode=text_mode)
-    full=make(root,tmp_path/"full/run",train_config=config)
+    full=make(root,tmp_path/"full/run",train_config=config,controlnet_type=control_type)
     short=None
     try:
         full.train([data],total_steps=4,**opts)
-        short=make(root,tmp_path/"short/run",train_config=config)
+        short=make(root,tmp_path/"short/run",train_config=config,controlnet_type=control_type)
         short.train([data],total_steps=2,**opts)
-        resumed=make(root,short.output_dir,resume="latest",train_config=config)
+        resumed=make(root,short.output_dir,resume="latest",train_config=config,controlnet_type=control_type)
         try:
             resumed.train([data],total_steps=4,resume_from_checkpoint="latest",**opts)
             for trainer in (full,resumed):

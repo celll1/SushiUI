@@ -3536,3 +3536,10 @@ artifact/inventory/info handling with bounded CPU receipts. It preserves saved
 residual/hybrid U-Net topology; copy/random initialization starts with zero
 block outputs. Public Standard training/preview, packed copy, branch checkpoint
 management and official-weight GPU acceptance remain pending.
+
+
+Iris Standard control is now connected to the public runner, optimizer/artifact
+continuation and training previews alongside LLLite. Copy/random Standard,
+paired/generated conditions and RGB/RGBA outpaint have bounded CPU receipts.
+Full-worker/live HTTP, packed copy, branch memory controls, official-weight GPU
+and owner UI/build remain open; see the latest control design.

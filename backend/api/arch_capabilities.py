@@ -1219,13 +1219,13 @@ for _a in sorted(TRAINING_DECLARED_ARCHS - {"sd15", "sdxl", "sensenova", "iris_3
         "(controlnet_trainer._create_adapter selects ControlNetSDXLAdapter or "
         "ControlNetSD15Adapter and has no branch for this architecture)")
 
-for _param, _value in (("controlnet_type", "lllite"), ("bucket_strategy", "resize"),
+for _param, _value in (("bucket_strategy", "resize"),
                         ("crop_augment_enable", False), ("blocks_to_swap", 0),
                         ("num_optimizer_groups", 0), ("tread_enable", False),
                         ("dit_partition_training_enabled", False),
                         ("qwen_partition_training_enabled", False), ("torch_compile", "off")):
     _add_training_required_value("iris_3b", _param, _value,
-        "Native Iris control currently uses aligned RGB LLLite with a frozen base; this combination is required",
+        "Native Iris Standard/LLLite control currently uses aligned RGB with a frozen base; this combination is required",
         methods=["controlnet"])
 _add_training_required_value("iris_3b", "latent_encoding_mode", "swap_onthefly",
     "Native Iris control requires aligned on-the-fly RGB resizing",

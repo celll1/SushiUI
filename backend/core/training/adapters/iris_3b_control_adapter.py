@@ -3,6 +3,7 @@ import math
 import torch
 from .base_controlnet_adapter import BaseControlNetAdapter
 from core.models.iris_3b.control_network import IrisLLLiteControl
+from core.models.iris_3b.standard_control import IrisStandardControl
 from core.models.iris_3b.control_artifacts import (load_control,save_control,restore_control,validate_base)
 
 
@@ -10,7 +11,7 @@ class Iris3BControlAdapter(BaseControlNetAdapter):
     def __init__(self,trainer,controlnet_type,conditioning_channels):
         from core.models.iris_3b.vendor.models import IrisDiT
         if not isinstance(trainer.transformer,IrisDiT):raise ValueError("Iris control requires its native transformer")
-        if controlnet_type != "lllite":raise ValueError("Iris standard control branch is pending")
+        if controlnet_type not in ("lllite","standard"):raise ValueError("Iris control type requires standard or lllite")
         if type(conditioning_channels) is not int or conditioning_channels not in (3,4):
             raise ValueError("Iris control requires RGB or RGB plus known mask")
         super().__init__(trainer,controlnet_type,conditioning_channels)
@@ -22,20 +23,28 @@ class Iris3BControlAdapter(BaseControlNetAdapter):
         if any(parameter.requires_grad for parameter in model.parameters()):
             raise ValueError("Iris control requires all base transformer parameters frozen")
         dimensions=dict(input_channels=self.conditioning_channels,
-            conditioning_channels=self.trainer.lllite_conditioning_channels,rank=self.trainer.lllite_rank)
+            conditioning_channels=self.trainer.lllite_conditioning_channels)
+        if self.controlnet_type=="lllite":dimensions["rank"]=self.trainer.lllite_rank
         device=next(model.parameters()).device;dtype=self.trainer.weight_dtype
         if dtype not in (torch.float32,torch.float16,torch.bfloat16):raise ValueError("Iris control requires a floating training dtype")
         if pretrained_path:
             control,self.checkpoint_metadata=load_control(pretrained_path,model,device=device,dtype=dtype,dimensions=dimensions)
+        elif self.controlnet_type=="standard":
+            control=IrisStandardControl(model,**dimensions,init_from_base=init_from_unet).to(device=device,dtype=dtype)
         else:
             control=IrisLLLiteControl(model,**dimensions).to(device=device,dtype=dtype)
-        return control.train().requires_grad_(True)
+        control.train().requires_grad_(True)
+        if isinstance(control,IrisStandardControl):control.branch.final_layer.requires_grad_(False)
+        return control
 
     def setup_trainable_parameters(self,controlnet):
         validate_base(controlnet,self.trainer.transformer)
         if any(p.requires_grad for p in self.trainer.transformer.parameters()):
             raise ValueError("Iris control requires all base transformer parameters frozen")
-        params=list(controlnet.parameters())
+        if any(not p.requires_grad and not (isinstance(controlnet,IrisStandardControl) and name.startswith("branch.final_layer."))
+               for name,p in controlnet.named_parameters()):
+            raise ValueError("Iris control unexpectedly frozen trainable parameters")
+        params=[p for p in controlnet.parameters() if p.requires_grad]
         base_ids={id(p) for p in self.trainer.transformer.parameters()}
         if not params or any(not p.requires_grad or id(p) in base_ids for p in params):
             raise ValueError("Iris control optimizer must own only trainable control parameters")

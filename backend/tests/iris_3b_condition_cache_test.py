@@ -89,7 +89,8 @@ def test_detector_failure_does_not_write_placeholder_cache(tmp_path):
     assert isinstance(error.value.__cause__,ImportError) and not provider.folder.exists()
 
 
-def test_public_generated_condition_modes_update_and_resume_identically(tmp_path,monkeypatch):
+@pytest.mark.parametrize("control_type",["lllite","standard"])
+def test_public_generated_condition_modes_update_and_resume_identically(tmp_path,monkeypatch,control_type):
     donor,data,root=setup(tmp_path,monkeypatch,"cpu_prefetch");donor.cleanup()
     item,_=source(Path(data.items[0]["image_path"]));data.items[0].update(width=37,height=19)
     second=tmp_path/"second.png";source(second)
@@ -97,7 +98,7 @@ def test_public_generated_condition_modes_update_and_resume_identically(tmp_path
     states=[]
     for mode in ("on_the_fly","pre_generate"):
         output=tmp_path/mode
-        process,train,network=prepare(root,output,"preprocessor","cpu_prefetch")
+        process,train,network=prepare(root,output,"preprocessor","cpu_prefetch",control_type=control_type)
         network["controlnet"].update(condition_preprocessors=["invert","canny"],condition_cache_mode=mode)
         train["seed"]=23
         torch.manual_seed(913)
@@ -115,7 +116,7 @@ def test_public_generated_condition_modes_update_and_resume_identically(tmp_path
             for key,value in base.items():assert torch.equal(value,owner.transformer.state_dict()[key])
             states.append(deepcopy(owner.controlnet.state_dict()))
             if mode=="pre_generate":assert len(list(owner.condition_provider().folder.glob("*.png")))==2
-            process2,train2,network2=prepare(root,output,"preprocessor","cpu_prefetch","latest")
+            process2,train2,network2=prepare(root,output,"preprocessor","cpu_prefetch","latest",control_type=control_type)
             train2["seed"]=-1
             network2["controlnet"].update(condition_preprocessors=["invert","canny"],condition_cache_mode=mode)
             resumed,_=runner_constructor(process2,train2,network2,root,output)

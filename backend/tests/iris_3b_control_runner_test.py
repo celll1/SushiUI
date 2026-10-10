@@ -36,9 +36,9 @@ def runner_constructor(process,train,network,root,output,resume=None):
     return scope["trainer"],seen[0]
 
 
-def prepare(root,output,mode,text_mode,resume=None):
+def prepare(root,output,mode,text_mode,resume=None,control_type="lllite",init_from_base=True):
     req=TrainingRunCreateRequest(training_method="controlnet",base_model_path=str(root),
-        controlnet_type="lllite",lllite_conditioning_channels=5,lllite_rank=3,
+        controlnet_type=control_type,controlnet_init_from_unet=init_from_base,lllite_conditioning_channels=5,lllite_rank=3,
         conditioning_mode="outpaint" if mode=="outpaint_rgb" else mode,outpaint_mask_channel=mode!="outpaint_rgb",bucket_strategy="resize",base_resolutions=[32],
         train_text_encoder=False,weight_dtype="fp32",training_dtype="fp32",output_dtype="fp32",
         mixed_precision=False,optimizer="adamw",attention_backend="native",attention_impl="conduit",
@@ -56,16 +56,18 @@ def prepare(root,output,mode,text_mode,resume=None):
     return process,train,network
 
 
+@pytest.mark.parametrize("control_type,init_from_base",[("lllite",True),("standard",True),("standard",False)])
 @pytest.mark.parametrize("mode",["preprocessor","outpaint","outpaint_rgb"])
 @pytest.mark.parametrize("text_mode",["cpu_prefetch","onthefly_gpu"])
-def test_request_yaml_runner_native_updates_and_resume(tmp_path,monkeypatch,mode,text_mode):
+def test_request_yaml_runner_native_updates_and_resume(tmp_path,monkeypatch,mode,text_mode,control_type,init_from_base):
     donor,data,root=setup(tmp_path,monkeypatch,text_mode);donor.cleanup()
     data.items[0]["reference_images"]=[data.items[0]["image_path"]]
-    output=tmp_path/"public";process,train,network=prepare(root,output,mode,text_mode)
+    output=tmp_path/"public";process,train,network=prepare(root,output,mode,text_mode,control_type=control_type,init_from_base=init_from_base)
     owner,forwarded=runner_constructor(process,train,network,root,output)
     assert isinstance(owner,Iris3BControlTrainer)
     assert owner.conditioning_channels==(4 if mode=="outpaint" else 3)
-    assert forwarded["lllite_rank"]==3 and forwarded["outpaint_seam_grad_lambda"]==.1
+    if control_type=="lllite":assert forwarded["lllite_rank"]==3
+    assert forwarded["lllite_conditioning_channels"]==5 and forwarded["outpaint_seam_grad_lambda"]==.1
     if mode.startswith("outpaint"):
         assert owner.outpaint_crop_min_area==.25 and owner.outpaint_crop_max_area==.55
         assert owner.outpaint_edge_anchor_prob==.7 and owner.outpaint_corner_anchor_prob==.2
@@ -115,7 +117,7 @@ def test_request_yaml_runner_native_updates_and_resume(tmp_path,monkeypatch,mode
         assert path.is_file() and path.with_name(path.stem+"_optimizer.pt").is_file()
         assert any(not torch.equal(value,owner.controlnet.state_dict()[key]) for key,value in before.items())
         for key,value in base.items():assert torch.equal(value,owner.transformer.state_dict()[key])
-        process2,train2,network2=prepare(root,output,mode,text_mode,"latest")
+        process2,train2,network2=prepare(root,output,mode,text_mode,"latest",control_type=control_type,init_from_base=init_from_base)
         resumed,received=runner_constructor(process2,train2,network2,root,output)
         try:
             assert received["resume_from_checkpoint"]=="latest" and Path(resumed._loaded_checkpoint_path)==path
@@ -129,7 +131,7 @@ def test_request_yaml_runner_native_updates_and_resume(tmp_path,monkeypatch,mode
     assert not torch.cuda.is_initialized()
 
 
-@pytest.mark.parametrize("patch,message",[(dict(controlnet_type="standard"),"standard control"),
+@pytest.mark.parametrize("patch,message",[(dict(controlnet_type="unknown"),"control type"),
     (dict(bucket_strategy="crop"),"aligned resize"),(dict(latent_encoding_mode="pre_encoded_cache"),"crop alignment"),
     (dict(blocks_to_swap=1),"blocks_to_swap"),(dict(num_optimizer_groups=2),"num_optimizer_groups"),
     (dict(lllite_rank=0),"positive integer"),(dict(lllite_conditioning_channels=True),"positive integer"),
@@ -156,19 +158,20 @@ def test_non_iris_factory_and_capability_requirements(monkeypatch):
     assert seen==[dict(model_path="sdxl",controlnet_type="standard")]
     assert "controlnet" not in TRAINING_UNSUPPORTED.get("iris_3b",{})
     required=training_required_values("iris_3b","controlnet")
-    assert required["controlnet_type"]["value"]=="lllite" and required["bucket_strategy"]["value"]=="resize"
+    assert "controlnet_type" not in required and required["bucket_strategy"]["value"]=="resize"
 
 
-def test_public_pretrained_control_is_weight_initialization_not_optimizer_resume(tmp_path,monkeypatch):
+@pytest.mark.parametrize("control_type",["lllite","standard"])
+def test_public_pretrained_control_is_weight_initialization_not_optimizer_resume(tmp_path,monkeypatch,control_type):
     donor,data,root=setup(tmp_path,monkeypatch,"cpu_prefetch");donor.cleanup()
-    process,train,network=prepare(root,tmp_path/"source","preprocessor","cpu_prefetch")
+    process,train,network=prepare(root,tmp_path/"source","preprocessor","cpu_prefetch",control_type=control_type)
     owner,_=runner_constructor(process,train,network,root,tmp_path/"source")
     try:
         with torch.no_grad():
             for parameter in owner.controlnet.parameters():parameter.add_(.03)
         owner.save_checkpoint(4,2)
         artifact=owner.output_dir/"public_step_000004.safetensors"
-        process2,train2,network2=prepare(root,tmp_path/"new","preprocessor","cpu_prefetch")
+        process2,train2,network2=prepare(root,tmp_path/"new","preprocessor","cpu_prefetch",control_type=control_type)
         from core.extensions.controlnet_manager import ControlNetManager
         monkeypatch.setattr("core.extensions.controlnet_manager.controlnet_manager",ControlNetManager(str(owner.output_dir)))
         network2["controlnet"]["pretrained_path"]=artifact.name

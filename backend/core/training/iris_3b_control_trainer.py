@@ -13,8 +13,8 @@ from .adapters.iris_3b_control_adapter import Iris3BControlAdapter
 
 def validate_control_configuration(train, control):
     """Run before loading the base for both generated YAML and direct construction."""
-    if control.get("type", TRAINING_DEFAULTS["controlnet_type"]) != "lllite":
-        raise ValueError("Iris standard control branch is pending; choose lllite")
+    if control.get("type", TRAINING_DEFAULTS["controlnet_type"]) not in ("lllite","standard"):
+        raise ValueError("Iris control type requires standard or lllite")
     for key in ("blocks_to_swap", "num_optimizer_groups", "tread_enable", "blockskip_enable",
                 "dit_partition_training_enabled", "qwen_partition_training_enabled"):
         if train.get(key, TRAINING_DEFAULTS[key]):
@@ -25,7 +25,8 @@ def validate_control_configuration(train, control):
         raise ValueError("Iris control requires aligned resize geometry without crop augmentation")
     if train.get("latent_encoding_mode", TRAINING_DEFAULTS["latent_encoding_mode"]) == "pre_encoded_cache":
         raise ValueError("Iris control pre-encoded image crop alignment is pending")
-    for key in ("lllite_conditioning_channels", "lllite_rank"):
+    dimensions=("lllite_conditioning_channels", "lllite_rank") if control.get("type",TRAINING_DEFAULTS["controlnet_type"])=="lllite" else ("lllite_conditioning_channels",)
+    for key in dimensions:
         value=control.get(key,TRAINING_DEFAULTS[key])
         if type(value) is not int or value < 1:
             raise ValueError(f"Iris control {key} requires a positive integer")

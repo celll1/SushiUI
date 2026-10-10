@@ -212,15 +212,9 @@ class ControlNetTrainer(BaseTrainer):
                     f"desynchronizes the known-region conditioning from the "
                     f"target latent's actual crop, breaking self-supervision."
                 )
-            # pre_encoded_cache encodes the target latent through
-            # encode_image()'s default bucket_strategy="crop" (center crop),
-            # regardless of the configured bucket_strategy, so for non-square
-            # sources the cached latent is center-cropped while the outpaint
-            # conditioning is a plain resize -- the same cond/latent geometry
-            # desync as above, via the cache path the resize guard cannot see.
-            # The onthefly modes pass bucket_strategy through and stay aligned.
+            # VAE disk caches center-crop; native Iris resolves saved modes to live RGB.
             _latent_mode = str((self.config or {}).get("latent_encoding_mode", "swap_onthefly") or "swap_onthefly")
-            if _latent_mode == "pre_encoded_cache":
+            if _latent_mode == "pre_encoded_cache" and not self.is_iris_3b:
                 raise ValueError(
                     f"{self.log_prefix} conditioning_mode='outpaint' does not "
                     f"support latent_encoding_mode='pre_encoded_cache': the disk "

@@ -29157,7 +29157,7 @@ components:
         danbooru_aug_enable:
           type: 'boolean'
           default: false
-          description: Online image batch injection. Iris native RGB Full/LoRA training resolves latent_encoding_mode to onthefly_gpu, so injected images remain active when a saved recipe carries a latent cache mode. Native Iris Control supports generated preprocessing or outpaint from the injected source. Paired-only Control without a selected processor is refused before loading.
+          description: Online image batch injection. Iris native RGB Full/LoRA and Control training resolves latent_encoding_mode to onthefly_gpu, so injected images remain active when a saved recipe carries a latent cache mode. Native Iris Control supports generated preprocessing or outpaint from the injected source. Paired-only Control without a selected processor is refused before loading.
         danbooru_aug_queries:
           type: 'string'
           default: ''
@@ -29279,6 +29279,7 @@ components:
         latent_encoding_mode:
           type: 'string'
           default: 'swap_onthefly'
+          description: Image encoding strategy. Native Iris Full/LoRA and Control resolve saved swap_onthefly and pre_encoded_cache modes to onthefly_gpu RGB processing without a VAE latent disk cache. Native Control retains its aligned resize requirement. Other architectures retain their latent encoding behavior.
         latent_encoding_swap_interval:
           type: 'integer'
           default: 256

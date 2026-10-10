@@ -31,8 +31,6 @@ def validate_control_configuration(train, control):
         raise ValueError("Iris control torch.compile integration is pending")
     if train.get("bucket_strategy", TRAINING_DEFAULTS["bucket_strategy"]) != "resize" or train.get("crop_augment_enable", TRAINING_DEFAULTS["crop_augment_enable"]):
         raise ValueError("Iris control requires aligned resize geometry without crop augmentation")
-    if train.get("latent_encoding_mode", TRAINING_DEFAULTS["latent_encoding_mode"]) == "pre_encoded_cache":
-        raise ValueError("Iris control pre-encoded image crop alignment is pending")
     dimensions=("lllite_conditioning_channels", "lllite_rank") if control.get("type",TRAINING_DEFAULTS["controlnet_type"])=="lllite" else ("lllite_conditioning_channels",)
     for key in dimensions:
         value=control.get(key,TRAINING_DEFAULTS[key])
@@ -181,8 +179,6 @@ class Iris3BControlTrainer(ControlNetTrainer):
         strategy = arguments.get("bucket_strategy", TRAINING_DEFAULTS["bucket_strategy"])
         if strategy != "resize" or self.config.get("crop_augment_enable", TRAINING_DEFAULTS["crop_augment_enable"]):
             raise ValueError("Iris control requires aligned resize geometry without crop augmentation")
-        if arguments.get("latent_encoding_mode", TRAINING_DEFAULTS["latent_encoding_mode"]) == "pre_encoded_cache":
-            raise ValueError("Iris control pre-encoded image crop alignment is pending")
         if not self._is_outpaint_mode:
             self.condition_provider().prepare(datasets,progress=arguments.get("progress_callback"),stop_check=self._check_stop_requested)
         return super().train(datasets, *args, **kwargs)

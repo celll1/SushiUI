@@ -13,7 +13,7 @@ from iris_3b_control_trainer_test import make
 @pytest.mark.parametrize("kind",["lllite","standard"])
 @pytest.mark.parametrize("recipe",["generated_live","generated_cache","outpaint"])
 @pytest.mark.parametrize("text_mode",["onthefly_gpu","cpu_prefetch"])
-@pytest.mark.parametrize("latent_mode",["onthefly_gpu","swap_onthefly"])
+@pytest.mark.parametrize("latent_mode",["onthefly_gpu","swap_onthefly","pre_encoded_cache"])
 def test_real_injected_images_conditions_update_and_resume(tmp_path,monkeypatch,kind,recipe,text_mode,latent_mode):
     from core.training import danbooru_image_augment as module
     from core.training.arch.iris_3b import Iris3BArchHandler
@@ -67,6 +67,10 @@ def test_real_injected_images_conditions_update_and_resume(tmp_path,monkeypatch,
             seen.append((owner.output_dir,ctx.latents.shape))
         return real(self,owner,ctx)
     monkeypatch.setattr(Iris3BArchHandler,"train_step",train_step)
+    from core.training.base_trainer import BaseTrainer
+    def forbidden_cache(*args,**kwargs):pytest.fail("native RGB recipe entered VAE disk caching")
+    monkeypatch.setattr(BaseTrainer,"_setup_latent_caches",forbidden_cache)
+    monkeypatch.setattr(BaseTrainer,"_validate_and_generate_latent_caches",forbidden_cache)
     owner=trainer();frozen=deepcopy(owner.transformer.state_dict());initial=deepcopy(owner.controlnet.state_dict())
     options=dict(num_epochs=4,batch_size=1,multi_noise_timesteps=1,optimizer_type="adamw",
         save_every_n_steps=1,sample_every_n_steps=1,sample_prompts=[{"positive":"fox"}],
@@ -103,7 +107,8 @@ def test_online_paired_only_control_refused_before_loading(tmp_path,monkeypatch)
 
 @pytest.mark.parametrize("kind",["lllite","standard"])
 @pytest.mark.parametrize("mode",["preprocessor","outpaint"])
-def test_public_online_control_recipe(tmp_path,monkeypatch,kind,mode):
+@pytest.mark.parametrize("latent_mode",["onthefly_gpu","swap_onthefly","pre_encoded_cache"])
+def test_public_online_control_recipe(tmp_path,monkeypatch,kind,mode,latent_mode):
     import yaml
     from api.routes import TrainingRunCreateRequest
     from core.training.training_config import TrainingConfigGenerator
@@ -112,7 +117,7 @@ def test_public_online_control_recipe(tmp_path,monkeypatch,kind,mode):
     donor,_,root=setup(tmp_path,monkeypatch,"cpu_prefetch");donor.cleanup()
     request=TrainingRunCreateRequest(training_method="controlnet",base_model_path=str(root),total_steps=2,
         controlnet_type=kind,conditioning_mode=mode,condition_preprocessors=["invert"] if mode=="preprocessor" else None,
-        condition_cache_mode="pre_generate",danbooru_aug_enable=True,danbooru_aug_queries="fox",
+        condition_cache_mode="pre_generate",danbooru_aug_enable=True,danbooru_aug_queries="fox",latent_encoding_mode=latent_mode,
         train_text_encoder=False,optimizer="adamw",weight_dtype="fp32",training_dtype="fp32",
         mixed_precision=False,attention_backend="native",attention_impl="conduit",bucket_strategy="resize")
     payload=request.model_dump();payload["_explicit_fields"]=sorted(request.model_fields_set)
@@ -120,9 +125,25 @@ def test_public_online_control_recipe(tmp_path,monkeypatch,kind,mode):
     config=yaml.safe_load(TrainingConfigGenerator.generate_controlnet_config(payload,
         run_name="public",base_model_path=str(root),output_dir=str(output)))
     process,train,network,method=_prepare_training_process_config(config,str(root))
+    assert train["latent_encoding_mode"]==latent_mode
     assert method=="controlnet" and train["danbooru_aug_enable"] and train["danbooru_aug_queries"]=="fox"
     owner,forwarded=runner_constructor(process,train,network,root,output)
     try:
+        assert owner.config["latent_encoding_mode"]==latent_mode
         assert owner.supports_generated_online_conditions==(mode=="preprocessor")
         assert (owner.condition_preprocessors or [])==(["invert"] if mode=="preprocessor" else [])
     finally:owner.cleanup()
+
+
+@pytest.mark.parametrize("architecture",["sd15","sdxl"])
+def test_vae_control_outpaint_keeps_disk_cache_geometry_guard(monkeypatch,architecture):
+    from core.training.base_trainer import BaseTrainer
+    from core.training.controlnet_trainer import ControlNetTrainer
+    def loaded_base(owner,**kwargs):
+        owner.config=dict(kwargs["train_config"])
+        owner.is_iris_3b=False
+        owner.is_sdxl=architecture=="sdxl"
+    monkeypatch.setattr(BaseTrainer,"__init__",loaded_base)
+    with pytest.raises(ValueError,match="disk latent cache.*center crop"):
+        ControlNetTrainer(controlnet_type="standard",conditioning_mode="outpaint",
+            train_config={"bucket_strategy":"resize","latent_encoding_mode":"pre_encoded_cache"})

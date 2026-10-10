@@ -4927,3 +4927,11 @@ Online Control receipt:130 backend passes,40 related frontend passes, four
 production compile/import checks with CUDA untouched and matching public schema/
 central defaults. The385-row census audit passes; the latest Control design
 records exact scope and remaining live-network/GPU/owner-build gates.
+
+
+Native Control accepts restored latent image cache modes as live RGB recipe
+aliases, preserving its aligned resize requirement. This adds no VAE/RGB disk
+cache. SD VAE outpaint cache refusals remain. Receipt:133 distinct related
+backend cases,40 frontend cases, three CUDA-free compile/import checks and
+matching public defaults/descriptions. Detailed scope and pending GPU/live
+network/owner UI acceptance are in the latest Control design and385-row census.

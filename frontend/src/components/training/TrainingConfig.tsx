@@ -4680,6 +4680,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   {isIris3BModel && <div className="text-xs text-gray-400 space-y-1">
                     <p>Iris trains RGB pixels without a VAE. VAE dtype and SDXL crop conditioning are unused.
                       A restored VAE bundle or swap request must be cleared before training.</p>
+                    <p>Saved latent cache modes resolve to live RGB processing for Full/LoRA and native Control.
+                      No VAE latent disk cache is created; Control keeps resize alignment.</p>
                     <p>The Qwen encoder stays frozen. Text, image and vision encoder learning rates do not apply;
                       use the DiT and conditioning adapter learning rate controls.</p>
                     {(params.bundle_vae === true || !!params.vae_swap_source

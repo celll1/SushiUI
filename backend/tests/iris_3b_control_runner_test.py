@@ -142,7 +142,7 @@ def test_request_yaml_runner_native_updates_and_resume(tmp_path,monkeypatch,mode
 
 
 @pytest.mark.parametrize("patch,message",[(dict(controlnet_type="unknown"),"control type"),
-    (dict(bucket_strategy="crop"),"aligned resize"),(dict(latent_encoding_mode="pre_encoded_cache"),"crop alignment"),
+    (dict(bucket_strategy="crop"),"aligned resize"),
     (dict(blocks_to_swap=-1),"nonnegative"),(dict(num_optimizer_groups=-1),"nonnegative"),
     (dict(lllite_rank=0),"positive integer"),(dict(lllite_conditioning_channels=True),"positive integer"),
     (dict(condition_cache_mode="broken"),"condition_cache_mode"),

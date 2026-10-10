@@ -1,10 +1,13 @@
 # Iris control-training integration
 
-Status: private RGB conditioning geometry and low-rank residual foundations.
-Public ControlNet/LLLite training, condition preprocessing/cache transport,
-control artifacts/generation and outpaint objectives are not implemented by
-this foundation. The twenty associated options remain unassessed in the
-implementation census. See [IRIS_3B_DESIGN.md](IRIS_3B_DESIGN.md).
+Status: public native Standard/LLLite Control training and generation are wired.
+Bounded CPU acceptance covers RGB/known-mask conditions, generated preprocessing
+and caching, checkpoint continuation, online injection, block-swap ownership,
+optimizer groups and region training with cross-region seam gradients. Official
+Control GPU acceptance, learned-detector/live-network acceptance and owner
+frontend build/type-check/browser acceptance remain pending. Historical sections
+below describe earlier stages; latest receipts and the option census record the
+current boundary. See [IRIS_3B_DESIGN.md](IRIS_3B_DESIGN.md).
 
 ## Existing boundaries
 
@@ -1140,3 +1143,39 @@ census write/check passes. Static frontend review confirms optional processor
 serialization, recipe restoration, functional state updates for mode/processor
 clearing, cancellation paths and the existing augmentation component. Owner
 build/type-check/browser remains pending. Main HEAD7d24f293 was read only.
+
+
+## Saved image-encoding recipe compatibility
+
+Native Iris Control now accepts the saved `pre_encoded_cache` image encoding
+mode, as Full/LoRA already do. BaseTrainer resolves every native Iris image
+encoding recipe to on-the-fly RGB before cache setup. This is recipe
+compatibility, not implementation of a VAE or an RGB disk cache. Generated
+condition PNG caching remains an independent feature. Aligned resize/no-crop
+Control requirements remain enforced. The generic SD1.5/SDXL outpaint VAE
+center-crop cache refusal remains in place.
+
+The actual online trainer matrix covers Standard/LLLite, generated live/cached
+conditions/outpaint, two text residency modes and all three saved image encoding
+modes, with non-square RGBA source alignment, updates, samples, save/restore and
+continuation. Failing hooks prove that neither VAE disk cache setup nor latent
+cache generation runs. Public request/YAML/runner construction preserves all
+three requested recipe values; execution normalizes only the local image mode.
+Legacy VAE constructor guard coverage uses a stubbed loaded base. This does not
+accept physical CUDA, actual network downloads or exact online queue replay.
+
+
+Saved-mode compatibility receipt:133 distinct backend passes (131 related
+Control online/runner/trainer cases in TEMP/iris-control-cache-alias.txt and
+two legacy VAE constructor guards in TEMP/iris-control-cache-alias-legacy.txt).
+The online suite contains36 actual update/sample/save/resume recipe combinations,
+12 public request/YAML/runner recipes and explicit invalid-online/legacy guards.
+Related frontend suites40 passed (TEMP/iris-control-cache-alias-ui.txt). Three
+production modules compile/import with CUDA untouched and both changed schema
+descriptions/defaults match OpenAPI/TRAINING_DEFAULTS (TEMP/iris-control-cache-
+alias-import.txt). The385-entry census write/check passes. Static frontend review
+checks the existing optional string request field, restored-mode handling,
+capability-driven latent UI visibility and the new native RGB compatibility
+explanation; cancellation and operation paths are unchanged. Owner frontend
+build/type-check/browser and physical GPU/live-network acceptance remain open.
+Main HEAD7d24f293 was read only.

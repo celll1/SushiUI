@@ -15582,7 +15582,7 @@ class TrainingRunCreateRequest(BaseModel):
     # Online Danbooru augmentation (image-generation). SSOT: TRAINING_DEFAULTS.
     # No vocabulary expansion (diffusion text conditioning is open-vocab);
     # interrupt-batch injection of extra Danbooru images only.
-    danbooru_aug_enable: bool = Field(default=TRAINING_DEFAULTS["danbooru_aug_enable"], description='Online image batch injection. Iris native RGB Full/LoRA training resolves latent_encoding_mode to onthefly_gpu, so injected images remain active when a saved recipe carries a latent cache mode. Native Iris Control supports generated preprocessing or outpaint from the injected source. Paired-only Control without a selected processor is refused before loading.')
+    danbooru_aug_enable: bool = Field(default=TRAINING_DEFAULTS["danbooru_aug_enable"], description='Online image batch injection. Iris native RGB Full/LoRA and Control training resolves latent_encoding_mode to onthefly_gpu, so injected images remain active when a saved recipe carries a latent cache mode. Native Iris Control supports generated preprocessing or outpaint from the injected source. Paired-only Control without a selected processor is refused before loading.')
     danbooru_aug_queries: str = TRAINING_DEFAULTS["danbooru_aug_queries"]
     danbooru_aug_weight_static: float = TRAINING_DEFAULTS["danbooru_aug_weight_static"]
     danbooru_aug_deficiency_enable: bool = TRAINING_DEFAULTS["danbooru_aug_deficiency_enable"]
@@ -15655,7 +15655,7 @@ class TrainingRunCreateRequest(BaseModel):
     text_encoding_prefetch_depth: int = TRAINING_DEFAULTS["text_encoding_prefetch_depth"]
 
     # Latent encoding settings
-    latent_encoding_mode: str = "swap_onthefly"  # "swap_onthefly", "pre_encoded_cache", "onthefly_gpu"
+    latent_encoding_mode: str = Field(default=TRAINING_DEFAULTS["latent_encoding_mode"], description='Image encoding strategy. Native Iris Full/LoRA and Control resolve saved swap_onthefly and pre_encoded_cache modes to onthefly_gpu RGB processing without a VAE latent disk cache. Native Control retains its aligned resize requirement. Other architectures retain their latent encoding behavior.')
     latent_encoding_swap_interval: int = Field(default=TRAINING_DEFAULTS["latent_encoding_swap_interval"], description="VAE swap buffer interval. Native Iris uses on-the-fly RGB processing, so this saved setting is unused.")
 
     # Block Swap settings (training VRAM optimization)

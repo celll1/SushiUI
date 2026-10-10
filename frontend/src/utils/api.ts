@@ -1880,6 +1880,20 @@ export interface OutpaintAudioParams {
 }
 
 
+export interface ControlNetItemDefaults {
+  image_base64: string | null;
+  strength: number;
+  start_step: number;
+  end_step: number;
+  layer_weights: Record<string, number> | null;
+  prompt: string | null;
+  is_lllite: boolean;
+  is_reference_guide: boolean;
+  preprocessor: string | null;
+  enable_preprocessor: boolean;
+  is_style_transfer: boolean;
+}
+
 export interface GenerationDefaultsResponse {
   style_transfer?: Pick<ControlNetConfig, "model_path" | "strength" | "start_step" | "end_step" | "is_lllite" | "is_style_transfer" | "enable_preprocessor" | "style_adain_strength" | "style_combine_mode">;
   reference_guide?: Pick<ControlNetConfig, "model_path" | "strength" | "start_step" | "end_step" | "is_lllite" | "is_reference_guide" | "enable_preprocessor">;
@@ -1945,6 +1959,7 @@ export interface GenerationDefaultsResponse {
   // default cannot carry its elements'. Today `{ adapter_type: "auto" }`.
   // Optional so an older backend without the key still type-checks.
   lora_item?: Record<string, unknown>;
+  controlnet_item?: ControlNetItemDefaults;
 }
 
 // One PARAM_BOUNDS entry (backend/api/param_defaults.py). `builtin` is

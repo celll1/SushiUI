@@ -8,8 +8,10 @@ from .control_network import IrisControlBundle
 
 
 def request_controls(params):
-    configs=params.get("controlnets") or []
-    images=params.get("controlnet_images") or []
+    configs=params.get("controlnets")
+    images=params.get("controlnet_images")
+    if configs is None:configs=[]
+    if images is None:images=[]
     if not isinstance(configs,list) or not isinstance(images,list):
         raise ValueError("Iris controls require lists of configs and decoded images")
     if not configs:
@@ -17,15 +19,12 @@ def request_controls(params):
         return []
     if images and len(images)!=len(configs):
         raise ValueError("Iris controls require one decoded image per config")
+    from api.controlnet_inputs import resolve_controlnet_item
+    configs=[resolve_controlnet_item(config,native=True) for config in configs]
+    from core.extensions.controlnet_preprocessor import ControlNetPreprocessor
+    processor=ControlNetPreprocessor(device="cpu")
     result=[]
     for index,config in enumerate(configs):
-        if not isinstance(config,dict):raise ValueError("Iris control config requires a mapping")
-        if config.get("is_reference_guide") or config.get("is_style_transfer"):
-            raise ValueError("Iris native control does not implement reference-guide/style-transfer semantics")
-        if config.get("preprocessor") not in (None,"","none") and config.get("enable_preprocessor") is not False:
-            raise ValueError("Iris native control requires resolved/preprocessed condition images")
-        if config.get("prompt"):
-            raise ValueError("Iris image-only LLLite does not accept a separate control prompt")
         image=config.get("image")
         if image is None and images:
             decoded=images[index]
@@ -34,11 +33,25 @@ def request_controls(params):
                     raise ValueError("Iris decoded condition does not match its control config")
                 image=decoded.get("image")
             else:image=decoded
+        if image is None and config["image_base64"]:
+            import base64
+            from io import BytesIO
+            try:
+                image=Image.open(BytesIO(base64.b64decode(config["image_base64"],validate=True)))
+                image.load()
+            except Exception as exc:raise ValueError("Iris control condition cannot be decoded") from exc
         if not isinstance(image,Image.Image):raise ValueError("Iris control requires a decoded condition image")
-        if not isinstance(config.get("model_path"),str) or not config["model_path"]:
-            raise ValueError("Iris control requires a model path")
-        if not all(key in config for key in ("strength","start_step","end_step")):
-            raise ValueError("Iris control requires resolved strength and start/end bounds")
+        name=config["preprocessor"]
+        if config["enable_preprocessor"]:
+            if name is None:name=processor.detect_preprocessor_from_model_name(config["model_path"])
+            if name not in (None,"","none"):
+                alpha=image.convert("RGBA").getchannel("A") if "A" in image.getbands() or "transparency" in image.info else None
+                try:image=processor.preprocess(image.convert("RGB"),name,_strict=True)
+                except Exception as exc:raise ValueError(f"Iris control preprocessor failed: {name}") from exc
+                if not isinstance(image,Image.Image):raise ValueError("Iris control preprocessor must return an image")
+                if alpha is not None:
+                    image=image.convert("RGBA")
+                    image.putalpha(alpha.resize(image.size,Image.Resampling.BILINEAR))
         result.append(dict(config,image=image))
     return result
 

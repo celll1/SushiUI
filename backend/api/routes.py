@@ -48,7 +48,7 @@ from api.training_media import PreviewSize
 from core.datasets.previews import DatasetPreviewSize
 from auth import create_access_token, verify_credentials, require_auth
 from api.param_defaults import (
-    GENERATION_DEFAULTS, IMG2TXT_DEFAULTS, TXT2IMG_DEFAULTS, IMG2IMG_DEFAULTS, INPAINT_DEFAULTS,
+    CONTROLNET_ITEM_DEFAULTS, GENERATION_DEFAULTS, IMG2TXT_DEFAULTS, TXT2IMG_DEFAULTS, IMG2IMG_DEFAULTS, INPAINT_DEFAULTS,
     OUTPAINT_DEFAULTS, OUTPAINT_VIDEO_DEFAULTS, INPAINT_VIDEO_DEFAULTS,
     UPSCALE_DEFAULTS, TXT2VID_DEFAULTS, IMG2VID_DEFAULTS, REF2VID_DEFAULTS,
     TXT2AUD_DEFAULTS, AUD2AUD_DEFAULTS, YUE2_REQUEST_DEFAULT,
@@ -319,21 +319,21 @@ class LoRAConfig(BaseModel):
 
 class ControlNetConfig(BaseModel):
     model_path: str
-    image_base64: Optional[str] = None  # Base64 encoded image
-    strength: float = 1.0
-    start_step: int = 0      # 0-1000, step number to start applying ControlNet
-    end_step: int = 1000     # 0-1000, step number to end applying ControlNet
-    layer_weights: Optional[dict] = None  # Per-layer weights like {"IN00": 1.0, ..., "MID": 1.0}
-    prompt: Optional[str] = None  # Optional separate prompt
-    is_lllite: bool = False
-    is_reference_guide: bool = False  # Reference Guide mode: blend latent toward reference image
-    preprocessor: Optional[str] = None  # Preprocessor type (auto-detected if None)
-    enable_preprocessor: bool = True  # Whether to apply preprocessing
+    image_base64: Optional[str] = CONTROLNET_ITEM_DEFAULTS["image_base64"] # Base64 encoded image
+    strength: float = CONTROLNET_ITEM_DEFAULTS["strength"]
+    start_step: int = CONTROLNET_ITEM_DEFAULTS["start_step"] # 0-1000, step number to start applying ControlNet
+    end_step: int = CONTROLNET_ITEM_DEFAULTS["end_step"] # 0-1000, step number to end applying ControlNet
+    layer_weights: Optional[dict] = CONTROLNET_ITEM_DEFAULTS["layer_weights"] # Per-layer weights like {"IN00": 1.0, ..., "MID": 1.0}
+    prompt: Optional[str] = CONTROLNET_ITEM_DEFAULTS["prompt"] # Optional separate prompt
+    is_lllite: bool = CONTROLNET_ITEM_DEFAULTS["is_lllite"]
+    is_reference_guide: bool = CONTROLNET_ITEM_DEFAULTS["is_reference_guide"] # Reference Guide mode: blend latent toward reference image
+    preprocessor: Optional[str] = CONTROLNET_ITEM_DEFAULTS["preprocessor"] # Preprocessor type (auto-detected if None)
+    enable_preprocessor: bool = CONTROLNET_ITEM_DEFAULTS["enable_preprocessor"] # Whether to apply preprocessing
     # Training-free reference-style transfer (StyleAligned/VSP-style KV injection).
     # When true, this entry is NOT a real ControlNet: image_base64 is the style
     # reference image, strength maps to ref_k_strength, start_step/end_step gate
     # the denoise-loop step range. See core.inference.reference_style.
-    is_style_transfer: Optional[bool] = None
+    is_style_transfer: Optional[bool] = CONTROLNET_ITEM_DEFAULTS["is_style_transfer"]
     style_transfer_type: Optional[str] = None  # "style" (default) or "character"; see StyleTransferConfig
     # Multi-reference combine mode ("stack" / "common_concept"); read off the
     # FIRST style entry by process_controlnet_configs.
@@ -1644,11 +1644,12 @@ async def generate_txt2img(
         style_transfer = None
         style_transfers: list = []
         style_combine_mode = "stack"
-        if controlnet_configs:
+        if controlnet_configs or bool(getattr(pipeline_manager,"is_iris_3b_model",False)):
             base64_images, style_transfer, style_transfers, style_combine_mode = process_controlnet_configs(
                 controlnet_configs,
                 generation_type="txt2img",
-                preserve_style_alpha=bool(pipeline_manager.is_ming_image_01_model)
+                preserve_style_alpha=bool(pipeline_manager.is_ming_image_01_model),
+                strict_native=bool(getattr(pipeline_manager,"is_iris_3b_model",False))
             )
             processed_controlnet_images.extend(base64_images)
 
@@ -2452,7 +2453,8 @@ async def generate_img2img(
         controlnet_images, style_transfer, style_transfers, style_combine_mode = process_controlnet_configs(
             controlnet_configs,
             generation_type="img2img",
-            preserve_style_alpha=bool(pipeline_manager.is_ming_image_01_model)
+            preserve_style_alpha=bool(pipeline_manager.is_ming_image_01_model),
+            strict_native=bool(getattr(pipeline_manager,"is_iris_3b_model",False))
         )
 
         tipo_config_dict = json.loads(tipo_config) if tipo_config else {}
@@ -7953,7 +7955,8 @@ async def generate_inpaint(
         controlnet_images, style_transfer, style_transfers, style_combine_mode = process_controlnet_configs(
             controlnet_configs,
             generation_type="inpaint",
-            preserve_style_alpha=bool(pipeline_manager.is_ming_image_01_model)
+            preserve_style_alpha=bool(pipeline_manager.is_ming_image_01_model),
+            strict_native=bool(getattr(pipeline_manager,"is_iris_3b_model",False))
         )
 
         tipo_config_dict = json.loads(tipo_config) if tipo_config else {}
@@ -8636,7 +8639,8 @@ async def generate_outpaint(
         controlnet_images, style_transfer, style_transfers, style_combine_mode = process_controlnet_configs(
             controlnet_configs,
             generation_type="outpaint",
-            preserve_style_alpha=bool(pipeline_manager.is_ming_image_01_model)
+            preserve_style_alpha=bool(pipeline_manager.is_ming_image_01_model),
+            strict_native=bool(getattr(pipeline_manager,"is_iris_3b_model",False))
         )
 
         tipo_config_dict = json.loads(tipo_config) if tipo_config else {}

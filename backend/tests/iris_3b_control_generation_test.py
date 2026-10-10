@@ -93,8 +93,8 @@ def test_intake_refuses_missing_or_unsupported_semantics(tmp_path,monkeypatch,ba
     if bad=="path":params["controlnet_images"]=[dict(model_path="wrong",image=c["image"]) for c in configs];configs[0].pop("image")
     if bad=="prompt":configs[0]["prompt"]="separate prompt"
     if bad=="reference":configs[0]["is_reference_guide"]=True
-    if bad=="processor":configs[0]["preprocessor"]="canny"
-    if bad=="bounds":configs[0].pop("end_step")
+    if bad=="processor":configs[0]["preprocessor"]="unknown_processor"
+    if bad=="bounds":configs[0]["end_step"]=1001
     rng=torch.get_rng_state().clone()
     with pytest.raises(ValueError):request_controls(params)
     assert torch.equal(rng,torch.get_rng_state()) and not cn_manager.loaded_iris_controls

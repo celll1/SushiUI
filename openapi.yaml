@@ -990,6 +990,8 @@ paths:
                         steps: 100
                         cfg_scale: 3.0
                         sampler: dpmpp_2m
+                  controlnet_item:
+                    $ref: '#/components/schemas/ControlNetItemDefaults'
                   lora_item:
                     type: object
                     description: >-
@@ -15585,7 +15587,10 @@ components:
           default: "[]"
           description: |
             JSON-encoded string (sent via multipart Form) containing an array of
-            ControlNet config objects. Each object may include: model_path (string),
+            ControlNet config objects. Canonical entry defaults are returned as
+            controlnet_item by /schema/generation-defaults; see ControlNetRequestItem
+            for native Iris RGB/known-mask and strict input semantics.
+            Each object may include: model_path (string),
             image_base64 (string), strength (number, default 1.0), start_step
             (integer, default 0), end_step (integer, default 1000), is_lllite
             (boolean, default false), is_reference_guide (boolean, default false —
@@ -23326,6 +23331,98 @@ components:
             The normalized manifest (derived fields such as
             `segments[].reference_ids` recomputed) when validation succeeded,
             else null.
+
+    ControlNetItemDefaults:
+      type: object
+      description: Defaults of one controlnets entry from backend/api/param_defaults.py. Step bounds use the inclusive 0..1000 sampling-step scale.
+      required: [image_base64, strength, start_step, end_step, layer_weights, prompt, is_lllite, is_reference_guide, preprocessor, enable_preprocessor, is_style_transfer]
+      properties:
+        image_base64:
+          type: string
+          nullable: true
+          default: null
+        strength:
+          type: number
+          default: 1.0
+        start_step:
+          type: integer
+          default: 0
+        end_step:
+          type: integer
+          default: 1000
+        layer_weights:
+          type: object
+          nullable: true
+          additionalProperties:
+            type: number
+          default: null
+        prompt:
+          type: string
+          nullable: true
+          default: null
+        is_lllite:
+          type: boolean
+          default: false
+        is_reference_guide:
+          type: boolean
+          default: false
+        preprocessor:
+          type: string
+          nullable: true
+          default: null
+        enable_preprocessor:
+          type: boolean
+          default: true
+        is_style_transfer:
+          type: boolean
+          default: false
+
+    ControlNetRequestItem:
+      type: object
+      required: [model_path]
+      properties:
+        model_path:
+          type: string
+          example: iris_control.safetensors
+        image_base64:
+          $ref: '#/components/schemas/ControlNetItemDefaults/properties/image_base64'
+        strength:
+          $ref: '#/components/schemas/ControlNetItemDefaults/properties/strength'
+        start_step:
+          $ref: '#/components/schemas/ControlNetItemDefaults/properties/start_step'
+        end_step:
+          $ref: '#/components/schemas/ControlNetItemDefaults/properties/end_step'
+        layer_weights:
+          $ref: '#/components/schemas/ControlNetItemDefaults/properties/layer_weights'
+        prompt:
+          $ref: '#/components/schemas/ControlNetItemDefaults/properties/prompt'
+        is_lllite:
+          $ref: '#/components/schemas/ControlNetItemDefaults/properties/is_lllite'
+        is_reference_guide:
+          $ref: '#/components/schemas/ControlNetItemDefaults/properties/is_reference_guide'
+        preprocessor:
+          $ref: '#/components/schemas/ControlNetItemDefaults/properties/preprocessor'
+        enable_preprocessor:
+          $ref: '#/components/schemas/ControlNetItemDefaults/properties/enable_preprocessor'
+        is_style_transfer:
+          $ref: '#/components/schemas/ControlNetItemDefaults/properties/is_style_transfer'
+      description: >-
+        One controlnets JSON entry (or corresponding uploaded condition image).
+        Omitted fields resolve from controlnet_item schema defaults. Native Iris
+        LLLite accepts RGB conditions or RGBA source conditions whose alpha is the
+        known mask; unknown RGB becomes neutral gray. Strength must be finite;
+        integer bounds must satisfy 0 <= start_step <= end_step <= 1000. Layer
+        weights use exact native projection names. Separate control prompts,
+        style transfer and reference guide are unsupported for native Iris.
+        Invalid native input uses ErrorResponse with HTTP422 and code iris_control_invalid.
+        When enabled, shared preprocessing runs on RGB and preserves the known
+        alpha channel; disabling preprocessing consumes the supplied image.
+      example:
+        model_path: iris_control.safetensors
+        strength: 0.8
+        start_step: 0
+        end_step: 1000
+        enable_preprocessor: false
 
     ControlNetInfo:
       type: object

@@ -15,7 +15,7 @@ import os
 
 def process_controlnet_configs(
     controlnet_configs: List[Dict],
-    generation_type: str = "txt2img", *, preserve_style_alpha: bool = False
+    generation_type: str = "txt2img", *, preserve_style_alpha: bool = False, strict_native: bool = False
 ) -> "tuple[List[Dict], Optional[Dict], List[Dict], str]":
     """
     ControlNet設定を処理し、base64画像をデコード
@@ -54,12 +54,22 @@ def process_controlnet_configs(
     style_transfer = None
     style_transfers: List[Dict] = []
     style_combine_mode = "stack"
+    if strict_native and not isinstance(controlnet_configs,list):
+        from api.error_handlers import APIError
+        raise APIError("Iris controlnets requires a JSON array",status_code=422,code="iris_control_invalid")
     if not controlnet_configs:
         return controlnet_images, style_transfer, style_transfers, style_combine_mode
 
     print(f"Processing {len(controlnet_configs)} ControlNet(s)...")
 
+    from api.controlnet_inputs import resolve_controlnet_item
     for idx, cn_config in enumerate(controlnet_configs):
+        try:cn_config=resolve_controlnet_item(cn_config,native=strict_native)
+        except ValueError as exc:
+            if strict_native:
+                from api.error_handlers import APIError
+                raise APIError(str(exc),status_code=422,code="iris_control_invalid") from exc
+            raise
         if cn_config.get("is_style_transfer"):
             if not cn_config.get("image_base64"):
                 print(f"[ControlNet {idx}] WARNING: is_style_transfer entry has no image_base64; skipping.")
@@ -117,22 +127,28 @@ def process_controlnet_configs(
 
         if cn_config.get("image_base64"):
             try:
-                image_data = base64.b64decode(cn_config["image_base64"])
+                image_data = base64.b64decode(cn_config["image_base64"],validate=strict_native)
                 image = Image.open(BytesIO(image_data))
+                image.load()
                 print(f"[ControlNet {idx}] Image decoded successfully: {image.size}")
 
                 controlnet_images.append({
                     "model_path": cn_config["model_path"],
                     "image": image,
-                    "strength": cn_config.get("strength", 1.0),
-                    "start_step": cn_config.get("start_step", 0.0),
-                    "end_step": cn_config.get("end_step", 1.0),
+                    "strength": cn_config["strength"],
+                    "start_step": cn_config["start_step"],
+                    "end_step": cn_config["end_step"],
                     "layer_weights": cn_config.get("layer_weights"),
                     "prompt": cn_config.get("prompt"),
                     "is_lllite": cn_config.get("is_lllite", False),
-                    "is_reference_guide": cn_config.get("is_reference_guide", False),
+                    "is_reference_guide": cn_config["is_reference_guide"],
+                    "preprocessor": cn_config["preprocessor"],
+                    "enable_preprocessor": cn_config["enable_preprocessor"],
                 })
             except Exception as e:
+                if strict_native:
+                    from api.error_handlers import APIError
+                    raise APIError(f"Iris control image {idx} cannot be decoded",status_code=422,code="iris_control_invalid") from e
                 print(f"[ControlNet {idx}] Error decoding image: {e}")
         else:
             print(f"[ControlNet {idx}] WARNING: No image_base64 provided for {generation_type}. "

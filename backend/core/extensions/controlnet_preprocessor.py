@@ -117,6 +117,11 @@ class ControlNetPreprocessor:
         Returns:
             Preprocessed PIL Image
         """
+        strict=kwargs.pop("_strict",False)
+        if strict:
+            from typing import get_args
+            if preprocessor_type not in get_args(PreprocessorType):raise ValueError("Unknown ControlNet preprocessor")
+            if preprocessor_type!="canny":kwargs["_strict"]=True
         if preprocessor_type == "none":
             return image
 
@@ -206,6 +211,7 @@ class ControlNetPreprocessor:
             return np.array(depth_map)
 
         except ImportError as e:
+            if kwargs.get("_strict"):raise
             print(f"[Preprocessor] controlnet-aux not installed: {e}")
             print("[Preprocessor] Falling back to simple grayscale for depth")
             # Simple fallback: convert to grayscale as pseudo-depth
@@ -214,6 +220,7 @@ class ControlNetPreprocessor:
                 return cv2.cvtColor(gray, cv2.COLOR_GRAY2RGB)
             return image_np
         except Exception as e:
+            if kwargs.get("_strict"):raise
             print(f"[Preprocessor] Error in depth preprocessor: {e}")
             import traceback
             traceback.print_exc()
@@ -246,9 +253,11 @@ class ControlNetPreprocessor:
             return np.array(pose_map)
 
         except ImportError as e:
+            if kwargs.get("_strict"):raise
             print(f"[Preprocessor] controlnet-aux not installed: {e}")
             return image_np
         except Exception as e:
+            if kwargs.get("_strict"):raise
             print(f"[Preprocessor] Error loading OpenPose: {e}")
             import traceback
             traceback.print_exc()
@@ -272,9 +281,11 @@ class ControlNetPreprocessor:
             return np.array(normal_map)
 
         except ImportError as e:
+            if kwargs.get("_strict"):raise
             print(f"[Preprocessor] controlnet-aux not installed: {e}")
             return image_np
         except Exception as e:
+            if kwargs.get("_strict"):raise
             print(f"[Preprocessor] Error in normal preprocessor: {e}")
             import traceback
             traceback.print_exc()
@@ -304,9 +315,11 @@ class ControlNetPreprocessor:
             return np.array(edge_map)
 
         except ImportError as e:
+            if kwargs.get("_strict"):raise
             print(f"[Preprocessor] controlnet-aux not installed: {e}")
             return image_np
         except Exception as e:
+            if kwargs.get("_strict"):raise
             print(f"[Preprocessor] Error in softedge preprocessor: {e}")
             import traceback
             traceback.print_exc()
@@ -336,9 +349,11 @@ class ControlNetPreprocessor:
             return np.array(lineart_map)
 
         except ImportError as e:
+            if kwargs.get("_strict"):raise
             print(f"[Preprocessor] controlnet-aux not installed: {e}")
             return image_np
         except Exception as e:
+            if kwargs.get("_strict"):raise
             print(f"[Preprocessor] Error in lineart preprocessor: {e}")
             import traceback
             traceback.print_exc()
@@ -362,9 +377,11 @@ class ControlNetPreprocessor:
             return np.array(segment_map)
 
         except ImportError as e:
+            if kwargs.get("_strict"):raise
             print(f"[Preprocessor] controlnet-aux not installed: {e}")
             return image_np
         except Exception as e:
+            if kwargs.get("_strict"):raise
             print(f"[Preprocessor] Error in segment preprocessor: {e}")
             import traceback
             traceback.print_exc()
@@ -388,9 +405,11 @@ class ControlNetPreprocessor:
             return np.array(mlsd_map)
 
         except ImportError as e:
+            if kwargs.get("_strict"):raise
             print(f"[Preprocessor] controlnet-aux not installed: {e}")
             return image_np
         except Exception as e:
+            if kwargs.get("_strict"):raise
             print(f"[Preprocessor] Error in MLSD preprocessor: {e}")
             import traceback
             traceback.print_exc()
@@ -539,9 +558,11 @@ class ControlNetPreprocessor:
             return np.array(scribble_map)
 
         except ImportError as e:
+            if kwargs.get("_strict"):raise
             print(f"[Preprocessor] controlnet-aux not installed: {e}")
             return image_np
         except Exception as e:
+            if kwargs.get("_strict"):raise
             print(f"[Preprocessor] Error in scribble preprocessor: {e}")
             import traceback
             traceback.print_exc()

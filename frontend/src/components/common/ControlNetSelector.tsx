@@ -20,6 +20,7 @@ import {
 import RangeSlider from "./RangeSlider";
 import { saveTempImage, loadTempImage, deleteTempImageRef } from "@/utils/tempImageStorage";
 import { useStartup } from "@/contexts/StartupContext";
+import { createControlNetItem } from "@/utils/controlNetDefaults";
 
 export interface ControlNetConfig {
   model_path: string;
@@ -405,17 +406,9 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
   const addControlNet = () => {
     if (availableControlNets.length === 0) return;
 
-    const newControlNet: ControlNetConfig = {
-      model_path: availableControlNets[0]?.path || "",
-      strength: 1.0,
-      start_step: 0,
-      end_step: 1000,
-      layer_weights: {},  // Will be initialized by LayerWeightGraph
-      is_lllite: false,
-      is_reference_guide: false,
-      preprocessor: undefined,
-      enable_preprocessor: true,
-    };
+    const newControlNet = createControlNetItem(generationDefaults?.controlnet_item, availableControlNets[0]?.path || "");
+    if (!newControlNet) return;
+
     notifyChange([...value, newControlNet]);
   };
 
@@ -1191,7 +1184,7 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
           {!qwenImage21NativeConditioning && !mingNativeConditioning && (
             <Button
               onClick={addControlNet}
-              disabled={disabled || availableControlNets.length === 0}
+              disabled={disabled || availableControlNets.length === 0 || !generationDefaults?.controlnet_item}
               variant="secondary"
               className="flex-1"
             >

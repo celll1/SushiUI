@@ -889,6 +889,21 @@ LORA_ITEM_DEFAULTS: Dict[str, Any] = {
     "adapter_type": "auto",
 }
 
+CONTROLNET_ITEM_DEFAULTS: Dict[str, Any] = {
+    "image_base64": None,
+    "strength": 1.0,
+    "start_step": 0,
+    "end_step": 1000,
+    "layer_weights": None,
+    "prompt": None,
+    "is_lllite": False,
+    "is_reference_guide": False,
+    "preprocessor": None,
+    "enable_preprocessor": True,
+    "is_style_transfer": False,
+}
+
+
 # ---------------------------------------------------------------------------
 # Per-architecture image defaults overlay (SSOT)
 # ---------------------------------------------------------------------------

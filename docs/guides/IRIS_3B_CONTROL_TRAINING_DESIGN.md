@@ -450,6 +450,59 @@ preprocessing, mask/output contracts and official-weight/owner acceptance are
 complete. Training runner and standard control are also still pending. All20
 control-training rows remain unassessed; the385-option census is unchanged.
 
+## Canonical control inputs and shared preprocessing (2026-10-10)
+
+`CONTROLNET_ITEM_DEFAULTS` owns one base control entry. `ControlNetConfig`, the
+schema generation-defaults response (`controlnet_item`), shared image decoding,
+Iris request preparation and frontend creation consume it. The shared decoder's
+previous omitted end bound1 now resolves to1000, matching the existing API/UI
+scale. Explicit values remain explicit. OpenAPI documents returned defaults and
+optional request fields separately; a minimal request only requires model_path
+and its condition source. Frontend creation waits for schema defaults and owns
+its projection-weight map.
+
+Native image API decoding validates primitive types, finite strength/weights,
+strength-times-weight overflow, ordered integer bounds, flags and unsupported
+text/style/reference semantics. Bad native declarations/base64/images raise422;
+legacy image-decode skipping stays intact. Request preparation also validates
+manually supplied controls and can decode direct base64. Raw caller objects are
+not mutated. Both decoder and request resolver reject empty non-array shapes.
+
+Iris uses a request-scoped instance of the shared preprocessor implementation.
+Explicit or auto-detected enabled processors run on RGB; source alpha is preserved
+and resized to the returned geometry. Disabled preprocessing consumes the supplied
+image. Strict native dispatch validates names and propagates optional-detector
+import/runtime failures instead of returning grayscale/original placeholders.
+The existing legacy preview/fallback behavior is unchanged. Actual learned-detector
+weights/device acceptance and preview option transport are still pending.
+
+61 new bounded CPU cases cover schema HTTP/Pydantic/OpenAPI agreement, dynamic
+central defaults, malformed numeric/range/flag/image inputs, real Canny/invert/
+binary/threshold on RGB/RGBA, disabled/auto selection, eight learned-detector
+dependency-failure families and runtime failure. Six minimal decode/preprocess
+requests reach actual Iris generation across both channel formats and all three
+samplers, preserving seed, shared CPU RNG and CPU control placement. This does
+not establish complete generation-endpoint/job or middleware/auth acceptance.
+
+Four cases execute the actual image-handler exception boundaries around native
+input failures. `APIError` preserves422 and code `iris_control_invalid`, invokes
+failure cleanup and attaches generation identity; it is not wrapped as500. The
+boundary cases use stub status/identity side effects and do not replace complete
+HTTP/job acceptance.
+
+Final related CPU regression:249 passed, terminal exit0. All seven changed
+backend files compile and real imports keep CUDA uninitialized. Node regression:
+16 passed (six defaults/add cases plus ten editor cases). Host TEMP logs:
+`iris-control-inputs-final249.txt` and `iris-control-inputs-ui.txt`.
+
+Six new Node cases cover schema-only creation, optional fields, owned weight maps
+and the actual selector add callback; the related native editor cases remain in
+scope. Owner frontend build/type-check and real-browser acceptance are pending.
+The public generation capability remains disabled until generation-job HTTP,
+input-image reuse, preprocessing-option/preview, output/mask and official-weight
+acceptance are finished. Training runner/standard control and all20 unassessed
+control-training rows remain pending; the385-option census is unchanged.
+
 ## Required next gates
 
 - Extend the private attention bindings to retained-token routing, shared-base
@@ -466,8 +519,9 @@ control-training rows remain unassessed; the385-option census is unchanged.
   and feather planners where their semantics match native RGB.
 - Verify public map/planner construction against the implemented full-frame RGB
   weighted objective; extend reduction and seam accounting to partitioned control.
-- Finish public generation intake/defaults/errors and shared preprocessing;
-  verify the connected native layer-info/UI operations, mask/outpaint API condition contracts
+- Finish generation-endpoint/job HTTP acceptance, input-image reuse and
+  preprocessing option/preview transport; verify native layer-info/UI operations
+  and mask/outpaint API condition contracts
   and official-weight device residency for the connected native generation session.
 - Verify actual Full control/LLLite MNT/GAS, optimizer/artifact continuation,
   packed frozen bases, auxiliary/memory combinations and owner/GPU acceptance.

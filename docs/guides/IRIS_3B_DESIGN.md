@@ -4379,3 +4379,22 @@ Public generation capability still awaits intake/defaults/preprocessing and
 mask/GPU/owner acceptance. No owner build/type-check or real-browser receipt is
 claimed. Public control-training census counts remain unchanged; main7d24f293
 was inspected read-only and left untouched.
+
+## Canonical control input progress (2026-10-10)
+
+Base control-entry defaults are centralized and exposed through the generation
+schema, with API/Pydantic/OpenAPI, shared decoder, Iris preparation and frontend
+creation wired to the same values. Omitted bounds use0..1000. Native decoding
+rejects malformed declarations/images explicitly. Shared preprocessing preserves
+known alpha; native learned-detector failures propagate instead of producing a
+placeholder. Minimal decoded/preprocessed controls reach the real generation
+mixin. Native validation uses the existing API error boundary, preserving422
+and failure cleanup. Related CPU regression:249 passed; Node cases:16 passed.
+Seven backend files compile and real imports keep CUDA uninitialized.
+Evidence and limits are in the
+[control design](IRIS_3B_CONTROL_TRAINING_DESIGN.md).
+
+Generation-job HTTP, input-image reuse, preprocessor-option/preview and mask/GPU
+acceptance remain required before enabling the public control capability. Owner
+frontend build/type-check and real-browser receipts are pending. Training runner
+and public control-training census remain unchanged.

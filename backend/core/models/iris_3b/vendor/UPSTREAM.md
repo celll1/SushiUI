@@ -74,3 +74,9 @@ always execute; other retained block deltas share the inverted keep scaling.
 The frozen eval base activates this policy only for a training Control context
 under autograd. No-grad/eval Control sampling retains every block. The private
 shared-state keyword is appended to preserve existing positional arguments.
+
+SushiUI native Control can fold the same base/Standard trunk spans. The full
+controlled pass captures all declared image-block outputs without gradients;
+replay replaces middle outputs with trainable captures and preserves full-pass
+RNG. The detached prefix/suffix keep identity gradient bridges, including the
+Control contributions. PiT and inference retain complete native execution.

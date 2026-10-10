@@ -29143,11 +29143,13 @@ components:
             are re-added during the gradient forward so backprop flows only through
             the middle blocks — eliminating the skipped blocks' backward-activation
             memory. Skipped parameters remain in optimizer groups but receive no gradient.
-            Supported for LoRA and full fine-tune; unsupported for ReLoRA and
-            ControlNet. Mutually exclusive with tread_enable, block_skip_rate and
+            Supported for LoRA, full fine-tune and native Iris Standard/LLLite
+            Control. ReLoRA and other ControlNet architectures are unsupported.
+            Mutually exclusive with tread_enable, block_skip_rate and
             blocks_to_swap. Iris folds both image and text streams, replays middle
             dropout randomness, and keeps pixel refinement trainable. Residual/hybrid
-            Iris topology is unsupported; REPA captures must lie in the middle.
+            Iris topology and region-training combinations are unsupported; REPA captures
+            must lie in the middle. Iris Control shares the folded base/branch span.
             Default off.
         blockskip_front:
           type: 'integer'

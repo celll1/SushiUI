@@ -243,3 +243,22 @@ for (const [method, iris, unsupported, expected] of [
       stochasticDepthUnsupported: unsupported }), expected);
   });
 }
+
+let foldedGate;
+function findFolded(node) {
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken
+    && node.getText(source).startsWith('!foldedBlockskipUnsupported &&')
+    && ts.isParenthesizedExpression(node.right) && ts.isJsxElement(node.right.expression)) foldedGate = node.left.getText(source);
+  ts.forEachChild(node, findFolded);
+}
+findFolded(source); assert.ok(foldedGate);
+for (const [method, iris, unsupported, expected] of [
+  ['controlnet', true, false, true], ['controlnet', false, false, false],
+  ['lora', true, false, true], ['full_finetune', true, false, true],
+  ['controlnet', true, true, false], ['relora', true, false, false],
+]) {
+  test(`Folded BlockSkip visibility ${method} Iris=${iris} refused=${unsupported}`, () => {
+    assert.equal(vm.runInNewContext(foldedGate, { trainingMethod: method, isIris3BModel: iris,
+      foldedBlockskipUnsupported: unsupported }), expected);
+  });
+}

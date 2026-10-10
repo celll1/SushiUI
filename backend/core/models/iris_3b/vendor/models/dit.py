@@ -297,9 +297,7 @@ class IrisDiT(nn.Module):
         from core.models.iris_3b.partition import region_rope,validate_input
         if partition_input is not None:validate_input(partition_input,grid)
         from core.models.iris_3b.control_network import prepare_context,controlled_block,control_entries
-        control_context=prepare_context(self,x,control_context,partition_input,time=t,text=y,mask=y_mask,validate_only=bool(tread_config or block_skip_config))
-        if control_context is not None and blockskip_config:
-            raise ValueError("Iris control with folded BlockSkip is pending")
+        control_context=prepare_context(self,x,control_context,partition_input,time=t,text=y,mask=y_mask,validate_only=bool(tread_config or block_skip_config or blockskip_config))
         n_patches = grid[0] * grid[1]
 
         patches = F.unfold(x, kernel_size=p, stride=p).transpose(1, 2)  # [B, L, p*p*C]
@@ -374,20 +372,21 @@ class IrisDiT(nn.Module):
                     raise ValueError("Iris shared stochastic-depth state disagrees with its protected/routed blocks")
                 skip_mask,eligible_indices=block_skip_state
             eligible, inv_keep = set(eligible_indices), 1.0 / (1.0-rate)
-        if control_context is not None and (tread_config or block_skip_config):
+        if control_context is not None and (tread_config or block_skip_config or blockskip_config):
             active=self.training or control_training
             control_context=prepare_context(self,x,control_context,partition_input,time=t,text=input_text,mask=y_mask,
                 tread_config=tread_config if active else None,tread_indices=kept_indices,
                 block_skip_config=block_skip_config if active else None,
-                block_skip_state=(tuple(skip_mask),tuple(sorted(eligible))) if skip_mask is not None else None)
+                block_skip_state=(tuple(skip_mask),tuple(sorted(eligible))) if skip_mask is not None else None,
+                blockskip_config=blockskip_config if active else None)
         from core.models.iris_3b.checkpointing import main_policy, run_region
         features: dict[int, torch.Tensor] = {}
-        if self.training and blockskip_config is not None:
+        if (self.training or control_training) and blockskip_config is not None:
             if block_skip_config or tread_config:
                 raise ValueError("Iris folded BlockSkip cannot combine with stochastic depth or TREAD")
             from core.models.iris_3b.blockskip import folded_trunk
             s,y,features=folded_trunk(self,s,y,cond,rope_img,rope_txt,
-                blockskip_config,capture,policy,every)
+                blockskip_config,capture,policy,every,control_context=control_context,grid=grid,block_capture=block_capture)
         else:
             for i, block in enumerate(self.blocks):
                 if kept_indices is not None and i == route_start:

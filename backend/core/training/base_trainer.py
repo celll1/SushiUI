@@ -2801,8 +2801,8 @@ class BaseTrainer(ABC):
         self.blockskip_config = None
         if bool(_tc.get("blockskip_enable", _TRAINING_DEFAULTS["blockskip_enable"])):
             trainer_cls = type(self).__name__
-            # ReLoRA and ControlNet cannot compose with the two-pass block loop.
-            if trainer_cls not in ("LoRATrainer", "FullParameterTrainer"):
+            # Native Iris Control owns matching folded base/branch spans.
+            if trainer_cls not in ("LoRATrainer", "FullParameterTrainer", "Iris3BControlTrainer"):
                 raise ValueError(
                     "blockskip_enable is supported only for LoRA and full "
                     f"fine-tune training (trainer is {trainer_cls}). BlockSkip "

@@ -15,9 +15,8 @@ def validate_control_configuration(train, control):
     """Run before loading the base for both generated YAML and direct construction."""
     if control.get("type", TRAINING_DEFAULTS["controlnet_type"]) not in ("lllite","standard"):
         raise ValueError("Iris control type requires standard or lllite")
-    for key in ("blockskip_enable",):
-        if train.get(key, TRAINING_DEFAULTS[key]):
-            raise ValueError(f"Iris control {key} integration is pending")
+    from core.models.iris_3b.blockskip import validate as validate_blockskip
+    validate_blockskip(dict(train,training_method="controlnet"))
     from core.models.iris_3b.training_contract import validate_token_routing,validate_stochastic_depth
     validate_token_routing(train)
     validate_stochastic_depth(train)
@@ -68,14 +67,17 @@ class Iris3BControlTrainer(ControlNetTrainer):
         control=dict(kwargs, type=kwargs.get("controlnet_type",TRAINING_DEFAULTS["controlnet_type"]))
         validate_control_configuration(checked,control)
         if (checked.get("tread_enable",TRAINING_DEFAULTS["tread_enable"]) and checked.get("tread_drop_ratio",TRAINING_DEFAULTS["tread_drop_ratio"])
-                or checked.get("block_skip_rate",TRAINING_DEFAULTS["block_skip_rate"])):
+                or checked.get("block_skip_rate",TRAINING_DEFAULTS["block_skip_rate"])
+                or checked.get("blockskip_enable",TRAINING_DEFAULTS["blockskip_enable"])):
             from core.models.iris_3b.loader import inspect_package
             from core.rewiring.artifacts import read_artifact_topology
             cfg,weights,prefixed=inspect_package(kwargs["model_path"])
             from core.models.iris_3b.training_contract import validate_token_routing
             validate_token_routing(checked,cfg.model.depth)
+            from core.models.iris_3b.blockskip import validate as validate_blockskip
+            validate_blockskip(dict(checked,training_method="controlnet"),cfg.model.depth)
             if checked.get("dit_rewiring_mode")=="configure" or checked.get("dit_rewiring_spec") or prefixed and read_artifact_topology(weights) is not None:
-                raise ValueError("Iris Control TREAD/stochastic depth requires native topology; residual/hybrid integration is pending")
+                raise ValueError("Iris Control TREAD/stochastic depth/folded BlockSkip requires native topology; residual/hybrid integration is pending")
         config["training_method"] = "controlnet"
         kwargs["train_config"] = config
         super().__init__(**kwargs)

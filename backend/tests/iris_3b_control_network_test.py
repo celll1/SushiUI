@@ -127,8 +127,8 @@ def test_bad_control_context_refuses_before_projection(bad):
     if bad=="strength":context=replace(context,strength=float("nan"))
     if bad=="canvas":context=network.context(torch.rand(1,3,16,16),strength=1.)
     if bad=="unbound_region":context=replace(context,box=PartitionBox(0,0,4,6))
-    kwargs={"blockskip_config":{"front":1,"back":1}} if bad=="folded" else {}
-    with pytest.raises(ValueError,match="Iris control"):
+    kwargs={"blockskip_config":{"blockskip_front":4,"blockskip_back":0}} if bad=="folded" else {}
+    with pytest.raises(ValueError,match="Iris (control|folded)"):
         model(torch.randn(1,3,16,24),torch.tensor([200.]),torch.randn(1,8,2,32),y_mask=torch.ones(1,8,dtype=torch.long),control_context=context,**kwargs)
     assert all(not module._forward_pre_hooks for module in target_projections(model).values())
 

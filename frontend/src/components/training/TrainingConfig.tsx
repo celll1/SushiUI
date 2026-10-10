@@ -3062,7 +3062,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             </div>
           )}
 
-          {!foldedBlockskipUnsupported && (trainingMethod === "lora" || trainingMethod === "full_finetune") && (
+          {!foldedBlockskipUnsupported && (trainingMethod === "lora" || trainingMethod === "full_finetune" || (isIris3BModel && trainingMethod === "controlnet")) && (
             <div className="mt-2 p-3 bg-gray-800/60 border border-gray-700 rounded space-y-2">
               <label className="flex gap-2 text-sm text-gray-300">
                 <input type="checkbox"
@@ -3088,6 +3088,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <p className="text-xs text-gray-500">
                 Runs a full pass without gradients, then trains the middle using detached span residuals.
                 Keep at least one middle block. Disable TREAD, stochastic depth and Block Swap.
+                {isIris3BModel && " Native Standard and LLLite Control fold the same base/branch span. Use native topology and disable region training; sampling runs every block."}
                 Skipped parameters stay in optimizer groups and receive no gradient. Sampling runs all blocks.
                 {isIris3BModel && " Iris folds image and text streams, preserves dropout masks, and trains pixel refinement. Use native topology; REPA taps must stay in the middle. GPU memory and quality effects are unmeasured."}
               </p>

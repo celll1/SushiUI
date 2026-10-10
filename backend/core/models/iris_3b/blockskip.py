@@ -15,23 +15,26 @@ def validate(options, depth=None):
     if depth is not None and front+back>=depth:
         raise ValueError("Iris folded BlockSkip requires at least one middle trunk block")
     method=options.get("training_method")
-    if method not in (None,"full","full_finetune","lora"):
-        raise ValueError("Iris folded BlockSkip supports full fine-tune and LoRA")
+    if method not in (None,"full","full_finetune","lora","controlnet"):
+        raise ValueError("Iris folded BlockSkip supports full fine-tune, LoRA and native Control")
     for key in ("tread_enable","block_skip_rate","blocks_to_swap"):
         if options.get(key,TRAINING_DEFAULTS[key]):
             raise ValueError(f"Iris folded BlockSkip cannot combine with {key}")
     return front,back
 
 
-def folded_trunk(model,s,y,cond,rope_img,rope_txt,options,capture,policy,every):
+def folded_trunk(model,s,y,cond,rope_img,rope_txt,options,capture,policy,every,*,control_context=None,grid=None,block_capture=None):
     from .checkpointing import main_policy,run_region
     front,back=validate(dict(options,blockskip_enable=True),len(model.blocks))
     end=len(model.blocks)-back
     if any(not front<index<=end for index in capture):
         raise ValueError("Iris folded BlockSkip captures must be inside the middle trunk")
     def run(index,a,b,checkpoint):
-        return run_region(model,model.blocks[index],(a,b,cond,rope_img,rope_txt),
-                          main_policy(model,checkpoint,index),index,every)
+        from .control_network import controlled_block
+        output=run_region(model,controlled_block(model.blocks[index],control_context,stream="blocks",index=index,grid=grid),
+                         (a,b,cond,rope_img,rope_txt),main_policy(model,checkpoint,index),index,every)
+        if block_capture is not None:block_capture(f"blocks.{index}",output[0])
+        return output
     if not front and not back:
         features={}
         for index in range(len(model.blocks)):

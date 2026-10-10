@@ -1404,3 +1404,46 @@ Five changed production modules compile/import with CUDA untouched; three
 stochastic-depth defaults/descriptions and the DiT provenance hash match (TEMP/
 iris-control-depth-import.txt). Main7d24f293 was inspected read-only; no tracked
 owner edits were present to incorporate.
+
+Native Standard/LLLite Control now accepts folded BlockSkip. Its complete
+controlled no-grad pass preserves the forward values and full-pass RNG;
+middle-only replay shares the same base/Standard spans and uses identity
+prefix/suffix gradient bridges. Standard exports every declared image-block
+output during the full pass, then replaces middle captures with trainable
+replay outputs. PiT and sampling retain complete native execution. Skipped
+Control parameters remain optimizer-owned and receive no gradients.
+
+Independent identity-Jacobian hooks verify outputs and every Control/condition/
+text gradient across five front/back pairs, FP32/INT8 ConvRot and checkpoint
+off/on. Synthetic stochastic Control projections additionally verify replayed
+mask/output/RNG consistency. Actual paired/outpaint Standard/LLLite runs update
+the middle, preserve skipped Control weights and frozen base bits, sample every
+block, and save/latest-resume with equal input/RNG suffix, Control weights and
+optimizer counters. MNT2/GAS2 and packed-base continuation are also verified.
+
+Public request/YAML/runner and the served capability contract expose the native
+Iris Control recipe; frontend defaults and numeric inputs remain schema-owned.
+Zero spans/eval/no-grad retain exact outputs. Invalid spans/integers and
+TREAD/stochastic/Block Swap/region/configured-or-inherited residual combinations
+refuse before component loading. Generic Control trainers and non-Iris Control
+capabilities remain refused. Iris ReLoRA remains refused. Control compilation is
+still separate work.
+
+Folded Control receipt:294 related backend cases pass in TEMP/iris-control-
+folded-final.txt. The new Control file has111 cases; the corpus also includes
+native Full/LoRA folding, existing native Control lifecycle/projection and
+public capability regressions. Earlier80-case independent oracles and170-case
+native/Control lifecycle receipts passed before the final input-suffix/gate
+fixtures were added.
+
+Frontend cases61 pass (TEMP/iris-control-folded-ui.txt), plus seven served ASGI
+capability contract cases with zero skips, for68 distinct frontend cases. Static
+review verifies Control-only visibility, central defaults, numeric/toggle API
+fields, restored/deferred recipe retention, existing error/cancellation paths
+and unavailable-combination help. Owner build/type-check/browser remain pending.
+Eight changed production modules compile/import without CUDA initialization;
+folded defaults/description/capability and DiT provenance checks pass (TEMP/
+iris-control-folded-import.txt). The385-row census is updated. Main7d24f293 has
+no tracked new owner edits to incorporate. The GPU observation was16129/49140MiB
+at100% utilization; this work performed no GPU allocation. Official-weight
+Control GPU, activation-memory/speed/quality acceptance remain pending.

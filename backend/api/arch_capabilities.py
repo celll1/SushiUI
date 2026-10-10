@@ -397,7 +397,7 @@ for _fold_arch in TRAINING_DECLARED_ARCHS - {"anima", "ltx2", "iris_3b"}:
 for _fold_arch in {"anima", "ltx2", "iris_3b"}:
     _add_training_feature_unsupported(_fold_arch, "folded_blockskip",
         "Folded BlockSkip supports LoRA and full fine-tune only",
-        methods=["relora", "controlnet"])
+        methods=["relora"] if _fold_arch=="iris_3b" else ["relora", "controlnet"])
 
 
 for _depth_arch in TRAINING_DECLARED_ARCHS - {"anima", "iris_3b"}:

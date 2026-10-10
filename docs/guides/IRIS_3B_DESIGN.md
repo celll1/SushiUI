@@ -4996,3 +4996,14 @@ Public API/UI keep the recipe. Native topology remains required; official
 Control GPU, quality/memory and owner browser/build/type-check remain open.
 Main7d24f293 has no tracked new edits to incorporate. See the latest Control
 design for the receipt details and corrected MNT scheduled-sample expectation.
+
+Native Standard/LLLite Control folded BlockSkip now preserves the complete
+controlled forward, replays matching middle spans with identity gradient
+bridges, and keeps full PiT/sampling. Independent FP32/ConvRot output/gradient/
+checkpoint/RNG oracles plus paired/outpaint and MNT2/GAS2/packed save-resume
+lifecycles pass. Public API/UI expose the recipe; generic Control and Iris
+ReLoRA stay refused. Related backend294 and frontend68 cases pass; eight
+production compile/imports leave CUDA untouched. Defaults/description/capability,
+provenance and385-row census match. Main7d24f293 has no tracked new edits. GPU was
+busy and was not allocated; official Control GPU, speed/memory/quality and owner
+UI/build/type-check remain open. See the latest Control design for receipts.

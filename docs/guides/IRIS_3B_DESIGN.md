@@ -3136,3 +3136,48 @@ codec Full FT trends and separate current acceptance from historical probes;
 there is no new production initializer code to port in those commits. Matched
 improvement trends remain the quality criterion, and Anima's probe results do
 not establish Iris GPU quality.
+
+
+## Native RGB online image augmentation
+
+Iris already resolves saved latent cache recipes to `onthefly_gpu` before
+collector setup: there is no VAE. Online images therefore remain active with
+an old `pre_encoded_cache` recipe. API documentation and the enabled section's
+Iris notice now explain that effective mode. Raw direct-trainer enable values
+must be real booleans before model loading. The 31 Danbooru option defaults in
+the shared trainer now resolve from `TRAINING_DEFAULTS` rather than duplicate
+literals (33 lookup sites).
+
+An actual tiny native Iris full/LoRA CPU receipt covers four text modes, two
+saved latent modes and injection interval/ratio1 and2. The real collector
+parses queries, constructs deficiency queries, selects weighted paths, accepts
+compressed PNGs, assigns buckets, caps its buffer at5, truncates caption tags
+at3, appends Rating and positive/negative Quality, and drains a same-bucket
+batch. The shared loop decodes those RGB bytes and encodes their captions;
+the real Iris train step changes parameters and saves the target step. API and
+YAML round trips preserve all31 configured nondefault values. Caption recipe
+options are forwarded into the real processor; this does not establish every
+shuffle/dropout probability independently. The transport and initial scheduling
+are stubbed: no live network, background-worker, bandwidth, speed-monitor,
+cooldown, real-weight GPU or owner UI acceptance is claimed. The speed settings
+receipt covers forwarding only, and collector startup remains best effort.
+
+The target-step exit previously called cleanup without stopping the collector.
+Cleanup now stops it on that path too, and remains safe on a repeated cleanup.
+Epoch/error/interrupt paths retain their existing stops. The tests assert the
+actual collector stop event at the target-step return, before the test's final
+cleanup. Final gates pass106 distinct CPU cases, including39 new online cases; py_compile,
+real imports, OpenAPI parsing and the generated census check pass with CUDA
+uninitialized.
+
+Frontend static review confirms the existing API types, central schema default
+hydration, PARAM_KEYS request/copy/preset preservation and shared submit error
+handling. The optional notice has no request or cancellation state. Owner build,
+type checking and browser acceptance remain pending.
+
+The census now records207 bounded CPU,5 bounded GPU,6 refusal-only,77 foreign
+static,88 unassessed and2 notices (385 total). These31 new bounded assessments
+are not a declaration of full online augmentation parity. Main was reviewed
+through `cabd0c03`: new matched codec quality and API lifecycle receipts change
+no production initializer code to port. Anima quality receipts do not establish
+Iris quality; applicable initializer code already ported remains in this branch.

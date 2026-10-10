@@ -16128,7 +16128,7 @@ class BaseTrainer(ABC):
         if resume_dataset_change_policy == "rebase_remaining":
             if (self.is_sensenova or self.is_sensenova_sdxl_chimera or
                     self._temporal_spec() is not None or
-                    self.is_acestep or self.config.get("danbooru_aug_enable") or
+                    self.is_acestep or self.config.get("danbooru_aug_enable", _TRAINING_DEFAULTS["danbooru_aug_enable"]) or
                     self.config.get("res_curriculum_enable")):
                 raise ValueError("rebase_remaining requires fixed image datasets without online augmentation or resolution curriculum")
             if any(item.get("item_type") in ("video", "audio")
@@ -16165,7 +16165,7 @@ class BaseTrainer(ABC):
                                    text_encoding_mode=text_encoding_mode, datasets=datasets)
             if priority_training:
                 raise ValueError("concept_batch_order cannot be combined with priority_training")
-            if self.config.get("danbooru_aug_enable"):
+            if self.config.get("danbooru_aug_enable", _TRAINING_DEFAULTS["danbooru_aug_enable"]):
                 raise ValueError("concept_batch_order does not support online Danbooru augmentation")
 
         self._warn_unused_loss_weighting_keys(_arch_name)
@@ -17626,13 +17626,16 @@ class BaseTrainer(ABC):
         # training samples.  Injection encodes via the existing swap-buffer
         # refill cycle, so it is only enabled for the on-the-fly-capable latent
         # modes (pre_encoded_cache / disk caches offload the VAE differently).
+        if getattr(self, "is_iris_3b", False):
+            from core.models.iris_3b.training_contract import validate_online_augmentation
+            validate_online_augmentation(self.config)
         self._danbooru_collector = None
         self._danbooru_inj_batch_size = 0
         self._danbooru_inj_interval = 0
         self._danbooru_metrics_path = None
         self._danbooru_caption_config = None
         try:
-            if bool(self.config.get("danbooru_aug_enable", False)):
+            if bool(self.config.get("danbooru_aug_enable", _TRAINING_DEFAULTS["danbooru_aug_enable"])):
                 if latent_encoding_mode not in ("swap_onthefly", "onthefly_gpu"):
                     print(f"{self.log_prefix} [DanbooruAug] Disabled: requires "
                           f"latent_encoding_mode swap_onthefly/onthefly_gpu "
@@ -17655,7 +17658,7 @@ class BaseTrainer(ABC):
                     # Cap the scan so startup stays bounded on multi-million-item
                     # datasets (a sample is enough to surface the rarest tags).
                     _defic_queries = []
-                    if bool(self.config.get("danbooru_aug_deficiency_enable", True)):
+                    if bool(self.config.get("danbooru_aug_deficiency_enable", _TRAINING_DEFAULTS["danbooru_aug_deficiency_enable"])):
                         _an = DatasetTagFrequencyAnalyzer()
                         _MAX_SCAN = 100000
                         _scanned = 0
@@ -17674,13 +17677,13 @@ class BaseTrainer(ABC):
                                         [t.strip() for t in _cap.replace("\n", ",").split(",") if t.strip()]
                                     )
                         _defic_queries = _an.deficient_queries(
-                            min_count=int(self.config.get("danbooru_aug_deficiency_min_count", 20)),
-                            top_k=int(self.config.get("danbooru_aug_deficiency_top_k", 200)),
+                            min_count=int(self.config.get("danbooru_aug_deficiency_min_count", _TRAINING_DEFAULTS["danbooru_aug_deficiency_min_count"])),
+                            top_k=int(self.config.get("danbooru_aug_deficiency_top_k", _TRAINING_DEFAULTS["danbooru_aug_deficiency_top_k"])),
                         )
                         print(f"{self.log_prefix} [DanbooruAug] Scanned {_scanned} captions "
                               f"({_an.total_unique_tags} unique tags) -> {len(_defic_queries)} deficiency queries")
                     # Manual deficiency: explicit user top-up tags.
-                    _manual = self.config.get("danbooru_aug_deficiency_manual", "") or ""
+                    _manual = self.config.get("danbooru_aug_deficiency_manual", _TRAINING_DEFAULTS["danbooru_aug_deficiency_manual"]) or ""
                     _manual_q = [
                         q.strip().replace(" ", "_")
                         for q in _manual.replace("\n", ",").split(",") if q.strip()
@@ -17689,18 +17692,18 @@ class BaseTrainer(ABC):
 
                     _static = [
                         q.strip()
-                        for q in (self.config.get("danbooru_aug_queries", "") or "").splitlines()
+                        for q in (self.config.get("danbooru_aug_queries", _TRAINING_DEFAULTS["danbooru_aug_queries"]) or "").splitlines()
                         if q.strip()
                     ]
                     # Default buffer scales with batch size so a same-bucket
                     # injection batch can be filled even when images spread across
                     # several aspect-ratio buckets.
-                    _bs = self.config.get("danbooru_aug_buffer_size") or max(32, 16 * batch_size)
+                    _bs = self.config.get("danbooru_aug_buffer_size", _TRAINING_DEFAULTS["danbooru_aug_buffer_size"]) or max(32, 16 * batch_size)
                     self._danbooru_inj_batch_size = max(
-                        1, round(float(self.config.get("danbooru_aug_injection_ratio", 1.0)) * batch_size)
+                        1, round(float(self.config.get("danbooru_aug_injection_ratio", _TRAINING_DEFAULTS["danbooru_aug_injection_ratio"])) * batch_size)
                     )
                     self._danbooru_inj_interval = max(
-                        1, int(self.config.get("danbooru_aug_injection_interval", 4))
+                        1, int(self.config.get("danbooru_aug_injection_interval", _TRAINING_DEFAULTS["danbooru_aug_injection_interval"]))
                     )
                     self._danbooru_metrics_path = os.path.join(
                         str(self.output_dir), "danbooru_metrics.json"
@@ -17709,17 +17712,17 @@ class BaseTrainer(ABC):
                     # (separate from per-dataset caption_processing). Consumed by
                     # process_caption_with_tag_data() at splice time, per-epoch.
                     self._danbooru_caption_config = {
-                        "caption_dropout_rate": float(self.config.get("danbooru_aug_caption_dropout_rate", 0.0)),
-                        "keep_tokens": int(self.config.get("danbooru_aug_keep_tokens", 0)),
-                        "shuffle_tokens": bool(self.config.get("danbooru_aug_shuffle_tags", False)),
+                        "caption_dropout_rate": float(self.config.get("danbooru_aug_caption_dropout_rate", _TRAINING_DEFAULTS["danbooru_aug_caption_dropout_rate"])),
+                        "keep_tokens": int(self.config.get("danbooru_aug_keep_tokens", _TRAINING_DEFAULTS["danbooru_aug_keep_tokens"])),
+                        "shuffle_tokens": bool(self.config.get("danbooru_aug_shuffle_tags", _TRAINING_DEFAULTS["danbooru_aug_shuffle_tags"])),
                         "shuffle_per_epoch": True,
-                        "shuffle_keep_first_n": int(self.config.get("danbooru_aug_shuffle_keep_first_n", 0)),
+                        "shuffle_keep_first_n": int(self.config.get("danbooru_aug_shuffle_keep_first_n", _TRAINING_DEFAULTS["danbooru_aug_shuffle_keep_first_n"])),
                         "shuffle_tag_groups": ["General", "Character", "Copyright", "Artist", "Meta"],
                         "shuffle_groups_together": False,
                         "exclude_person_count_from_shuffle": True,
-                        "tag_dropout_rate": float(self.config.get("danbooru_aug_tag_dropout_rate", 0.0)),
+                        "tag_dropout_rate": float(self.config.get("danbooru_aug_tag_dropout_rate", _TRAINING_DEFAULTS["danbooru_aug_tag_dropout_rate"])),
                         "tag_dropout_per_epoch": True,
-                        "tag_dropout_keep_first_n": int(self.config.get("danbooru_aug_tag_dropout_keep_first_n", 0)),
+                        "tag_dropout_keep_first_n": int(self.config.get("danbooru_aug_tag_dropout_keep_first_n", _TRAINING_DEFAULTS["danbooru_aug_tag_dropout_keep_first_n"])),
                         "tag_dropout_category_rates": {},
                         "tag_dropout_exclude_person_count": True,
                         "category_order": ["Rating", "General", "Character", "Copyright", "Artist", "Meta"],
@@ -17728,28 +17731,28 @@ class BaseTrainer(ABC):
                         static_queries=_static,
                         deficiency_queries=_defic_queries,
                         bucket_resolutions=_bucket_res,
-                        weight_static=float(self.config.get("danbooru_aug_weight_static", 1.0)),
-                        weight_deficiency=float(self.config.get("danbooru_aug_weight_deficiency", 1.0)),
-                        min_score=int(self.config.get("danbooru_aug_min_score", 0)),
-                        max_posts_per_query=int(self.config.get("danbooru_aug_max_posts_per_query", 200)),
-                        api_interval=float(self.config.get("danbooru_aug_api_interval", 1.4)),
-                        dl_speed_kbps=int(self.config.get("danbooru_aug_dl_speed_kbps", 500)),
+                        weight_static=float(self.config.get("danbooru_aug_weight_static", _TRAINING_DEFAULTS["danbooru_aug_weight_static"])),
+                        weight_deficiency=float(self.config.get("danbooru_aug_weight_deficiency", _TRAINING_DEFAULTS["danbooru_aug_weight_deficiency"])),
+                        min_score=int(self.config.get("danbooru_aug_min_score", _TRAINING_DEFAULTS["danbooru_aug_min_score"])),
+                        max_posts_per_query=int(self.config.get("danbooru_aug_max_posts_per_query", _TRAINING_DEFAULTS["danbooru_aug_max_posts_per_query"])),
+                        api_interval=float(self.config.get("danbooru_aug_api_interval", _TRAINING_DEFAULTS["danbooru_aug_api_interval"])),
+                        dl_speed_kbps=int(self.config.get("danbooru_aug_dl_speed_kbps", _TRAINING_DEFAULTS["danbooru_aug_dl_speed_kbps"])),
                         buffer_size=int(_bs),
-                        include_rating_tag=bool(self.config.get("danbooru_aug_include_rating_tag", False)),
-                        max_caption_tags=int(self.config.get("danbooru_aug_max_caption_tags", 0)),
-                        quality_tag_enable=bool(self.config.get("danbooru_quality_tag_enable", False)),
-                        quality_tag_thresholds=str(self.config.get("danbooru_quality_tag_thresholds", "") or ""),
-                        quality_tag_attach_negative=bool(self.config.get("danbooru_quality_tag_attach_negative", False)),
+                        include_rating_tag=bool(self.config.get("danbooru_aug_include_rating_tag", _TRAINING_DEFAULTS["danbooru_aug_include_rating_tag"])),
+                        max_caption_tags=int(self.config.get("danbooru_aug_max_caption_tags", _TRAINING_DEFAULTS["danbooru_aug_max_caption_tags"])),
+                        quality_tag_enable=bool(self.config.get("danbooru_quality_tag_enable", _TRAINING_DEFAULTS["danbooru_quality_tag_enable"])),
+                        quality_tag_thresholds=str(self.config.get("danbooru_quality_tag_thresholds", _TRAINING_DEFAULTS["danbooru_quality_tag_thresholds"]) or ""),
+                        quality_tag_attach_negative=bool(self.config.get("danbooru_quality_tag_attach_negative", _TRAINING_DEFAULTS["danbooru_quality_tag_attach_negative"])),
                         control_dir=str(self.output_dir),
                     )
                     # Configure the download-speed safety monitor (throttle/ban guard).
                     from core.tagger.download_speed_monitor import get_speed_monitor
                     get_speed_monitor().configure(
-                        enabled=bool(self.config.get("danbooru_speed_check_enable", True)),
-                        degraded_kbps=int(self.config.get("danbooru_speed_degraded_kbps", 250)),
-                        min_slow_streak=int(self.config.get("danbooru_speed_min_slow_streak", 8)),
-                        min_slow_seconds=float(self.config.get("danbooru_speed_min_slow_seconds", 90)),
-                        cooldown_seconds=float(self.config.get("danbooru_speed_cooldown_seconds", 3600)),
+                        enabled=bool(self.config.get("danbooru_speed_check_enable", _TRAINING_DEFAULTS["danbooru_speed_check_enable"])),
+                        degraded_kbps=int(self.config.get("danbooru_speed_degraded_kbps", _TRAINING_DEFAULTS["danbooru_speed_degraded_kbps"])),
+                        min_slow_streak=int(self.config.get("danbooru_speed_min_slow_streak", _TRAINING_DEFAULTS["danbooru_speed_min_slow_streak"])),
+                        min_slow_seconds=float(self.config.get("danbooru_speed_min_slow_seconds", _TRAINING_DEFAULTS["danbooru_speed_min_slow_seconds"])),
+                        cooldown_seconds=float(self.config.get("danbooru_speed_cooldown_seconds", _TRAINING_DEFAULTS["danbooru_speed_cooldown_seconds"])),
                     )
                     self._danbooru_collector.start()
                     print(f"{self.log_prefix} [DanbooruAug] Enabled: "
@@ -22761,6 +22764,12 @@ class BaseTrainer(ABC):
         - Close TensorBoard writer
         """
         print(f"{self.log_prefix} Cleaning up training resources...")
+        collector = getattr(self, "_danbooru_collector", None)
+        if collector is not None:
+            try:
+                collector.stop()
+            except Exception as exc:
+                print(f"{self.log_prefix} WARNING: Online augmentation cleanup failed: {exc}")
         probe = getattr(self, "_grad_t_cos_probe", None)
         if probe is not None:
             probe.close()

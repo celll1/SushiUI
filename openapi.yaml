@@ -28908,6 +28908,7 @@ components:
         danbooru_aug_enable:
           type: 'boolean'
           default: false
+          description: Online image batch injection. Iris native RGB training resolves latent_encoding_mode to onthefly_gpu, so injected images remain active when a saved recipe carries a latent cache mode.
         danbooru_aug_queries:
           type: 'string'
           default: ''

@@ -31,8 +31,15 @@ def resolve_training_attention_impl(options):
     return selected
 
 
+def validate_online_augmentation(options):
+    enabled = options.get("danbooru_aug_enable", TRAINING_DEFAULTS["danbooru_aug_enable"])
+    if type(enabled) is not bool:
+        raise ValueError("Iris danbooru_aug_enable requires a boolean")
+
+
 def validate_training_options(options):
     resolve_training_attention_impl(options)
+    validate_online_augmentation(options)
     validate_training_objective(options)
     from core.training.compile_rng import MODES
     mode = options.get("torch_compile", TRAINING_DEFAULTS["torch_compile"])

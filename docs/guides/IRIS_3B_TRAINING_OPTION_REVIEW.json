@@ -1328,5 +1328,160 @@
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_training_attention_contract_test.py",
     "scope": "Iris fresh/resume は未指定/null/conduitを実際のconduitへ解決。API strict true/false、直接arg/config/重複入力の非対応値はweight load前拒否、失敗時YAML不変。実full/LoRA update・保存・全state復元・再開更新と解決値のYAML保存をCPU確認。共通legacy解決はloader stubで検証、GPU/owner UIは未受入。"
+  },
+  "danbooru_aug_enable": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_online_augmentation_test.py",
+    "scope": "tiny native Iris FP32 full/LoRA × TE4mode × 保存latent2mode × injection interval/ratio1・2。実collectorのcompressed PNG/RGB decode・同bucket drain・caption encode・optimizer更新・step保存・目標step終了stopをCPU確認。31非default値のAPI/YAML保持と設定転送。ネットワークtransportとstart schedulingはstub、公式weight GPU・実worker/network・全値/組合せは未受入。 query解析/deficiency抽出/weighted path選択・buffer5・Rating/上限3・正負Qualityをbounded確認。"
+  },
+  "danbooru_aug_queries": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_online_augmentation_test.py",
+    "scope": "tiny native Iris FP32 full/LoRA × TE4mode × 保存latent2mode × injection interval/ratio1・2。実collectorのcompressed PNG/RGB decode・同bucket drain・caption encode・optimizer更新・step保存・目標step終了stopをCPU確認。31非default値のAPI/YAML保持と設定転送。ネットワークtransportとstart schedulingはstub、公式weight GPU・実worker/network・全値/組合せは未受入。 query解析/deficiency抽出/weighted path選択・buffer5・Rating/上限3・正負Qualityをbounded確認。"
+  },
+  "danbooru_aug_weight_static": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_online_augmentation_test.py",
+    "scope": "tiny native Iris FP32 full/LoRA × TE4mode × 保存latent2mode × injection interval/ratio1・2。実collectorのcompressed PNG/RGB decode・同bucket drain・caption encode・optimizer更新・step保存・目標step終了stopをCPU確認。31非default値のAPI/YAML保持と設定転送。ネットワークtransportとstart schedulingはstub、公式weight GPU・実worker/network・全値/組合せは未受入。 query解析/deficiency抽出/weighted path選択・buffer5・Rating/上限3・正負Qualityをbounded確認。"
+  },
+  "danbooru_aug_weight_deficiency": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_online_augmentation_test.py",
+    "scope": "tiny native Iris FP32 full/LoRA × TE4mode × 保存latent2mode × injection interval/ratio1・2。実collectorのcompressed PNG/RGB decode・同bucket drain・caption encode・optimizer更新・step保存・目標step終了stopをCPU確認。31非default値のAPI/YAML保持と設定転送。ネットワークtransportとstart schedulingはstub、公式weight GPU・実worker/network・全値/組合せは未受入。 query解析/deficiency抽出/weighted path選択・buffer5・Rating/上限3・正負Qualityをbounded確認。"
+  },
+  "danbooru_aug_deficiency_enable": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_online_augmentation_test.py",
+    "scope": "tiny native Iris FP32 full/LoRA × TE4mode × 保存latent2mode × injection interval/ratio1・2。実collectorのcompressed PNG/RGB decode・同bucket drain・caption encode・optimizer更新・step保存・目標step終了stopをCPU確認。31非default値のAPI/YAML保持と設定転送。ネットワークtransportとstart schedulingはstub、公式weight GPU・実worker/network・全値/組合せは未受入。 query解析/deficiency抽出/weighted path選択・buffer5・Rating/上限3・正負Qualityをbounded確認。"
+  },
+  "danbooru_aug_deficiency_min_count": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_online_augmentation_test.py",
+    "scope": "tiny native Iris FP32 full/LoRA × TE4mode × 保存latent2mode × injection interval/ratio1・2。実collectorのcompressed PNG/RGB decode・同bucket drain・caption encode・optimizer更新・step保存・目標step終了stopをCPU確認。31非default値のAPI/YAML保持と設定転送。ネットワークtransportとstart schedulingはstub、公式weight GPU・実worker/network・全値/組合せは未受入。 query解析/deficiency抽出/weighted path選択・buffer5・Rating/上限3・正負Qualityをbounded確認。"
+  },
+  "danbooru_aug_deficiency_top_k": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_online_augmentation_test.py",
+    "scope": "tiny native Iris FP32 full/LoRA × TE4mode × 保存latent2mode × injection interval/ratio1・2。実collectorのcompressed PNG/RGB decode・同bucket drain・caption encode・optimizer更新・step保存・目標step終了stopをCPU確認。31非default値のAPI/YAML保持と設定転送。ネットワークtransportとstart schedulingはstub、公式weight GPU・実worker/network・全値/組合せは未受入。 query解析/deficiency抽出/weighted path選択・buffer5・Rating/上限3・正負Qualityをbounded確認。"
+  },
+  "danbooru_aug_deficiency_manual": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_online_augmentation_test.py",
+    "scope": "tiny native Iris FP32 full/LoRA × TE4mode × 保存latent2mode × injection interval/ratio1・2。実collectorのcompressed PNG/RGB decode・同bucket drain・caption encode・optimizer更新・step保存・目標step終了stopをCPU確認。31非default値のAPI/YAML保持と設定転送。ネットワークtransportとstart schedulingはstub、公式weight GPU・実worker/network・全値/組合せは未受入。 query解析/deficiency抽出/weighted path選択・buffer5・Rating/上限3・正負Qualityをbounded確認。"
+  },
+  "danbooru_aug_injection_interval": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_online_augmentation_test.py",
+    "scope": "tiny native Iris FP32 full/LoRA × TE4mode × 保存latent2mode × injection interval/ratio1・2。実collectorのcompressed PNG/RGB decode・同bucket drain・caption encode・optimizer更新・step保存・目標step終了stopをCPU確認。31非default値のAPI/YAML保持と設定転送。ネットワークtransportとstart schedulingはstub、公式weight GPU・実worker/network・全値/組合せは未受入。 query解析/deficiency抽出/weighted path選択・buffer5・Rating/上限3・正負Qualityをbounded確認。"
+  },
+  "danbooru_aug_injection_ratio": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_online_augmentation_test.py",
+    "scope": "tiny native Iris FP32 full/LoRA × TE4mode × 保存latent2mode × injection interval/ratio1・2。実collectorのcompressed PNG/RGB decode・同bucket drain・caption encode・optimizer更新・step保存・目標step終了stopをCPU確認。31非default値のAPI/YAML保持と設定転送。ネットワークtransportとstart schedulingはstub、公式weight GPU・実worker/network・全値/組合せは未受入。 query解析/deficiency抽出/weighted path選択・buffer5・Rating/上限3・正負Qualityをbounded確認。"
+  },
+  "danbooru_aug_min_score": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_online_augmentation_test.py",
+    "scope": "tiny native Iris FP32 full/LoRA × TE4mode × 保存latent2mode × injection interval/ratio1・2。実collectorのcompressed PNG/RGB decode・同bucket drain・caption encode・optimizer更新・step保存・目標step終了stopをCPU確認。31非default値のAPI/YAML保持と設定転送。ネットワークtransportとstart schedulingはstub、公式weight GPU・実worker/network・全値/組合せは未受入。 query解析/deficiency抽出/weighted path選択・buffer5・Rating/上限3・正負Qualityをbounded確認。"
+  },
+  "danbooru_aug_max_posts_per_query": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_online_augmentation_test.py",
+    "scope": "tiny native Iris FP32 full/LoRA × TE4mode × 保存latent2mode × injection interval/ratio1・2。実collectorのcompressed PNG/RGB decode・同bucket drain・caption encode・optimizer更新・step保存・目標step終了stopをCPU確認。31非default値のAPI/YAML保持と設定転送。ネットワークtransportとstart schedulingはstub、公式weight GPU・実worker/network・全値/組合せは未受入。 query解析/deficiency抽出/weighted path選択・buffer5・Rating/上限3・正負Qualityをbounded確認。"
+  },
+  "danbooru_aug_api_interval": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_online_augmentation_test.py",
+    "scope": "tiny native Iris FP32 full/LoRA × TE4mode × 保存latent2mode × injection interval/ratio1・2。実collectorのcompressed PNG/RGB decode・同bucket drain・caption encode・optimizer更新・step保存・目標step終了stopをCPU確認。31非default値のAPI/YAML保持と設定転送。ネットワークtransportとstart schedulingはstub、公式weight GPU・実worker/network・全値/組合せは未受入。 この項目のreceiptはconstructor/monitorへの値転送のみ。速度計測・帯域制限・cooldownの実動作は未検証。"
+  },
+  "danbooru_aug_dl_speed_kbps": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_online_augmentation_test.py",
+    "scope": "tiny native Iris FP32 full/LoRA × TE4mode × 保存latent2mode × injection interval/ratio1・2。実collectorのcompressed PNG/RGB decode・同bucket drain・caption encode・optimizer更新・step保存・目標step終了stopをCPU確認。31非default値のAPI/YAML保持と設定転送。ネットワークtransportとstart schedulingはstub、公式weight GPU・実worker/network・全値/組合せは未受入。 この項目のreceiptはconstructor/monitorへの値転送のみ。速度計測・帯域制限・cooldownの実動作は未検証。"
+  },
+  "danbooru_aug_buffer_size": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_online_augmentation_test.py",
+    "scope": "tiny native Iris FP32 full/LoRA × TE4mode × 保存latent2mode × injection interval/ratio1・2。実collectorのcompressed PNG/RGB decode・同bucket drain・caption encode・optimizer更新・step保存・目標step終了stopをCPU確認。31非default値のAPI/YAML保持と設定転送。ネットワークtransportとstart schedulingはstub、公式weight GPU・実worker/network・全値/組合せは未受入。 query解析/deficiency抽出/weighted path選択・buffer5・Rating/上限3・正負Qualityをbounded確認。"
+  },
+  "danbooru_aug_include_rating_tag": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_online_augmentation_test.py",
+    "scope": "tiny native Iris FP32 full/LoRA × TE4mode × 保存latent2mode × injection interval/ratio1・2。実collectorのcompressed PNG/RGB decode・同bucket drain・caption encode・optimizer更新・step保存・目標step終了stopをCPU確認。31非default値のAPI/YAML保持と設定転送。ネットワークtransportとstart schedulingはstub、公式weight GPU・実worker/network・全値/組合せは未受入。 query解析/deficiency抽出/weighted path選択・buffer5・Rating/上限3・正負Qualityをbounded確認。"
+  },
+  "danbooru_aug_max_caption_tags": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_online_augmentation_test.py",
+    "scope": "tiny native Iris FP32 full/LoRA × TE4mode × 保存latent2mode × injection interval/ratio1・2。実collectorのcompressed PNG/RGB decode・同bucket drain・caption encode・optimizer更新・step保存・目標step終了stopをCPU確認。31非default値のAPI/YAML保持と設定転送。ネットワークtransportとstart schedulingはstub、公式weight GPU・実worker/network・全値/組合せは未受入。 query解析/deficiency抽出/weighted path選択・buffer5・Rating/上限3・正負Qualityをbounded確認。"
+  },
+  "danbooru_quality_tag_enable": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_online_augmentation_test.py",
+    "scope": "tiny native Iris FP32 full/LoRA × TE4mode × 保存latent2mode × injection interval/ratio1・2。実collectorのcompressed PNG/RGB decode・同bucket drain・caption encode・optimizer更新・step保存・目標step終了stopをCPU確認。31非default値のAPI/YAML保持と設定転送。ネットワークtransportとstart schedulingはstub、公式weight GPU・実worker/network・全値/組合せは未受入。 query解析/deficiency抽出/weighted path選択・buffer5・Rating/上限3・正負Qualityをbounded確認。"
+  },
+  "danbooru_quality_tag_thresholds": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_online_augmentation_test.py",
+    "scope": "tiny native Iris FP32 full/LoRA × TE4mode × 保存latent2mode × injection interval/ratio1・2。実collectorのcompressed PNG/RGB decode・同bucket drain・caption encode・optimizer更新・step保存・目標step終了stopをCPU確認。31非default値のAPI/YAML保持と設定転送。ネットワークtransportとstart schedulingはstub、公式weight GPU・実worker/network・全値/組合せは未受入。 query解析/deficiency抽出/weighted path選択・buffer5・Rating/上限3・正負Qualityをbounded確認。"
+  },
+  "danbooru_quality_tag_attach_negative": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_online_augmentation_test.py",
+    "scope": "tiny native Iris FP32 full/LoRA × TE4mode × 保存latent2mode × injection interval/ratio1・2。実collectorのcompressed PNG/RGB decode・同bucket drain・caption encode・optimizer更新・step保存・目標step終了stopをCPU確認。31非default値のAPI/YAML保持と設定転送。ネットワークtransportとstart schedulingはstub、公式weight GPU・実worker/network・全値/組合せは未受入。 query解析/deficiency抽出/weighted path選択・buffer5・Rating/上限3・正負Qualityをbounded確認。"
+  },
+  "danbooru_speed_check_enable": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_online_augmentation_test.py",
+    "scope": "tiny native Iris FP32 full/LoRA × TE4mode × 保存latent2mode × injection interval/ratio1・2。実collectorのcompressed PNG/RGB decode・同bucket drain・caption encode・optimizer更新・step保存・目標step終了stopをCPU確認。31非default値のAPI/YAML保持と設定転送。ネットワークtransportとstart schedulingはstub、公式weight GPU・実worker/network・全値/組合せは未受入。 この項目のreceiptはconstructor/monitorへの値転送のみ。速度計測・帯域制限・cooldownの実動作は未検証。"
+  },
+  "danbooru_speed_degraded_kbps": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_online_augmentation_test.py",
+    "scope": "tiny native Iris FP32 full/LoRA × TE4mode × 保存latent2mode × injection interval/ratio1・2。実collectorのcompressed PNG/RGB decode・同bucket drain・caption encode・optimizer更新・step保存・目標step終了stopをCPU確認。31非default値のAPI/YAML保持と設定転送。ネットワークtransportとstart schedulingはstub、公式weight GPU・実worker/network・全値/組合せは未受入。 この項目のreceiptはconstructor/monitorへの値転送のみ。速度計測・帯域制限・cooldownの実動作は未検証。"
+  },
+  "danbooru_speed_min_slow_streak": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_online_augmentation_test.py",
+    "scope": "tiny native Iris FP32 full/LoRA × TE4mode × 保存latent2mode × injection interval/ratio1・2。実collectorのcompressed PNG/RGB decode・同bucket drain・caption encode・optimizer更新・step保存・目標step終了stopをCPU確認。31非default値のAPI/YAML保持と設定転送。ネットワークtransportとstart schedulingはstub、公式weight GPU・実worker/network・全値/組合せは未受入。 この項目のreceiptはconstructor/monitorへの値転送のみ。速度計測・帯域制限・cooldownの実動作は未検証。"
+  },
+  "danbooru_speed_min_slow_seconds": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_online_augmentation_test.py",
+    "scope": "tiny native Iris FP32 full/LoRA × TE4mode × 保存latent2mode × injection interval/ratio1・2。実collectorのcompressed PNG/RGB decode・同bucket drain・caption encode・optimizer更新・step保存・目標step終了stopをCPU確認。31非default値のAPI/YAML保持と設定転送。ネットワークtransportとstart schedulingはstub、公式weight GPU・実worker/network・全値/組合せは未受入。 この項目のreceiptはconstructor/monitorへの値転送のみ。速度計測・帯域制限・cooldownの実動作は未検証。"
+  },
+  "danbooru_speed_cooldown_seconds": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_online_augmentation_test.py",
+    "scope": "tiny native Iris FP32 full/LoRA × TE4mode × 保存latent2mode × injection interval/ratio1・2。実collectorのcompressed PNG/RGB decode・同bucket drain・caption encode・optimizer更新・step保存・目標step終了stopをCPU確認。31非default値のAPI/YAML保持と設定転送。ネットワークtransportとstart schedulingはstub、公式weight GPU・実worker/network・全値/組合せは未受入。 この項目のreceiptはconstructor/monitorへの値転送のみ。速度計測・帯域制限・cooldownの実動作は未検証。"
+  },
+  "danbooru_aug_shuffle_tags": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_online_augmentation_test.py",
+    "scope": "tiny native Iris FP32 full/LoRA × TE4mode × 保存latent2mode × injection interval/ratio1・2。実collectorのcompressed PNG/RGB decode・同bucket drain・caption encode・optimizer更新・step保存・目標step終了stopをCPU確認。31非default値のAPI/YAML保持と設定転送。ネットワークtransportとstart schedulingはstub、公式weight GPU・実worker/network・全値/組合せは未受入。 caption recipe転送と実処理を確認。各dropout/shuffle値の独立数値oracle・全確率の受入は未完了。"
+  },
+  "danbooru_aug_shuffle_keep_first_n": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_online_augmentation_test.py",
+    "scope": "tiny native Iris FP32 full/LoRA × TE4mode × 保存latent2mode × injection interval/ratio1・2。実collectorのcompressed PNG/RGB decode・同bucket drain・caption encode・optimizer更新・step保存・目標step終了stopをCPU確認。31非default値のAPI/YAML保持と設定転送。ネットワークtransportとstart schedulingはstub、公式weight GPU・実worker/network・全値/組合せは未受入。 caption recipe転送と実処理を確認。各dropout/shuffle値の独立数値oracle・全確率の受入は未完了。"
+  },
+  "danbooru_aug_tag_dropout_rate": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_online_augmentation_test.py",
+    "scope": "tiny native Iris FP32 full/LoRA × TE4mode × 保存latent2mode × injection interval/ratio1・2。実collectorのcompressed PNG/RGB decode・同bucket drain・caption encode・optimizer更新・step保存・目標step終了stopをCPU確認。31非default値のAPI/YAML保持と設定転送。ネットワークtransportとstart schedulingはstub、公式weight GPU・実worker/network・全値/組合せは未受入。 caption recipe転送と実処理を確認。各dropout/shuffle値の独立数値oracle・全確率の受入は未完了。"
+  },
+  "danbooru_aug_tag_dropout_keep_first_n": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_online_augmentation_test.py",
+    "scope": "tiny native Iris FP32 full/LoRA × TE4mode × 保存latent2mode × injection interval/ratio1・2。実collectorのcompressed PNG/RGB decode・同bucket drain・caption encode・optimizer更新・step保存・目標step終了stopをCPU確認。31非default値のAPI/YAML保持と設定転送。ネットワークtransportとstart schedulingはstub、公式weight GPU・実worker/network・全値/組合せは未受入。 caption recipe転送と実処理を確認。各dropout/shuffle値の独立数値oracle・全確率の受入は未完了。"
+  },
+  "danbooru_aug_caption_dropout_rate": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_online_augmentation_test.py",
+    "scope": "tiny native Iris FP32 full/LoRA × TE4mode × 保存latent2mode × injection interval/ratio1・2。実collectorのcompressed PNG/RGB decode・同bucket drain・caption encode・optimizer更新・step保存・目標step終了stopをCPU確認。31非default値のAPI/YAML保持と設定転送。ネットワークtransportとstart schedulingはstub、公式weight GPU・実worker/network・全値/組合せは未受入。 caption recipe転送と実処理を確認。各dropout/shuffle値の独立数値oracle・全確率の受入は未完了。"
+  },
+  "danbooru_aug_keep_tokens": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_online_augmentation_test.py",
+    "scope": "tiny native Iris FP32 full/LoRA × TE4mode × 保存latent2mode × injection interval/ratio1・2。実collectorのcompressed PNG/RGB decode・同bucket drain・caption encode・optimizer更新・step保存・目標step終了stopをCPU確認。31非default値のAPI/YAML保持と設定転送。ネットワークtransportとstart schedulingはstub、公式weight GPU・実worker/network・全値/組合せは未受入。 caption recipe転送と実処理を確認。各dropout/shuffle値の独立数値oracle・全確率の受入は未完了。"
   }
 }

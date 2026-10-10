@@ -160,7 +160,7 @@ def test_actual_tread_training_samples_and_random_resume(tmp_path,monkeypatch,me
 
 @pytest.mark.parametrize('policy',[dict(tread_drop_ratio=-.1),dict(tread_drop_ratio=1.),
     dict(tread_drop_ratio=float('nan')),dict(tread_start_block=-1),
-    dict(tread_start_block=2,tread_end_block=2),dict(blocks_to_swap=1)])
+    dict(tread_start_block=2,tread_end_block=2)])
 def test_api_refuses_invalid_or_pending_token_routing(tmp_path,policy):
     from core.models.iris_3b.loader import save_model
     from api.routes import TrainingRunCreateRequest

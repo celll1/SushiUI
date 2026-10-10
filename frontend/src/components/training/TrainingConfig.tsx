@@ -3057,7 +3057,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <p className="text-xs text-gray-500">
                 A random image-token subset bypasses the routed span and returns afterward.
                 Sampling uses all tokens. Keep REPA taps outside the span.
-                {isIris3BModel && " Iris keeps every text token and restores the complete patch grid before pixel refinement. The end is capped at trunk depth. Standard and LLLite Control use the same kept tokens as the base. Use native topology and disable Block Swap and region training; quality effects are unmeasured."}
+                {isIris3BModel && " Iris keeps every text token and restores the complete patch grid before pixel refinement. The end is capped at trunk depth. Standard and LLLite Control use the same kept tokens as the base. Use native topology and disable region training. Block Swap requires CUDA, checkpointing and its usual fused-update ownership rules; quality effects are unmeasured."}
               </p>
             </div>
           )}

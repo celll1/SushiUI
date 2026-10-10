@@ -44,7 +44,7 @@ def fused_updates(model):
 @pytest.mark.parametrize('algorithm,format',[('full',None)]+[(algorithm,format) for algorithm in ('lora','loha','lokr') for format in (None,'int8','int8_convrot','fp8')])
 @pytest.mark.parametrize('residual',[False,True])
 @pytest.mark.parametrize('ring_size',[1,2])
-def test_native_main_pixel_shared_core_updates_match_resident_with_transfer_replay(residual,ring_size,algorithm,format):
+def test_native_main_pixel_shared_core_updates_match_resident_with_transfer_replay(residual,ring_size,algorithm,format,routing=None):
     resident,cfg,spec=fixture();resident.train();resident.activation_checkpointing='full'
     if residual:restore_topology(resident,spec)
     if format is not None:
@@ -70,8 +70,10 @@ def test_native_main_pixel_shared_core_updates_match_resident_with_transfer_repl
             x=data.clone().requires_grad_();y=data.clone().requires_grad_()
             condition=text.clone().requires_grad_();other=text.clone().requires_grad_()
             time=torch.tensor([200.,600.]);mask=torch.tensor([[1]*6+[0]*2,[1]*8])
-            expected=resident(x,time,condition,y_mask=mask).x
-            actual=streamed(y,time,other,y_mask=mask).x
+            kept=torch.arange(0,24,2) if routing is not None else None
+            route=dict(tread_config=routing,tread_indices=kept) if routing is not None else {}
+            expected=resident(x,time,condition,y_mask=mask,**route).x
+            actual=streamed(y,time,other,y_mask=mask,**route).x
             torch.testing.assert_close(actual,expected,rtol=0 if step==0 or algorithm=="full" else 1e-6,atol=0 if step==0 or algorithm=="full" else 1e-7)
             expected.square().mean().backward();actual.square().mean().backward()
             conductor.finish_backward();conductor.flush()
@@ -200,7 +202,7 @@ def test_invalid_block_count_is_refused_before_text_encoder_load(tmp_path,monkey
 @pytest.mark.parametrize('optimizer',['adafactor','adamw_groups'])
 @pytest.mark.parametrize('method',['full','lora'])
 @pytest.mark.parametrize('residual',[False,True])
-def test_real_shared_trainer_fused_optimizer_checkpoint_and_resume(tmp_path,monkeypatch,method,residual,optimizer,format):
+def test_real_shared_trainer_fused_optimizer_checkpoint_and_resume(tmp_path,monkeypatch,method,residual,optimizer,format,routing=None):
     from iris_3b_full_trainer_test import setup
     from core.training.full_parameter_trainer import FullParameterTrainer
     from core.training.lora_trainer import LoRATrainer
@@ -218,6 +220,19 @@ def test_real_shared_trainer_fused_optimizer_checkpoint_and_resume(tmp_path,monk
     options=dict(model_path=str(root),output_dir=str(tmp_path/'run'),device='cpu',
         weight_dtype='fp32',training_dtype='fp32',vae_dtype='fp32',mixed_precision=False,
         attention_backend='native')
+    if routing is not None:
+        from types import SimpleNamespace
+        from core.models.iris_3b import training_memory
+        config.update(routing)
+        config['block_swap_h2d_only']=False
+        count=cfg.model.depth+cfg.model.pixel.depth
+        options.update(blocks_to_swap=count-1,num_optimizer_groups=count if optimizer=='adamw_groups' else 0)
+        validate=training_memory.validate_configuration
+        def cpu_validation(owner,configuration):
+            proxy=SimpleNamespace(**vars(owner));proxy.device='cuda';validate(proxy,configuration)
+        monkeypatch.setattr(training_memory,'validate_configuration',cpu_validation)
+        monkeypatch.setattr('core.memory_management.LayerOffloadConductor',
+            lambda **kw:cpu_conductor(kw['layers'],kw['ring_size']))
     owner=kind(**options,train_config=config)
     from core.models.iris_3b.training_quantization import packed_contract
     from iris_3b_quantization_test import assert_aliases
@@ -245,6 +260,9 @@ def test_real_shared_trainer_fused_optimizer_checkpoint_and_resume(tmp_path,monk
             for left,right in zip(expected,actual):equal_states(left,right)
         else:assert actual==expected
     def attach(trainer):
+        if routing is not None:
+            assert trainer.layer_offload_conductor is not None and trainer.tread_config['drop_ratio']==.5
+            return trainer.layer_offload_conductor
         conductor=cpu_conductor(list(trainer.transformer.blocks)+list(trainer.transformer.pixel_blocks),2)
         conductor.register_hooks();trainer.layer_offload_conductor=conductor
         trainer.transformer._layer_offload_conductor=conductor
@@ -270,7 +288,7 @@ def test_real_shared_trainer_fused_optimizer_checkpoint_and_resume(tmp_path,monk
             for name,value in owner.transformer.named_buffers():assert torch.equal(value,frozen[name]),name
         saved_states=optimizer_states(owner)
         assert any(saved_states)
-        resumed=kind(**options,resume_from_checkpoint=str(path),train_config={'seed':17,'gradient_checkpointing':True})
+        resumed=kind(**options,resume_from_checkpoint=str(path),train_config={'seed':17,'gradient_checkpointing':True,**(routing or {})})
         try:
             check_base(resumed)
             after={name:value.detach().clone() for name,value in resumed.transformer.named_parameters() if value.requires_grad}

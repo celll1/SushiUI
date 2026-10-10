@@ -20,8 +20,8 @@ def validate_configuration(trainer,config):
     if not trainer.gradient_checkpointing:raise ValueError('Iris block swap requires gradient_checkpointing=True')
     if trainer.config.get('block_swap_h2d_only',TRAINING_DEFAULTS['block_swap_h2d_only']):
         raise ValueError('Iris mutable block swap requires block_swap_h2d_only=false')
-    from core.rewiring.training import validate_training_features
-    validate_training_features(trainer.config,'iris_3b')
+    from core.rewiring.training import validate_training_rewiring
+    validate_training_rewiring(dict(trainer.config,blocks_to_swap=blocks),'iris_3b')
 
 
 def stage_model(trainer,model):

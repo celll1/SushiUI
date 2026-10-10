@@ -5057,3 +5057,59 @@ required-value adjustments and restored recipes. Owner build/type-check and
 physical official-weight Control acceptance remain pending. Main remains
 7d24f293 with only its existing untracked cache directory; its active GPU run
 was observed without allocating CUDA from these tests.
+
+
+### TREAD with native mutable Block Swap (2026-10-11)
+
+Native Full, LoRA, Standard and LLLite Control may now route image tokens while
+streaming blocks. TREAD still executes every block, with the same kept indices
+and RoPE rows captured by the checkpoint closure. Text stays complete and the
+full patch grid returns before pixel refinement. Standard's separate branch
+uses the base's indices; its CPU masters and optimizer ownership stay separate.
+The old explicit TREAD/swap refusal is removed. Mutable memory preflight now
+validates requested rewiring through the rewiring contract; inherited topology
+is still checked by the loaded-topology resolver before staging. Rewired TREAD,
+region training, stochastic-depth/swap and folded/swap remain unavailable.
+
+| Method | Verified transfer subset | Actual CPU trainer receipt |
+|---|---|---|
+| Full | Floating base, two routed spans, ring1/2 | Floating and explicitly materialized ConvRot, Adafactor or grouped AdamW, save and exact optimizer restoration before continuation |
+| LoRA | Floating/ConvRot base, two spans, ring1/2 | Floating/ConvRot, Adafactor or grouped AdamW, native adapter save and exact optimizer restoration |
+| Standard Control | Separate frozen base and trainable branch, floating/ConvRot, both spans and rings | Fused-backward Adafactor or grouped AdamW, full-grid samples, save/latest continuation, frozen base unchanged |
+| LLLite Control | Frozen floating/ConvRot base and resident Control parameters, both spans and rings | Zero-group regular AdamW or grouped AdamW, full-grid samples and save/latest continuation |
+
+Resident versus transferred output/input-gradient/update oracles cover28 cases;
+Control compares every parameter gradient and ownership. Sixteen actual trainer
+cases cover public constructors and continuation. Control additionally compares
+resident three-step runs against streamed two-step plus latest one-step runs:
+final weights agree at rtol2e-5/atol3e-7 and Torch RNG matches exactly. Four public
+request→YAML→runner preflight→edit cases preserve routing, swap/group count and
+checkpoint settings. Three invalid CPU-device cases reject before component
+load. The served schema/frontend adjustment retains supported routed-swap
+recipes without resetting either flag.
+
+These use tiny FP32 models, ratio.5, two explicit routed spans, fixed32px trainer
+images and CPU transfer conductors substituted for physical CUDA. They do not
+accept all ratios/spans/swapped counts/rings/checkpoint-prefix settings, MNT/GAS,
+compile combinations, GPU memory/speed or image quality. API, OpenAPI and UI help
+state the CUDA/checkpoint/fused-update requirements; defaults are unchanged.
+Owner build/type-check and official-weight GPU acceptance remain pending.
+
+
+Memory preflight also uses the effective constructor swap count when validating
+requested topology, without mutating the saved config. Two configure/inherit
+hybrid cases prove that a count supplied only on the constructor channel still
+refuses before tensor movement. Native TREAD admission does not bypass this gate.
+
+Final bounded receipt:53 routed-swap cases plus217 existing memory/TREAD/schema
+regressions (270 unique backend cases), 61 frontend behavior/static cases and7
+served-schema recipe-adjustment cases. Eight changed backend files compile;
+six production modules import with CUDA untouched. Source enum/default/type and
+restore-effect review found no added field or default. Frontend build/type-check
+is still owner-run. Logs: TEMP/iris-routed-swap-final.txt,
+iris-routed-swap-regression.txt (175 passes),
+iris-routed-swap-regression-fixed.txt (the42 corrected residual/hybrid fixture
+cases), and iris-routed-swap-ui.txt. The fixture correction omits routing kwargs
+entirely on non-routed wrappers rather than passing unsupported null kwargs.
+Main remains7d24f293, with only its pre-existing untracked cache directory.
+The owner GPU run was observed; these checks allocate no CUDA.

@@ -222,7 +222,7 @@ def test_public_request_yaml_runner_preserves_control_tread(tmp_path,monkeypatch
     finally:owner.cleanup()
 
 
-@pytest.mark.parametrize('bad',['ratio','span','depth','swap','region','configured','inherited'])
+@pytest.mark.parametrize('bad',['ratio','span','depth','region','configured','inherited'])
 def test_control_tread_preload_boundaries(tmp_path,monkeypatch,bad):
     from core.models.iris_3b import loader
     from core.models.iris_3b.residual_unet import restore_topology
@@ -232,7 +232,6 @@ def test_control_tread_preload_boundaries(tmp_path,monkeypatch,bad):
     if bad=='ratio':config['tread_drop_ratio']=1.
     if bad=='span':config['tread_end_block']=0
     if bad=='depth':config.update(tread_start_block=2,tread_end_block=3)
-    if bad=='swap':config['blocks_to_swap']=1
     if bad=='region':config['dit_partition_training_enabled']=True
     if bad in ('configured','inherited'):
         from iris_3b_rewiring_test import fixture

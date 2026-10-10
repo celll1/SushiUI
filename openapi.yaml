@@ -29101,7 +29101,7 @@ components:
         tread_enable:
           type: 'boolean'
           default: false
-          description: "Training-only image-token routing for native Anima and Iris. Kept tokens share one sorted index set across the batch. Iris retains every text token, restores the complete patch grid before pixel refinement, and samples with all tokens. Iris Standard and LLLite Control share the base routing indices. Native topology only; Iris Block Swap and region-training combinations are unavailable."
+          description: "Training-only image-token routing for native Anima and Iris. Kept tokens share one sorted index set across the batch. Iris retains every text token, restores the complete patch grid before pixel refinement, and samples with all tokens. Iris Standard and LLLite Control share the base routing indices. Native topology only; Iris Block Swap requires CUDA, checkpoint recomputation and the existing fused-update ownership rules. Region-training combinations remain unavailable."
         tread_drop_ratio:
           type: 'number'
           default: 0.5

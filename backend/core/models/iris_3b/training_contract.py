@@ -152,8 +152,6 @@ def validate_token_routing(options,depth=None):
         raise ValueError('Iris TREAD requires nonnegative integer bounds with start < end')
     if depth is not None and start>=depth:
         raise ValueError('Iris TREAD start must be below the patch trunk depth')
-    if ratio and options.get('blocks_to_swap',TRAINING_DEFAULTS['blocks_to_swap']):
-        raise ValueError('Iris TREAD with Block Swap is pending; set blocks_to_swap=0')
 
 
 CROP_LOSS_KEYS = ('crop_decode_loss_enable','crop_decode_loss_weight','crop_decode_loss_margin_cells',

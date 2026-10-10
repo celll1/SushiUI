@@ -15,7 +15,7 @@ from core.models.iris_3b.standard_control import IrisStandardControl
 @pytest.mark.parametrize("profile", ["native", "residual", "hybrid"])
 @pytest.mark.parametrize("format", [None, "int8_convrot"])
 @pytest.mark.parametrize("ring_size", [1, 2])
-def test_control_separate_transfer_ownership_matches_resident(kind, profile, format, ring_size):
+def test_control_separate_transfer_ownership_matches_resident(kind, profile, format, ring_size,routing=None):
     torch.manual_seed(53)
     resident=models(profile,True)
     resident.train();resident.activation_checkpointing="full"
@@ -66,8 +66,10 @@ def test_control_separate_transfer_ownership_matches_resident(kind, profile, for
             left=pixels.clone().requires_grad_();right=pixels.clone().requires_grad_()
             lc=condition.clone().requires_grad_();rc=condition.clone().requires_grad_()
             lt=text.clone().requires_grad_();rt=text.clone().requires_grad_()
-            expected=resident(left,time,lt,y_mask=mask,control_context=control.context(lc,strength=1.)).x
-            actual=streamed(right,time,rt,y_mask=mask,control_context=other.context(rc,strength=1.)).x
+            kept=torch.arange(0,24,2) if routing is not None else None
+            route=dict(tread_config=routing,tread_indices=kept) if routing is not None else {}
+            expected=resident(left,time,lt,y_mask=mask,control_context=control.context(lc,strength=1.),**route).x
+            actual=streamed(right,time,rt,y_mask=mask,control_context=other.context(rc,strength=1.),**route).x
             torch.testing.assert_close(actual,expected,rtol=1e-6,atol=1e-7)
             expected.square().mean().backward();actual.square().mean().backward()
             for conductor in conductors:conductor.finish_backward();conductor.flush()
@@ -189,7 +191,7 @@ def test_frozen_eval_control_base_replays_only_when_requested(tmp_path, monkeypa
 @pytest.mark.parametrize("kind", ["lllite", "standard"])
 @pytest.mark.parametrize("groups", [False, True])
 @pytest.mark.parametrize("format", [None, "int8_convrot"])
-def test_public_control_swap_constructor_update_sample_and_resume(tmp_path, monkeypatch, kind, groups, format):
+def test_public_control_swap_constructor_update_sample_and_resume(tmp_path, monkeypatch, kind, groups, format,routing=None):
     from iris_3b_full_trainer_test import setup
     from iris_3b_control_trainer_test import make
     from core.models.iris_3b import training_memory
@@ -218,12 +220,20 @@ def test_public_control_swap_constructor_update_sample_and_resume(tmp_path, monk
     def trainer(resume=None):
         return make(root,tmp_path/"control/run","outpaint",resume,controlnet_type=kind,
             blocks_to_swap=swapped,num_optimizer_groups=count if groups else 0,unet_lr=2e-4,
-            train_config={"gradient_checkpointing":True,"block_swap_h2d_only":False,"optimizer":optimizer})
+            train_config={"gradient_checkpointing":True,"block_swap_h2d_only":False,"optimizer":optimizer,**(routing or {})})
     options=dict(num_epochs=3,batch_size=1,max_grad_norm=0,multi_noise_timesteps=1,
         save_every_n_steps=1,sample_every_n_steps=1,sample_prompts=[{"positive":"red fox"}],
         sample_width=32,sample_height=32,sample_steps=2,sample_sampler="euler",
         enable_bucketing=False,base_resolutions=[32],text_encoding_mode="cpu_prefetch",
         latent_encoding_mode="onthefly_gpu",optimizer_type=optimizer)
+    reference=None;reference_rng=None
+    if routing is not None:
+        resident=make(root,tmp_path/"resident/run","outpaint",controlnet_type=kind,unet_lr=2e-4,
+            train_config={"gradient_checkpointing":True,"optimizer":optimizer,**routing})
+        try:
+            resident.train([data],total_steps=3,**options)
+            reference=deepcopy(resident.controlnet.state_dict());reference_rng=torch.random.get_rng_state()
+        finally:resident.cleanup()
     owner=trainer()
     assert len(owner._layer_offload_conductors())==(2 if kind=="standard" else 1)
     frozen={name:value.clone() for name,value in owner.transformer.state_dict().items()}
@@ -241,6 +251,10 @@ def test_public_control_swap_constructor_update_sample_and_resume(tmp_path, monk
             resumed.train([data],total_steps=3,resume_from_checkpoint="latest",**options)
             assert (resumed.output_dir/"run_step_000003.safetensors").is_file()
             for name,value in frozen.items():assert torch.equal(resumed.transformer.state_dict()[name],value),name
+            if reference is not None:
+                assert torch.equal(torch.random.get_rng_state(),reference_rng)
+                for name,value in reference.items():
+                    torch.testing.assert_close(resumed.controlnet.state_dict()[name],value,rtol=2e-5,atol=3e-7,msg=name)
             assert all(value._closed for value in created)
         finally:resumed.cleanup()
     finally:owner.cleanup()

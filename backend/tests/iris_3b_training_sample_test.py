@@ -33,7 +33,7 @@ def test_yaml_runner_roundtrip_preserves_guidance_and_zero_bounds(kind):
     assert resolved["sampler"] == "heun"
     assert (resolved["width"], resolved["height"], resolved["sample_steps"],
             resolved["guidance_scale"], resolved["seed"], resolved["sample_every"]) == (32,32,2,1.,17,1)
-    for key in ("schedule_type", "sensenova_cfg_norm"):
+    for key in ("sensenova_cfg_norm",):
         assert key not in section
 
 
@@ -78,7 +78,7 @@ def test_real_training_preview_consumes_controls_and_records_png(tmp_path, monke
                 assert image.info["sampler"] == "heun"
                 assert image.info["prompt"] == "red fox"
                 assert image.info["negative_prompt"] == "blue cat"
-                assert "schedule_type" not in image.info
+                assert image.info["schedule_type"] == "sgm_uniform"
                 assert image.info["nag_enable"] == "False"
         assert owner.transformer.training
         assert next(owner.iris_3b_encoder.decoder.parameters()).device.type == "cpu"

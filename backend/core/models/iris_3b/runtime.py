@@ -24,7 +24,9 @@ def training_loss(model, cfg, pixels, embeddings, mask, *, timestep_idx=None, no
 @torch.no_grad()
 def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, seed,
            device, sampler, strength=1.0, source=None, mask=None, step_callback=None,
-           cancelled=None, before_step=None, guidance=None, fix_steps=None, outpaint_noise_init=False, nag_negative=None, attention_type=None):
+           cancelled=None, before_step=None, guidance=None, fix_steps=None, outpaint_noise_init=False, nag_negative=None, attention_type=None, schedule_type=None):
+    from .sampling_schedule import time_grid, validate_schedule
+    schedule_type = validate_schedule(schedule_type)
     controls = resolve_guidance(guidance)
     nag_controls = resolve_nag(guidance)
     patch = cfg.model.patch_size
@@ -103,7 +105,7 @@ def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, s
                              cfg.flow.shift, cfg.flow.shift_base_tokens)
     schedule_steps = (max(steps, int(steps / max(strength, .001)))
                       if source is not None and fix_steps else steps)
-    grid = solver.time_grid(schedule_steps, shift)
+    grid = time_grid(schedule_steps, shift, cfg.flow.num_train_timesteps, schedule_type)
     if source is not None:
         start = schedule_steps-steps if fix_steps else min(steps-1, int(steps*(1-strength)))
         grid = grid[start:]

@@ -1318,5 +1318,10 @@
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_adapter_options_test.py",
     "scope": "FP32 tiny Iris LoKr/DoKr factor=1,decompose_both=false と factor=4,decompose_both=true の実学習・branch geometry・options metadata・保存branch復元と追加更新、生成stack/cleanup round trip。LoRA/LoHaにfactor指定はmodel load前拒否。UI JSON編集/保存ガードは静的レビュー、owner build/browser と全値・GPUは未受入。"
+  },
+  "sample_schedule_type": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_sampling_schedule_test.py",
+    "scope": "Uniform/legacy sgm_uniform は公式 shifted flow grid と一致。Karras rho7／Exponential はshift後の正sigmaを補間し最後にzero。独立数式・3sampler実生成と部分mask保持・full/LoRA実preview/PNG metadata・YAML/runner復元・encode前拒否・実progress callbackをCPU確認。公式重みGPU品質/owner UIは未受入。"
   }
 }

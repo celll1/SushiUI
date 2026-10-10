@@ -8863,6 +8863,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 onChange={(e) => updateParam("sample_schedule_type", e.target.value)}
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               >
+                {isIris3BModel && sampleScheduleType === "sgm_uniform" && (
+                  <option value="sgm_uniform">Uniform (legacy sgm_uniform)</option>
+                )}
                 {scheduleTypes.map((scheduleType) => (
                   <option key={scheduleType.id} value={scheduleType.id}>
                     {scheduleType.name}

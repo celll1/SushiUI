@@ -429,7 +429,7 @@ for _arch in ("zimage", "flux2", "anima", "lens", "minit2i", "krea2"):
         "sample_cfg_schedule_max", "sample_cfg_schedule_power",
     ]
 TRAINING_SAMPLE_SUPPORTED_PARAMS["iris_3b"] = [
-    "sample_sampler", "sample_cfg_schedule_type", "sample_cfg_schedule_min",
+    "sample_sampler", "sample_schedule_type", "sample_cfg_schedule_type", "sample_cfg_schedule_min",
     "sample_cfg_schedule_max", "sample_cfg_schedule_power", "sample_cfg_rescale_snr_alpha",
     "sample_dynamic_threshold_percentile", "sample_dynamic_threshold_mimic_scale",
     "sample_nag_enable", "sample_nag_scale", "sample_nag_tau", "sample_nag_alpha",

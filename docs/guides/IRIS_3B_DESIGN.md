@@ -3030,3 +3030,52 @@ controlled draft/error state, LoRA method visibility, preset and run save guards
 request pending state and existing response errors. Owner build/type-check/browser
 acceptance remains pending. The census is174 bounded CPU,5 bounded GPU,6
 refusal-only,77 foreign static,121 unassessed and2 notices (385 total).
+
+
+## Generation and training-preview noise schedules (2026-10-10)
+
+The existing schedule_type/sample_schedule_type controls now reach the Iris
+runtime instead of being inert or omitted. The shared training capability map
+opens the existing frontend schedule select; its legacy sgm_uniform value has an
+explicit Uniform label. Generation panels already carry schedule_type through
+requests, queues, loop steps and parameter restoration. No new API/default field
+was introduced. OpenAPI describes the Iris contract before consumer edits.
+
+| Selection | Flow grid | Verification |
+|---|---|---|
+| uniform / legacy sgm_uniform | Unmodified pinned upstream shifted uniform arithmetic | Zero-tolerance native solver equivalence; independent grid checks |
+| karras | rho7 interpolation between shifted maximum and first positive training sigma, then zero | Independent scalar formula; all3 native samplers and full/LoRA previews |
+| exponential | Log-space interpolation of the same positive endpoints, then zero | Independent scalar formula; all3 native samplers and full/LoRA previews |
+
+These are flow sigmas, not VP noise ratios. The two named schedules retain the
+resolution-dependent shift in their endpoints; they are SushiUI extensions, not
+official Iris quality recommendations. Partial denoising and fixed-step slicing
+consume the selected grid. Unknown schedules fail before text encoding. Native
+Uniform keeps the previous output exactly, including default/legacy previews.
+Actual preview PNGs now record the consumed schedule; YAML/runner roundtrips keep
+all supported spellings. Full/LoRA preview mode restoration and real3-step
+progress callback arrival are verified.
+
+Forty new CPU cases plus213 existing Iris native/generation/CFG/NAG/image-control
+cases pass (253); the final40 with61 shared plumbing cases also pass (101), for314
+distinct cases. Changed backend files pass py_compile and real API imports with
+CUDA uninitialized; OpenAPI parses. An initial negative-test fixture omitted
+required SampleContext fields; it was corrected. Shared plumbing's3 pre-existing
+failures were stale Ideogram capability expectations and a callback AST checker
+that only recognized keyword forwarding. It now resolves module-level/local ops
+imports and consumed context forwarding; no other model's production behavior
+changed. The actual Iris callback test complements this static contract check.
+
+Frontend static review covered existing API types and multipart submissions,
+generation queue/loop/restoration paths, capability-gated preview controls,
+central/legacy defaults and existing error/cancellation restoration. Owner build,
+type-check/browser and official-weight GPU/visual quality remain pending. The
+census is175 bounded CPU,5 bounded GPU,6 refusal-only,77 foreign static,120
+unassessed and2 notices (385 total); this is not complete option parity.
+
+Main was reviewed through2ae9735f. Changes since8b9cec83 concern experimental
+spatial codec flow/covariance calibration and quality-trend evaluation, not the
+public production initializer. No experimental codec policy is exposed to Iris
+here. The owner's updated quality policy applies: evaluate matched improvement
+trends over training; a bounded short probe cannot rule out longer recovery, and
+loss reduction alone does not prove visual improvement.

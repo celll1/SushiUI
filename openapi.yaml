@@ -29698,7 +29698,7 @@ components:
         sample_schedule_type:
           type: 'string'
           default: 'sgm_uniform'
-          description: Timestep schedule requested for training previews; support is architecture-specific. Resolved by the same code as `GenerationParams.schedule_type`, so the 2026-09-09 change to `exponential` moves preview images for runs that select it.
+          description: Timestep schedule requested for training previews; support is architecture-specific. Iris accepts uniform (also legacy sgm_uniform), karras and exponential. Uniform preserves the official shifted flow grid; named schedules interpolate shifted positive flow sigmas down to the first positive training sigma, then append zero.
         sample_cfg_schedule_type:
           type: string
           default: constant

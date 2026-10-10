@@ -215,6 +215,8 @@ def train_step(trainer, ctx):
 
 
 def generate_sample(trainer, ctx):
+    from core.models.iris_3b.sampling_schedule import validate_schedule
+    validate_schedule(ctx.schedule_type)
     from core.models.iris_3b.nag import NAG_KEYS, resolve_nag, enabled as nag_enabled
     guidance = resolve_guidance({key: getattr(ctx, key) for key in CONTROL_KEYS})
     guidance.update(resolve_nag({key:getattr(ctx,key) for key in NAG_KEYS}))
@@ -241,7 +243,7 @@ def generate_sample(trainer, ctx):
             cfg_scale=ctx.guidance_scale, seed=ctx.seed, sampler=ctx.sampler,
             device=trainer.device, step_callback=progress,
             cancelled=cancelled, guidance=guidance, nag_negative=nag_negative,
-            attention_type=trainer.attention_backend)
+            attention_type=trainer.attention_backend, schedule_type=ctx.schedule_type)
         from core.pipeline_backends.iris_3b import pixels_to_image
         return pixels_to_image(output)
     finally:

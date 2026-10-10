@@ -53,6 +53,8 @@ class Iris3BMixin:
                 raise ValueError("Iris text encoder override must be applied before sampling")
         from core.models.iris_3b.attention import validate_selection
         resolved=image_defaults_for_arch("iris_3b") | params
+        from core.models.iris_3b.sampling_schedule import validate_schedule
+        validate_schedule(resolved["schedule_type"])
         resolve_guidance(resolved)
         resolve_nag(resolved)
         validate_selection(resolved['attention_type'])
@@ -111,7 +113,8 @@ class Iris3BMixin:
                     cancelled=lambda: self.cancel_requested, guidance=guidance,
                     fix_steps=params["img2img_fix_steps"],
                     outpaint_noise_init=params.get("_outpaint_noise_init",False),
-                    nag_negative=nag_negative,attention_type=params["attention_type"])
+                    nag_negative=nag_negative,attention_type=params["attention_type"],
+                    schedule_type=params["schedule_type"])
             return pixels_to_image(pixels), seed, 0
         finally:
             encoder.to('cpu')

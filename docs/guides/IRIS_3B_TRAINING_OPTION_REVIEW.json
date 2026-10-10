@@ -1313,5 +1313,10 @@
     "status": "他architecture専用（静的評価）",
     "evidence": "backend/core/training/ops/minimax_h3_ops.py",
     "scope": "MiniMax-H3 joint video/audio lossのaudio branch重み。Iris native architectureにはaudio head/targetがなくRGB velocity lossのみ。音声objectiveの追加は単なるweight配線では実現しない。 2026-10-10 source/handler/adapter dispatchとfrontend architecture gatesの静的評価。CPU/GPU対応や不正値拒否の受入証拠ではない。詳細 docs/audits/IRIS_3B_FOREIGN_OPTION_SCOPE_AUDIT.md。"
+  },
+  "adapter_config": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_adapter_options_test.py",
+    "scope": "FP32 tiny Iris LoKr/DoKr factor=1,decompose_both=false と factor=4,decompose_both=true の実学習・branch geometry・options metadata・保存branch復元と追加更新、生成stack/cleanup round trip。LoRA/LoHaにfactor指定はmodel load前拒否。UI JSON編集/保存ガードは静的レビュー、owner build/browser と全値・GPUは未受入。"
   }
 }

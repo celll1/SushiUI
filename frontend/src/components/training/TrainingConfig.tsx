@@ -12,6 +12,7 @@ import VisionEncoderSelector from "../common/VisionEncoderSelector";
 import TimestepDistributionGraph from "./TimestepDistributionGraph";
 import QwenTrainingObjective from "./QwenTrainingObjective";
 import MingConditionerTraining from "./MingConditionerTraining";
+import AdapterOptionsEditor from "./AdapterOptionsEditor";
 import DiTRewiringEditor from "./DiTRewiringEditor";
 import type { DiTRewiringSpec } from "@/utils/api";
 import GpuSelect from "./GpuSelect";
@@ -596,6 +597,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [adapterConfigError, setAdapterConfigError] = useState<string | null>(null);
 
   // State for samplers and schedule types from API
   const [samplers, setSamplers] = useState<Array<{ id: string; name: string }>>([]);
@@ -2241,6 +2243,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
   // Save current config as preset
   const handleSavePreset = async () => {
+    if ((trainingMethod === "lora" || trainingMethod === "relora") && adapterConfigError) {
+      setError(adapterConfigError);
+      return;
+    }
+
     if (hybridSaveBlocked) {
       alert("Validate and apply the hybrid U-Net draft with full-parameter or LoRA training before saving.");
       return;
@@ -2309,6 +2316,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       return;
     }
     e.preventDefault();
+
+    if ((trainingMethod === "lora" || trainingMethod === "relora") && adapterConfigError) {
+      setError(adapterConfigError);
+      return;
+    }
 
     if (hybridSaveBlocked) {
       setError("Validate and apply the hybrid U-Net draft with full-parameter or LoRA training before saving.");
@@ -3296,6 +3308,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 )}
               </div>
             )}
+            <AdapterOptionsEditor value={params.adapter_config}
+              defaults={schemaTrainingDefaults?.adapter_config ?? undefined}
+              disabled={loading || !schemaTrainingDefaults}
+              onChange={value => updateParam("adapter_config", value)} onError={setAdapterConfigError} />
             {adapterAlgorithmCollapsedNote && (
               <p className="text-xs text-gray-500">{adapterAlgorithmCollapsedNote}</p>
             )}

@@ -3001,3 +3001,32 @@ fused ConvRot kernels and custom schedule behavior also remain implementation
 questions rather than being declared complete through foreign-key classification.
 No backend/UI/default behavior changed. The census is173 bounded CPU,5 bounded
 GPU,6 refusal-only,77 foreign static,122 unassessed and2 notices, total385.
+
+
+## Nondefault adapter options and UI editor (2026-10-10)
+
+The existing architecture-neutral adapter_config path now has a JSON editor in
+LoRA/ReLoRA settings. The editor reads reset values from the training schema;
+legacy null stays unspecified until edited. Invalid JSON/non-object drafts block
+run create/edit and preset save. External restored values and remounts clear stale
+validation state; valid drafts preserve typing without canonical reformatting.
+Controls are disabled while saving or before defaults arrive. Algorithm-specific
+key validation remains in the shared backend contract; incompatible stale options
+are refused there, not silently discarded. No REST/default shape changed.
+
+Ten new CPU cases exercise LoKr and decomposed LoKr with factor=1 and
+decompose_both=false, or factor=4 and decompose_both=true. Actual Iris dataset
+training changes branch weights, preserves options metadata and selected tensor
+geometry, restores saved branch factors and continues updates. Generation tests
+also compare trained output against loaded adapters and verify stack/cancellation
+cleanup. Two cases refuse factor options on LoRA/LoHa before model lookup.
+Twenty-one existing adapter cases pass alongside them (31 total), with real API
+import and py_compile and CUDA uninitialized. This proves the bounded FP32 tiny
+subset; it does not establish exact optimizer continuation, all option values,
+production GPU quality or packed decomposed support.
+
+Frontend static review covered API/request types, schema defaults, restored null,
+controlled draft/error state, LoRA method visibility, preset and run save guards,
+request pending state and existing response errors. Owner build/type-check/browser
+acceptance remains pending. The census is174 bounded CPU,5 bounded GPU,6
+refusal-only,77 foreign static,121 unassessed and2 notices (385 total).

@@ -6,11 +6,11 @@
 未個別評価の項目は未完了の評価・実装作業です。個別 GPU 検証と API／owner UI acceptance は別 gate です。
 
 - 全 defaults: 385
-- CPU 一部検証: 173
+- CPU 一部検証: 174
 - CPU 拒否検証（未実装）: 6
 - GPU 一部検証: 5
 - 他architecture専用（静的評価）: 77
-- 未個別評価: 122
+- 未個別評価: 121
 - 現状未消費・shared 通知: 1
 - 静的確認・モデル入力非適用: 1
 - Defaults declaration SHA-256: `ec05b1df3a187105e58b4c97b23af992ff62950a43ca7262b308f545919706f7`
@@ -71,7 +71,7 @@
 | `network_type` | `"lora"` | 未個別評価 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/train_runner.py](../../backend/core/training/train_runner.py) |
 | `adapter_algorithm` | `"lora"` | CPU 一部検証: [backend/tests/iris_3b_lora_test.py](../../backend/tests/iris_3b_lora_test.py)<br>dense 全6 pair の train/save/generate/resume と native・teacher 初期化済み hybrid の round trip。DoHa/DoKr 全targetを独立dense式と strength 0/.35/1/-.4 で照合、全6 pair の API/YAML/runner/public capability を検証。INT8/ConvRot/FP8 の全 decomposed pair は tree変更前に拒否。FP32 rank4/alpha6 の bounded receipt、全config/dtypeと実weight GPUは未受入。 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/adapters/base_adapter.py](../../backend/core/training/adapters/base_adapter.py) |
 | `weight_decompose` | `False` | CPU 一部検証: [backend/tests/iris_3b_lora_test.py](../../backend/tests/iris_3b_lora_test.py)<br>dense 全6 pair の train/save/generate/resume と native・teacher 初期化済み hybrid の round trip。DoHa/DoKr 全targetを独立dense式と strength 0/.35/1/-.4 で照合、全6 pair の API/YAML/runner/public capability を検証。INT8/ConvRot/FP8 の全 decomposed pair は tree変更前に拒否。FP32 rank4/alpha6 の bounded receipt、全config/dtypeと実weight GPUは未受入。 | [backend/core/training/adapters/iris_3b_adapter.py](../../backend/core/training/adapters/iris_3b_adapter.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
-| `adapter_config` | `{}` | 未個別評価 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/adapters/base_adapter.py](../../backend/core/training/adapters/base_adapter.py) |
+| `adapter_config` | `{}` | CPU 一部検証: [backend/tests/iris_3b_adapter_options_test.py](../../backend/tests/iris_3b_adapter_options_test.py)<br>FP32 tiny Iris LoKr/DoKr factor=1,decompose_both=false と factor=4,decompose_both=true の実学習・branch geometry・options metadata・保存branch復元と追加更新、生成stack/cleanup round trip。LoRA/LoHaにfactor指定はmodel load前拒否。UI JSON編集/保存ガードは静的レビュー、owner build/browser と全値・GPUは未受入。 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/adapters/base_adapter.py](../../backend/core/training/adapters/base_adapter.py) |
 | `relora_merge_every` | `500` | CPU 一部検証: [backend/tests/iris_3b_relora_resume_test.py](../../backend/tests/iris_3b_relora_resume_test.py)<br>public ReLoRA は引き続き拒否。gate bypass はテスト内のみ。interval1/2 × steps/epochs、native/residual × GAS1/2 の更新・merge数・保存・再開を連続実行と比較。ReLoRA bundle/retention/recovery テストで保存セット・強制終了復旧・保持を検証。bundle export、他optimizer/precision、MNT、EMA学習数値、fused/offload、REPA、GPUは未受入。 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/relora_trainer.py](../../backend/core/training/relora_trainer.py) |
 | `relora_merge_unit` | `"steps"` | CPU 一部検証: [backend/tests/iris_3b_relora_resume_test.py](../../backend/tests/iris_3b_relora_resume_test.py)<br>public ReLoRA は引き続き拒否。gate bypass はテスト内のみ。interval1/2 × steps/epochs、native/residual × GAS1/2 の更新・merge数・保存・再開を連続実行と比較。ReLoRA bundle/retention/recovery テストで保存セット・強制終了復旧・保持を検証。bundle export、他optimizer/precision、MNT、EMA学習数値、fused/offload、REPA、GPUは未受入。 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/relora_trainer.py](../../backend/core/training/relora_trainer.py) |
 | `restart_warmup_steps` | `100` | CPU 一部検証: [backend/tests/iris_3b_relora_resume_test.py](../../backend/tests/iris_3b_relora_resume_test.py)<br>public ReLoRA は拒否を維持。テスト内限定で ordinary LoRA × AdamW FP32 の full_reset と restart warmup 0/2 を検証。merged base/optimizer/LR timeline/乱数の継続、正当な空state resetと破損の識別。pruning2方式、他値/optimizer/precision、MNT・EMA・fused/offload・GPU は未受入。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |

@@ -202,9 +202,7 @@ export const DEFAULT_PARAMS: TrainingRunCreateRequest = {
   optimizer_state_host_resident: false,
   full_finetune_dequantize_int8_base: false,
   training_export_format: "none",
-  // API-only (LoKr's factor/decompose_both). Dropping it on a PUT reset the
-  // factorization to -1, changing every tensor shape and orphaning the run's
-  // own checkpoints.
+  // Preserve legacy unspecified options when restoring/editing checkpoints.
   adapter_config: null,
   relora_merge_every: 500,
   relora_merge_unit: "steps",

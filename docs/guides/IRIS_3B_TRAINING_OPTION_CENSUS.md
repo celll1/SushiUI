@@ -6,12 +6,12 @@
 未個別評価の項目は未完了の評価・実装作業です。個別 GPU 検証と API／owner UI acceptance は別 gate です。
 
 - 全 defaults: 385
-- CPU 一部検証: 217
+- CPU 一部検証: 218
 - CPU 拒否検証（未実装）: 9
 - GPU 一部検証: 5
 - 他architecture専用（静的評価）: 89
-- 未個別評価: 62
-- 現状未消費・shared 通知: 2
+- 未個別評価: 60
+- 現状未消費・shared 通知: 3
 - 静的確認・モデル入力非適用: 1
 - Defaults declaration SHA-256: `ec05b1df3a187105e58b4c97b23af992ff62950a43ca7262b308f545919706f7`
 
@@ -20,7 +20,7 @@
 
 | Option | 中央 default | 評価・証拠・検証範囲 | 静的参照候補 |
 |---|---|---|---|
-| `dataset_configs` | `[]` | 未個別評価 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/concept_support.py](../../backend/core/training/concept_support.py) |
+| `dataset_configs` | `[]` | CPU 一部検証: [backend/tests/iris_3b_dataset_options_test.py](../../backend/tests/iris_3b_dataset_options_test.py)<br>Iris Full/LoRA: API structured dataset_ids → YAML → DB-backed YAML resolver → two physical PNG/caption scans and real cached snapshots → actual RGB optimizer updates/checkpoint. Distinct dataset IDs and both pixel values reach real train_step. The trainer-facing wrapper is a fixture; live REST creation/runner subprocess and owner UI remain unverified. Empty caption_types/filters only in this receipt. Shared filters have no execution consumer and are omitted from YAML; non-empty filtering is not implemented. Existing rescan/resume receipts cover changed selections/captions separately; arbitrary per-dataset objectives are not implied. | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/concept_support.py](../../backend/core/training/concept_support.py) |
 | `run_name` | `None` | CPU 一部検証: [backend/tests/iris_3b_checkpoint_options_test.py](../../backend/tests/iris_3b_checkpoint_options_test.py)<br>tiny Iris full/LoRA × MNT 1/2 の実共有 trainer。3 batch × 4 epoch で step/epoch cadence を独立期待値と照合、最終保存の重複なし、weight保持3とoptimizer保持1、run_nameとstate対応、full BF16/LoRA FP32保存を確認。epoch は推定item数ではなく実batch境界。GPU、disk-full、動的dataset変更/epoch resume はこの検証の対象外。 | [backend/core/models/iris_3b/relora_artifacts.py](../../backend/core/models/iris_3b/relora_artifacts.py)<br>[backend/core/models/iris_3b/relora_bundle.py](../../backend/core/models/iris_3b/relora_bundle.py) |
 | `training_method` | `"lora"` | CPU 一部検証: [backend/tests/iris_3b_training_test.py](../../backend/tests/iris_3b_training_test.py)<br>tiny native full adapter／flow math と export dtype。全 training method は未実装。 | [backend/core/models/iris_3b/blockskip.py](../../backend/core/models/iris_3b/blockskip.py)<br>[backend/core/models/iris_3b/training_memory.py](../../backend/core/models/iris_3b/training_memory.py) |
 | `base_model_path` | `""` | CPU 一部検証: [backend/tests/iris_3b_training_test.py](../../backend/tests/iris_3b_training_test.py)<br>tiny native full adapter／flow math と export dtype。全 training method は未実装。 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/adapters/sensenova_adapter.py](../../backend/core/training/adapters/sensenova_adapter.py) |
@@ -182,7 +182,7 @@
 | `text_encoding_swap_interval` | `256` | CPU 一部検証: [backend/tests/iris_3b_full_trainer_test.py](../../backend/tests/iris_3b_full_trainer_test.py)<br>TE 四 mode と RGB 入力。latent disk cache は非適用・拒否。全 interval 値の性能は未検証。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `text_encoding_prefetch_depth` | `4` | CPU 一部検証: [backend/tests/iris_3b_full_trainer_test.py](../../backend/tests/iris_3b_full_trainer_test.py)<br>TE 四 mode と RGB 入力。latent disk cache は非適用・拒否。全 interval 値の性能は未検証。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `latent_encoding_mode` | `"swap_onthefly"` | CPU 一部検証: [backend/tests/iris_3b_full_trainer_test.py](../../backend/tests/iris_3b_full_trainer_test.py)<br>TE 四 mode と RGB 入力。latent disk cache は非適用・拒否。全 interval 値の性能は未検証。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/arch_capabilities.py](../../backend/api/arch_capabilities.py) |
-| `latent_encoding_swap_interval` | `256` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
+| `latent_encoding_swap_interval` | `256` | 現状未消費・shared 通知: [backend/tests/iris_3b_dataset_options_test.py](../../backend/tests/iris_3b_dataset_options_test.py)<br>Native Iris has no VAE: saved swap_onthefly/pre_encoded_cache modes become onthefly_gpu RGB. Full/LoRA with saved intervals 1/7/256 round-trip through API/YAML and produce bit-exact equal updated model states; latent disk-cache entry is a failure tripwire. This VAE swap interval is dormant, not a supported Iris buffer control. API/OpenAPI/frontend notice disclose it; API/generator/runner/BaseTrainer fallback defaults use TRAINING_DEFAULTS. No physical CUDA swap or throughput claim. | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `blocks_to_swap` | `0` | CPU 一部検証: [backend/tests/iris_3b_memory_test.py](../../backend/tests/iris_3b_memory_test.py)<br>CPU conductor replay／writeback／group ownership と refusals。物理 CUDA は未受入。 | [backend/core/models/iris_3b/blockskip.py](../../backend/core/models/iris_3b/blockskip.py)<br>[backend/core/models/iris_3b/checkpointing.py](../../backend/core/models/iris_3b/checkpointing.py) |
 | `use_pinned_memory` | `False` | 未個別評価 | [backend/core/models/iris_3b/training_memory.py](../../backend/core/models/iris_3b/training_memory.py)<br>[backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py) |
 | `sensenova_mot_phase_eviction` | `False` | 他architecture専用（静的評価）: [docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md](../../docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md)<br>SenseNova固有のMoT understanding/generation half、fm_modules、phase eviction/refiner/patch migration/noise calibration。Irisにはこれらのmodule/phase契約がない。shared BaseTrainerに属性を格納することはIrisで実行される証拠ではない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/arch_capabilities.py](../../backend/api/arch_capabilities.py) |

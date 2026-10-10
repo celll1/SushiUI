@@ -3445,3 +3445,46 @@ Main remains reviewed at f9c44b60.
 The census is217 bounded CPU,5 bounded GPU,9 refusal-only,89 foreign static,
 62 unassessed and3 notices (385 total). Evaluation and implementation continue;
 these counts are bounded evidence rather than complete capability acceptance.
+
+
+### Physical multi-dataset selection and dormant latent swap interval
+
+`iris_3b_dataset_options_test.py` adds six CPU cases. Full/LoRA public
+structured dataset IDs go through YAML generation, the real DB-backed YAML
+resolver, two physical PNG/sidecar scans, and real cached snapshot loading.
+Both distinct dataset identities and image pixel values reach actual Iris
+train_step, optimizer updates and step-2 checkpoints. The trainer-facing
+wrapper is a fixture; this does not verify live REST creation, the nested
+TrainRunnerDataset wrapper or a runner subprocess. This receipt uses empty
+caption_types and filters. Shared filters have no training execution consumer
+and are omitted by the dataset YAML extractor; non-empty filtering remains
+unimplemented. Dataset method-specific task_views and VE objectives are not
+proven by the generic selection receipt. Existing selection/caption resume
+and physical rescan receipts remain separate evidence.
+
+For native Iris, saved swap_onthefly and pre_encoded_cache modes resolve to
+on-the-fly RGB. Full/LoRA with saved intervals 1, 7 and 256 round-trip through
+API/YAML and produce bit-exact equal updated model states. A latent disk-cache
+entry tripwire remains untouched. This interval has no Iris VAE buffer to
+control. API/OpenAPI descriptions and the frontend RGB notice disclose the
+boundary. API, YAML generator, runner fallback and BaseTrainer defaults now
+read the central TRAINING_DEFAULTS definition; their value stays unchanged.
+
+Frontend static review covers the multiple-dataset add/select/reset paths,
+request filtering of unset IDs, restored preset selection, DatasetConfigItem
+API types, PARAM_KEYS restoration and the existing VAE capability gate that
+hides Iris latent controls. Error/cancellation paths stay shared. The RGB
+notice now explicitly states that the latent swap interval is unused.
+Owner browser/build/type-check remain pending; no frontend build is claimed.
+
+Verification passes 88 CPU cases and 26 subtests: six new dataset-option
+cases plus actual Iris full training, dataset continuation/rescan, common
+config refactor/cache wiring and config edit preservation. Changed backend
+modules pass py_compile and real API/runner imports with CUDA uninitialized.
+API/BaseTrainer default assertions, OpenAPI parsing, diff whitespace and
+regenerated census/check pass. Main is reviewed at f9c44b60, unchanged since
+the previous receipt; there is no new production U-net initializer to port.
+
+The census is 218 bounded CPU, 5 bounded GPU, 9 refusal-only, 89 foreign
+static, 60 unassessed and 4 notices (385 total). Remaining option evaluation,
+implementation and owner acceptance gates continue; this is not completion.

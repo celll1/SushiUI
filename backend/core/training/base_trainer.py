@@ -15923,7 +15923,7 @@ class BaseTrainer(ABC):
         text_encoding_swap_interval: int = 256,
         text_encoding_prefetch_depth: int = 4,
         latent_encoding_mode: str = "swap_onthefly",
-        latent_encoding_swap_interval: int = 256,
+        latent_encoding_swap_interval: int = _TRAINING_DEFAULTS["latent_encoding_swap_interval"],
         use_reference_images: bool = False,
         train_vision_encoder: bool = False,
         vision_encoder_path: Optional[str] = None,

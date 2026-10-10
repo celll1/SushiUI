@@ -775,7 +775,7 @@ def _build_train_section(
         train["concept_batch_order"] = p["concept_batch_order"]
 
     train["latent_encoding_mode"] = p.get("latent_encoding_mode", "swap_onthefly")
-    train["latent_encoding_swap_interval"] = p.get("latent_encoding_swap_interval", 256)
+    train["latent_encoding_swap_interval"] = p.get("latent_encoding_swap_interval", TRAINING_DEFAULTS["latent_encoding_swap_interval"])
 
     train["debug_latents"] = p.get("debug_latents", False)
     train["debug_latents_every"] = p.get("debug_latents_every", 50)

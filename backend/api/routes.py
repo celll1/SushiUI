@@ -15646,7 +15646,7 @@ class TrainingRunCreateRequest(BaseModel):
 
     # Latent encoding settings
     latent_encoding_mode: str = "swap_onthefly"  # "swap_onthefly", "pre_encoded_cache", "onthefly_gpu"
-    latent_encoding_swap_interval: int = 256  # Swap interval for swap_onthefly mode
+    latent_encoding_swap_interval: int = Field(default=TRAINING_DEFAULTS["latent_encoding_swap_interval"], description="VAE swap buffer interval. Native Iris uses on-the-fly RGB processing, so this saved setting is unused.")
 
     # Block Swap settings (training VRAM optimization)
     blocks_to_swap: int = 0  # Number of transformer blocks to swap (0 to disable)

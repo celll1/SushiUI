@@ -29045,6 +29045,9 @@ components:
         latent_encoding_swap_interval:
           type: 'integer'
           default: 256
+          description: >-
+            VAE swap buffer interval. Native Iris uses on-the-fly RGB
+            processing, so this saved setting is unused.
         blocks_to_swap:
           type: 'integer'
           default: 0

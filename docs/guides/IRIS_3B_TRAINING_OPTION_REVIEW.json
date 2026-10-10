@@ -1613,5 +1613,15 @@
     "status": "現状未消費・shared 通知",
     "evidence": "backend/tests/iris_3b_execution_options_test.py",
     "scope": "旧API fieldはdispatchで未消費。OpenAPI/Pydanticでdeprecated/no-effectを明記、既定値をcentralに接続。None/lora/loha/full_finetuneを送信しても生成YAML network.typeはtraining_methodに従うことを確認。adapter algebraはadapter_algorithmが所有し、network_typeをLoHa選択とは扱わない。"
+  },
+  "dataset_configs": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_dataset_options_test.py",
+    "scope": "Iris Full/LoRA: API structured dataset_ids → YAML → DB-backed YAML resolver → two physical PNG/caption scans and real cached snapshots → actual RGB optimizer updates/checkpoint. Distinct dataset IDs and both pixel values reach real train_step. The trainer-facing wrapper is a fixture; live REST creation/runner subprocess and owner UI remain unverified. Empty caption_types/filters only in this receipt. Shared filters have no execution consumer and are omitted from YAML; non-empty filtering is not implemented. Existing rescan/resume receipts cover changed selections/captions separately; arbitrary per-dataset objectives are not implied."
+  },
+  "latent_encoding_swap_interval": {
+    "status": "現状未消費・shared 通知",
+    "evidence": "backend/tests/iris_3b_dataset_options_test.py",
+    "scope": "Native Iris has no VAE: saved swap_onthefly/pre_encoded_cache modes become onthefly_gpu RGB. Full/LoRA with saved intervals 1/7/256 round-trip through API/YAML and produce bit-exact equal updated model states; latent disk-cache entry is a failure tripwire. This VAE swap interval is dormant, not a supported Iris buffer control. API/OpenAPI/frontend notice disclose it; API/generator/runner/BaseTrainer fallback defaults use TRAINING_DEFAULTS. No physical CUDA swap or throughput claim."
   }
 }

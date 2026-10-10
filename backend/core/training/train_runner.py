@@ -3656,7 +3656,7 @@ def main():
             text_encoding_prefetch_depth = train_config.get('text_encoding_prefetch_depth', 4)
 
             latent_encoding_mode = train_config.get('latent_encoding_mode', 'swap_onthefly')
-            latent_encoding_swap_interval = train_config.get('latent_encoding_swap_interval', 256)
+            latent_encoding_swap_interval = train_config.get('latent_encoding_swap_interval', TRAINING_DEFAULTS['latent_encoding_swap_interval'])
 
             # Get Multi Noise-Timestep (MNT) settings
             multi_noise_timesteps = train_config.get('multi_noise_timesteps', 1)
@@ -4064,7 +4064,7 @@ def main():
             text_encoding_swap_interval = train_config.get('text_encoding_swap_interval', 256)
             text_encoding_prefetch_depth = train_config.get('text_encoding_prefetch_depth', 4)
             latent_encoding_mode = train_config.get('latent_encoding_mode', 'swap_onthefly')
-            latent_encoding_swap_interval = train_config.get('latent_encoding_swap_interval', 256)
+            latent_encoding_swap_interval = train_config.get('latent_encoding_swap_interval', TRAINING_DEFAULTS['latent_encoding_swap_interval'])
 
             # Multi Noise Timestep (MNT) settings
             multi_noise_timesteps = train_config.get('multi_noise_timesteps', 1)
@@ -4508,7 +4508,7 @@ def main():
             text_encoding_prefetch_depth = train_config.get('text_encoding_prefetch_depth', 4)
 
             latent_encoding_mode = train_config.get('latent_encoding_mode', 'swap_onthefly')
-            latent_encoding_swap_interval = train_config.get('latent_encoding_swap_interval', 256)
+            latent_encoding_swap_interval = train_config.get('latent_encoding_swap_interval', TRAINING_DEFAULTS['latent_encoding_swap_interval'])
 
             # Get Multi Noise-Timestep (MNT) settings
             multi_noise_timesteps = train_config.get('multi_noise_timesteps', 1)
@@ -4873,7 +4873,7 @@ def main():
             text_encoding_prefetch_depth = train_config.get('text_encoding_prefetch_depth', 4)
 
             latent_encoding_mode = train_config.get('latent_encoding_mode', 'swap_onthefly')
-            latent_encoding_swap_interval = train_config.get('latent_encoding_swap_interval', 256)
+            latent_encoding_swap_interval = train_config.get('latent_encoding_swap_interval', TRAINING_DEFAULTS['latent_encoding_swap_interval'])
 
             # Get Multi Noise-Timestep (MNT) settings
             multi_noise_timesteps = train_config.get('multi_noise_timesteps', 1)

@@ -102,7 +102,8 @@ def load_components(trainer):
 
 def setup_attention_backend(trainer):
     from core.models.iris_3b.attention import install_attention
-    install_attention(trainer.transformer,trainer.attention_backend)
+    chunk=trainer.config.get("qwen_full_kv_query_chunk_tokens",TRAINING_DEFAULTS["qwen_full_kv_query_chunk_tokens"])
+    install_attention(trainer.transformer,trainer.attention_backend,query_chunk_tokens=chunk)
 
 
 def text_cache_identity(cfg):

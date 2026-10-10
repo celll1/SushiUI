@@ -20,7 +20,39 @@ def validate_selection(backend):
     return canonical
 
 
-def install_attention(model,backend,*,nag=None):
+def validate_query_chunk_tokens(value):
+    if type(value) is not int or value < 0:
+        raise ValueError("Iris full-KV query chunk requires a nonnegative integer")
+    return value
+
+
+def full_kv_attention(q,k,v,*,backend,attn_mask,enable_gqa,mode,query_chunk_tokens):
+    # Vendor 2D masks are Q/K matrices; the conduit treats 2D as batch/key.
+    if attn_mask is not None and attn_mask.ndim==2:
+        attn_mask=attn_mask[None,None]
+    rows=q.shape[-2]
+    chunk=query_chunk_tokens
+    if not chunk or chunk>=rows:
+        return dispatch_attention(q,k,v,backend=backend,attn_mask=attn_mask,
+            enable_gqa=enable_gqa,mode=mode,layout="BHSD")
+    if attn_mask is not None and attn_mask.ndim>=2 and attn_mask.shape[-2] not in (1,rows):
+        raise ValueError("Iris query-dependent mask length disagrees with query rows")
+    outputs=[]
+    for start in range(0,rows,chunk):
+        end=min(rows,start+chunk)
+        mask=attn_mask
+        if mask is not None and mask.ndim>=2 and mask.shape[-2]!=1:
+            mask=mask[...,start:end,:]
+        outputs.append(dispatch_attention(q[...,start:end,:],k,v,backend=backend,attn_mask=mask,
+            enable_gqa=enable_gqa,mode=mode,layout="BHSD"))
+    return torch.cat(outputs,dim=-2)
+
+
+def install_attention(model,backend,*,nag=None,query_chunk_tokens=None):
+    from api.param_defaults import TRAINING_DEFAULTS
+    if query_chunk_tokens is None:
+        query_chunk_tokens=TRAINING_DEFAULTS["qwen_full_kv_query_chunk_tokens"]
+    validate_query_chunk_tokens(query_chunk_tokens)
     selected=validate_selection(backend)
     snapshots=[]
     for module in model.modules():
@@ -33,8 +65,8 @@ def install_attention(model,backend,*,nag=None):
                     dtype=torch.get_autocast_dtype(q.device.type)
                     q,k,v=(t.to(dtype=dtype) for t in (q,k,v))
             mode=AttentionMode.TRAINING if torch.is_grad_enabled() else AttentionMode.INFERENCE
-            out=dispatch_attention(q,k,v,backend=selected,attn_mask=attn_mask,
-                                   enable_gqa=enable_gqa,mode=mode,layout="BHSD")
+            out=full_kv_attention(q,k,v,backend=selected,attn_mask=attn_mask,
+                enable_gqa=enable_gqa,mode=mode,query_chunk_tokens=query_chunk_tokens)
             if nag is not None and isinstance(_module,(JointAttention,SingleStreamBlock)):
                 from .nag import guide_attention
                 out=guide_attention(out,nag)
@@ -52,8 +84,8 @@ def install_attention(model,backend,*,nag=None):
 
 
 @contextmanager
-def attention_backend(model,backend,*,nag=None):
-    snapshots=install_attention(model,backend,nag=nag)
+def attention_backend(model,backend,*,nag=None,query_chunk_tokens=None):
+    snapshots=install_attention(model,backend,nag=nag,query_chunk_tokens=query_chunk_tokens)
     try:yield
     finally:
         for module,previous in snapshots:

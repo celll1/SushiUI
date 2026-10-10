@@ -3293,3 +3293,51 @@ pass219 cases, with26 shared cases:303 distinct CPU cases total. All changed
 backend/test modules pass py_compile and real API imports with CUDA uninitialized.
 OpenAPI parse, regenerated census/check and git diff checks pass. The existing
 anyio assert-rewrite warning does not affect these assertions.
+
+
+### Full-KV query chunks for native Iris attention
+
+The existing `qwen_full_kv_query_chunk_tokens` training setting now applies to
+Iris. Its legacy name is retained for API/YAML/preset compatibility. Every routed
+joint, single-stream and pixel-head attention site splits only query rows;
+K/V and their original masks remain complete for that site. A positive limit
+uses the final partial chunk too; zero or a limit above the row count takes
+one dispatch. NAG runs once on the concatenated output. This does not add a
+windowed or partitioned K/V approximation.
+
+Vendor 2D masks are SDPA query/key matrices, while the shared conduit interprets
+2D as batch/key. Iris now expands these score matrices before dispatch and slices
+query-dependent bool/additive masks along their query axis. Four-dimensional
+key-only masks continue to broadcast. The raw training contract refuses bool,
+negative, float and string limits before weight loading; the existing API's
+nonnegative integer constraint and central default remain unchanged.
+
+Independent FP64 attention/gradient oracles check FP32/FP16/BF16 inputs, GQA,
+key-only/query-dependent/matrix masks, fully masked rows, limits1/4/30 and final
+partial chunks. Native/INT8 ConvRot whole-model output, input and remaining
+parameter gradients match unchunked execution with and without activation
+checkpointing. Dispatch probes confirm full K/V objects are retained.
+Native/hybrid Full/LoRA × checkpoint on/off train with MNT2/GAS2, execute queries
+of at most3 rows, save at step2, restore optimizer and continue to step4.
+Temporary sampling routing restores the exact training closures; this is a
+context-restoration receipt, not a new sample-quality acceptance.
+
+The setting is exposed for Iris in TrainingConfig. Existing API type, PARAM_KEYS
+and config-generator vocabulary preserve request/copy/preset/edit values;
+public YAML/edit tests retain3 and reset to0. Controls read schema defaults and
+are disabled before hydration or during submission. UI static review corrected
+the architecture gate to this control alone, with guidance objective ownership
+unchanged. Errors/cancellation remain shared paths. Owner build/type-check and
+browser verification are pending.
+
+The final gates pass277 distinct CPU cases, including76 new query-chunk cases.
+Four external backend/autocast cases use the registry's real dispatch with a
+mocked Flash kernel implemented by native SDPA, so they prove routing/dtype
+rather than actual CUDA kernel acceptance. The related native attention, NAG,
+packed NAG, guidance and REPA gates pass. Changed backend modules pass py_compile
+and real API/ops imports with CUDA uninitialized. No CUDA time, peak-memory,
+Flash benefit or image-quality claim is added.
+
+The census is215 bounded CPU,5 bounded GPU,6 refusal-only,78 foreign static,
+79 unassessed and2 notices (385 total). Main remains at `f9c44b60`; no new
+production U-Net/hybrid initializer needs porting in this turn.

@@ -1523,5 +1523,10 @@
     "status": "他architecture専用（静的評価）",
     "evidence": "backend/core/training/base_trainer.py",
     "scope": "共有実装は SDXL+tagger の VAE latent stem artifact 専用。VAE を持たない Iris の latent_stem target は教師/モデル読込前に拒否。pixel target ではこの path は未使用であり、path 単体の拒否は主張しない。"
+  },
+  "qwen_full_kv_query_chunk_tokens": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_query_chunk_test.py",
+    "scope": "Iris trunk/PiT の query 行だけを分割し各 site の全 K/V を保持。独立 FP64 oracle と FP32/FP16/BF16 の出力・Q/K/V 全勾配、GQA、bool/additive/query mask・全 mask 行、native/ConvRot の checkpoint 再計算と残存 parameter/input 勾配、native/hybrid Full/LoRA × checkpoint の MNT2/GAS2 save/optimizer resume を CPU 検証。NAG は連結後に適用、context 例外復帰、API/YAML/edit zero reset、不正 raw/negative request 拒否。外部 backend/autocast は mocked kernel の配線 receipt のみ。公式重み GPU の時間/peak memory、全 backend、owner UI/build は未受入。"
   }
 }

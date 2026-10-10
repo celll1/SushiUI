@@ -57,6 +57,8 @@ def validate_repa_options(options):
 
 def validate_training_options(options):
     resolve_training_attention_impl(options)
+    from .attention import validate_query_chunk_tokens
+    validate_query_chunk_tokens(options.get("qwen_full_kv_query_chunk_tokens",TRAINING_DEFAULTS["qwen_full_kv_query_chunk_tokens"]))
     validate_online_augmentation(options)
     validate_repa_options(options)
     validate_training_objective(options)

@@ -6873,20 +6873,22 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               )}
             </div>
 
-            {(isQwenImage21Model || isMingImageModel) && (
+            {(isQwenImage21Model || isMingImageModel || isIris3BModel) && (
               <div className="pt-2 border-t border-gray-700">
                 <label className="block text-xs text-gray-400 mb-1">Full-KV Query Chunk Tokens</label>
                 <input type="number" min={0} step={128}
-                  value={params.qwen_full_kv_query_chunk_tokens ?? DEFAULT_PARAMS.qwen_full_kv_query_chunk_tokens}
+                  value={params.qwen_full_kv_query_chunk_tokens ?? schemaTrainingDefaults?.qwen_full_kv_query_chunk_tokens ?? ""}
+                  disabled={loading || !schemaTrainingDefaults}
                   onChange={(event) => {
                     const value = Number.parseInt(event.target.value);
                     updateParam("qwen_full_kv_query_chunk_tokens", Number.isFinite(value)
-                      ? Math.max(0, value) : DEFAULT_PARAMS.qwen_full_kv_query_chunk_tokens);
+                      ? Math.max(0, value) : schemaTrainingDefaults?.qwen_full_kv_query_chunk_tokens);
                   }}
                   className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200" />
                 <p className="text-xs text-gray-500 mt-1">
                   Chunk query rows while retaining full-canvas keys and values. 0 disables it.
                   {isMingImageModel && " Ming retains every target layer, reference and caption in the joint context."}
+                  {isIris3BModel && " Iris retains image and text K/V at each trunk site and all local pixel K/V in its head. CUDA memory and speed are unmeasured."}
                   FlashAttention may already provide the same memory behavior internally.
                 </p>
               </div>

@@ -6,11 +6,11 @@
 未個別評価の項目は未完了の評価・実装作業です。個別 GPU 検証と API／owner UI acceptance は別 gate です。
 
 - 全 defaults: 385
-- CPU 一部検証: 214
+- CPU 一部検証: 215
 - CPU 拒否検証（未実装）: 6
 - GPU 一部検証: 5
 - 他architecture専用（静的評価）: 78
-- 未個別評価: 80
+- 未個別評価: 79
 - 現状未消費・shared 通知: 1
 - 静的確認・モデル入力非適用: 1
 - Defaults declaration SHA-256: `ec05b1df3a187105e58b4c97b23af992ff62950a43ca7262b308f545919706f7`
@@ -232,7 +232,7 @@
 | `qwen_partition_seed` | `None` | 未個別評価 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/probes/qwen_partition_training.py](../../backend/core/training/probes/qwen_partition_training.py) |
 | `qwen_partition_gradient_checkpointing_blocks` | `None` | 未個別評価 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/ops/qwen_image_21_ops.py](../../backend/core/training/ops/qwen_image_21_ops.py) |
 | `qwen_partition_profile` | `None` | 未個別評価 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/probes/qwen_partition_training.py](../../backend/core/training/probes/qwen_partition_training.py) |
-| `qwen_full_kv_query_chunk_tokens` | `0` | 未個別評価 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/ops/ming_image_01_ops.py](../../backend/core/training/ops/ming_image_01_ops.py) |
+| `qwen_full_kv_query_chunk_tokens` | `0` | CPU 一部検証: [backend/tests/iris_3b_query_chunk_test.py](../../backend/tests/iris_3b_query_chunk_test.py)<br>Iris trunk/PiT の query 行だけを分割し各 site の全 K/V を保持。独立 FP64 oracle と FP32/FP16/BF16 の出力・Q/K/V 全勾配、GQA、bool/additive/query mask・全 mask 行、native/ConvRot の checkpoint 再計算と残存 parameter/input 勾配、native/hybrid Full/LoRA × checkpoint の MNT2/GAS2 save/optimizer resume を CPU 検証。NAG は連結後に適用、context 例外復帰、API/YAML/edit zero reset、不正 raw/negative request 拒否。外部 backend/autocast は mocked kernel の配線 receipt のみ。公式重み GPU の時間/peak memory、全 backend、owner UI/build は未受入。 | [backend/core/models/iris_3b/attention.py](../../backend/core/models/iris_3b/attention.py)<br>[backend/core/models/iris_3b/training_contract.py](../../backend/core/models/iris_3b/training_contract.py) |
 | `qwen_partition_global_adapter_enabled` | `None` | 未個別評価 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/probes/qwen_partition_training.py](../../backend/core/training/probes/qwen_partition_training.py) |
 | `qwen_partition_global_rank` | `None` | 未個別評価 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/lora_trainer.py](../../backend/core/training/lora_trainer.py) |
 | `qwen_partition_global_tokens` | `None` | 未個別評価 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/lora_trainer.py](../../backend/core/training/lora_trainer.py) |

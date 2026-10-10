@@ -2231,3 +2231,56 @@ original coarse compositions, so earlier initialization gains do not establish
 a direct inference benefit. No public payload/default promotion or Iris adoption
 follows from these measurements. Follow the next retained-information/update
 allocation investigation before porting an accepted improvement.
+
+
+## Public image-route encoder acceptance and output collisions (2026-10-10)
+
+| Surface | Implemented evidence | Remaining acceptance |
+|---|---|---|
+| Successful HTTP encoder selection / cache / switch / failure / Default restore | Real ASGI on txt2img, img2img, inpaint and outpaint; real toy native Iris and local Qwen3-VL; isolated gallery DB, PNG and thumbnail publication | Official 4B/GPU and owner UI execution |
+| Rapid repeated image publication | Exclusive PNG creation, collision suffix allocation, 24 simultaneous fixed-clock saves, failed-write cleanup and explicit-name refusal | Owner runtime deployment |
+
+`iris_3b_encoder_override_api_test.py` now exercises the full shared image routes,
+real pipeline dispatch, sampler, Qwen encoding, PNG writer, thumbnail writer and
+SQLite gallery. Each route generates with its original encoder, selects another,
+repeats through the cache, switches to a nested-directory third encoder, refuses
+a weight-load failure while preserving the selected encoder, then restores the
+original references and cached conditioning. Every successful image publishes its
+own row/file; failures publish no row and the status endpoint snapshot returns to
+idle on the next success. Positive/CFG/NAG encoding performs three calls on a miss
+and none on repeated/restored hits. Original/default output bytes match. Inpaint's
+keep half is preserved; outpaint's placed rectangle is exact with the explicit
+`outpaint_paste_feather_px=0` request (the shared default is24 and intentionally
+permits feathering). PNG metadata keeps the selected encoder's display name,
+while gallery parameters retain the local full path. The fixture isolates DB,
+outputs and notifications and substitutes a CPU-only GPU slot; this is not GPU
+coordinator/official-weight acceptance. This supersedes the prior successful-HTTP
+encoder-lifecycle gap, not the remaining GPU/UI gates.
+
+The acceptance exposed a shared output collision: timestamp-to-seconds plus seed
+produced the same filename for rapid repeated images. The writer overwrote the
+first PNG, and gallery then refused the duplicate filename. `image_utils.py` now
+opens every destination exclusively and allocates a numbered alternative only
+for an automatically named collision. Explicit names still refuse overwrite.
+A failed write removes only its own reserved file. Frozen-clock sequential and
+24-thread tests preserve distinct pixels/metadata and verify failure cleanup;
+all four public route lifecycles retain five independent gallery outputs each.
+No endpoint, parameter or default changed.
+
+Main advanced to `6631b079`. Its five starting-state gradient exposures do not
+support structural-gradient domination as the quality-regression cause; native
+mid/deep-stage directions differ strongly after conversion. Separately, main
+fixed shared ordinary training clipping which had covered only optimizer group0.
+That public correctness fix remains to be brought onto this Iris branch and
+verified with its multiple optimizer groups. Private boundary fusion remains
+unaccepted; no default adoption follows from these gradient measurements.
+
+
+Final related verification for this increment:58 CPU cases pass across the public
+Iris encoder lifecycle, override preflight, collision writer, Ming grouped/partition
+outputs and generation-cost metadata. Changed files compile and import with CUDA
+uninitialized. Existing transformer deprecation warnings remain. Frontend static
+review confirms the four image panels and queue retain `text_encoder_path`, the
+server's per-request error reaches their existing failure path and gallery paths
+remain available for local reuse; no frontend code changed in this increment.
+Owner UI/build/type-check and official-weight GPU acceptance remain pending.

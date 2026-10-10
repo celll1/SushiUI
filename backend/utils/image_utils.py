@@ -456,17 +456,25 @@ def save_image_with_metadata(
         print(f"[Metadata] Failed to write full sushi_parameters JSON blob: {e}")
 
     try:
-        if output_filename is None:
-            image.save(filepath, pnginfo=metadata)
-        else:
-            # Grouped results must never overwrite a previous output.
-            with open(filepath, "xb") as target:
-                try:
-                    image.save(target, format="PNG", pnginfo=metadata)
-                except BaseException:
-                    target.close()
-                    os.unlink(filepath)
+        collision = 0
+        while True:
+            try:
+                target = open(filepath, "xb")
+                break
+            except FileExistsError:
+                if output_filename is not None:
                     raise
+                collision += 1
+                filename = f"{generation_type}_{timestamp}_{collision}_{seed}.png"
+                filepath = os.path.join(settings.outputs_dir, filename)
+        # Exclusive creation protects both rapid repeats and concurrent writers.
+        with target:
+            try:
+                image.save(target, format="PNG", pnginfo=metadata)
+            except BaseException:
+                target.close()
+                os.unlink(filepath)
+                raise
         print(f"Image saved successfully: {filename}")
 
         # Verify file exists

@@ -3497,3 +3497,14 @@ VAE decode margin is inapplicable. Its SNR band uses actual shifted sigma.
 CPU FP32 numerical and native full/LoRA continuation receipts, plus L1/MSE/DC
 hybrid continuation, are recorded in [IRIS_3B_DESIGN.md](IRIS_3B_DESIGN.md).
 Official-weight GPU quality/performance and owner UI/build remain pending.
+
+
+### Iris multi-grid initialization
+
+Public hybrid initialization accepts up to3 additional square resolutions via
+central defaults, the strict REST request and the JSON settings panel. Iris
+prepares native RGB and separate teacher trajectory buckets per grid, cycles
+ordered grids per phase without changing update counts, and retains exact old
+single-grid weights and lineage. CPU generation/full/LoRA continuation and
+transactional restoration are verified; official-weight GPU quality and owner
+UI acceptance remain open. See [the implementation table](IRIS_3B_DESIGN.md).

@@ -10,6 +10,8 @@ import torch
 from .fitting import FitExample, FitPhase, InitializationCancelled, fit_teacher_modules
 from .provenance import RECIPE_FIELDS
 from .spec import digest
+from .resolution_schedule import (initialization_resolutions,ResolutionSchedule,timestep_generator,
+                                  calibration_identity,resolution_recipe_fields,resolution_items)
 
 
 def initialize_loaded_iris(components, source, spec, items, options, progress, cancelled):
@@ -30,13 +32,15 @@ def initialize_loaded_iris(components, source, spec, items, options, progress, c
     absent = object()
     names = ("forward", "config", "activation_checkpointing")
     attributes = [(module,name,module.__dict__.get(name,absent)) for module in model.modules() for name in names]
-    pixels, conditioning, pairs, phases = [], [], [], []
+    resolutions=initialization_resolutions(options)
+    pixels, conditioning, pairs, phases = {}, [], {side:[] for side in resolutions}, []
+    current={}
     fit_count = len(items)-options["holdout_count"]
     device = next(model.parameters()).device
     if device.type == "cpu" and torch.cuda.is_available():
         device = torch.device("cuda")
     dtype = next(parameter.dtype for parameter in model.parameters() if parameter.dtype in (torch.float32,torch.float16,torch.bfloat16))
-    flow = RectifiedFlow(cfg.flow,tokens=(options["resolution"]//cfg.model.patch_size)**2)
+    flows={side:RectifiedFlow(cfg.flow,tokens=(side//cfg.model.patch_size)**2) for side in resolutions}
 
     def check_cancel():
         if cancelled():
@@ -67,6 +71,7 @@ def initialize_loaded_iris(components, source, spec, items, options, progress, c
                 progress=lambda done,total: report("source_verification",done,total,"bytes"))
             selection = torch.Generator().manual_seed(options["seed"])
             noise_rng = torch.Generator(device=device).manual_seed(options["seed"])
+            sigma_rng=timestep_generator(options,device)
             for root in roots:
                 root.eval().requires_grad_(False)
             fingerprints = []
@@ -78,9 +83,11 @@ def initialize_loaded_iris(components, source, spec, items, options, progress, c
                         check_cancel()
                         fingerprint.update(chunk)
                 with Image.open(item["image_path"]) as image:
-                    image=ImageOps.fit(ImageOps.exif_transpose(image).convert("RGB"),
-                        (options["resolution"],options["resolution"]),method=Image.Resampling.LANCZOS)
-                    pixels.append(torch.from_numpy(np.array(image,copy=True)).permute(2,0,1).unsqueeze(0).float()/127.5-1.)
+                    image=ImageOps.exif_transpose(image).convert("RGB")
+                    for side in resolutions:
+                        check_cancel()
+                        resized=ImageOps.fit(image,(side,side),method=Image.Resampling.LANCZOS)
+                        pixels[side,index]=torch.from_numpy(np.array(resized,copy=True)).permute(2,0,1).unsqueeze(0).float()/127.5-1.
                 fingerprints.append(dict(image_sha256=fingerprint.hexdigest(),
                     caption_sha256=hashlib.sha256(item["caption"].encode("utf-8")).hexdigest(),
                     role="fit" if index<fit_count else "held_out"))
@@ -99,42 +106,51 @@ def initialize_loaded_iris(components, source, spec, items, options, progress, c
             if any(phase["kind"]=="native_trajectory" for phase in options["phases"]):
                 def capture(module,args,kwargs,output):
                     check_cancel()
-                    pairs.append(FitExample(tuple(value.detach().cpu() for value in args[:3]),
+                    pairs[current["side"]].append(FitExample(tuple(value.detach().cpu() for value in args[:3]),
                         dict(y_mask=kwargs["y_mask"].detach().cpu()),output.x.detach().cpu()))
                 hook=model.register_forward_hook(capture,with_kwargs=True)
                 try:
-                    for index in range(fit_count):
-                        report("teacher_trajectory",index,fit_count,"prompts")
+                    for completed,(side,index,_) in enumerate(resolution_items(items[:fit_count],options)):
+                        current["side"]=side
+                        report("teacher_trajectory",completed,fit_count*len(resolutions),"prompts")
                         try:
-                            sample(model,cfg,condition(index),condition(len(items)),height=options["resolution"],
-                                width=options["resolution"],steps=options["teacher_steps"],cfg_scale=options["teacher_cfg"],
+                            sample(model,cfg,condition(index),condition(len(items)),height=side,
+                                width=side,steps=options["teacher_steps"],cfg_scale=options["teacher_cfg"],
                                 seed=options["seed"]+index,device=device,sampler="dpmpp_2m",cancelled=cancelled)
                         except IrisCancelled as exc:
                             raise InitializationCancelled("Iris teacher trajectory cancelled") from exc
                 finally:
                     hook.remove()
-                if not pairs:
+                current.clear()
+                if any(not values for values in pairs.values()):
                     raise ValueError("Iris teacher trajectory produced no velocity targets")
             restore_topology(model,spec)
             model.activation_checkpointing="full"
             model.train()
 
             def examples(kind):
+                schedule=ResolutionSchedule(options)
                 while True:
                     check_cancel()
+                    side=schedule.next()
                     if kind=="data_noising":
                         index=int(torch.randint(fit_count,(1,),generator=selection))
-                        clean=pixels[index].to(device=device,dtype=dtype)
-                        noise=torch.randn(clean.shape,device=device,dtype=dtype,generator=noise_rng)
-                        density=torch.sigmoid(torch.randn(1,device=device,generator=noise_rng))
+                        clean=pixels[side,index].to(device=device,dtype=dtype)
+                        if sigma_rng is None:
+                            noise=torch.randn(clean.shape,device=device,dtype=dtype,generator=noise_rng)
+                            density=torch.sigmoid(torch.randn(1,device=device,generator=noise_rng))
+                        else:
+                            density=torch.sigmoid(torch.randn(1,device=device,generator=sigma_rng))
+                            noise=torch.randn(clean.shape,device=device,dtype=dtype,generator=noise_rng)
                         grid=(density*cfg.flow.num_train_timesteps).long().clamp(max=cfg.flow.num_train_timesteps-1)
-                        noisy,time=flow.schedule.add_noise(clean,noise,grid)
+                        noisy,time=flows[side].schedule.add_noise(clean,noise,grid)
                         if float(torch.rand(1,generator=selection))<options["conditioning_dropout"]:
                             index=len(items)
                         args,kwargs=inputs(noisy,time,index)
                         yield FitExample(args,kwargs)
                     else:
-                        pair=pairs[int(torch.randint(len(pairs),(1,),generator=selection))]
+                        bucket=pairs[side]
+                        pair=bucket[int(torch.randint(len(bucket),(1,),generator=selection))]
                         yield FitExample(tuple(value.to(device) for value in pair.args),
                             {key:value.to(device) for key,value in pair.kwargs.items()},pair.target.to(device))
 
@@ -154,9 +170,10 @@ def initialize_loaded_iris(components, source, spec, items, options, progress, c
                 return result
 
             fit_teacher_modules(model,phases,predict,optimizer,source_sha256=source_hash,
-                calibration_sha256=digest(dict(items=fingerprints,resolution=options["resolution"])),
+                calibration_sha256=digest(calibration_identity(fingerprints,options)),
                 sample_count=len(items),seed=options["seed"],clip_norm=options["clip_norm"],
-                recipe=dict(schema_version=1,settings={key:options[key] for key in RECIPE_FIELDS}),
+                recipe=dict(schema_version=1,settings=dict({key:options[key] for key in RECIPE_FIELDS},
+                    **resolution_recipe_fields(options))),
                 progress=lambda event:progress(dict(event,stage="fitting",units="updates")),cancelled=cancelled)
             report("saving",0,1,"models")
             return export_initialized_iris(model,cfg,source,options["output_name"],cancelled=cancelled)

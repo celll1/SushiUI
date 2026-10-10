@@ -2859,3 +2859,50 @@ API/trainer imports; CUDA remains uninitialized. Cached LPIPS uses the installed
 VGG weights; its constructor emits existing torchvision deprecation warnings.
 The census regeneration/check and diff whitespace check pass. Historical
 crop-gradient fixture limitations described above remain outside this count.
+
+
+## Public multi-grid hybrid initialization (2026-10-10)
+
+Ported main d78be0e7 / 1e85d2e7's deterministic resolution scheduling,
+recipe validation and public API/UI wiring. Iris prepares native RGB independently
+at every grid, encodes captions once and captures native teacher trajectories
+into separate grid buckets. No VAE is introduced. All four initialization owners
+validate every grid before fitting; Anima/Qwen/Ming retain their native latent
+preparation. The earlier paragraph marking this Iris port pending is superseded.
+
+| Surface | Implemented and verified | Remaining boundary |
+|---|---|---|
+| Request / UI | Central additional_resolutions default []; at most3 distinct extra64..1024 square grids, multiples64; strict request and topology geometry preflight; JSON editor help and frontend types | Owner build/type-check/browser acceptance |
+| Data and trajectory fitting | Each phase starts at anchor and cycles ordered grids; unchanged total updates; per-grid native RGB and shifted-flow schedule; bucketed teacher targets | Official-weight GPU quality/time/VRAM comparison |
+| Reproducibility | Separate mixed-grid timestep RNG from shape-dependent noise; optional paired recipe fields and calibration hash; exact historical single-grid weights/record | Broader dtype/shape combinations |
+| Artifact / downstream | Float, BF16, INT8 ConvRot, full_rank fusion fixtures; two-size generation; actual full/LoRA MNT2/GAS2 updates and relocated optimizer continuation preserve lineage | Official-weight mixed-grid downstream acceptance |
+| Transaction / other owners | Iris preparation/teacher/fitting/save cancellation; exclusive job publication and rollback; Ming Design/Layer mixed-grid completion, cancellation and failure restoration | Full Anima/Qwen preparation requires their GPU execution; CPU tests do not establish it |
+
+A phase's per-grid visits differ by at most one. If updates are fewer than the
+number of grids, later grids are not visited in that phase; preparation still
+covers all declared grids. Extra grids increase host memory and preparation
+work, without increasing the fitting update count. Single-grid records omit
+both additional_resolutions and resolution_sampling; requests cannot set the
+output-only round_robin_v1 policy. The optional skip learning-rate multiplier
+from other main work was not imported into this branch's existing phase ABI.
+
+Validation:36 Iris/schedule CPU cases plus185 distinct related regression cases
+pass (221 total). Independent RGB resizing/noising/time and teacher-target oracles,
+legacy initializer exact equality, strict metadata/geometry/defaults, exclusive
+jobs, native generation and real full/LoRA continuation are included. Ming's16
+cases are counted once within the185 related cases. Initial new fixtures omitted
+a required sampler and violated the existing2x hybrid topology restriction;
+corrected fixtures use an explicit sampler and three valid nested2x regions.
+Changed backend files pass py_compile and real API/initializer imports with CUDA
+uninitialized. Frontend static review covers central defaults, JSON payload,
+optional recipe types, pending-action guards, stale responses, errors, polling,
+cancellation and output selection. Owner build/type-check was not run.
+
+Main advanced through1052b64e and8b9cec83 during this work. The latter's constrained
+codec affine-flow prototype achieves numerical flow closure yet retains clipped
+colors and grid fragmentation in combined generation. It remains experimental
+and is not an Iris native-RGB quality receipt or a production default. Existing
+Anima held-prompt multi-grid comparisons likewise do not establish Iris quality.
+The training-option census remains172 bounded CPU,5 bounded GPU,6 refusal-only,
+44 foreign-architecture static reviews,156 unassessed and2 notices (385 total).
+This initialization feature does not eliminate those remaining individual reviews.

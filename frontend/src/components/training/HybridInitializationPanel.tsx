@@ -110,7 +110,10 @@ export default function HybridInitializationPanel({ modelPath, architecture, spe
           onChange={e => setName(e.target.value)} /></label>
       <details><summary>Fitting settings and ordered phases</summary>
         <p className="my-2 text-gray-400">Defaults come from the API. Optional item_ids selects explicit dataset items in order;
-          otherwise the first sample_count IDs are used.</p>
+          otherwise the first sample_count IDs are used. Set additional_resolutions to extra square sizes
+          (for example [256] with resolution 512). Each phase cycles through the anchor and these sizes;
+          update counts stay unchanged. RGB preparation or latent encoding and native teacher generation
+          cover every size, increasing preparation time and host memory.</p>
         <textarea aria-label="Hybrid initialization settings" rows={18} value={settings}
           className="w-full rounded bg-gray-900 p-2 font-mono" onChange={e => setSettings(e.target.value)} />
       </details>

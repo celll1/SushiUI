@@ -16,7 +16,8 @@ from core.rewiring.fitting import InitializationCancelled
 
 @pytest.mark.parametrize("profile", ["generation_edit","layer_decompose"])
 @pytest.mark.parametrize("outcome", ["complete","cancel","cancel_trajectory","failure"])
-def test_real_native_owner_initializes_and_restores_every_component(tmp_path,profile,outcome,monkeypatch):
+@pytest.mark.parametrize("mixed", [False,True])
+def test_real_native_owner_initializes_and_restores_every_component(tmp_path,profile,outcome,mixed,monkeypatch):
     from api.param_defaults import DIT_HYBRID_INITIALIZATION_DEFAULTS
     torch.manual_seed(99)
     source = tmp_path/"native"
@@ -41,6 +42,12 @@ def test_real_native_owner_initializes_and_restores_every_component(tmp_path,pro
         attention_backend="native",phases=[dict(kind="data_noising",updates=2,learning_rate=.003),
                                            dict(kind="native_trajectory",updates=1,learning_rate=.003)])
     events = []
+    fitting_shapes=[]
+    def capture(module,args,kwargs,output):
+        if getattr(module,"_residual_unet_spec",None) is not None:
+            fitting_shapes.append(tuple(kwargs["x"][0].shape))
+    shape_hook=native.transformer.register_forward_hook(capture,with_kwargs=True)
+    if mixed:options["additional_resolutions"]=[256]
     if outcome == "failure":
         def fail(*args,**kwargs):
             raise OSError("publication failed")
@@ -57,10 +64,16 @@ def test_real_native_owner_initializes_and_restores_every_component(tmp_path,pro
         restored = load_components(result["model_path"],dtype=torch.float32,conditioner_attention="eager")
         assert restored.transformer._hybrid_initialization == result["initialization"]
         assert restored.artifact.profile == profile
+        if mixed:
+            assert result["initialization"]["recipe"]["settings"]["additional_resolutions"]==[256]
+            assert result["initialization"]["recipe"]["settings"]["resolution_sampling"]=="round_robin_v1"
+            assert len(set(fitting_shapes))==2
+        else:assert "additional_resolutions" not in result["initialization"]["recipe"]["settings"]
     else:
         with pytest.raises(InitializationCancelled if outcome.startswith("cancel") else OSError):
             execute()
         assert not (tmp_path/"initialized").exists()
+    shape_hook.remove()
     assert native.transformer.gradient_checkpointing is False
     assert not hasattr(native.transformer,"rewiring_modules")
     assert all(parameter.requires_grad == flag and parameter.grad is None for parameter,flag in flags)

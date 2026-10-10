@@ -1656,3 +1656,24 @@ Main was checked through7d702763. Its fine-tuned Anima native/hybrid routing
 comparison still fails composition on both routes; it does not identify native
 body drift as the dominant cause. Higher correction-module Full FT LR and boundary
 RNG capture are proposed experiments, not public defaults to adopt for Iris.
+
+
+### Create/update HTTP verification and upload invalidation
+
+The run-owned reference path now has real HTTP evidence in an isolated FastAPI
+ASGI app with SQLite, not the owner's running server: LoRA and full each execute
+POST creation, GET params and PUT update through the existing router. Persisted
+DB/YAML paths agree, both uploads remain readable after temp deletion, and updates
+while running return400 without changing the persisted prompt. All seven upload
+cases pass. No training starts and CUDA remains uninitialized; these cases do not
+establish public start/queue/cancel behavior or official-weight HTTP generation.
+
+Static frontend review found index-based upload completion could attach to a
+changed prompt. Completion now requires unchanged prompt-array identity and the
+latest upload token; replacement/removal/unmount invalidates old results and
+cleans returned temporary images. Prompt edits deliberately require retry rather
+than inferring the intended new row. Save is refused while tracked uploads remain;
+read/server upload failures are displayed. Remove clears state before awaiting
+remote deletion. Browser execution/build/typecheck remain owner acceptance gates,
+so this supersedes the previous noted race at source level only.
+Census counts remain134 CPU,5 GPU,244 pending and2 notices, total385.

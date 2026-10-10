@@ -379,6 +379,17 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const conditionImageInputRefs = useRef<Record<number, HTMLInputElement | null>>({});
   const [referenceImagePreviews, setReferenceImagePreviews] = useState<Record<number, string>>({});
   const referenceImageInputRefs = useRef<Record<number, HTMLInputElement | null>>({});
+  const currentSamplePromptsRef = useRef(samplePrompts);
+  currentSamplePromptsRef.current = samplePrompts;
+  const referenceUploadsRef = useRef(new Map<number, symbol>());
+  const referenceUploadMountedRef = useRef(true);
+  useEffect(() => {
+    referenceUploadMountedRef.current = true;
+    return () => {
+      referenceUploadMountedRef.current = false;
+      referenceUploadsRef.current.clear();
+    };
+  }, []);
 
   // Debug options (Phase 3f: migrated to params)
   const convergenceDiagnostics = params.convergence_diagnostics_enable ?? schemaTrainingDefaults?.convergence_diagnostics_enable;
@@ -2016,41 +2027,67 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     }
   };
 
-  // Reference images also supply Iris diagnostic GT.
+  // Prompt edits invalidate pending uploads so an index cannot attach to another prompt.
   const handleReferenceImageUpload = async (promptIndex: number, file: File) => {
+    const promptsAtStart = currentSamplePromptsRef.current;
+    const token = Symbol();
+    referenceUploadsRef.current.set(promptIndex, token);
+    const finish = () => {
+      if (referenceUploadsRef.current.get(promptIndex) === token) {
+        referenceUploadsRef.current.delete(promptIndex);
+      }
+    };
+    const active = () => referenceUploadMountedRef.current &&
+      referenceUploadsRef.current.get(promptIndex) === token;
     const reader = new FileReader();
     reader.onload = async (e) => {
       const base64 = e.target?.result as string;
       try {
+        if (!active()) return;
         const reference = await saveTempImage(base64);
         if (!reference.startsWith("temp_img://")) {
           throw new Error("Reference image upload did not reach server storage. Please retry.");
         }
-        setSamplePrompts(prev => prev.map((prompt, index) => index === promptIndex
-          ? { ...prompt, reference_image_path: reference } : prompt));
+        if (!active() || currentSamplePromptsRef.current !== promptsAtStart) {
+          await deleteTempImageRef(reference);
+          if (active()) setError("Sample prompts changed during upload. Please select the reference image again.");
+          return;
+        }
+        setSamplePrompts(prev => prev === promptsAtStart
+          ? prev.map((prompt, index) => index === promptIndex
+            ? { ...prompt, reference_image_path: reference } : prompt)
+          : prev);
         setReferenceImagePreviews(prev => ({ ...prev, [promptIndex]: base64 }));
       } catch (err) {
-        console.error("Failed to save reference image:", err);
-        setError(err instanceof Error ? err.message : "Failed to upload reference image");
+        if (active()) setError(err instanceof Error ? err.message : "Failed to upload reference image");
+      } finally {
+        finish();
       }
     };
-    reader.onerror = () => setError("Failed to read reference image");
-    reader.readAsDataURL(file);
+    reader.onerror = () => {
+      if (active()) setError("Failed to read reference image");
+      finish();
+    };
+    reader.onabort = finish;
+    try {
+      reader.readAsDataURL(file);
+    } catch (err) {
+      finish();
+      setError(err instanceof Error ? err.message : "Failed to read reference image");
+    }
   };
 
   const handleReferenceImageRemove = async (promptIndex: number) => {
+    referenceUploadsRef.current.delete(promptIndex);
     const currentPath = samplePrompts[promptIndex]?.reference_image_path;
-    if (currentPath) {
-      await deleteTempImageRef(currentPath);
-    }
-    const updated = [...samplePrompts];
-    updated[promptIndex] = { ...updated[promptIndex], reference_image_path: "" };
-    setSamplePrompts(updated);
+    setSamplePrompts(prev => prev.map((prompt, index) => index === promptIndex
+      ? { ...prompt, reference_image_path: "" } : prompt));
     setReferenceImagePreviews(prev => {
       const next = { ...prev };
       delete next[promptIndex];
       return next;
     });
+    if (currentPath) await deleteTempImageRef(currentPath);
   };
 
   // Apply reference image dimensions (floor to multiple of 8) to sample width/height
@@ -2249,6 +2286,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
+    if (referenceUploadsRef.current.size > 0) {
+      e.preventDefault();
+      setError("Wait for reference image uploads to finish before saving.");
+      return;
+    }
     if (editRunId && restoredEditRunId !== editRunId) {
       e.preventDefault();
       setError("Wait for the saved configuration to load before saving. Reopen Edit Config if loading failed.");

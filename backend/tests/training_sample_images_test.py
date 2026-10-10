@@ -93,3 +93,87 @@ def test_sample_prompt_openapi_runtime_contract():
     runtime = TrainingRunCreateRequest.model_json_schema()['properties']['sample_prompts']
     assert published['description'] == runtime['description']
     assert published['default'] == TrainingRunCreateRequest.model_fields['sample_prompts'].default_factory()
+
+
+@pytest.mark.parametrize('method', ['lora', 'full_finetune'])
+def test_real_create_update_http_persist_reference(tmp_path, monkeypatch, method):
+    import asyncio
+    import httpx
+    import yaml
+    from fastapi import FastAPI
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import StaticPool
+    from api import routes
+    from database import get_training_db, get_datasets_db
+    from database.models import TrainingBase, DatasetBase, Dataset, TrainingRun
+    from core.training import training_utils
+    from core.models.iris_3b.loader import save_model
+    from iris_3b_native_test import fixture_model
+    model, cfg, _, _ = fixture_model()
+    root = save_model(model, cfg, tmp_path / 'iris.safetensors')
+    temp, source = upload(tmp_path)
+    monkeypatch.setattr(routes, 'TEMP_DIR', str(temp))
+    monkeypatch.setattr(training_utils, 'get_training_base_dir', lambda: str(tmp_path / 'runs'))
+    engine = create_engine('sqlite://', poolclass=StaticPool,
+                           connect_args={'check_same_thread': False})
+    TrainingBase.metadata.create_all(engine)
+    DatasetBase.metadata.create_all(engine)
+    sessions = sessionmaker(bind=engine)
+    with sessions() as db:
+        db.add(Dataset(id=1, name='test', path=str(tmp_path)))
+        db.commit()
+    def session():
+        with sessions() as db:
+            yield db
+    app = FastAPI()
+    app.include_router(routes.router, prefix='/api/v1')
+    app.dependency_overrides[get_training_db] = session
+    app.dependency_overrides[get_datasets_db] = session
+    def request(verb, path, **kwargs):
+        async def send():
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                        base_url='http://test') as connection:
+                return await connection.request(verb, '/api/v1' + path, **kwargs)
+        return asyncio.run(send())
+    values = dict(run_name='reference', base_model_path=str(root), training_method=method,
+        dataset_configs=[dict(dataset_id=1)], total_steps=2,
+        convergence_diagnostics_enable=True, sample_prompts=[dict(positive='fox', negative='',
+            reference_image_path='temp_img://image.PNG')])
+    try:
+        created = request('POST', '/training/runs', json=values)
+        assert created.status_code == 201, created.text
+        run = created.json()
+        output = Path(run['output_dir'])
+        def reference():
+            with sessions() as db:
+                process = yaml.safe_load(db.get(TrainingRun, run['id']).config_yaml)['config']['process'][0]
+            return Path(process['sample']['prompts'][0]['reference_image_path'])
+        first = reference()
+        assert first.is_file() and first.parent == output / 'sample_inputs'
+        source.unlink()
+        restored = request('GET', f"/training/runs/{run['id']}/params")
+        assert restored.status_code == 200, restored.text
+        assert restored.json()['sample_prompts'][0]['reference_image_path'] == str(first)
+        second = temp / 'second.png'
+        Image.new('RGB', (32, 32), (20, 40, 60)).save(second)
+        values['sample_prompts'][0]['reference_image_path'] = 'temp_img://second.png'
+        updated = request('PUT', f"/training/runs/{run['id']}", json=values)
+        assert updated.status_code == 200, updated.text
+        saved = reference()
+        assert saved != first and saved.parent == first.parent
+        second.unlink()
+        with Image.open(saved) as image:
+            assert image.getpixel((0, 0)) == (20, 40, 60)
+        disk = yaml.safe_load((output / 'reference_config.yaml').read_text(encoding='utf-8'))
+        assert disk['config']['process'][0]['sample']['prompts'][0]['reference_image_path'] == str(saved)
+        with sessions() as db:
+            record = db.get(TrainingRun, run['id'])
+            record.status = 'running'
+            db.commit()
+        values['sample_prompts'][0]['reference_image_path'] = 'temp_img://blocked.png'
+        denied = request('PUT', f"/training/runs/{run['id']}", json=values)
+        assert denied.status_code == 400
+        assert reference() == saved
+    finally:
+        engine.dispose()

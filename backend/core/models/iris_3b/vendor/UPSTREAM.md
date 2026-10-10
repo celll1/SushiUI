@@ -57,3 +57,7 @@ image-block residuals. Omitted contexts retain native forwarding.
 The optional SushiUI `block_capture` callback exports native main/PiT image
 block outputs after checkpoint regions. Standard control uses these explicit
 outputs; backward replay does not depend on temporary block hooks.
+
+SushiUI native Control training marks its frozen eval-mode base for requested
+checkpoint replay under enabled autograd. No-grad inference and other eval models
+retain no checkpoint regions; this does not enable other training-mode features.

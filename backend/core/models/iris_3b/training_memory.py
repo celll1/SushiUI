@@ -52,19 +52,29 @@ def setup_block_swap(trainer):
     conductor.register_hooks()
 
 
-def optimizer_partitions(trainer, parameters):
-    conductor = trainer.layer_offload_conductor
-    if conductor is None:
+def _mutable_conductors(trainer):
+    resolve = getattr(trainer, "_layer_offload_conductors", None)
+    conductors = tuple(resolve()) if resolve is not None else (trainer.layer_offload_conductor,)
+    conductors = tuple(conductor for conductor in conductors if conductor is not None)
+    if not conductors:
         raise ValueError('Iris optimizer groups require a mutable conductor')
+    return conductors
+
+
+def optimizer_partitions(trainer, parameters):
     selected = {id(parameter) for parameter in parameters}
     owned = set()
     partitions = []
-    for index in conductor.swappable:
-        current = [parameter for parameter in conductor.layers[index].parameters()
-                   if id(parameter) in selected]
-        if current:
-            partitions.append(current)
-            owned.update(id(parameter) for parameter in current)
+    for conductor in _mutable_conductors(trainer):
+        for index in conductor.swappable:
+            current = [parameter for parameter in conductor.layers[index].parameters()
+                       if id(parameter) in selected]
+            identities = {id(parameter) for parameter in current}
+            if identities.intersection(owned):
+                raise ValueError('Iris optimizer parameters span multiple mutable blocks')
+            if current:
+                partitions.append(current)
+                owned.update(identities)
     resident = [parameter for parameter in parameters if id(parameter) not in owned]
     return ([resident] if resident else []) + partitions
 
@@ -72,9 +82,10 @@ def optimizer_partitions(trainer, parameters):
 def expected_group_parameters(trainer, parameters):
     # Rebinding streamed storage can replace the leaf's current AccumulateGrad node.
     nodes = {}
-    for fence in trainer.layer_offload_conductor._update_fences.values():
-        if fence.nodes is not None:
-            nodes.update((id(parameter), node)
-                         for parameter, node in zip(fence.parameters, fence.nodes))
+    for conductor in _mutable_conductors(trainer):
+        for fence in conductor._update_fences.values():
+            if fence.nodes is not None:
+                nodes.update((id(parameter), node)
+                             for parameter, node in zip(fence.parameters, fence.nodes))
     return {id(parameter) for parameter in parameters if torch._C._will_engine_execute_node(
         nodes.get(id(parameter)) or torch.autograd.graph.get_gradient_edge(parameter).node)}

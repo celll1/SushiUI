@@ -4823,3 +4823,39 @@ dataset continuation, Full constructor resume and legacy/v2 history routing84
 passed after the final buffer fix. Receipt: TEMP/iris-interrupt-cleanup-final.txt.
 The public group25 and shared group84 are109 distinct passing cases. The385-row
 census check passes with unchanged status counts.
+
+
+## Frozen Control checkpoint replay and mutable ownership groundwork
+
+Frozen native Iris Control bases remain in eval mode, but now enter checkpoint
+regions during gradient-enabled Control training when gradient_checkpointing is
+requested. Eval previously suppressed these regions and their checkpoint-input
+CPU offload. The opt-in marker does not activate TREAD/BlockSkip/dropout training
+branches; no-grad generation and checkpoint-OFF execution do not replay. Native
+Full/LoRA checkpoint behavior retains its training-mode gate.
+
+Iris optimizer ownership now considers every registered mutable conductor and
+refuses overlapping trainable block ownership. A Standard copied branch owns its
+streamed trainable blocks; the frozen base owns no optimizer parameters. LLLite
+parameters remain resident. Real Control trainer fixtures exercise grouped AdamW
+updates, artifacts and exact optimizer-state continuation with explicitly attached
+CPU transfer conductors. Public Control blocks_to_swap/num_optimizer_groups remain
+gated pending constructor, residency/sample and physical CUDA wiring; the fixture
+is groundwork for that integration, not public-option or GPU acceptance.
+
+Direct CPU transfer oracles compare all Control gradients, input/condition/text
+gradients, two applied updates, stable leaf identities and immutable base tensors
+against resident execution for Standard/LLLite, native/residual/hybrid, floating/
+ConvRot bases and ring sizes1/2. The actual trainer replay test also proves that
+frozen eval bases replay only under the requested gradient checkpoint setting and
+that no-grad forwarding executes once. Checkpoint input offload modes are tested
+on CPU separately; physical pinned-transfer/VRAM savings still require GPU checks.
+
+Final validation: Control transfer ownership, actual grouped Control continuation,
+frozen replay, native memory, Control trainer, checkpoint offload and public image
+route regression251 passed;2 physical CUDA cases skipped. Separate frozen eval
+ON/OFF x no/blocking/pinned cases6 passed (2 overlap):255 distinct CPU passes.
+Receipts: TEMP/iris-control-checkpoint-ownership-final.txt and
+TEMP/iris-control-frozen-offload-final.txt. All4 changed production modules compile
+and import with CUDA untouched; the385-row census passes. Frontend static review
+finds unchanged gradient/checkpoint/offload contracts; owner build remains pending.

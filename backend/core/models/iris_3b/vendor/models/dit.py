@@ -325,8 +325,8 @@ class IrisDiT(nn.Module):
         rope_img = region_rope(self,grid,x.device,"main",partition_input)
         rope_txt = self._fetch_rope_txt(y.shape[1], x.device)
 
-        # eval and sampling never build a backward graph, so no region is entered
-        policy = self.activation_checkpointing if self.training else "none"
+        from core.models.iris_3b.checkpointing import training_replay_enabled
+        policy = self.activation_checkpointing if training_replay_enabled(self) else "none"
         every = self.ac_selective_every
 
         route_start, route_end, kept_indices = 0, 0, None

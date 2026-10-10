@@ -67,6 +67,8 @@ class Iris3BControlTrainer(ControlNetTrainer):
     def _freeze_base_models(self):
         super()._freeze_base_models()
         self.transformer.requires_grad_(False).eval()
+        # Frozen bases still build a backward graph for native control gradients.
+        self.transformer._iris_control_checkpoint_replay = self.gradient_checkpointing
         self.train_unet = self.train_text_encoder = self.train_image_encoder = False
 
     def _create_adapter(self):

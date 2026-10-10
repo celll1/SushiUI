@@ -1,5 +1,6 @@
 """Iris trunk checkpoint prefix with mandatory mutable-swap recomputation."""
 from api.param_defaults import TRAINING_DEFAULTS
+import torch
 
 
 def block_limit(options, depth=None):
@@ -35,11 +36,15 @@ def main_policy(model, policy, index):
     return policy if limit is None or index < limit or index >= swapped_start else "none"
 
 
+def training_replay_enabled(model):
+    return torch.is_grad_enabled() and (model.training or getattr(model, "_iris_control_checkpoint_replay", False))
+
+
 def run_region(model, fn, args, policy, index, every):
     """Offload checkpoint inputs; keep PyTorch RNG and recomputation ownership."""
     from .vendor.models import ac
     mode = getattr(model, "_iris_checkpoint_offload", None)
-    if not model.training or mode is None or not ac.should_checkpoint(policy, index, every):
+    if not training_replay_enabled(model) or mode is None or not ac.should_checkpoint(policy, index, every):
         return ac.run(fn, args, policy, index, every)
     from torch.autograd.graph import save_on_cpu
     with save_on_cpu(pin_memory=mode == "pinned"):

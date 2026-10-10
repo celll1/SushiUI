@@ -15398,8 +15398,10 @@ class TrainingRunCreateRequest(BaseModel):
     ]
 
     # Convergence Diagnostics (Phase 1)
-    convergence_diagnostics_enable: bool = TRAINING_DEFAULTS["convergence_diagnostics_enable"]
-    convergence_diagnostics_interval: int = Field(default=TRAINING_DEFAULTS["convergence_diagnostics_interval"], ge=0)
+    convergence_diagnostics_enable: bool = Field(default=TRAINING_DEFAULTS["convergence_diagnostics_enable"],
+        description="Enable convergence diagnostics instrumentation. Iris-3B uses normalized RGB for single-step and channel statistics without a VAE; GT metrics require a reference image in the first sample prompt.")
+    convergence_diagnostics_interval: int = Field(default=TRAINING_DEFAULTS["convergence_diagnostics_interval"], ge=0,
+        description="Convergence diagnostics evaluation interval in steps. Runs at matching scheduled sample boundaries; zero disables evaluation.")
 
     # Crop Decode Auxiliary Loss (Phase 3)
     crop_decode_loss_enable: bool = TRAINING_DEFAULTS["crop_decode_loss_enable"]

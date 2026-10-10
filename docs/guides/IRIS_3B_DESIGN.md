@@ -1615,3 +1615,22 @@ disabled. Owner build/typecheck/browser and live REST remain pending.
 See `docs/audits/IRIS_3B_OBJECTIVE_CONTRACT_2026_10.md` and its JSON for exact
 scope. Census is128 bounded CPU reviews, five bounded GPU reviews,
 250 individual reviews pending and two notices, total385.
+
+
+### RGB diagnostics and interval consumption
+
+The VAE-only diagnostic consumer previously omitted Iris single-step companions
+and reference channel statistics, despite the native x0 producer. RGB conversion
+and [-1,1] GT statistics now supply them without a VAE. Evaluation interval was
+also unused at sample call sites; it now gates matching sample-boundary steps,
+with0 disabling evaluation while normal sampling continues. The form exposes the
+interval and explains RGB metrics/reference needs; defaults come from the API.
+
+Native full diagnostics/debug/tracking off/on have exactly equal losses and all
+parameter tensors. Updates/save/resume, debug RGB content and interval0/2/3 are
+checked, plus LoRA/full request-YAML-edit preservation.45 distinct CPU cases pass;
+three historical/shared checks remain explicitly excluded for an absent baseline
+commit and inherited Ming/YuE2 declaration style. GPU and owner UI/build are not
+accepted by these checks. See `docs/audits/IRIS_3B_DIAGNOSTICS_2026_10.md`.
+Census is134 bounded CPU reviews, five bounded GPU reviews,244 pending individual
+reviews and two notices, totaling385.

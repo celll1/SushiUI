@@ -673,5 +673,35 @@
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_objective_contract_test.py",
     "scope": "native configによるflow/velocity検出（directory/single/shard、generic metadata優先しない）、API LoRA/full・YAML/editでauto/native×strict false/true保持。5不正pairのAPI拒否とdirect fullのcomponent loader前拒否、native tiny full実更新/保存、OpenAPI/runtime default/description一致。strict=falseでも未対応objectiveは拒否。公式3ファイルの旧DDPM/epsilon→新flow/velocityはheaderのみ実証。[objective audit](../audits/IRIS_3B_OBJECTIVE_CONTRACT_2026_10.md)。実API/UI/GPUの新規受入ではない。"
+  },
+  "convergence_diagnostics_enable": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_diagnostics_test.py",
+    "scope": "tiny native full・診断/debug/tracking off/onでlossと全parameter完全一致、RGB companionと6 finite metrics、正規化RGB統計/PNG独立値、debug index0/1→resume2、diag step3、optimizer counters3。interval0/2/3実cadenceと通常sample継続、LoRA/full API-YAML-editで全6項目/interval0/1/2/5保持。[diagnostics audit](../audits/IRIS_3B_DIAGNOSTICS_2026_10.md)。tracking累積基準のresume継続、LoRA数値/GPU/実API/UIは未受入。shared regression3項目の制限はauditに明記。"
+  },
+  "convergence_diagnostics_interval": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_diagnostics_test.py",
+    "scope": "tiny native full・診断/debug/tracking off/onでlossと全parameter完全一致、RGB companionと6 finite metrics、正規化RGB統計/PNG独立値、debug index0/1→resume2、diag step3、optimizer counters3。interval0/2/3実cadenceと通常sample継続、LoRA/full API-YAML-editで全6項目/interval0/1/2/5保持。[diagnostics audit](../audits/IRIS_3B_DIAGNOSTICS_2026_10.md)。tracking累積基準のresume継続、LoRA数値/GPU/実API/UIは未受入。shared regression3項目の制限はauditに明記。"
+  },
+  "debug_latents": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_diagnostics_test.py",
+    "scope": "tiny native full・診断/debug/tracking off/onでlossと全parameter完全一致、RGB companionと6 finite metrics、正規化RGB統計/PNG独立値、debug index0/1→resume2、diag step3、optimizer counters3。interval0/2/3実cadenceと通常sample継続、LoRA/full API-YAML-editで全6項目/interval0/1/2/5保持。[diagnostics audit](../audits/IRIS_3B_DIAGNOSTICS_2026_10.md)。tracking累積基準のresume継続、LoRA数値/GPU/実API/UIは未受入。shared regression3項目の制限はauditに明記。"
+  },
+  "debug_latents_every": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_diagnostics_test.py",
+    "scope": "tiny native full・診断/debug/tracking off/onでlossと全parameter完全一致、RGB companionと6 finite metrics、正規化RGB統計/PNG独立値、debug index0/1→resume2、diag step3、optimizer counters3。interval0/2/3実cadenceと通常sample継続、LoRA/full API-YAML-editで全6項目/interval0/1/2/5保持。[diagnostics audit](../audits/IRIS_3B_DIAGNOSTICS_2026_10.md)。tracking累積基準のresume継続、LoRA数値/GPU/実API/UIは未受入。shared regression3項目の制限はauditに明記。"
+  },
+  "param_tracking": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_diagnostics_test.py",
+    "scope": "tiny native full・診断/debug/tracking off/onでlossと全parameter完全一致、RGB companionと6 finite metrics、正規化RGB統計/PNG独立値、debug index0/1→resume2、diag step3、optimizer counters3。interval0/2/3実cadenceと通常sample継続、LoRA/full API-YAML-editで全6項目/interval0/1/2/5保持。[diagnostics audit](../audits/IRIS_3B_DIAGNOSTICS_2026_10.md)。tracking累積基準のresume継続、LoRA数値/GPU/実API/UIは未受入。shared regression3項目の制限はauditに明記。"
+  },
+  "param_tracking_interval": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_diagnostics_test.py",
+    "scope": "tiny native full・診断/debug/tracking off/onでlossと全parameter完全一致、RGB companionと6 finite metrics、正規化RGB統計/PNG独立値、debug index0/1→resume2、diag step3、optimizer counters3。interval0/2/3実cadenceと通常sample継続、LoRA/full API-YAML-editで全6項目/interval0/1/2/5保持。[diagnostics audit](../audits/IRIS_3B_DIAGNOSTICS_2026_10.md)。tracking累積基準のresume継続、LoRA数値/GPU/実API/UIは未受入。shared regression3項目の制限はauditに明記。"
   }
 }

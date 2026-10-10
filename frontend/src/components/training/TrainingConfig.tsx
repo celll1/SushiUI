@@ -381,8 +381,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const referenceImageInputRefs = useRef<Record<number, HTMLInputElement | null>>({});
 
   // Debug options (Phase 3f: migrated to params)
-  const debugLatents = params.debug_latents ?? false;
-  const debugLatentsEvery = params.debug_latents_every ?? 50;
+  const convergenceDiagnostics = params.convergence_diagnostics_enable ?? schemaTrainingDefaults?.convergence_diagnostics_enable;
+  const convergenceDiagnosticsInterval = params.convergence_diagnostics_interval ?? schemaTrainingDefaults?.convergence_diagnostics_interval;
+  const debugLatents = params.debug_latents ?? schemaTrainingDefaults?.debug_latents;
+  const debugLatentsEvery = params.debug_latents_every ?? schemaTrainingDefaults?.debug_latents_every;
 
   // Reference image conditioning — Phase 3k: migrated to params
   const useReferenceImages = params.use_reference_images ?? false;
@@ -395,8 +397,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const visionEncoderLr = localVisionEncoderLrText;
 
   // Parameter change tracking — Phase 3k: migrated to params
-  const paramTracking = params.param_tracking ?? false;
-  const paramTrackingInterval = params.param_tracking_interval ?? 100;
+  const paramTracking = params.param_tracking ?? schemaTrainingDefaults?.param_tracking;
+  const paramTrackingInterval = params.param_tracking_interval ?? schemaTrainingDefaults?.param_tracking_interval;
 
   // Priority training (one entry per line in textarea)
   const [priorityEnabled, setPriorityEnabled] = useState(false);
@@ -8234,7 +8236,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <label className="text-sm text-gray-300">Convergence Diagnostics</label>
               <input
                 type="checkbox"
-                checked={params.convergence_diagnostics_enable ?? false}
+                checked={Boolean(convergenceDiagnostics)}
                 onChange={(e) => updateParam("convergence_diagnostics_enable", e.target.checked)}
                 className="rounded bg-gray-700 border-gray-600 text-blue-600 focus:ring-blue-500"
               />
@@ -8243,6 +8245,27 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               Measures drift/graying and 8px grid noise without altering training dynamics. Saves 3 companion images (single-step x0, rollout, GT roundtrip) and records diagnostic metrics.
             </p>
           </div>
+
+          {convergenceDiagnostics && <div>
+            <label className="block text-xs text-gray-400 mb-1">Diagnostics interval (steps)</label>
+            <input type="number" min="0" step="1" value={convergenceDiagnosticsInterval ?? ""}
+              disabled={convergenceDiagnosticsInterval === undefined}
+              onChange={(e) => updateParam("convergence_diagnostics_interval",
+                e.target.value === "" ? undefined : parseInt(e.target.value))}
+              onBlur={(e) => {
+                const value = Number(e.target.value);
+                if (e.target.value === "" || !Number.isInteger(value) || value < 0) {
+                  updateParam("convergence_diagnostics_interval", schemaTrainingDefaults?.convergence_diagnostics_interval);
+                }
+              }}
+              className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-sm" />
+            <p className="text-xs text-gray-500 mt-1">0 disables evaluation. Measurements run at scheduled sample boundaries.</p>
+          </div>}
+
+          {isIris3BModel && <p className="text-xs text-gray-400">
+            Iris diagnostics use RGB pixels directly. Channel mean/std measure normalized
+            RGB, and GT metrics need a reference image on the first sample prompt.
+          </p>}
 
           {/* Crop decode is consumed only by these four training paths. */}
           {(["sd15", "sdxl", "sensenova", "zimage"].includes(baseModelArch ?? "")) &&
@@ -8802,7 +8825,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             <input
               type="checkbox"
               id="debug-latents"
-              checked={debugLatents}
+              checked={Boolean(debugLatents)}
               onChange={(e) => updateParam("debug_latents", e.target.checked)}
               className="w-4 h-4 text-blue-600 bg-gray-700 border-gray-600 rounded focus:ring-blue-500"
             />
@@ -8818,8 +8841,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <input
                 type="number"
                 min="0"
-                value={debugLatentsEvery}
-                onChange={(e) => updateParam("debug_latents_every", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("debug_latents_every", 50); }}
+                value={debugLatentsEvery ?? ""}
+                disabled={debugLatentsEvery === undefined}
+                onChange={(e) => updateParam("debug_latents_every", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("debug_latents_every", schemaTrainingDefaults?.debug_latents_every); }}
                 className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-sm focus:outline-none focus:border-blue-500"
                 placeholder="e.g., 50"
               />
@@ -8852,7 +8876,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             <input
               type="checkbox"
               id="param-tracking"
-              checked={paramTracking}
+              checked={Boolean(paramTracking)}
               onChange={(e) => updateParam("param_tracking", e.target.checked)}
               className="w-4 h-4 text-blue-600 bg-gray-700 border-gray-600 rounded focus:ring-blue-500"
             />
@@ -8867,9 +8891,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <input
                 type="number"
                 min="1"
-                value={paramTrackingInterval}
+                value={paramTrackingInterval ?? ""}
+                disabled={paramTrackingInterval === undefined}
                 onChange={(e) => updateParam("param_tracking_interval", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))}
-                onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("param_tracking_interval", 100); }}
+                onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("param_tracking_interval", schemaTrainingDefaults?.param_tracking_interval); }}
                 className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-sm focus:outline-none focus:border-blue-500"
                 placeholder="e.g., 100"
               />

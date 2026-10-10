@@ -13849,8 +13849,7 @@ class BaseTrainer(ABC):
     def capture_predicted_latent(self, latent: Optional[torch.Tensor]) -> None:
         """Take this forward's single-step x_0 for the convergence diagnostics.
 
-        Called from ``ops/crop_decode_loss.compute_crop_decode_loss`` -- the one
-        producer -- on every step of a diagnostics run, so what
+        Called by the architecture's x0 producer on each diagnostics forward; what
         ``_run_convergence_diagnostics`` reads is the LAST micro-batch of the
         step just finished, not a value re-derived at the sampling step. The
         step-0 sample runs before any forward, so its diagnostics have no x_0.
@@ -13869,6 +13868,13 @@ class BaseTrainer(ABC):
                 latent.device.type != "cpu" or latent.dtype != torch.float32):
             self._last_predicted_latent = latent.to("cpu", torch.float32)
 
+    def _convergence_diagnostics_due(self, step: int) -> bool:
+        enabled = getattr(self, "convergence_diagnostics_enable",
+                          _TRAINING_DEFAULTS["convergence_diagnostics_enable"])
+        interval = getattr(self, "convergence_diagnostics_interval",
+                           _TRAINING_DEFAULTS["convergence_diagnostics_interval"])
+        return bool(enabled) and interval > 0 and step % interval == 0
+
     def _run_convergence_diagnostics(
         self,
         current_step: int,
@@ -13877,10 +13883,7 @@ class BaseTrainer(ABC):
     ) -> None:
         """Phase 1: Convergence diagnostics measurement and companion snapshot saving.
 
-        ``_last_predicted_latent`` (``capture_predicted_latent``) and
-        ``_diag_gt_latent`` are both in the DECODER's domain -- a raw
-        ``vae.encode`` sample, not a normalised training latent -- which is what
-        makes the ``vae.decode`` below and the channel gap comparable.
+        Prediction and GT share decoder-domain latents, or normalized RGB for Iris.
 
         Saves up to 3 companion images:
           1. Single-step x0 prediction (samples/step_{step:06d}_diag_single_x0.png)
@@ -13923,6 +13926,8 @@ class BaseTrainer(ABC):
                     ref_pil = Image.open(gt_ref_path).convert("RGB")
                     # Try VAE encode -> decode roundtrip if trainer.vae exists
                     roundtrip_pil = ref_pil
+                    if getattr(self, "is_iris_3b", False):
+                        self._diag_gt_latent = TF.to_tensor(ref_pil).unsqueeze(0) * 2.0 - 1.0
                     if hasattr(self, "vae") and self.vae is not None and hasattr(self.vae, "encode") and hasattr(self.vae, "decode"):
                         with torch.no_grad():
                             ref_tensor = TF.to_tensor(ref_pil).unsqueeze(0).to(device=self.device, dtype=self.vae.dtype) * 2.0 - 1.0
@@ -13947,7 +13952,10 @@ class BaseTrainer(ABC):
 
             single_x0_img: Optional[Image.Image] = None
             single_x0_t: Optional[torch.Tensor] = None
-            if self._last_predicted_latent is not None and hasattr(self, "vae") and self.vae is not None and hasattr(self.vae, "decode"):
+            if self._last_predicted_latent is not None and getattr(self, "is_iris_3b", False):
+                pixels = self._last_predicted_latent.detach().float().cpu()
+                single_x0_img = TF.to_pil_image(((pixels.clamp(-1, 1) + 1) / 2).squeeze(0))
+            elif self._last_predicted_latent is not None and hasattr(self, "vae") and self.vae is not None and hasattr(self.vae, "decode"):
                 try:
                     with torch.no_grad():
                         z = self._last_predicted_latent.to(device=self.device, dtype=self.vae.dtype)
@@ -14355,7 +14363,7 @@ class BaseTrainer(ABC):
             )
             self._mark_step0_sample_done()
             print(f"{self.log_prefix} [Step 0] Saved sample to {step0_sample_path.relative_to(self.output_dir)}")
-            if getattr(self, "convergence_diagnostics_enable", False):
+            if self._convergence_diagnostics_due(0):
                 self._run_convergence_diagnostics(
                     0,
                     rollout_sample=sample,
@@ -21536,7 +21544,7 @@ class BaseTrainer(ABC):
                                 else:
                                     on_demand_files.extend(path.name for path in saved_paths)
                                     on_demand_seeds.extend([actual_seed] * len(saved_paths))
-                                if getattr(self, "convergence_diagnostics_enable", False) and sample_idx == 0:
+                                if sample_idx == 0 and self._convergence_diagnostics_due(sample_step):
                                     self._run_convergence_diagnostics(
                                         sample_step,
                                         rollout_sample=sample,

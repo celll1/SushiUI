@@ -28184,12 +28184,12 @@ components:
         convergence_diagnostics_enable:
           type: 'boolean'
           default: false
-          description: Enable convergence diagnostics instrumentation (Phase 1).
+          description: Enable convergence diagnostics instrumentation. Iris-3B uses normalized RGB for single-step and channel statistics without a VAE; GT metrics require a reference image in the first sample prompt.
         convergence_diagnostics_interval:
           type: 'integer'
           minimum: 0
           default: 100
-          description: Convergence diagnostics evaluation interval in steps.
+          description: Convergence diagnostics evaluation interval in steps. Runs at matching scheduled sample boundaries; zero disables evaluation.
         enable_bucketing:
           type: 'boolean'
           default: false

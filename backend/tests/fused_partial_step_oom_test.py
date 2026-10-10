@@ -321,6 +321,8 @@ def _recovery_stub(rig=None, fused=True, batch=1, on_forward_backward=None):
 
     stub = SimpleNamespace(
         log_prefix="[Recovery]",
+        is_qwen_image_21=False,
+        is_ming_image_01=False,
         use_fused_backward=fused,
         fused_optimizer_groups=None,
         activation_dispatcher=None,
@@ -479,7 +481,10 @@ def test_the_proactive_splitter_refuses_both_fused_flavours():
     from their hooks too and were being split."""
     fn = _function("_activation_dispatch_begin")
     body = ast.unparse(fn)
-    assert "if fused_backward_active(self):" in body
+    assert "if not activation_dispatch_can_microbatch(self):" in body
+    from core.training.base_trainer import activation_dispatch_can_microbatch
+    for fields in (dict(use_fused_backward=True),dict(fused_optimizer_groups=object())):
+        assert not activation_dispatch_can_microbatch(SimpleNamespace(**fields))
     assert 'getattr(self, "use_fused_backward", False)' not in body
 
 
@@ -849,26 +854,24 @@ def test_the_seam_is_defined_once_and_overridden_by_no_trainer():
 def test_the_fused_install_is_not_gated_on_any_architecture():
     """Block Swap installs the hooks for whichever architecture asked for it;
     SenseNova's full fine-tune is an ADDITIONAL entry point, not the only one."""
-    idx = BASE_TRAINER_SRC.index("elif optimizer_type.lower() in FUSED_BACKWARD_OPTIMIZERS:")
-    branch = BASE_TRAINER_SRC[idx:BASE_TRAINER_SRC.index(
-        "elif optimizer_type.lower() in self._BLOCK_SWAP_UNSUPPORTED_OPTIMIZERS:"
-    )]
-    assert "self._setup_fused_backward_pass(optimizer_type)" in branch
-    assert "is_sensenova" not in branch
-    # And neither the recovery path nor the refusal asks about the architecture.
-    for name in ("_forward_backward_with_oom_recovery",
-                 "_refuse_partial_fused_step",
-                 "_partial_fused_step_message"):
-        body = ast.unparse(_function(name))
-        assert "is_sensenova" not in body and "self.is_" not in body, name
+    tree = ast.parse(BASE_TRAINER_SRC)
+    branch = next(n for n in ast.walk(tree) if isinstance(n,ast.If)
+        and ast.unparse(n.test)=="optimizer_type.lower() in FUSED_BACKWARD_OPTIMIZERS")
+    assert "self._setup_fused_backward_pass(optimizer_type)" in ast.unparse(branch)
+    assert "self.is_" not in ast.unparse(branch.test)
+    for name in ("_refuse_partial_fused_step", "_partial_fused_step_message"):
+        assert "self.is_" not in ast.unparse(_function(name)), name
+    handlers=[n for n in ast.walk(_function("_forward_backward_with_oom_recovery"))
+        if isinstance(n,ast.ExceptHandler) and "self._refuse_partial_fused_step(e)" in ast.unparse(n)]
+    assert handlers and all("self.is_" not in ast.unparse(n) for n in handlers)
 
 
 def test_every_training_capable_architecture_reaches_it():
-    """All 13 run BaseTrainer.train; the two subclasses that wrap it wrap it in
-    a `finally`, with no handler that could swallow the refusal."""
+    """Diffusion wrappers propagate refusal; the separate YuE2 AR loop cannot fuse."""
     from core.training.arch import ARCH_REGISTRY
 
-    assert len(ARCH_REGISTRY) == 13
+    from api.arch_capabilities import TRAINING_DECLARED_ARCHS
+    assert set(ARCH_REGISTRY)==set(TRAINING_DECLARED_ARCHS)
     for module in ("lora_trainer.py", "full_parameter_trainer.py"):
         tree = ast.parse((BACKEND / "core" / "training" / module).read_text(encoding="utf-8"))
         overrides = [
@@ -881,7 +884,16 @@ def test_every_training_capable_architecture_reaches_it():
             # The wrapper itself catches nothing; the teardown inside its
             # `finally` has its own try, which cannot see the refusal.
             assert outer[0].handlers == []
-            assert ast.unparse(outer[0].body) == "return super().train(*args, **kwargs)"
+            assert ast.unparse(outer[0].body[-1]) == "return super().train(*args, **kwargs)"
+            alternate=[n for n in ast.walk(node) if isinstance(n,ast.Return)
+                and "train_abc_ar_loop" in ast.unparse(n)]
+            if alternate:
+                assert len(alternate)==1
+                routes=[n for n in ast.walk(node) if isinstance(n,ast.If)
+                    and ast.unparse(n.test)=="getattr(self, 'is_yue2', False)"]
+                assert routes and alternate[0] in list(ast.walk(routes[0]))
+                from api.arch_capabilities import TRAINING_FEATURE_UNSUPPORTED
+                assert {"block_swap","fused_optimizer_groups"} <= set(TRAINING_FEATURE_UNSUPPORTED["yue2"])
 
 
 @pytest.mark.parametrize("optimizer_type", [

@@ -534,8 +534,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const numOptimizerGroups = params.num_optimizer_groups ?? schemaTrainingDefaults?.num_optimizer_groups;
 
   // Per-bucket activation offload dispatcher
-  const activationDispatchEnable = params.activation_dispatch_enable ?? false;
-  const activationDispatchMarginGb = params.activation_dispatch_margin_gb ?? 1.0;
+  const activationDispatchEnable = params.activation_dispatch_enable ?? schemaTrainingDefaults?.activation_dispatch_enable;
+  const activationDispatchMarginGb = params.activation_dispatch_margin_gb ?? schemaTrainingDefaults?.activation_dispatch_margin_gb;
 
   // Multi Noise-Timestep (MNT) settings
   const multiNoiseTimesteps = params.multi_noise_timesteps ?? schemaTrainingDefaults?.multi_noise_timesteps;
@@ -6701,7 +6701,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <input
                   type="checkbox"
                   id="activation-dispatch-enable"
-                  checked={activationDispatchEnable}
+                  checked={Boolean(activationDispatchEnable)}
+                  disabled={params.activation_dispatch_enable === undefined && !schemaTrainingDefaults}
                   onChange={(e) => updateParam("activation_dispatch_enable", e.target.checked)}
                   className="w-4 h-4"
                 />
@@ -6719,7 +6720,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <label className="flex items-center gap-2 text-xs text-gray-300 cursor-pointer">
                     <input
                       type="checkbox"
-                      checked={params.activation_dispatch_allow_batch_reduction ?? true}
+                      checked={Boolean(params.activation_dispatch_allow_batch_reduction ?? schemaTrainingDefaults?.activation_dispatch_allow_batch_reduction)}
                       onChange={(e) => updateParam("activation_dispatch_allow_batch_reduction", e.target.checked)}
                       className="w-4 h-4"
                     />
@@ -6730,7 +6731,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   </p>
                   <label className="block text-xs text-gray-300">Activation Transfer</label>
                   <select
-                    value={params.activation_offload_transfer_mode ?? "sync"}
+                    value={params.activation_offload_transfer_mode ?? schemaTrainingDefaults?.activation_offload_transfer_mode ?? ""}
                     onChange={(e) => updateParam("activation_offload_transfer_mode", e.target.value as "sync" | "async")}
                     className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs"
                   >
@@ -6740,13 +6741,13 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <p className="text-xs text-gray-500">
                     Async overlaps device-to-host saves with compute. Restores wait on CUDA events; tensors beyond the fixed pinned budget fall back to synchronous pageable copies.
                   </p>
-                  {(params.activation_offload_transfer_mode ?? "sync") === "async" && (
+                  {(params.activation_offload_transfer_mode ?? schemaTrainingDefaults?.activation_offload_transfer_mode) === "async" && (
                     <div>
                       <label className="block text-xs text-gray-300 mb-1">Pinned Arena Budget (MB)</label>
                       <input
                         type="number" min={64} max={16384} step={64}
-                        value={params.activation_offload_pinned_budget_mb ?? 2048}
-                        onChange={(e) => updateParam("activation_offload_pinned_budget_mb", Math.max(64, Math.min(16384, parseInt(e.target.value) || 2048)))}
+                        value={params.activation_offload_pinned_budget_mb ?? schemaTrainingDefaults?.activation_offload_pinned_budget_mb ?? ""}
+                        onChange={(e) => updateParam("activation_offload_pinned_budget_mb", e.target.value === "" ? undefined : Number(e.target.value))}
                         className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs"
                       />
                     </div>
@@ -6757,15 +6758,35 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <input
                     type="number"
                     id="activation-dispatch-margin"
-                    value={activationDispatchMarginGb}
-                    onChange={(e) => updateParam("activation_dispatch_margin_gb", e.target.value === '' ? (undefined as any) : parseFloat(e.target.value))}
-                    onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("activation_dispatch_margin_gb", 1.0); }}
+                    value={activationDispatchMarginGb ?? ""}
+                    onChange={(e) => updateParam("activation_dispatch_margin_gb", e.target.value === '' ? undefined : Number(e.target.value))}
+                    onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("activation_dispatch_margin_gb", undefined); }}
                     min={0}
                     step="any"
                     className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs"
                   />
                   <p className="text-xs text-gray-500 mt-1">
                     Headroom kept free when deciding offload, to avoid driver spill.
+                  </p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {([
+                      ["activation_dispatch_seed_coef", "Initial GiB / workload cell", undefined, "any"],
+                      ["activation_dispatch_residual_frac", "Initial resident fraction", 1, 0.05],
+                      ["activation_dispatch_threshold_mb", "Saved-tensor threshold (MB)", undefined, 1],
+                    ] as const).map(([key, label, max, step]) => (
+                      <label key={key} className="text-xs text-gray-400">
+                        {label}
+                        <input type="number" min={0} max={max} step={step}
+                          value={params[key] ?? schemaTrainingDefaults?.[key] ?? ""}
+                          disabled={params[key] === undefined && !schemaTrainingDefaults}
+                          onChange={(e) => updateParam(key, e.target.value === "" ? undefined : Number(e.target.value))}
+                          className="mt-1 w-full px-2 py-1 bg-gray-700 rounded" />
+                      </label>
+                    ))}
+                  </div>
+                  <p className="text-xs text-gray-500">
+                    Initial estimates are calibrated from measured peaks and packed bytes.
+                    {isIris3BModel && " Iris uses full RGB dimensions and a separate predictor. GPU offload speed and memory savings remain unmeasured."}
                   </p>
                 </div>
               )}

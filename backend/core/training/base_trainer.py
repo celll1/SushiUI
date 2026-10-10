@@ -11909,7 +11909,8 @@ class BaseTrainer(ABC):
         OOM), which is required on Windows WDDM where overruns spill silently
         instead of raising. Disabled / non-CUDA paths return (None, None).
         """
-        if not self.activation_dispatch_enable or not torch.cuda.is_available():
+        device = torch.device(self.device)
+        if not self.activation_dispatch_enable or device.type != "cuda" or not torch.cuda.is_available():
             return None, None
         try:
             family, lh, lw, lt, bs = self._actdispatch_workload_key(
@@ -11926,10 +11927,10 @@ class BaseTrainer(ABC):
         # serving inference/UI during training), unlike a one-shot startup budget
         # (which could latch a transiently-low value and choke the whole run).
         GB = 1024 ** 3
-        resident_gb = torch.cuda.memory_allocated() / GB
-        free_gb = torch.cuda.mem_get_info()[0] / GB
-        reserved_gb = torch.cuda.memory_reserved() / GB
-        total_gb = torch.cuda.get_device_properties(0).total_memory / GB
+        resident_gb = torch.cuda.memory_allocated(device) / GB
+        free_gb = torch.cuda.mem_get_info(device)[0] / GB
+        reserved_gb = torch.cuda.memory_reserved(device) / GB
+        total_gb = torch.cuda.get_device_properties(device).total_memory / GB
         headroom_gb = (free_gb + (reserved_gb - resident_gb)) - self.activation_dispatch_margin_gb
         if getattr(self, "is_ming_image_01", False):
             from core.models.ming_image_01.training_memory import pending_gradient_bytes
@@ -11944,7 +11945,7 @@ class BaseTrainer(ABC):
             # adapts to co-located VRAM use) is what actually prevents spills.
             try:
                 frac = max(0.80, min(0.985, (total_gb - 1.0) / total_gb))
-                torch.cuda.set_per_process_memory_fraction(frac)
+                torch.cuda.set_per_process_memory_fraction(frac, device)
                 print(f"{self.log_prefix} [ActDispatch] enabled (total~{total_gb:.1f}GB, "
                       f"resident~{resident_gb:.1f}GB, headroom~{headroom_gb:.1f}GB, "
                       f"margin={self.activation_dispatch_margin_gb}GB, "
@@ -12033,7 +12034,7 @@ class BaseTrainer(ABC):
             )
         from core.memory_management import AsyncActivationOffloader, offload_activations
         try:
-            torch.cuda.reset_peak_memory_stats()
+            torch.cuda.reset_peak_memory_stats(device)
         except Exception:
             pass
         # Measured offloadable volume for this step: offload_activations increments
@@ -12077,7 +12078,7 @@ class BaseTrainer(ABC):
         if disp is None:
             return
         try:
-            peak_gb = torch.cuda.max_memory_allocated() / (1024 ** 3)
+            peak_gb = torch.cuda.max_memory_allocated(self.device) / (1024 ** 3)
             if getattr(self, "_actdispatch_oom", False):
                 # This step raised OOM under the cap -> its true activation exceeds
                 # the headroom (the measured peak is only the capped lower bound).

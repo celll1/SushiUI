@@ -2051,3 +2051,59 @@ including existing mutable memory, stochastic depth, TREAD, REPA, dataset rebase
 concept continuation and configuration/capability suites. The16 existing mutable
 optimizer-test scheduler warnings are reported by pytest; no GPU or owner build
 acceptance is implied.
+
+
+### Activation dispatch controls and selected-device telemetry
+
+Iris already has its own full-RGB workload family in the shared activation
+dispatcher. All8 existing controls reach full/LoRA config and edit round trips.
+The audit found total VRAM queried GPU0 while other queries used the current
+CUDA device. All live allocated/reserved/free/total/peak queries and allocator
+caps now explicitly target the trainer device; a CPU trainer returns before any
+CUDA telemetry even when another process/device makes CUDA available. This fixes
+predictor budgeting for a selected nonzero GPU without claiming physical hardware
+acceptance. Other architectures use the same corrected shared method.
+
+Twelve new CPU cases use virtual CUDA2 telemetry and an instrumented context/mock
+async engine. Independent cold-start arithmetic on RGB32×48/batch4 verifies
+fast/offload/escalate decisions and micro2; fixed/fused execution lowers threshold
+instead of splitting. Reported packed-byte/peak inputs check calibration and
+exclude lowered-threshold offload measurements from the default predictor.
+The test verifies context arguments, bounded-budget engine creation/reuse and
+family-isolated predictors. Those mock bytes are not measured Iris GPU transfers.
+It does not execute pinned allocation, CUDA events, D2H/H2D or micro-batch training
+gradients. Physical memory/performance/quality and public worker acceptance remain
+open. The real tiny full/LoRA constructor/API/YAML/edit checks are CPU only.
+
+The existing frontend dispatcher defaults now come from the central schema rather
+than repeated false/true/sync/2048/1 literals. Seed coefficient, initial resident
+fraction and saved-tensor threshold are exposed using existing typed PARAM_KEYS
+fields, with empty values omitted so server defaults apply. Input/preset/edit,
+request pass-through, async budget visibility and create/error paths are statically
+reviewed. Owner build/typecheck/browser verification is still pending. An initial
+text replacement touched unrelated float controls; static diff review caught it,
+and the final change is limited to dispatcher controls.
+
+Related regression initially reports258 passes,3 hardware skips,356 subtests and
+14 stale shared OOM-test failures. The recovery implementation is AST-identical
+to HEAD: mocks lacked is_qwen_image_21/is_ming_image_01, an old assertion expected
+an earlier policy predicate/elif spelling, and a registry-size13 assertion predated
+18 registered handlers. The repaired tests retain real partial-update detection,
+no unsafe retry, fatal-error precedence and generic diffusion exception propagation.
+They inspect the current predicate behavior and distinguish the explicit YuE2 AR
+route (block swap/fused groups unavailable) from the shared diffusion loop.
+LoRA's resume prelude and the YuE2 route in both wrappers are now accounted for.
+Final OOM+Iris dispatch suites pass61 cases, yielding272 distinct passing related
+cases plus3 skipped hardware tests and356 subtests. Backend py_compile/real import
+and the final tests leave CUDA uninitialized. This is not a passing GPU gate.
+
+The census is154 bounded CPU,5 bounded GPU,6 pending refusals,44 foreign-model
+static reviews,174 unassessed and2 notices, total385. Anima-specific CPU-offload
+checkpoint flags are separate from these shared dispatcher controls and remain
+unassessed for Iris in this subset.
+
+Main a7f4ef42 compares paired field anchoring with normalized conditioning contrast
+on200 matched frozen-body exposures. Contrast error improves while field error
+and held face/figure quality worsen; the recipe is rejected and remains private.
+No Iris objective, topology or initialization adopts it. Fusion-boundary diagnosis
+and quality-preserving public U-net acceptance remain open.

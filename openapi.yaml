@@ -28282,6 +28282,9 @@ components:
             txt_in only when true; Ming LoRA similarly targets cap_embedder.1 only
             when true. Ming full fine-tuning null inherits DiT trainability; true/false
             explicitly train/freeze its caption bridge, including normalization.
+            Iris full/LoRA null inherits train_unet for y_embedder; true/false
+            independently train/freeze that bridge. Iris LoRA uses adapter branches
+            on bridge Linears, and full fine-tuning includes bridge normalization.
             This is not text-encoder training or a VAE swap.
           example: true
         adapter_lr:

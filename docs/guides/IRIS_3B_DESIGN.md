@@ -1738,3 +1738,41 @@ It changes clipping and stochastic-rounding draw consumption too; it does not
 establish a sole cause or replace full training. Teacher field retention in joint
 adaptation is only a next experiment. No Iris default or topology is changed by
 these observations.
+
+
+### Conditioning bridge trainability and component learning rate
+
+Iris now accepts shared train_adapter/adapter_lr for full and LoRA. Null preserves
+its prior policy: y_embedder inherits train_unet and belongs to the existing unet
+group. Explicit true/false independently trains/freezes the bridge, and an explicit
+choice or rate gives its selected parameters a separate adapter group. Full owns
+all bridge parameters including normalization; LoRA owns only adapter branches on
+bridge Linears. train_unet=false plus train_adapter=true selects bridge-only
+training. LR0 holds selected bridge weights still while optimizer counters advance.
+The external Qwen text encoder remains frozen and its training gate stays pending.
+
+Actual tiny full/LoRA2-update save and step3 continuation covers default, frozen,
+independent LR, bridge-only, LR0 and inherited bridge with independent LR. Changed
+parameter domains match ownership, group rates/components match independent
+expectations and saved full/LoRA inference matches the trained model. API/YAML/edit
+preserve controls; runner and frontend empty-scope guards now allow explicit Iris
+bridge-only. OpenAPI/runtime/default descriptions agree; negative/nonfinite LR is
+refused.101 related bridge, existing Iris full/LoRA and shared LR cases pass.
+Compile and real imports leave CUDA untouched. The initial new-test failures were
+an incorrect learning_rate argument location, corrected in the test; no training
+API signature was changed. The runner-test call order was also corrected before
+final verification, and its negative empty-scope case verifies refusal remains.
+
+Frontend card, types, request payload and submit guards were statically reviewed.
+Owner build/typecheck/browser, official-weight GPU bridge updates, actual public
+training worker and explicit bridge controls with packed/hybrid/block swap or
+other adapter families remain acceptance work. Default adapter-family regression
+passes; that does not prove every new combination. Census is137 bounded CPU,5
+bounded GPU,6 pending-component refusal reviews,44 foreign-model static reviews,
+191 unassessed and2 notices, total385.
+
+Mainb5ce05ec tests joint Anima training with a frozen native-field teacher anchor.
+Its matched222 updates reduce field error but held outputs still fail composition
+and retain a horizontal band, so the recipe is rejected as a default remedy.
+Teacher compute/memory are separately recorded. Guided conditional/unconditional
+field retention is only the next experiment; no Iris training loss/default changes.

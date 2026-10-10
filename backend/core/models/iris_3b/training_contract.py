@@ -1,4 +1,5 @@
 """The native Iris training objective cannot be changed by shared settings."""
+import math
 from api.param_defaults import TRAINING_DEFAULTS
 
 
@@ -24,3 +25,10 @@ def validate_training_components(options):
 def validate_training_options(options):
     validate_training_objective(options)
     validate_training_components(options)
+    choice = options.get('train_adapter', TRAINING_DEFAULTS['train_adapter'])
+    if choice is not None and type(choice) is not bool:
+        raise ValueError('Iris train_adapter requires a boolean or null')
+    rate = options.get('adapter_lr', TRAINING_DEFAULTS['adapter_lr'])
+    if rate is not None and (isinstance(rate, bool) or not isinstance(rate, (int, float))
+                             or not math.isfinite(rate) or rate < 0):
+        raise ValueError('Iris adapter_lr requires a finite nonnegative rate or null')

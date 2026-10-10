@@ -15447,8 +15447,10 @@ class TrainingRunCreateRequest(BaseModel):
     # that component's loss -- is refused. None keeps the "defaults to
     # learning_rate" fallback.
     unet_lr: Optional[float] = Field(default=None, ge=0)  # Defaults to learning_rate if None
-    train_adapter: Optional[bool] = TRAINING_DEFAULTS["train_adapter"]
-    adapter_lr: Optional[float] = Field(default=TRAINING_DEFAULTS["adapter_lr"], ge=0)
+    train_adapter: Optional[bool] = Field(default=TRAINING_DEFAULTS["train_adapter"],
+        description="Train the architecture's conditioning bridge/adapter. Null preserves\nits existing method-specific policy. Qwen-Image 2.1 LoRA targets\ntxt_in only when true; Ming LoRA similarly targets cap_embedder.1 only\nwhen true. Ming full fine-tuning null inherits DiT trainability; true/false\nexplicitly train/freeze its caption bridge, including normalization.\nIris full/LoRA null inherits train_unet for y_embedder; true/false\nindependently train/freeze that bridge. Iris LoRA uses adapter branches\non bridge Linears, and full fine-tuning includes bridge normalization.\nThis is not text-encoder training or a VAE swap.\n")
+    adapter_lr: Optional[float] = Field(default=TRAINING_DEFAULTS["adapter_lr"], ge=0,
+        description="Independent conditioning adapter learning rate. Null keeps the\narchitecture's existing rate; zero deliberately holds it still.\n")
     full_finetune_dequantize_int8_base: bool = TRAINING_DEFAULTS["full_finetune_dequantize_int8_base"]
     training_export_format: Literal["none", "int8_convrot"] = Field(
         default=TRAINING_DEFAULTS["training_export_format"],
@@ -16301,7 +16303,7 @@ def _check_adapter_params(request: "TrainingRunCreateRequest") -> None:
     from core.training.training_config import _detect_arch
 
     arch = _detect_arch(request.base_model_path)
-    if arch not in {"qwen_image_21", "anima", "ming_image_01"}:
+    if arch not in {"qwen_image_21", "anima", "ming_image_01", "iris_3b"}:
         raise HTTPException(
             status_code=400,
             detail=f"train_adapter/adapter_lr are not supported for {arch}",

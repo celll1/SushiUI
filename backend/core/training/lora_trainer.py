@@ -242,7 +242,7 @@ class LoRATrainer(BaseTrainer):
 
         adapter_only = (self.config.get("train_adapter") is True
                         and getattr(getattr(self, "arch", None), "name", None)
-                        in {"qwen_image_21", "anima", "ming_image_01"})
+                        in {"qwen_image_21", "anima", "ming_image_01", "iris_3b"})
         if self.train_unet or adapter_only:
             unet_count = self.adapter.apply_lora_to_unet(self.lora_layers)
             print(f"{self.log_prefix} Injected {unet_count} LoRA layers into U-Net/Transformer")

@@ -1,9 +1,22 @@
 """Full Iris transformer ownership and strict native artifact writing."""
 
 from pathlib import Path
+from api.param_defaults import TRAINING_DEFAULTS
 
 from core.training.adapters.base_adapter import (
     BaseFullParameterAdapter, BaseLoRAAdapter, reject_quantized_base, resolve_component_lr)
+
+
+def bridge_policy(trainer):
+    choice = trainer.config.get('train_adapter', TRAINING_DEFAULTS['train_adapter'])
+    enabled = bool(trainer.train_unet) if choice is None else choice
+    separate = choice is not None or trainer.config.get('adapter_lr', TRAINING_DEFAULTS['adapter_lr']) is not None
+    return enabled, separate
+
+
+def bridge_lr(trainer):
+    value = trainer.config.get('adapter_lr', TRAINING_DEFAULTS['adapter_lr'])
+    return float(value) if value is not None else resolve_component_lr(trainer, 'unet_lr', label='Iris bridge')
 
 
 class Iris3BFullParameterAdapter(BaseFullParameterAdapter):
@@ -11,7 +24,6 @@ class Iris3BFullParameterAdapter(BaseFullParameterAdapter):
         trainer = self.trainer
         if getattr(trainer, "train_text_encoder", False):
             raise ValueError("Iris text-encoder training integration is pending")
-        from api.param_defaults import TRAINING_DEFAULTS
         choice=trainer.config.get("full_finetune_dequantize_int8_base",TRAINING_DEFAULTS["full_finetune_dequantize_int8_base"])
         if type(choice) is not bool:raise ValueError("Iris full materialization requires a boolean opt-in")
         from core.models.iris_3b.training_quantization import packed_contract
@@ -23,16 +35,26 @@ class Iris3BFullParameterAdapter(BaseFullParameterAdapter):
             finally:trainer.transformer.to(device)
         reject_quantized_base(trainer.transformer, model_label="Iris-3B")
         trainer.transformer.requires_grad_(bool(trainer.train_unet)).train()
+        trainer.transformer.y_embedder.requires_grad_(bridge_policy(trainer)[0])
         trainer.text_encoder.requires_grad_(False).eval()
 
     def arch_param_groups(self):
-        reject_quantized_base(self.trainer.transformer, model_label="Iris-3B")
-        parameters = [p for p in self.trainer.transformer.parameters() if p.requires_grad]
-        if not parameters:
+        owner = self.trainer
+        reject_quantized_base(owner.transformer, model_label="Iris-3B")
+        _, separate = bridge_policy(owner)
+        base, bridge = [], []
+        for name, parameter in owner.transformer.named_parameters():
+            if parameter.requires_grad:
+                (bridge if separate and name.startswith('y_embedder.') else base).append(parameter)
+        groups = []
+        if base:
+            groups.append({'params':base, 'lr':resolve_component_lr(owner, 'unet_lr', label='Iris transformer'),
+                           'name':'unet', 'component':'unet'})
+        if bridge:
+            groups.append({'params':bridge, 'lr':bridge_lr(owner), 'name':'adapter', 'component':'adapter'})
+        if not groups:
             raise ValueError("Iris full training has no selected parameters")
-        return [{"params":parameters,
-                 "lr":resolve_component_lr(self.trainer, "unet_lr", label="Iris transformer"),
-                 "name":"unet", "component":"unet"}]
+        return groups
 
     def write_checkpoint(self, step, epoch, output_path):
         from core.models.iris_3b.loader import save_model
@@ -57,8 +79,9 @@ class Iris3BLoRAAdapter(BaseLoRAAdapter):
     def apply_lora_to_unet(self,lora_layers):
         from core.models.iris_3b.lora import iter_lora_slots,flatten_to_key
         from core.adapters import is_adapter_covered
-        from .base_adapter import LORA_COMPONENT_UNET
+        from .base_adapter import LORA_COMPONENT_UNET, LORA_COMPONENT_ADAPTER
         owner=self.trainer
+        train_bridge, separate_bridge = bridge_policy(owner)
         from core.models.iris_3b.training_quantization import packed_contract,pin_dequantized
         owner.iris_packed_base_training=packed_contract(owner.transformer)
         if self.adapter_spec.weight_decompose and owner.iris_packed_base_training is not None:
@@ -68,12 +91,16 @@ class Iris3BLoRAAdapter(BaseLoRAAdapter):
         owner.text_encoder.requires_grad_(False).eval()
         count=0
         for parent,attribute,path in list(iter_lora_slots(owner.transformer)):
+            is_bridge = path.startswith('y_embedder.')
+            if not (train_bridge if is_bridge else owner.train_unet):
+                continue
             original=getattr(parent,attribute)
             if is_adapter_covered(original):continue
             name=flatten_to_key(path)
             branch=self.build_branch(original,name)
             setattr(parent,attribute,branch)
-            self.register_lora_layer(lora_layers,name,branch,LORA_COMPONENT_UNET)
+            component = LORA_COMPONENT_ADAPTER if is_bridge and separate_bridge else LORA_COMPONENT_UNET
+            self.register_lora_layer(lora_layers,name,branch,component)
             count+=1
         if not count:raise ValueError("Iris adapter has no selected Linear targets")
         return count
@@ -82,9 +109,10 @@ class Iris3BLoRAAdapter(BaseLoRAAdapter):
         raise ValueError("Iris text-encoder adapter integration is pending")
 
     def arch_param_groups(self,lora_layers):
-        from .base_adapter import LORA_COMPONENT_UNET
+        from .base_adapter import LORA_COMPONENT_UNET, LORA_COMPONENT_ADAPTER
         return self.component_param_groups(lora_layers,{
-            LORA_COMPONENT_UNET:lambda:resolve_component_lr(self.trainer,"unet_lr",label="Iris adapter")})
+            LORA_COMPONENT_UNET:lambda:resolve_component_lr(self.trainer,"unet_lr",label="Iris adapter"),
+            LORA_COMPONENT_ADAPTER:lambda:bridge_lr(self.trainer)})
 
     def save_checkpoint(self,lora_layers,step,epoch,output_path):
         if not any(cls.__name__=="ReLoRATrainer" for cls in type(self.trainer).__mro__):

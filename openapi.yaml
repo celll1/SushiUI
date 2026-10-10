@@ -28217,6 +28217,38 @@ components:
             Qwen-Image 2.1, Ming-Image 0.1 and Anima debug comparison mode. Pixel additionally decodes
             target, noisy and predicted-clean latents to WebP after backward;
             latent keeps the existing false-color tensor display only.
+        crop_decode_loss_enable:
+          type: boolean
+          default: false
+          description: Enable crop reconstruction auxiliary loss. Iris applies it directly to predicted and target native RGB without a VAE.
+          example: true
+        crop_decode_loss_weight:
+          type: number
+          default: 0.0
+          minimum: 0.0
+          description: Additive auxiliary loss coefficient. Zero disables crop sampling and metric construction.
+          example: 0.1
+        crop_decode_loss_margin_cells:
+          type: integer
+          default: 16
+          minimum: 0
+          description: Context padding in latent cells for VAE decoding. Iris has no decoder and this field has no effect.
+        crop_decode_loss_out_cells:
+          type: integer
+          default: 32
+          minimum: 4
+          description: Crop interior side in latent cells, or pixels for Iris. Clamped to the image size. Iris LPIPS requires at least 32 pixels per side.
+          example: 32
+        crop_decode_loss_metric:
+          type: string
+          default: lpips
+          description: Crop reconstruction metric. Iris accepts lpips, l1, mse or ycbcr_dc; its active LPIPS crop requires out_cells >= 32 and images at least 32 pixels per side.
+          example: l1
+        crop_decode_loss_snr_range:
+          type: string
+          default: ''
+          description: Inclusive SNR band as min,max, one lower bound, or empty. Use none for an open endpoint. Iris uses its actual shifted flow sigma, SNR=((1-sigma)/sigma)^2; invalid or reversed finite nonnegative bounds are refused.
+          example: '0.1,10'
         convergence_diagnostics_enable:
           type: 'boolean'
           default: false

@@ -1113,5 +1113,35 @@
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_compile_test.py",
     "scope": "API/YAML/edit full/LoRA×5mode×dynamic null/false/true、中央default/enum整合とraw無効値拒否。実native FP32 AOT-eager compilerでcheckpoint on/off×dynamic3×2shapeのFX/AOT graph、出力完全一致・全gradient rtol1e-5/atol1e-7、module/state key/parameter identity保持。compiler setup/forwardで乱数消費後に故障させた実Iris full MNT2/GAS2/stochastic-depthのloss/weight/RNG完全一致fallback。Dynamo suppress_errorsをforward scope後に戻す。LoRA/Block Swap/no DiT/offは既存gate維持、backward failureは再実行せず伝播。AOT-eager CPU検証はproduction Inductor/GPU/CUDA graph性能の受入ではない。compiled実trainer継続・全dtype/topology/offload/REPA組合せ・owner UI/build未受入。fallbackはTorch RNGのみ、mutable state副作用のrollbackなし。"
+  },
+  "crop_decode_loss_enable": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_crop_loss_test.py",
+    "scope": "Iris native RGB x0 と detached GT の crop 補助損失を共有 VaeLossBank へ配線（VAEなし）。L1/MSE/YCbCr-DC×矩形crop4/full-size×SNR全域/上下/空bandの独立value・全gradient・RNG・gradient norm ratio oracle。actual shifted sigma のSNR、inclusive endpoints、SNR対象外と無効/weight0でmetric構築/crop RNGなし。crop単位はpixels、marginは明示的な非適用で0/100同値。実cached VGG LPIPSのvalue/gradient/freeze、private RNG構築、native full/LoRA実LPIPS checkpoint再開。L1/MSE/DCはnative/hybrid full/LoRA MNT2/GAS2/stratified実更新、CPU保存off/on同じloss/weights、別output step2→4 optimizer/state再開（LoRA完全一致/full atol3e-8）。raw/API不正値拒否、実train引数は更新前拒否、API/YAML/edit/default/schema整合。GPU/低精度/公式weight品質・性能、hybrid LPIPS実trainer、全batch/累積/optimizer/他aux組合せ、owner UI/buildは未受入。"
+  },
+  "crop_decode_loss_weight": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_crop_loss_test.py",
+    "scope": "Iris native RGB x0 と detached GT の crop 補助損失を共有 VaeLossBank へ配線（VAEなし）。L1/MSE/YCbCr-DC×矩形crop4/full-size×SNR全域/上下/空bandの独立value・全gradient・RNG・gradient norm ratio oracle。actual shifted sigma のSNR、inclusive endpoints、SNR対象外と無効/weight0でmetric構築/crop RNGなし。crop単位はpixels、marginは明示的な非適用で0/100同値。実cached VGG LPIPSのvalue/gradient/freeze、private RNG構築、native full/LoRA実LPIPS checkpoint再開。L1/MSE/DCはnative/hybrid full/LoRA MNT2/GAS2/stratified実更新、CPU保存off/on同じloss/weights、別output step2→4 optimizer/state再開（LoRA完全一致/full atol3e-8）。raw/API不正値拒否、実train引数は更新前拒否、API/YAML/edit/default/schema整合。GPU/低精度/公式weight品質・性能、hybrid LPIPS実trainer、全batch/累積/optimizer/他aux組合せ、owner UI/buildは未受入。"
+  },
+  "crop_decode_loss_margin_cells": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_crop_loss_test.py",
+    "scope": "Iris native RGB x0 と detached GT の crop 補助損失を共有 VaeLossBank へ配線（VAEなし）。L1/MSE/YCbCr-DC×矩形crop4/full-size×SNR全域/上下/空bandの独立value・全gradient・RNG・gradient norm ratio oracle。actual shifted sigma のSNR、inclusive endpoints、SNR対象外と無効/weight0でmetric構築/crop RNGなし。crop単位はpixels、marginは明示的な非適用で0/100同値。実cached VGG LPIPSのvalue/gradient/freeze、private RNG構築、native full/LoRA実LPIPS checkpoint再開。L1/MSE/DCはnative/hybrid full/LoRA MNT2/GAS2/stratified実更新、CPU保存off/on同じloss/weights、別output step2→4 optimizer/state再開（LoRA完全一致/full atol3e-8）。raw/API不正値拒否、実train引数は更新前拒否、API/YAML/edit/default/schema整合。GPU/低精度/公式weight品質・性能、hybrid LPIPS実trainer、全batch/累積/optimizer/他aux組合せ、owner UI/buildは未受入。"
+  },
+  "crop_decode_loss_out_cells": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_crop_loss_test.py",
+    "scope": "Iris native RGB x0 と detached GT の crop 補助損失を共有 VaeLossBank へ配線（VAEなし）。L1/MSE/YCbCr-DC×矩形crop4/full-size×SNR全域/上下/空bandの独立value・全gradient・RNG・gradient norm ratio oracle。actual shifted sigma のSNR、inclusive endpoints、SNR対象外と無効/weight0でmetric構築/crop RNGなし。crop単位はpixels、marginは明示的な非適用で0/100同値。実cached VGG LPIPSのvalue/gradient/freeze、private RNG構築、native full/LoRA実LPIPS checkpoint再開。L1/MSE/DCはnative/hybrid full/LoRA MNT2/GAS2/stratified実更新、CPU保存off/on同じloss/weights、別output step2→4 optimizer/state再開（LoRA完全一致/full atol3e-8）。raw/API不正値拒否、実train引数は更新前拒否、API/YAML/edit/default/schema整合。GPU/低精度/公式weight品質・性能、hybrid LPIPS実trainer、全batch/累積/optimizer/他aux組合せ、owner UI/buildは未受入。"
+  },
+  "crop_decode_loss_metric": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_crop_loss_test.py",
+    "scope": "Iris native RGB x0 と detached GT の crop 補助損失を共有 VaeLossBank へ配線（VAEなし）。L1/MSE/YCbCr-DC×矩形crop4/full-size×SNR全域/上下/空bandの独立value・全gradient・RNG・gradient norm ratio oracle。actual shifted sigma のSNR、inclusive endpoints、SNR対象外と無効/weight0でmetric構築/crop RNGなし。crop単位はpixels、marginは明示的な非適用で0/100同値。実cached VGG LPIPSのvalue/gradient/freeze、private RNG構築、native full/LoRA実LPIPS checkpoint再開。L1/MSE/DCはnative/hybrid full/LoRA MNT2/GAS2/stratified実更新、CPU保存off/on同じloss/weights、別output step2→4 optimizer/state再開（LoRA完全一致/full atol3e-8）。raw/API不正値拒否、実train引数は更新前拒否、API/YAML/edit/default/schema整合。GPU/低精度/公式weight品質・性能、hybrid LPIPS実trainer、全batch/累積/optimizer/他aux組合せ、owner UI/buildは未受入。"
+  },
+  "crop_decode_loss_snr_range": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_crop_loss_test.py",
+    "scope": "Iris native RGB x0 と detached GT の crop 補助損失を共有 VaeLossBank へ配線（VAEなし）。L1/MSE/YCbCr-DC×矩形crop4/full-size×SNR全域/上下/空bandの独立value・全gradient・RNG・gradient norm ratio oracle。actual shifted sigma のSNR、inclusive endpoints、SNR対象外と無効/weight0でmetric構築/crop RNGなし。crop単位はpixels、marginは明示的な非適用で0/100同値。実cached VGG LPIPSのvalue/gradient/freeze、private RNG構築、native full/LoRA実LPIPS checkpoint再開。L1/MSE/DCはnative/hybrid full/LoRA MNT2/GAS2/stratified実更新、CPU保存off/on同じloss/weights、別output step2→4 optimizer/state再開（LoRA完全一致/full atol3e-8）。raw/API不正値拒否、実train引数は更新前拒否、API/YAML/edit/default/schema整合。GPU/低精度/公式weight品質・性能、hybrid LPIPS実trainer、全batch/累積/optimizer/他aux組合せ、owner UI/buildは未受入。"
   }
 }

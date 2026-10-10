@@ -35,6 +35,7 @@ def validate_training_options(options):
         if type(options.get(key, TRAINING_DEFAULTS[key])) is not bool:
             raise ValueError(f"Iris {key} requires a boolean")
     validate_training_components(options)
+    validate_crop_loss(options)
     validate_stochastic_depth(options)
     validate_token_routing(options)
     from .checkpointing import block_limit
@@ -78,3 +79,40 @@ def validate_token_routing(options,depth=None):
         raise ValueError('Iris TREAD start must be below the patch trunk depth')
     if ratio and options.get('blocks_to_swap',TRAINING_DEFAULTS['blocks_to_swap']):
         raise ValueError('Iris TREAD with Block Swap is pending; set blocks_to_swap=0')
+
+
+CROP_LOSS_KEYS = ('crop_decode_loss_enable','crop_decode_loss_weight','crop_decode_loss_margin_cells',
+                  'crop_decode_loss_out_cells','crop_decode_loss_metric','crop_decode_loss_snr_range')
+
+
+def validate_crop_loss(options):
+    values={key:options.get(key,TRAINING_DEFAULTS[key]) for key in CROP_LOSS_KEYS}
+    if type(values['crop_decode_loss_enable']) is not bool:
+        raise ValueError('Iris crop_decode_loss_enable requires a boolean')
+    weight=values['crop_decode_loss_weight']
+    if isinstance(weight,bool) or not isinstance(weight,(int,float)) or not math.isfinite(weight) or weight<0:
+        raise ValueError('Iris crop_decode_loss_weight requires a finite nonnegative number')
+    for key,minimum in (('crop_decode_loss_margin_cells',0),('crop_decode_loss_out_cells',4)):
+        if type(values[key]) is not int or values[key]<minimum:
+            raise ValueError(f'Iris {key} requires an integer >= {minimum}')
+    metric=values['crop_decode_loss_metric']
+    if not isinstance(metric,str) or metric not in ('lpips','l1','mse','ycbcr_dc'):
+        raise ValueError('Iris crop_decode_loss_metric requires lpips, l1, mse or ycbcr_dc')
+    if values['crop_decode_loss_enable'] and weight>0 and metric=='lpips' and values['crop_decode_loss_out_cells']<32:
+        raise ValueError('Iris LPIPS crop loss requires out_cells >= 32')
+    band=values['crop_decode_loss_snr_range']
+    if not isinstance(band,str):raise ValueError('Iris crop SNR band requires a string')
+    if not band.strip():return
+    parts=[value.strip() for value in band.split(',')]
+    if not 1<=len(parts)<=2 or any(not value for value in parts):
+        raise ValueError('Iris crop SNR band requires min,max, a lower bound, or empty')
+    bounds=[]
+    for value in parts:
+        if value.lower()=='none' and len(parts)==2:bounds.append(None);continue
+        try:number=float(value)
+        except ValueError:raise ValueError('Iris crop SNR bounds must be finite nonnegative numbers') from None
+        if not math.isfinite(number) or number<0:
+            raise ValueError('Iris crop SNR bounds must be finite nonnegative numbers')
+        bounds.append(number)
+    if len(bounds)==2 and all(value is not None for value in bounds) and bounds[0]>bounds[1]:
+        raise ValueError('Iris crop SNR lower bound exceeds upper bound')

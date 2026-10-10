@@ -8463,22 +8463,23 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             RGB, and GT metrics need a reference image on the first sample prompt.
           </p>}
 
-          {/* Crop decode is consumed only by these four training paths. */}
-          {(["sd15", "sdxl", "sensenova", "zimage"].includes(baseModelArch ?? "")) &&
-          <div className="pt-2 border-t border-gray-700/60">
+          {(isIris3BModel || ["sd15", "sdxl", "sensenova", "zimage"].includes(baseModelArch ?? "")) &&
+          <fieldset className="pt-2 border-t border-gray-700/60" disabled={!schemaTrainingDefaults}>
             <div className="flex items-center justify-between">
-              <label className="text-sm text-gray-300">Crop Decode Auxiliary Loss</label>
+              <label className="text-sm text-gray-300">{isIris3BModel ? "RGB Crop Auxiliary Loss" : "Crop Decode Auxiliary Loss"}</label>
               <input
                 type="checkbox"
-                checked={params.crop_decode_loss_enable ?? false}
+                checked={!!(params.crop_decode_loss_enable ?? schemaTrainingDefaults?.crop_decode_loss_enable)}
                 onChange={(e) => updateParam("crop_decode_loss_enable", e.target.checked)}
                 className="rounded bg-gray-700 border-gray-600 text-blue-600 focus:ring-blue-500"
               />
             </div>
             <p className="text-xs text-gray-400 mt-1">
-              Decodes a context-padded crop into pixel space to apply auxiliary reconstruction loss, eliminating grid artifacts without whole-image decode overhead.
+              {isIris3BModel
+                ? "Applies reconstruction loss to a crop of predicted RGB and target pixels. No VAE or decode margin is used. LPIPS requires crops and images at least 32 pixels per side; quality effects need validation."
+                : "Decodes a context-padded crop into pixel space to apply auxiliary reconstruction loss without whole-image decode overhead."}
             </p>
-            {params.crop_decode_loss_enable && (
+            {(params.crop_decode_loss_enable ?? schemaTrainingDefaults?.crop_decode_loss_enable) && (
               <div className="mt-3 grid grid-cols-2 gap-3 pl-2 border-l-2 border-blue-600/40">
                 <div>
                   <label className="block text-xs text-gray-400 mb-1">Loss Weight</label>
@@ -8486,15 +8487,15 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     type="number"
                     step="0.01"
                     min="0"
-                    value={params.crop_decode_loss_weight ?? 0.0}
-                    onChange={(e) => updateParam("crop_decode_loss_weight", parseFloat(e.target.value) || 0.0)}
+                    value={params.crop_decode_loss_weight ?? schemaTrainingDefaults?.crop_decode_loss_weight ?? ""}
+                    onChange={(e) => updateParam("crop_decode_loss_weight", Number.isFinite(parseFloat(e.target.value)) ? parseFloat(e.target.value) : schemaTrainingDefaults?.crop_decode_loss_weight)}
                     className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs text-white"
                   />
                 </div>
                 <div>
                   <label className="block text-xs text-gray-400 mb-1">Metric</label>
                   <select
-                    value={params.crop_decode_loss_metric ?? "lpips"}
+                    value={params.crop_decode_loss_metric ?? schemaTrainingDefaults?.crop_decode_loss_metric ?? ""}
                     onChange={(e) => updateParam("crop_decode_loss_metric", e.target.value)}
                     className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs text-white"
                   >
@@ -8504,23 +8505,23 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     <option value="ycbcr_dc">YCbCr DC</option>
                   </select>
                 </div>
-                <div>
+                {!isIris3BModel && <div>
                   <label className="block text-xs text-gray-400 mb-1">Margin Cells</label>
                   <input
                     type="number"
                     min="0"
-                    value={params.crop_decode_loss_margin_cells ?? 16}
-                    onChange={(e) => updateParam("crop_decode_loss_margin_cells", parseInt(e.target.value) || 0)}
+                    value={params.crop_decode_loss_margin_cells ?? schemaTrainingDefaults?.crop_decode_loss_margin_cells ?? ""}
+                    onChange={(e) => updateParam("crop_decode_loss_margin_cells", Number.isFinite(parseInt(e.target.value)) ? parseInt(e.target.value) : schemaTrainingDefaults?.crop_decode_loss_margin_cells)}
                     className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs text-white"
                   />
-                </div>
+                </div>}
                 <div>
-                  <label className="block text-xs text-gray-400 mb-1">Out Cells (Interior)</label>
+                  <label className="block text-xs text-gray-400 mb-1">{isIris3BModel ? "Crop Pixels (Interior)" : "Out Cells (Interior)"}</label>
                   <input
                     type="number"
-                    min="4"
-                    value={params.crop_decode_loss_out_cells ?? 32}
-                    onChange={(e) => updateParam("crop_decode_loss_out_cells", parseInt(e.target.value) || 32)}
+                    min={isIris3BModel && (params.crop_decode_loss_metric ?? schemaTrainingDefaults?.crop_decode_loss_metric) === "lpips" ? 32 : 4}
+                    value={params.crop_decode_loss_out_cells ?? schemaTrainingDefaults?.crop_decode_loss_out_cells ?? ""}
+                    onChange={(e) => updateParam("crop_decode_loss_out_cells", Number.isFinite(parseInt(e.target.value)) ? parseInt(e.target.value) : schemaTrainingDefaults?.crop_decode_loss_out_cells)}
                     className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs text-white"
                   />
                 </div>
@@ -8528,15 +8529,16 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <label className="block text-xs text-gray-400 mb-1">SNR Range (min,max or empty)</label>
                   <input
                     type="text"
-                    placeholder="e.g. 0.1,10.0 or leave empty for full range"
-                    value={params.crop_decode_loss_snr_range ?? ""}
+                    placeholder="e.g. 0.1,10.0 or empty for full range"
+                    value={params.crop_decode_loss_snr_range ?? schemaTrainingDefaults?.crop_decode_loss_snr_range ?? ""}
                     onChange={(e) => updateParam("crop_decode_loss_snr_range", e.target.value)}
                     className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs text-white"
                   />
                 </div>
+                {isIris3BModel && <p className="col-span-2 text-xs text-gray-500">SNR uses the shifted model sigma, ((1-sigma)/sigma)^2. Bounds are inclusive; use none for an open endpoint.</p>}
               </div>
             )}
-          </div>}
+          </fieldset>}
 
           {/* Sample Prompts */}
           <div>

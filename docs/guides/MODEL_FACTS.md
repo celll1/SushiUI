@@ -3487,3 +3487,13 @@ fitted6-family LoRA/full artifacts, strict optimizer continuation and generation
 ownership restoration. Widths2560/4096 add19,660,800/50,331,648 parameters per
 boundary; these counts are not a measured GPU memory cost. See
 [the Iris implementation table](IRIS_3B_DESIGN.md) for bounded receipts and gates.
+
+
+### Iris native RGB crop auxiliary loss
+
+Iris applies opt-in crop reconstruction loss directly to predicted/target RGB,
+using L1/MSE/YCbCr-DC or frozen VGG LPIPS. Crop side is measured in pixels;
+VAE decode margin is inapplicable. Its SNR band uses actual shifted sigma.
+CPU FP32 numerical and native full/LoRA continuation receipts, plus L1/MSE/DC
+hybrid continuation, are recorded in [IRIS_3B_DESIGN.md](IRIS_3B_DESIGN.md).
+Official-weight GPU quality/performance and owner UI/build remain pending.

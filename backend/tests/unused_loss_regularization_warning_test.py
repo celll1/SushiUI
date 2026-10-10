@@ -395,7 +395,7 @@ def test_crop_decode_non_consuming_archs_match_known_ops_without_it():
     """Keep the explicit declaration set aligned with the source-derived check."""
     assert set(ARCH_REGISTRY) - _crop_consuming_archs() == {
         "acestep", "ltx2", "minit2i", "minimax_h3", "qwen_image_21",
-        "ming_image_01", "sensenova_sdxl_chimera", "yue2", "iris_3b"}
+        "ming_image_01", "sensenova_sdxl_chimera", "yue2"}
 
 
 def test_crop_decode_controlnet_never_consumes_it(capsys):

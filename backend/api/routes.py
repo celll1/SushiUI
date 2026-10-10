@@ -15406,12 +15406,17 @@ class TrainingRunCreateRequest(BaseModel):
         description="Convergence diagnostics evaluation interval in steps. Runs at matching scheduled sample boundaries; zero disables evaluation.")
 
     # Crop Decode Auxiliary Loss (Phase 3)
-    crop_decode_loss_enable: bool = TRAINING_DEFAULTS["crop_decode_loss_enable"]
+    crop_decode_loss_enable: bool = Field(default=TRAINING_DEFAULTS["crop_decode_loss_enable"],
+        description="Enable crop reconstruction auxiliary loss. Iris uses native RGB without a VAE.")
     crop_decode_loss_weight: float = Field(default=TRAINING_DEFAULTS["crop_decode_loss_weight"], ge=0.0)
-    crop_decode_loss_margin_cells: int = Field(default=TRAINING_DEFAULTS["crop_decode_loss_margin_cells"], ge=0)
-    crop_decode_loss_out_cells: int = Field(default=TRAINING_DEFAULTS["crop_decode_loss_out_cells"], ge=4)
-    crop_decode_loss_metric: str = TRAINING_DEFAULTS["crop_decode_loss_metric"]
-    crop_decode_loss_snr_range: str = TRAINING_DEFAULTS["crop_decode_loss_snr_range"]
+    crop_decode_loss_margin_cells: int = Field(default=TRAINING_DEFAULTS["crop_decode_loss_margin_cells"], ge=0,
+        description="VAE decode context in latent cells; has no effect on Iris native RGB crops.")
+    crop_decode_loss_out_cells: int = Field(default=TRAINING_DEFAULTS["crop_decode_loss_out_cells"], ge=4,
+        description="Crop interior side in latent cells or Iris pixels. Active Iris LPIPS requires at least 32 pixels per side.")
+    crop_decode_loss_metric: str = Field(default=TRAINING_DEFAULTS["crop_decode_loss_metric"],
+        description="Iris accepts lpips, l1, mse or ycbcr_dc; LPIPS also requires images at least 32 pixels per side.")
+    crop_decode_loss_snr_range: str = Field(default=TRAINING_DEFAULTS["crop_decode_loss_snr_range"],
+        description="Inclusive min,max SNR band, one lower bound, or empty; none opens an endpoint. Iris uses actual shifted sigma.")
 
     # Bucketing options
     enable_bucketing: bool = False

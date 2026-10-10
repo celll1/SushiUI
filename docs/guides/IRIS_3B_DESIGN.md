@@ -731,6 +731,7 @@ reviews, one unused-key notice, 317 pending individual reviews).
 | Generation LoRA / training adapters | Dense six-family and packed additive CPU lifecycle; official ConvRot rank-8 LoRA GPU updates / strict optimizer continuation / saved-adapter 1024px generation verified | Other algebras / bases / topologies, public lifecycle; packed decomposition refused |
 | Full / LoRA / ReLoRA / ControlNet training | Public full/LoRA; official floating BF16 full and ConvRot LoRA GPU continuation; gated ReLoRA bundle download/relocated resume CPU verified | Extended ReLoRA / ControlNet GPU, other options / precision / topology and public lifecycle |
 | Cache / REPA / loss options / memory options | Four TE modes, content-identified cache, MNT/CFG/accumulation, RGB SNR/Energy/both and REPA hooks CPU verified | Remaining individual options, memory paths and GPU acceptance |
+| RGB crop auxiliary loss | L1/MSE/YCbCr-DC/LPIPS, native full/LoRA and L1/MSE/DC hybrid updates/relocated continuation CPU verified; no VAE, crop measured in pixels | Official-weight GPU quality/performance, lower precision, hybrid LPIPS trainer and owner UI/build |
 | Resolution curriculum / crop / ordinary bucketing | Native full/LoRA RGB input, phase caches and mid-epoch/boundary continuation CPU verified | Batch>1, multiple-base curriculum, priority/concept/hybrid combinations and actual-weight GPU |
 | Shared attention | Native/Flash/Sage/TQ conduit wiring, mask/GQA/mode policy and full/LoRA replay CPU verified | External GPU kernels and owner build |
 | INT8 ConvRot / INT8 / FP8 | CPU packed artifacts and actual-weight ConvRot basic GPU txt2img recorded | Broader quantization GPU parity, runtime controls and optimized training |
@@ -2783,3 +2784,78 @@ py_compile covers both changed backend modules and the new test. Existing
 Anima CPU-autocast and Ming rotary-constructor deprecation warnings persist.
 The385-option census still has166 bounded CPU and162 unassessed entries;
 this turn expands two existing receipts rather than claiming new global parity.
+
+
+## Native RGB crop auxiliary loss
+
+Iris now consumes the shared crop auxiliary loss using predicted RGB
+`x0=noisy-sigma*velocity` and detached clean RGB directly. It retains no fake VAE
+and performs no normalization/decode round trip. The main velocity/reconstruction
+loss remains unchanged; the enabled crop loss is added with its explicit weight.
+L1, MSE, YCbCr-DC and frozen VGG LPIPS use the existing VaeLossBank. Central
+false/zero defaults keep ordinary training unchanged. The six previously
+unassessed crop settings now have bounded receipts, bringing the385-option
+census to172 bounded CPU entries and156 unassessed entries.
+
+| Setting | Iris behavior | Bounded evidence / remaining gate |
+|---|---|---|
+| enable / weight | Opt-in additive loss; false or zero avoids metric construction and crop RNG | Disabled-path equality; official-weight quality remains pending |
+| metric | l1, mse, ycbcr_dc, lpips; unknown choices rejected | Independent3-metric loss/all-gradient oracle; actual cached VGG LPIPS and native full/LoRA continuation; hybrid LPIPS trainer pending |
+| out_cells | Native RGB pixels, cropped side clamped to image size | Rectangular crop/full-image cases; active LPIPS needs configured side and actual image sides >=32 |
+| margin_cells | Not applicable without a decoder; retained config has no effect | margin0/100 equal; UI hides the control for Iris |
+| snr_range | Inclusive `((1-sigma)/sigma)^2` from actual shifted model sigma; empty, min, min/max or none/open bounds | Partial-batch/empty bands and endpoint controls; invalid, nonfinite, negative or reversed bounds rejected |
+
+Frozen LPIPS construction runs in a private CPU RNG scope so the first lazy
+construction after resume does not shift future noise/crop draws. Entirely
+excluded SNR batches avoid constructing the metric. Auxiliary gradient-norm
+measurement targets the original prediction, which keeps selected-batch probes
+connected to both the auxiliary and main graph. PyTorch owns ordinary backward
+and checkpoint replay. Existing native RGB diagnostic capture remains on its
+own path, preserving the previous full-batch capture behavior.
+
+The new test uses actual tiny Iris trunk/PiT outputs, explicit shifted-flow
+schedule math and independent loss/gradient calculations. L1/MSE/DC real native
+and learned-fusion hybrid full/LoRA runs use MNT2/GAS2/stratified sampling. Their
+loss and weights match CPU-storage off/on exactly; relocated step2-to4 resume
+matches LoRA exactly and full parameters within3e-8. Actual cached VGG LPIPS
+also runs through native full and LoRA continuation. CPU FP32 receipts do not
+establish lower-precision, GPU memory/transfer/performance or image-quality
+acceptance, and do not cover every auxiliary-loss/optimizer combination.
+
+OpenAPI previously omitted all six existing request fields; the spec now lists
+their defaults, constraints, descriptions and examples. Live Pydantic schema
+explains Iris units and restrictions. API/YAML/edit round trips preserve the
+values. Raw settings and train() arguments receive explicit validation before
+updates, while native image-size checks occur before LPIPS construction.
+
+Static frontend review covers optional API types, schema-default loading,
+explicit false/zero retention, metric/out-size validation, inherited margin,
+and existing run-creation error/edit paths. Controls stay disabled until schema
+defaults load, use pixels for Iris and hide decoder padding. No new job,
+polling or cancellation path is introduced. Owner build/type-check/UI acceptance
+remains pending.
+
+The wider selection exposed the already-recorded historical crop-gradient test
+limitation: object095206c0 is absent and its Z-Image fixture lacks the current
+transformer_original attribute. Running the unmodified HEAD crop helper
+reproduces that fixture failure (the SD1.5/SDXL current-gradient controls pass).
+Those historical controls are not included in the acceptance count. Related
+executable VAE/crop, x0, consumption-declaration, Iris MNT/checkpoint and RGB
+diagnostic cases are verified separately. The first run found a native RGB
+capture regression from the VAE-only shared diagnostic path; restoring Iris's
+existing capture path resolved both unit and sample/debug/resume failures.
+
+Main1e85d2e7 now wires `additional_resolutions` through Anima/Ming/Qwen
+initialization, request defaults/geometry preflight, trajectory capture and UI.
+It preserves single-grid draw order and update counts. This worktree has not
+yet ported that public request/recipe to Iris; it remains a concrete integration
+item, separate from this native RGB crop-loss implementation.
+
+Final verification:67 distinct new CPU cases and198 executable related cases
+pass (265 total), with40 subtests and2 physical-CUDA skips. Independent crop /
+gradient-ratio cases were repeated after the final test additions, without
+counting repeats as new cases. Changed backend files pass py_compile and real
+API/trainer imports; CUDA remains uninitialized. Cached LPIPS uses the installed
+VGG weights; its constructor emits existing torchvision deprecation warnings.
+The census regeneration/check and diff whitespace check pass. Historical
+crop-gradient fixture limitations described above remain outside this count.

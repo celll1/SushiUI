@@ -16058,6 +16058,12 @@ class BaseTrainer(ABC):
         print(f"{self.log_prefix} Debug latents: {debug_latents} (every {debug_latents_every} steps)")
         self.convergence_diagnostics_enable = bool(convergence_diagnostics_enable)
         self.convergence_diagnostics_interval = convergence_diagnostics_interval
+        if getattr(self,"is_iris_3b",False):
+            from core.models.iris_3b.training_contract import validate_crop_loss
+            validate_crop_loss(dict(crop_decode_loss_enable=crop_decode_loss_enable,
+                crop_decode_loss_weight=crop_decode_loss_weight,crop_decode_loss_margin_cells=crop_decode_loss_margin_cells,
+                crop_decode_loss_out_cells=crop_decode_loss_out_cells,crop_decode_loss_metric=crop_decode_loss_metric,
+                crop_decode_loss_snr_range=crop_decode_loss_snr_range))
         self.crop_decode_loss_enable = bool(crop_decode_loss_enable)
         self.crop_decode_loss_weight = float(crop_decode_loss_weight)
         self.crop_decode_loss_margin_cells = int(crop_decode_loss_margin_cells)

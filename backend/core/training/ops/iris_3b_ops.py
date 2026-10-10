@@ -190,6 +190,10 @@ def train_step(trainer, ctx):
                         getattr(trainer, "energy_regularization_loss", None)):
         if regularizer is not None:
             loss = loss + regularizer(pred_x0, images.float(), sigma.flatten())
+    from core.training.ops.crop_decode_loss import compute_crop_decode_loss
+    aux,_ = compute_crop_decode_loss(trainer,prediction,noisy,sigma.flatten(),images,
+        "flow","velocity",None,predicted_latent=pred_x0,main_loss=loss,pixel_space=True)
+    if aux is not None:loss = loss + aux
     if capture:
         from core.training.repa import apply_repa_loss
         trainer._ensure_repa_on_device()

@@ -1636,25 +1636,20 @@ async def generate_txt2img(
         )
 
         processed_controlnet_images = []
-        if controlnet_images and len(controlnet_images) > 0:
-            # Direct image upload via multipart (io is already imported at module scope)
-            for uploaded_file in controlnet_images:
-                image_data = await uploaded_file.read()
-                cn_image = Image.open(io.BytesIO(image_data)).convert("RGB")
-                processed_controlnet_images.append(cn_image)
+        uploaded_conditions = [await uploaded_file.read() for uploaded_file in controlnet_images]
 
-        # Also process base64 images from controlnets JSON
         style_transfer = None
         style_transfers: list = []
         style_combine_mode = "stack"
-        if controlnet_configs or bool(getattr(pipeline_manager,"is_iris_3b_model",False)):
-            base64_images, style_transfer, style_transfers, style_combine_mode = process_controlnet_configs(
+        if controlnet_configs or uploaded_conditions or bool(getattr(pipeline_manager,"is_iris_3b_model",False)):
+            decoded_conditions, style_transfer, style_transfers, style_combine_mode = process_controlnet_configs(
                 controlnet_configs,
                 generation_type="txt2img",
                 preserve_style_alpha=bool(pipeline_manager.is_ming_image_01_model),
-                strict_native=bool(getattr(pipeline_manager,"is_iris_3b_model",False))
+                strict_native=bool(getattr(pipeline_manager,"is_iris_3b_model",False)),
+                uploaded_images=uploaded_conditions
             )
-            processed_controlnet_images.extend(base64_images)
+            processed_controlnet_images.extend(decoded_conditions)
 
         params["controlnet_images"] = processed_controlnet_images
         params["controlnets"] = controlnet_configs
@@ -2569,6 +2564,7 @@ async def generate_img2img(
             "resampling_method": resampling_method,
             "loras": lora_configs,  # FLUX.2 needs this in params
             "controlnet_images": controlnet_images,
+            "controlnets": controlnet_configs,
             "style_transfer": style_transfer,
             "style_transfers": style_transfers,
             "style_combine_mode": style_combine_mode,
@@ -8091,6 +8087,7 @@ async def generate_inpaint(
             "boundary_relax_paste": boundary_relax_paste,
             "loras": lora_configs,  # FLUX.2 needs this in params
             "controlnet_images": controlnet_images,
+            "controlnets": controlnet_configs,
             "style_transfer": style_transfer,
             "style_transfers": style_transfers,
             "style_combine_mode": style_combine_mode,
@@ -8815,6 +8812,7 @@ async def generate_outpaint(
             "outpaint_pin_corner_relax_min": outpaint_pin_corner_relax_min,
             "loras": lora_configs,  # FLUX.2 needs this in params
             "controlnet_images": controlnet_images,
+            "controlnets": controlnet_configs,
             "style_transfer": style_transfer,
             "style_transfers": style_transfers,
             "style_combine_mode": style_combine_mode,

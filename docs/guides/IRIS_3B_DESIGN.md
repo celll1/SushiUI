@@ -729,6 +729,7 @@ reviews, one unused-key notice, 317 pending individual reviews).
 | DPM++ / Euler / Heun sampling | Public pipeline and shared CFG controls CPU verified; basic DPM++ actual-weight GPU txt2img recorded | Euler/Heun/advanced-control GPU and running API lifecycle |
 | Img2img / mask / outpaint | CPU fixed-step schedules, image/float-pixel resize filters, pure-noise outpaint initialization and common orchestration/paste verified | Advanced outpaint controls, live API/GPU acceptance |
 | Generation LoRA / training adapters | Dense six-family and packed additive CPU lifecycle; official ConvRot rank-8 LoRA GPU updates / strict optimizer continuation / saved-adapter 1024px generation verified | Other algebras / bases / topologies, public lifecycle; packed decomposition refused |
+| Native ControlNet generation | Standard/LLLite, RGB/RGBA, all four image HTTP routes, PNG/gallery, malformed-input refusal and failure/recovery CPU verified | Official-weight GPU, live server and owner UI/build acceptance |
 | Full / LoRA / ReLoRA / ControlNet training | Public full/LoRA; official floating BF16 full and ConvRot LoRA GPU continuation; gated ReLoRA bundle download/relocated resume CPU verified | Extended ReLoRA / ControlNet GPU, other options / precision / topology and public lifecycle |
 | Cache / REPA / loss options / memory options | Four TE modes, content-identified cache, MNT/CFG/accumulation, RGB SNR/Energy/both and REPA hooks CPU verified | Remaining individual options, memory paths and GPU acceptance |
 | RGB crop auxiliary loss | L1/MSE/YCbCr-DC/LPIPS, native full/LoRA and L1/MSE/DC hybrid updates/relocated continuation CPU verified; no VAE, crop measured in pixels | Official-weight GPU quality/performance, lower precision, hybrid LPIPS trainer and owner UI/build |
@@ -4717,3 +4718,45 @@ static review confirms the unchanged boolean/default/choice paths and explains
 floating branch memory cost. OpenAPI parses and the385-row census is current;
 status counts are unchanged. Receipts: TEMP/iris-standard-packed-regression.txt,
 TEMP/iris-standard-packed-topology.txt and TEMP/iris-standard-packed-ui.txt.
+
+
+## Native ControlNet public generation acceptance (2026-10-11)
+
+Native Standard and LLLite controls now pass through the actual txt2img,
+img2img, inpaint and outpaint HTTP routes and PipelineManager dispatch. The last
+three routes previously omitted the raw control config required by Iris; they
+now forward it alongside decoded conditions. The txt2img upload path now uses
+the shared condition decoder, preserving RGBA alpha and model/settings ownership
+for both execution and gallery hashing. Multipart uploads require one image per
+control entry in matching order and refuse mixed base64/input-reuse/style entries
+or invalid images with422 before publishing output. Base64 and input reuse keep
+their existing request contracts.
+
+The generation capability table no longer claims native ControlNet is ignored.
+Reference style transfer remains unsupported. Existing selector badges, native
+RGB/RGBA help, layer weights and request serialization continue to apply; no
+frontend default or parameter type changed. Static frontend review confirms all
+image panels forward controls, reuse clears stale base64, disabled/cancellation
+paths remain shared, and canonical schema support drives capability warnings.
+
+The CPU ASGI tests use real HTTP handlers, native Iris/control modules, real
+PipelineManager dispatch, PNG/thumbnail publication and an isolated SQLite gallery.
+They compare controlled versus uncontrolled output for Standard/LLLite and3/4
+channels across four image operations, including known-pixel preservation. They
+also prove malformed uploads publish nothing, cancellation/model failure restores
+CPU residency and frozen base weights, and the next request succeeds. Only the
+external GPU coordinator slot, WebSocket delivery and text-encoder fixture are
+substituted; no server is started and no CUDA context is initialized. These are
+bounded public-route receipts, not live TCP-server, official-weight GPU, browser
+or full training-worker acceptance.
+
+Validation: public control HTTP, intake/preprocessors, native generation,
+encoder override and control-info API regression162 passed. Frontend actual
+function/JSX cases45 passed. Receipts: TEMP/iris-control-http-regression.txt and
+TEMP/iris-control-http-ui.txt. Remaining training worker/subprocess, learned
+processor GPU, control GPU and owner build/type-check/browser gates stay open.
+
+Final public-route group31 passed after explicit thumbnail checks and cleanup of
+local decoder naming. All three changed production modules compile and import
+with CUDA untouched; OpenAPI parses and the385-row census check passes with
+unchanged status counts. Final receipt: TEMP/iris-control-http-public-final.txt.

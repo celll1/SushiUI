@@ -15,12 +15,11 @@ import os
 
 def process_controlnet_configs(
     controlnet_configs: List[Dict],
-    generation_type: str = "txt2img", *, preserve_style_alpha: bool = False, strict_native: bool = False
+    generation_type: str = "txt2img", *, preserve_style_alpha: bool = False, strict_native: bool = False,
+    uploaded_images: Optional[List[bytes]] = None
 ) -> "tuple[List[Dict], Optional[Dict], List[Dict], str]":
     """
-    ControlNet設定を処理し、base64画像をデコード
-
-    重複削減: 105行 → 35行（70行削減）
+    Decode condition images with their matching ControlNet settings.
 
     An entry with ``is_style_transfer: true`` is NOT a ControlNet: it carries a
     training-free reference-style-transfer request (StyleAligned/VSP-style KV
@@ -57,6 +56,9 @@ def process_controlnet_configs(
     if strict_native and not isinstance(controlnet_configs,list):
         from api.error_handlers import APIError
         raise APIError("Iris controlnets requires a JSON array",status_code=422,code="iris_control_invalid")
+    if uploaded_images and (not isinstance(controlnet_configs,list) or len(uploaded_images)!=len(controlnet_configs)):
+        from api.error_handlers import APIError
+        raise APIError("ControlNet uploads require one image per config in matching order",status_code=422,code="controlnet_upload_invalid")
     if not controlnet_configs:
         return controlnet_images, style_transfer, style_transfers, style_combine_mode
 
@@ -70,6 +72,10 @@ def process_controlnet_configs(
                 from api.error_handlers import APIError
                 raise APIError(str(exc),status_code=422,code="iris_control_invalid") from exc
             raise
+        uploaded=uploaded_images[idx] if uploaded_images else None
+        if uploaded is not None and (cn_config["image_base64"] or cn_config["use_input_image"] or cn_config["is_style_transfer"]):
+            from api.error_handlers import APIError
+            raise APIError("ControlNet uploads cannot combine base64, input reuse or style transfer",status_code=422,code="controlnet_upload_invalid")
         if strict_native and cn_config["use_input_image"]:
             controlnet_images.append(dict(cn_config,image=None))
             continue
@@ -128,9 +134,9 @@ def process_controlnet_configs(
         print(f"[ControlNet {idx}] model_path: {cn_config.get('model_path')}, "
               f"has_image_base64: {bool(cn_config.get('image_base64'))}")
 
-        if cn_config.get("image_base64"):
+        if cn_config.get("image_base64") or uploaded is not None:
             try:
-                image_data = base64.b64decode(cn_config["image_base64"],validate=strict_native)
+                image_data = uploaded if uploaded is not None else base64.b64decode(cn_config["image_base64"],validate=strict_native)
                 image = Image.open(BytesIO(image_data))
                 image.load()
                 print(f"[ControlNet {idx}] Image decoded successfully: {image.size}")
@@ -151,9 +157,9 @@ def process_controlnet_configs(
                     "preprocessor_params": cn_config["preprocessor_params"],
                 })
             except Exception as e:
-                if strict_native:
+                if strict_native or uploaded is not None:
                     from api.error_handlers import APIError
-                    raise APIError(f"Iris control image {idx} cannot be decoded",status_code=422,code="iris_control_invalid") from e
+                    raise APIError(f"ControlNet image {idx} cannot be decoded",status_code=422,code="iris_control_invalid" if strict_native else "controlnet_upload_invalid") from e
                 print(f"[ControlNet {idx}] Error decoding image: {e}")
         else:
             print(f"[ControlNet {idx}] WARNING: No image_base64 provided for {generation_type}. "

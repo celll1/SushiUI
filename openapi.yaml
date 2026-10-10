@@ -716,6 +716,10 @@ paths:
           output, and the branch stays resident instead of being offloaded with
           its block), `"offloaded"` (the branch is recursively packed with its
           block), or `"not_applicable"`. Ordinary LoRA is unaffected either way.
+        Native Iris Standard/LLLite ControlNet is accepted by the image-generation
+        routes; reference style transfer remains unsupported. Iris controls require
+        architecture-bound artifacts, including matching saved U-Net topology.
+
         * `arch_display_names` — architecture id -> its user-facing spelling
           (`sensenova` -> `SenseNova U1.5`). An id with no entry falls back to
           itself.
@@ -1299,6 +1303,10 @@ paths:
         **ControlNet usage:**
         - Can upload images directly via `controlnet_images` field
         - Or use base64 encoding in `controlnets` JSON parameter
+        - Uploads match `controlnets` entries one-to-one in list order; do not mix
+          them with base64, input reuse or style-transfer entries.
+        - Iris native Standard and LLLite controls accept RGB or explicit RGBA
+          known-region conditions according to the control artifact. Uploads retain alpha.
       operationId: generateTxt2Img
       requestBody:
         required: true
@@ -16471,7 +16479,7 @@ components:
               items:
                 type: string
                 format: binary
-              description: "Optional ControlNet images for direct upload (alternative to base64)"
+              description: "Optional ControlNet images for direct upload, one per controlnets entry in matching order. Do not combine uploads with image_base64, input-image reuse or style-transfer entries. Iris RGBA uploads retain alpha as the known-region channel."
             cpu_text_encoding:
               type: boolean
               default: false

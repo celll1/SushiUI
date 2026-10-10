@@ -643,7 +643,7 @@ def _add_supported_values(arch: str, feature: str, values: List[str]) -> None:
 
 
 # Internal Iris native paths are exposed incrementally after their runtime gates.
-for _feature in ("controlnets", "style_transfer", "unet_quantization",
+for _feature in ("style_transfer", "unet_quantization",
                  "text_encoder_quantization", "block_swap",
                  "spectrum", "fbcache", "vae_override", "vae_tiling"):
     _add("iris_3b", _feature, "Iris-3B integration of this control is pending")

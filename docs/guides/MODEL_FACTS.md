@@ -3557,3 +3557,11 @@ formats, constructing an independent floating branch while preserving the packed
 base. CPU receipts cover dtype/storage, artifacts, residual/hybrid topology and
 public-runner update/resume; full-worker/live HTTP and official-weight control
 GPU acceptance remain pending. See the latest control design and385-row census.
+
+
+Native Iris Standard/LLLite ControlNet now has bounded public generation API
+acceptance for txt2img/img2img/inpaint/outpaint: RGB/RGBA, direct/base64 conditions,
+PNG/gallery publication and failure recovery. The capability table accepts native
+controls while refusing style transfer. Official-weight control GPU, live server,
+training worker/subprocess and owner UI/build acceptance remain open; see the
+latest control design and iris_3b_control_job_api_test.py.

@@ -66,7 +66,7 @@ class IrisStandardControl(nn.Module):
         else:field=self.encoder(images)
         return IrisControlContext(self,field,strength)
 
-    def prepare(self, context, noisy, time, text, mask, partition,*,tread_config=None,tread_indices=None):
+    def prepare(self, context, noisy, time, text, mask, partition,*,tread_config=None,tread_indices=None,block_skip_config=None,block_skip_state=None):
         residuals = {}
         handles = []
         field = context.field
@@ -81,7 +81,8 @@ class IrisStandardControl(nn.Module):
             residuals[key]=self.outputs[key.replace(".","__")](image)
         try:
             self.branch(noisy,time,text,y_mask=mask,partition_input=partition,block_capture=capture,
-                **({"tread_config":tread_config,"tread_indices":tread_indices} if tread_config is not None else {}))
+                **({"tread_config":tread_config,"tread_indices":tread_indices} if tread_config is not None else {}),
+                **({"block_skip_config":block_skip_config,"block_skip_state":block_skip_state} if block_skip_config is not None else {}))
         finally:
             for handle in reversed(handles):handle.remove()
         if set(residuals)!=set(self.target_widths):

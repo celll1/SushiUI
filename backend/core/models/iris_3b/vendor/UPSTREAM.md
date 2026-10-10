@@ -67,3 +67,10 @@ base, LLLite condition features and Standard's independent DiT branch. Routed
 trunk residuals retain that sparse geometry; PiT residuals return to the full
 grid. Eval/no-grad Control calls retain every token and draw no routing RNG.
 The shared-index keyword is optional and does not change the upstream API path.
+
+SushiUI native Control stochastic depth draws a trunk drop mask once and shares
+it with the independent Standard branch. Protected and TREAD-routed blocks
+always execute; other retained block deltas share the inverted keep scaling.
+The frozen eval base activates this policy only for a training Control context
+under autograd. No-grad/eval Control sampling retains every block. The private
+shared-state keyword is appended to preserve existing positional arguments.

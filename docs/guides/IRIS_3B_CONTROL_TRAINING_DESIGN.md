@@ -1362,3 +1362,45 @@ four TREAD defaults/descriptions and the adapted DiT provenance hash match
 (TEMP/iris-control-tread-import.txt). The385-row census write/check passes.
 Main7d24f293 was inspected read-only and has no tracked owner edits to incorporate.
 Official-weight Control GPU and quality/memory acceptance remain open.
+
+Native Standard/LLLite Control stochastic depth now activates on its frozen
+eval-mode base under a training Control context and autograd. One validated
+trunk drop mask is shared with Standard's independent branch; executed block
+deltas use the same inverted keep scaling on both image/text streams. PiT always
+executes. TREAD-routed and protected trunk blocks cannot be dropped, and sampling
+uses the complete network.
+
+Independent identity/scaled-block references cover dual/single/both skips,
+protected blocks and TREAD exclusion, FP32/INT8 ConvRot, checkpoint none/full,
+outputs and every Control/condition/text gradient. Actual paired/outpaint CPU
+updates, full-network samples, saved-state/RNG continuation and optimizer
+counters pass for Standard/LLLite, with/without TREAD, including MNT2/GAS2.
+Zero, full protection, eval and no-grad paths are exact without dropout RNG.
+Invalid shared state refuses before Standard branch execution; invalid rate/
+bounds and Block Swap/folded/region/configured-or-inherited residual topology
+combinations refuse before component loading.
+
+The public request/YAML/runner retains the stochastic-depth recipe and the Iris
+Control UI exposes it using the existing schema defaults. Residual/hybrid,
+Block Swap and regional combinations remain unavailable; folded Control
+BlockSkip and compilation remain separate work. Official-weight Control GPU,
+speed/memory, quality and owner browser/build/type-check acceptance remain open.
+See `backend/tests/iris_3b_control_stochastic_depth_test.py` and the385-row census.
+
+Control stochastic-depth receipt:327 distinct related backend cases pass across
+two receipts. The corpus in TEMP/iris-control-depth-final.txt passes323 cases;
+four MNT2/GAS2 fixtures initially expected the wrong scheduled-sample step name.
+The corrected four pass in TEMP/iris-control-depth-mnt.txt, including actual
+saved MNT/GAS metadata, dropout/routing RNG suffix and optimizer counters.
+MNT sampling uses the first interval step in its window; no trainer change to
+that established scheduling behavior was required.
+
+Frontend tests55 pass (TEMP/iris-control-depth-ui.txt), plus seven served ASGI
+capability contract cases with zero skips, for62 distinct frontend cases.
+Static review checks Control visibility, schema/default-driven numeric inputs,
+optional API fields, restored/deferred recipe retention, error/cancellation and
+unavailable-combination help. Owner build/type-check/browser remain separate.
+Five changed production modules compile/import with CUDA untouched; three
+stochastic-depth defaults/descriptions and the DiT provenance hash match (TEMP/
+iris-control-depth-import.txt). Main7d24f293 was inspected read-only; no tracked
+owner edits were present to incorporate.

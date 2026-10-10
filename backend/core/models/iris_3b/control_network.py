@@ -79,10 +79,10 @@ def control_entries(context):
     raise ValueError("Iris control requires an explicit native context")
 
 
-def prepare_context(model,images,context,partition_input,*,time=None,text=None,mask=None,validate_only=False,tread_config=None,tread_indices=None):
+def prepare_context(model,images,context,partition_input,*,time=None,text=None,mask=None,validate_only=False,tread_config=None,tread_indices=None,block_skip_config=None,block_skip_state=None):
     if context is None:return None
     if isinstance(context,IrisControlBundle):
-        return IrisControlBundle(tuple(prepare_context(model,images,entry,partition_input,time=time,text=text,mask=mask,validate_only=validate_only,tread_config=tread_config,tread_indices=tread_indices)
+        return IrisControlBundle(tuple(prepare_context(model,images,entry,partition_input,time=time,text=text,mask=mask,validate_only=validate_only,tread_config=tread_config,tread_indices=tread_indices,block_skip_config=block_skip_config,block_skip_state=block_skip_state)
             for entry in control_entries(context)))
     if not isinstance(context,IrisControlContext):raise ValueError("Iris control requires an explicit native context")
     from .control_conditioning import IrisControlField
@@ -122,7 +122,7 @@ def prepare_context(model,images,context,partition_input,*,time=None,text=None,m
     if standard and context.strength != 0 and not validate_only:
         if time is None or text is None:
             raise ValueError("Iris standard branch requires native noisy pixels, time and text")
-        context=context.network.prepare(context,images,time,text,mask,partition_input,tread_config=tread_config,tread_indices=tread_indices)
+        context=context.network.prepare(context,images,time,text,mask,partition_input,tread_config=tread_config,tread_indices=tread_indices,block_skip_config=block_skip_config,block_skip_state=block_skip_state)
     return context
 
 

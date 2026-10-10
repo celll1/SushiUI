@@ -224,3 +224,22 @@ test('Iris Control TREAD toggle persists its checked value', () => {
   scope.exports.result.props.onChange({ target: { checked: true } });
   assert.deepEqual(updates, [['tread_enable', true]]);
 });
+
+let depthGate;
+function findDepth(node) {
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken
+    && node.getText(source).startsWith('!stochasticDepthUnsupported &&')
+    && ts.isParenthesizedExpression(node.right) && ts.isJsxElement(node.right.expression)) depthGate = node.left.getText(source);
+  ts.forEachChild(node, findDepth);
+}
+findDepth(source); assert.ok(depthGate);
+for (const [method, iris, unsupported, expected] of [
+  ['controlnet', true, false, true], ['controlnet', false, false, false],
+  ['lora', true, false, true], ['full_finetune', true, false, true],
+  ['controlnet', true, true, false], ['relora', true, false, false],
+]) {
+  test(`Stochastic depth visibility ${method} Iris=${iris} refused=${unsupported}`, () => {
+    assert.equal(vm.runInNewContext(depthGate, { trainingMethod: method, isIris3BModel: iris,
+      stochasticDepthUnsupported: unsupported }), expected);
+  });
+}

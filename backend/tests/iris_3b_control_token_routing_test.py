@@ -30,7 +30,7 @@ def hook_route(model,kept,start,end,handles):
 @pytest.mark.parametrize('span',[(0,1),(1,2),(0,2)])
 @pytest.mark.parametrize('checkpoint',['none','full'])
 @pytest.mark.parametrize('packed',[False,True])
-def test_shared_control_route_output_gradients_and_replay(monkeypatch,kind,span,checkpoint,packed):
+def test_shared_control_route_output_gradients_and_replay(monkeypatch,kind,span,checkpoint,packed,dropout_mask=None,protected=(0,0)):
     from core.training import token_routing
     model,_,positive,_=fixture_model()
     if packed:
@@ -46,7 +46,7 @@ def test_shared_control_route_output_gradients_and_replay(monkeypatch,kind,span,
     reference=deepcopy(model);other=deepcopy(network)
     model.activation_checkpointing=checkpoint;model._iris_control_checkpoint_replay=checkpoint!='none'
     if kind=='standard' and checkpoint!='none':network.enable_gradient_checkpointing()
-    kept=torch.tensor([0,2,5]);calls=[];rows=[];handles=[];start,end=span
+    kept=torch.tensor([0,2,5]);calls=[];rows=[];handles=[];start,end=span if span is not None else (0,0)
     monkeypatch.setattr(token_routing,'select_kept_indices',lambda n,r,d:(calls.append((n,r)) or kept))
     image=torch.randn(2,3,8,12);condition=torch.rand(2,4,8,12,requires_grad=True)
     text=positive.embeddings.clone().requires_grad_();time=torch.tensor([200.,700.])
@@ -54,9 +54,24 @@ def test_shared_control_route_output_gradients_and_replay(monkeypatch,kind,span,
     # The oracle injects features at the original projections and restores by explicit rows.
     field=other.encoder(rc)
     coarse=F.avg_pool2d(field.values,4).flatten(2).transpose(1,2)
+    reference_parameters=dict(other.named_parameters())
+    skip_calls=[];skip_config=None;eligible=[]
+    if dropout_mask is not None:
+        from core.training import block_dropout
+        from iris_3b_stochastic_depth_test import IdentityBlock,ScaledBlock
+        eligible=[i for i in range(2) if (i<protected[0] or i>=protected[1]) and not start<=i<end]
+        skip_config=dict(skip_rate=.2,protect_start=protected[0],protect_end=protected[1])
+        def draw(*a,**k):
+            skip_calls.append((a[:4],k.get('exclude')))
+            return list(dropout_mask),eligible.copy()
+        monkeypatch.setattr(block_dropout,'compute_skip_mask',draw)
+        def dropped(blocks):
+            for i,block in enumerate(list(blocks)):
+                blocks[i]=IdentityBlock() if dropout_mask[i] else ScaledBlock(block,1/.8) if i in eligible else block
     residuals={}
     if kind=='standard':
         branch=other.branch
+        if dropout_mask is not None:dropped(branch.blocks)
         handles.append(branch.s_embedder.register_forward_hook(lambda m,a,o:o+other.main_input(coarse)))
         handles.append(branch.pixel_embedder.register_forward_hook(lambda m,a,o:o+other.pixel_input(field.pixel_tokens())))
         for stream in ['blocks','pixel_blocks']:
@@ -65,7 +80,7 @@ def test_shared_control_route_output_gradients_and_replay(monkeypatch,kind,span,
                 def capture(m,a,o,key=key):
                     residuals[key]=other.outputs[key.replace('.','__')](o[0] if isinstance(o,tuple) else o)
                 handles.append(block.register_forward_hook(capture))
-        hook_route(branch,kept,start,end,handles)
+        if span is not None:hook_route(branch,kept,start,end,handles)
         branch(image,time,rt,y_mask=positive.mask)
         for stream in ['blocks','pixel_blocks']:
             for i,block in enumerate(getattr(reference,stream)):
@@ -84,7 +99,8 @@ def test_shared_control_route_output_gradients_and_replay(monkeypatch,kind,span,
                 delta=F.linear(F.linear(torch.cat((tokens,down),-1),layer.mid.weight,layer.mid.bias),layer.up.weight,layer.up.bias)
                 return (x+.7*torch.cat((torch.zeros_like(x[:,:prefix]),delta),1),)
             handles.append(projection.register_forward_pre_hook(inject))
-    hook_route(reference,kept,start,end,handles)
+    if dropout_mask is not None:dropped(reference.blocks)
+    if span is not None:hook_route(reference,kept,start,end,handles)
     for owner,label in [(model,'base')]+([(network.branch,'branch')] if kind=='standard' else []):
         for i,block in enumerate(owner.blocks):
             def trace(m,a,i=i,label=label):rows.append((label,i,a[0].shape[1],a[1].shape[1],a[3].detach().clone()))
@@ -92,16 +108,22 @@ def test_shared_control_route_output_gradients_and_replay(monkeypatch,kind,span,
     try:
         expected=reference(image,time,rt,y_mask=positive.mask).x
         actual=model(image,time,text,y_mask=positive.mask,control_context=network.context(condition,strength=.7),
-            tread_config=dict(drop_ratio=.5,start_block=start,end_block=end)).x
+            tread_config=dict(drop_ratio=.5,start_block=start,end_block=end) if span is not None else None,
+            block_skip_config=skip_config).x
         torch.testing.assert_close(actual,expected,rtol=2e-5,atol=2e-7)
         actual.square().mean().backward();expected.square().mean().backward()
-        assert calls==[(6,.5)]
+        assert calls==([(6,.5)] if span is not None else [])
+        if dropout_mask is not None:
+            assert skip_calls==[((2,.2,*protected),set(range(start,end)))]
+            executed=[i for label,i,*_ in rows if label=='base']
+            assert set(executed)=={i for i in range(2) if not dropout_mask[i]}
         full_rope=model._fetch_rope_img((2,3),image.device)
         for label,i,n,nt,rope in rows:
             assert n==(3 if start<=i<end else 6) and nt==8,(label,i,n,nt)
             assert torch.equal(rope,full_rope[kept] if start<=i<end else full_rope)
-        for (name,p),(other_name,q) in zip(network.named_parameters(),other.named_parameters()):
-            assert name==other_name and (p.grad is None)==(q.grad is None),name
+        for name,p in network.named_parameters():
+            q=reference_parameters[name]
+            assert (p.grad is None)==(q.grad is None),name
             if p.grad is not None:torch.testing.assert_close(p.grad,q.grad,rtol=2e-4,atol=3e-7,msg=name)
         torch.testing.assert_close(condition.grad,rc.grad,rtol=2e-4,atol=3e-7)
         torch.testing.assert_close(text.grad,rt.grad,rtol=2e-4,atol=3e-7)

@@ -4984,3 +4984,15 @@ TREAD defaults/descriptions, the DiT provenance hash, served capability example
 and385-row census match. Static frontend review is complete; owner browser/
 build/type-check and official Control GPU/quality/memory remain open. Main
 7d24f293 has no tracked new edits to incorporate.
+
+Native Standard/LLLite Control stochastic depth now shares one drop mask with
+the frozen base and independent Standard branch, applies matching residual
+scaling, protects TREAD spans and retains complete PiT/sampling execution.
+Independent FP32/ConvRot output/gradient/checkpoint oracles and paired/outpaint
+updates/save/RNG continuation pass, including MNT2/GAS2 optimizer counters.
+Related backend327 and frontend62 cases pass; five production compile/imports
+leave CUDA untouched. Defaults/descriptions/provenance and385-row census match.
+Public API/UI keep the recipe. Native topology remains required; official
+Control GPU, quality/memory and owner browser/build/type-check remain open.
+Main7d24f293 has no tracked new edits to incorporate. See the latest Control
+design for the receipt details and corrected MNT scheduled-sample expectation.

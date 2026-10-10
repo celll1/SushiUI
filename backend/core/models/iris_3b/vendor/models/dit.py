@@ -271,6 +271,7 @@ class IrisDiT(nn.Module):
         partition_input=None,
         control_context=None,
         block_capture=None,
+        block_skip_state: tuple | None = None,
     ) -> IrisOutput:
         """Predict flow velocity.
 
@@ -296,7 +297,7 @@ class IrisDiT(nn.Module):
         from core.models.iris_3b.partition import region_rope,validate_input
         if partition_input is not None:validate_input(partition_input,grid)
         from core.models.iris_3b.control_network import prepare_context,controlled_block,control_entries
-        control_context=prepare_context(self,x,control_context,partition_input,time=t,text=y,mask=y_mask,validate_only=bool(tread_config))
+        control_context=prepare_context(self,x,control_context,partition_input,time=t,text=y,mask=y_mask,validate_only=bool(tread_config or block_skip_config))
         if control_context is not None and blockskip_config:
             raise ValueError("Iris control with folded BlockSkip is pending")
         n_patches = grid[0] * grid[1]
@@ -332,8 +333,8 @@ class IrisDiT(nn.Module):
         every = self.ac_selective_every
 
         route_start, route_end, kept_indices = 0, 0, None
-        control_routing = control_context is not None and torch.is_grad_enabled() and any(c.network.training for c in control_entries(control_context))
-        if (self.training or tread_indices is not None or control_routing) and tread_config:
+        control_training = control_context is not None and torch.is_grad_enabled() and any(c.network.training for c in control_entries(control_context))
+        if (self.training or tread_indices is not None or control_training) and tread_config:
             ratio = float(tread_config["drop_ratio"])
             route_start, route_end = int(tread_config["start_block"]), min(len(self.blocks),int(tread_config["end_block"]))
             if not math.isfinite(ratio) or not 0 <= ratio < 1 or not 0 <= route_start < route_end:
@@ -349,20 +350,36 @@ class IrisDiT(nn.Module):
                             or (tread_indices[1:]<=tread_indices[:-1]).any()):
                         raise ValueError("Iris shared TREAD indices must be sorted, unique and match the route")
                     kept_indices=tread_indices
-        if control_context is not None and tread_config:
-            control_context=prepare_context(self,x,control_context,partition_input,time=t,text=input_text,mask=y_mask,
-                tread_config=tread_config if self.training or control_routing else None,tread_indices=kept_indices)
         full_s, full_rope = None, rope_img
         skip_mask, eligible, inv_keep = None, set(), 1.0
-        if self.training and block_skip_config:
+        if (self.training or block_skip_state is not None or control_training) and block_skip_config:
             from core.training.block_dropout import compute_skip_mask
             rate = float(block_skip_config["skip_rate"])
             if not math.isfinite(rate) or not 0 <= rate < 1:
                 raise ValueError("Iris resolved stochastic depth rate must be in [0,1)")
-            skip_mask, eligible_indices = compute_skip_mask(len(self.blocks), rate,
-                block_skip_config["protect_start"], block_skip_config["protect_end"], s.device,
-                exclude=set(range(route_start,route_end)) if kept_indices is not None else None)
+            excluded=set(range(route_start,route_end)) if kept_indices is not None else set()
+            if block_skip_state is None:
+                skip_mask, eligible_indices = compute_skip_mask(len(self.blocks), rate,
+                    block_skip_config["protect_start"], block_skip_config["protect_end"], s.device,exclude=excluded)
+            else:
+                from core.training.block_dropout import eligible_blocks
+                expected=[i for i in eligible_blocks(len(self.blocks),block_skip_config["protect_start"],
+                    block_skip_config["protect_end"]) if i not in excluded]
+                if (not isinstance(block_skip_state,tuple) or len(block_skip_state)!=2
+                        or not isinstance(block_skip_state[0],(tuple,list)) or len(block_skip_state[0])!=len(self.blocks)
+                        or any(type(v) is not bool for v in block_skip_state[0])
+                        or not isinstance(block_skip_state[1],(tuple,list)) or any(type(i) is not int for i in block_skip_state[1])
+                        or list(block_skip_state[1])!=expected
+                        or any(v and (i not in expected or rate==0) for i,v in enumerate(block_skip_state[0]))):
+                    raise ValueError("Iris shared stochastic-depth state disagrees with its protected/routed blocks")
+                skip_mask,eligible_indices=block_skip_state
             eligible, inv_keep = set(eligible_indices), 1.0 / (1.0-rate)
+        if control_context is not None and (tread_config or block_skip_config):
+            active=self.training or control_training
+            control_context=prepare_context(self,x,control_context,partition_input,time=t,text=input_text,mask=y_mask,
+                tread_config=tread_config if active else None,tread_indices=kept_indices,
+                block_skip_config=block_skip_config if active else None,
+                block_skip_state=(tuple(skip_mask),tuple(sorted(eligible))) if skip_mask is not None else None)
         from core.models.iris_3b.checkpointing import main_policy, run_region
         features: dict[int, torch.Tensor] = {}
         if self.training and blockskip_config is not None:

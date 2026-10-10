@@ -3094,7 +3094,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             </div>
           )}
 
-          {!stochasticDepthUnsupported && (trainingMethod === "lora" || trainingMethod === "full_finetune") && (
+          {!stochasticDepthUnsupported && (trainingMethod === "lora" || trainingMethod === "full_finetune" || (isIris3BModel && trainingMethod === "controlnet")) && (
             <div className="mt-2 p-3 bg-gray-800/60 border border-gray-700 rounded space-y-2">
               <h4 className="text-sm text-gray-300">Stochastic Depth</h4>
               <div className="grid grid-cols-3 gap-2">
@@ -3116,7 +3116,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <p className="text-xs text-gray-500">
                 Zero disables dropout. Protected blocks always run; eligible blocks are randomly
                 skipped during training. Sampling runs every block.
-                {isIris3BModel && " Iris applies this to the patch trunk and keeps all pixel refinement blocks. Use native topology and disable Block Swap. Its effect on image quality has not been evaluated."}
+                {isIris3BModel && " Iris applies this to the patch trunk and keeps all pixel refinement blocks. Standard and LLLite Control share the base drop mask; TREAD spans are protected. Use native topology and disable Block Swap and region training. Its effect on image quality has not been evaluated."}
               </p>
             </div>
           )}

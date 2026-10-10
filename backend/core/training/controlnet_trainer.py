@@ -198,7 +198,7 @@ class ControlNetTrainer(BaseTrainer):
         # and latent geometry aligned. Fail fast at construction (self.config
         # is the full YAML train_config dict, populated by BaseTrainer.__init__
         # just above) rather than silently training on misaligned pairs.
-        if self._is_outpaint_mode:
+        if self._is_outpaint_mode and not self.is_iris_3b:
             _bucket_strategy = str((self.config or {}).get("bucket_strategy", "resize") or "resize")
             _crop_augment_enable = bool((self.config or {}).get("crop_augment_enable", False))
             if _bucket_strategy != "resize" or _crop_augment_enable:

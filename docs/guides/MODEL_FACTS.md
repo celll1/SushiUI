@@ -3590,3 +3590,11 @@ conditions from the same retained source as their RGB targets. Real collector
 CPU decoding/drain with mocked networking, RGBA alignment and trainer continuation
 are verified; paired-only online recipes without a processor are refused before
 loading. Live-network/learned-detector/official-weight GPU acceptance remains open.
+
+
+Iris native Control crop geometry records the target's executed PIL operations
+and replays them on paired/generated conditions; outpaint uses the transformed
+target RGB. Center/random crops and seeded epoch crop planning have bounded CPU
+update/sample/save/resume receipts. Legacy SD outpaint geometry gates remain.
+See the latest IRIS_3B_CONTROL_TRAINING_DESIGN.md section for exact scope and
+pending physical GPU/owner UI acceptance.

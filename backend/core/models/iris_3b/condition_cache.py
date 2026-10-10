@@ -96,11 +96,13 @@ class IrisConditionProvider:
                 completed+=1
                 if progress:progress("condition_cache",completed,total,detail="Preparing control conditions")
 
-    def load(self,item,width,height,epoch,*,source_bytes=None):
+    def load(self,item,width,height,epoch,*,source_bytes=None,geometry=None):
+        if geometry is not None and geometry.target_size!=(width,height):
+            raise ValueError("Iris condition transforms disagree with the requested target size")
         references=item.get("reference_images") or []
         if references:
             with Image.open(references[0]) as image:condition=flatten_to_rgb(image).copy()
         else:
             condition=self.processed(self.source(item,source_bytes),self.selected(epoch,item["image_path"]))
-        condition=condition.resize((width,height),Image.Resampling.LANCZOS)
+        condition=geometry.apply(condition) if geometry is not None else condition.resize((width,height),Image.Resampling.LANCZOS)
         return torch.from_numpy(np.asarray(condition).copy()).permute(2,0,1).unsqueeze(0).float()/255

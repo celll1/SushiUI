@@ -29,8 +29,8 @@ def validate_control_configuration(train, control):
         raise ValueError("Iris Standard block swap requires optimizer groups or a fused-backward optimizer")
     if train.get("torch_compile", TRAINING_DEFAULTS["torch_compile"]) != "off":
         raise ValueError("Iris control torch.compile integration is pending")
-    if train.get("bucket_strategy", TRAINING_DEFAULTS["bucket_strategy"]) != "resize" or train.get("crop_augment_enable", TRAINING_DEFAULTS["crop_augment_enable"]):
-        raise ValueError("Iris control requires aligned resize geometry without crop augmentation")
+    if train.get("bucket_strategy",TRAINING_DEFAULTS["bucket_strategy"]) not in ("resize","crop","random_crop"):
+        raise ValueError("Iris Control requires resize, crop or random_crop image geometry")
     dimensions=("lllite_conditioning_channels", "lllite_rank") if control.get("type",TRAINING_DEFAULTS["controlnet_type"])=="lllite" else ("lllite_conditioning_channels",)
     for key in dimensions:
         value=control.get(key,TRAINING_DEFAULTS[key])
@@ -171,14 +171,14 @@ class Iris3BControlTrainer(ControlNetTrainer):
     def supports_generated_online_conditions(self):
         return bool(self.condition_preprocessors)
 
-    def load_native_condition(self,item,width,height,epoch,*,source_bytes=None):
-        return self.condition_provider().load(item,width,height,epoch,source_bytes=source_bytes)
+    def load_native_condition(self,item,width,height,epoch,*,source_bytes=None,geometry=None):
+        return self.condition_provider().load(item,width,height,epoch,source_bytes=source_bytes,geometry=geometry)
 
     def train(self, datasets, *args, **kwargs):
         arguments = inspect.signature(BaseTrainer.train).bind(self, datasets, *args, **kwargs).arguments
         strategy = arguments.get("bucket_strategy", TRAINING_DEFAULTS["bucket_strategy"])
-        if strategy != "resize" or self.config.get("crop_augment_enable", TRAINING_DEFAULTS["crop_augment_enable"]):
-            raise ValueError("Iris control requires aligned resize geometry without crop augmentation")
+        if strategy not in ("resize","crop","random_crop"):
+            raise ValueError("Iris Control requires resize, crop or random_crop image geometry")
         if not self._is_outpaint_mode:
             self.condition_provider().prepare(datasets,progress=arguments.get("progress_callback"),stop_check=self._check_stop_requested)
         return super().train(datasets, *args, **kwargs)
@@ -191,6 +191,7 @@ class Iris3BControlTrainer(ControlNetTrainer):
         return self._dispatch_sample(**options)
 
     def cleanup(self):
+        self._iris_control_geometry=self._iris_control_bucketed_image=None
         provider=getattr(self,"_iris_condition_provider",None)
         if provider is not None:provider.processor.loaded_preprocessors.clear()
         super().cleanup()

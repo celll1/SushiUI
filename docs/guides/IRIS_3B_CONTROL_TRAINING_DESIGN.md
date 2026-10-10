@@ -3,7 +3,8 @@
 Status: public native Standard/LLLite Control training and generation are wired.
 Bounded CPU acceptance covers RGB/known-mask conditions, generated preprocessing
 and caching, checkpoint continuation, online injection, block-swap ownership,
-optimizer groups and region training with cross-region seam gradients. Official
+optimizer groups, region training with cross-region seam gradients and shared
+target/condition crop geometry. Official
 Control GPU acceptance, learned-detector/live-network acceptance and owner
 frontend build/type-check/browser acceptance remain pending. Historical sections
 below describe earlier stages; latest receipts and the option census record the
@@ -1213,3 +1214,69 @@ schema_routes imports with CUDA untouched (TEMP/iris-control-public-contract-
 import.txt). The385-row census write/check passes. Main HEAD7d24f293 was read
 only. GPU utilization was63% at observation; these CPU receipts leave physical
 Control GPU and owner build/type-check/browser acceptance pending.
+
+
+## Exact native Control image geometry
+
+Native Standard/LLLite now admit center crop, random crop and epoch-dynamic
+crop augmentation. BaseTrainer records the PIL operations actually executed
+on the target, including intermediate resize sizes and the chosen crop in
+that resized coordinate system. The condition provider replays those operations
+after full-source preprocessing or paired-source loading. It does not reconstruct
+an integer original-image bounding box or draw a second random offset. Full-source
+condition PNG caches remain independent of epoch crop selection.
+
+Outpaint builds its known-region RGB and loss map from the exact transformed
+target image, including injected image sources, rather than reopening and
+resizing the original. Geometry and target-image references are consumed per
+item and cleared on cleanup. A paired condition describes the same full viewport:
+when an original-space crop needs a differently sized reference, it first scales
+the reference to the target source size. A leading resize applies directly to
+the reference, avoiding an unnecessary extra resample. This aligns coordinates,
+not the semantic content of an incorrectly paired dataset.
+
+Epoch-dynamic crops still require bucketing and use the existing seeded planner,
+fall back when no valid crop is found, and use the existing resume crop fingerprint.
+The generic SD1.5/SDXL outpaint resize/no-crop and VAE-cache restrictions remain.
+Native Control TREAD and compilation remain refused. The public capability table
+admits all three strategies and no longer forces crop augmentation off. UI help
+distinguishes native Iris geometry from legacy SD requirements.
+
+Bounded CPU evidence includes24 real Standard/LLLite lifecycle combinations
+(center/random/epoch crops x paired/generated live/generated cached/outpaint),
+12 public request/YAML/runner recipes, eight exact target-record cases with
+small-image upscale and clamped crop boxes, three smaller-reference/priority/
+invalid-output-size cases, and six legacy SD geometry guards. The pixel oracle
+computes the PIL operations independently; it also checks frozen base weights,
+Control updates, sample output and restored continuation. Crop options beyond
+this fixture subset, physical CUDA and owner browser/build acceptance remain open.
+
+
+Eight additional real-collector/mock-network fixtures exercise center/random
+crops on injected non-square RGBA sources with Standard/LLLite generated-cache
+and outpaint conditions, updates, samples and saved-state continuation. Newly
+injected items do not receive the earlier epoch-local crop planner's CropSpec;
+they follow the active bucket strategy. This is the shared queue boundary, not
+proof of epoch crop augmentation on injected items or exact queue restoration.
+
+
+Geometry receipt:260 distinct backend cases pass. The initial related seven-file
+run had242 passes plus one OpenAPI YAML quoting failure (TEMP/iris-control-
+geometry-regression.txt); the corrected public contract case passes in TEMP/
+iris-control-geometry-contract-final.txt. Final geometry/cache cases68 pass
+(TEMP/iris-control-geometry-final.txt), adding three smaller-reference cases;
+six additional legacy guards pass (TEMP/iris-control-geometry-legacy.txt). The
+final online suite59 passes, adding eight injected crop cases and rechecking
+all51 existing online cases (TEMP/iris-control-geometry-online-final.txt).
+Overlapping cases are counted once. Existing Control frontend cases42 pass
+(TEMP/iris-control-geometry-ui.txt); the actual REST-schema subprocess checks
+seven more with zero skips, for49 distinct frontend cases.
+
+Seven production modules compile/import with CUDA untouched. Three Pydantic
+descriptions/defaults match OpenAPI/TRAINING_DEFAULTS, and the public capability
+example matches its authoritative table (TEMP/iris-control-geometry-import-
+final.txt). The385-row census write/check passes. Static UI review covers
+request types, optional field serialization, bucketing-gated crop enablement,
+restored recipes, native/legacy help, state adjustment and unchanged cancellation
+paths. Owner build/type-check/browser and physical GPU/live-network acceptance
+remain pending. Main HEAD7d24f293 was read only.

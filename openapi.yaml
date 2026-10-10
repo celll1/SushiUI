@@ -14495,8 +14495,9 @@ components:
             restate `training_feature_unsupported`: a parameter whose whole
             mechanism is missing is declared there instead.
 
-            Native Iris Control keeps aligned resize/no-crop, TREAD-off and
-            compile-off requirements. Implemented block swap, optimizer groups
+            Native Iris Control admits resize, center/random crops and epoch-dynamic
+            crops, with shared target/condition transforms. TREAD and compilation
+            remain off. Implemented block swap, optimizer groups
             and canonical/legacy region-training flags are not pinned to zero.
             Its three saved image encoding modes resolve to live RGB. Runtime
             combination validation still applies.
@@ -14573,28 +14574,23 @@ components:
                 reason: "the generation branch is the artefact: SenseNovaLoRAAdapter refuses to save an understanding-only LoRA, since inference applies both branches from one file"
                 methods: [lora]
             iris_3b:
-              bucket_strategy:
-                value: resize
-                reason: Native Iris Control requires aligned resize without crop augmentation; TREAD and compilation
-                  remain pending
-                methods:
-                - controlnet
-              crop_augment_enable:
-                value: false
-                reason: Native Iris Control requires aligned resize without crop augmentation; TREAD and compilation
-                  remain pending
-                methods:
-                - controlnet
               tread_enable:
                 value: false
-                reason: Native Iris Control requires aligned resize without crop augmentation; TREAD and compilation
-                  remain pending
+                reason: Native Iris Control TREAD and compilation remain pending
                 methods:
                 - controlnet
               torch_compile:
                 value: 'off'
-                reason: Native Iris Control requires aligned resize without crop augmentation; TREAD and compilation
-                  remain pending
+                reason: Native Iris Control TREAD and compilation remain pending
+                methods:
+                - controlnet
+              bucket_strategy:
+                value: resize
+                reason: Native Iris Control replays the target resize/crop transforms on its conditions
+                values:
+                - resize
+                - crop
+                - random_crop
                 methods:
                 - controlnet
               latent_encoding_mode:
@@ -28585,11 +28581,12 @@ components:
         bucket_strategy:
           type: 'string'
           default: 'resize'
+          description: 'Image geometry: resize, aspect-preserving center crop or random crop. Native Iris Control replays the exact target transforms on paired/generated conditions and builds outpaint from the transformed target RGB.'
         multi_resolution_mode:
           type: 'string'
           default: 'max'
         crop_augment_enable:
-          description: Epoch-dynamic crop and bucket planning for SDXL or Iris-3B; requires bucketing and on-the-fly image encoding. Iris does not consume SDXL micro-conditioning.
+          description: Epoch-dynamic crop and bucket planning for SDXL or Iris-3B; requires bucketing and on-the-fly image encoding. Native Iris Control reuses the target crop on its conditions. Iris does not consume SDXL micro-conditioning.
           type: 'boolean'
           default: false
         crop_full_image_prob:
@@ -29319,7 +29316,7 @@ components:
         latent_encoding_mode:
           type: 'string'
           default: 'swap_onthefly'
-          description: Image encoding strategy. Native Iris Full/LoRA and Control resolve saved swap_onthefly and pre_encoded_cache modes to onthefly_gpu RGB processing without a VAE latent disk cache. Native Control retains its aligned resize requirement. Other architectures retain their latent encoding behavior.
+          description: Image encoding strategy. Native Iris Full/LoRA and Control resolve saved swap_onthefly and pre_encoded_cache modes to onthefly_gpu RGB processing without a VAE latent disk cache. Native Control reuses the target image transforms for aligned conditions. Other architectures retain their latent encoding behavior.
         latent_encoding_swap_interval:
           type: 'integer'
           default: 256

@@ -247,16 +247,12 @@ def test_actual_non_square_condition_and_rgb_weight_geometry(tmp_path,monkeypatc
     finally:owner.cleanup()
 
 
-@pytest.mark.parametrize("bad", ["crop", "augmentation"])
-def test_runtime_geometry_guards_precede_dataset_processing(tmp_path,monkeypatch,bad):
+def test_runtime_geometry_guard_precedes_dataset_processing(tmp_path,monkeypatch):
     donor,data,root=setup(tmp_path,monkeypatch,"cpu_prefetch");donor.cleanup()
     owner=make(root,tmp_path/"guards/run")
-    opts={}
-    if bad=="crop":opts["bucket_strategy"]="crop"
-    if bad=="augmentation":owner.config["crop_augment_enable"]=True
     try:
-        with pytest.raises(ValueError,match="alignment|aligned"):
-            owner.train([data],**opts)
+        with pytest.raises(ValueError,match="image geometry"):
+            owner.train([data],bucket_strategy="unknown")
         assert getattr(owner,"optimizer",None) is None
     finally:owner.cleanup()
 

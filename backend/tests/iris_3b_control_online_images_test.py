@@ -14,7 +14,7 @@ from iris_3b_control_trainer_test import make
 @pytest.mark.parametrize("recipe",["generated_live","generated_cache","outpaint"])
 @pytest.mark.parametrize("text_mode",["onthefly_gpu","cpu_prefetch"])
 @pytest.mark.parametrize("latent_mode",["onthefly_gpu","swap_onthefly","pre_encoded_cache"])
-def test_real_injected_images_conditions_update_and_resume(tmp_path,monkeypatch,kind,recipe,text_mode,latent_mode):
+def test_real_injected_images_conditions_update_and_resume(tmp_path,monkeypatch,kind,recipe,text_mode,latent_mode,geometry="resize"):
     from core.training import danbooru_image_augment as module
     from core.training.arch.iris_3b import Iris3BArchHandler
     from core.tagger import download_speed_monitor
@@ -42,22 +42,42 @@ def test_real_injected_images_conditions_update_and_resume(tmp_path,monkeypatch,
     config=dict(danbooru_aug_enable=True,danbooru_aug_queries="fox",danbooru_aug_deficiency_enable=False,
         danbooru_aug_injection_interval=1,danbooru_aug_injection_ratio=1,danbooru_aug_buffer_size=5,
         danbooru_aug_weight_static=1.,danbooru_aug_weight_deficiency=0.,text_encoding_mode=text_mode,
-        latent_encoding_mode=latent_mode)
+        latent_encoding_mode=latent_mode,bucket_strategy=geometry)
     mode="outpaint" if recipe=="outpaint" else "preprocessor"
     def trainer(resume=None):
         return make(root,tmp_path/"control/run",mode,resume,controlnet_type=kind,train_config=config,
             condition_preprocessors=[] if mode=="outpaint" else ["invert"],
             condition_cache_mode="pre_generate" if recipe=="generated_cache" else "on_the_fly",
             outpaint_edge_feather_min_px=0.,outpaint_edge_feather_max_px=0.,outpaint_known_loss_weight=.2)
+    captured={}
+    if geometry!="resize":
+        import random
+        from iris_3b_control_geometry_test import transform
+        from core.training.base_trainer import BaseTrainer
+        original_encode=BaseTrainer.encode_image
+        def encoded(owner,*args,**kwargs):
+            captured.clear()
+            if kwargs["image"].size==image.size:
+                rng=random.Random();rng.setstate(random.getstate());state=rng.getstate()
+                size=(kwargs["target_width"],kwargs["target_height"])
+                target=transform(flattened,size,geometry,None,rng)
+                rng.setstate(state)
+                condition=transform(Image.fromarray(255-np.asarray(flattened)),size,geometry,None,rng)
+                captured["target"]=torch.from_numpy(np.asarray(target).copy()).permute(2,0,1)[None].float()/127.5-1
+                captured["condition"]=torch.from_numpy(np.asarray(condition).copy()).permute(2,0,1)[None].float()/255
+            return original_encode(owner,*args,**kwargs)
+        monkeypatch.setattr(BaseTrainer,"encode_image",encoded)
     seen=[];real=Iris3BArchHandler.train_step
     def train_step(self,owner,ctx):
         h,w=ctx.latents.shape[-2:]
         expected=torch.from_numpy(np.asarray(flattened.resize((w,h),Image.Resampling.LANCZOS)).copy()).permute(2,0,1)[None].float()/127.5-1
-        if ctx.latents.shape==expected.shape and torch.allclose(ctx.latents.cpu(),expected,atol=2e-7,rtol=0):
+        if geometry!="resize":expected=captured.get("target")
+        if expected is not None and ctx.latents.shape==expected.shape and torch.allclose(ctx.latents.cpu(),expected,atol=2e-7,rtol=0):
             assert ctx.use_condition_images
             if mode=="preprocessor":
                 inverted=Image.fromarray(255-np.asarray(flattened))
                 condition=torch.from_numpy(np.asarray(inverted.resize((w,h),Image.Resampling.LANCZOS)).copy()).permute(2,0,1)[None].float()/255
+                if geometry!="resize":condition=captured["condition"]
                 torch.testing.assert_close(ctx.condition_images.cpu(),condition,rtol=0,atol=0)
             else:
                 known=ctx.condition_images[:,3:4].bool().expand(-1,3,-1,-1)
@@ -75,7 +95,7 @@ def test_real_injected_images_conditions_update_and_resume(tmp_path,monkeypatch,
     options=dict(num_epochs=4,batch_size=1,multi_noise_timesteps=1,optimizer_type="adamw",
         save_every_n_steps=1,sample_every_n_steps=1,sample_prompts=[{"positive":"fox"}],
         sample_width=32,sample_height=32,sample_steps=2,sample_sampler="euler",enable_bucketing=False,base_resolutions=[32],
-        latent_encoding_mode=latent_mode,text_encoding_mode=text_mode)
+        latent_encoding_mode=latent_mode,text_encoding_mode=text_mode,bucket_strategy=geometry)
     try:
         owner.train([data],total_steps=2,**options)
         assert seen and clients and collectors[0].get_metrics()["total_injected_batches"]>=1
@@ -147,3 +167,11 @@ def test_vae_control_outpaint_keeps_disk_cache_geometry_guard(monkeypatch,archit
     with pytest.raises(ValueError,match="disk latent cache.*center crop"):
         ControlNetTrainer(controlnet_type="standard",conditioning_mode="outpaint",
             train_config={"bucket_strategy":"resize","latent_encoding_mode":"pre_encoded_cache"})
+
+
+@pytest.mark.parametrize("kind",["lllite","standard"])
+@pytest.mark.parametrize("recipe",["generated_cache","outpaint"])
+@pytest.mark.parametrize("geometry",["crop","random_crop"])
+def test_injected_control_crop_geometry_update_sample_save_resume(tmp_path,monkeypatch,kind,recipe,geometry):
+    test_real_injected_images_conditions_update_and_resume(tmp_path,monkeypatch,kind,recipe,
+        "cpu_prefetch","pre_encoded_cache",geometry)

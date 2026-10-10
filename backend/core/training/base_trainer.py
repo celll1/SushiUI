@@ -10549,6 +10549,7 @@ class BaseTrainer(ABC):
         # below. REPA's teacher must encode the same region as the latent, and for
         # random_crop / crop-augment this is the only record of which one it was.
         _src_region = None
+        _control_ops=[] if getattr(self,"is_iris_3b",False) and getattr(self,"use_condition_images",False) else None
 
         if crop_box is not None:
             # Epoch-dynamic crop path (CropPlanner): crop the exact region from the
@@ -10560,8 +10561,10 @@ class BaseTrainer(ABC):
             cw = max(1, min(cw, img_width - cx))
             ch = max(1, min(ch, img_height - cy))
             region = image.crop((cx, cy, cx + cw, cy + ch))
+            if _control_ops is not None:_control_ops.append(("crop",(cx,cy,cx+cw,cy+ch)))
             if region.size != (width, height):
                 region = region.resize((width, height), Image.LANCZOS)
+                if _control_ops is not None:_control_ops.append(("resize",(width,height)))
             image = region
             crop_left, crop_top = cx, cy
             _src_region = (cx, cy, cx + cw, cy + ch)
@@ -10576,6 +10579,7 @@ class BaseTrainer(ABC):
             if bucket_strategy == "resize":
                 # Direct resize (may distort aspect ratio)
                 image = image.resize((width, height), Image.LANCZOS)
+                if _control_ops is not None:_control_ops.append(("resize",(width,height)))
                 _src_region = (0, 0, orig_w, orig_h)
 
             elif bucket_strategy == "crop":
@@ -10585,12 +10589,14 @@ class BaseTrainer(ABC):
                 new_height = int(img_height * scale)
 
                 image = image.resize((new_width, new_height), Image.LANCZOS)
+                if _control_ops is not None:_control_ops.append(("resize",(new_width,new_height)))
 
                 # Center crop
                 left = (new_width - width) // 2
                 top = (new_height - height) // 2
                 crop_left, crop_top = left, top
                 image = image.crop((left, top, left + width, top + height))
+                if _control_ops is not None:_control_ops.append(("crop",(left,top,left+width,top+height)))
                 _src_region = crop_window_in_original(
                     orig_w, orig_h, new_width, new_height, left, top, width, height)
 
@@ -10605,6 +10611,7 @@ class BaseTrainer(ABC):
                     new_width = int(img_width * scale)
                     new_height = int(img_height * scale)
                     image = image.resize((new_width, new_height), Image.LANCZOS)
+                    if _control_ops is not None:_control_ops.append(("resize",(new_width,new_height)))
                     img_width, img_height = new_width, new_height
 
                 # Random crop from original (or upscaled) resolution
@@ -10614,6 +10621,7 @@ class BaseTrainer(ABC):
                 top = random.randint(0, max_top) if max_top > 0 else 0
                 crop_left, crop_top = left, top
                 image = image.crop((left, top, left + width, top + height))
+                if _control_ops is not None:_control_ops.append(("crop",(left,top,left+width,top+height)))
                 # img_width/img_height are the post-upscale dims the window was
                 # drawn in; orig_w/orig_h are still the file's.
                 _src_region = crop_window_in_original(
@@ -10642,6 +10650,11 @@ class BaseTrainer(ABC):
         self._last_bucketed_image = (
             image if (getattr(self, "repa_enable", False)
                       and getattr(self, "repa_target_source", "pixel") == "pixel") else None)
+
+        if _control_ops is not None:
+            from core.models.iris_3b.condition_geometry import IrisConditionGeometry
+            self._iris_control_geometry=IrisConditionGeometry((orig_w,orig_h),(width,height),tuple(_control_ops))
+            self._iris_control_bucketed_image=image
 
         image_array = np.array(image).astype(np.float32) / 255.0
         image_array = (image_array - 0.5) * 2.0
@@ -19277,6 +19290,7 @@ class BaseTrainer(ABC):
                         width = item.get("width") or item.get("bucket_width")
                         height = item.get("height") or item.get("bucket_height")
                         image_path = item["image_path"]
+                        _iris_condition_geometry=_iris_bucketed_image=None
                         _iris_condition_source_bytes=(item.get("_danbooru_image_bytes")
                             if self.is_iris_3b and getattr(self,"use_condition_images",False) else None)
                         # Outside the per-mode try/except below on purpose: this must not
@@ -19497,6 +19511,10 @@ class BaseTrainer(ABC):
                                         time_ids_override=_spec.time_ids if _spec is not None else None,
                                     )
                                     latents_list.append(latent)
+                                    if self.is_iris_3b and getattr(self,"use_condition_images",False):
+                                        _iris_condition_geometry=self._iris_control_geometry
+                                        _iris_bucketed_image=self._iris_control_bucketed_image
+                                        self._iris_control_geometry=self._iris_control_bucketed_image=None
                                     if _danb_b is not None:
                                         item["_danbooru_image_bytes"] = None
                                     if _repa_pixel_mode:
@@ -19737,17 +19755,15 @@ class BaseTrainer(ABC):
                                 # images are ignored entirely in this mode.
                                 try:
                                     from core.utils.crop_mask_condition import build_crop_mask_condition
-                                    # Injected images have no filesystem path; Iris retains their source for conditioning.
-                                    _danb_b = item.get("_danbooru_image_bytes")
-                                    if _danb_b is None and self.is_iris_3b:_danb_b=_iris_condition_source_bytes
-                                    if _danb_b is not None:
-                                        full_image = flatten_to_rgb(Image.open(BytesIO(_danb_b))).resize(
-                                            (width, height), Image.LANCZOS
-                                        )
+                                    if self.is_iris_3b:
+                                        if _iris_bucketed_image is None:raise ValueError("Iris outpaint requires the encoded target pixels")
+                                        full_image=_iris_bucketed_image
                                     else:
-                                        full_image = flatten_to_rgb(Image.open(image_path)).resize(
-                                            (width, height), Image.LANCZOS
-                                        )
+                                        _danb_b = item.get("_danbooru_image_bytes")
+                                        if _danb_b is not None:
+                                            full_image=flatten_to_rgb(Image.open(BytesIO(_danb_b))).resize((width,height),Image.LANCZOS)
+                                        else:
+                                            full_image=flatten_to_rgb(Image.open(image_path)).resize((width,height),Image.LANCZOS)
                                     full_np = np.array(full_image)
                                     _op_planner = self.get_outpaint_planner()
                                     rect = _op_planner.rect_for(epoch, image_path, width, height)
@@ -19794,7 +19810,8 @@ class BaseTrainer(ABC):
                                     loss_weight_maps_list.append(None)
                             elif self.is_iris_3b:
                                 condition_images_list.append(self.load_native_condition(item,width,height,epoch,
-                                    **({"source_bytes":_iris_condition_source_bytes} if _iris_condition_source_bytes is not None else {})))
+                                    **({"source_bytes":_iris_condition_source_bytes} if _iris_condition_source_bytes is not None else {}),
+                                    **({"geometry":_iris_condition_geometry} if bucket_strategy!="resize" or item.get("_crop_spec") is not None else {})))
                                 loss_weight_maps_list.append(None)
                             else:
                                 reference_images = item.get("reference_images", [])

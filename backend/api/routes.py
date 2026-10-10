@@ -15432,10 +15432,10 @@ class TrainingRunCreateRequest(BaseModel):
     # Bucketing options
     enable_bucketing: bool = False
     base_resolutions: Optional[List[int]] = None  # e.g., [512, 768, 1024]
-    bucket_strategy: str = "resize"  # "resize", "crop", "random_crop"
+    bucket_strategy: str = Field(default=TRAINING_DEFAULTS["bucket_strategy"], description='Image geometry: resize, aspect-preserving center crop or random crop. Native Iris Control replays the exact target transforms on paired/generated conditions and builds outpaint from the transformed target RGB.')
     multi_resolution_mode: str = "max"  # "max" or "random"
-    # Epoch-dynamic crop augmentation (SDXL only). See param_defaults / design doc.
-    crop_augment_enable: bool = TRAINING_DEFAULTS["crop_augment_enable"]
+    # Epoch-dynamic crop augmentation for SDXL and native Iris.
+    crop_augment_enable: bool = Field(default=TRAINING_DEFAULTS["crop_augment_enable"], description='Epoch-dynamic crop and bucket planning for SDXL or Iris-3B; requires bucketing and on-the-fly image encoding. Native Iris Control reuses the target crop on its conditions. Iris does not consume SDXL micro-conditioning.')
     crop_full_image_prob: float = TRAINING_DEFAULTS["crop_full_image_prob"]
     crop_max_bucket_prob: float = TRAINING_DEFAULTS["crop_max_bucket_prob"]
     crop_min_area_ratio: float = TRAINING_DEFAULTS["crop_min_area_ratio"]
@@ -15655,7 +15655,7 @@ class TrainingRunCreateRequest(BaseModel):
     text_encoding_prefetch_depth: int = TRAINING_DEFAULTS["text_encoding_prefetch_depth"]
 
     # Latent encoding settings
-    latent_encoding_mode: str = Field(default=TRAINING_DEFAULTS["latent_encoding_mode"], description='Image encoding strategy. Native Iris Full/LoRA and Control resolve saved swap_onthefly and pre_encoded_cache modes to onthefly_gpu RGB processing without a VAE latent disk cache. Native Control retains its aligned resize requirement. Other architectures retain their latent encoding behavior.')
+    latent_encoding_mode: str = Field(default=TRAINING_DEFAULTS["latent_encoding_mode"], description='Image encoding strategy. Native Iris Full/LoRA and Control resolve saved swap_onthefly and pre_encoded_cache modes to onthefly_gpu RGB processing without a VAE latent disk cache. Native Control reuses the target image transforms for aligned conditions. Other architectures retain their latent encoding behavior.')
     latent_encoding_swap_interval: int = Field(default=TRAINING_DEFAULTS["latent_encoding_swap_interval"], description="VAE swap buffer interval. Native Iris uses on-the-fly RGB processing, so this saved setting is unused.")
 
     # Block Swap settings (training VRAM optimization)

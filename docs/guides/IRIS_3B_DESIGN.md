@@ -4944,3 +4944,13 @@ separate supported profiles and admits all three saved RGB recipes. Receipt:
 196 related backend and47 distinct frontend cases, CUDA-free capability compile/
 import and census check. Runtime combination validation remains; physical GPU
 and owner browser/build/type-check gates are still open.
+
+
+Native Control now supports center/random and epoch-dynamic dataset crops using
+the exact target PIL transform sequence for conditions, with outpaint built
+from transformed target RGB. Public API/schema/UI crop controls are connected.
+Receipt:260 distinct related backend cases,49 frontend cases, seven CUDA-free
+compile/import checks and matching defaults/descriptions/capability example.
+Injected center/random crops are covered; epoch-local CropSpec planning of
+later queue injections remains separate. Physical Control GPU and owner UI
+acceptance remain pending. See the latest Control design and385-row census.

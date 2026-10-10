@@ -41,6 +41,9 @@ for (const mode of ['swap_onthefly', 'onthefly_gpu', 'pre_encoded_cache']) {
     for (const profile of profiles) {
       const params = { bucket_strategy: 'resize', crop_augment_enable: false, tread_enable: false,
         torch_compile: 'off', latent_encoding_mode: mode, ...profile };
+      for (const geometry of ['resize', 'crop', 'random_crop']) {
+        assert.deepEqual(adjust({ ...params, bucket_strategy: geometry, crop_augment_enable: true }), []);
+      }
       assert.deepEqual(adjust(params), []);
       const entries = exportsObject.trainingRequiredValues(caps, 'iris_3b', 'controlnet', params);
       for (const key of Object.keys(profile)) assert.equal(entries[key], undefined);
@@ -51,10 +54,10 @@ for (const mode of ['swap_onthefly', 'onthefly_gpu', 'pre_encoded_cache']) {
   });
 }
 test('served Iris Control schema still adjusts invalid geometry and pending execution modes', { skip: !caps }, () => {
-  const params = { bucket_strategy: 'crop', crop_augment_enable: true, tread_enable: true,
+  const params = { bucket_strategy: 'unknown', crop_augment_enable: true, tread_enable: true,
     torch_compile: 'default', latent_encoding_mode: 'unknown' };
-  assert.deepEqual(adjust(params), [['bucket_strategy', 'resize'], ['crop_augment_enable', false],
-    ['tread_enable', false], ['torch_compile', 'off'], ['latent_encoding_mode', 'swap_onthefly']]);
+  assert.deepEqual(adjust(params), [['tread_enable', false], ['torch_compile', 'off'],
+    ['bucket_strategy', 'resize'], ['latent_encoding_mode', 'swap_onthefly']]);
 });
 for (const options of [{ preservingRestoredRecipe: true }, { capabilitiesReady: false },
   { restoringFromYAMLRef: { current: true } }]) {

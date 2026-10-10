@@ -165,3 +165,30 @@ test('Iris non-control swap help retains the fused update requirement', () => {
   assert.match(help, /A fused optimizer update path is required/);
   assert.doesNotMatch(help, /Standard streams both/);
 });
+
+let geometryNotice;
+function findGeometryNotice(node) {
+  if (ts.isJsxElement(node) && node.openingElement.tagName.getText(source) === 'div'
+    && node.getText(source).startsWith('<div className={`text-xs rounded p-2 border ${isIris3BModel || bucketStrategy')) geometryNotice = node.getText(source);
+  ts.forEachChild(node, findGeometryNotice);
+}
+findGeometryNotice(source); assert.ok(geometryNotice);
+function geometryHelp(iris) {
+  const scope = { exports: {}, isIris3BModel: iris, bucketStrategy: 'crop', params: { crop_augment_enable: true },
+    require: () => ({ jsx: (tag, props) => ({ tag, props }), jsxs: (tag, props) => ({ tag, props }) }) };
+  vm.runInNewContext(ts.transpileModule('exports.result = (' + geometryNotice + ');', {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX }
+  }).outputText, scope);
+  return scope.exports.result;
+}
+test('Iris outpaint help admits native Standard/LLLite crop geometry', () => {
+  const result = geometryHelp(true);
+  assert.match(result.props.className, /border-gray/);
+  assert.match(JSON.stringify(result), /exact transformed target RGB/);
+  assert.doesNotMatch(JSON.stringify(result), /will fail training at startup/);
+});
+test('legacy outpaint help keeps crop alignment restriction', () => {
+  const result = geometryHelp(false);
+  assert.match(result.props.className, /border-yellow/);
+  assert.match(JSON.stringify(result), /will fail training at startup/);
+});

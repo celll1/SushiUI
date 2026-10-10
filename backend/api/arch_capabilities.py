@@ -1219,12 +1219,13 @@ for _a in sorted(TRAINING_DECLARED_ARCHS - {"sd15", "sdxl", "sensenova", "iris_3
         "(controlnet_trainer._create_adapter selects ControlNetSDXLAdapter or "
         "ControlNetSD15Adapter and has no branch for this architecture)")
 
-for _param, _value in (("bucket_strategy", "resize"),
-                        ("crop_augment_enable", False), ("tread_enable", False),
-                        ("torch_compile", "off")):
+for _param, _value in (("tread_enable", False), ("torch_compile", "off")):
     _add_training_required_value("iris_3b", _param, _value,
-        "Native Iris Control requires aligned resize without crop augmentation; TREAD and compilation remain pending",
+        "Native Iris Control TREAD and compilation remain pending",
         methods=["controlnet"])
+_add_training_required_value("iris_3b", "bucket_strategy", TRAINING_DEFAULTS["bucket_strategy"],
+    "Native Iris Control replays the target resize/crop transforms on its conditions",
+    methods=["controlnet"], values=["resize", "crop", "random_crop"])
 _add_training_required_value("iris_3b", "latent_encoding_mode", TRAINING_DEFAULTS["latent_encoding_mode"],
     "Native Iris resolves saved image encoding modes to live RGB without a VAE disk cache",
     methods=["controlnet"], values=["swap_onthefly", "onthefly_gpu", "pre_encoded_cache"])

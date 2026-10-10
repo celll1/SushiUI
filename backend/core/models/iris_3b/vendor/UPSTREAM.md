@@ -49,3 +49,7 @@ The optional SushiUI RGB global-summary adapter adds a zero-initialized residual
 before trunk attention. PiT consumes the resulting trunk conditioning. Region
 forwards carry full noisy pixels explicitly in immutable partition input; no
 mutable model context is used. Public training enablement remains gated.
+
+The optional SushiUI control context receives native noisy pixels, time and
+text so an independent Standard DiT branch can produce zero-initialized
+image-block residuals. Omitted contexts retain native forwarding.

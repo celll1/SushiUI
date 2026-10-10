@@ -4529,3 +4529,50 @@ TEMP/iris-condition-cache-resume-final.txt and TEMP/iris-condition-cache-ui-fina
 Condition seed is stored in the Iris control training-state sidecar; legacy
 sidecars lacking it retain configured seed and cannot establish identical
 generated-condition selection with a newly drawn random seed.
+
+
+## Independent Standard DiT branch progress (2026-10-11)
+
+`standard_control.py` now owns an independent native Iris DiT branch, including
+its text bridge, timestep/patch/pixel embeddings and saved residual/hybrid
+U-Net topology. Full-canvas RGB/known-mask encoder features enter patch and PiT
+embeddings. Every image block exports a zero-initialized affine residual into
+the matching base block output; text outputs remain owned by the base. This
+is a full transformer branch, not a low-rank attention adapter. Copy and random
+initialization both preserve the base velocity exactly at initialization; copy
+currently requires floating native source state. No parameter storage is shared.
+The branch's unused final RGB head is frozen.
+
+The branch is computed independently for each noisy-image/time/text call. Base
+activation-checkpoint replay consumes explicit residual tensors rather than
+mutable hooks. Temporary branch embedding/output hooks are removed on success
+and error. Native global region coordinates and residual/hybrid coarse grids
+are retained in both branches. Branch activation checkpointing is currently
+disabled; retained tensors and a full trainable DiT increase memory substantially.
+Packed copied initialization, branch checkpointing/offload and physical device
+acceptance remain required.
+
+Standard artifacts use `iris_control_standard` and
+`image_block_output_standard`; existing LLLite markers remain unchanged. The
+strict declaration, topology/dimension/header checks, finite-payload validation
+and atomic publication apply to both types. Standard/LLLite restoration refuses
+before mutation. Inventory recognizes the native marker, refuses generic SD
+loading, and lists native DiT block names. Real in-process HTTP info returns
+`is_lllite=false`, native architecture/channels and block weight support. UI
+badges and weight headings distinguish Standard DiT from LLLite projections.
+
+Public Standard training runner and preview dispatch remain gated pending their
+implementation and actual lifecycle receipts; generation-job HTTP and official
+control GPU acceptance also remain unfinished. The exhaustive385-option census
+now records278 bounded CPU,5 bounded GPU,9 refusal-only,89 foreign static and4
+notices, with no unassessed row. An evaluated row is not a claim that all values
+or combinations are implemented.
+
+Validation:234 related CPU backend cases passed, including25 new Standard
+branch/artifact cases and3 real in-process HTTP inventory/info cases. Seven
+production modules compile and import with CUDA untouched. Actual frontend
+function/JSX cases:43 passed; static review covers info types, native layer
+weight paths, stale lookup guards and error handling. Owner build/type-check
+and browser acceptance remain open. OpenAPI YAML parses. Receipts:
+TEMP/iris-standard-control-final.txt, TEMP/iris-standard-control-import-final.txt
+and TEMP/iris-standard-control-ui-final.txt. Main7d24f293 remains unchanged.

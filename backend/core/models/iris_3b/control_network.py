@@ -47,12 +47,13 @@ class IrisLLLiteControl(nn.Module):
 
 @dataclass(frozen=True)
 class IrisControlContext:
-    network:IrisLLLiteControl
+    network:object
     field:object
     strength:float
     box:object=None
     layer_weights:object=None
     step_range:object=None
+    block_residuals:object=None
 
     def select(self,indices):return replace(self,field=self.field.select(indices))
 
@@ -78,20 +79,22 @@ def control_entries(context):
     raise ValueError("Iris control requires an explicit native context")
 
 
-def prepare_context(model,images,context,partition_input):
+def prepare_context(model,images,context,partition_input,*,time=None,text=None,mask=None):
     if context is None:return None
     if isinstance(context,IrisControlBundle):
-        return IrisControlBundle(tuple(prepare_context(model,images,entry,partition_input)
+        return IrisControlBundle(tuple(prepare_context(model,images,entry,partition_input,time=time,text=text,mask=mask)
             for entry in control_entries(context)))
     if not isinstance(context,IrisControlContext):raise ValueError("Iris control requires an explicit native context")
     from .control_conditioning import IrisControlField
-    if not isinstance(context.network,IrisLLLiteControl) or not isinstance(context.field,IrisControlField):
+    from .standard_control import IrisStandardControl
+    standard=isinstance(context.network,IrisStandardControl)
+    if not isinstance(context.network,(IrisLLLiteControl,IrisStandardControl)) or not isinstance(context.field,IrisControlField):
         raise ValueError("Iris control context has invalid module/field ownership")
     from .control_artifacts import validate_base
     validate_base(context.network,model)
     p=model.cfg.patch_size
     if context.field.patch_size!=p or context.network.patch_size!=p:raise ValueError("Iris control patch size disagrees with base")
-    widths={name:module.in_features for name,module in target_projections(model).items()}
+    widths=context.network.target_widths if standard else {name:module.in_features for name,module in target_projections(model).items()}
     if widths!=context.network.target_widths:raise ValueError("Iris control targets disagree with base projections")
     if context.field.values.shape[0]!=images.shape[0] or context.field.values.device!=images.device:
         raise ValueError("Iris control requires an explicit matching batch/device")
@@ -116,13 +119,19 @@ def prepare_context(model,images,context,partition_input):
         context=replace(context,box=partition_input.box)
     region,_=context.field._region(context.box,None)
     if tuple(region.shape[-2:])!=tuple(images.shape[-2:]):raise ValueError("Iris control region disagrees with image pixels")
+    if standard and context.strength != 0:
+        if time is None or text is None:
+            raise ValueError("Iris standard branch requires native noisy pixels, time and text")
+        context=context.network.prepare(context,images,time,text,mask,partition_input)
     return context
 
 
 def controlled_block(block,context,*,stream,index,grid):
     if context is None:return block
-    entries=tuple(c for c in control_entries(context) if c.strength!=0)
-    if not entries:return block
+    all_entries=tuple(c for c in control_entries(context) if c.strength!=0)
+    standard_entries=tuple(c for c in all_entries if c.block_residuals is not None)
+    entries=tuple(c for c in all_entries if c.block_residuals is None)
+    if not all_entries:return block
     prefix=f"{stream}.{index}"
     single=stream=="blocks" and hasattr(block,"qkv")
     owner=block if single else block.attn
@@ -146,7 +155,14 @@ def controlled_block(block,context,*,stream,index,grid):
                         output=output+strength*layer(hidden,tokens,prefix_tokens=text_prefix)
                     return (output,*inputs[1:])
                 handles.append(module.register_forward_pre_hook(inject))
-            return block(*args)
+            output=block(*args)
+            image=output[0] if isinstance(output,tuple) else output
+            for entry in standard_entries:
+                residual=entry.block_residuals[f"{stream}.{index}"]
+                if residual.shape!=image.shape or residual.device!=image.device:
+                    raise ValueError("Iris standard block residual geometry disagrees with base")
+                image=image+entry.strength*(entry.layer_weights or {}).get(f"{stream}.{index}",1.)*residual
+            return (image,*output[1:]) if isinstance(output,tuple) else image
         finally:
             for handle in reversed(handles):handle.remove()
     return execute

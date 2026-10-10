@@ -145,3 +145,25 @@ test('native reset removes restored legacy keys and all explicit projection weig
   const button = nodes(h.tree).find(n => n.type === 'button'); assert.ok(button);
   button.props.onClick(); assert.deepEqual(h.updates, [{}]);
 });
+
+
+test('native Standard controls retain block weights and known-mask semantics', async () => {
+  const h = harness(async () => ({ ...native(4), is_lllite: false, layers: ['blocks.0', 'pixel_blocks.1'] })); await h.flush();
+  assert.match(text(h.tree), /RGBA image; alpha marks the known region/);
+  assert.deepEqual(nodes(h.tree).filter(n => n.type === 'input').map(n => n.props['aria-label']), ['blocks.0 weight', 'pixel_blocks.1 weight']);
+});
+
+
+let nativeTypeExpression;
+function findNativeType(node) {
+  if (ts.isVariableDeclaration(node) && node.name.getText(form) === 'modelType' && node.initializer?.getText(form).includes('iris_3b')) nativeTypeExpression = node.initializer.getText(form);
+  ts.forEachChild(node, findNativeType);
+}
+findNativeType(form); assert.ok(nativeTypeExpression);
+for (const [architecture, lowrank, expected] of [['iris_3b', true, 'Iris LLLite'], ['iris_3b', false, 'Iris Standard'], [null, true, 'LLLite'], [null, false, 'Standard']]) {
+  test(`model badge classifies ${expected}`, () => {
+    const context = { exports: {}, info: { architecture, is_lllite: lowrank } };
+    vm.runInNewContext('exports.type = ' + nativeTypeExpression, context);
+    assert.equal(context.exports.type, expected);
+  });
+}

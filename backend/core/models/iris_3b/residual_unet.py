@@ -102,7 +102,7 @@ def rewired_forward(model,x,t,y,capture=(),y_mask=None,partition_input=None,cont
     from .partition import region_rope,validate_input
     if partition_input is not None:validate_input(partition_input,grid)
     from .control_network import prepare_context,controlled_block
-    control_context=prepare_context(model,x,control_context,partition_input)
+    control_context=prepare_context(model,x,control_context,partition_input,time=t,text=y,mask=y_mask)
     s=model.s_embedder(F.unfold(x,kernel_size=p,stride=p).transpose(1,2))
     from .partition_global import inject
     s=inject(model,x,s,partition_input)

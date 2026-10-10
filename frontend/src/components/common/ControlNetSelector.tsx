@@ -429,7 +429,7 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
     try {
       const info = await loadControlNetInfo(controlnetPath, true);
       if (info?.exists && mountedRef.current && latestValueRef.current[index]?.model_path === controlnetPath) {
-        const modelType = info.architecture === "iris_3b" ? "Iris LLLite" : info.is_lllite ? "LLLite" : "Standard";
+        const modelType = info.architecture === "iris_3b" ? (info.is_lllite ? "Iris LLLite" : "Iris Standard") : info.is_lllite ? "LLLite" : "Standard";
         setModelTypes((prev) => new Map(prev).set(index, modelType));
       }
     } catch (error) {
@@ -747,7 +747,7 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
                           : "bg-gray-600 text-gray-100"
                       }`}
                     >
-                      {modelTypes.get(index) === "Iris LLLite" ? "Iris ControlNet-LLLite" : modelTypes.get(index) === "LLLite" ? "⚡ ControlNet-LLLite" : "🎯 Standard ControlNet"}
+                      {modelTypes.get(index) === "Iris LLLite" ? "Iris ControlNet-LLLite" : modelTypes.get(index) === "Iris Standard" ? "Iris Standard DiT Control" : modelTypes.get(index) === "LLLite" ? "⚡ ControlNet-LLLite" : "🎯 Standard ControlNet"}
                     </span>
                   </div>
                 )}
@@ -950,7 +950,7 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
                 {!cn.is_reference_guide && !cn.is_style_transfer && (
                 <div>
                   <label className="block text-sm font-medium text-gray-300 mb-2">
-                    {modelTypes.get(index) === "Iris LLLite" ? "Control Projection Weights" : "U-Net Block Weights"}
+                    {modelTypes.get(index) === "Iris LLLite" ? "Control Projection Weights" : modelTypes.get(index) === "Iris Standard" ? "DiT Block Weights" : "U-Net Block Weights"}
                   </label>
                   <ControlNetLayerWeights
                     controlnetPath={cn.model_path}

@@ -12,6 +12,8 @@ from core.rewiring.spec import canonical_json
 
 METADATA_KEY = "sushi.iris.control"
 ARTIFACT_TYPE = "iris_control_lllite"
+STANDARD_ARTIFACT_TYPE = "iris_control_standard"
+_STANDARD_ALGORITHM = "image_block_output_standard"
 _FLOAT_DTYPES = {"F32": torch.float32, "F16": torch.float16, "BF16": torch.bfloat16}
 _DIMENSIONS = {"input_channels", "conditioning_channels", "rank"}
 
@@ -39,7 +41,9 @@ def _counter(value, name):
 
 def declaration(network, model, *, step, epoch):
     validate_base(network, model)
-    return dict(schema_version=1, algorithm="image_qkv_input_lllite", base=deepcopy(network.base_contract),
+    from .standard_control import IrisStandardControl
+    algorithm=_STANDARD_ALGORITHM if isinstance(network,IrisStandardControl) else "image_qkv_input_lllite"
+    return dict(schema_version=1, algorithm=algorithm, base=deepcopy(network.base_contract),
                 dimensions=deepcopy(network.control_dimensions),
                 step=_counter(step,"step"),epoch=_counter(epoch,"epoch"))
 
@@ -57,8 +61,8 @@ def _constant(value):
 
 
 def _parse(metadata, model=None):
-    if metadata.get("model_type") != "iris_3b" or metadata.get("artifact_type") != ARTIFACT_TYPE:
-        raise ValueError("Not a native Iris LLLite control artifact")
+    if metadata.get("model_type") != "iris_3b" or metadata.get("artifact_type") not in (ARTIFACT_TYPE,STANDARD_ARTIFACT_TYPE):
+        raise ValueError("Not a native Iris control artifact")
     raw = metadata.get(METADATA_KEY)
     if not isinstance(raw,str) or len(raw.encode("utf-8")) > 1024*1024:
         raise ValueError("Iris control declaration is missing or oversized")
@@ -68,10 +72,14 @@ def _parse(metadata, model=None):
         raise ValueError("Invalid Iris control declaration") from exc
     if (not isinstance(value,dict) or set(value) != {"schema_version","algorithm","base","dimensions","step","epoch"}
             or type(value["schema_version"]) is not int or value["schema_version"] != 1
-            or value["algorithm"] != "image_qkv_input_lllite"):
+            or value["algorithm"] not in ("image_qkv_input_lllite",_STANDARD_ALGORITHM)):
         raise ValueError("Unsupported Iris control declaration")
+    standard=value["algorithm"]==_STANDARD_ALGORITHM
+    if metadata["artifact_type"] != (STANDARD_ARTIFACT_TYPE if standard else ARTIFACT_TYPE):
+        raise ValueError("Iris control algorithm and artifact type disagree")
     dims = value["dimensions"]
-    if (not isinstance(dims,dict) or set(dims) != _DIMENSIONS
+    dimension_keys={"input_channels","conditioning_channels"} if standard else _DIMENSIONS
+    if (not isinstance(dims,dict) or set(dims) != dimension_keys
             or any(type(v) is not int or v < 1 for v in dims.values()) or dims["input_channels"] not in (3,4)):
         raise ValueError("Iris control declaration dimensions are invalid")
     _counter(value["step"],"step");_counter(value["epoch"],"epoch")
@@ -91,13 +99,20 @@ def _finite_state(state, expected):
     if len(dtypes) != 1:raise ValueError("Iris control payload requires one floating parameter dtype")
 
 
-def _header(handle, model, dimensions=None):
+def _template(model, spec):
+    if spec["algorithm"]==_STANDARD_ALGORITHM:
+        from .standard_control import IrisStandardControl
+        return IrisStandardControl(model,**spec["dimensions"],init_from_base=False)
     from .control_network import IrisLLLiteControl
+    return IrisLLLiteControl(model,**spec["dimensions"])
+
+
+def _header(handle, model, dimensions=None):
     spec = _parse(handle.metadata() or {},model)
     if dimensions is not None and canonical_json(spec["dimensions"]) != canonical_json(dimensions):
         raise ValueError("Iris control resume/pretrained dimensions cannot change")
     with torch.device("meta"):
-        template = IrisLLLiteControl(model,**spec["dimensions"])
+        template = _template(model,spec)
     expected = template.state_dict()
     if set(handle.keys()) != set(expected):raise ValueError("Iris control payload tensor names disagree")
     dtypes=set()
@@ -108,6 +123,13 @@ def _header(handle, model, dimensions=None):
         dtypes.add(header.get_dtype())
     if len(dtypes)!=1:raise ValueError("Iris control payload requires one floating parameter dtype")
     return template,spec
+
+
+def control_layers(spec):
+    if spec["algorithm"] != _STANDARD_ALGORITHM:
+        return list(spec["base"]["targets"])
+    cfg=spec["base"]["model"]
+    return [f"blocks.{i}" for i in range(cfg["depth"])] + [f"pixel_blocks.{i}" for i in range(cfg["pixel"]["depth"] if cfg["pixel"]["enabled"] else 0)]
 
 
 def inspect_control(path):
@@ -150,10 +172,9 @@ def save_control(network, model, path, *, step, epoch):
     spec = declaration(network,model,step=step,epoch=epoch)
     state = {name:value.detach().cpu().contiguous().clone() for name,value in network.state_dict().items()}
     with torch.device("meta"):
-        from .control_network import IrisLLLiteControl
-        expected = IrisLLLiteControl(model,**spec["dimensions"]).state_dict()
+        expected = _template(model,spec).state_dict()
     _finite_state(state,expected)
-    metadata = {"model_type":"iris_3b","artifact_type":ARTIFACT_TYPE,METADATA_KEY:canonical_json(spec)}
+    metadata = {"model_type":"iris_3b","artifact_type":STANDARD_ARTIFACT_TYPE if spec["algorithm"]==_STANDARD_ALGORITHM else ARTIFACT_TYPE,METADATA_KEY:canonical_json(spec)}
     path = Path(path);path.parent.mkdir(parents=True,exist_ok=True)
     fd,temporary = tempfile.mkstemp(prefix="."+path.name+".",suffix=".tmp",dir=path.parent)
     os.close(fd)

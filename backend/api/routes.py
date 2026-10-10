@@ -10841,9 +10841,9 @@ async def get_controlnet_info(controlnet_path: str):
             if path is None or not path.exists():
                 raise ValueError("ControlNet model not found")
             if controlnet_manager.is_iris_control_model(controlnet_path):
-                from core.models.iris_3b.control_artifacts import inspect_control
+                from core.models.iris_3b.control_artifacts import inspect_control,control_layers
                 spec = inspect_control(path)
-                return True, list(spec["base"]["targets"]), "iris_3b", spec["dimensions"]["input_channels"], True
+                return spec["algorithm"]=="image_qkv_input_lllite", control_layers(spec), "iris_3b", spec["dimensions"]["input_channels"], True
             is_lllite = controlnet_manager.is_lllite_model(controlnet_path)
             layers = controlnet_manager.get_controlnet_layers(controlnet_path) if not is_lllite else []
             return is_lllite, layers, None, None, not is_lllite

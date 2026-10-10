@@ -23535,7 +23535,7 @@ components:
           type: array
           items:
             type: string
-          description: Standard SD layer identifiers or exact native Iris projection names. Legacy SD LLLite reports an empty list.
+          description: Standard SD layer identifiers, exact native Iris LLLite projection names or native Standard DiT block names. Legacy SD LLLite reports an empty list.
           example: [blocks.0.attn.q_proj_x, pixel_blocks.0.attn.q_proj_x]
         is_lllite:
           type: boolean

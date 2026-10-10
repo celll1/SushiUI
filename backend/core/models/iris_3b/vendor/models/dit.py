@@ -294,7 +294,7 @@ class IrisDiT(nn.Module):
         from core.models.iris_3b.partition import region_rope,validate_input
         if partition_input is not None:validate_input(partition_input,grid)
         from core.models.iris_3b.control_network import prepare_context,controlled_block
-        control_context=prepare_context(self,x,control_context,partition_input)
+        control_context=prepare_context(self,x,control_context,partition_input,time=t,text=y,mask=y_mask)
         if control_context is not None and (tread_config or blockskip_config):
             raise ValueError("Iris control with TREAD/folded BlockSkip is pending")
         n_patches = grid[0] * grid[1]

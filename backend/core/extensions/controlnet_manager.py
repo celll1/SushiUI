@@ -262,7 +262,7 @@ class ControlNetManager:
         from safetensors import safe_open,SafetensorError
         try:
             with safe_open(str(path),framework="pt",device="cpu") as handle:
-                return (handle.metadata() or {}).get("artifact_type")=="iris_control_lllite"
+                return (handle.metadata() or {}).get("artifact_type") in ("iris_control_lllite","iris_control_standard")
         except (OSError,SafetensorError):return False
 
     def load_iris_control(self, model_path, base_model, *, device, dtype):
@@ -312,8 +312,7 @@ class ControlNetManager:
         if self.is_iris_control_model(controlnet_path):
             from core.models.iris_3b.control_artifacts import inspect_control
             try:
-                inspect_control(full_path)
-                return True
+                return inspect_control(full_path)["algorithm"]=="image_qkv_input_lllite"
             except Exception:
                 return False
 
@@ -369,8 +368,8 @@ class ControlNetManager:
             return []
 
         if self.is_iris_control_model(controlnet_path):
-            from core.models.iris_3b.control_artifacts import inspect_control
-            return list(inspect_control(full_path)["base"]["targets"])
+            from core.models.iris_3b.control_artifacts import inspect_control,control_layers
+            return control_layers(inspect_control(full_path))
 
         try:
             # Standard ControlNet has 12 input blocks + 1 middle block

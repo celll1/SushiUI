@@ -3529,3 +3529,10 @@ seed selection. Classical processors have bounded CPU receipts; learned detector
 success, online augmentation/crop alignment and Standard native control remain pending. Full worker/HTTP, official-weight control GPU and
 owner UI/build receipts remain open. See the latest
 [control design](IRIS_3B_CONTROL_TRAINING_DESIGN.md).
+
+
+Iris now has an independent Standard DiT control branch and strict native
+artifact/inventory/info handling with bounded CPU receipts. It preserves saved
+residual/hybrid U-Net topology; copy/random initialization starts with zero
+block outputs. Public Standard training/preview, packed copy, branch checkpoint
+management and official-weight GPU acceptance remain pending.

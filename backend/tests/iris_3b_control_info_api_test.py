@@ -141,3 +141,27 @@ def test_http_legacy_directory_info_remains_available(tmp_path,monkeypatch,app,v
     info=get(app,f"/api/v1/controlnets/{directory.name}/info").json();validator.validate(info)
     assert info["exists"] is True and info["is_lllite"] is False and info["supports_layer_weights"] is True
     assert info["architecture"] is None and info["input_channels"] is None and len(info["layers"])==13
+
+
+@pytest.mark.parametrize("profile",["native","residual","hybrid"])
+def test_http_standard_native_info_and_inventory_are_architecture_bound(tmp_path,monkeypatch,app,validator,profile):
+    from core.models.iris_3b.standard_control import IrisStandardControl
+    from core.models.iris_3b.control_artifacts import save_control
+    from iris_3b_control_network_test import models
+    model=models(profile,True)
+    control=IrisStandardControl(model,input_channels=4,conditioning_channels=5,init_from_base=True)
+    path=tmp_path/"standard.safetensors";save_control(control,model,path,step=2,epoch=0)
+    manager=install(tmp_path,monkeypatch);rng=torch.get_rng_state().clone()
+    assert manager.is_iris_control_model(path.name) and not manager.is_lllite_model(path.name)
+    assert path.name in manager.get_available_controlnets(force_rescan=True)
+    response=get(app,f"/api/v1/controlnets/{path.name}/info")
+    assert response.status_code==200
+    info=response.json();validator.validate(info)
+    assert info["architecture"]=="iris_3b" and info["is_lllite"] is False and info["input_channels"]==4
+    assert info["exists"] is True and info["supports_layer_weights"] is True
+    assert set(info["layers"])==set(control.target_widths)==set(manager.get_controlnet_layers(path.name))
+    loaded=manager.load_iris_control(path.name,model,device="cpu",dtype=torch.float32)
+    assert isinstance(loaded,IrisStandardControl) and not loaded.training and not any(p.requires_grad for p in loaded.parameters())
+    assert torch.equal(rng,torch.get_rng_state()) and not torch.cuda.is_initialized()
+    with pytest.raises(ValueError):manager.load_controlnet(path.name,device="cpu",dtype=torch.float32,is_lllite=False)
+    manager.unload_all();assert not manager.loaded_iris_controls

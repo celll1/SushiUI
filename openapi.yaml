@@ -29117,7 +29117,7 @@ components:
         block_skip_rate:
           type: 'number'
           default: 0.0
-          description: "Training-only stochastic depth for native Anima and Iris. Eligible block residuals are scaled by 1/(1-rate); rates above 0.35 are capped. Iris applies dropout to its patch trunk only and keeps every pixel block. Iris Standard and LLLite Control share the base drop mask; TREAD spans are protected. Native topology requires Block Swap and region training disabled. Sampling runs every block."
+          description: "Training-only stochastic depth for native Anima and Iris. Eligible block residuals are scaled by 1/(1-rate); rates above 0.35 are capped. Iris applies dropout to its patch trunk only and keeps every pixel block. Iris Standard and LLLite Control share the base drop mask; TREAD spans are protected. Native topology only; Block Swap requires CUDA, checkpoint recomputation and the existing fused-update ownership rules. Region training remains unavailable. Sampling runs every block."
         block_skip_protect_start:
           type: 'integer'
           default: 6

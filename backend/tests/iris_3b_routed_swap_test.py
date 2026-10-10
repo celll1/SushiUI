@@ -40,7 +40,7 @@ def test_routed_public_full_adapter_transfer_and_optimizer_restore(tmp_path,monk
 
 
 @pytest.mark.parametrize('method,kind',[('full_finetune',None),('lora',None),('controlnet','standard'),('controlnet','lllite')])
-def test_public_routed_swap_request_yaml_edit(tmp_path,monkeypatch,method,kind):
+def test_public_routed_swap_request_yaml_edit(tmp_path,monkeypatch,method,kind,policy=None):
     import yaml
     from iris_3b_full_trainer_test import setup
     from api.routes import TrainingRunCreateRequest,_extract_request_params_from_yaml
@@ -49,6 +49,7 @@ def test_public_routed_swap_request_yaml_edit(tmp_path,monkeypatch,method,kind):
     donor,_,root=setup(tmp_path,monkeypatch,'cpu_prefetch');donor.cleanup()
     values=dict(tread_enable=True,tread_drop_ratio=.5,tread_start_block=0,tread_end_block=2,
         blocks_to_swap=2,num_optimizer_groups=3,gradient_checkpointing=True)
+    values.update(policy or {})
     if kind:
         from iris_3b_control_runner_test import prepare
         process,train,_=prepare(root,tmp_path/'out','outpaint','cpu_prefetch',control_type=kind,**values)

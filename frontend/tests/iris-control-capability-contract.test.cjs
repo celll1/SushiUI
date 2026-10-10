@@ -45,7 +45,11 @@ for (const mode of ['swap_onthefly', 'onthefly_gpu', 'pre_encoded_cache']) {
         assert.deepEqual(adjust({ ...params, bucket_strategy: geometry, crop_augment_enable: true }), []);
       }
       assert.deepEqual(adjust(params), []);
-      if (profile.blocks_to_swap > 0) assert.deepEqual(adjust({ ...params, tread_enable: true }), []);
+      if (profile.blocks_to_swap > 0) {
+        assert.deepEqual(adjust({ ...params, tread_enable: true }), []);
+        assert.deepEqual(adjust({ ...params, block_skip_rate: .35 }), []);
+        assert.deepEqual(adjust({ ...params, tread_enable: true, block_skip_rate: .35 }), []);
+      }
       assert.deepEqual(adjust({ ...params, blocks_to_swap: 0, tread_enable: true, block_skip_rate: .2, torch_compile: "default" }), []);
       const entries = exportsObject.trainingRequiredValues(caps, 'iris_3b', 'controlnet', params);
       for (const key of Object.keys(profile)) assert.equal(entries[key], undefined);

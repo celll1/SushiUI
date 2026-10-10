@@ -5113,3 +5113,72 @@ cases), and iris-routed-swap-ui.txt. The fixture correction omits routing kwargs
 entirely on non-routed wrappers rather than passing unsupported null kwargs.
 Main remains7d24f293, with only its pre-existing untracked cache directory.
 The owner GPU run was observed; these checks allocate no CUDA.
+
+
+### Stochastic depth with native mutable Block Swap (2026-10-11)
+
+Full, LoRA, Standard and LLLite Control may now skip native trunk blocks while
+streaming them. Sampling still executes every block; pixel refinement is never
+dropped. Base and Standard branch share one validated drop mask, with TREAD spans
+protected. The old explicit stochastic-depth/swap refusal is removed. Native
+CUDA/checkpoint/fused-update requirements remain; region, rewired topology and
+folded combinations retain their gates. API/OpenAPI descriptions and frontend
+help/served-recipe retention now agree. Defaults remain unchanged.
+
+A real LLLite CPU trainer exposed a frozen-input boundary: Torch's output
+backward hook could run before checkpoint replay. A frozen managed layer has no
+leaf-update callback to mark its fence complete, leaving that layer pending
+after backward. The shared conductor now releases pending frozen tails only in
+finish_backward, after autograd has finished. Mutable layers still need their
+parameter-update fence. Two independent frozen-input/external-Control checkpoint
+oracles repeat three backwards with ring1/2, compare every external gradient,
+and require empty active/backward/recompute ownership and reset fences afterward.
+Frozen tail release uses dirty=false and does not write back frozen weights.
+
+The103-case CPU corpus includes56 resident-versus-transfer oracles with none,
+alternating and all-drop masks; fourteen protected-TREAD oracles; twenty-four
+actual trainer lifecycles; four public request/YAML/edit cases; three invalid CPU
+preload cases and the two boundary oracles. Full/LoRA cover floating and ConvRot
+bases (Full explicitly materializes the packed base) with fused-backward Adafactor
+or grouped AdamW. Control includes Standard's separate branch and LLLite's
+resident parameters, floating/ConvRot frozen bases and group/no-group routes.
+The eight pure-depth and eight combined-Control runs compare resident three-step
+results against streamed two-step plus latest one-step continuation, including
+full-token samples: weights agree at rtol2e-5 with atol3e-7 (Adafactor1e-6), Torch RNG matches exactly
+and frozen base tensors remain unchanged. All used gradients match the resident
+oracle and skipped block parameters remain unchanged.
+
+These are tiny FP32 CPU transfer receipts, not physical CUDA acceptance. Forced
+mask oracles use rate.35, ring1/2 and the native four-block fixture; combined
+oracles route span1:3 at ratio.5, while actual combined-Control runs route0:1.
+All rate/bound/swap-count/checkpoint-prefix/format/MNT/GAS/compile combinations,
+GPU memory/speed, quality and owner UI/build remain unaccepted. The shared
+conductor change also needs physical cross-architecture GPU validation.
+
+
+An existing pure-TREAD Standard/fused-Adafactor reference comparison varied at
+9/24576 shared-core entries, with greatest absolute difference7.71e-7. It passed
+with the previous tail implementation and with an instrumented current one;
+all six current finish calls had zero frozen pending tails, so the new release
+branch did not run in that case. The actual CPU trainer comparison now records
+atol1e-6 for Adafactor only; other optimizers retain atol3e-7 and rtol2e-5.
+RNG/frozen/skipped-weight checks remain exact, and independent output/gradient
+oracles retain their existing tolerances. This does not claim bitwise Adafactor
+parity or explain a physical GPU kernel's numerical behavior.
+
+
+Final receipt:156 combined stochastic/routed-swap cases pass. The additional
+125 existing stochastic-depth/shared-transfer/fence/schema CPU cases pass;
+six physical CUDA-only shared-transfer cases are skipped. This is281 unique
+passing backend cases, not287 GPU/CPU passes. Frontend61 behavior/static cases
+and7 served-schema recipe-adjustment cases pass. Nine changed backend files
+compile and seven production modules import with CUDA untouched. The final
+Adafactor comparison retains its documented1e-6 absolute tolerance.
+Logs: TEMP/iris-stochastic-swap-final.txt,
+iris-stochastic-swap-regression.txt (125 other CPU passes,6 CUDA skips),
+iris-stochastic-swap-import.txt and iris-stochastic-swap-ui.txt.
+The failed original LLLite cases are replaced by the fixed final corpus;
+the single strict-tolerance routed regression is covered by the final routed
+corpus and the explicit tolerance note above. Main remains7d24f293 with only
+its existing untracked cache directory. The owner GPU run was observed active;
+no server restart or physical CUDA allocation was made for these tests.

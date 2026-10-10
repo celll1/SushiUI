@@ -133,8 +133,6 @@ def validate_stochastic_depth(options):
             ('block_skip_protect_start','block_skip_protect_end')]
     if any(type(value) is not int or value<0 for value in bounds) or bounds[0]>bounds[1]:
         raise ValueError('Iris stochastic depth requires nonnegative integer protected bounds with start <= end')
-    if options.get('blocks_to_swap',TRAINING_DEFAULTS['blocks_to_swap']):
-        raise ValueError('Iris stochastic depth with Block Swap is pending; set blocks_to_swap=0')
     if options.get('blockskip_enable',TRAINING_DEFAULTS['blockskip_enable']):
         raise ValueError('Iris stochastic depth cannot combine with folded BlockSkip')
 

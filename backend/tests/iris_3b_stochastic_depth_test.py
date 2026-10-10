@@ -117,7 +117,7 @@ def test_actual_trainer_samples_save_resume_stochastic_depth(tmp_path,monkeypatc
 
 @pytest.mark.parametrize('policy',[dict(block_skip_rate=-.1),dict(block_skip_rate=float('nan')),
     dict(block_skip_rate=.2,block_skip_protect_start=-1),dict(block_skip_rate=.2,block_skip_protect_start=3,block_skip_protect_end=2),
-    dict(block_skip_rate=.2,blocks_to_swap=1),dict(block_skip_rate=.2,blockskip_enable=True)])
+    dict(block_skip_rate=.2,blockskip_enable=True)])
 def test_api_contract_refuses_invalid_or_pending_combinations(tmp_path,policy):
     from core.models.iris_3b.loader import save_model
     from api.routes import TrainingRunCreateRequest
@@ -146,8 +146,8 @@ def test_api_yaml_edit_defaults_and_feature_capability(tmp_path,method):
     restored=_extract_request_params_from_yaml(process,job=method)
     for key,value in requested.items():assert restored[key]==process['train'][key]==value
     process['train']['blocks_to_swap']=1
-    with pytest.raises(ValueError,match='stochastic depth with Block Swap is pending'):
-        _prepare_training_process_config(document,str(root))
+    _prepare_training_process_config(document,str(root))
+    assert process['train']['blocks_to_swap']==1
     assert training_feature_unsupported_reason('iris_3b','stochastic_depth',method) is None
     assert training_feature_unsupported_reason('anima','stochastic_depth',method) is None
     assert training_feature_unsupported_reason('flux2','stochastic_depth',method)
@@ -174,7 +174,7 @@ def test_constructor_block_swap_guard_precedes_weights(tmp_path,monkeypatch,meth
     model,cfg,_,_=fixture_model();root=save_model(model,cfg,tmp_path/'iris.safetensors')
     monkeypatch.setattr('core.models.iris_3b.loader.load_components',lambda *a,**k:pytest.fail('loaded weights'))
     cls=FullParameterTrainer if method=='full_finetune' else LoRATrainer
-    with pytest.raises(ValueError,match='stochastic depth with Block Swap is pending'):
+    with pytest.raises(ValueError,match='requires CUDA'):
         cls(model_path=str(root),output_dir=str(tmp_path/'out'),device='cpu',blocks_to_swap=1,
             weight_dtype='fp32',training_dtype='fp32',mixed_precision=False,train_config=dict(block_skip_rate=.2))
 

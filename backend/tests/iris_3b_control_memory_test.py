@@ -15,7 +15,7 @@ from core.models.iris_3b.standard_control import IrisStandardControl
 @pytest.mark.parametrize("profile", ["native", "residual", "hybrid"])
 @pytest.mark.parametrize("format", [None, "int8_convrot"])
 @pytest.mark.parametrize("ring_size", [1, 2])
-def test_control_separate_transfer_ownership_matches_resident(kind, profile, format, ring_size,routing=None):
+def test_control_separate_transfer_ownership_matches_resident(kind, profile, format, ring_size,routing=None,skip_state=None):
     torch.manual_seed(53)
     resident=models(profile,True)
     resident.train();resident.activation_checkpointing="full"
@@ -57,6 +57,7 @@ def test_control_separate_transfer_ownership_matches_resident(kind, profile, for
     else:assert len(partitions)==1+len(conductors[1].swappable)
     frozen={name:value.clone() for name,value in resident.state_dict().items()}
     identities=[id(parameter) for parameter in other.parameters()]
+    initial=deepcopy(control.state_dict())
     try:
         for step in range(2):
             resident_grad.clear();streamed_grad.clear()
@@ -68,14 +69,22 @@ def test_control_separate_transfer_ownership_matches_resident(kind, profile, for
             lt=text.clone().requires_grad_();rt=text.clone().requires_grad_()
             kept=torch.arange(0,24,2) if routing is not None else None
             route=dict(tread_config=routing,tread_indices=kept) if routing is not None else {}
+            if skip_state is not None:
+                eligible=[i for i in range(len(resident.blocks)) if routing is None or not routing['start_block']<=i<routing['end_block']]
+                route.update(block_skip_config=dict(skip_rate=.35,protect_start=0,protect_end=0),block_skip_state=(skip_state,eligible))
             expected=resident(left,time,lt,y_mask=mask,control_context=control.context(lc,strength=1.),**route).x
             actual=streamed(right,time,rt,y_mask=mask,control_context=other.context(rc,strength=1.),**route).x
             torch.testing.assert_close(actual,expected,rtol=1e-6,atol=1e-7)
             expected.square().mean().backward();actual.square().mean().backward()
             for conductor in conductors:conductor.finish_backward();conductor.flush()
-            assert all(not conductor.engine.active for conductor in conductors)
+            assert all(not conductor.engine.active and not conductor._backward_seen and not conductor._recompute_seen for conductor in conductors)
             assert resident_grad.keys()==streamed_grad.keys()
-            assert len(resident_grad)==sum(parameter.requires_grad for parameter in control.parameters())
+            if skip_state is None:assert len(resident_grad)==sum(parameter.requires_grad for parameter in control.parameters())
+            else:
+                for name,p in control.named_parameters():
+                    if any(name.startswith(prefix) for i,skipped in enumerate(skip_state) if skipped
+                        for prefix in (f"branch.blocks.{i}.",f"outputs.blocks__{i}.",f"residuals.blocks__{i}__")):
+                        assert name not in resident_grad and torch.equal(p,initial[name]),name
             for name in resident_grad:
                 torch.testing.assert_close(streamed_grad[name],resident_grad[name],rtol=1e-5,atol=1e-7,msg=name)
             for a,b in [(left,right),(lc,rc),(lt,rt)]:
@@ -254,7 +263,7 @@ def test_public_control_swap_constructor_update_sample_and_resume(tmp_path, monk
             if reference is not None:
                 assert torch.equal(torch.random.get_rng_state(),reference_rng)
                 for name,value in reference.items():
-                    torch.testing.assert_close(resumed.controlnet.state_dict()[name],value,rtol=2e-5,atol=3e-7,msg=name)
+                    torch.testing.assert_close(resumed.controlnet.state_dict()[name],value,rtol=2e-5,atol=1e-6 if optimizer=="adafactor" else 3e-7,msg=lambda details,name=name:f"{name}: {details}")
             assert all(value._closed for value in created)
         finally:resumed.cleanup()
     finally:owner.cleanup()

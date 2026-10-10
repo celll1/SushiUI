@@ -44,7 +44,7 @@ def fused_updates(model):
 @pytest.mark.parametrize('algorithm,format',[('full',None)]+[(algorithm,format) for algorithm in ('lora','loha','lokr') for format in (None,'int8','int8_convrot','fp8')])
 @pytest.mark.parametrize('residual',[False,True])
 @pytest.mark.parametrize('ring_size',[1,2])
-def test_native_main_pixel_shared_core_updates_match_resident_with_transfer_replay(residual,ring_size,algorithm,format,routing=None):
+def test_native_main_pixel_shared_core_updates_match_resident_with_transfer_replay(residual,ring_size,algorithm,format,routing=None,skip_state=None):
     resident,cfg,spec=fixture();resident.train();resident.activation_checkpointing='full'
     if residual:restore_topology(resident,spec)
     if format is not None:
@@ -64,6 +64,7 @@ def test_native_main_pixel_shared_core_updates_match_resident_with_transfer_repl
     managed=conductor.managed_tensor_ids()
     assert not managed.intersection(id(p) for p in streamed.modulation_cores.parameters())
     identities=[id(p) for p in streamed.parameters()]
+    initial={name:p.detach().clone() for name,p in resident.named_parameters()}
     try:
         for step in range(2):
             data=torch.randn(2,3,16,24);text=torch.randn(2,8,2,32)
@@ -72,6 +73,9 @@ def test_native_main_pixel_shared_core_updates_match_resident_with_transfer_repl
             time=torch.tensor([200.,600.]);mask=torch.tensor([[1]*6+[0]*2,[1]*8])
             kept=torch.arange(0,24,2) if routing is not None else None
             route=dict(tread_config=routing,tread_indices=kept) if routing is not None else {}
+            if skip_state is not None:
+                eligible=[i for i in range(len(resident.blocks)) if routing is None or not routing['start_block']<=i<routing['end_block']]
+                route.update(block_skip_config=dict(skip_rate=.35,protect_start=0,protect_end=0),block_skip_state=(skip_state,eligible))
             expected=resident(x,time,condition,y_mask=mask,**route).x
             actual=streamed(y,time,other,y_mask=mask,**route).x
             torch.testing.assert_close(actual,expected,rtol=0 if step==0 or algorithm=="full" else 1e-6,atol=0 if step==0 or algorithm=="full" else 1e-7)
@@ -83,6 +87,11 @@ def test_native_main_pixel_shared_core_updates_match_resident_with_transfer_repl
             for (name,a),(_,b) in zip(resident.named_parameters(),streamed.named_parameters()):
                 torch.testing.assert_close(b,a,rtol=0 if algorithm=="full" else 1e-6,atol=0 if algorithm=="full" else 1e-12,msg=name)
             assert [id(p) for p in streamed.parameters()]==identities
+            if skip_state is not None:
+                for name,p in resident.named_parameters():
+                    if any(name.startswith(f'blocks.{i}.') for i,skipped in enumerate(skip_state) if skipped):
+                        assert torch.equal(p,initial[name]),name
+            assert not conductor._backward_seen and not conductor._recompute_seen
         assert conductor.engine.stats().d2h_bytes>0
         conductor.park_device_slots();conductor.resume_device_slots()
     finally:
@@ -261,7 +270,9 @@ def test_real_shared_trainer_fused_optimizer_checkpoint_and_resume(tmp_path,monk
         else:assert actual==expected
     def attach(trainer):
         if routing is not None:
-            assert trainer.layer_offload_conductor is not None and trainer.tread_config['drop_ratio']==.5
+            assert trainer.layer_offload_conductor is not None
+            if routing.get('tread_enable'):assert trainer.tread_config['drop_ratio']==.5
+            if routing.get('block_skip_rate'):assert trainer.block_skip_config['skip_rate']==routing['block_skip_rate']
             return trainer.layer_offload_conductor
         conductor=cpu_conductor(list(trainer.transformer.blocks)+list(trainer.transformer.pixel_blocks),2)
         conductor.register_hooks();trainer.layer_offload_conductor=conductor

@@ -3117,7 +3117,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <p className="text-xs text-gray-500">
                 Zero disables dropout. Protected blocks always run; eligible blocks are randomly
                 skipped during training. Sampling runs every block.
-                {isIris3BModel && " Iris applies this to the patch trunk and keeps all pixel refinement blocks. Standard and LLLite Control share the base drop mask; TREAD spans are protected. Use native topology and disable Block Swap and region training. Its effect on image quality has not been evaluated."}
+                {isIris3BModel && " Iris applies this to the patch trunk and keeps all pixel refinement blocks. Standard and LLLite Control share the base drop mask; TREAD spans are protected. Use native topology and disable region training. Block Swap requires CUDA, checkpointing and its usual fused-update ownership rules. Its effect on image quality has not been evaluated."}
               </p>
             </div>
           )}

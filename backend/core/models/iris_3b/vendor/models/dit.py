@@ -1,4 +1,4 @@
-# Adapted for SushiUI: optional training dropout/routing/checkpoint prefix; provenance in UPSTREAM.md.
+# Adapted for SushiUI: optional training policies; provenance in UPSTREAM.md.
 """Dual-level pixel-space diffusion transformer, the Iris model.
 
 Level 1 (patch stage): text-conditioned transformer over p x p patch tokens.
@@ -337,7 +337,7 @@ class IrisDiT(nn.Module):
                 block_skip_config["protect_start"], block_skip_config["protect_end"], s.device,
                 exclude=set(range(route_start,route_end)) if kept_indices is not None else None)
             eligible, inv_keep = set(eligible_indices), 1.0 / (1.0-rate)
-        from core.models.iris_3b.checkpointing import main_policy
+        from core.models.iris_3b.checkpointing import main_policy, run_region
         features: dict[int, torch.Tensor] = {}
         for i, block in enumerate(self.blocks):
             if kept_indices is not None and i == route_start:
@@ -346,7 +346,7 @@ class IrisDiT(nn.Module):
                 rope_img = full_rope.index_select(0,kept_indices)
             if skip_mask is None or not skip_mask[i]:
                 previous_s, previous_y = s, y
-                s, y = ac.run(block, (s, y, cond, rope_img, rope_txt), main_policy(self,policy,i), i, every)
+                s, y = run_region(self, block, (s, y, cond, rope_img, rope_txt), main_policy(self,policy,i), i, every)
                 if i in eligible:
                     s = previous_s + (s-previous_s)*inv_keep
                     y = previous_y + (y-previous_y)*inv_keep
@@ -366,7 +366,7 @@ class IrisDiT(nn.Module):
             pixels = self.pixel_embedder(x)  # [B*L, p*p, d_pix]
             rope_pix = self._fetch_rope_pix(grid, x.device)
             for i, block in enumerate(self.pixel_blocks):
-                pixels = ac.run(block, (pixels, s_cond, rope_pix, grid), policy, i, every)
+                pixels = run_region(self, block, (pixels, s_cond, rope_pix, grid), policy, i, every)
             out = self.final_layer(pixels)  # [B*L, p*p, C]
             folded = out.reshape(batch, n_patches, p * p, -1).permute(0, 3, 2, 1)
             folded = folded.reshape(batch, -1, n_patches)

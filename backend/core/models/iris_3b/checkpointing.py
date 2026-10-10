@@ -15,6 +15,11 @@ def block_limit(options, depth=None):
 
 
 def configure(model, options):
+    blocking = options.get("cpu_offload_checkpointing", TRAINING_DEFAULTS["cpu_offload_checkpointing"])
+    pinned = options.get("async_cpu_offload_checkpointing", TRAINING_DEFAULTS["async_cpu_offload_checkpointing"])
+    if type(blocking) is not bool or type(pinned) is not bool:
+        raise ValueError("Iris checkpoint offload flags require booleans")
+    model._iris_checkpoint_offload = "pinned" if pinned else "blocking" if blocking else None
     limit = block_limit(options, len(model.blocks))
     model._training_gradient_checkpointing_blocks = limit
     swapped = options.get("blocks_to_swap", TRAINING_DEFAULTS["blocks_to_swap"])
@@ -28,3 +33,14 @@ def main_policy(model, policy, index):
     limit = getattr(model, "_training_gradient_checkpointing_blocks", None)
     swapped_start = getattr(model, "_iris_checkpoint_swap_start", len(model.blocks))
     return policy if limit is None or index < limit or index >= swapped_start else "none"
+
+
+def run_region(model, fn, args, policy, index, every):
+    """Offload checkpoint inputs; keep PyTorch RNG and recomputation ownership."""
+    from .vendor.models import ac
+    mode = getattr(model, "_iris_checkpoint_offload", None)
+    if not model.training or mode is None or not ac.should_checkpoint(policy, index, every):
+        return ac.run(fn, args, policy, index, every)
+    from torch.autograd.graph import save_on_cpu
+    with save_on_cpu(pin_memory=mode == "pinned"):
+        return ac.run(fn, args, policy, index, every)

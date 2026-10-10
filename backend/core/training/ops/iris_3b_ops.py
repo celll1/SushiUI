@@ -81,6 +81,12 @@ def load_components(trainer):
     trainer.layer_offload_conductor = None
     trainer.transformer.activation_checkpointing = "full" if trainer.gradient_checkpointing else "none"
     configure(trainer.transformer,dict(trainer.config,blocks_to_swap=trainer.blocks_to_swap))
+    offload = trainer.transformer._iris_checkpoint_offload
+    if offload is not None:
+        if trainer.gradient_checkpointing:
+            print(f"{trainer.log_prefix} Iris checkpoint input offload: {offload}")
+        else:
+            print(f"{trainer.log_prefix} Iris checkpoint input offload disabled: gradient checkpointing is off")
     setup_attention_backend(trainer)
 
 

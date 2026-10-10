@@ -28656,9 +28656,19 @@ components:
         cpu_offload_checkpointing:
           type: 'boolean'
           default: false
+          description: |
+            On Iris, save checkpoint-region inputs on CPU using PyTorch saved-tensor
+            hooks and restore them for backward. Requires gradient checkpointing;
+            the native prefix and pixel checkpoint policy still apply. Non-checkpoint
+            regions and hybrid structural-module checkpoints are unaffected.
         async_cpu_offload_checkpointing:
           type: 'boolean'
           default: false
+          description: |
+            On Iris, use pinned CPU storage and non-blocking restoration for the
+            checkpoint inputs. CPU packing remains blocking; this does not promise
+            overlapping D2H transfers or a speedup. Takes precedence over blocking
+            CPU-offload when both flags are enabled. Same region boundary applies.
         fp8_base_dtype:
           type: 'string'
           nullable: true

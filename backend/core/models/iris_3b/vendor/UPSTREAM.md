@@ -29,3 +29,7 @@ checkpointing. The same prefix resolver is used by SushiUI rewired forwards.
 `text/qwen3_vl.py` restricts tokenizer/model loading to local files. Generation
 encoder overrides reuse the native template and selected-layer conditioning;
 SushiUI owns header preflight and atomic selection outside the vendor tree.
+
+Checkpointed trunk/pixel regions dispatch through SushiUI `checkpointing.run_region`.
+Optional saved-tensor CPU storage preserves native recomputation and RNG ownership.
+Pinned mode uses blocking packing and non-blocking restoration; defaults stay native.

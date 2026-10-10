@@ -107,7 +107,7 @@
   "resume_from_checkpoint": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_memory_test.py",
-    "scope": "tiny native／residual の full／LoRA 更新、保存、optimizer 継続。全保存単位・batch size は未検証。 ReLoRA は公開拒否をテスト内のみ解除し、native/residual × step/epoch × GAS 1/2 × checkpoint 4/6 の16ケースで merged base・optimizer・LR・乱数の再開を連続実行と比較（iris_3b_relora_resume_test.py）。FP32 weight atol=1e-7、loss atol=2eps。stage/publication 失敗時の完全 bundle 保護・manifest 検証・停止/再開・EMA inventory と容量見積もりは iris_3b_relora_bundle_test.py で CPU 検証。強制終了した実 venv 子プロセスからの旧保存復元／新保存保持、初回保存、live writer 保護、破損拒否、latest 前の自動復旧は iris_3b_relora_recovery_test.py で検証。bundle export・MNT・EMA の学習数値・fused/offload・REPA・GPU は未受入。 追加の公式浮動base BF16 full GPU更新・全639parameter復元/639 optimizer entry完全一致復元・step3のみの継続、BF16 native single-file保存は[full GPU audit](../audits/IRIS_3B_GPU_FULL_2026_10.md)。これは新たなbounded GPU subsetであり、全値/全組合せの受入ではない。"
+    "scope": "tiny native／residual の full／LoRA 更新、保存、optimizer 継続。全保存単位・batch size は未検証。 ReLoRA は公開拒否をテスト内のみ解除し、native/residual × step/epoch × GAS 1/2 × checkpoint 4/6 の16ケースで merged base・optimizer・LR・乱数の再開を連続実行と比較（iris_3b_relora_resume_test.py）。FP32 weight atol=1e-7、loss atol=2eps。stage/publication 失敗時の完全 bundle 保護・manifest 検証・停止/再開・EMA inventory と容量見積もりは iris_3b_relora_bundle_test.py で CPU 検証。強制終了した実 venv 子プロセスからの旧保存復元／新保存保持、初回保存、live writer 保護、破損拒否、latest 前の自動復旧は iris_3b_relora_recovery_test.py で検証。bundle export・MNT・EMA の学習数値・fused/offload・REPA・GPU は未受入。 追加の公式浮動base BF16 full GPU更新・全639parameter復元/639 optimizer entry完全一致復元・step3のみの継続、BF16 native single-file保存は[full GPU audit](../audits/IRIS_3B_GPU_FULL_2026_10.md)。これは新たなbounded GPU subsetであり、全値/全組合せの受入ではない。 追加: Irisの明示single-file checkpointを別outputへ再開するとき隣接optimizer/stateを参照。checkpoint_offload_testの12 full/LoRA×3mode×IID/stratified MNT2/GAS2でstep2→4継続、LoRA完全一致/full atol3e-8。旧output参照によるfresh optimizer/RNG欠落を修正。"
   },
   "save_every": {
     "status": "CPU 一部検証",
@@ -1093,5 +1093,15 @@
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_grad_cosine_test.py",
     "scope": "native tiny full／LoRA、ordinary AdamW、MNT2／batch1／GAS1/2、CPU GradScaler 有無、sketch4/8 の独立FP64 sketch照合、診断有無のloss/weight完全一致、step2保存→4再開、最終window metric記録準備。実fused Adafactor／AdamW groups full／LoRA のCPU conductor、observer解放。request/YAML/edit 1/8/64境界。左右独立projectionによる正方直交勾配の偏り修正、非有限・故障・rearm/cleanup検証。2Dのみ、有限sketchの比推定、MNT1/batch>1無効。GPU性能・実DB/UI・全dtype/optimizer組合せは未受入。"
+  },
+  "cpu_offload_checkpointing": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_checkpoint_offload_test.py",
+    "scope": "PyTorch save_on_cpuによるcheckpoint入力CPU保存、blocking／pinned復元／両flagはpinned優先。native/residual×prefix全体/0/2 の出力・全勾配・RNG完全一致、eval/checkpoint無効時offloadなし。tiny full/LoRA MNT2/GAS2、IID/stratified、診断offとのloss/weight完全一致、別outputへstep2→4 checkpoint隣接optimizer/state再開（LoRA完全一致/full atol3e-8）。API/YAML/edit4flag組合せ、raw非bool拒否。CPUでは物理転送/VRAM削減なし。CUDA2caseは受入待ち。hybrid構造module・mutable swap・compile/offload組合せ・全dtype/公式GPU性能・owner UI/buildは未受入。pinned D2H packingはblocking、H2D restoreのみ非blocking。"
+  },
+  "async_cpu_offload_checkpointing": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_checkpoint_offload_test.py",
+    "scope": "PyTorch save_on_cpuによるcheckpoint入力CPU保存、blocking／pinned復元／両flagはpinned優先。native/residual×prefix全体/0/2 の出力・全勾配・RNG完全一致、eval/checkpoint無効時offloadなし。tiny full/LoRA MNT2/GAS2、IID/stratified、診断offとのloss/weight完全一致、別outputへstep2→4 checkpoint隣接optimizer/state再開（LoRA完全一致/full atol3e-8）。API/YAML/edit4flag組合せ、raw非bool拒否。CPUでは物理転送/VRAM削減なし。CUDA2caseは受入待ち。hybrid構造module・mutable swap・compile/offload組合せ・全dtype/公式GPU性能・owner UI/buildは未受入。pinned D2H packingはblocking、H2D restoreのみ非blocking。"
   }
 }

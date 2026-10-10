@@ -24,6 +24,9 @@ def validate_training_components(options):
 
 def validate_training_options(options):
     validate_training_objective(options)
+    for key in ("cpu_offload_checkpointing", "async_cpu_offload_checkpointing"):
+        if type(options.get(key, TRAINING_DEFAULTS[key])) is not bool:
+            raise ValueError(f"Iris {key} requires a boolean")
     validate_training_components(options)
     validate_stochastic_depth(options)
     validate_token_routing(options)

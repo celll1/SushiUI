@@ -2564,3 +2564,50 @@ memory/fused/MNT/metric cases and12 subtests pass; one CUDA-only case is skipped
 Changed Python files compile and real route imports leave CUDA uninitialized.
 Census consistency passes:162 bounded CPU,5 bounded GPU,6 refusal-only,
 44 foreign static,166 unassessed and2 notices, total385.
+
+
+### Checkpoint input CPU storage and relocated continuation (2026-10-10)
+
+| Option | Implemented subset | Acceptance boundary |
+|---|---|---|
+| `cpu_offload_checkpointing` | PyTorch saved-tensor hooks store checkpoint inputs on CPU and restore to the original device; native/residual trunk and PiT | Physical CUDA transfers/VRAM cost pending; ordinary CPU checks do not measure offload |
+| `async_cpu_offload_checkpointing` | Pinned storage/non-blocking H2D restoration; takes precedence when both flags are on | D2H packing remains blocking; no speedup/overlap claim; hybrid structural checkpoint regions are excluded |
+| Explicit checkpoint resume to a new output | Read optimizer/state siblings beside the selected Iris checkpoint, preserving run-owned destination saves | New tests cover single-file native full/LoRA; all artifact/legacy/EMA combinations are not newly accepted |
+
+The optional region dispatcher keeps native checkpoint RNG/recomputation policy.
+Prefix limits still apply to trunk regions; PiT follows its global policy. Eval
+or checkpointing-off does not enter CPU storage. No Tensor copy custom autograd
+function or reentrant checkpoint is introduced. Non-checkpoint regions and
+hybrid structural module checkpoints retain their existing policy. The vendor
+change and normalized file hash are recorded in UPSTREAM.md/manifest.
+
+Eighteen native/residual × prefix(all/0/2) × blocking/pinned/both cases compare
+outputs, input gradients, every parameter gradient and RNG state exactly with
+standard checkpointing. Real saved-tensor pack/unpack hooks are exercised on
+CPU, which proves policy/gradient behavior but not GPU residency reduction.
+Twelve actual full/LoRA MNT2/GAS2 cases cover IID and stratified timesteps plus
+three offload choices. Offload leaves loss and final weights bitwise unchanged;
+step2 to4 resume with a new output preserves LoRA final weights exactly and
+full weights within3e-8. Eight API/YAML/edit/default cases cover all boolean
+pairs, and two raw-config cases reject non-booleans before model load. Two
+physical CUDA tests check saved CPU/pinned storage and restored GPU gradients;
+they remain pending in this CPU-only run.
+
+The first relocated-resume attempt exposed a separate bug: state loaders looked
+in the new output directory, restored weights alone and continued with fresh
+optimizer, scheduler and RNG state. Explicit Iris checkpoint reads now resolve
+its adjacent sidecars; legacy fallback stays in that same directory. Saving
+still targets the new run output. IID/stratified continuation checks pass after
+this correction; no tolerance was increased to hide the fresh-state failure.
+
+Frontend static review covers central schema defaults, editable restored flags,
+priority, checkpointing-off behavior, method scope and transfer semantics.
+API booleans/defaults remain unchanged. Owner build/type-check/UI, actual GPU
+performance and combinations with mutable Block Swap/compile/hybrid structural
+modules remain pending. Main remains6598a0f4 as previously reviewed.
+
+Final verification:356 CPU cases pass; two physical CUDA offload cases skip.
+Changed Python files compile and real route/training imports leave CUDA
+uninitialized. All vendored normalized hashes and census consistency pass.
+Current census:164 bounded CPU,5 bounded GPU,6 refusal-only,44 foreign static,
+164 unassessed and2 notices, total385. Owner build/type-check remain pending.

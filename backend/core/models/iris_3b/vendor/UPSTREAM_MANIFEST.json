@@ -150,10 +150,11 @@
     {
       "path": "models/dit.py",
       "upstream_sha256": "c7ffdf46a466765995ffdd057f491bb5c52055d6ebc5e1b287db73f654a467fd",
-      "adapted_lf_sha256": "3b3a60d4d20698464d5d93ae4a8e161c3ab41f6aaae0ab073ba36876b8c4900a",
+      "adapted_lf_sha256": "5c7589087a95c033f652bcc7fd78d007c057c46a86b4505eaed072f5f5aee88c",
       "changes": [
         "import namespace",
-        "modification notice"
+        "modification notice",
+        "optional SushiUI checkpoint input CPU storage dispatch"
       ]
     },
     {

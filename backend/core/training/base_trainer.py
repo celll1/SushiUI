@@ -5656,6 +5656,15 @@ class BaseTrainer(ABC):
             except OSError as exc:
                 print(f"{self.log_prefix} WARNING: Failed to publish concept exposure: {exc}")
 
+    def _resume_sidecar_path(self, step: int, suffix: str) -> Path:
+        """Explicit Iris checkpoints own their sidecars across output directories."""
+        selected = getattr(self, "resume_from_checkpoint", None)
+        if getattr(self, "is_iris_3b", False) and selected:
+            entry = Path(selected)
+            if entry.is_file() and _checkpoint_step_from_name(entry.name) == step:
+                return entry.parent / f"{_checkpoint_aux_base(entry)}{suffix}"
+        return self.output_dir / f"{self.run_name}_step_{step:06d}{suffix}"
+
     def load_training_state(self, step: int) -> Optional[dict]:
         """
         Load training state from JSON file.
@@ -5672,14 +5681,14 @@ class BaseTrainer(ABC):
         import re
 
         # Try new naming format first (consistent with model checkpoint)
-        state_file = self.output_dir / f"{self.run_name}_step_{step:06d}_state.json"
+        state_file = self._resume_sidecar_path(step, "_state.json")
 
         # Fallback to old naming format (short name, no leading zeros) for backward compatibility
         if not state_file.exists():
             match = re.match(r'\d{8}_\d{6}_([a-f0-9]+)', self.run_name)
             if match:
                 short_name = match.group(1)
-                state_file_legacy = self.output_dir / f"{short_name}_step_{step}_state.json"
+                state_file_legacy = state_file.parent / f"{short_name}_step_{step}_state.json"
                 if state_file_legacy.exists():
                     state_file = state_file_legacy
                     print(f"{self.log_prefix} Using legacy training state file: {state_file.name}")
@@ -5928,14 +5937,14 @@ class BaseTrainer(ABC):
             return False
 
         # Try new naming format first (consistent with model checkpoint)
-        optimizer_file = self.output_dir / f"{self.run_name}_step_{step:06d}_optimizer.pt"
+        optimizer_file = self._resume_sidecar_path(step, "_optimizer.pt")
 
         # Fallback to old naming format (short name, no leading zeros) for backward compatibility
         if not optimizer_file.exists():
             match = re.match(r'\d{8}_\d{6}_([a-f0-9]+)', self.run_name)
             if match:
                 short_name = match.group(1)
-                optimizer_file_legacy = self.output_dir / f"{short_name}_step_{step}_optimizer.pt"
+                optimizer_file_legacy = optimizer_file.parent / f"{short_name}_step_{step}_optimizer.pt"
                 if optimizer_file_legacy.exists():
                     optimizer_file = optimizer_file_legacy
                     print(f"{self.log_prefix} Using legacy optimizer state file: {optimizer_file.name}")

@@ -5,7 +5,7 @@ import torch
 import torch.nn.functional as F
 from core.rewiring.spec import validate_model_identity,checkpoint_metadata
 from core.rewiring.runtime import run_rewired_stream
-from .vendor.models import ac
+from .checkpointing import run_region
 from .vendor.models.dit import IrisOutput
 
 
@@ -112,7 +112,7 @@ def rewired_forward(model,x,t,y,capture=(),y_mask=None):
         return model._fetch_rope_img((h,w),value.device),(h,w)
     def execute_main(index,value,context):
         rope,current_grid=context
-        image,text=ac.run(model.blocks[index],(value[:,prefix:],value[:,:prefix],cond,rope,rope_txt),main_policy(model,policy,index),index,every)
+        image,text=run_region(model,model.blocks[index],(value[:,prefix:],value[:,:prefix],cond,rope,rope_txt),main_policy(model,policy,index),index,every)
         if index+1 in capture:features[index+1]=_capture(image,current_grid,grid)
         return torch.cat((text,image),dim=1)
     tokens=_stream(model,torch.cat((y,s),dim=1),'main',grid,prefix,
@@ -131,7 +131,7 @@ def rewired_forward(model,x,t,y,capture=(),y_mask=None):
             current_cond,rope,current_grid=context
             count=current_grid[0]*current_grid[1]
             shaped=value.reshape(batch*count,p*p,cfg.pixel.hidden_size)
-            output=ac.run(model.pixel_blocks[index],(shaped,current_cond.reshape(batch*count,-1),rope,current_grid),policy,index,every)
+            output=run_region(model,model.pixel_blocks[index],(shaped,current_cond.reshape(batch*count,-1),rope,current_grid),policy,index,every)
             return output.reshape(batch,count,-1)
         pixels=_stream(model,pixels,'pixel',grid,0,(s,model._fetch_rope_pix(grid,x.device),grid),execute_pixel,coarse_pixel)
         out=model.final_layer(pixels.reshape(batch*patches,p*p,cfg.pixel.hidden_size))

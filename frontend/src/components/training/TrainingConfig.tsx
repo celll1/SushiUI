@@ -7060,6 +7060,29 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               </div>
             )}
 
+            {isIris3BModel && (
+              <div className="space-y-2">
+                <label className="flex items-center gap-2 text-xs text-gray-300">
+                  <input type="checkbox"
+                    checked={!!(params.cpu_offload_checkpointing ?? schemaTrainingDefaults?.cpu_offload_checkpointing)}
+                    onChange={(e) => updateParam("cpu_offload_checkpointing", e.target.checked)} />
+                  CPU-offload checkpoint inputs
+                </label>
+                <label className="flex items-center gap-2 text-xs text-gray-300">
+                  <input type="checkbox"
+                    checked={!!(params.async_cpu_offload_checkpointing ?? schemaTrainingDefaults?.async_cpu_offload_checkpointing)}
+                    onChange={(e) => updateParam("async_cpu_offload_checkpointing", e.target.checked)} />
+                  Pinned CPU storage and asynchronous restore
+                </label>
+                <p className="text-xs text-gray-500">
+                  Requires gradient checkpointing. Applies to checkpointed trunk and pixel
+                  blocks, including residual rewiring; structural hybrid modules are excluded.
+                  Pinned mode takes precedence when both are enabled. CPU packing is blocking;
+                  restore can be asynchronous. Speed and VRAM savings depend on the run.
+                </p>
+              </div>
+            )}
+
             {/* Anima-only Phase D memory-optimisation toggles */}
             {isAnimaModel(baseModelPath) && (
               <>

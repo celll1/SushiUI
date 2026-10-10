@@ -111,7 +111,7 @@ def test_krea2_hit_skips_encoder_stage_and_forward(monkeypatch):
         return torch.ones(1, 2, 2), torch.ones(1, 2, dtype=torch.bool)
 
     monkeypatch.setattr(krea2_pipeline_ops, "encode_prompt", encode_prompt)
-    cfg = {"max_sequence_length": 32, "guidance": 0.0}
+    cfg = {"max_sequence_length": 32, "cfg_branch_guidance": 0.0}
 
     device = torch.device("cpu")
     first = manager._krea2_encode("p", "", cfg, device, torch.float32,

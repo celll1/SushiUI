@@ -28,8 +28,8 @@ a local sibling or an explicit local override; the loader does not download it.
 plus Euler and Heun over the same shifted flow grid. Sampling supports negative
 CFG, request-scoped progress/cancel, source-pixel img2img, and mask compositing.
 One mask value denotes generated pixels. Zero-strength img2img returns the source.
-The upstream null disk cache lacks base-weight identity, so the wrapper computes
-null embeddings per request until shared-cache integration is implemented.
+The upstream null disk cache lacks base-weight identity and remains bypassed.
+Generation conditioning now uses the shared live-encoder CPU LRU (see below).
 
 The model loader and pipeline recognize Iris native directories, raw release files
 and exported artifacts. The generation API routes txt2img/img2img/inpaint through
@@ -2144,3 +2144,42 @@ Two gains totaling4096 weights improve the bounded CFG4 face/two-person examples
 fragments. It remains a candidate pending held prompts and matched Full FT, with
 no public preset/factory/payload/UI adoption. Iris will follow the accepted public
 contract; no unaccepted topology change is imported here.
+
+
+## Generation conditioning cache (2026-10-10)
+
+| Surface | Implemented evidence | Remaining acceptance |
+|---|---|---|
+| Generation positive / CFG / NAG conditioning cache | Shared weak-owner CPU LRU, native tiny sampler miss/hit byte parity, input/contract invalidation and cancellation cleanup | Official Qwen3-VL/GPU residency, latency and peak-memory measurement |
+
+`conditioning.py` stores positive, unconditional and NAG embeddings with masks as
+explicit tensor tuples; the shared copier does not copy `TextEncoding` dataclasses.
+A hit returns independent CPU tensors and skips encoder staging/forward. Misses
+publish only after all required branches encode successfully and offload the
+encoder on success or error. The runtime still transfers conditioning to the
+sampling device; transformer offload and cancellation remain request-scoped.
+
+Keys cover the live encoder identity, model identity, tokenizer metadata, encoding
+device, dtype/config, selected layers, length, prefix/suffix token IDs, pad ID and
+active branch prompts. Unit constant CFG and disabled NAG omit unused negatives;
+nonconstant unit CFG still needs null conditioning. Seed, resolution and sampler
+changes reuse unchanged conditioning. Reloaded encoder objects cannot reuse an
+old object's entry, and weak-owner collection removes its entries. This assumes
+the generation encoder remains frozen; in-place edits to its weights are not an
+exposed operation. The shared LRU is globally capped at eight entries, not bytes;
+large layerwise Iris tensors can still retain substantial CPU memory. No disk
+cache is introduced. Training and downstream encoders are outside this change.
+
+Verification: 243 related CPU cases pass, including 29 new Iris cache cases and
+3 sampler × txt2img/img2img/inpaint native output parity, scheduled CFG, NAG,
+cache-hit cancellation/retry, tensor-copy isolation, device/config/tokenizer/key
+changes, encoder replacement/collection and failed-encode nonpublication. Device
+invalidation uses an instrumented encoder; it is not GPU transfer acceptance.
+An existing Krea2 shared-cache fixture used the obsolete `guidance` key; only its
+fixture was updated to `cfg_branch_guidance` after confirming production Krea2
+source matches HEAD. Changed files compile and import with CUDA uninitialized.
+Frontend static review confirms existing CPU-encoding, CFG/NAG fields reach all
+four image routes and queue dispatch; no API fields/defaults or UI controls were
+added. Owner frontend build/type-check and actual-weight GPU cache checks remain
+pending. Main remains at private detail-fusion candidate `cb1b4ad4`; no public
+factory/payload/default adoption is inferred from that bounded experiment.

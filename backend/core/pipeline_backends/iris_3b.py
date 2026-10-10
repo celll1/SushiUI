@@ -7,8 +7,9 @@ import torch
 
 from api.param_defaults import image_defaults_for_arch
 from core.models.iris_3b.runtime import IrisCancelled, sample
-from core.models.iris_3b.guidance import resolve_guidance, requires_negative
-from core.models.iris_3b.nag import resolve_nag, enabled as nag_enabled
+from core.models.iris_3b.guidance import resolve_guidance
+from core.models.iris_3b.nag import resolve_nag
+from core.models.iris_3b.conditioning import encode_conditioning
 
 
 def pixels_to_image(pixels):
@@ -76,12 +77,9 @@ class Iris3BMixin:
             mask = torch.from_numpy(np.asarray(image).copy()).unsqueeze(0).unsqueeze(0).float()/255
         try:
             te_device = 'cpu' if params['cpu_text_encoding'] else self.device
-            encoder.to(te_device)
-            positive = encoder.encode([params['prompt']])
-            negative = (encoder.null(params['negative_prompt'])
-                        if requires_negative(float(params['cfg_scale']), guidance) else None)
-            nag_negative=encoder.null(guidance['nag_negative_prompt'] or params['negative_prompt']) if nag_enabled(guidance) else None
-            encoder.to('cpu')
+            positive, negative, nag_negative = encode_conditioning(
+                encoder, cfg.text_encoder, params, guidance, te_device,
+                getattr(self, "current_model", None))
             if self.device != 'cpu':
                 torch.cuda.empty_cache()
             model.to(self.device).eval()

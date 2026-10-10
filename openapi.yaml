@@ -27984,11 +27984,13 @@ components:
             with the sampled timestep (sigma for Qwen-Image 2.1). Applies to
             ordinary optimizer steps; use before enabling adaptive clipping.
             Every 10 steps it also writes a sample to
-            `per_parameter_grad_probe.jsonl` (up to 500 records per process).
+            `per_parameter_grad_probe.jsonl` (up to 500 records per process),
+            including when adaptive clipping is active or the gradient spike
+            log is disabled. Global-spike records require the spike log enabled.
             This adds per-parameter reductions and is off by default.
         fused_grad_clip_warmup_steps:
           type: 'integer'
-          minimum: 1
+          minimum: 0
           default: 200
           description: |
             Updates a parameter must contribute before `fused_grad_clip_factor`

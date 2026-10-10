@@ -1058,5 +1058,25 @@
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_optimizer_rewarmup_test.py",
     "scope": "tiny Iris full/LoRA × GAS1/2 × rewarm on/off。実 step4 checkpoint の optimizer復元／sidecar欠落を比較し、body cosine/bridge linearの各LRを独立式でoptimizer.step直前に照合。fresh momentだけresume位置からrampし、既存schedule位置・復元counterを保持。fullではbridge追加のpartial named loadでbody stateを保持しbridgeだけfresh/ramp。LoRAのbridge追加は保存target scope違いを明示拒否（4拒否case、対応済みとは扱わない）。24実trainer/refusalcase＋4 API/YAML/edit往復。CPU AdamW・2group・同一native topologyのみ。GPU、fused/mutable/offloadの実Iris再開、optimizer種別切替、同一group内mixed fresh/restored、runtime retargetの組合せは未検証。"
+  },
+  "fused_grad_clip_factor": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_gradient_controls_test.py",
+    "scope": "Native tiny Iris full/LoRA ordinary AdamW、GAS1/2、clip factor0/.25、warmup2、probe有効、spike log factor0/8。実gradientから独立計算したparameter別clip係数/scale更新、global clip前のtop norm、step10/20のprobeとclip記録、step12 checkpoint→20再開時のprocess-local scale再学習を確認。API→YAML→編集、中央default/OpenAPI整合も確認。全factor/warmup値・probe無効のIris統合・fused/mutable/offload・公式重み/GPU・長期spike baseline/500件limit・性能は未受入。"
+  },
+  "fused_grad_clip_warmup_steps": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_gradient_controls_test.py",
+    "scope": "Native tiny Iris full/LoRA ordinary AdamW、GAS1/2、clip factor0/.25、warmup2、probe有効、spike log factor0/8。実gradientから独立計算したparameter別clip係数/scale更新、global clip前のtop norm、step10/20のprobeとclip記録、step12 checkpoint→20再開時のprocess-local scale再学習を確認。API→YAML→編集、中央default/OpenAPI整合も確認。全factor/warmup値・probe無効のIris統合・fused/mutable/offload・公式重み/GPU・長期spike baseline/500件limit・性能は未受入。"
+  },
+  "per_parameter_grad_probe": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_gradient_controls_test.py",
+    "scope": "Native tiny Iris full/LoRA ordinary AdamW、GAS1/2、clip factor0/.25、warmup2、probe有効、spike log factor0/8。実gradientから独立計算したparameter別clip係数/scale更新、global clip前のtop norm、step10/20のprobeとclip記録、step12 checkpoint→20再開時のprocess-local scale再学習を確認。API→YAML→編集、中央default/OpenAPI整合も確認。全factor/warmup値・probe無効のIris統合・fused/mutable/offload・公式重み/GPU・長期spike baseline/500件limit・性能は未受入。"
+  },
+  "grad_spike_log_factor": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_gradient_controls_test.py",
+    "scope": "Native tiny Iris full/LoRA ordinary AdamW、GAS1/2、clip factor0/.25、warmup2、probe有効、spike log factor0/8。実gradientから独立計算したparameter別clip係数/scale更新、global clip前のtop norm、step10/20のprobeとclip記録、step12 checkpoint→20再開時のprocess-local scale再学習を確認。API→YAML→編集、中央default/OpenAPI整合も確認。全factor/warmup値・probe無効のIris統合・fused/mutable/offload・公式重み/GPU・長期spike baseline/500件limit・性能は未受入。"
   }
 }

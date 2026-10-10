@@ -9187,11 +9187,16 @@ class BaseTrainer(ABC):
         if factor is None:
             factor = TRAINING_DEFAULTS["grad_spike_log_factor"]
         factor = float(factor or 0.0)
-        if factor <= 0:
+        probe = bool(config.get("per_parameter_grad_probe",
+                                TRAINING_DEFAULTS["per_parameter_grad_probe"]))
+        if factor <= 0 and not probe:
             self._grad_spike_log = None
             return
         self._grad_spike_log = GradSpikeLog(self.output_dir, factor,
                                             log_prefix=self.log_prefix)
+        if factor <= 0:
+            print(f"{self.log_prefix} Per-parameter probe logging enabled; spike logging disabled")
+            return
         print(f"{self.log_prefix} Gradient spike log: a step whose gradient norm "
               f"exceeds {factor:g}x the trailing median is recorded with its "
               f"batch in {self._grad_spike_log.path.name}")
@@ -9212,19 +9217,23 @@ class BaseTrainer(ABC):
             baseline = log.baseline() if log is not None and log.enabled else None
             spike = (baseline is not None and baseline > 0 and grad_norm is not None
                      and float(grad_norm) > baseline * log.factor)
-            probe_sample = (clipper is not None and clipper.monitor_only
-                            and step % 10 == 0)
+            config = getattr(self, "config", None) or {}
+            probe_sample = (clipper is not None and step % 10 == 0
+                            and (clipper.monitor_only or config.get("per_parameter_grad_probe",
+                                 _TRAINING_DEFAULTS["per_parameter_grad_probe"])))
             summary = (clipper.take_step_summary(include_topk=spike or probe_sample)
                        if clipper is not None else None)
             if summary is not None and summary.get("clipped_parameters", 0):
                 self._clipped_steps = getattr(self, "_clipped_steps", 0) + 1
-            if log is None or not log.enabled:
+            if log is None:
                 return
             if probe_sample and summary is not None:
                 top = summary.get("pre_clip_top_parameters")
                 if top:
                     log.record_probe(step=step, grad_norm=grad_norm,
                                      timesteps=timesteps, top=top)
+            if not log.enabled:
+                return
             record = log.observe(
                 grad_norm, step=step, epoch=epoch, loss=loss,
                 learning_rate=learning_rate, batch=batch, timesteps=timesteps,

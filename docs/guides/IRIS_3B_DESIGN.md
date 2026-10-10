@@ -2377,3 +2377,57 @@ OpenAPI and central boolean default agree. Test compilation and real imports
 complete with CUDA uninitialized. Census consistency passes; static frontend
 review covers schema default, warmup visibility, boolean persistence and edit
 roundtrip. Owner UI/build/type-check and hardware acceptance remain pending.
+
+
+## Adaptive gradient controls and independent probe logging (2026-10-10)
+
+| Surface | Implemented evidence | Remaining acceptance |
+|---|---|---|
+| `fused_grad_clip_factor`, `fused_grad_clip_warmup_steps` | Actual native full/LoRA ordinary AdamW gradients, GAS1/2, independent scalar clip/scale calculations and resume restart | All values, official-weight GPU, fused/mutable/offload combinations |
+| `per_parameter_grad_probe` | Step10/20 pre-clip norm samples with adaptive clipping on/off and spike logging on/off | Iris probe-disabled integration, long-run500-record limit, cost measurement |
+| `grad_spike_log_factor` | Independent enable/disable, adaptive-clipped-step records and batch caption context | Iris long-run median-triggered spikes and log record limit |
+
+The shared logger previously sampled every10 steps only in monitor-only mode,
+and disabling the spike log disabled the separately selected probe too. Probe
+logging now stays active when requested, including with adaptive clipping and
+with spike factor0. Spike detection itself still requires a positive factor.
+Clipped-step counts are drained even when logging is off. No gradient algorithm
+or default changes were needed.
+
+Sixteen actual native full/LoRA trainer cases cover GAS1/2, clip factor0/.25 and
+spike factor0/8, all with probe enabled. Independent FP64 raw-gradient norms
+predict each parameter's adaptive clip multiplier and0.99 scale update, before
+the separate global clipping stage. Warmup2 bypasses adaptive clipping for the
+first two contributions. Real step12 checkpoints resume to20; scales restart
+per process, rather than pretending they were restored. Probe rows at10/20
+match the independent raw-norm ordering; enabled logs record each clipped step
+and its caption, and disabled logs produce no spike file. Two public request,
+YAML and edit cases retain all four controls and agree with central schema
+values. Existing runtime/UI allow zero warmup, so OpenAPI's minimum now agrees.
+
+Frontend static review covers optional numeric/boolean types, schema-derived
+values, empty input handling, warmup visibility and the independent logging
+help. The UI no longer repeats hardcoded defaults for these controls. No new
+endpoint, operation state or cancellation path is introduced. Owner build,
+type-check and UI operation acceptance remain pending. These four options move
+from unassessed to bounded CPU evidence; this does not extend to GPU or fused
+Iris acceptance.
+
+Main advanced to `3c41c4b6`, a private head-aligned Anima working-width prototype
+with optional learned bridges. Full-width transfer parity and narrower synthetic
+gradients are demonstrated, but native-relative narrow initialization errors
+are about0.70/0.73. It retains the outer2048 stream and has no accepted stage
+graph, public lineage, image quality or optimizer restoration. Iris adoption
+awaits those gates and architecture-specific GQA/RoPE mapping; no default changes
+follow from these one-block experiments.
+
+
+Final verification:112 CPU cases pass (18 actual Iris trainer/config cases and
+94 related shared clipping/accumulation/global-norm/GradScaler cases), plus12
+passing subtests. One CUDA ring-buffer case is skipped; it is not evidence for
+Iris hardware acceptance. The existing scaler fixture initially lacked the
+current non-fused state fields; initializing those two fields fixes its four
+failures without changing the production scaler path. Changed backend/test files
+compile, real route/trainer imports and tests leave CUDA uninitialized, and the
+census consistency check passes. Current385-option counts:159 bounded CPU,
+5 bounded GPU,6 refusal-only,44 foreign static,169 unassessed and2 notices.

@@ -809,6 +809,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   // says the same thing base_trainer._warn_grad_clipping_ignored_under_fused
   // says as a trainer notice once the run has started.
   const maxGradNorm = params.max_grad_norm ?? schemaTrainingDefaults?.max_grad_norm;
+  const perParameterClipFactor = params.fused_grad_clip_factor ?? schemaTrainingDefaults?.fused_grad_clip_factor;
+  const perParameterClipWarmup = params.fused_grad_clip_warmup_steps ?? schemaTrainingDefaults?.fused_grad_clip_warmup_steps;
+  const gradientSpikeFactor = params.grad_spike_log_factor ?? schemaTrainingDefaults?.grad_spike_log_factor;
   const gradClippingIgnoredReason: string | undefined = (() => {
     if (maxGradNorm == null || maxGradNorm <= 0) return undefined;
     const fusedOptimizer = ["adafactor", "adamw8bit", "adamw8bit_ringbuffer",
@@ -3785,9 +3788,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 type="number"
                 step="any"
                 min="0"
-                value={params.fused_grad_clip_factor ?? 0}
+                value={perParameterClipFactor ?? ""}
                 onChange={(e) => updateParam("fused_grad_clip_factor", e.target.value === '' ? (undefined as any) : parseFloat(e.target.value))}
-                onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("fused_grad_clip_factor", 0); }}
+                onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("fused_grad_clip_factor", undefined); }}
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               />
               <p className="text-xs text-gray-500 mt-1">
@@ -3796,7 +3799,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 Grad Norm; on fused backward steps Max Grad Norm cannot apply.
                 Running scales are relearned after a resume.
               </p>
-              {(params.fused_grad_clip_factor ?? 0) > 0 && (
+              {perParameterClipFactor != null && perParameterClipFactor > 0 && (
                 <div className="mt-2">
                   <label className="block text-xs text-gray-400 mb-1">
                     Clip warmup (updates per parameter)
@@ -3805,9 +3808,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     type="number"
                     min="0"
                     step="1"
-                    value={params.fused_grad_clip_warmup_steps ?? 200}
+                    value={perParameterClipWarmup ?? ""}
                     onChange={(e) => updateParam("fused_grad_clip_warmup_steps", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))}
-                    onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("fused_grad_clip_warmup_steps", 200); }}
+                    onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("fused_grad_clip_warmup_steps", undefined); }}
                     className="w-full px-2 py-1 bg-gray-900 border border-gray-700 rounded text-xs"
                   />
                   <p className="text-xs text-gray-500 mt-1">
@@ -3823,15 +3826,16 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <label className="flex items-center gap-2 text-xs text-gray-400">
                 <input
                   type="checkbox"
-                  checked={params.per_parameter_grad_probe ?? false}
+                  checked={!!(params.per_parameter_grad_probe ?? schemaTrainingDefaults?.per_parameter_grad_probe)}
                   onChange={(e) => updateParam("per_parameter_grad_probe", e.target.checked)}
                 />
                 Probe per-parameter gradient spikes
               </label>
               <p className="text-xs text-gray-500 mt-1">
-                Logs the top pre-clip parameter norms and relative spikes with
-                timestep on global spike steps and every 10 steps in a separate
-                file. With clip factor 0 this observes without clipping.
+                Records pre-clip parameter norms and ratios every 10 steps, even
+                with clipping enabled or spike logging disabled. Global spike records
+                include these values when spike logging is enabled. Clip factor 0
+                observes without clipping.
               </p>
             </div>
 
@@ -3843,9 +3847,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 type="number"
                 step="any"
                 min="0"
-                value={params.grad_spike_log_factor ?? 8.0}
+                value={gradientSpikeFactor ?? ""}
                 onChange={(e) => updateParam("grad_spike_log_factor", e.target.value === '' ? (undefined as any) : parseFloat(e.target.value))}
-                onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("grad_spike_log_factor", 8.0); }}
+                onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("grad_spike_log_factor", undefined); }}
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               />
               <p className="text-xs text-gray-500 mt-1">

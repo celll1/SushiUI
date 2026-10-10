@@ -3391,3 +3391,57 @@ The census is215 bounded CPU,5 bounded GPU,9 refusal-only,89 foreign static,
 65 unassessed and2 notices (385 total). The 14 classifications describe current
 Iris execution and supported boundaries; they do not turn unused settings into
 implemented capabilities.
+
+
+### Legacy execution settings, GPU pinning and deprecated network field
+
+An API request carrying only use_flash_attention=true previously acquired the
+native backend default before compatibility resolution, losing the caller's
+selection. Typed API normalization now resolves a missing/null string selector
+from the legacy flag and derives its mirror from the authoritative string.
+Explicit selectors retain precedence. Iris raw training config now uses the
+same priority instead of losing a legacy flag to the constructor's default.
+Resolved canonical backend and mirror are persisted beside attention_impl and
+TQ policy, making subsequent saved-config restoration stable. The raw contract
+refuses malformed flags/backends before native weights load. Shared API, config
+and constructor defaults for the legacy flag read the central declaration.
+
+Thirty-two API/YAML cases exercise old boolean and typed string-boolean inputs,
+omitted/null/explicit selectors and Full/LoRA. Eight real tiny Full/LoRA runs
+cover constructor/raw-config/explicit-native/config-alias selection with MNT2,
+GAS2, canonical YAML persistence, updates, step2 saves and optimizer restoration
+to step4. Flash registry functions are replaced with native SDPA for these CPU
+receipts; they do not establish CUDA Flash execution or performance.
+
+GPU pinning is architecture-neutral. Iris Full/LoRA × None/0/2 preserves the
+choice through request and YAML, clears it on edit, and invokes the real
+TrainingProcess start path with only subprocess spawning/log monitoring mocked.
+The generated child environment selects the corresponding entry from the
+parent's visible UUID list; the parent's environment stays intact. No GPU child
+or server is started. Runtime REST start guards and actual device selection or
+multi-GPU throughput are not claimed by this bounded receipt.
+
+The legacy network_type API field is not consumed for dispatch. It is now
+explicitly deprecated with no-effect documentation; training_method selects the
+network kind and adapter_algorithm selects its algebra. Tests retain the old
+field while proving its values cannot override Full/LoRA YAML network.type.
+This is disclosure of an unused compatibility field, not another supported
+adapter choice.
+
+Frontend preset restoration treats null selectors like omitted selectors and
+keeps the mirror consistent for native aliases and other explicit backends.
+Eighteen Node cases execute the real pure trainingParams module through builtin
+TypeScript type stripping, without a project build/type-check. Static review
+covers PARAM_KEYS/pass-through, preset/copy/edit paths, the existing GPU selector's
+visible-index and missing-value handling, and shared error/cancellation ownership.
+Owner browser/build/type-check and CUDA kernel acceptance remain pending.
+
+Final backend gates pass158 CPU cases and6 subtests, including60 new Iris
+execution-option cases, related attention/registry/default/config/GPU-pinning
+regressions. Changed backend/test modules pass py_compile and real API imports
+with CUDA uninitialized. OpenAPI parsing and regenerated census/check pass.
+Main remains reviewed at f9c44b60.
+
+The census is217 bounded CPU,5 bounded GPU,9 refusal-only,89 foreign static,
+62 unassessed and3 notices (385 total). Evaluation and implementation continue;
+these counts are bounded evidence rather than complete capability acceptance.

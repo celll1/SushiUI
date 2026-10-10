@@ -26,6 +26,12 @@ def load_components(trainer):
     resolved = resolve_training_attention_impl(
         trainer.config if requested is None else dict(trainer.config, attention_impl=requested))
     trainer.attention_impl = trainer.config["attention_impl"] = resolved
+    from core.models.iris_3b.training_contract import resolve_training_attention_backend
+    selected=resolve_training_attention_backend(trainer.config,
+        requested=getattr(trainer,"_attention_backend_requested",None),
+        legacy=getattr(trainer,"_use_flash_attention_requested",False))
+    trainer.attention_backend=trainer.config["attention_backend"]=selected
+    trainer.use_flash_attention=trainer.config["use_flash_attention"]=selected!="native"
     trainer.noise_process,trainer.prediction_target = "flow","velocity"
     from core.models.iris_3b.loader import load_components as load
 

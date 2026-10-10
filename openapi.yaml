@@ -27378,7 +27378,9 @@ components:
             DEPRECATED compat mirror of `attention_backend`. Kept so existing YAML/presets
             that only set the boolean still enable FlashAttention (`true` maps to
             `attention_backend='flash'`). Prefer `attention_backend`. When both are supplied,
-            `attention_backend` wins.
+            `attention_backend` wins. An omitted or null backend resolves the legacy
+            boolean before the request default is applied. Iris persists its canonical
+            backend and derived compatibility mirror for restoration.
           example: false
         # LoRA parameters (used by lora and relora methods)
         lora_rank:
@@ -28163,6 +28165,8 @@ components:
           type: 'string'
           nullable: true
           default: 'lora'
+          deprecated: true
+          description: Retained legacy field with no dispatch effect. Use training_method to select Full or LoRA and adapter_algorithm to select adapter algebra.
         save_every:
           type: 'integer'
           minimum: 0

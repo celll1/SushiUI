@@ -31,6 +31,19 @@ def resolve_training_attention_impl(options):
     return selected
 
 
+def resolve_training_attention_backend(options,*,requested=None,legacy=False):
+    from .attention import validate_selection
+    flag=options.get("use_flash_attention",TRAINING_DEFAULTS["use_flash_attention"])
+    if type(flag) is not bool or type(legacy) is not bool:
+        raise ValueError("Iris use_flash_attention requires a boolean")
+    selected=requested if requested is not None else options.get("attention_backend")
+    if selected is not None and not isinstance(selected,str):
+        return validate_selection(selected)
+    if not selected:
+        selected="flash" if legacy or flag else TRAINING_DEFAULTS["attention_backend"]
+    return validate_selection(selected)
+
+
 def validate_online_augmentation(options):
     enabled = options.get("danbooru_aug_enable", TRAINING_DEFAULTS["danbooru_aug_enable"])
     if type(enabled) is not bool:
@@ -66,6 +79,7 @@ def validate_vae_options(options):
 
 def validate_training_options(options):
     resolve_training_attention_impl(options)
+    resolve_training_attention_backend(options)
     from .attention import validate_query_chunk_tokens
     validate_query_chunk_tokens(options.get("qwen_full_kv_query_chunk_tokens",TRAINING_DEFAULTS["qwen_full_kv_query_chunk_tokens"]))
     validate_online_augmentation(options)

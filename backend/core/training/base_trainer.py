@@ -2571,7 +2571,7 @@ class BaseTrainer(ABC):
         vae_dtype: str = "fp16",
         mixed_precision: bool = True,
         debug_vram: bool = False,
-        use_flash_attention: bool = False,
+        use_flash_attention: bool = _TRAINING_DEFAULTS["use_flash_attention"],
         attention_backend: Optional[str] = None,
         attention_impl: Optional[str] = None,
         min_snr_gamma: float = 5.0,
@@ -2985,6 +2985,8 @@ class BaseTrainer(ABC):
         # existing `if self.use_flash_attention:` guard sites keep firing AND the
         # string selector (e.g. 'flash'/'sage') triggers them. sage is refused
         # per-hook by resolve_backend(mode=TRAINING) (R4 defense-in-depth).
+        self._attention_backend_requested = attention_backend
+        self._use_flash_attention_requested = use_flash_attention
         self.attention_backend = normalize_backend(
             attention_backend or ('flash' if use_flash_attention else 'native')
         )
@@ -5088,13 +5090,13 @@ class BaseTrainer(ABC):
             with open(config_path, "r", encoding="utf-8") as f:
                 cfg = yaml.safe_load(f)
             train = cfg["config"]["process"][0]["train"]
-            if (
-                train.get("attention_impl") == self.attention_impl
-                and train.get("tq_backward_mode") == self.tq_backward_mode
-            ):
+            resolved={"attention_impl":self.attention_impl,"tq_backward_mode":self.tq_backward_mode}
+            if getattr(self,"is_iris_3b",False):
+                resolved.update(attention_backend=self.attention_backend,
+                                use_flash_attention=self.use_flash_attention)
+            if all(train.get(key)==value for key,value in resolved.items()):
                 return
-            train["attention_impl"] = self.attention_impl
-            train["tq_backward_mode"] = self.tq_backward_mode
+            train.update(resolved)
             with open(config_path, "w", encoding="utf-8") as f:
                 yaml.safe_dump(cfg, f, sort_keys=False, allow_unicode=True)
             _lp = getattr(self, "log_prefix", "[Trainer]")

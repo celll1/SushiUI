@@ -430,7 +430,7 @@ def _build_train_section(
     train["attention_backend"] = p.get("attention_backend") or (
         "flash" if p.get("use_flash_attention") else "native"
     )
-    train["use_flash_attention"] = p.get("use_flash_attention", False)
+    train["use_flash_attention"] = p.get("use_flash_attention", _TD["use_flash_attention"])
     # Attention implementation registry ("conduit" | "diffusers"). Persisted into
     # the run config so resumes reproduce the same registry. Fresh runs default to
     # "conduit"; base_trainer applies the resume backward-compat (missing key on a

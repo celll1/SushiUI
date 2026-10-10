@@ -1598,5 +1598,20 @@
     "status": "他architecture専用（静的評価）",
     "evidence": "backend/tests/iris_3b_noncomponents_test.py",
     "scope": "共有 CFG resolver で MiniT2I 専用 legacy spelling。Irisでは値.4を保持してもarch defaultへ解決し、共通cfg_uncond_drop_rateとの同時明示は既存resolverが拒否する。実 full/LoRA の MNT2 学習・保存・再開で legacy単独を確認。Iris用は既に配線されたcfg_uncond_drop_rate。"
+  },
+  "use_flash_attention": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_execution_options_test.py",
+    "scope": "旧bool単独/attention_backend=null を API typed解決し、明示文字列を優先。raw config/constructor の native/flash 選択、canonical backend+derived boolのYAML保存、実Full/LoRA MNT2/GAS2保存・optimizer復元step4継続を確認。Flash kernelはregistryでnativeに置換したCPU配線receiptでありCUDA Flash実行ではない。preset復元18 Node単体tests別途。"
+  },
+  "gpu_index": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_execution_options_test.py",
+    "scope": "Iris Full/LoRA × None/0/2 の request/YAML/editリセットとTrainingProcess.start の child envへvisible-index→UUIDリスト選択を確認。asyncio subprocess/monitorのみmockして実GPU子プロセスを起動せず、親env不変・CUDA未初期化を確認。live REST開始、実物GPU選択/複数GPUスループットは未受入。"
+  },
+  "network_type": {
+    "status": "現状未消費・shared 通知",
+    "evidence": "backend/tests/iris_3b_execution_options_test.py",
+    "scope": "旧API fieldはdispatchで未消費。OpenAPI/Pydanticでdeprecated/no-effectを明記、既定値をcentralに接続。None/lora/loha/full_finetuneを送信しても生成YAML network.typeはtraining_methodに従うことを確認。adapter algebraはadapter_algorithmが所有し、network_typeをLoHa選択とは扱わない。"
   }
 }

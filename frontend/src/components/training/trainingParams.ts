@@ -9,7 +9,7 @@
 // Public surface is PARAM_KEYS, PRESET_EXCLUDED_KEYS,
 // PRESET_CLEARABLE_NUMERIC_KEYS and presetConfigToParams; the rest is internal.
 
-import { TrainingRunCreateRequest } from "@/utils/api";
+import type { TrainingRunCreateRequest } from "@/utils/api";
 
 // ============================================================
 // Preset payload plumbing
@@ -344,11 +344,11 @@ export function presetConfigToParams(config: Record<string, any>): Record<string
   }
   // R6 compat: attention_backend is authoritative; map the legacy bool when it
   // is the only spelling present, then keep the mirror consistent with it.
-  if (incoming.attention_backend === undefined && incoming.use_flash_attention !== undefined) {
+  if (incoming.attention_backend == null && incoming.use_flash_attention !== undefined) {
     incoming.attention_backend = incoming.use_flash_attention ? "flash" : "native";
   }
-  if (incoming.attention_backend !== undefined) {
-    incoming.use_flash_attention = incoming.attention_backend === "flash";
+  if (incoming.attention_backend != null) {
+    incoming.use_flash_attention = !["native", "normal", "sdpa", "none"].includes(incoming.attention_backend);
   }
   return incoming;
 }

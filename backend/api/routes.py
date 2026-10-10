@@ -15359,7 +15359,8 @@ class TrainingRunCreateRequest(BaseModel):
     lora_rank: Optional[int] = 16
     lora_alpha: Optional[int] = 16
     lora_dtype: Optional[str] = "fp32"  # fp32, fp16, bf16 (LoRA weight dtype, independent of main model)
-    network_type: Optional[str] = "lora"
+    network_type: Optional[str] = Field(default=TRAINING_DEFAULTS["network_type"], deprecated=True,
+        description="Retained legacy field with no dispatch effect. Use training_method to select Full or LoRA and adapter_algorithm to select adapter algebra.")
     # Adapter algebra. Enabled per architecture (and per axis: what generates is
     # not what trains) by core.adapters.capability; refused with the reason at
     # POST /training/runs/{id}/start, before the model loads.
@@ -15620,7 +15621,7 @@ class TrainingRunCreateRequest(BaseModel):
     output_dtype: str = "fp32"  # fp32, fp16, bf16, fp8_e4m3fn, fp8_e5m2 (output latent dtype)
     vae_dtype: str = "fp16"  # VAE-specific dtype (SDXL VAE works fine with fp16)
     mixed_precision: bool = True  # Enable mixed precision training (autocast)
-    use_flash_attention: bool = False  # DEPRECATED compat mirror of attention_backend (see below)
+    use_flash_attention: bool = TRAINING_DEFAULTS["use_flash_attention"]
     # Attention backend selector for training (single source of truth: param_defaults).
     # "native" (SDPA) | "flash" (FlashAttention). "sage" is inference-only (no backward
     # kernel) and is refused/downgraded to native by resolve_backend at every training hook.
@@ -15807,6 +15808,12 @@ class TrainingRunCreateRequest(BaseModel):
 
     @model_validator(mode="after")
     def _rewiring_training_method_valid(self):
+        if "use_flash_attention" in self.model_fields_set and (
+                "attention_backend" not in self.model_fields_set or self.attention_backend is None):
+            self.attention_backend = "flash" if self.use_flash_attention else TRAINING_DEFAULTS["attention_backend"]
+        if self.attention_backend is not None:
+            from core.attention.config import normalize_backend
+            self.use_flash_attention = normalize_backend(self.attention_backend) != "native"
         from core.training.training_config import _detect_arch
         architecture = _detect_arch(self.base_model_path)
         if architecture == "iris_3b":

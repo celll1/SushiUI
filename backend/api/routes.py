@@ -15384,8 +15384,9 @@ class TrainingRunCreateRequest(BaseModel):
     )
     sample_every: int = Field(default=TRAINING_DEFAULTS["sample_every"], ge=0)
     sample_prompts: List[Dict[str, str]] = Field(
-        default_factory=lambda: [dict(prompt) for prompt in TRAINING_DEFAULTS["sample_prompts"]]
-    )  # List of {positive: str, negative: str, condition_image_path?: str}
+        default_factory=lambda: [dict(prompt) for prompt in TRAINING_DEFAULTS["sample_prompts"]],
+        description='Positive and negative prompt pairs used for in-training previews. Ideogram 4 experimental native dual-DiT samples require an empty negative prompt and do not accept NAG or reference/condition images; architecture-specific controls and acceptance limits come from /schema/arch-capabilities. Temporary condition_image_path and reference_image_path uploads are copied into run-owned sample_inputs on create/update. Iris uses the first prompt reference_image_path for diagnostic GT comparison only, without reference conditioning.'
+    )
     resume_from_checkpoint: Optional[str] = None  # Checkpoint filename to resume from (e.g., "lora_step_100.safetensors")
     resume_dataset_change_policy: Literal["existing", "strict", "rebase_remaining"] = (
         TRAINING_DEFAULTS["resume_dataset_change_policy"])
@@ -16458,18 +16459,9 @@ async def create_training_run(
 
         resume_from_checkpoint = request.resume_from_checkpoint
 
-        # Resolve temp_img:// references in sample_prompts condition_image_path
-        resolved_sample_prompts = []
-        for sp in (request.sample_prompts or []):
-            prompt_dict = dict(sp) if not isinstance(sp, dict) else sp.copy()
-            cip = prompt_dict.get("condition_image_path", "")
-            if cip and cip.startswith("temp_img://"):
-                try:
-                    prompt_dict["condition_image_path"] = resolve_temp_image_path(cip, TEMP_DIR)
-                except TempImageRefError as exc:
-                    print(f"[Training] WARNING: {exc}")
-                    prompt_dict["condition_image_path"] = ""
-            resolved_sample_prompts.append(prompt_dict)
+        from api.training_sample_images import resolve_training_sample_images
+        resolved_sample_prompts = resolve_training_sample_images(
+            request.sample_prompts, TEMP_DIR, output_dir_str)
 
         # Calculate total_steps (for the DB column, and for the VAE generator
         # which has no epochs concept of its own). Computed BEFORE the YAML
@@ -17155,18 +17147,9 @@ async def update_training_run(
         _check_qwen_full_finetune_params(request)
         _check_timestep_sampling(request)
 
-        # Resolve temp_img:// references in sample_prompts condition_image_path
-        resolved_sample_prompts = []
-        for sp in (request.sample_prompts or []):
-            prompt_dict = dict(sp) if not isinstance(sp, dict) else sp.copy()
-            cip = prompt_dict.get("condition_image_path", "")
-            if cip and cip.startswith("temp_img://"):
-                try:
-                    prompt_dict["condition_image_path"] = resolve_temp_image_path(cip, TEMP_DIR)
-                except TempImageRefError as exc:
-                    print(f"[Training] WARNING: {exc}")
-                    prompt_dict["condition_image_path"] = ""
-            resolved_sample_prompts.append(prompt_dict)
+        from api.training_sample_images import resolve_training_sample_images
+        resolved_sample_prompts = resolve_training_sample_images(
+            request.sample_prompts, TEMP_DIR, run.output_dir)
 
         # Generate YAML config (same as create)
         config_generator = TrainingConfigGenerator()

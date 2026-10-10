@@ -2016,21 +2016,25 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     }
   };
 
-  // Reference image handlers for VE/FLUX.2 sample generation
+  // Reference images also supply Iris diagnostic GT.
   const handleReferenceImageUpload = async (promptIndex: number, file: File) => {
     const reader = new FileReader();
     reader.onload = async (e) => {
       const base64 = e.target?.result as string;
       try {
         const reference = await saveTempImage(base64);
-        const updated = [...samplePrompts];
-        updated[promptIndex] = { ...updated[promptIndex], reference_image_path: reference };
-        setSamplePrompts(updated);
+        if (!reference.startsWith("temp_img://")) {
+          throw new Error("Reference image upload did not reach server storage. Please retry.");
+        }
+        setSamplePrompts(prev => prev.map((prompt, index) => index === promptIndex
+          ? { ...prompt, reference_image_path: reference } : prompt));
         setReferenceImagePreviews(prev => ({ ...prev, [promptIndex]: base64 }));
       } catch (err) {
         console.error("Failed to save reference image:", err);
+        setError(err instanceof Error ? err.message : "Failed to upload reference image");
       }
     };
+    reader.onerror = () => setError("Failed to read reference image");
     reader.readAsDataURL(file);
   };
 
@@ -8469,12 +8473,12 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     </div>
                   )}
                   {trainingMethod !== "controlnet" &&
-                    referenceConditioningEnabled && (
+                    (referenceConditioningEnabled || (isIris3BModel && convergenceDiagnostics && index === 0)) && (
                     <div>
                       <label className="block text-xs text-gray-500 mb-1">
-                        Reference Image
+                        {isIris3BModel ? "Diagnostics reference image" : "Reference Image"}
                         <span className="text-gray-600 ml-1">
-                          ({isFlux2Model(baseModelPath)
+                          ({isIris3BModel ? "GT comparison" : isFlux2Model(baseModelPath)
                             ? "Latent concat"
                             : isSenseNovaModel(baseModelPath)
                               ? "Understanding prompt prefix"
@@ -8533,7 +8537,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                         )}
                       </div>
                       <p className="text-xs text-gray-500 mt-1">
-                        If set, this image is used for reference conditioning during sample generation.
+                        {isIris3BModel
+                          ? "Used only to compare diagnostic predictions with GT. It does not condition Iris generation; the uploaded image is saved with the run."
+                          : "If set, this image is used for reference conditioning during sample generation."}
                       </p>
                     </div>
                   )}

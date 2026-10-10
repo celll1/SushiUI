@@ -1634,3 +1634,25 @@ commit and inherited Ming/YuE2 declaration style. GPU and owner UI/build are not
 accepted by these checks. See `docs/audits/IRIS_3B_DIAGNOSTICS_2026_10.md`.
 Census is134 bounded CPU reviews, five bounded GPU reviews,244 pending individual
 reviews and two notices, totaling385.
+
+
+### Run-owned diagnostic reference uploads
+
+Iris diagnostics now expose a reference upload on the first sample prompt.
+Create/update copy temporary reference and condition uploads to content-addressed
+`sample_inputs` inside the run; deleting UI temporary images no longer invalidates
+saved diagnostic GT. Existing filesystem paths remain external dependencies.
+Five new CPU cases cover both fields, deduplication, temp deletion, atomic publish
+failure cleanup, actual Iris RGB diagnostics and OpenAPI/runtime agreement.
+Together with Iris diagnostics regression,19 cases pass. Backend compile and real
+import pass without initializing CUDA. API route wiring and frontend optional
+fields, payload/restoration, removal and visible upload errors were reviewed
+statically; live REST and owner build/typecheck/browser remain pending. Index-based
+async upload selection can still race prompt reordering; this is not a cancellation
+or concurrency acceptance. Old saved assets remain until run-folder cleanup.
+Census counts remain134 CPU,5 GPU,244 pending and2 notices, total385.
+
+Main was checked through7d702763. Its fine-tuned Anima native/hybrid routing
+comparison still fails composition on both routes; it does not identify native
+body drift as the dominant cause. Higher correction-module Full FT LR and boundary
+RNG capture are proposed experiments, not public defaults to adopt for Iris.

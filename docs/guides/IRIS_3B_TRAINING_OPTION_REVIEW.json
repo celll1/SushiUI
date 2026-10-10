@@ -307,7 +307,7 @@
   "sample_prompts": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_training_sample_test.py",
-    "scope": "tiny native full／LoRA の周期 sample と PNG metadata、6 schedule の YAML／runner／SampleContext を検証。CFG start=0、unit base の動的 negative conditioning、SNR limiter／threshold、停止後の mode/device 復帰。sampler 実学習は Heun、他2種類は生成テスト。SNR alpha は snr_based のみ。実重み GPU／API／owner build は未受入。"
+    "scope": "tiny native full／LoRA の周期 sample と PNG metadata、6 schedule の YAML／runner／SampleContext を検証。CFG start=0、unit base の動的 negative conditioning、SNR limiter／threshold、停止後の mode/device 復帰。sampler 実学習は Heun、他2種類は生成テスト。SNR alpha は snr_based のみ。実重み GPU／API／owner build は未受入。 追加: temp_img参照/条件画像をrun-owned sample_inputsへ複製。元画像削除後の実Iris RGB GT比較・dedup・publish失敗後始末・schema説明/default一致を5 CPU casesで検証。create/update配線は静的確認、live REST/owner UIは未受入。"
   },
   "lr_layer_decay": {
     "status": "CPU 一部検証",

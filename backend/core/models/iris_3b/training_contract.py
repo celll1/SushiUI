@@ -53,6 +53,8 @@ def validate_training_options(options):
             raise ValueError(f"Iris {key} requires a boolean")
     validate_training_components(options)
     validate_crop_loss(options)
+    from .blockskip import validate as validate_blockskip
+    validate_blockskip(options)
     validate_stochastic_depth(options)
     validate_token_routing(options)
     from .checkpointing import block_limit

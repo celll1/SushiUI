@@ -706,6 +706,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const conceptOrderUnsupported = unsupportedTrainingFeature("concept_batch_order");
   const stochasticDepthUnsupported = unsupportedTrainingFeature("stochastic_depth");
   const tokenRoutingUnsupported = unsupportedTrainingFeature("token_routing");
+  const foldedBlockskipUnsupported = unsupportedTrainingFeature("folded_blockskip");
   const conceptOrderAdvisory = trainingFeatureAdvisory(
     archCapabilities, getModelArchitecture(baseModelPath), "concept_batch_order", trainingMethod);
   const fusedGroupsUnsupported = unsupportedTrainingFeature("fused_optimizer_groups");
@@ -3032,6 +3033,38 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 A random image-token subset bypasses the routed span and returns afterward.
                 Sampling uses all tokens. Keep REPA taps outside the span.
                 {isIris3BModel && " Iris keeps every text token and restores the complete patch grid before pixel refinement. The end is capped at trunk depth. Use native topology and disable Block Swap; quality effects are unmeasured."}
+              </p>
+            </div>
+          )}
+
+          {!foldedBlockskipUnsupported && (trainingMethod === "lora" || trainingMethod === "full_finetune") && (
+            <div className="mt-2 p-3 bg-gray-800/60 border border-gray-700 rounded space-y-2">
+              <label className="flex gap-2 text-sm text-gray-300">
+                <input type="checkbox"
+                  checked={Boolean(params.blockskip_enable ?? schemaTrainingDefaults?.blockskip_enable)}
+                  disabled={loading || !schemaTrainingDefaults}
+                  onChange={(e) => updateParam("blockskip_enable", e.target.checked)} />
+                Folded BlockSkip
+              </label>
+              {(params.blockskip_enable ?? schemaTrainingDefaults?.blockskip_enable) && (
+                <div className="grid grid-cols-2 gap-2">
+                  {([ ["blockskip_front", "Leading blocks"], ["blockskip_back", "Trailing blocks"] ] as const).map(([key,label]) => (
+                    <label key={key} className="text-xs text-gray-400">
+                      {label}
+                      <input type="number" min={0} step={1}
+                        value={params[key] ?? schemaTrainingDefaults?.[key] ?? ""}
+                        disabled={loading || !schemaTrainingDefaults}
+                        onChange={(e) => updateParam(key,e.target.value === "" ? undefined : Number(e.target.value))}
+                        className="mt-1 w-full px-2 py-1 bg-gray-700 rounded" />
+                    </label>
+                  ))}
+                </div>
+              )}
+              <p className="text-xs text-gray-500">
+                Runs a full pass without gradients, then trains the middle using detached span residuals.
+                Keep at least one middle block. Disable TREAD, stochastic depth and Block Swap.
+                Skipped parameters stay in optimizer groups and receive no gradient. Sampling runs all blocks.
+                {isIris3BModel && " Iris folds image and text streams, preserves dropout masks, and trains pixel refinement. Use native topology; REPA taps must stay in the middle. GPU memory and quality effects are unmeasured."}
               </p>
             </div>
           )}

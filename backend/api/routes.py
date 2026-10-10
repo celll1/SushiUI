@@ -15541,7 +15541,7 @@ class TrainingRunCreateRequest(BaseModel):
     block_skip_rate: float = Field(default=TRAINING_DEFAULTS["block_skip_rate"], description="Training-only stochastic depth for native Anima and Iris. Eligible block residuals are scaled by 1/(1-rate); rates above 0.35 are capped. Iris applies dropout to its patch trunk only, requires Block Swap disabled and keeps every pixel block. Sampling runs every block.")
     block_skip_protect_start: int = Field(default=TRAINING_DEFAULTS["block_skip_protect_start"], description="Inclusive start of the protected trunk-block span. Protected blocks always execute without residual scaling; the span is clamped to the trunk depth.")
     block_skip_protect_end: int = Field(default=TRAINING_DEFAULTS["block_skip_protect_end"], description="Exclusive end of the protected trunk-block span. Iris requires nonnegative integer bounds with start <= end. Blocks outside the clamped span are eligible for dropout.")
-    # DiT-BlockSkip (arXiv 2603.20755) — training-only MEMORY-REDUCTION for Anima LoRA.
+    # Detached span residuals keep gradients inside the middle trunk.
     blockskip_enable: bool = TRAINING_DEFAULTS["blockskip_enable"]
     blockskip_front: int = TRAINING_DEFAULTS["blockskip_front"]
     blockskip_back: int = TRAINING_DEFAULTS["blockskip_back"]
@@ -15812,6 +15812,10 @@ class TrainingRunCreateRequest(BaseModel):
         if architecture == "iris_3b":
             from core.models.iris_3b.training_contract import validate_training_options
             validate_training_options(self.model_dump())
+            if self.blockskip_enable:
+                from core.models.iris_3b.blockskip import validate as validate_blockskip
+                from core.models.iris_3b.loader import inspect_package
+                validate_blockskip(self.model_dump(),inspect_package(self.base_model_path)[0].model.depth)
             from core.models.iris_3b.checkpointing import block_limit
             if block_limit(self.model_dump()) is not None:
                 from core.models.iris_3b.loader import inspect_package

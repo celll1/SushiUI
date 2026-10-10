@@ -48,6 +48,10 @@ def load_components(trainer):
                                inspect_package(selected_path)[0].model.depth)
         if not trainer.config.get('tread_drop_ratio',TRAINING_DEFAULTS['tread_drop_ratio']):
             trainer.tread_config=None
+    if trainer.config.get("blockskip_enable",TRAINING_DEFAULTS["blockskip_enable"]):
+        from core.models.iris_3b.blockskip import validate as validate_blockskip
+        from core.models.iris_3b.loader import inspect_package
+        validate_blockskip(trainer.config,inspect_package(selected_path)[0].model.depth)
     from core.models.iris_3b.training_memory import validate_configuration,stage_model
     groups = getattr(trainer, 'num_optimizer_groups',
                      trainer.config.get('num_optimizer_groups', TRAINING_DEFAULTS['num_optimizer_groups']))
@@ -70,6 +74,8 @@ def load_components(trainer):
         resuming=bool(resume and Path(trainer.model_path).resolve()==Path(resume).resolve()),**options)
     from core.rewiring.training import validate_loaded_hybrid_training
     validate_loaded_hybrid_training(trainer,components['transformer'])
+    if trainer.config.get("blockskip_enable",TRAINING_DEFAULTS["blockskip_enable"]) and getattr(components["transformer"],"_residual_unet_spec",None):
+        raise ValueError("Iris folded BlockSkip with residual/hybrid topology is pending")
     trainer.iris_3b_config = components["config"]
     trainer.iris_3b_encoder = components["text_encoder"]
     trainer.iris_text_cache_identity = text_cache_identity(trainer.iris_3b_encoder.cfg)
@@ -179,7 +185,9 @@ def train_step(trainer, ctx):
                                      **({"block_skip_config":trainer.block_skip_config}
                                         if getattr(trainer,"block_skip_config",None) else {}),
                                      **({"tread_config":trainer.tread_config}
-                                        if getattr(trainer,"tread_config",None) else {}))
+                                        if getattr(trainer,"tread_config",None) else {}),
+                                     **({"blockskip_config":dict(trainer.config,blockskip_enable=True)}
+                                        if getattr(trainer,"blockskip_config",None) else {}))
     prediction = output.x.float()
     target = (noise-images).float()
     loss = F.mse_loss(prediction, target)

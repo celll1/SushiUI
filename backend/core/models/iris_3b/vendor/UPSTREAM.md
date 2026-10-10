@@ -33,3 +33,7 @@ SushiUI owns header preflight and atomic selection outside the vendor tree.
 Checkpointed trunk/pixel regions dispatch through SushiUI `checkpointing.run_region`.
 Optional saved-tensor CPU storage preserves native recomputation and RNG ownership.
 Pinned mode uses blocking packing and non-blocking restoration; defaults stay native.
+
+Native training forwards may dispatch a two-stream folded trunk through SushiUI
+`blockskip.folded_trunk`; dropout masks are replayed and pixel refinement stays
+outside the fold. Eval forwards retain the original complete trunk.

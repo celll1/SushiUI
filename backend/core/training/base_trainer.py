@@ -2811,33 +2811,11 @@ class BaseTrainer(ABC):
                       "dropout - the skip pattern varies each step (dynamic control "
                       "flow), causing recompiles; prefer torch_compile=off.")
 
-        # DiT-BlockSkip (arXiv 2603.20755) — training-only MEMORY-REDUCTION for
-        # LoRA fine-tuning. Skips the first `front` and last `back` transformer
-        # blocks; LoRA lives ONLY in the unskipped middle blocks. Each training
-        # step the arch ops attach this dict to the transformer, whose forward
-        # then (a) runs a no_grad full pass to capture the skipped spans' residual
-        # features Delta and (b) runs a gradient pass over ONLY the middle blocks,
-        # re-adding Delta at the span boundaries. Backprop flows only through the
-        # middle blocks, so the skipped blocks retain NO backward activations and
-        # hold NO optimizer state (frozen, no LoRA). Wired for the Anima DiT
-        # (anima_ops.py) and for LTX-2.3 video (ltx2_ops.py + the DUAL-stream
-        # fold in Ltx2BlockLoopWrapper._blockskip_forward, which folds BOTH the
-        # video and audio streams); other archs ignore self.blockskip_config.
-        # Default OFF.
+        # Folded spans carry detached residuals; skipped parameters remain owned.
         self.blockskip_config = None
-        if bool(_tc.get("blockskip_enable", False)):
+        if bool(_tc.get("blockskip_enable", _TRAINING_DEFAULTS["blockskip_enable"])):
             trainer_cls = type(self).__name__
-            # The skipped front/back blocks run ONLY inside the per-step no_grad
-            # precompute pass, so they retain NO backward activations (the memory
-            # saving) and receive NO gradient; the middle blocks run under grad and
-            # carry the training signal (LoRA adapters or full parameters). NOTE:
-            # the skipped blocks are NOT requires_grad_(False) / optimizer-excluded
-            # here — any adapter/params they own simply stay gradient-starved (they
-            # keep optimizer slots but never update). The fold is exact because both
-            # passes use identical (LoRA-active) weights, so the precomputed span
-            # residual equals what the full network would produce.
-            # ReLoRATrainer (subclass of LoRATrainer, exact name "ReLoRATrainer")
-            # and ControlNet are NOT supported.
+            # ReLoRA and ControlNet cannot compose with the two-pass block loop.
             if trainer_cls not in ("LoRATrainer", "FullParameterTrainer"):
                 raise ValueError(
                     "blockskip_enable is supported only for LoRA and full "
@@ -2846,8 +2824,8 @@ class BaseTrainer(ABC):
                     "blocks; ReLoRA and ControlNet are unsupported. Disable "
                     "blockskip_enable or switch to LoRA / full-parameter training."
                 )
-            _bs_front = int(_tc.get("blockskip_front", 4))
-            _bs_back = int(_tc.get("blockskip_back", 4))
+            _bs_front = int(_tc.get("blockskip_front", _TRAINING_DEFAULTS["blockskip_front"]))
+            _bs_back = int(_tc.get("blockskip_back", _TRAINING_DEFAULTS["blockskip_back"]))
             if _bs_front < 0 or _bs_back < 0:
                 raise ValueError(
                     f"blockskip_front/back must be >= 0 (got front={_bs_front}, "

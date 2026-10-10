@@ -266,6 +266,7 @@ class IrisDiT(nn.Module):
         y_mask: torch.Tensor | None = None,
         block_skip_config: dict | None = None,
         tread_config: dict | None = None,
+        blockskip_config: dict | None = None,
     ) -> IrisOutput:
         """Predict flow velocity.
 
@@ -339,23 +340,29 @@ class IrisDiT(nn.Module):
             eligible, inv_keep = set(eligible_indices), 1.0 / (1.0-rate)
         from core.models.iris_3b.checkpointing import main_policy, run_region
         features: dict[int, torch.Tensor] = {}
-        for i, block in enumerate(self.blocks):
-            if kept_indices is not None and i == route_start:
-                full_s = s
-                s = gather_tokens(s,kept_indices)
-                rope_img = full_rope.index_select(0,kept_indices)
-            if skip_mask is None or not skip_mask[i]:
-                previous_s, previous_y = s, y
-                s, y = run_region(self, block, (s, y, cond, rope_img, rope_txt), main_policy(self,policy,i), i, every)
-                if i in eligible:
-                    s = previous_s + (s-previous_s)*inv_keep
-                    y = previous_y + (y-previous_y)*inv_keep
-            if i + 1 in capture:
-                features[i + 1] = s
-            if kept_indices is not None and i == route_end-1:
-                s = scatter_tokens(full_s,s,kept_indices)
-                rope_img = full_rope
-
+        if self.training and blockskip_config is not None:
+            if block_skip_config or tread_config:
+                raise ValueError("Iris folded BlockSkip cannot combine with stochastic depth or TREAD")
+            from core.models.iris_3b.blockskip import folded_trunk
+            s,y,features=folded_trunk(self,s,y,cond,rope_img,rope_txt,
+                blockskip_config,capture,policy,every)
+        else:
+            for i, block in enumerate(self.blocks):
+                if kept_indices is not None and i == route_start:
+                    full_s = s
+                    s = gather_tokens(s,kept_indices)
+                    rope_img = full_rope.index_select(0,kept_indices)
+                if skip_mask is None or not skip_mask[i]:
+                    previous_s, previous_y = s, y
+                    s, y = run_region(self, block, (s, y, cond, rope_img, rope_txt), main_policy(self,policy,i), i, every)
+                    if i in eligible:
+                        s = previous_s + (s-previous_s)*inv_keep
+                        y = previous_y + (y-previous_y)*inv_keep
+                if i + 1 in capture:
+                    features[i + 1] = s
+                if kept_indices is not None and i == route_end-1:
+                    s = scatter_tokens(full_s,s,kept_indices)
+                    rope_img = full_rope
         s = F.silu(t_emb + s)  # timestep re-fused into every patch token
 
         if self.pixel_blocks is None:

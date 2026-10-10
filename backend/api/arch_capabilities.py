@@ -289,6 +289,7 @@ TRAINING_FEATURE_PARAMS: Dict[str, List[str]] = {
     "concept_batch_order": ["concept_batch_order"],
     "stochastic_depth": ["block_skip_rate", "block_skip_protect_start", "block_skip_protect_end"],
     "token_routing": ["tread_enable", "tread_drop_ratio", "tread_start_block", "tread_end_block"],
+    "folded_blockskip": ["blockskip_enable", "blockskip_front", "blockskip_back"],
     "block_swap": ["blocks_to_swap", "use_pinned_memory", "block_swap_h2d_only",
                    "block_swap_ring_size"],
     "fused_optimizer_groups": ["num_optimizer_groups"],
@@ -357,6 +358,7 @@ TRAINING_FEATURE_LABELS: Dict[str, str] = {
     "concept_batch_order": "Concept batch order and sample exposure multiplier",
     "stochastic_depth": "training-only patch-trunk stochastic depth",
     "token_routing": "TREAD image-token routing",
+    "folded_blockskip": "Folded BlockSkip",
     "block_swap": "Block Swap (per-block CPU offload during training)",
     "fused_optimizer_groups": "Fused Optimizer Groups",
     "reference_images": "reference image conditioning",
@@ -385,6 +387,17 @@ def _add_training_feature_unsupported(arch: str, feature: str, reason: str,
     if methods:
         entry["methods"] = list(methods)
     TRAINING_FEATURE_UNSUPPORTED.setdefault(arch, {})[feature] = entry
+
+
+for _fold_arch in TRAINING_DECLARED_ARCHS - {"anima", "ltx2", "iris_3b"}:
+    _add_training_feature_unsupported(_fold_arch, "folded_blockskip",
+        "This architecture does not consume folded BlockSkip settings")
+
+
+for _fold_arch in {"anima", "ltx2", "iris_3b"}:
+    _add_training_feature_unsupported(_fold_arch, "folded_blockskip",
+        "Folded BlockSkip supports LoRA and full fine-tune only",
+        methods=["relora", "controlnet"])
 
 
 for _depth_arch in TRAINING_DECLARED_ARCHS - {"anima", "iris_3b"}:

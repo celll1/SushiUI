@@ -1483,5 +1483,20 @@
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_online_augmentation_test.py",
     "scope": "tiny native Iris FP32 full/LoRA × TE4mode × 保存latent2mode × injection interval/ratio1・2。実collectorのcompressed PNG/RGB decode・同bucket drain・caption encode・optimizer更新・step保存・目標step終了stopをCPU確認。31非default値のAPI/YAML保持と設定転送。ネットワークtransportとstart schedulingはstub、公式weight GPU・実worker/network・全値/組合せは未受入。 caption recipe転送と実処理を確認。各dropout/shuffle値の独立数値oracle・全確率の受入は未完了。"
+  },
+  "blockskip_enable": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_blockskip_test.py",
+    "scope": "native 4-block dual/single + PiT、FP32 full/LoRA、float/ConvRot additive の独立恒等Jacobian oracle、制御した非ゼロadapter stochastic probeで出力/RNG/勾配を照合。front/back片側0・両0・dual境界、中間REPA、checkpoint on/off、実MNT2/GAS2更新・保存/再開・API/YAML編集・invalid span pre-weight refusalを確認。勾配は近似、skipped param所有権は残る。共有LoRAはdropout optionを持たずstochastic probeはtest-only。residual/hybrid・TREAD・stochastic depth・Block Swap併用は拒否、公式weight GPU memory/quality・owner UIは未受入。"
+  },
+  "blockskip_front": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_blockskip_test.py",
+    "scope": "native 4-block dual/single + PiT、FP32 full/LoRA、float/ConvRot additive の独立恒等Jacobian oracle、制御した非ゼロadapter stochastic probeで出力/RNG/勾配を照合。front/back片側0・両0・dual境界、中間REPA、checkpoint on/off、実MNT2/GAS2更新・保存/再開・API/YAML編集・invalid span pre-weight refusalを確認。勾配は近似、skipped param所有権は残る。共有LoRAはdropout optionを持たずstochastic probeはtest-only。residual/hybrid・TREAD・stochastic depth・Block Swap併用は拒否、公式weight GPU memory/quality・owner UIは未受入。"
+  },
+  "blockskip_back": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_blockskip_test.py",
+    "scope": "native 4-block dual/single + PiT、FP32 full/LoRA、float/ConvRot additive の独立恒等Jacobian oracle、制御した非ゼロadapter stochastic probeで出力/RNG/勾配を照合。front/back片側0・両0・dual境界、中間REPA、checkpoint on/off、実MNT2/GAS2更新・保存/再開・API/YAML編集・invalid span pre-weight refusalを確認。勾配は近似、skipped param所有権は残る。共有LoRAはdropout optionを持たずstochastic probeはtest-only。residual/hybrid・TREAD・stochastic depth・Block Swap併用は拒否、公式weight GPU memory/quality・owner UIは未受入。"
   }
 }

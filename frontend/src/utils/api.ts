@@ -7536,6 +7536,9 @@ export interface TrainingRunCreateRequest {
   ideogram4_uncond_loss_weight?: number;
   ideogram4_lr_factor?: number;
   // Online Danbooru augmentation (image-generation training)
+  blockskip_enable?: boolean;
+  blockskip_front?: number;
+  blockskip_back?: number;
   danbooru_aug_enable?: boolean;
   danbooru_aug_queries?: string;
   danbooru_aug_weight_static?: number;

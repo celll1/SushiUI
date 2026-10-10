@@ -3181,3 +3181,66 @@ are not a declaration of full online augmentation parity. Main was reviewed
 through `cabd0c03`: new matched codec quality and API lifecycle receipts change
 no production initializer code to port. Anima quality receipts do not establish
 Iris quality; applicable initializer code already ported remains in this branch.
+
+
+## Folded BlockSkip for the native Iris trunk
+
+| Surface | Implemented behavior | Remaining acceptance |
+| --- | --- | --- |
+| `blockskip_enable/front/back` | Two-stream detached span residuals; both dual and single middle blocks train | Official-weight GPU memory/time and quality |
+| Parameter ownership | Skipped blocks receive no gradients; parameter/adapter ownership stays intact | No optimizer exclusion or retroactive moment removal is claimed |
+| Pixel refinement and REPA | PiT remains trainable; REPA taps must be in the middle | Real teacher/GPU combination coverage |
+| Save/resume | Actual full/LoRA with MNT2/GAS2, checkpoint on/off, skipped tensors unchanged | Broad dtype/optimizer combinations |
+| API/frontend | Depth preflight, mutual-exclusion gates, central defaults, request/copy/preset keys and schema-backed controls | Owner build/type-check/browser review |
+| Composition | Native topology; existing residual/hybrid, TREAD, stochastic depth and Block Swap incompatibilities retained | Implement composition where feasible in later work |
+
+The previous Iris train step never forwarded the shared `blockskip_config`.
+It now dispatches native training to a two-stream fold. A full no-grad trunk
+pass captures span boundaries, then only the middle is replayed with gradients;
+image and text residuals both re-enter. This preserves the complete network's
+forward within floating-point tolerance and replaces skipped-block Jacobians
+with identities. It is an approximate training gradient, not full-network
+backprop. Embedders, shared modulation and PiT keep their applicable gradients;
+skipped blocks remain owned and retain any previously allocated optimizer state.
+
+The middle replays the CPU/current-device RNG state captured at its boundary.
+A fork restores the full-pass state before PiT execution, including when the
+middle raises. A zero/zero recipe uses one ordinary gradient pass. Eval and
+sampling ignore the fold. Capture requests in skipped spans are refused; the
+shared REPA gate enforces the same depth restriction before loading a teacher.
+Raw configuration booleans and nonnegative integer spans are validated, and an
+empty middle is refused from header inspection before weight loading in both
+API and direct constructors. Existing rewiring gates remain in force.
+
+Independent CPU receipts compare forward, RNG and all parameter gradients to a
+one-pass oracle whose skipped block outputs use identity Jacobians. Both float
+and actual ConvRot additive branches are tested. The test injects dropout into
+LoRA down projections with nonzero up weights: the shared production LoRA does
+not expose a dropout option, and assigning a `lora_dropout` attribute would not
+exercise it. This controlled stochastic probe verifies replay rather than
+claiming a new public adapter option. Actual full/LoRA save/resume tests use
+ordinary production adapters, MNT2/GAS2 and checkpoint on/off. Middle REPA taps
+receive model and projector gradients; skipped taps refuse. API-generated YAML
+and edits preserve span values and an explicitly cleared enable flag.
+
+The frontend reads the new capability feature instead of architecture-name
+checks. It resolves all three values from the schema, disables edits until
+schema hydration and during submission, and preserves them through request,
+run copy, preset and edit paths. Unsupported methods/architectures are declared
+centrally. OpenAPI describes the effective ownership and supplies capability
+examples. Static review covers these paths and shared error/cancellation handling;
+owner build/type-check and browser acceptance remain pending.
+
+The option census is210 bounded CPU,5 bounded GPU,6 refusal-only,77 foreign
+static,85 unassessed and2 notices (385 total). Main was reviewed through
+`f9c44b60`; its latest bounded hybrid compute/trend assessment changes documents
+only, with no new initializer code to port. Owner UI review and long-training
+image quality remain separate, and those Anima receipts do not prove Iris quality.
+
+
+Final Folded BlockSkip gates pass111 CPU cases and26 subtests, including78 new
+Iris cases. The non-overlapping related generation/training/REPA/rewiring/
+quantized/checkpoint gates pass202 further cases:313 distinct cases total.
+Changed backend files pass py_compile and real API/capability imports with CUDA
+uninitialized; OpenAPI parsing, census regeneration/check and diff checks pass.
+No GPU memory/time/quality or owner frontend build/type-check receipt is added.

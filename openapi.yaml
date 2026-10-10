@@ -14380,6 +14380,7 @@ components:
               type: string
           example:
             block_swap: [blocks_to_swap, use_pinned_memory, block_swap_h2d_only, block_swap_ring_size]
+            folded_blockskip: [blockskip_enable, blockskip_front, blockskip_back]
         training_feature_labels:
           type: object
           description: Training feature name -> its human-readable label.
@@ -14387,6 +14388,7 @@ components:
             type: string
           example:
             block_swap: "Block Swap (per-block CPU offload during training)"
+            folded_blockskip: "Folded BlockSkip"
         training_sample_supported_params:
           type: object
           description: |
@@ -28856,18 +28858,20 @@ components:
           default: false
           description: |
             DiT-BlockSkip (arXiv 2603.20755) — training-only MEMORY-REDUCTION for
-            LoRA and full fine-tune training (anima). Skips the first blockskip_front
+            LoRA and full fine-tune training (Anima, LTX-2.3 and native Iris). Skips the first blockskip_front
             and last blockskip_back transformer blocks; only the unskipped middle
-            blocks train (LoRA injected there, or full parameters when
-            training_method=full_finetune — the skipped blocks are frozen and
-            excluded from the optimizer). Each step, a no_grad full forward captures
+            trunk blocks receive gradients. Adapter/parameter ownership stays
+            unchanged. Each step, a no_grad full forward captures
             the skipped spans' residual features (Delta = span input->output), which
             are re-added during the gradient forward so backprop flows only through
             the middle blocks — eliminating the skipped blocks' backward-activation
-            memory (and, for full-FT, their gradient + optimizer-state memory).
+            memory. Skipped parameters remain in optimizer groups but receive no gradient.
             Supported for LoRA and full fine-tune; unsupported for ReLoRA and
             ControlNet. Mutually exclusive with tread_enable, block_skip_rate and
-            blocks_to_swap. Default off.
+            blocks_to_swap. Iris folds both image and text streams, replays middle
+            dropout randomness, and keeps pixel refinement trainable. Residual/hybrid
+            Iris topology is unsupported; REPA captures must lie in the middle.
+            Default off.
         blockskip_front:
           type: 'integer'
           default: 4

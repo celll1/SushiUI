@@ -52,6 +52,7 @@ export const PARAM_KEYS: (keyof TrainingRunCreateRequest)[] = [
   "latent_encoding_mode", "latent_encoding_swap_interval",
   "gradient_checkpointing", "torch_compile", "torch_compile_dynamic",
   "cpu_offload_checkpointing", "async_cpu_offload_checkpointing", "fp8_base_dtype",
+  "blockskip_enable", "blockskip_front", "blockskip_back",
   "res_curriculum_enable", "res_curriculum_warmup_steps", "res_curriculum_warmup_scale",
   "cfg_uncond_drop_rate", "cfg_uncond_drop_per_mnt",
   "minit2i_label_drop_rate", "minit2i_lr_factor", "minit2i_flan_t5_path", "minit2i_scratch_init_from",

@@ -469,9 +469,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   }, [enableBucketing, baseResolutions, updateParam]);
 
   // Component-specific training (Phase 3g: migrated to params)
-  const trainUnet = params.train_unet ?? true;
-  const trainTextEncoder = params.train_text_encoder ?? true;
-  const trainImageEncoder = params.train_image_encoder ?? false;
+  const trainUnet = params.train_unet ?? schemaTrainingDefaults?.train_unet;
+  const trainTextEncoder = params.train_text_encoder ?? schemaTrainingDefaults?.train_text_encoder;
+  const trainImageEncoder = params.train_image_encoder ?? schemaTrainingDefaults?.train_image_encoder;
   // Local text states preserve in-progress numeric input (scientific notation)
   const [localUnetLrText, setLocalUnetLrText] = useState<string>("");
   const [localTextEncoderLrText, setLocalTextEncoderLrText] = useState<string>("");
@@ -4972,13 +4972,16 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 {!textEncoderTrainingUnsupported && textEncoderTrainingAdvisory && (
                   <p className="text-xs text-amber-400 mt-1">{textEncoderTrainingAdvisory.reason}</p>
                 )}
+                {isIris3BModel && trainingMethod === "full_finetune" && trainTextEncoder && (
+                  <p className="text-xs text-gray-400 mt-1">Disable denoiser and bridge training for decoder-only training. Encoding runs live each step. Checkpoints include decoder weights; keep the local tokenizer/config package.</p>
+                )}
               </div>}
 
             </div>
 
             {isMingImageModel && trainingMethod === "full_finetune" && (
               <MingConditionerTraining groups={params.ming_conditioner_groups} rates={params.ming_conditioner_lrs}
-                trainTextEncoder={trainTextEncoder}
+                trainTextEncoder={Boolean(trainTextEncoder)}
                 onGroups={value => updateParam("ming_conditioner_groups", value)}
                 onRates={value => updateParam("ming_conditioner_lrs", value)} />
             )}

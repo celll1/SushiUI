@@ -54,8 +54,8 @@ indices precedes the release's sigma/model-time lookup. Shared REPA depth is
 zero-based while native capture keys are one-based.
 
 The full-parameter adapter owns transformer gradient selection, component LR and
-strict artifact writing with step/epoch metadata. The original local text encoder
-remains frozen. The registry, dataset flow, mask collation, transformer ownership,
+strict artifact writing with step/epoch metadata. The local text encoder is
+frozen by default; Full can train its dense language decoder and bundle its weights. The registry, dataset flow, mask collation, transformer ownership,
 checkpoint restoration, CFG null-caption stage and schema/UI sample defaults are
 connected. All four text-residency modes are exercised through FullParameterTrainer.
 Text cache keys include the encoder config, template revision and local weight/tokenizer
@@ -63,7 +63,7 @@ content hashes. RGB inputs bypass the wasteful latent disk cache. Checkpoints ho
 output dtype without changing live parameters, and retain the local TE reference
 when saved outside the original package directory.
 
-TE training remains pending; dense DoHa/DoKr and shared block swap are connected in subsequent phases. Non-shared
+Full TE training is connected with bounded CPU receipts below; TE adapters remain pending. Dense DoHa/DoKr and shared block swap are connected in subsequent phases. Non-shared
 attention selections fail before the model loads. Full training is CPU verified;
 actual-weight GPU/API and owner UI acceptance remain pending.
 
@@ -5241,3 +5241,77 @@ Logs: TEMP/iris-text-artifacts-final-regression.txt (145 passes) and
 iris-text-artifacts-export-validation.txt (36 passes, including29 new cases). This
 work does not complete the wider Iris parity objective. Main remains7d24f293;
 the current owner GPU workload was observed active and was not touched.
+
+
+## Full language-decoder training (2026-10-11)
+
+Full now supports `train_text_encoder=true`, including decoder-only selection
+with denoiser/bridge training disabled. The dense Qwen3-VL language decoder owns
+`text_encoder_1` optimizer parameters and resolves `text_encoder_lr` through
+the shared resolver, preserving explicit zero and falling back to the run LR.
+The decoder enables its native gradient checkpointing when requested. Caption
+encoding retains the native layerwise graph; shared MNT logic builds a fresh
+graph per iteration. Frozen encoding remains detached and cache-compatible.
+
+All four saved text-residency modes retain their public recipe value; the shared
+trainer resolves trainable TE execution to `onthefly_gpu` each step. Ordinary
+CFG dropout encodes the empty caption with gradients. Guidance teachers recompute
+the empty caption without gradients from the current decoder, including after
+that decoder is frozen. Sigma-null replacement obtains current differentiable
+empty-caption states per MNT iteration; fixed startup states are not substituted
+into the trainable branch. Qwen/Ming's frozen-teacher restriction is unchanged.
+
+Preview temporarily selects decoder eval mode and restores mode/device on normal
+completion and cancellation. Full saves carry decoder weights whenever TE is
+selected or the base already contained a bundled decoder. This also preserves
+learned conditioning across a later denoiser-only Full run. The previous artifact
+section owns precision, strict restoration, companion-package and ConvRot rules.
+
+API/OpenAPI accept Full TE and retain an explicit pre-load refusal for
+LoRA/ReLoRA/native Control TE adapters. Public method capabilities expose Full's
+checkbox and high-memory advisory; the actual outgoing property and method-switch
+adjustment preserve restored Full choices and clear unsupported adapter choices.
+The UI explains decoder-only selection, live encoding and local companion assets.
+No frontend build/type-check or owner UI acceptance is claimed.
+
+`iris_3b_full_text_training_test.py` drives actual tiny local Qwen weights through
+Full constructors/datasets: DiT+TE batch2/MNT1/GAS1 and TE-only batch2/MNT2/GAS2
+across all four saved text modes, sample/save/latest continuation, exact restored
+weights and RNG, configured/fallback/zero LR, guidance/sigma-null updates, current
+teacher states after freeze, frozen-bundle retention and cancellation cleanup.
+Continued weight comparisons use rtol2e-5/atol1e-6; this is bounded FP32 CPU
+acceptance, not bitwise optimizer arithmetic or official 4B GPU acceptance.
+
+A pre-existing SenseNova static MNT test searched for the old bare architecture
+guard and crossed unrelated assembly code. The same failure was confirmed on
+committed HEAD; its assertion now anchors the actual non-collated guard. No
+SenseNova production branch changed. Final verification receipts follow below.
+The wider Iris integration goal remains active: TE adapters, vision/reference
+feasibility, official native Control/Full-TE GPU, broader performance/quality and
+owner UI/build acceptance remain outstanding. Main was observed unchanged at
+7d24f293 and its active GPU workload was not touched.
+
+
+Final receipt:250 unique CPU backend cases pass after correcting the stale
+SenseNova static guard (249 passes in the broad run plus the fixed guard; the
+39-case final MNT/Full-TE run rechecks the affected subset). The additional
+served Control contract case also passes, for251 backend cases total. Served
+Full TE6 and existing Control7 frontend behavior/static cases pass (13 total).
+The shared component-checkbox fallbacks now read the schema defaults, removing
+the former implicit TE=true fallback; explicit recipe choices are retained.
+Static review also preserves the required boolean prop on Ming's conditioner
+panel with a display-only Boolean conversion. Ten edited backend files compile
+and seven production modules import with CUDA untouched. OpenAPI/request
+schema descriptions and capability examples agree; the385-row census passes
+with279 CPU subsets,5 GPU subsets,8 refusal-only rows,89 foreign-option static
+rows and4 notices. The whole table is reviewed, not fully GPU accepted.
+Logs: TEMP/iris-full-text-final-regression.txt,
+iris-full-text-mnt-fixed.txt, iris-full-text-final-ui.txt.
+
+The DiT+TE onthefly lifecycle additionally forces native writer sharding,
+verifies the missing `.safetensors` -> sibling-index read fallback, and resumes
+through `latest` with exact restored tensors/RNG and bounded continued-weight
+parity. That final case passes in TEMP/iris-full-text-sharded-lifecycle.txt.
+The typed-prop UI recheck passes in iris-full-text-final-ui-typed.txt, including
+Full TE6 and Control7 frontend cases and frozen-bundle retention. This replaces
+its earlier UI receipt; no frontend type-check/build was run.

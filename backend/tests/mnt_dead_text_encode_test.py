@@ -182,7 +182,7 @@ class SenseNovaIsUnaffected(unittest.TestCase):
     def test_the_per_batch_encode_is_unconditional(self):
         src = _batch_prep_source()
         at = src.index("self._encode_sensenova_batch_prefix(")
-        guard = src.rindex("if self.is_sensenova:", 0, at)
+        guard = src.rindex("if self.is_sensenova and not _sensenova_text_batch_active:", 0, at)
         self.assertNotIn("_te_recompute_per_mnt", src[guard:at])
 
     def test_that_encode_really_encodes(self):

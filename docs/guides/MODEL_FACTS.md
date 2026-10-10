@@ -3598,3 +3598,16 @@ target RGB. Center/random crops and seeded epoch crop planning have bounded CPU
 update/sample/save/resume receipts. Legacy SD outpaint geometry gates remain.
 See the latest IRIS_3B_CONTROL_TRAINING_DESIGN.md section for exact scope and
 pending physical GPU/owner UI acceptance.
+
+
+### Iris Full text encoder training
+
+Iris now optionally trains the dense Qwen3-VL language decoder in Full, with
+independent `text_encoder_1` optimizer/LR ownership and decoder-inclusive native
+checkpoints. The default remains frozen. TE-only and DiT+TE training, MNT/GAS,
+preview/save/latest continuation and live CFG/guidance null states have actual
+tiny-Qwen CPU receipts. Trainable text modes execute live each step. Tokenizer
+and architecture assets remain local companions. TE LoRA/ReLoRA/Control adapters
+and vision/reference training remain refused; official 4B GPU acceptance and
+owner UI/build are pending. See the latest Full TE section in
+[IRIS_3B_DESIGN.md](IRIS_3B_DESIGN.md).

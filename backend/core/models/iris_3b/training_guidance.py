@@ -171,6 +171,10 @@ def teacher_prediction(trainer,noisy,model_time,selected,*,partition_input=None,
     check=getattr(trainer,"_check_stop_requested",None)
     if check is not None:check()
     blank=getattr(trainer,"_qwen_guidance_blank_encoding",None)
+    text_encoder=getattr(trainer,"text_encoder",None)
+    if text_encoder is not None and (getattr(trainer,"train_text_encoder",False) or
+            any(parameter.requires_grad for parameter in text_encoder.parameters())):
+        blank=trainer.encode_caption("", requires_grad=False)
     if blank is None:raise ValueError("Iris guidance requires a cached frozen empty-caption encoding")
     empty,empty_mask=blank
     indices=selected.nonzero(as_tuple=True)[0]

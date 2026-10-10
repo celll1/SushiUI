@@ -12,7 +12,13 @@ def validate_training_objective(options):
 
 
 def validate_training_components(options):
-    pending = ('train_text_encoder', 'train_image_encoder', 'train_vision_encoder',
+    train_te = options.get('train_text_encoder', TRAINING_DEFAULTS['train_text_encoder'])
+    if type(train_te) is not bool:
+        raise ValueError('Iris train_text_encoder requires a boolean')
+    method = options.get('training_method', TRAINING_DEFAULTS['training_method'])
+    if train_te and method not in ('full', 'full_finetune'):
+        raise ValueError('Iris train_text_encoder integration is pending for adapters; use full_finetune')
+    pending = ('train_image_encoder', 'train_vision_encoder',
                'use_reference_images', 'gradient_routing_ve')
     for key in pending:
         if options.get(key, TRAINING_DEFAULTS[key]):

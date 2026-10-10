@@ -22,8 +22,11 @@ def bridge_lr(trainer):
 class Iris3BFullParameterAdapter(BaseFullParameterAdapter):
     def prepare_models_for_training(self):
         trainer = self.trainer
-        if getattr(trainer, "train_text_encoder", False):
-            raise ValueError("Iris text-encoder training integration is pending")
+        train_te = bool(getattr(trainer, "train_text_encoder", False) or
+                        trainer.config.get("train_text_encoder", TRAINING_DEFAULTS["train_text_encoder"]))
+        trainer.train_text_encoder = train_te
+        if train_te:
+            reject_quantized_base(trainer.text_encoder, model_label="Iris Qwen3-VL decoder")
         choice=trainer.config.get("full_finetune_dequantize_int8_base",TRAINING_DEFAULTS["full_finetune_dequantize_int8_base"])
         if type(choice) is not bool:raise ValueError("Iris full materialization requires a boolean opt-in")
         from core.models.iris_3b.training_quantization import packed_contract
@@ -36,7 +39,9 @@ class Iris3BFullParameterAdapter(BaseFullParameterAdapter):
         reject_quantized_base(trainer.transformer, model_label="Iris-3B")
         trainer.transformer.requires_grad_(bool(trainer.train_unet)).train()
         trainer.transformer.y_embedder.requires_grad_(bridge_policy(trainer)[0])
-        trainer.text_encoder.requires_grad_(False).eval()
+        trainer.text_encoder.requires_grad_(train_te).train(train_te)
+        if train_te and trainer.gradient_checkpointing:
+            trainer.text_encoder.gradient_checkpointing_enable()
 
     def arch_param_groups(self):
         owner = self.trainer
@@ -52,6 +57,11 @@ class Iris3BFullParameterAdapter(BaseFullParameterAdapter):
                            'name':'unet', 'component':'unet'})
         if bridge:
             groups.append({'params':bridge, 'lr':bridge_lr(owner), 'name':'adapter', 'component':'adapter'})
+        text_params = [parameter for parameter in owner.text_encoder.parameters() if parameter.requires_grad]
+        if text_params:
+            groups.append({"params": text_params,
+                "lr": resolve_component_lr(owner, "text_encoder_lr", label="Iris Qwen3-VL decoder"),
+                "name": "text_encoder_1", "component": "text_encoder_1"})
         if not groups:
             raise ValueError("Iris full training has no selected parameters")
         return groups
@@ -64,8 +74,12 @@ class Iris3BFullParameterAdapter(BaseFullParameterAdapter):
         elif path.suffix != ".safetensors":
             path = Path(str(path)+".safetensors")
         path.parent.mkdir(parents=True, exist_ok=True)
+        from core.models.iris_3b.text_artifacts import decoder_artifact
+        encoder = self.trainer.iris_3b_encoder
+        bundled = self.trainer.train_text_encoder or bool(getattr(encoder, "_iris_decoder_checkpoint_identity", ""))
         return Path(save_model(self.trainer.transformer, self.trainer.iris_3b_config,
                                path, dtype=getattr(self.trainer, "output_dtype", None),
+                               text_decoder=decoder_artifact(encoder.decoder) if bundled else None,
                                extra_metadata={"step":str(step), "epoch":str(epoch)}))
 
 

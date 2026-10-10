@@ -14416,6 +14416,10 @@ components:
               text_encoder_training:
                 reason: "ZImageLoRAAdapter injects no text-encoder LoRA (the Qwen3 encoder stays frozen); full fine-tuning does train it"
                 methods: [lora, relora]
+            iris_3b:
+              text_encoder_training:
+                reason: "Iris text-encoder training requires full_finetune; adapter targets are pending"
+                methods: [lora, relora, controlnet]
         training_feature_params:
           type: object
           description: Training feature name -> the training-config keys that arm it.
@@ -14647,6 +14651,11 @@ components:
                 level: experimental
                 reason: "One interlocked setting, not two toggles. sensenova_mot_phase_eviction keeps only the phase-active half resident. Under LoRA it stands alone, on any branch. Under full fine-tuning it is the MORE constrained of the two flags, not the freer one: it is refused before the model loads unless train_unet and train_text_encoder are BOTH set, because a single-branch full fine-tune materializes only the half it trains and leaves the other one quantized, and the evictor requires the two halves to hold the same kind of weight (measured in both directions on the real checkpoint; that campaign's own write-up was condensed out of SENSENOVA_TRAINING_DESIGN.md and is not tracked). Training both halves in turn requires sensenova_four_phase_eviction, which splits the single backward at the prefix KV cache so a TRAINED understanding half can still be evicted, and which is itself refused before the load unless train_text_encoder, sensenova_mot_phase_eviction and training_method=full_finetune all hold. So under full fine-tuning the only accepted shape is both halves plus the split; train_text_encoder together with sensenova_mot_phase_eviction WITHOUT the split is refused, because the three-state evictor moves the understanding half to CPU before its backward. Understanding training without eviction needs neither flag. Two costs, measured apart and not interchangeable. The SPLIT alone, at 1024px with a 467-token prefix and understanding gradients supplied by a rank-4 both-branch LoRA over int8 halves (n=25, p50; SENSENOVA_TRAINING_DESIGN.md, section 'What the four-phase split costs and buys'): a 0.190 s recomputed understanding forward against a 1.758 s generation forward+backward, i.e. a 1.09-1.10x step, and it adds no weight transfer beyond the three-phase form's. What a both-branch full fine-tune actually pays is that split PLUS the eviction transfers -- a 7.60 GiB int8 half staged to pinned host memory and back measured 0.666 s per round trip and the step makes two, and a bf16 half is 15.09 GiB, so the full-fine-tune route moves twice that volume. End to end the train loop went 42.67 s to 80.51 s over 12 steps at 512px, i.e. 1.89x with eviction included (SENSENOVA_TRAINING_DESIGN.md, section 'Measured resolution campaign'). What it buys: the steady step peak falls from 33.94 to 18.76 GiB at 512px, and at 1024px the both-branch step fits at 19.26 GiB where without it the probe OOMed against its 34.551 GiB cap"
                 methods: [lora, full_finetune]
+            iris_3b:
+              text_encoder_training:
+                level: high_memory
+                reason: "Full trains the dense Qwen3-VL language decoder and bundles its weights. Trainable encoding uses onthefly_gpu; tokenizer/config assets stay local. Gradient checkpointing reduces activations; official 4B GPU acceptance is pending."
+                methods: [full_finetune]
         arch_display_names:
           type: object
           description: |
@@ -27098,7 +27107,7 @@ components:
       required:
         - training_method
         - base_model_path
-      description: Iris rejects text/image/vision encoder training and reference conditioning before weights load; sample reference_image_path remains available for diagnostic GT only.
+      description: Iris supports dense language-decoder text encoder training with full_finetune; image/vision encoder training and reference conditioning remain rejected before weights load. Sample reference_image_path remains available for diagnostic GT only.
       properties:
         training_method:
           type: string
@@ -28631,6 +28640,8 @@ components:
         train_text_encoder:
           type: 'boolean'
           default: false
+          description: Train text encoder components. Iris-3B supports dense Qwen3-VL language-decoder training with full_finetune only; optimizer/checkpoint ownership includes the decoder. Cached/swap/prefetch text modes resolve to live onthefly_gpu encoding while it is trainable. Iris LoRA/ReLoRA/Control text-encoder adapters remain unavailable.
+          example: false
         train_image_encoder:
           type: 'boolean'
           default: false
@@ -28685,7 +28696,7 @@ components:
             Optional inference export after normal full fine-tune completion.
             It is separate from the floating resumable checkpoint; no periodic
             export is performed. INT8 ConvRot is currently implemented for
-            Qwen-Image 2.1, Ming-Image 0.1 and Iris-3B. Iris exports denoiser weights only; its text encoder remains external. Ming preserves companion stored
+            Qwen-Image 2.1, Ming-Image 0.1 and Iris-3B. Iris exports denoiser weights and retains any bundled dense language decoder; local tokenizer/config assets remain required. Ming preserves companion stored
             precision and writes a separate six-component native package.
         ming_conditioner_groups:
           type: array

@@ -21,6 +21,10 @@ def package(tmp_path):
 @pytest.mark.parametrize('options',OPTIONS)
 @pytest.mark.parametrize('strict',[False,True])
 def test_api_component_refusal(package,method,options,strict):
+    if method=='full_finetune' and options==dict(train_text_encoder=True):
+        assert TrainingRunCreateRequest(base_model_path=str(package),training_method=method,
+            strict_validation=strict,**options).train_text_encoder
+        return
     with pytest.raises(ValueError,match='Iris .* integration is pending'):
         TrainingRunCreateRequest(base_model_path=str(package),training_method=method,
             strict_validation=strict,**options)
@@ -36,7 +40,9 @@ def test_direct_trainer_refuses_before_load(package,tmp_path,monkeypatch,method,
     monkeypatch.setattr('core.models.iris_3b.loader.load_components',forbidden)
     cls=FullParameterTrainer if method=='full_finetune' else LoRATrainer
     args={k:v for k,v in options.items() if k in ('train_text_encoder','train_image_encoder')}
-    with pytest.raises(ValueError,match='Iris .* integration is pending'):
+    expected=AssertionError if method=='full_finetune' and options==dict(train_text_encoder=True) else ValueError
+    pattern='weight loading' if expected is AssertionError else 'Iris .* integration is pending'
+    with pytest.raises(expected,match=pattern):
         cls(model_path=str(package),output_dir=str(tmp_path/'out'),device='cpu',
             weight_dtype='fp32',training_dtype='fp32',mixed_precision=False,
             train_config=dict(options,strict_validation=False),**args)
@@ -66,6 +72,8 @@ def test_config_only_component_request_cannot_be_masked_by_constructor_defaults(
         raise AssertionError('Config-only unsupported request reached weight loading')
     monkeypatch.setattr('core.models.iris_3b.loader.load_components',forbidden)
     cls=FullParameterTrainer if method=='full_finetune' else LoRATrainer
-    with pytest.raises(ValueError,match='Iris .* integration is pending'):
+    expected=AssertionError if method=='full_finetune' and key=='train_text_encoder' else ValueError
+    pattern='weight loading' if expected is AssertionError else 'Iris .* integration is pending'
+    with pytest.raises(expected,match=pattern):
         cls(model_path=str(package),output_dir=str(tmp_path/'out'),device='cpu',
             weight_dtype='fp32',training_dtype='fp32',mixed_precision=False,train_config={key:True})

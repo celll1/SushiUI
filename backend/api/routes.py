@@ -15205,7 +15205,7 @@ class ConceptBatchOrderRequest(BaseModel):
         return self
 
 class TrainingRunCreateRequest(BaseModel):
-    """Iris rejects text/image/vision encoder training and reference conditioning before weights load; sample reference_image_path remains available for diagnostic GT only."""
+    """Iris supports dense language-decoder text encoder training with full_finetune; image/vision encoder training and reference conditioning remain rejected before weights load. Sample reference_image_path remains available for diagnostic GT only."""
     dataset_id: Optional[int] = None  # Deprecated - use dataset_configs instead
     dataset_configs: Optional[List[DatasetConfigItem]] = None  # Multiple datasets with filters
     run_name: Optional[str] = None  # Optional - will use UUID if not provided
@@ -15455,7 +15455,8 @@ class TrainingRunCreateRequest(BaseModel):
 
     # Component-specific training
     train_unet: bool = True
-    train_text_encoder: bool = False
+    train_text_encoder: bool = Field(TRAINING_DEFAULTS["train_text_encoder"],
+        description='Train text encoder components. Iris-3B supports dense Qwen3-VL language-decoder training with full_finetune only; optimizer/checkpoint ownership includes the decoder. Cached/swap/prefetch text modes resolve to live onthefly_gpu encoding while it is trainable. Iris LoRA/ReLoRA/Control text-encoder adapters remain unavailable.')
     train_image_encoder: bool = False  # Reserved for future image encoder training
     # ge=0, not gt=0: an explicit 0 deliberately holds this component still
     # while another trains (resolve_component_lr treats "not None" as
@@ -15470,7 +15471,7 @@ class TrainingRunCreateRequest(BaseModel):
     full_finetune_dequantize_int8_base: bool = TRAINING_DEFAULTS["full_finetune_dequantize_int8_base"]
     training_export_format: Literal["none", "int8_convrot"] = Field(
         default=TRAINING_DEFAULTS["training_export_format"],
-        description='Optional inference export after normal full fine-tune completion.\nIt is separate from the floating resumable checkpoint; no periodic\nexport is performed. INT8 ConvRot is currently implemented for\nQwen-Image 2.1, Ming-Image 0.1 and Iris-3B. Iris exports denoiser weights only; its text encoder remains external. Ming preserves companion stored\nprecision and writes a separate six-component native package.\n'
+        description='Optional inference export after normal full fine-tune completion.\nIt is separate from the floating resumable checkpoint; no periodic\nexport is performed. INT8 ConvRot is currently implemented for\nQwen-Image 2.1, Ming-Image 0.1 and Iris-3B. Iris exports denoiser weights and retains any bundled dense language decoder; local tokenizer/config assets remain required. Ming preserves companion stored\nprecision and writes a separate six-component native package.\n'
     )
     text_encoder_lr: Optional[float] = Field(default=None, ge=0)  # Defaults to learning_rate if None
     text_encoder_1_lr: Optional[float] = Field(default=None, ge=0)  # SDXL TE1 LR (defaults to text_encoder_lr if None)

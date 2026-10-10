@@ -19,7 +19,9 @@ from core.training.mnt import training_noise_like
 
 def load_components(trainer, *, resuming=False):
     from core.models.iris_3b.training_contract import validate_training_options, resolve_training_attention_impl
-    validate_training_options(dict(trainer.config,blocks_to_swap=trainer.blocks_to_swap,
+    from core.training.ops.training_method import resolve_training_method
+    validate_training_options(dict(trainer.config,training_method=resolve_training_method(trainer),
+        blocks_to_swap=trainer.blocks_to_swap,
         train_unet=getattr(trainer,"train_unet",trainer.config.get("train_unet",TRAINING_DEFAULTS["train_unet"])),
         use_pinned_memory=getattr(trainer,"use_pinned_memory",trainer.config.get("use_pinned_memory",TRAINING_DEFAULTS["use_pinned_memory"])),
         train_text_encoder=(getattr(trainer, "train_text_encoder", False) or trainer.config.get("train_text_encoder", False)),
@@ -41,12 +43,9 @@ def load_components(trainer, *, resuming=False):
 
     from core.models.iris_3b.attention import validate_selection
     validate_selection(trainer.attention_backend)
-    if getattr(trainer, "train_text_encoder", False):
-        raise ValueError("Iris text-encoder training integration is pending")
     from core.models.iris_3b.relora_artifacts import resume_base
     selected_path=resume_base(trainer)
     from core.models.iris_3b.partition_global import preflight_configuration
-    from core.training.ops.training_method import resolve_training_method
     preflight_configuration(selected_path,trainer.config,method=resolve_training_method(trainer),resuming=resuming)
     from core.models.iris_3b.checkpointing import block_limit,configure
     from core.models.iris_3b.partition_training import config_value
@@ -146,13 +145,13 @@ def text_cache_identity(cfg):
 
 
 def encode_prompts(trainer, prompts, *, requires_grad=False):
-    if requires_grad and getattr(trainer, "train_text_encoder", False):
-        raise ValueError("Iris text-encoder training integration is pending")
     encoder = trainer.iris_3b_encoder
     # Shared residency moves the decoder; synchronize the wrapper's input device.
     encoder.device = next(encoder.decoder.parameters()).device
-    encoded = encoder.encode(list(prompts))
-    states, masks = encoded.embeddings.detach().cpu(), encoded.mask.detach().cpu()
+    trainable = requires_grad and any(parameter.requires_grad for parameter in encoder.decoder.parameters())
+    encoded = encoder.encode_training(list(prompts)) if trainable else encoder.encode(list(prompts))
+    states = encoded.embeddings if trainable else encoded.embeddings.detach().cpu()
+    masks = encoded.mask.detach().cpu()
     return [(states[index:index+1], masks[index]) for index in range(len(prompts))]
 
 
@@ -289,8 +288,10 @@ def generate_sample(trainer, ctx):
     encoder, model = trainer.iris_3b_encoder, trainer.transformer
     encoder_device = next(encoder.decoder.parameters()).device
     was_training = model.training
+    encoder_training = encoder.decoder.training
     model_device = next(model.parameters()).device
     try:
+        encoder.decoder.eval()
         encoder.to("cpu" if getattr(trainer, "_text_encoding_mode", None) == "cpu_prefetch" else trainer.device)
         positive = encoder.encode([ctx.prompt])
         negative = (encoder.null(ctx.negative_prompt)
@@ -317,5 +318,6 @@ def generate_sample(trainer, ctx):
         return pixels_to_image(output)
     finally:
         encoder.to(encoder_device)
+        encoder.decoder.train(encoder_training)
         _sample_model_to(trainer,model,model_device)
         model.train(was_training)

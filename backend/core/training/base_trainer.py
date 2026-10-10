@@ -16509,7 +16509,7 @@ class BaseTrainer(ABC):
             ))
             if _guidance_mode not in {"stochastic", "blend"}:
                 raise ValueError("Qwen guidance loss mix mode must be stochastic or blend")
-            if text_encoder_trainable:
+            if text_encoder_trainable and not self.is_iris_3b:
                 raise ValueError("Qwen guidance loss requires a frozen text encoder")
             _guidance_scale = float(self.config.get(
                 "qwen_guidance_loss_scale", _TRAINING_DEFAULTS["qwen_guidance_loss_scale"]
@@ -20398,9 +20398,12 @@ class BaseTrainer(ABC):
                                 from core.models.iris_3b.training_guidance import apply_null_condition as apply_sigma_null_condition
                             else:
                                 from core.training.ops.qwen_image_21_ops import apply_sigma_null_condition
+                            sigma_null_encoding = self._qwen_guidance_blank_encoding
+                            if self.is_iris_3b and text_encoder_trainable and bool(mnt_cfg_drop_mask.any()):
+                                sigma_null_encoding = self.encode_caption("", requires_grad=True)
                             mnt_text_embeddings, mnt_attention_mask = apply_sigma_null_condition(
                                 mnt_text_embeddings, mnt_attention_mask,
-                                mnt_cfg_drop_mask, self._qwen_guidance_blank_encoding,
+                                mnt_cfg_drop_mask, sigma_null_encoding,
                             )
 
                         # === Vision Encoder: per-item encoding (SD1.5/SDXL only) ===

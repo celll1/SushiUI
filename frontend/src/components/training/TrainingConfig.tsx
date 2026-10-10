@@ -7501,6 +7501,37 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               </div>
             )}
 
+            {isIris3BModel && trainingMethod === "lora" && (
+              <div>
+                <label htmlFor="iris-fp8-base-dtype" className="block text-xs text-gray-300 mb-1">
+                  FP8 frozen base weights
+                </label>
+                <select id="iris-fp8-base-dtype" value={params.fp8_base_dtype ?? ""}
+                  disabled={!schemaTrainingDefaults || loading}
+                  onChange={(e) => updateParam("fp8_base_dtype", e.target.value || schemaTrainingDefaults?.fp8_base_dtype)}
+                  className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs">
+                  <option value="">None (floating base)</option>
+                  <option value="fp8_e4m3fn">FP8 E4M3</option>
+                  <option value="fp8_e5m2">FP8 E5M2</option>
+                </select>
+                <p className="text-xs text-gray-500 mt-1">
+                  Converts aligned frozen Linear weights before installing adapters.
+                  Newly converted bases are saved in the run folder; an already matching packed base is reused.
+                  Select that matching base when generating with this adapter.
+                  CUDA memory and speed gains remain unmeasured.
+                </p>
+              </div>
+            )}
+            {isIris3BModel && trainingMethod === "full_finetune" && !!params.fp8_base_dtype && (
+              <p className="text-xs text-amber-400">
+                Iris full-parameter training keeps a floating base and ignores this saved FP8 setting.
+                <button type="button" className="underline ml-1" disabled={!schemaTrainingDefaults || loading}
+                  onClick={() => {
+                    if (schemaTrainingDefaults) updateParam("fp8_base_dtype", schemaTrainingDefaults.fp8_base_dtype);
+                  }}>Reset to the schema default</button>.
+              </p>
+            )}
+
             {/* LTX-2.3-only options */}
             {isLtx2Model(baseModelPath) && trainingMethod === "lora" && (
               <div>

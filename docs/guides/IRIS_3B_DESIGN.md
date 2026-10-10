@@ -3599,3 +3599,65 @@ regenerated census/check pass. Main remains at f9c44b60.
 The census is221 bounded CPU,5 bounded GPU,9 refusal-only,89 foreign static,
 57 unassessed and4 notices (385 total). Remaining options, implementation and
 owner acceptance continue; this receipt does not complete the integration.
+
+
+### Runtime FP8 frozen-base conversion (2026-10-10)
+
+`fp8_base_dtype` now converts a floating Iris base on CPU before additive
+adapter injection, selecting E4M3 or E5M2. Aligned Linear slots are converted;
+unaligned slots remain floating. Native, residual and hybrid modules preserve
+shared core references. This uses dequantized autograd, not a CUDA FP8 kernel.
+E5M2 row-scale multiplication occurs in FP32 before the compute cast because
+small scales otherwise underflow in FP16. The same rule applies to explicit
+packed-to-floating full-training initialization; existing E4 contracts remain
+unchanged. E5 adapter metadata records its storage subtype and new execution
+contract, so E4/E5 cannot silently exchange functions on resume or generation.
+
+New conversions write `iris_fp8_e4m3fn_base.safetensors` or
+`iris_fp8_e5m2_base.safetensors` in the run output directory. Select that base
+with the adapter for generation. Matching prepacked inputs reuse their original
+path without creating a copy. Existing conversion outputs are immutable:
+metadata, tensor shapes/dtypes and raw tensor bits must match even when
+serialization metadata ordering changes the whole-file digest. A changed
+existing artifact refuses rather than overwriting. Wrong requested subtype on
+resume refuses before loading weights or writing the opposite conversion.
+The function contract does not fingerprint arbitrary source bases; selecting
+the actual matching base remains necessary, as for prior packed adapters.
+
+Full-parameter training, including bridge-only Full FT, keeps its floating
+base and warns that this option is ignored. Explicit lossy packed-base
+materialization remains a separate opt-in. Decomposed packed adapters retain
+their refusal. This is a shipped boundary, not an assertion that frozen packed
+components can never be used by a future full-training ownership design.
+
+CPU fixtures exercise E4/E5 × LoRA/LoHa/LoKr × checkpointing off/on ×
+native/residual/hybrid. Actual MNT2/GAS2 updates preserve frozen packed bits;
+matching saved-base direct model output with the trained adapter agrees within
+rtol1e-5/atol1e-6. Optimizer state restores at step2 and continues to step4.
+Topology is passed to the actual trainer; this receipt does not independently
+round-trip the hybrid recipe through REST. Frozen text encoding uses a local
+fixture, not official Qwen weights. Small-scale FP16/BF16 execution, corrupt
+existing output, incompatible packed choices and malformed options have
+separate checks. No official-weight CUDA kernel, memory/speed gain, end-to-end
+sampling, live REST or owner browser/quality acceptance is implied.
+
+Frontend static review covers the schema-hydrated Iris selector, preserved
+request/preset field, shared submit/error paths, loading disables, generation
+base notice and stale Full FT reset. Existing decomposition availability
+refuses the conflicting FP8 setting. API/OpenAPI explain the same boundary.
+Owner build/type-check/browser remain pending. Main advanced to3a9e6063 with
+model-selection restoration; that separate frontend change is reviewed for
+porting after this receipt. No owner checkout is modified.
+
+The census is222 bounded CPU,5 bounded GPU,9 refusal-only,89 foreign static,
+56 unassessed and4 notices (385 total). This supersedes the preceding receipt's
+unassessed FP8 entry; remaining option evaluation and integration continue.
+
+
+Verification:116 CPU tests pass in the final runtime conversion, packed artifact
+and packed training suites, including E5 full initialization/save/resume and
+packed decomposed refusal. Before the final E5 materialization additions,
+263 existing related CPU tests pass (overlapping suites; do not sum as unique
+cases). Changed modules pass py_compile and real API import without CUDA
+initialization; OpenAPI parse and census regeneration/check pass. Frontend
+build/type-check are reserved for the owner.

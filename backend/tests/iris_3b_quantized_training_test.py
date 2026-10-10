@@ -13,7 +13,7 @@ from core.training.adapters.iris_3b_adapter import Iris3BLoRAAdapter
 from core.training.arch.iris_3b import Iris3BArchHandler
 
 
-@pytest.mark.parametrize('format',['int8','int8_convrot','fp8'])
+@pytest.mark.parametrize('format',['int8','int8_convrot','fp8','fp8_e5m2'])
 @pytest.mark.parametrize('algorithm',['lora','loha','lokr'])
 def test_packed_adapter_train_save_generate_resume_function(tmp_path,format,algorithm):
     owner,ctx,positive,_=training_fixture()
@@ -53,7 +53,7 @@ def test_packed_adapter_train_save_generate_resume_function(tmp_path,format,algo
         with generation_adapters(dense,[{'path':str(path)}],resolve_path=lambda value:value):pass
 
 
-@pytest.mark.parametrize('format',['int8','int8_convrot','fp8'])
+@pytest.mark.parametrize('format',['int8','int8_convrot','fp8','fp8_e5m2'])
 def test_full_materialization_optin_real_trainer_and_resume(tmp_path,monkeypatch,format):
     owner,data,_=setup(tmp_path,monkeypatch,'pre_encoded_cache');owner.cleanup()
     model,cfg=model_fixture();convert_model(model,format)
@@ -73,7 +73,7 @@ def test_full_materialization_optin_real_trainer_and_resume(tmp_path,monkeypatch
         assert_aliases(owner.transformer)
         assert packed_contract(owner.transformer) is None
         report=owner.transformer._iris_full_initialization
-        assert report['formats'][format]>0 and report['lossy_source'] is True
+        assert report['formats']['fp8' if format=='fp8_e5m2' else format]>0 and report['lossy_source'] is True
         before=owner.transformer.final_layer.linear.weight.detach().clone()
         run(owner,1)
         assert not torch.equal(before,owner.transformer.final_layer.linear.weight)
@@ -92,7 +92,7 @@ def test_full_materialization_optin_real_trainer_and_resume(tmp_path,monkeypatch
         training_method='full_finetune',full_finetune_dequantize_int8_base=True))
 
 
-@pytest.mark.parametrize('format',['int8','int8_convrot','fp8'])
+@pytest.mark.parametrize('format',['int8','int8_convrot','fp8','fp8_e5m2'])
 @pytest.mark.parametrize('algorithm',['lora','loha','lokr'])
 def test_packed_shared_trainer_dataset_and_continuation(tmp_path,monkeypatch,format,algorithm):
     initial,data,_=setup(tmp_path,monkeypatch,'pre_encoded_cache');initial.cleanup()
@@ -111,7 +111,7 @@ def test_packed_shared_trainer_dataset_and_continuation(tmp_path,monkeypatch,for
     try:
         before={name:{key:value.detach().clone() for key,value in layer.branch_tensors().items()}
                 for name,layer in owner.lora_layers.items()}
-        assert owner.iris_packed_base_training['formats'][format]>0
+        assert owner.iris_packed_base_training['formats']['fp8' if format=='fp8_e5m2' else format]>0
         run(owner,1)
         path=owner.output_dir/'lora_run_step_000001.safetensors'
         assert path.is_file()
@@ -129,7 +129,7 @@ def test_packed_shared_trainer_dataset_and_continuation(tmp_path,monkeypatch,for
     finally:owner.cleanup()
 
 
-@pytest.mark.parametrize('format',['int8','int8_convrot','fp8'])
+@pytest.mark.parametrize('format',['int8','int8_convrot','fp8','fp8_e5m2'])
 @pytest.mark.parametrize('algorithm',['lora','loha','lokr'])
 def test_packed_dora_refuses_before_tree_mutation(format,algorithm):
     owner,_,_,_=training_fixture()
@@ -143,12 +143,12 @@ def test_packed_dora_refuses_before_tree_mutation(format,algorithm):
     assert all(getattr(module,'_force_dequant',None)==value for module,value in flags)
 
 
-@pytest.mark.parametrize('format',['int8','int8_convrot','fp8'])
+@pytest.mark.parametrize('format',['int8','int8_convrot','fp8','fp8_e5m2'])
 def test_materialized_native_forward_and_input_gradient(format):
     model,_=model_fixture();convert_model(model,format);pin_dequantized(model)
     dense=deepcopy(model);report=materialize_model(dense,torch.float32)
     assert_aliases(dense)
-    assert report['formats'][format]>0 and packed_contract(dense) is None
+    assert report['formats']['fp8' if format=='fp8_e5m2' else format]>0 and packed_contract(dense) is None
     source=torch.randn(1,3,8,12)
     time=torch.tensor([100.]);text=torch.randn(1,4,2,32)
     mask=torch.ones(1,4,dtype=torch.bool)

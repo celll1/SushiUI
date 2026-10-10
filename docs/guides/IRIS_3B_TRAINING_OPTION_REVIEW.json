@@ -1638,5 +1638,10 @@
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_relora_pruning_test.py",
     "scope": "Foundation Iris ReLoRA only: public method gate intentionally bypassed in six actual CPU train/merge cases (magnitude/random × ratios0/.5/1). API→YAML ratio/strategy, independent sorted-percentile/seeded-random references verify every selected AdamW moment at actual resets; steps retained. Step2 checkpoint→step4 continuation preserves RNG/step/param-group config strictly and FP32 weights/moments within absolute2×FP32-epsilon continuation tolerance (not bit-exact). Invalid API range/nonfinite and malformed raw constructor ratios refuse early. API/YAML/runner/trainer/shared reset defaults central; random moment order fixed. Public Iris ReLoRA still refuses before weights; this is implementation feasibility evidence, not public support, 8-bit state pruning, extended EMA/fused/offload/MNT/REPA or official-weight CUDA acceptance."
+  },
+  "fp8_base_dtype": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_runtime_fp8_test.py",
+    "scope": "API→YAML→real Iris LoRA constructor converts CPU floating aligned Linear to E4M3/E5M2 before adapter injection, persists matching generation base, and reuses matching prepacked input. Native/residual/hybrid × additive LoRA/LoHa/LoKr × checkpointing on/off perform MNT2/GAS2 updates, frozen packed bits unchanged, direct matching-base generation equality and step2→4 optimizer restoration. Wrong dtype resume refuses preweights; mismatched existing output refuses without overwrite. E5 small scales multiply in FP32 for FP16/BF16 forward/materialization. Full FT ignores setting with warning (including bridge-only Full FT); explicit packed materialization is separate. Decomposed packed branches still refuse. CPU tiny fixtures and frozen fake text encoder only; no CUDA FP8 kernels, memory/speed, official-weight quality, live REST/sample/browser/build acceptance."
   }
 }

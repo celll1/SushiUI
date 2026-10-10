@@ -23,6 +23,8 @@ def load_components(trainer):
         use_pinned_memory=getattr(trainer,"use_pinned_memory",trainer.config.get("use_pinned_memory",TRAINING_DEFAULTS["use_pinned_memory"])),
         train_text_encoder=(getattr(trainer, "train_text_encoder", False) or trainer.config.get("train_text_encoder", False)),
         train_image_encoder=(getattr(trainer, "train_image_encoder", False) or trainer.config.get("train_image_encoder", False))))
+    from core.models.iris_3b.training_quantization import preflight_fp8_resume
+    preflight_fp8_resume(trainer)
     requested = getattr(trainer, "_attention_impl_requested", None)
     resolved = resolve_training_attention_impl(
         trainer.config if requested is None else dict(trainer.config, attention_impl=requested))
@@ -81,6 +83,8 @@ def load_components(trainer):
     validate_loaded_hybrid_training(trainer,components['transformer'])
     if trainer.config.get("blockskip_enable",TRAINING_DEFAULTS["blockskip_enable"]) and getattr(components["transformer"],"_residual_unet_spec",None):
         raise ValueError("Iris folded BlockSkip with residual/hybrid topology is pending")
+    from core.models.iris_3b.training_quantization import apply_fp8_training_base
+    apply_fp8_training_base(trainer,components["transformer"],components["config"])
     trainer.iris_3b_config = components["config"]
     trainer.iris_3b_encoder = components["text_encoder"]
     trainer.iris_text_cache_identity = text_cache_identity(trainer.iris_3b_encoder.cfg)

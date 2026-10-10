@@ -24,12 +24,24 @@ def install_packed_runtime(model,dtype):
     model.t_embedder.forward=MethodType(forward,model.t_embedder)
 
 
+def _install_e5_runtime(module):
+    from types import MethodType
+    import torch.nn.functional as F
+    def dequant(layer,x):
+        # E5 row scales can underflow in FP16 before multiplication.
+        weight=(layer.weight.float()*layer.weight_scale.float()[:,None]).to(x.dtype)
+        bias=layer.bias.to(x.dtype) if layer.bias is not None else None
+        return F.linear(x,weight,bias)
+    module._dequant_forward=MethodType(dequant,module)
+    module._allow_scaled_mm=False
+
+
 def prepare_packed(model,state,dtype):
     from core.models.common.convrot_marker import supported_int8_convrot_marker
     from core.models.common.convrot_int8_linear import ConvRotInt8Linear,require_convrot_int8_runtime
     from core.models.ideogram4.vendor.int8_linear import Int8Linear
     from core.models.ideogram4.vendor.fp8_linear import Fp8Linear
-    codes={torch.int8:"I8",torch.float8_e4m3fn:"F8_E4M3",torch.float32:"F32",torch.uint8:"U8"}
+    codes={torch.int8:"I8",torch.float8_e4m3fn:"F8_E4M3",torch.float8_e5m2:"F8_E5M2",torch.float32:"F32",torch.uint8:"U8"}
     header={key:{"shape":list(value.shape),"dtype":codes.get(value.dtype,str(value.dtype))}
             for key,value in state.items()}
     markers={}
@@ -44,7 +56,7 @@ def prepare_packed(model,state,dtype):
     planned=[]
     allowed=set(expected)
     for key,value in state.items():
-        if not key.endswith(".weight") or value.dtype not in (torch.int8,torch.float8_e4m3fn):continue
+        if not key.endswith(".weight") or value.dtype not in (torch.int8,torch.float8_e4m3fn,torch.float8_e5m2):continue
         path=key.removesuffix(".weight")
         try:original=model.get_submodule(path)
         except AttributeError as exc:raise ValueError(f"Unknown Iris packed Linear: {path}") from exc
@@ -80,6 +92,8 @@ def prepare_packed(model,state,dtype):
         else:
             with torch.device("meta"):
                 replacement=Fp8Linear(original.in_features,original.out_features,original.bias is not None,dtype)
+                replacement.weight=torch.empty(original.weight.shape,dtype=kind,device="meta")
+                if kind==torch.float8_e5m2:_install_e5_runtime(replacement)
         replace_linear(model,path,replacement)
         state[path+".weight_scale"]=state[path+".weight_scale"].reshape(-1)
     install_packed_runtime(model,dtype)
@@ -93,7 +107,7 @@ def convert_model(model,format,*,progress_callback=None):
     from core.models.ideogram4.vendor.int8_linear import Int8Linear,quantize_weight_to_int8
     from core.models.ideogram4.vendor.fp8_linear import Fp8Linear,quantize_weight_to_fp8
     from core.adapters import is_adapter_covered
-    if format not in ("int8","int8_convrot","fp8"):raise ValueError(f"Unsupported Iris quantization: {format}")
+    if format not in ("int8","int8_convrot","fp8","fp8_e5m2"):raise ValueError(f"Unsupported Iris quantization: {format}")
     if any(is_adapter_covered(module) for module in model.modules()):
         raise ValueError("Quantize Iris before installing adapters")
     if any(parameter.device.type!="cpu" for parameter in model.parameters()):
@@ -103,8 +117,8 @@ def convert_model(model,format,*,progress_callback=None):
     audit=[]
     for path,original in list(model.named_modules()):
         if not isinstance(original,nn.Linear):continue
-        alignment=256 if format=="int8_convrot" else 16 if format=="fp8" else 8
-        output_alignment=16 if format=="fp8" else 8
+        alignment=256 if format=="int8_convrot" else 16 if format.startswith("fp8") else 8
+        output_alignment=16 if format.startswith("fp8") else 8
         if original.in_features%alignment or original.out_features%output_alignment:continue
         weight=original.weight.detach().float()
         if not torch.isfinite(weight).all():raise ValueError(f"Iris nonfinite conversion weight: {path}")
@@ -122,9 +136,14 @@ def convert_model(model,format,*,progress_callback=None):
                 replacement=Int8Linear(original.in_features,original.out_features,
                     original.bias is not None,original.weight.dtype,device="cpu")
             else:
-                packed,scale=quantize_weight_to_fp8(weight)
+                if format=="fp8":packed,scale=quantize_weight_to_fp8(weight)
+                else:
+                    maximum=torch.finfo(torch.float8_e5m2).max
+                    scale=weight.abs().amax(dim=1).clamp_min(1e-12)/maximum
+                    packed=(weight/scale[:,None]).clamp(-maximum,maximum).to(torch.float8_e5m2)
                 replacement=Fp8Linear(original.in_features,original.out_features,
                     original.bias is not None,original.weight.dtype)
+                if format=="fp8_e5m2":_install_e5_runtime(replacement)
             recovered=packed.float()*scale.reshape(-1,1)
         replacement.weight=packed.contiguous()
         replacement.weight_scale=scale.reshape(-1).float().contiguous()
@@ -154,7 +173,9 @@ def materialize_model(model,dtype):
             weight=dequantize_int8_convrot_weight(child.weight,child.weight_scale.reshape(-1,1),256).to(dtype)
             kind="int8_convrot"
         else:
-            weight=child.weight.to(dtype)*child.weight_scale.to(dtype).reshape(-1,1)
+            weight=((child.weight.float()*child.weight_scale.float().reshape(-1,1)).to(dtype)
+                    if child.weight.dtype==torch.float8_e5m2
+                    else child.weight.to(dtype)*child.weight_scale.to(dtype).reshape(-1,1))
             kind="int8" if isinstance(child,Int8Linear) else "fp8"
         if not torch.isfinite(weight).all():raise ValueError(f"Iris nonfinite materialized weight: {path}")
         replacement=nn.Linear(child.in_features,child.out_features,bias=child.bias is not None,

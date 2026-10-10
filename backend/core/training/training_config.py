@@ -605,7 +605,7 @@ def _build_train_section(
     train["gradient_checkpointing"] = p.get("gradient_checkpointing", True)
     train["cpu_offload_checkpointing"] = p.get("cpu_offload_checkpointing", TRAINING_DEFAULTS["cpu_offload_checkpointing"])
     train["async_cpu_offload_checkpointing"] = p.get("async_cpu_offload_checkpointing", TRAINING_DEFAULTS["async_cpu_offload_checkpointing"])
-    train["fp8_base_dtype"] = p.get("fp8_base_dtype", None)
+    train["fp8_base_dtype"] = p.get("fp8_base_dtype", _TD["fp8_base_dtype"])
     # MiniMax-H3 joint video+audio objective weight. Read unconditionally; every
     # other architecture ignores it. SSoT: api/param_defaults.TRAINING_DEFAULTS.
     train["audio_loss_weight"] = p.get("audio_loss_weight", _TD["audio_loss_weight"])

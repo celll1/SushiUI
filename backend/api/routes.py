@@ -15559,7 +15559,7 @@ class TrainingRunCreateRequest(BaseModel):
     # Anima Phase D memory optimisations.
     cpu_offload_checkpointing: bool = TRAINING_DEFAULTS["cpu_offload_checkpointing"]
     async_cpu_offload_checkpointing: bool = TRAINING_DEFAULTS["async_cpu_offload_checkpointing"]
-    fp8_base_dtype: Optional[str] = TRAINING_DEFAULTS["fp8_base_dtype"]
+    fp8_base_dtype: Optional[str] = Field(default=TRAINING_DEFAULTS["fp8_base_dtype"], description="Optional frozen-base FP8 conversion. Iris LoRA supports fp8_e4m3fn/fp8_e5m2, preserves shared-core aliases, saves newly converted generation bases in the run directory and reuses matching packed inputs. Iris full-parameter runs ignore this setting with a warning. An incompatible already-packed base is refused.")
     # MiniMax-H3 only: weight of the audio half of its joint objective. `ge=0`
     # matches openapi's `minimum: 0.0` and is not cosmetic -- a negative weight
     # would INVERT the audio gradient, training the audio head away from its

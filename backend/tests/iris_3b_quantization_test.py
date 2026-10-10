@@ -31,7 +31,7 @@ def assert_aliases(model):
     assert model.blocks[1].adaln.core is cores['adaln_img']
 
 
-@pytest.mark.parametrize('format',['int8','int8_convrot','fp8'])
+@pytest.mark.parametrize('format',['int8','int8_convrot','fp8','fp8_e5m2'])
 def test_packed_save_reload_output_gradients_and_core_aliases(tmp_path,format):
     model,cfg=fixture();report=convert_model(model,format)
     assert report['converted']>0 and all(row['relative_weight_rms_error']<.08 for row in report['layers'])

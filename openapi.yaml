@@ -28774,6 +28774,13 @@ components:
         fp8_base_dtype:
           type: 'string'
           nullable: true
+          default: null
+          description: >-
+            Optional frozen-base FP8 conversion. Iris LoRA supports
+            fp8_e4m3fn/fp8_e5m2, preserves shared-core aliases, saves newly converted
+            generation bases in the run directory and reuses matching packed inputs. Iris full-parameter runs
+            ignore this setting with a warning. An incompatible already-packed
+            base is refused.
         audio_loss_weight:
           type: 'number'
           default: 1.0

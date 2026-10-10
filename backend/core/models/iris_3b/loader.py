@@ -102,7 +102,7 @@ def load_model(path, *, dtype=torch.bfloat16):
         if key not in expected or tuple(value.shape) != tuple(expected[key].shape):
             raise ValueError(f"Unexpected Iris tensor or shape: {key}")
         target_dtype = expected[key].dtype
-        if packed and (target_dtype in (torch.int8, torch.uint8, torch.float8_e4m3fn)
+        if packed and (target_dtype in (torch.int8, torch.uint8, torch.float8_e4m3fn, torch.float8_e5m2)
                        or key.endswith(".weight_scale")):
             if value.dtype != target_dtype:
                 raise ValueError(f"Iris packed tensor dtype mismatch: {key}")
@@ -141,7 +141,7 @@ def load_model(path, *, dtype=torch.bfloat16):
 def save_model(model, cfg, path, *, max_shard_bytes=None, extra_metadata=None, dtype=None):
     if dtype not in (None, torch.float32, torch.float16, torch.bfloat16):
         raise ValueError("Iris checkpoint export requires fp32, fp16 or bf16")
-    packed = any(value.dtype in (torch.int8, torch.uint8, torch.float8_e4m3fn)
+    packed = any(value.dtype in (torch.int8, torch.uint8, torch.float8_e4m3fn, torch.float8_e5m2)
                  for value in model.state_dict().values())
     if packed and dtype is not None:
         raise ValueError("Iris packed export must preserve stored dtypes")

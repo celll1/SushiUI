@@ -90,10 +90,10 @@ def _capture(value,grid,target):
     return F.interpolate(image.float(),size=target,mode='bilinear',align_corners=False).to(value.dtype).flatten(2).transpose(1,2)
 
 
-def rewired_forward(model,x,t,y,capture=(),y_mask=None,partition_input=None,control_context=None):
+def rewired_forward(model,x,t,y,capture=(),y_mask=None,partition_input=None,control_context=None,block_capture=None):
     # Native pre/post-processing follows vendor/models/dit.py at the pinned revision.
     if getattr(model, '_residual_unet_spec', None) is None:
-        return type(model).forward(model, x, t, y, capture=capture, y_mask=y_mask,partition_input=partition_input,control_context=control_context)
+        return type(model).forward(model, x, t, y, capture=capture, y_mask=y_mask,partition_input=partition_input,control_context=control_context,block_capture=block_capture)
     validate_topology_identity(model._residual_unet_spec,model.cfg)
     cfg=model.cfg;p=cfg.patch_size
     batch,_,height,width=x.shape
@@ -122,6 +122,7 @@ def rewired_forward(model,x,t,y,capture=(),y_mask=None,partition_input=None,cont
     def execute_main(index,value,context):
         rope,current_grid=context
         image,text=run_region(model,controlled_block(model.blocks[index],control_context,stream="blocks",index=index,grid=current_grid),(value[:,prefix:],value[:,:prefix],cond,rope,rope_txt),main_policy(model,policy,index),index,every)
+        if block_capture is not None:block_capture(f"blocks.{index}",image)
         if index+1 in capture:features[index+1]=_capture(image,current_grid,grid)
         return torch.cat((text,image),dim=1)
     tokens=_stream(model,torch.cat((y,s),dim=1),'main',grid,prefix,
@@ -141,6 +142,7 @@ def rewired_forward(model,x,t,y,capture=(),y_mask=None,partition_input=None,cont
             count=current_grid[0]*current_grid[1]
             shaped=value.reshape(batch*count,p*p,cfg.pixel.hidden_size)
             output=run_region(model,controlled_block(model.pixel_blocks[index],control_context,stream="pixel_blocks",index=index,grid=current_grid),(shaped,current_cond.reshape(batch*count,-1),rope,current_grid),policy,index,every)
+            if block_capture is not None:block_capture(f"pixel_blocks.{index}",output)
             return output.reshape(batch,count,-1)
         pixels=_stream(model,pixels,'pixel',grid,0,(s,region_rope(model,grid,x.device,"pixel",partition_input),grid),execute_pixel,coarse_pixel)
         out=model.final_layer(pixels.reshape(batch*patches,p*p,cfg.pixel.hidden_size))

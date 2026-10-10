@@ -1,6 +1,7 @@
 """Iris-specific control ownership and artifact lifecycle for the native RGB trainer."""
 import math
 import torch
+from api.param_defaults import TRAINING_DEFAULTS
 from .base_controlnet_adapter import BaseControlNetAdapter
 from core.models.iris_3b.control_network import IrisLLLiteControl
 from core.models.iris_3b.standard_control import IrisStandardControl
@@ -34,7 +35,13 @@ class Iris3BControlAdapter(BaseControlNetAdapter):
         else:
             control=IrisLLLiteControl(model,**dimensions).to(device=device,dtype=dtype)
         control.train().requires_grad_(True)
-        if isinstance(control,IrisStandardControl):control.branch.final_layer.requires_grad_(False)
+        if isinstance(control,IrisStandardControl):
+            control.branch.final_layer.requires_grad_(False)
+            for name in ("ac_selective_every","_training_gradient_checkpointing_blocks","_iris_checkpoint_offload","_iris_checkpoint_swap_start"):
+                if hasattr(model,name):setattr(control.branch,name,getattr(model,name))
+            from core.models.iris_3b.attention import install_attention
+            install_attention(control.branch,getattr(self.trainer,"attention_backend",TRAINING_DEFAULTS["attention_backend"]),
+                query_chunk_tokens=self.trainer.config.get("qwen_full_kv_query_chunk_tokens",TRAINING_DEFAULTS["qwen_full_kv_query_chunk_tokens"]))
         return control
 
     def setup_trainable_parameters(self,controlnet):

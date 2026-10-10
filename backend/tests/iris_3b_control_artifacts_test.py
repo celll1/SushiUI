@@ -229,14 +229,14 @@ def test_native_adapter_creation_optimizer_artifact_prediction_and_metadata_resu
     assert_state(model.state_dict(),base);assert all(p.grad is None for p in model.parameters())
 
 
-@pytest.mark.parametrize("bad",["standard","channels","foreign","unfrozen","rank_pretrained","learning_rate","runtime_thaw","integer_condition"])
+@pytest.mark.parametrize("bad",["unknown_type","channels","foreign","unfrozen","rank_pretrained","learning_rate","runtime_thaw","integer_condition"])
 def test_native_adapter_refuses_wrong_owner_or_contract_before_prediction(tmp_path,bad):
     from types import SimpleNamespace
     from core.training.adapters.iris_3b_control_adapter import Iris3BControlAdapter
     model=models("native",True)
     trainer=SimpleNamespace(transformer=model,lllite_conditioning_channels=5,lllite_rank=3,weight_dtype=torch.float32,unet_lr=.01)
-    if bad=="standard":
-        with pytest.raises(ValueError,match="pending"):Iris3BControlAdapter(trainer,"standard",3)
+    if bad=="unknown_type":
+        with pytest.raises(ValueError,match="control type"):Iris3BControlAdapter(trainer,"unknown",3)
         return
     if bad=="channels":
         with pytest.raises(ValueError):Iris3BControlAdapter(trainer,"lllite",True)

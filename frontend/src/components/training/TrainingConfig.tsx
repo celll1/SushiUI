@@ -3678,7 +3678,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   />
                   <span className="text-sm">{isIris3BModel ? "Initialize from base DiT weights" : "Initialize from UNet weights"}</span>
                 </label>
-                <p className="text-xs text-gray-500 mt-1">{isIris3BModel ? "Copies the floating base DiT and its U-Net topology into an independent branch. Uncheck for random initialization. Pretrained weights override this choice. A full trainable DiT branch requires substantially more memory than LLLite." : "Copy UNet encoder weights to ControlNet for faster convergence"}</p>
+                <p className="text-xs text-gray-500 mt-1">{isIris3BModel ? "Copies the floating base DiT and its U-Net topology into an independent branch. Uncheck for random initialization. Pretrained weights override this choice. A full trainable DiT branch requires substantially more memory than LLLite. Gradient checkpointing and checkpoint CPU offload also apply to this branch." : "Copy UNet encoder weights to ControlNet for faster convergence"}</p>
               </div>
             )}
 

@@ -759,3 +759,57 @@ Owner build/type-check/browser acceptance remain open. OpenAPI YAML parses and
 the385-row census check passes. Receipts: TEMP/iris-standard-runner-final.txt,
 TEMP/iris-standard-generated-conditions.txt, TEMP/iris-standard-preview-verified.txt,
 TEMP/iris-standard-exact-resume.txt and TEMP/iris-standard-runner-ui-verified.txt.
+
+
+## Standard branch checkpointing and copied initialization (2026-10-11)
+
+Copied Standard initialization now builds a meta template, validates source
+state before allocating copied storage, and materializes independent weights.
+It no longer allocates a complete random FP32 branch merely to overwrite it.
+Random initialization retains the normal native constructor. Packed copied
+initialization is still explicitly refused; no packed base is mutated.
+
+Native and saved residual/hybrid model forwards export image block outputs
+through an explicit callback after block checkpoint regions. Standard output
+projections use this path instead of temporary block hooks, so backward replay
+executes the same operations after embedding hooks have been removed. Residual
+contexts receive their own dictionary snapshot; hybrid prefix replay cannot
+replace the base forward's residual tensor references.
+
+The existing public gradient-checkpoint flag now enables the branch. It inherits
+trunk block-count limits, blocking/pinned checkpoint-input offload and selective
+interval from the base configuration. PiT follows the native checkpoint policy.
+Training attention backend and full-KV query chunk settings are also installed
+on the branch instead of silently falling back to constructor attention. UI
+and OpenAPI describe the shared checkpoint/offload settings; no defaults change.
+
+CPU receipts cover real branch backward recomputation, output/all-gradient
+equality against checkpointing off across native/residual/hybrid topology and
+all three checkpoint policies, with no/blocking/pinned input offload. Public
+request/YAML/actual runner cases exercise prefix0/2, none/blocking/pinned/both
+offload and query chunk3 through real updates/artifacts. Nonparameter saved
+tensor byte volume decreases with full checkpointing in all three structures.
+This metric counts saved-tensor volume and is not physical CPU/GPU peak memory.
+Official-weight GPU peak/residency/pinned-transfer benefit, packed copied
+initialization and complete block swap/optimizer-group control remain open.
+
+The same flag also checkpoints the full-resolution condition CNN, sharing
+checkpoint-input CPU offload. It returns an explicit feature tensor/field and
+bypasses replay in no-grad previews. Three additional CPU cases compare encoder
+fields and every encoder gradient exactly under no/blocking/pinned offload and
+confirm actual backward replay plus disable behavior. Copied FP16/BF16 source
+state now stays uniform across the branch and new modules; native save/load and
+initial baseline output equality are verified without GPU execution.
+
+Validation: final public branch/runner/trainer/cache group155 passed. Earlier
+wide native control/checkpoint/preview regression552 passed and2 GPU-specific
+cases skipped, with one obsolete Standard-refusal test; that test now checks
+unknown types and the entire artifact group79 passed. Four changed production
+modules compile and import with CUDA untouched. Frontend actual function/JSX
+cases45 passed; static review confirms unchanged schema defaults, shared flag
+operation paths and no-grad/cancellation cleanup. OpenAPI YAML parses and the
+385-row census check passes; counts remain278 bounded CPU,5 bounded GPU,9
+refusal-only,89 foreign static and4 notices. Owner build/type-check/browser,
+full worker/job HTTP and official control GPU acceptance remain open. Receipts:
+TEMP/iris-standard-checkpoint-encoder-final.txt, TEMP/iris-standard-checkpoint-final.txt,
+TEMP/iris-standard-checkpoint-artifacts-verified.txt and TEMP/iris-standard-checkpoint-ui.txt.

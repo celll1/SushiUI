@@ -53,3 +53,7 @@ mutable model context is used. Public training enablement remains gated.
 The optional SushiUI control context receives native noisy pixels, time and
 text so an independent Standard DiT branch can produce zero-initialized
 image-block residuals. Omitted contexts retain native forwarding.
+
+The optional SushiUI `block_capture` callback exports native main/PiT image
+block outputs after checkpoint regions. Standard control uses these explicit
+outputs; backward replay does not depend on temporary block hooks.

@@ -3543,3 +3543,10 @@ continuation and training previews alongside LLLite. Copy/random Standard,
 paired/generated conditions and RGB/RGBA outpaint have bounded CPU receipts.
 Full-worker/live HTTP, packed copy, branch memory controls, official-weight GPU
 and owner UI/build remain open; see the latest control design.
+
+
+Iris Standard control now honors branch gradient checkpointing, trunk prefix
+limits, checkpoint-input CPU offload and training attention/query-chunk settings.
+Copied initialization uses an independent meta-to-floating branch instead of
+overwriting random physical weights. CPU replay/gradient and saved-tensor-volume
+receipts exist; physical GPU memory/transfer benefit and packed copy remain open.

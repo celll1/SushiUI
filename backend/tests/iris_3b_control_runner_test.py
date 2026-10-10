@@ -36,7 +36,7 @@ def runner_constructor(process,train,network,root,output,resume=None):
     return scope["trainer"],seen[0]
 
 
-def prepare(root,output,mode,text_mode,resume=None,control_type="lllite",init_from_base=True):
+def prepare(root,output,mode,text_mode,resume=None,control_type="lllite",init_from_base=True,**settings):
     req=TrainingRunCreateRequest(training_method="controlnet",base_model_path=str(root),
         controlnet_type=control_type,controlnet_init_from_unet=init_from_base,lllite_conditioning_channels=5,lllite_rank=3,
         conditioning_mode="outpaint" if mode=="outpaint_rgb" else mode,outpaint_mask_channel=mode!="outpaint_rgb",bucket_strategy="resize",base_resolutions=[32],
@@ -47,7 +47,7 @@ def prepare(root,output,mode,text_mode,resume=None,control_type="lllite",init_fr
         outpaint_crop_min_area=.25,outpaint_crop_max_area=.55,outpaint_edge_anchor_prob=.7,outpaint_corner_anchor_prob=.2,
         outpaint_known_loss_weight=.2,outpaint_seam_loss_boost=.7,outpaint_seam_ring_width=2,
         outpaint_seam_grad_lambda=.1,outpaint_loss_normalize=True,
-        outpaint_edge_feather_min_px=1.,outpaint_edge_feather_max_px=3.)
+        outpaint_edge_feather_min_px=1.,outpaint_edge_feather_max_px=3.,**settings)
     payload=req.model_dump();payload["_explicit_fields"]=sorted(req.model_fields_set)
     config=yaml.safe_load(TrainingConfigGenerator.generate_controlnet_config(payload,
         run_name="public",base_model_path=str(root),output_dir=str(output)))
@@ -65,6 +65,10 @@ def test_request_yaml_runner_native_updates_and_resume(tmp_path,monkeypatch,mode
     output=tmp_path/"public";process,train,network=prepare(root,output,mode,text_mode,control_type=control_type,init_from_base=init_from_base)
     owner,forwarded=runner_constructor(process,train,network,root,output)
     assert isinstance(owner,Iris3BControlTrainer)
+    if control_type=="standard":
+        assert owner.controlnet.branch.activation_checkpointing==("full" if owner.gradient_checkpointing else "none")
+        for key in ("_training_gradient_checkpointing_blocks","_iris_checkpoint_offload"):
+            assert getattr(owner.controlnet.branch,key)==getattr(owner.transformer,key)
     assert owner.conditioning_channels==(4 if mode=="outpaint" else 3)
     if control_type=="lllite":assert forwarded["lllite_rank"]==3
     assert forwarded["lllite_conditioning_channels"]==5 and forwarded["outpaint_seam_grad_lambda"]==.1
@@ -184,3 +188,26 @@ def test_public_pretrained_control_is_weight_initialization_not_optimizer_resume
             assert all(not p.requires_grad for p in fresh.transformer.parameters())
         finally:fresh.cleanup()
     finally:owner.cleanup()
+
+
+@pytest.mark.parametrize("mode",["none","blocking","pinned","both"])
+@pytest.mark.parametrize("prefix",[0,2])
+def test_public_standard_checkpoint_prefix_offload_and_query_chunks(tmp_path,monkeypatch,mode,prefix):
+    donor,data,root=setup(tmp_path,monkeypatch,"cpu_prefetch");donor.cleanup()
+    data.items[0]["reference_images"]=[data.items[0]["image_path"]]
+    process,train,network=prepare(root,tmp_path/"memory","preprocessor","cpu_prefetch",control_type="standard",
+        gradient_checkpointing=True,dit_gradient_checkpointing_blocks=prefix,
+        cpu_offload_checkpointing=mode in ("blocking","both"),async_cpu_offload_checkpointing=mode in ("pinned","both"),
+        qwen_full_kv_query_chunk_tokens=3)
+    owner,_=runner_constructor(process,train,network,root,tmp_path/"memory")
+    try:
+        branch=owner.controlnet.branch
+        assert branch.activation_checkpointing=="full" and branch._training_gradient_checkpointing_blocks==prefix
+        assert branch._iris_checkpoint_offload==("pinned" if mode in ("pinned","both") else "blocking" if mode=="blocking" else None)
+        assert owner.config["qwen_full_kv_query_chunk_tokens"]==3
+        owner.train([data],num_epochs=3,total_steps=2,batch_size=1,sample_every_n_steps=0,save_every_n_steps=1,
+            enable_bucketing=False,base_resolutions=[32],latent_encoding_mode="swap_onthefly",text_encoding_mode="cpu_prefetch")
+        assert (owner.output_dir/"public_step_000002.safetensors").is_file()
+        assert all(p.grad is None for p in owner.transformer.parameters())
+    finally:owner.cleanup()
+    assert not torch.cuda.is_initialized()

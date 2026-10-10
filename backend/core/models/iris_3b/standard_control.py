@@ -2,6 +2,8 @@
 from copy import deepcopy
 from dataclasses import replace
 import math
+import torch
+from contextlib import nullcontext
 from torch import nn
 from .control_conditioning import IrisControlEncoder
 from .control_network import IrisControlContext
@@ -19,19 +21,22 @@ class IrisStandardControl(nn.Module):
         self.base_contract = base_contract(model)
         self.patch_size = model.cfg.patch_size
         self.control_dimensions = dict(input_channels=input_channels, conditioning_channels=conditioning_channels)
-        self.branch = IrisDiT(deepcopy(model.cfg))
-        if self.base_contract["topology"] is not None:
-            restore_topology(self.branch, deepcopy(self.base_contract["topology"]))
-        if self.base_contract["global_summary"] is not None:
-            install(self.branch, deepcopy(self.base_contract["global_summary"]))
+        with torch.device("meta") if init_from_base else nullcontext():
+            self.branch = IrisDiT(deepcopy(model.cfg))
+            if self.base_contract["topology"] is not None:
+                restore_topology(self.branch, deepcopy(self.base_contract["topology"]))
+            if self.base_contract["global_summary"] is not None:
+                install(self.branch, deepcopy(self.base_contract["global_summary"]))
         if init_from_base:
             state = model.state_dict()
             if set(state) != set(self.branch.state_dict()) or any(not value.is_floating_point() for value in state.values()):
                 raise ValueError("Iris standard copied initialization requires a floating base")
-            self.branch.load_state_dict(state)
+            copied={name:value.detach().to(device="cpu",copy=True) for name,value in state.items()}
+            self.branch.load_state_dict(copied,assign=True)
         self.branch.requires_grad_(True)
         self.branch.final_layer.requires_grad_(False)
         self.branch.activation_checkpointing = "none"
+        self.checkpoint_conditioning = False
         self.encoder = IrisControlEncoder(input_channels=input_channels,
             conditioning_channels=conditioning_channels, patch_size=self.patch_size)
         self.main_input = nn.Linear(conditioning_channels, model.cfg.hidden_size)
@@ -42,11 +47,26 @@ class IrisStandardControl(nn.Module):
         for layer in self.outputs.values():
             nn.init.zeros_(layer.weight)
             nn.init.zeros_(layer.bias)
+        if init_from_base:self.to(dtype=next(self.branch.parameters()).dtype)
+
+    def enable_gradient_checkpointing(self):
+        self.branch.activation_checkpointing = "full"
+        self.checkpoint_conditioning = True
+
+    def disable_gradient_checkpointing(self):
+        self.branch.activation_checkpointing = "none"
+        self.checkpoint_conditioning = False
 
     def context(self, images, *, strength):
         if isinstance(strength,bool) or not isinstance(strength,(int,float)) or not math.isfinite(strength):
             raise ValueError("Iris control strength requires a finite number")
-        return IrisControlContext(self,self.encoder(images),strength)
+        if self.checkpoint_conditioning and self.training and torch.is_grad_enabled():
+            from .checkpointing import run_region
+            from .control_conditioning import IrisControlField
+            values=run_region(self.branch,lambda value:self.encoder(value).values,(images,),"full",0,1)
+            field=IrisControlField(values,self.patch_size)
+        else:field=self.encoder(images)
+        return IrisControlContext(self,field,strength)
 
     def prepare(self, context, noisy, time, text, mask, partition):
         residuals = {}
@@ -59,17 +79,12 @@ class IrisStandardControl(nn.Module):
         handles.append(self.branch.s_embedder.register_forward_hook(main_embedding))
         if self.pixel_input is not None:
             handles.append(self.branch.pixel_embedder.register_forward_hook(pixel_embedding))
-        for stream,blocks in (("blocks",self.branch.blocks),("pixel_blocks",self.branch.pixel_blocks or [])):
-            for index,block in enumerate(blocks):
-                name=f"{stream}.{index}"
-                def capture(module, inputs, output, key=name):
-                    image=output[0] if isinstance(output,tuple) else output
-                    residuals[key]=self.outputs[key.replace(".","__")](image)
-                handles.append(block.register_forward_hook(capture))
+        def capture(key,image):
+            residuals[key]=self.outputs[key.replace(".","__")](image)
         try:
-            self.branch(noisy,time,text,y_mask=mask,partition_input=partition)
+            self.branch(noisy,time,text,y_mask=mask,partition_input=partition,block_capture=capture)
         finally:
             for handle in reversed(handles):handle.remove()
         if set(residuals)!=set(self.target_widths):
             raise ValueError("Iris standard branch must execute every declared image block")
-        return replace(context,block_residuals=residuals)
+        return replace(context,block_residuals=dict(residuals))

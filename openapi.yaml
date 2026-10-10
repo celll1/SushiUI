@@ -30277,7 +30277,7 @@ components:
         controlnet_type:
           type: 'string'
           default: 'standard'
-          description: Iris-3B accepts native Standard DiT and LLLite, using a frozen RGB base and paired references or self-supervised outpaint; Standard is an independent full DiT branch with zero image-block output projections; canonical source preprocessing and pre_generate/on_the_fly generated-condition modes use the same full-source processing then target resize.
+          description: Iris-3B accepts native Standard DiT and LLLite, using a frozen RGB base and paired references or self-supervised outpaint; Standard is an independent full DiT branch with zero image-block output projections and shares the run checkpoint-prefix, gradient-checkpoint and checkpoint-input CPU-offload settings; canonical source preprocessing and pre_generate/on_the_fly generated-condition modes use the same full-source processing then target resize.
         controlnet_pretrained_path:
           type: 'string'
           nullable: true

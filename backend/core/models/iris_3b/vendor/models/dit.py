@@ -269,6 +269,7 @@ class IrisDiT(nn.Module):
         blockskip_config: dict | None = None,
         partition_input=None,
         control_context=None,
+        block_capture=None,
     ) -> IrisOutput:
         """Predict flow velocity.
 
@@ -368,6 +369,7 @@ class IrisDiT(nn.Module):
                     if i in eligible:
                         s = previous_s + (s-previous_s)*inv_keep
                         y = previous_y + (y-previous_y)*inv_keep
+                if block_capture is not None:block_capture(f"blocks.{i}",s)
                 if i + 1 in capture:
                     features[i + 1] = s
                 if kept_indices is not None and i == route_end-1:
@@ -384,6 +386,7 @@ class IrisDiT(nn.Module):
             rope_pix = region_rope(self,grid,x.device,"pixel",partition_input)
             for i, block in enumerate(self.pixel_blocks):
                 pixels = run_region(self, controlled_block(block,control_context,stream="pixel_blocks",index=i,grid=grid), (pixels, s_cond, rope_pix, grid), policy, i, every)
+                if block_capture is not None:block_capture(f"pixel_blocks.{i}",pixels)
             out = self.final_layer(pixels)  # [B*L, p*p, C]
             folded = out.reshape(batch, n_patches, p * p, -1).permute(0, 3, 2, 1)
             folded = folded.reshape(batch, -1, n_patches)

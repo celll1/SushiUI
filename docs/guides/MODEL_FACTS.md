@@ -3550,3 +3550,10 @@ limits, checkpoint-input CPU offload and training attention/query-chunk settings
 Copied initialization uses an independent meta-to-floating branch instead of
 overwriting random physical weights. CPU replay/gradient and saved-tensor-volume
 receipts exist; physical GPU memory/transfer benefit and packed copy remain open.
+
+
+Standard copied initialization now accepts INT8, ConvRot INT8 and both FP8
+formats, constructing an independent floating branch while preserving the packed
+base. CPU receipts cover dtype/storage, artifacts, residual/hybrid topology and
+public-runner update/resume; full-worker/live HTTP and official-weight control
+GPU acceptance remain pending. See the latest control design and385-row census.

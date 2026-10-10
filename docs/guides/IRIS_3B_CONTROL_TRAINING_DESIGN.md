@@ -813,3 +813,37 @@ refusal-only,89 foreign static and4 notices. Owner build/type-check/browser,
 full worker/job HTTP and official control GPU acceptance remain open. Receipts:
 TEMP/iris-standard-checkpoint-encoder-final.txt, TEMP/iris-standard-checkpoint-final.txt,
 TEMP/iris-standard-checkpoint-artifacts-verified.txt and TEMP/iris-standard-checkpoint-ui.txt.
+
+
+## Standard copied initialization from packed bases
+
+Standard control can initialize an independent floating DiT branch from INT8,
+ConvRot INT8, FP8 E4M3 or FP8 E5M2. It shares per-linear materialization with
+full-parameter training, including inverse ConvRot and FP32 E5M2 scale products.
+Only native tensors enter the copied state; quantization buffers are checked
+against the source module inventory. Unknown/missing tensors, malformed scales,
+nonfinite native tensors and unsupported ConvRot markers are refused. Copying
+leaves source storage, packed modules and base execution unchanged; it does not
+restore information lost during quantization. Copied initialization still needs
+a full floating branch in memory.
+
+CPU tests cover FP32/BF16 native copies and artifact restoration, trainable branch
+updates with a frozen packed base, and saved residual/hybrid topology/codecs.
+The public request/YAML/actual runner path updates, saves and resumes Standard
+training from each of the four formats. These runner tests use CPU fixtures and
+a CPU device override; they do not establish full DB-backed worker/job HTTP or
+official-weight control GPU acceptance. ConvRot zero-output comparisons use the
+same input-gradient execution mode on both sides, because its inference and
+training activation paths differ. Frontend copy help and OpenAPI describe packed
+source materialization; defaults, parameter types and initialization choices are
+unchanged. Owner build/type-check/browser and physical GPU memory remain open.
+
+
+Validation (2026-10-11): Standard/runner and existing packed generation,
+quantized training, runtime FP8 and packed NAG regression246 passed;8 additional
+residual/hybrid topology cases passed. Changed production modules compiled and
+imported with CUDA untouched. Frontend actual function/JSX tests45 passed;
+static review confirms the unchanged boolean/default/choice paths and explains
+floating branch memory cost. OpenAPI parses and the385-row census is current;
+status counts are unchanged. Receipts: TEMP/iris-standard-packed-regression.txt,
+TEMP/iris-standard-packed-topology.txt and TEMP/iris-standard-packed-ui.txt.

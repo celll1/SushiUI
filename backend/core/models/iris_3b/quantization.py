@@ -156,6 +156,64 @@ def convert_model(model,format,*,progress_callback=None):
     return {"format":format,"converted":len(audit),"layers":audit}
 
 
+def _materialized_weight(child,dtype,path):
+    from core.models.common.convrot_int8_linear import ConvRotInt8Linear
+    from core.models.ideogram4.vendor.int8_linear import Int8Linear
+    weight=child.weight.detach().to(device="cpu")
+    scale=child.weight_scale.detach().to(device="cpu")
+    shapes={(child.out_features,)}
+    if isinstance(child,ConvRotInt8Linear):shapes.add((child.out_features,1))
+    dtypes={torch.int8} if isinstance(child,Int8Linear) else {torch.float8_e4m3fn,torch.float8_e5m2}
+    if (weight.dtype not in dtypes or tuple(weight.shape)!=(child.out_features,child.in_features)
+        or scale.dtype!=torch.float32 or tuple(scale.shape) not in shapes
+        or not torch.isfinite(scale).all() or (scale<=0).any()):
+        raise ValueError(f"Iris invalid packed geometry or scale: {path}")
+    if isinstance(child,ConvRotInt8Linear):
+        from comfy_kitchen.backends.eager.quantization import dequantize_int8_convrot_weight
+        from core.models.common.quantized_checkpoint_guard import decode_comfy_quant_marker
+        marker=child.comfy_quant.detach().to(device="cpu")
+        if (marker.dtype!=torch.uint8 or marker.ndim!=1 or not 0<marker.numel()<=4096
+            or decode_comfy_quant_marker(marker)!={"format":"int8_tensorwise","convrot":True,"convrot_groupsize":256}
+            or child.convrot_groupsize!=256 or child.in_features%256):
+            raise ValueError(f"Iris invalid ConvRot marker: {path}")
+        weight=dequantize_int8_convrot_weight(weight,scale.reshape(-1,1),child.convrot_groupsize).to(dtype)
+    else:
+        weight=((weight.float()*scale.float().reshape(-1,1)).to(dtype)
+                if weight.dtype==torch.float8_e5m2
+                else weight.to(dtype)*scale.to(dtype).reshape(-1,1))
+    if not torch.isfinite(weight).all():raise ValueError(f"Iris nonfinite materialized weight: {path}")
+    return weight.contiguous()
+
+
+def copied_native_state(model,expected):
+    """Copy a native floating snapshot without changing packed base execution."""
+    from core.models.ideogram4.vendor.int8_linear import Int8Linear
+    from core.models.ideogram4.vendor.fp8_linear import Fp8Linear
+    from core.models.common.convrot_int8_linear import ConvRotInt8Linear
+    dtype=next(model.parameters()).dtype
+    if dtype not in (torch.float32,torch.float16,torch.bfloat16):
+        raise ValueError("Iris copied initialization requires a floating compute dtype")
+    state=model.state_dict()
+    packed={path:child for path,child in model.named_modules() if isinstance(child,(Int8Linear,Fp8Linear))}
+    extras={path+".weight_scale" for path in packed}
+    extras.update(path+".comfy_quant" for path,child in packed.items() if isinstance(child,ConvRotInt8Linear))
+    if set(state)!=set(expected)|extras:
+        raise ValueError("Iris copied initialization state mismatch")
+    copied={}
+    for name,target in expected.items():
+        value=state[name]
+        if tuple(value.shape)!=tuple(target.shape):
+            raise ValueError(f"Iris copied initialization geometry mismatch: {name}")
+        path,_,attribute=name.rpartition(".")
+        if attribute=="weight" and path in packed:
+            copied[name]=_materialized_weight(packed[path],dtype,path)
+        else:
+            if not value.is_floating_point() or not torch.isfinite(value).all():
+                raise ValueError(f"Iris copied initialization requires finite floating native tensors: {name}")
+            copied[name]=value.detach().to(device="cpu",copy=True)
+    return copied
+
+
 def materialize_model(model,dtype):
     from core.models.ideogram4.vendor.int8_linear import Int8Linear
     from core.models.ideogram4.vendor.fp8_linear import Fp8Linear
@@ -168,16 +226,9 @@ def materialize_model(model,dtype):
     if any(child.weight.device.type!="cpu" for _,child in targets):
         raise ValueError("Iris materialization requires CPU-resident packed weights")
     for path,child in targets:
-        if isinstance(child,ConvRotInt8Linear):
-            from comfy_kitchen.backends.eager.quantization import dequantize_int8_convrot_weight
-            weight=dequantize_int8_convrot_weight(child.weight,child.weight_scale.reshape(-1,1),256).to(dtype)
-            kind="int8_convrot"
-        else:
-            weight=((child.weight.float()*child.weight_scale.float().reshape(-1,1)).to(dtype)
-                    if child.weight.dtype==torch.float8_e5m2
-                    else child.weight.to(dtype)*child.weight_scale.to(dtype).reshape(-1,1))
-            kind="int8" if isinstance(child,Int8Linear) else "fp8"
-        if not torch.isfinite(weight).all():raise ValueError(f"Iris nonfinite materialized weight: {path}")
+        weight=_materialized_weight(child,dtype,path)
+        kind=("int8_convrot" if isinstance(child,ConvRotInt8Linear)
+              else "int8" if isinstance(child,Int8Linear) else "fp8")
         replacement=nn.Linear(child.in_features,child.out_features,bias=child.bias is not None,
                               device="meta",dtype=dtype)
         replacement.weight=nn.Parameter(weight.detach().contiguous())

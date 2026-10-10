@@ -28,10 +28,8 @@ class IrisStandardControl(nn.Module):
             if self.base_contract["global_summary"] is not None:
                 install(self.branch, deepcopy(self.base_contract["global_summary"]))
         if init_from_base:
-            state = model.state_dict()
-            if set(state) != set(self.branch.state_dict()) or any(not value.is_floating_point() for value in state.values()):
-                raise ValueError("Iris standard copied initialization requires a floating base")
-            copied={name:value.detach().to(device="cpu",copy=True) for name,value in state.items()}
+            from .quantization import copied_native_state
+            copied=copied_native_state(model,self.branch.state_dict())
             self.branch.load_state_dict(copied,assign=True)
         self.branch.requires_grad_(True)
         self.branch.final_layer.requires_grad_(False)

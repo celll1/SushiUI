@@ -59,8 +59,14 @@ def prepare(root,output,mode,text_mode,resume=None,control_type="lllite",init_fr
 @pytest.mark.parametrize("control_type,init_from_base",[("lllite",True),("standard",True),("standard",False)])
 @pytest.mark.parametrize("mode",["preprocessor","outpaint","outpaint_rgb"])
 @pytest.mark.parametrize("text_mode",["cpu_prefetch","onthefly_gpu"])
-def test_request_yaml_runner_native_updates_and_resume(tmp_path,monkeypatch,mode,text_mode,control_type,init_from_base):
+def test_request_yaml_runner_native_updates_and_resume(tmp_path,monkeypatch,mode,text_mode,control_type,init_from_base,packed_format=None):
     donor,data,root=setup(tmp_path,monkeypatch,text_mode);donor.cleanup()
+    if packed_format is not None:
+        from iris_3b_quantization_test import fixture
+        from core.models.iris_3b.quantization import convert_model
+        from core.models.iris_3b.loader import save_model
+        model,cfg=fixture();assert convert_model(model,packed_format)["converted"]>0
+        root=save_model(model,cfg,root)
     data.items[0]["reference_images"]=[data.items[0]["image_path"]]
     output=tmp_path/"public";process,train,network=prepare(root,output,mode,text_mode,control_type=control_type,init_from_base=init_from_base)
     owner,forwarded=runner_constructor(process,train,network,root,output)
@@ -120,7 +126,7 @@ def test_request_yaml_runner_native_updates_and_resume(tmp_path,monkeypatch,mode
         path=output/"public_step_000002.safetensors"
         assert path.is_file() and path.with_name(path.stem+"_optimizer.pt").is_file()
         assert any(not torch.equal(value,owner.controlnet.state_dict()[key]) for key,value in before.items())
-        for key,value in base.items():assert torch.equal(value,owner.transformer.state_dict()[key])
+        for key,value in base.items():assert torch.equal(value.view(torch.uint8),owner.transformer.state_dict()[key].view(torch.uint8))
         process2,train2,network2=prepare(root,output,mode,text_mode,"latest",control_type=control_type,init_from_base=init_from_base)
         resumed,received=runner_constructor(process2,train2,network2,root,output)
         try:
@@ -211,3 +217,8 @@ def test_public_standard_checkpoint_prefix_offload_and_query_chunks(tmp_path,mon
         assert all(p.grad is None for p in owner.transformer.parameters())
     finally:owner.cleanup()
     assert not torch.cuda.is_initialized()
+
+
+@pytest.mark.parametrize("format",["int8","int8_convrot","fp8","fp8_e5m2"])
+def test_public_standard_packed_base_updates_artifact_and_resume(tmp_path,monkeypatch,format):
+    test_request_yaml_runner_native_updates_and_resume(tmp_path,monkeypatch,"preprocessor","cpu_prefetch","standard",True,packed_format=format)

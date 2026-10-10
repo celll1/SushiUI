@@ -183,3 +183,76 @@ def test_condition_encoder_checkpoint_replay_preserves_fields_and_all_gradients(
         torch.testing.assert_close(p.grad,q.grad,rtol=0,atol=0)
     control.disable_gradient_checkpointing()
     assert not control.checkpoint_conditioning and control.branch.activation_checkpointing=="none"
+
+
+@pytest.mark.parametrize("format",["int8","int8_convrot","fp8","fp8_e5m2"])
+@pytest.mark.parametrize("dtype",[torch.float32,torch.bfloat16])
+def test_packed_base_copy_materializes_independent_native_weights(format,dtype,tmp_path):
+    from iris_3b_quantization_test import fixture
+    from core.models.iris_3b.quantization import convert_model,materialize_model
+    from core.models.iris_3b.control_artifacts import save_control,load_control
+    model,_=fixture();model.to(dtype=dtype);assert convert_model(model,format)["converted"]>0
+    before={name:value.view(torch.uint8).clone() for name,value in model.state_dict().items()}
+    modules={name:id(module) for name,module in model.named_modules()}
+    reference=deepcopy(model);materialize_model(reference,dtype)
+    control=IrisStandardControl(model,input_channels=4,conditioning_channels=5,init_from_base=True)
+    for name,value in reference.state_dict().items():
+        assert torch.equal(value,control.branch.state_dict()[name]),name
+    assert all(parameter.dtype==dtype for parameter in control.parameters())
+    base_storage={value.data_ptr() for value in model.state_dict().values()}
+    assert not base_storage & {value.data_ptr() for value in control.state_dict().values()}
+    if dtype==torch.float32:
+        x=torch.randn(2,3,8,12,requires_grad=True);condition=torch.rand(2,4,8,12)
+        time=torch.tensor([150.,700.]);text=torch.randn(2,8,2,32);mask=torch.ones(2,8,dtype=torch.long)
+        baseline=model(x,time,text,y_mask=mask).x.detach()
+        optimizer=torch.optim.AdamW((p for p in control.parameters() if p.requires_grad),lr=.003)
+        for step in range(3):
+            optimizer.zero_grad()
+            actual=model(x,time,text,y_mask=mask,control_context=control.context(condition,strength=.7)).x
+            if step==0:assert torch.equal(actual,baseline)
+            actual.square().mean().backward();optimizer.step()
+        assert any(p.grad is not None and p.grad.abs().sum()>0 for p in control.branch.blocks.parameters())
+        assert all(p.grad is None and not p.requires_grad for p in model.parameters())
+    path=tmp_path/"packed-source-control.safetensors"
+    save_control(control,model,path,step=3,epoch=1)
+    restored,_=load_control(path,model,device="cpu",dtype=dtype)
+    for name,value in control.state_dict().items():assert torch.equal(value,restored.state_dict()[name]),name
+    for name,value in model.state_dict().items():assert torch.equal(value.view(torch.uint8),before[name]),name
+    assert modules=={name:id(module) for name,module in model.named_modules()}
+    assert not hasattr(model,"_iris_full_initialization")
+    assert not torch.cuda.is_initialized()
+
+
+@pytest.mark.parametrize("damage",["unknown_buffer","missing_scale","zero_scale","nonfinite_scale","column_scale","wrong_marker","nonfinite_native"])
+def test_copied_packed_base_refuses_malformed_state_without_mutation(damage):
+    from iris_3b_quantization_test import fixture
+    from core.models.iris_3b.quantization import convert_model
+    model,_=fixture();convert_model(model,"int8_convrot" if damage=="wrong_marker" else "int8")
+    layer=model.modulation_cores["adaln_img"]
+    if damage=="unknown_buffer":layer.register_buffer("foreign",torch.ones(1))
+    elif damage=="missing_scale":del layer.weight_scale
+    elif damage=="zero_scale":layer.weight_scale.zero_()
+    elif damage=="nonfinite_scale":layer.weight_scale[0]=float("inf")
+    elif damage=="column_scale":layer.weight_scale=layer.weight_scale[:,None]
+    elif damage=="wrong_marker":layer.comfy_quant.zero_()
+    else:model.final_layer.linear.bias[0]=float("nan")
+    before={name:value.view(torch.uint8).clone() for name,value in model.state_dict().items()}
+    with pytest.raises(ValueError):IrisStandardControl(model,input_channels=3,conditioning_channels=5,init_from_base=True)
+    for name,value in model.state_dict().items():assert torch.equal(value.view(torch.uint8),before[name]),name
+
+
+@pytest.mark.parametrize("profile",["residual","hybrid"])
+@pytest.mark.parametrize("format",["int8","int8_convrot","fp8","fp8_e5m2"])
+def test_packed_copy_preserves_saved_unet_topology_and_codecs(profile,format):
+    from core.models.iris_3b.quantization import convert_model,materialize_model
+    model=models(profile,True);assert convert_model(model,format)["converted"]>0
+    before={name:value.view(torch.uint8).clone() for name,value in model.state_dict().items()}
+    reference=deepcopy(model);materialize_model(reference,torch.float32)
+    control=IrisStandardControl(model,input_channels=3,conditioning_channels=5,init_from_base=True)
+    for name,value in reference.state_dict().items():assert torch.equal(value,control.branch.state_dict()[name]),name
+    image=torch.randn(2,3,16,24,requires_grad=True);time=torch.tensor([150.,725.])
+    text=torch.randn(2,8,2,32);mask=torch.ones(2,8,dtype=torch.long)
+    baseline=model(image,time,text,y_mask=mask).x
+    actual=model(image,time,text,y_mask=mask,control_context=control.context(torch.rand_like(image),strength=.7)).x
+    assert torch.equal(actual,baseline)
+    for name,value in model.state_dict().items():assert torch.equal(value.view(torch.uint8),before[name]),name

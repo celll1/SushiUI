@@ -30284,7 +30284,7 @@ components:
         controlnet_init_from_unet:
           type: 'boolean'
           default: true
-          description: Standard ControlNet can initialize from UNet. Native Iris Standard copies the floating base DiT and saved U-Net topology when true, initializes randomly when false, and uses zero block-output projections in both cases. Native pretrained weights override initialization. Native Iris LLLite creates zero-output projections and does not copy base weights for either flag value.
+          description: Standard ControlNet can initialize from UNet. Native Iris Standard copies the base DiT and saved U-Net topology into an independent floating branch when true (INT8, ConvRot and FP8 sources are dequantized without changing the base), initializes randomly when false, and uses zero block-output projections in both cases. Native pretrained weights override initialization. Native Iris LLLite creates zero-output projections and does not copy base weights for either flag value.
         lllite_conditioning_channels:
           type: 'integer'
           default: 32

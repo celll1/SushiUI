@@ -5562,24 +5562,16 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   </div>
                 )}
 
-                {/* Stochastic Rounding.
-                    Applies to BF16 parameters only (should_use_stochastic_rounding
-                    returns false for FP16/FP32), so the control is disabled when
-                    the run will not have BF16 parameters. That is NOT simply the
-                    dtype dropdown: train_runner forces weight_dtype=bf16 for the
-                    architectures in FORCED_BF16_ARCHITECTURES below whatever the
-                    dropdown says, and it leaves SD1.5 / SDXL / Flux 2 on the
-                    configured dtype (fp16 by default).
-                    It used to be nested inside the Schedule-Free block and
-                    limited to the two Ring Buffer optimizers, which made it
-                    unreachable for a default configuration. Every optimizer here
-                    supports it except AdamW, which updates all of its parameters
-                    in one call with no per-parameter seam to apply it at. */}
+                {/* Iris LoRA rounding follows trainable adapter dtype. */}
                 {optimizer !== "adamw" && (() => {
                   const forcedBf16 = FORCED_BF16_ARCHITECTURES.has(
                     getModelArchitecture(baseModelPath) ?? ""
                   );
-                  const bf16Params = forcedBf16 || weightDtype === "bf16" || trainingDtype === "bf16";
+                  const iris = getModelArchitecture(baseModelPath) === "iris_3b";
+                  const parameterDtype = iris && trainingMethod !== "full_finetune" ? loraDtype : weightDtype;
+                  const bf16Params = iris
+                    ? parameterDtype === "bf16"
+                    : forcedBf16 || weightDtype === "bf16" || trainingDtype === "bf16";
                   return (
                     <div className="col-span-2">
                       <label className={`block text-xs mb-1 ${bf16Params ? "text-gray-300" : "text-gray-500"}`}>
@@ -5602,13 +5594,28 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                         <option value="off">Off</option>
                       </select>
                       <p className="text-xs text-gray-500 mt-1">
-                        {bf16Params
-                          ? "Rounds each BF16 parameter update up or down with probability equal to its fractional part. Without it, an update smaller than half a BF16 step is rounded away every step and the weight never changes. Some full fine-tune routes force this on when not specified and refuse an explicit Off."
-                          : `Unavailable: this run's parameters are ${weightDtype.toUpperCase()}. Stochastic rounding applies to BF16 parameters only. Set the weight or training dtype to BF16 to enable it.`}
+                        {iris
+                          ? bf16Params
+                            ? "Rounds BF16 trainable updates stochastically. Iris leaves Not specified off. Mixed base/LoRA dtypes require compatible autocast. Adafactor uses the shared per-parameter implementation when On. Running rounding consumes RNG; new Iris checkpoints restore its stream on resume."
+                            : `Unavailable for ${parameterDtype?.toUpperCase() ?? "unset"} trainable parameters. Iris LoRA uses LoRA dtype; full fine-tuning uses weight dtype. Set that dtype to BF16 to enable rounding.`
+                          : bf16Params
+                            ? "Rounds each BF16 parameter update up or down with probability equal to its fractional part. Without it, an update smaller than half a BF16 step is rounded away every step and the weight never changes. Some full fine-tune routes force this on when not specified and refuse an explicit Off."
+                            : `Unavailable: this run's parameters are ${weightDtype.toUpperCase()}. Stochastic rounding applies to BF16 parameters only. Set the weight or training dtype to BF16 to enable it.`}
                       </p>
                     </div>
                   );
                 })()}
+
+                {optimizer === "adamw" && params.optimizer_stochastic_rounding === true && (
+                  <p className="col-span-2 text-xs text-amber-400">
+                    This recipe requests stochastic rounding, but ordinary AdamW cannot apply it.
+                    Choose a supported optimizer or
+                    <button type="button" className="underline ml-1" disabled={!schemaTrainingDefaults}
+                      onClick={() => {
+                        if (schemaTrainingDefaults) updateParam("optimizer_stochastic_rounding", schemaTrainingDefaults.optimizer_stochastic_rounding);
+                      }}>reset to the schema default</button>.
+                  </p>
+                )}
 
                 {/* Ring-buffer-only allocator choice. SenseNova full
                     fine-tuning REFUSES those two optimizers without it. */}

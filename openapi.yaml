@@ -28070,7 +28070,11 @@ components:
             trainable weights are bf16 with no fp32 master and
             round-to-nearest leaves a measured 84.5% of elements frozen at any
             step count. An explicit `false` on such a route is refused rather
-            than silently overridden.
+            than silently overridden. Iris leaves unspecified rounding off;
+            explicit true rounds only BF16 trainable tensors (LoRA uses
+            lora_dtype, full fine-tuning uses weight_dtype). Adafactor uses
+            the shared per-parameter implementation when true. Ordinary
+            torch AdamW has no supported seam and reports the option unapplied.
           example: null
         optimizer_state_host_resident:
           type: 'boolean'

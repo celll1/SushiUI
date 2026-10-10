@@ -6,11 +6,11 @@
 未個別評価の項目は未完了の評価・実装作業です。個別 GPU 検証と API／owner UI acceptance は別 gate です。
 
 - 全 defaults: 385
-- CPU 一部検証: 159
+- CPU 一部検証: 160
 - CPU 拒否検証（未実装）: 6
 - GPU 一部検証: 5
 - 他architecture専用（静的評価）: 44
-- 未個別評価: 169
+- 未個別評価: 168
 - 現状未消費・shared 通知: 1
 - 静的確認・モデル入力非適用: 1
 - Defaults declaration SHA-256: `98af0c0d08fad9c1c32eb03bed452794b6221b02f8f2a23aadcca4aaf9a10cfc`
@@ -63,7 +63,7 @@
 | `optimizer_schedule_free_r` | `0.0` | CPU 一部検証: [backend/tests/iris_3b_optimizer_options_test.py](../../backend/tests/iris_3b_optimizer_options_test.py)<br>tiny Iris実full trainer・通常AdamWで指定flagが無効である旨を名前付き通知し、1更新/保存を完了。Lion Schedule-Freeはfactory/fallback前の拒否を検証。UI capabilityとレシピ復元の静的レビューは[optimizer audit](../audits/IRIS_3B_GPU_BNB8_2026_10.md)。有効RingBuffer経路のIris学習数値、GPU、Block Swap併用、実API/UIは未受入。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `optimizer_schedule_free_weight_lr_power` | `2.0` | CPU 一部検証: [backend/tests/iris_3b_optimizer_options_test.py](../../backend/tests/iris_3b_optimizer_options_test.py)<br>tiny Iris実full trainer・通常AdamWで指定flagが無効である旨を名前付き通知し、1更新/保存を完了。Lion Schedule-Freeはfactory/fallback前の拒否を検証。UI capabilityとレシピ復元の静的レビューは[optimizer audit](../audits/IRIS_3B_GPU_BNB8_2026_10.md)。有効RingBuffer経路のIris学習数値、GPU、Block Swap併用、実API/UIは未受入。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `optimizer_use_radam` | `False` | CPU 一部検証: [backend/tests/iris_3b_optimizer_options_test.py](../../backend/tests/iris_3b_optimizer_options_test.py)<br>tiny Iris実full trainer・通常AdamWで指定flagが無効である旨を名前付き通知し、1更新/保存を完了。Lion Schedule-Freeはfactory/fallback前の拒否を検証。UI capabilityとレシピ復元の静的レビューは[optimizer audit](../audits/IRIS_3B_GPU_BNB8_2026_10.md)。有効RingBuffer経路のIris学習数値、GPU、Block Swap併用、実API/UIは未受入。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
-| `optimizer_stochastic_rounding` | `None` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
+| `optimizer_stochastic_rounding` | `None` | CPU 一部検証: [backend/tests/iris_3b_stochastic_rounding_test.py](../../backend/tests/iris_3b_stochastic_rounding_test.py)<br>tiny native full/LoRA×FP32/BF16×None/False/True、ordinary Adafactor、body/bridge group、step2→4。BF16の実更新を独立random-word carryと照合、scratch上限2×最大parameter、再開直前weights/moments完全復元。BF16 full/LoRAとFP32 LoRAは継続結果完全一致。FP32 fullは有限更新のみ受入、最大weight差2.643466e-5/state差3.725290e-8を記録し連続実行一致は未受入。mixed base/LoRA dtype2 caseはBF16 autocast下でtrainable dtype判定を確認、autocastなしは非対応。AdamW未適用通知2 case、API/YAML/edit tri-state6 case。Irisの未指定はoff。公式weight/GPU/fused/mutable/offload/MNT/他adapter family/長期品質・性能は未受入。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `optimizer_state_host_resident` | `False` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/arch_capabilities.py](../../backend/api/arch_capabilities.py) |
 | `lora_rank` | `16` | CPU 一部検証: [backend/tests/iris_3b_lora_test.py](../../backend/tests/iris_3b_lora_test.py)<br>dense additive／DoRA の train／save／generate／resume。packed DoRA は明示拒否。 | [backend/core/training/adapters/iris_3b_adapter.py](../../backend/core/training/adapters/iris_3b_adapter.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `lora_alpha` | `16` | CPU 一部検証: [backend/tests/iris_3b_lora_test.py](../../backend/tests/iris_3b_lora_test.py)<br>dense additive／DoRA の train／save／generate／resume。packed DoRA は明示拒否。 | [backend/core/training/adapters/iris_3b_adapter.py](../../backend/core/training/adapters/iris_3b_adapter.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |

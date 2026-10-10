@@ -2431,3 +2431,77 @@ failures without changing the production scaler path. Changed backend/test files
 compile, real route/trainer imports and tests leave CUDA uninitialized, and the
 census consistency check passes. Current385-option counts:159 bounded CPU,
 5 bounded GPU,6 refusal-only,44 foreign static,169 unassessed and2 notices.
+
+
+## Stochastic rounding and trainable dtype (2026-10-10)
+
+| Surface | Implemented evidence | Remaining acceptance |
+|---|---|---|
+| `optimizer_stochastic_rounding` tri-state | Native Iris full/LoRA, FP32/BF16, None/off/on through actual ordinary Adafactor and six API/YAML/edit cases | Official-weight GPU, fused/mutable/offload, MNT, other adapter families and long-run quality/cost |
+| BF16 round/write and resume | Independent random-word carry oracle for every actual rounded update; scratch pool at most2×largest parameter elements; step2→4 exact weight/moment continuation | Old checkpoints without saved RNG and other combinations |
+| FP32 LoRA/no-op | No rounding writes even when On; exact weight/moment continuation | GPU and other combinations |
+| FP32 full continuation | Checkpoint weights/moments restore exactly before the next update; finite state/counters and measured drift | Continuous-run equivalence is not accepted |
+| Mixed base/LoRA dtype | BF16 base/FP32 LoRA and FP32 base/BF16 LoRA, BF16 autocast; rounding follows optimizer-owned trainable dtype | Without compatible autocast these cases fail dtype matching; no acceptance for that setting |
+| Ordinary AdamW | Two actual BF16 full/LoRA cases report rounding unapplied and make no stochastic write; restored On recipe is visible in UI | Stochastic rounding through ordinary AdamW remains unsupported |
+
+Twelve trainer cases train to4, retain real step2 weight/optimizer/state files,
+and resume to the same target. All optimizer-owned weights and moments restore
+exactly at the first resumed update. BF16 full/LoRA and FP32 LoRA match the
+uninterrupted final weights and moments bitwise. None/off do not attach the
+rounding seam; Iris leaves unspecified rounding off. FP32 On can attach the
+Adafactor implementation but makes no stochastic BF16 write. These checks use
+actual native gradients and a frozen deterministic CPU encoder fixture.
+
+FP32 full does not match the continuous final result. The first resumed raw
+backward has a maximum gradient difference2.980232e-8 despite exact restored
+weights/moments. Final maximum weight difference is2.643466e-5 and moment/state
+difference3.725290e-8, the same measured values for all three rounding choices.
+This identifies a numerical continuation limitation independent of BF16
+stochastic writes; it does not establish its ultimate cause or any image-quality
+effect. Acceptance here covers exact restoration and finite continuation only,
+not parity. The test records this drift instead of widening a parity tolerance.
+
+Actual rounding writes compare with an independently drawn uniform16-bit carry
+and integer truncation using a preserved CPU RNG state. At least one write
+differs from nearest rounding; no persistent parameter-sized master collection
+is created. Checkpoint continuation restores the stream for the BF16 cases.
+Two mixed-dtype LoRA cases establish that the optimizer's BF16 parameter dtype,
+not the frozen base or autocast dtype, decides whether rounding writes occur.
+They require compatible BF16 autocast; the attempted autocast-off matrix fails
+with dtype mismatch and is not counted as support.
+
+Adafactor's implementation switch previously replaced a step already wrapped by
+the LR scheduler, losing optimizer-call tracking and emitting an override
+warning. The shared patch now preserves that tracking through a weak optimizer
+reference. Three analytical scheduler tests compare actual native Adafactor
+updates and LR progression with patching before/after scheduler creation,
+including re-patching. An actual per-parameter fused update now also marks the
+scheduler call as performed; a gradient-free return does not. This removes the
+false ordering warning when hooks perform the updates outside optimizer.step().
+Iris checks the tracked calls and final scheduler position.
+No optimizer numerical algorithm or default is changed by this fix.
+
+Static frontend review covers Iris-specific trainable dtype selection, tri-state
+persistence, the AdamW restored-On warning/reset using the schema default and
+mixed-dtype/autocast explanation. The API's existing nullable boolean default
+remains central and unchanged; OpenAPI describes Iris's unspecified-off and
+optimizer/dtype boundary. Owner build/type-check/UI and GPU acceptance remain
+pending. Main advanced to862d9fa6: private stage teacher/student ownership and
+strict experimental weight reload are verified; original source identity is
+preserved. Its12 coarse Anima blocks2048→1024 plus learned bridges reach200
+updates on329 tensors, but held CFG4 images show severe fragmentation and bands.
+The recipe is rejected for default quality and still retains native-width outer
+features. Private tensor reload is not public lineage or optimizer resume; there
+is no accepted Iris GQA stage mapping or further Iris adoption from this result.
+
+
+Final verification:200 CPU cases and22 subtests pass (55 rounding/restoration/
+scheduler cases and145 Iris optimizer/memory/fused accumulation/scaler cases).
+Twelve CUDA-only cases are skipped, including a ring-buffer construction test
+that previously lacked its CUDA guard. The shared attachment fixture's two
+missing non-fused state fields are initialized; production construction is not
+bypassed. The sixteen false fused Adafactor ordering warnings disappear; only
+pytest's already-imported-anyio assertion-rewrite notice remains. Changed
+backend/test files compile, real route/optimizer imports and tests leave CUDA
+uninitialized. Census consistency passes:160 bounded CPU,5 bounded GPU,
+6 refusal-only,44 foreign static,168 unassessed and2 notices out of385.

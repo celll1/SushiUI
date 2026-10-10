@@ -1078,5 +1078,10 @@
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_gradient_controls_test.py",
     "scope": "Native tiny Iris full/LoRA ordinary AdamW、GAS1/2、clip factor0/.25、warmup2、probe有効、spike log factor0/8。実gradientから独立計算したparameter別clip係数/scale更新、global clip前のtop norm、step10/20のprobeとclip記録、step12 checkpoint→20再開時のprocess-local scale再学習を確認。API→YAML→編集、中央default/OpenAPI整合も確認。全factor/warmup値・probe無効のIris統合・fused/mutable/offload・公式重み/GPU・長期spike baseline/500件limit・性能は未受入。"
+  },
+  "optimizer_stochastic_rounding": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_stochastic_rounding_test.py",
+    "scope": "tiny native full/LoRA×FP32/BF16×None/False/True、ordinary Adafactor、body/bridge group、step2→4。BF16の実更新を独立random-word carryと照合、scratch上限2×最大parameter、再開直前weights/moments完全復元。BF16 full/LoRAとFP32 LoRAは継続結果完全一致。FP32 fullは有限更新のみ受入、最大weight差2.643466e-5/state差3.725290e-8を記録し連続実行一致は未受入。mixed base/LoRA dtype2 caseはBF16 autocast下でtrainable dtype判定を確認、autocastなしは非対応。AdamW未適用通知2 case、API/YAML/edit tri-state6 case。Irisの未指定はoff。公式weight/GPU/fused/mutable/offload/MNT/他adapter family/長期品質・性能は未受入。"
   }
 }

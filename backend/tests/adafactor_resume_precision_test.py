@@ -63,3 +63,52 @@ def test_factory_patches_restore_without_replacing_standard_step():
     optimizer = OptimizerFactory.create_optimizer("adafactor", [parameter], learning_rate=.01)
     assert optimizer.load_state_dict.__func__.__name__ == "adafactor_load_state_dict"
     assert optimizer.step.__func__ is Adafactor.step
+
+
+@pytest.mark.parametrize("scheduler_first", [False, True])
+def test_patch_retains_scheduler_step_tracking(scheduler_first):
+    import warnings
+    parameter = torch.nn.Parameter(torch.ones(3, 4))
+    reference = torch.nn.Parameter(parameter.detach().clone())
+    kwargs = dict(lr=.01, relative_step=False, scale_parameter=False, warmup_init=False)
+    optimizer, native = Adafactor([parameter], **kwargs), Adafactor([reference], **kwargs)
+    if not scheduler_first:
+        patch_adafactor_fused(optimizer)
+    scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lambda step: 1 - step / 4)
+    native_scheduler = torch.optim.lr_scheduler.LambdaLR(native, lambda step: 1 - step / 4)
+    if scheduler_first:
+        patch_adafactor_fused(optimizer)
+        patch_adafactor_fused(optimizer)
+    with warnings.catch_warnings(record=True) as recorded:
+        warnings.simplefilter("always")
+        for step in range(3):
+            assert optimizer.param_groups[0]["lr"] == pytest.approx(.01 * (1 - step / 4))
+            for tensor in [parameter, reference]:
+                tensor.grad = torch.linspace(.02, .5, 12).reshape(3, 4)
+            optimizer.step()
+            native.step()
+            assert optimizer._opt_called
+            scheduler.step()
+            native_scheduler.step()
+            torch.testing.assert_close(parameter, reference, rtol=0, atol=0)
+    assert not recorded
+    assert getattr(optimizer.step, "_wrapped_by_lr_sched", False)
+
+
+def test_scheduler_recognizes_actual_fused_parameter_update():
+    import warnings
+    parameter = torch.nn.Parameter(torch.ones(3, 4))
+    optimizer = Adafactor([parameter], lr=.01, relative_step=False, scale_parameter=False, warmup_init=False)
+    scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lambda step: 1 - step / 4)
+    patch_adafactor_fused(optimizer)
+    optimizer.step_param(parameter, optimizer.param_groups[0])
+    assert not getattr(optimizer, "_opt_called", False)
+    parameter.grad = torch.full_like(parameter, .2)
+    optimizer.step_param(parameter, optimizer.param_groups[0])
+    assert optimizer._opt_called
+    assert optimizer.state[parameter]["step"] == 1
+    with warnings.catch_warnings(record=True) as recorded:
+        warnings.simplefilter("always")
+        scheduler.step()
+    assert not recorded
+    assert optimizer.param_groups[0]["lr"] == pytest.approx(.0075)

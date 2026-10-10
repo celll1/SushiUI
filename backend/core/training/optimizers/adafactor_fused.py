@@ -115,12 +115,9 @@ def adafactor_step_param(self, p, group):
     if p.dtype in {torch.float16, torch.bfloat16}:
         p.copy_(p_data_fp32)
 
-    # Last, and only on the path that actually wrote: the census is armed by
-    # setup_update_census for EVERY fused-backward optimizer, but only the two
-    # ring-buffer ones used to call this, so an armed census reported every
-    # parameter missing on a correct Adafactor run -- the one optimizer
-    # SenseNova's full fine-tune allows. Recorded here rather than in the hook
-    # so the early return above (no gradient) stays uncounted.
+    # Count completed writes only; gradient-free parameters return above.
+    # Fused updates bypass the scheduler's wrapped step().
+    self._opt_called = True
     record_param_update(self, p)
 
 
@@ -176,32 +173,19 @@ def patch_adafactor_state_loading(optimizer: Adafactor):
 
 
 def patch_adafactor_fused(optimizer: Adafactor):
-    """
-    Patch Adafactor optimizer to support per-parameter updates.
-
-    Adds:
-    - step_param(): Update single parameter (called by hook)
-    - step(): Fallback batch update (if hooks not registered)
-
-    Args:
-        optimizer: Adafactor optimizer instance to patch
-
-    Example:
-        >>> from transformers import Adafactor
-        >>> from core.training.optimizers.adafactor_fused import patch_adafactor_fused
-        >>>
-        >>> optimizer = Adafactor(model.parameters())
-        >>> patch_adafactor_fused(optimizer)
-        >>>
-        >>> # Register hooks
-        >>> for param in model.parameters():
-        >>>     if param.requires_grad:
-        >>>         param.register_post_accumulate_grad_hook(
-        >>>             lambda tensor: optimizer.step_param(
-        >>>                 tensor, live_param_group(optimizer, tensor)[0])
-        >>>         )
-    """
+    """Expose per-parameter updates and preserve scheduler call tracking."""
+    scheduler_tracks_step = getattr(optimizer.step, "_wrapped_by_lr_sched", False)
     optimizer.step_param = adafactor_step_param.__get__(optimizer)
     optimizer.step = adafactor_step.__get__(optimizer)
+    # Keep scheduler call tracking when replacing its wrapped step.
+    if scheduler_tracks_step:
+        import weakref
+        optimizer_ref = weakref.ref(optimizer)
+        def tracked_step(*args, **kwargs):
+            owner = optimizer_ref()
+            owner._opt_called = True
+            return adafactor_step(owner, *args, **kwargs)
+        tracked_step._wrapped_by_lr_sched = True
+        optimizer.step = tracked_step
     patch_adafactor_state_loading(optimizer)
     print("[AdafactorFused] Optimizer patched with fused backward support")

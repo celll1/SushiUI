@@ -15793,6 +15793,9 @@ class TrainingRunCreateRequest(BaseModel):
     def _rewiring_training_method_valid(self):
         from core.training.training_config import _detect_arch
         architecture = _detect_arch(self.base_model_path)
+        if architecture == "iris_3b":
+            from core.models.iris_3b.training_contract import validate_training_objective
+            validate_training_objective(self.model_dump())
         if architecture == "anima":
             from core.models.anima.partition_training import validate_training_options
             validate_training_options(self.model_dump(), method=self.training_method)
@@ -16019,9 +16022,14 @@ class TrainingRunCreateRequest(BaseModel):
     ]
 
     # Unified Training Framework (Phase 2)
-    noise_process: str = "auto"  # "auto", "ddpm", "flow"
-    prediction_target: str = "auto"  # "auto", "epsilon", "velocity", "sample"
-    strict_validation: bool = False  # Abort training if mismatch detected
+    noise_process: str = Field(default=TRAINING_DEFAULTS["noise_process"],
+        description="Iris-3B accepts auto or flow only; incompatible objectives are rejected before model weights load.",
+        json_schema_extra={"example": "auto"})
+    prediction_target: str = Field(default=TRAINING_DEFAULTS["prediction_target"],
+        description="Iris-3B accepts auto or velocity only, matching its native RGB flow objective.",
+        json_schema_extra={"example": "auto"})
+    strict_validation: bool = Field(default=TRAINING_DEFAULTS["strict_validation"],
+        description="Controls generic mismatch validation; does not allow unsupported Iris-3B noise or prediction objectives.")
     sdxl_micro_conditioning: bool = TRAINING_DEFAULTS["sdxl_micro_conditioning"]
     # VAE swap (arch-independent; full fine-tune only). sdxl_vae_type below is a
     # read-only alias kept so an existing run's config still loads.

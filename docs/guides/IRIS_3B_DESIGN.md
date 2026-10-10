@@ -1591,3 +1591,27 @@ The saved AdamW8bit-trained adapter also completes production-mixin
 1024px/100-step generation with309 targets, all100 raw predictions finite and
 the adapter SHA matching training. The image is coherent fox/fur/snow; the
 bnb audit records PNG/allocator scope without attributing quality improvement.
+
+
+### Native objective detection and pre-load validation
+
+Shared prediction detection previously reported DDPM/epsilon for Iris. The
+actual official FP32, ConvRot and saved BF16 full headers reproduce it; native
+config inspection now returns flow/velocity for each. Actual Iris flow math
+was already correct, so the finding concerns labels/auto resolution rather than
+claiming earlier GPU updates used a DDPM loss.
+
+Iris requests now accept noise_process auto/flow and prediction_target
+auto/velocity only, independently of strict_validation. API request validation
+and direct trainer component hooks reject incompatible objectives before real
+weights/TE load. Raw full generation of training YAML now uses central auto
+rather than legacy add_noise. Directory/single/shard, metadata precedence,
+invalid native flow, API/YAML/edit and actual tiny full updates are checked;
+related CPU regression totals107 passes. OpenAPI/runtime description/default
+agreement and frontend optional types/payload/restoration are reviewed. Restored
+invalid choices remain visible and correctable; new incompatible choices are
+disabled. Owner build/typecheck/browser and live REST remain pending.
+
+See `docs/audits/IRIS_3B_OBJECTIVE_CONTRACT_2026_10.md` and its JSON for exact
+scope. Census is128 bounded CPU reviews, five bounded GPU reviews,
+250 individual reviews pending and two notices, total385.

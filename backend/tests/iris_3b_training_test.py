@@ -26,7 +26,7 @@ def fixture():
     torch.manual_seed(30)
     pixels, noise = torch.randn(2,3,8,12), torch.randn(2,3,8,12)
     trainer = SimpleNamespace(transformer=model, iris_3b_config=cfg, device=torch.device("cpu"),
-        training_dtype=torch.float32, weight_dtype=torch.float32, mixed_precision=False,
+        training_dtype=torch.float32, weight_dtype=torch.float32, mixed_precision=False, attention_backend="native",
         _active_mnt_noise=noise, reconstruction_loss_weight=0., repa_enable=False,
         train_unet=True, train_text_encoder=False, learning_rate=.0001, config={},
         text_encoder=torch.nn.Linear(32,32), convergence_diagnostics_enable=False,

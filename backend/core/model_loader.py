@@ -93,14 +93,19 @@ class ModelLoader:
 
         Args:
             model_path: Path to model file or directory
-            model_type: Model type ("sd15", "sdxl", "zimage")
+            model_type: Architecture identity from detect_model_type
 
         Returns:
             Dict with keys:
                 - noise_process: "ddpm" or "flow"
                 - prediction_target: "epsilon", "velocity", or "sample"
-                - source: "modelspec", "state_dict", "legacy", "inferred"
+                - source: "modelspec", "state_dict", "legacy", "inferred", "iris_native_config"
         """
+        if model_type == "iris_3b":
+            from core.models.iris_3b.loader import inspect_package
+            inspect_package(model_path)
+            return {"noise_process": "flow", "prediction_target": "velocity",
+                    "source": "iris_native_config"}
         try:
             metadata = {}
             state_dict_keys = []

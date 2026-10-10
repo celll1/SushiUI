@@ -29662,12 +29662,17 @@ components:
         noise_process:
           type: 'string'
           default: 'auto'
+          description: Iris-3B accepts auto or flow only; incompatible objectives are rejected before model weights load.
+          example: auto
         prediction_target:
           type: 'string'
           default: 'auto'
+          description: Iris-3B accepts auto or velocity only, matching its native RGB flow objective.
+          example: auto
         strict_validation:
           type: 'boolean'
           default: false
+          description: Controls generic mismatch validation; does not allow unsupported Iris-3B noise or prediction objectives.
         sdxl_micro_conditioning:
           type: 'boolean'
           default: true

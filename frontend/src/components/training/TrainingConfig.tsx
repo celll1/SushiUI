@@ -576,9 +576,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
   // Unified Training Framework settings
   // Unified Training Framework (Phase 3j: migrated to params)
-  const noiseProcess = params.noise_process ?? "auto";
-  const predictionTarget = params.prediction_target ?? "auto";
-  const strictValidation = params.strict_validation ?? false;
+  const noiseProcess = params.noise_process ?? schemaTrainingDefaults?.noise_process;
+  const predictionTarget = params.prediction_target ?? schemaTrainingDefaults?.prediction_target;
+  const strictValidation = params.strict_validation ?? schemaTrainingDefaults?.strict_validation;
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -656,7 +656,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   // / resolve_timestep_convention(). SD15/SDXL flip between the two
   // conventions depending on noise_process (ops/sd_sdxl_ops.py ddpm/flow
   // branches), so "auto" cannot be resolved client-side.
-  const getTimestepConvention = (modelPath: string, noiseProcessValue: string): "t0" | "t1" | "auto" => {
+  const getTimestepConvention = (modelPath: string, noiseProcessValue: string | undefined): "t0" | "t1" | "auto" => {
     const arch = getModelArchitecture(modelPath);
     if (arch === "sensenova" || arch === "sensenova_sdxl_chimera" || arch === "minit2i") return "t1";
     if (arch === "sd15" || arch === "sdxl") {
@@ -4422,13 +4422,18 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       Noise Process
                     </label>
                     <select
-                      value={noiseProcess}
+                      value={noiseProcess ?? ""}
+                      disabled={noiseProcess === undefined}
                       onChange={(e) => updateParam("noise_process", e.target.value)}
                       className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
                     >
                       <option value="auto">Auto (detect from model)</option>
-                      <option value="ddpm">DDPM (Scheduled, for SDXL/SD1.5)</option>
-                      <option value="flow">Flow Matching (Linear, for Z-Image)</option>
+                      {isIris3BModel && noiseProcess !== undefined
+                        && !["auto", "ddpm", "flow"].includes(noiseProcess) && (
+                        <option value={noiseProcess} disabled>Unsupported restored value ({noiseProcess})</option>
+                      )}
+                      <option value="ddpm" disabled={isIris3BModel}>DDPM (Scheduled, for SDXL/SD1.5)</option>
+                      <option value="flow">Flow Matching</option>
                     </select>
                     <p className="text-xs text-gray-500 mt-1">
                       How noise is added during training. Auto-detect uses model&apos;s original configuration.
@@ -4440,19 +4445,30 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       Prediction Target
                     </label>
                     <select
-                      value={predictionTarget}
+                      value={predictionTarget ?? ""}
+                      disabled={predictionTarget === undefined}
                       onChange={(e) => updateParam("prediction_target", e.target.value)}
                       className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
                     >
                       <option value="auto">Auto (detect from model)</option>
-                      <option value="epsilon">Epsilon (predict noise)</option>
+                      {isIris3BModel && predictionTarget !== undefined
+                        && !["auto", "epsilon", "velocity", "sample"].includes(predictionTarget) && (
+                        <option value={predictionTarget} disabled>Unsupported restored value ({predictionTarget})</option>
+                      )}
+                      <option value="epsilon" disabled={isIris3BModel}>Epsilon (predict noise)</option>
                       <option value="velocity">Velocity (predict direction)</option>
-                      <option value="sample">Sample (predict x₀)</option>
+                      <option value="sample" disabled={isIris3BModel}>Sample (predict x₀)</option>
                     </select>
                     <p className="text-xs text-gray-500 mt-1">
                       What the model predicts during training. Auto-detect uses model&apos;s original configuration.
                     </p>
                   </div>
+
+                  {isIris3BModel && <p className="text-xs text-amber-400">
+                    Iris requires flow matching and velocity prediction. Other objectives
+                    are rejected even when strict validation is off. For a restored recipe,
+                    select Auto or the native objective above.
+                  </p>}
 
                   {!vaeSwapUnsupported && trainingMethod === "full_finetune" && (
                     <VaeSwapSourceSelector
@@ -4650,7 +4666,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     <input
                       type="checkbox"
                       id="strict-validation"
-                      checked={strictValidation}
+                      checked={Boolean(strictValidation)}
                       onChange={(e) => updateParam("strict_validation", e.target.checked)}
                       className="w-4 h-4"
                     />

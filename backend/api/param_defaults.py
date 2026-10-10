@@ -3688,6 +3688,7 @@ FULL_FINETUNE_TRAIN_TEXT_ENCODER_DEFAULTS_BY_ARCH: Dict[str, bool] = {
     "sensenova": False,
     # H3 aligned Full keeps the caption conditioner frozen.
     "minimax_h3": False,
+    "iris_3b": False,
 }
 
 

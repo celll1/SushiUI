@@ -1776,3 +1776,41 @@ Its matched222 updates reduce field error but held outputs still fail compositio
 and retain a horizontal band, so the recipe is rejected as a default remedy.
 Teacher compute/memory are separately recorded. Guided conditional/unconditional
 field retention is only the next experiment; no Iris training loss/default changes.
+
+
+### Concept exposure continuation and raw YAML preflight
+
+The real tiny native full/LoRA trainers now have occurrence-aware restart evidence:
+fixed multiplier2 and uniform_int2..3, caption shuffling, CFG-null shared across
+MNT2, GAS2, swap_onthefly/cpu_prefetch, strict and rebase_remaining. Saving at
+MNT step2 and resuming through4 reproduces noisy RGB, times, text embeddings and
+masks bitwise. There are two optimizer updates, not four; rebase saves its version2
+ledger, strict does not. LoRA final weights match exactly. Full initial restored
+weights match exactly, but its first restarted forward differs by4.47e-8 and a
+selected weight gradient by6.82e-13 on the measured CPU case. Across the three
+full cases, final weight maximum absolute difference is1.49e-8, moment difference
+up to7.45e-9, and optimizer group settings are identical. These are measured
+numerical differences, with their kernel cause unproved; no production resume
+repair is claimed. Full assertions use rtol1e-7/atol2e-8, forward rtol1e-6/atol1e-7.
+Dataset changes, other concept settings and GPU continuation remain acceptance work.
+
+Raw YAML preparation now invokes Iris objective/component/bridge validation before
+dataset preparation. The minimal full YAML generator previously inherited generic
+train_text_encoder=true despite Iris having no TE training implementation; the
+central architecture-default table now declares false. New raw full/LoRA tests
+verify that default and the pre-load image-component/cache-policy refusals. Existing
+API and direct trainer validation remain. No API fields were added.69 related
+concept, bridge and component CPU cases pass; py_compile and real imports leave
+CUDA uninitialized. An initial test launch used a nonexistent suite filename and
+was rerun with the correct component suite. UI concept controls, API type, defaults,
+capability guard and resume-policy choices were statically reviewed; owner build,
+typecheck/browser and actual worker execution remain unverified. Census is139
+bounded CPU,5 bounded GPU,6 pending-component refusals,44 foreign-model static
+reviews,189 unassessed and2 notices, total385.
+
+Main d24a4ee2 adds a no-training Anima restored-stage diagnostic over12 cases and
+28 blocks: fitted field error improves while restored block20 feature error does
+not. Its normalized image-grid diagnostic has six CPU tests. This motivates a
+matched field-only versus intermediate-feature-alignment experiment, without
+proving a generation cause or accepting a public remedy. No Iris training loss,
+structural initialization or defaults adopt this experimental change.

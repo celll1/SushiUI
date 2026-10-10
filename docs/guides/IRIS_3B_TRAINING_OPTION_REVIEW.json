@@ -968,5 +968,15 @@
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_bridge_training_test.py",
     "scope": "native y_embedderのfull/LoRA train/freeze、train_unet=falseのbridge-only、個別LR/明示0、既定group維持。実tiny2更新→保存full/LoRA推論一致→step3 optimizer counters継続を6設定×2methodで検証。API/YAML/edit/runner scopeとOpenAPI/runtime/中央default一致。LoRAはLinear branch、fullはnorm含むbridge全parameter。101関連CPUテスト成功。明示bridge制御の他adapter family、packed/hybrid/block swap/GPU・実worker/owner UIは未受入。"
+  },
+  "concept_batch_order": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_concept_order_test.py",
+    "scope": "tiny native full/LoRA、fixed2・uniform_int2..3、swap_onthefly/cpu_prefetch、caption shuffle・CFG-null・MNT2/GAS2。step2→4 の再開入力列は完全一致、LoRA最終重み完全一致、full最終重みはFP32許容差付き。全concept選択/alias/倍率/GPU・公開worker・UIは未受入。"
+  },
+  "resume_dataset_change_policy": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_concept_order_test.py",
+    "scope": "変更なしdatasetのstrict/rebase_remainingでconcept倍率full/LoRA再開。保存ledger version2をrebaseで確認。実dataset選択変更・保持dataset内部変更拒否・existing policyは未検証、このsubsetでその機能の完了を主張しない。"
   }
 }

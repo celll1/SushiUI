@@ -296,6 +296,8 @@ class IrisDiT(nn.Module):
 
         patches = F.unfold(x, kernel_size=p, stride=p).transpose(1, 2)  # [B, L, p*p*C]
         s = self.s_embedder(patches)
+        from core.models.iris_3b.partition_global import inject
+        s = inject(self, x, s, partition_input)
         t_emb = self.t_embedder(t)  # [B, 1, D]
         cond = F.silu(t_emb)
 

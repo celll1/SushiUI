@@ -40,7 +40,7 @@ def test_core_weighted_loss_all_parameter_and_bridge_gradients(count,halo,weight
     crop=lambda value,box:value[...,p*box.top:p*box.bottom,p*box.left:p*box.right]
     for region in plan.regions:
         output=reference(crop(noisy,region.input),time,other_text,y_mask=ctx.attention_mask,
-            partition_input=IrisPartitionInput(plan.full_height,plan.full_width,region.input)).x
+            partition_input=IrisPartitionInput(plan.full_height,plan.full_width,region.input,noisy)).x
         prediction=crop(output,region.core_in_input)
         error=(prediction-crop(target,region.core)).square().mean((1,2,3))
         x0=crop(noisy,region.core)-sigma*prediction

@@ -85,6 +85,15 @@ def load_model(path, *, dtype=torch.bfloat16):
     if prefixed:
         from .residual_unet import restore_topology
         restore_topology(model, topology)
+        from core.models.common.single_file_format import read_metadata
+        from .partition_global import install as install_global, METADATA_KEY
+        raw_global = read_metadata(str(weights)).get(METADATA_KEY)
+        if raw_global is not None:
+            with torch.device("meta"):
+                specification = json.loads(raw_global)
+                if not isinstance(specification, dict):
+                    raise ValueError("Iris global summary checkpoint declaration requires an object")
+                install_global(model, specification, dtype=dtype)
     expected = model.state_dict()
     if prefixed:
         tensors, _ = read_state_dict(str(weights))
@@ -149,6 +158,8 @@ def save_model(model, cfg, path, *, max_shard_bytes=None, extra_metadata=None, d
                 "has_text_encoder": "false", "has_vae": "false"}
     from .residual_unet import model_topology_metadata
     metadata.update(model_topology_metadata(model))
+    from .partition_global import metadata as global_metadata
+    metadata.update(global_metadata(model))
     initialization=getattr(model,"_iris_full_initialization",None)
     if initialization is not None:
         metadata["iris_full_initialization"]=json.dumps(initialization,sort_keys=True)

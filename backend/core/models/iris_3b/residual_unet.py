@@ -102,6 +102,8 @@ def rewired_forward(model,x,t,y,capture=(),y_mask=None,partition_input=None):
     from .partition import region_rope,validate_input
     if partition_input is not None:validate_input(partition_input,grid)
     s=model.s_embedder(F.unfold(x,kernel_size=p,stride=p).transpose(1,2))
+    from .partition_global import inject
+    s=inject(model,x,s,partition_input)
     t_emb=model.t_embedder(t);cond=F.silu(t_emb)
     y=y[:,:cfg.text_len]
     if model._adapter_needs_mask:

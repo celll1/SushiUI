@@ -9,6 +9,7 @@ class IrisPartitionInput:
     full_height:int
     full_width:int
     box:PartitionBox
+    full_pixels:torch.Tensor | None = None
 
 
 def validate_input(value,grid=None):

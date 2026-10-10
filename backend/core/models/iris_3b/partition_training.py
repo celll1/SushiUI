@@ -97,6 +97,8 @@ def backward_regions(trainer,ctx,*,plan,backward_scale):
     embeddings=ctx.text_embeddings.to(device=trainer.device,dtype=trainer.weight_dtype)
     mask=ctx.attention_mask.to(trainer.device)
     noisy,model_time,noise,sigma=prepare_training_pair(trainer,clean,ctx.timesteps)
+    from .partition_global import NAME as GLOBAL_NAME
+    summary_pixels=noisy.to(trainer.weight_dtype) if getattr(trainer.transformer,GLOBAL_NAME,None) is not None else None
     target=(noise-clean).float();weight=float(trainer.reconstruction_loss_weight)
     if not math.isfinite(weight) or not 0<=weight<=1:raise ValueError('Iris reconstruction weight requires [0,1]')
     crop=lambda value,box:value[...,p*box.top:p*box.bottom,p*box.left:p*box.right]
@@ -115,7 +117,7 @@ def backward_regions(trainer,ctx,*,plan,backward_scale):
             if check is not None:check()
             with precision():
                 prediction=trainer.transformer(crop(noisy,region.input).to(trainer.weight_dtype),model_time,
-                    embeddings,y_mask=mask,partition_input=IrisPartitionInput(plan.full_height,plan.full_width,region.input)).x
+                    embeddings,y_mask=mask,partition_input=IrisPartitionInput(plan.full_height,plan.full_width,region.input,summary_pixels)).x
             prediction=crop(prediction,region.core_in_input).float()
             expected=crop(target,region.core)
             if prediction.shape!=expected.shape:raise ValueError('Iris partition prediction disagrees with supervised core')

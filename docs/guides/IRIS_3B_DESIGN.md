@@ -738,6 +738,7 @@ reviews, one unused-key notice, 317 pending individual reviews).
 | Depth / restoration | Public dedicated API, shared queue panel and gallery/raw-depth download; CPU ASGI plus official-weight native GPU depth / 9-tile restoration verified | Owner UI/build, live lifecycle/resource acceptance and broader quality / downstream training |
 | Iris U-net/hybrid | Public residual/hybrid full/LoRA; native RGB teacher fitting/rollback, public initialization job/publication, lineage, streams, gradients, packed artifacts, train/resume and generation CPU verified | Block swap/partition integration and actual-weight GPU acceptance |
 | Iris partition training | Native/residual/hybrid Full/LoRA region backward, global coordinates, loss oracle, MNT/GAS, checkpoint/resume, API/YAML/runner and UI settings wired; CPU subset verified | Global summaries, swap/fused/auxiliary combinations, live REST and CUDA/owner UI/quality acceptance |
+| Iris global-summary foundation | RGB patch/coordinate summaries, zero-init trunk residual, PiT conditioning, explicit full-noisy-canvas region input and strict full-checkpoint restore; private CPU numerical subset | Public Full/LoRA setup, optimizer ownership and resume, API/UI enablement, CUDA performance and quality |
 | OpenAPI / public defaults / frontend | Image model/default/sampler and generation CFG controls wired; static review | Remaining advanced controls, full operation review; owner build |
 | Native VAE training | Non-applicable to VAE-free Iris | Public preflight refusal |
 
@@ -3893,3 +3894,75 @@ and exact API/OpenAPI partition-description equality are verified again with
 CUDA uninitialized.30 frontend unit tests and syntax parsing pass. Census and
 diff checks remain clean; global summaries and the stated extended combinations
 continue as unfinished implementation work.
+
+
+### 2026-10-10: RGB global-summary forward and artifact foundation
+
+Official licensing is checked again against the live [Hugging Face model
+card](https://huggingface.co/speridlabs/iris-3b) and pinned upstream
+[LICENSE](https://raw.githubusercontent.com/speridlabs/iris-3b/a8d15239dea469aba042cfa56ca3bb4e450d5ebc/LICENSE).
+The card declares Apache-2.0 for released weights and separately identifies
+Qwen3-VL-4B-Instruct's Apache-2.0 license. The code LICENSE is Apache License
+2.0. Existing LICENSE, NOTICE and provenance remain preserved.
+
+The private RGB global adapter summarizes channel-major native pixel patches
+plus full-canvas normalized coordinates. Learned low-rank queries pool the
+full noisy image into summary tokens; local patch queries retrieve a residual
+for the main patch embeddings. The output projection initializes to zero,
+so adding the module initially preserves the original forward. Joint DiT
+attention still updates text per region; the module does not cache or reuse an
+updated text prefix. PiT receives the resulting trunk conditioning rather than
+an independently approximated pixel/text attention cache.
+
+Native and residual/hybrid forwards use the same injection. Region input now
+carries the full noisy RGB tensor explicitly alongside immutable canvas
+geometry; checkpoint recomputation does not depend on mutable model context.
+Sequential region backward supplies the full canvas only when a saved summary
+module exists and converts its dtype once, avoiding an extra full-image copy
+for ordinary region runs. Summary features and weights are recomputed per
+region: shared-module gradients accumulate through conventional backward.
+
+Single-file Full checkpoints include a versioned geometry/algorithm declaration
+and all module parameters. The loader installs the module on meta before its
+strict expected-state check. Missing or undeclared weights, incompatible
+geometry/algorithm, nonfinite weights, boolean dimension/version fields and a
+null declaration refuse. A rank limit of512 and summary-token limit of256
+bound this implementation. No central training defaults are changed.
+
+CPU evidence covers an independently written channel/patch/coordinate and
+matrix-product oracle (including all parameter/input gradients), native,
+residual and hybrid forward/gradient comparisons with checkpointing on/off,
+nonzero-origin regions and full frames, outside-region pixel gradients,
+zero-init equivalence and saved full-frame generation restoration. All saved
+parameter bits match after restoration. Restored floating forward maximum
+absolute differences measured7.8231e-8(native),5.2154e-8(residual/hybrid);
+comparison uses an absolute two-FP32-epsilon bound, not a bit-exact-forward
+claim. Two/four-region core loss and sequential gradients are also compared
+with a summed full-noise oracle for an already installed summary module.
+
+Public global-summary enablement still refuses before weights load. The next
+step is to wire Full setup and optimizer/save/resume ownership, then assess
+LoRA structural-payload ownership and extend API/UI controls. The six canonical
+and legacy global options remain unassessed in the authoritative census:
+242 bounded CPU,5 bounded GPU,9 refusal-only,89 foreign static,36 unassessed,
+4 notices (385 total). Private forward/artifact evidence does not promote those
+options to a public implementation claim. No GPU memory/throughput/quality or
+owner build/browser acceptance is inferred. Owner main remains3a9e6063 and
+is read-only; ongoing U-Net work remains subject to later integration checks.
+
+
+The final global foundation suite passes39 cases, including both FP8 E4M3/E5M2
+packed bases with floating summary weights and strict raw-bit checkpoint
+restoration.114 existing native, quantization, residual/hybrid, region-forward
+and real partition train/resume cases pass in the broader run (153 selected
+cases covered across the final runs; the39-case rerun overlaps that selection).
+All changed backend modules compile and real api.routes import completes with
+CUDA uninitialized. The census check and whitespace diff check pass. Existing
+API early refusal and UI pending-state contracts remain unchanged; no frontend
+build, type-check or browser acceptance is claimed.
+
+
+An additional44 existing compile-contract, RNG fallback and actual CPU
+FX/AOT forward/backward cases pass after the native-forward change. Default
+module absence retains native output/gradient behavior. This establishes CPU
+compile regression evidence only, not CUDA/Inductor compilation acceptance.

@@ -44,3 +44,8 @@ selects both trunk and PiT rotary rows from the full-canvas tables; omitted
 geometry retains native behavior. Partition training dispatch remains outside
 this vendor tree. This changes the attention canvas for local regions and is
 not an assertion of full-frame attention equivalence.
+
+The optional SushiUI RGB global-summary adapter adds a zero-initialized residual
+before trunk attention. PiT consumes the resulting trunk conditioning. Region
+forwards carry full noisy pixels explicitly in immutable partition input; no
+mutable model context is used. Public training enablement remains gated.

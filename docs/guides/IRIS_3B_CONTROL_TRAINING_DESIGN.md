@@ -216,7 +216,7 @@ bases remain frozen and are bound by the control artifact geometry. Saved global
 summaries require explicit matching dimensions and remain frozen; a control run
 cannot introduce new summary weights. Partitioned control, routing, folded BlockSkip,
 block swapping/grouped transfer and torch.compile currently refuse rather than
-silently losing conditioning. Native training samples remain pending.
+silently losing conditioning. Native training samples are wired in the receipt below.
 
 Native checkpoint names share the exact step stem with optimizer/state sidecars.
 Latest selection validates the full native control payload and filename/metadata
@@ -254,17 +254,71 @@ included in the 405-case claim. Logs: `iris-control-trainer-global-geometry.txt`
 and `iris-control-method-head-baseline.txt`.
 
 The public runner/API/frontend control capability is still disabled. Standard
-native control, controlled samples and generation lifecycle, preprocessing/cache,
+native control, public controlled-sample/generation lifecycle, preprocessing/cache,
 partition loss, additional auxiliary/memory/optimizer combinations and official
 GPU/owner UI acceptance remain required. The public 385-option census therefore
 keeps the 20 control options unassessed.
+
+## Native controlled sampling receipt (2026-10-10)
+
+Native pixel sampling now accepts an explicit control context. It validates the
+base geometry, full batch/canvas/device and absence of a partition box before
+sampling. CFG repeats image fields in null/positive batch order; NAG appends the
+same image fields for its extra negative-attention branch. Condition tensors are
+not implicitly repeated inside native attention modules. Plain sampling retains
+the old calls when no control context is supplied.
+
+Both the manual native trainer `generate_sample` entry and the shared training
+loop's direct architecture sample dispatcher apply control. Per-prompt source
+paths take priority; otherwise paired previews use a dataset reference image and
+outpaint previews use the dataset image. Missing/unreadable conditions refuse
+rather than producing an unconditioned preview. RGB and RGB/fractional-known-mask
+conditioning are supported. Outpaint reuses the shared resize/crop/feather builder,
+starts generated areas from noise and restores hard known-region pixels exactly.
+Preview crop epoch is fixed at zero so comparisons across training updates keep
+the same known area. The native planner uses the effective `run_seed`, rebuilding
+if continuation changes that seed; the SD shared planner is not changed.
+
+The separate control module temporarily adopts the sampler device/eval mode and
+restores residency/mode on success, cancellation or error. Field construction is
+under no-grad; preexisting control gradients, base/control weights and training
+RNG are preserved. Native per-block control hooks and temporary NAG attention
+bindings are removed after callback cancellation or a failure inside a projection.
+
+New tests:216 tiny CPU cases. A 144-case native/residual/hybrid matrix covers all
+three samplers, constant/linear CFG (including scale-one dynamic CFG), NAG on/off
+and one/two distinct image fields. Outputs agree with independently installed
+projection-input hooks and explicit affine formulas. Thirty-six actual native
+trainer previews cover RGB/three-channel outpaint/four-channel outpaint, explicit
+and dataset source paths, sampler/NAG variation and exact known pixels. Six
+invalid-context cases and six actual failure cases verify refusal/cleanup. Eight
+actual shared training runs save conditioned step previews across four text
+residency modes and paired/outpaint training. Fifteen packed/floating sampling
+cases verify zero-up and strength-zero bit-exact no-op, active control effect and
+base isolation for INT8, ConvRot, FP8 E4M3/E5M2. One planner case verifies stable
+preview geometry and effective seed changes.
+
+Related final CPU regression:358 passed, including actual native trainer
+continuation, previous Full/LoRA previews, generation, NAG/packed NAG and schedule
+contracts. Changed backend files compile; real imports including API routes keep
+CUDA uninitialized. Host TEMP log: `iris-control-sampling-regression.txt`, terminal
+exit 0. Earlier logs: `iris-control-sampling-first.txt` (108 passed) and
+`iris-control-sampling-expanded.txt` (200 passed). No official-weight GPU or UI
+acceptance is claimed.
+
+This does not register control in the public runner/API/frontend or generation
+manager. The native standard branch, preprocessing/condition cache, strict
+continuation sidecar policy, memory/partition/auxiliary combinations, public
+control strength/window/discovery and official-weight acceptance remain required.
+All 20 public control-option census rows remain unassessed; private core and tiny
+CPU previews do not establish public feature parity.
 
 ## Required next gates
 
 - Extend the private attention bindings to retained-token routing, shared-base
   lifecycle, packed bases, compile/offload combinations and physical GPU acceptance.
-- Register the native trainer in the real runner/API; complete controlled sample
-  cancellation, preprocessing/cache and public optimizer/RNG/dataset continuation
+- Register the native trainer and controlled previews in the real runner/API;
+  complete preprocessing/cache and public optimizer/RNG/dataset continuation
   acceptance on nontrivial datasets and official weights, including strict policy
   for missing/corrupt optimizer/state sidecars (artifact-only restore is not a
   full continuation receipt).

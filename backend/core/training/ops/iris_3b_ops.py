@@ -294,12 +294,14 @@ def generate_sample(trainer, ctx):
         def progress(completed, total, clean):
             if ctx.step_progress_callback is not None:
                 ctx.step_progress_callback(completed, total)
-        output = sample(model, trainer.iris_3b_config, positive, negative,
-            width=ctx.width, height=ctx.height, steps=ctx.num_inference_steps,
-            cfg_scale=ctx.guidance_scale, seed=ctx.seed, sampler=ctx.sampler,
-            device=trainer.device, step_callback=progress,
-            cancelled=cancelled, guidance=guidance, nag_negative=nag_negative,
-            attention_type=trainer.attention_backend, schedule_type=ctx.schedule_type)
+        from core.models.iris_3b.control_sampling import sample_control
+        with sample_control(trainer,ctx) as control_options:
+            output = sample(model, trainer.iris_3b_config, positive, negative,
+                width=ctx.width, height=ctx.height, steps=ctx.num_inference_steps,
+                cfg_scale=ctx.guidance_scale, seed=ctx.seed, sampler=ctx.sampler,
+                device=trainer.device, step_callback=progress,
+                cancelled=cancelled, guidance=guidance, nag_negative=nag_negative,
+                attention_type=trainer.attention_backend, schedule_type=ctx.schedule_type,**control_options)
         from core.pipeline_backends.iris_3b import pixels_to_image
         return pixels_to_image(output)
     finally:

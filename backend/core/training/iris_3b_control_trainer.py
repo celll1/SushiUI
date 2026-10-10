@@ -43,6 +43,15 @@ class Iris3BControlTrainer(ControlNetTrainer):
             raise ValueError("Iris control adapter requires an Iris transformer")
         self.adapter = Iris3BControlAdapter(self, self.controlnet_type, self.conditioning_channels)
 
+    def get_outpaint_planner(self):
+        from .crop_planner import OutpaintControlPlanner
+        if self._outpaint_planner is None or self._outpaint_planner.seed != self.run_seed:
+            self._outpaint_planner=OutpaintControlPlanner(seed=self.run_seed,
+                min_area=self.outpaint_crop_min_area,max_area=self.outpaint_crop_max_area,
+                edge_anchor_prob=self.outpaint_edge_anchor_prob,corner_anchor_prob=self.outpaint_corner_anchor_prob,
+                edge_feather_min_px=self.outpaint_edge_feather_min_px,edge_feather_max_px=self.outpaint_edge_feather_max_px)
+        return self._outpaint_planner
+
     def save_checkpoint(self, step, epoch):
         path = self.output_dir / f"{self.run_name}_step_{step:06d}.safetensors"
         self.adapter.save_checkpoint(self.controlnet, step, epoch, path)
@@ -94,4 +103,8 @@ class Iris3BControlTrainer(ControlNetTrainer):
         return super().train(datasets, *args, **kwargs)
 
     def generate_sample(self, *args, **kwargs):
-        raise ValueError("Iris control training sample integration is pending")
+        arguments=inspect.signature(BaseTrainer.generate_sample).bind(self,*args,**kwargs)
+        arguments.apply_defaults()
+        options=dict(arguments.arguments);options.pop("self")
+        options["seed"]=self._resolve_sample_seed(options["seed"])
+        return self._dispatch_sample(**options)

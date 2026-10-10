@@ -4308,3 +4308,25 @@ required. The public census remains258 CPU,5 GPU,9 refusal-only,89 foreign,
 20 unassessed and4 notices (385). Main7d24f293 was inspected read-only: no tracked
 working changes; untracked owner cache remains untouched. No additional Iris/U-Net
 structural delta was available for incorporation.
+
+## Native controlled preview progress (2026-10-10)
+
+Both native manual sampling and the actual shared training sample dispatcher now
+apply explicit control fields. CFG/NAG image-field repetition is validated by an
+independent projection-hook oracle across native/residual/hybrid and all three
+samplers. Paired and RGB/mask outpaint previews preserve hard known pixels exactly;
+preview crop geometry remains fixed across updates. Native crop planning uses the
+effective run seed. Failure/cancellation restores hooks, attention bindings,
+module residency/modes, weights, existing gradients and training RNG.
+
+New tiny CPU cases:216. Related final regression:358 passed; changed backend files
+compile and real imports keep CUDA uninitialized. Actual training PNG previews
+cover all four text-residency modes. Floating/INT8/ConvRot/FP8 control no-op and
+active effects are verified. Evidence/scope:
+[control training design](IRIS_3B_CONTROL_TRAINING_DESIGN.md).
+
+Public control runner/API/frontend and generation-manager lifecycle, native
+standard branch, preprocessing/cache, strict sidecar continuation, additional
+memory/partition combinations and official GPU acceptance remain required. Public
+census counts remain258 CPU,5 GPU,9 refusal-only,89 foreign,20 unassessed and4
+notices (385). Main7d24f293 was read-only and not modified.

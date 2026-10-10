@@ -24,7 +24,7 @@ def training_loss(model, cfg, pixels, embeddings, mask, *, timestep_idx=None, no
 @torch.no_grad()
 def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, seed,
            device, sampler, strength=1.0, source=None, mask=None, step_callback=None,
-           cancelled=None, before_step=None, guidance=None, fix_steps=None, outpaint_noise_init=False, nag_negative=None, attention_type=None, schedule_type=None):
+           cancelled=None, before_step=None, guidance=None, fix_steps=None, outpaint_noise_init=False, nag_negative=None, attention_type=None, schedule_type=None, control_context=None):
     from .sampling_schedule import time_grid, validate_schedule
     schedule_type = validate_schedule(schedule_type)
     controls = resolve_guidance(guidance)
@@ -50,6 +50,20 @@ def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, s
     dtype = next(model.parameters()).dtype
     batch = positive.embeddings.shape[0]
     shape = (batch, 3, height, width)
+    if control_context is not None:
+        from .control_network import IrisControlContext, prepare_context
+        from .control_conditioning import IrisControlField
+        if not isinstance(control_context,IrisControlContext) or not isinstance(control_context.field,IrisControlField):
+            raise ValueError("Iris sampling requires its native control context")
+        values=control_context.field.values
+        if (values.shape[0]!=batch or tuple(values.shape[-2:])!=(height,width)
+                or values.device!=next(model.parameters()).device or control_context.box is not None):
+            raise ValueError("Iris sampling control must match the full batch/canvas/device")
+        prepare_context(model,values[:,:1].expand(-1,3,-1,-1),control_context,None)
+    def control_kwargs(copies):
+        if control_context is None:return {}
+        indices=torch.arange(batch,device=control_context.field.values.device).repeat(copies)
+        return dict(control_context=control_context.select(indices))
     if source is not None:
         if tuple(source.shape) != shape or not torch.isfinite(source).all():
             raise ValueError("Iris source pixels must match the generation batch and dimensions")
@@ -94,9 +108,9 @@ def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, s
             start=0 if text is cond else batch
             context=(batch,start,min(cfg.model.text_len,text.shape[1]),nag_controls)
             with attention_backend(model,attention_type or GENERATION_DEFAULTS["attention_type"],nag=context):
-                output=model(torch.cat([x,x[start:start+batch]]).to(dtype),torch.cat([time,time[start:start+batch]]),torch.cat([text,nag_text]),y_mask=torch.cat([selected_mask,nag_mask])).x
+                output=model(torch.cat([x,x[start:start+batch]]).to(dtype),torch.cat([time,time[start:start+batch]]),torch.cat([text,nag_text]),y_mask=torch.cat([selected_mask,nag_mask]),**control_kwargs(x.shape[0]//batch+1)).x
             return output[:x.shape[0]].float()
-        return model(x.to(dtype), time, text, y_mask=selected_mask).x.float()
+        return model(x.to(dtype), time, text, y_mask=selected_mask,**control_kwargs(x.shape[0]//batch)).x.float()
     solver = GuidedSolver(predict, num_timesteps=cfg.flow.num_train_timesteps,
                            cfg_scale=cfg_scale, prediction=cfg.flow.prediction, controls=controls)
     noise = torch.randn(shape, generator=torch.Generator(device=device).manual_seed(seed),

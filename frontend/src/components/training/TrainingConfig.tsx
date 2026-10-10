@@ -495,7 +495,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const attentionBackend = params.attention_backend ?? "native";
   // Attention implementation registry (conduit|diffusers). See DEFAULT_CONFIG note.
   const attentionImpl = params.attention_impl ?? trainingDefaults?.attention_impl ?? undefined;
-  const tqBackwardMode = params.tq_backward_mode ?? "triton";
+  const tqBackwardMode = params.tq_backward_mode ?? schemaTrainingDefaults?.tq_backward_mode;
   const minSnrGamma = params.min_snr_gamma ?? 5.0;
   const reconstructionLossWeight = params.reconstruction_loss_weight ?? 0.0;
   const audioLossWeight = params.audio_loss_weight ?? 1.0;
@@ -5979,6 +5979,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 </label>
                 <select
                   id="tq-backward-mode"
+                  disabled={loading || !schemaTrainingDefaults}
                   value={tqBackwardMode}
                   onChange={(e) => updateParam("tq_backward_mode", e.target.value)}
                   className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs"
@@ -5989,7 +5990,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <option value="auto">Auto (FA2 hybrid when available)</option>
                 </select>
                 <p className="text-xs text-gray-500 mt-1">
-                  Triton preserves bit-exact repeatability and compact saved activations. FA2 hybrid trades backward VRAM and determinism for speed.
+                  Selects the backward implementation only where TQ is supported; masks and unsupported dimensions use native attention.
+                  A TQ kernel failure stops training.
+                  CUDA repeatability, memory and speed depend on the kernel and have not been accepted for Iris.
                 </p>
               </div>
             )}

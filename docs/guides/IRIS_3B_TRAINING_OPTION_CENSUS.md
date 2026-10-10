@@ -6,11 +6,11 @@
 未個別評価の項目は未完了の評価・実装作業です。個別 GPU 検証と API／owner UI acceptance は別 gate です。
 
 - 全 defaults: 385
-- CPU 一部検証: 222
+- CPU 一部検証: 223
 - CPU 拒否検証（未実装）: 9
 - GPU 一部検証: 5
 - 他architecture専用（静的評価）: 89
-- 未個別評価: 56
+- 未個別評価: 55
 - 現状未消費・shared 通知: 3
 - 静的確認・モデル入力非適用: 1
 - Defaults declaration SHA-256: `ec05b1df3a187105e58b4c97b23af992ff62950a43ca7262b308f545919706f7`
@@ -176,7 +176,7 @@
 | `attention_backend` | `"native"` | CPU 一部検証: [backend/tests/iris_3b_attention_test.py](../../backend/tests/iris_3b_attention_test.py)<br>native／shared attention 配線と native replay。外部 GPU kernel は未受入。 | [backend/core/models/iris_3b/attention.py](../../backend/core/models/iris_3b/attention.py)<br>[backend/core/models/iris_3b/downstream.py](../../backend/core/models/iris_3b/downstream.py) |
 | `use_flash_attention` | `False` | CPU 一部検証: [backend/tests/iris_3b_execution_options_test.py](../../backend/tests/iris_3b_execution_options_test.py)<br>旧bool単独/attention_backend=null を API typed解決し、明示文字列を優先。raw config/constructor の native/flash 選択、canonical backend+derived boolのYAML保存、実Full/LoRA MNT2/GAS2保存・optimizer復元step4継続を確認。Flash kernelはregistryでnativeに置換したCPU配線receiptでありCUDA Flash実行ではない。preset復元18 Node単体tests別途。 | [backend/core/models/iris_3b/training_contract.py](../../backend/core/models/iris_3b/training_contract.py)<br>[backend/core/training/ops/iris_3b_ops.py](../../backend/core/training/ops/iris_3b_ops.py) |
 | `attention_impl` | `"conduit"` | CPU 一部検証: [backend/tests/iris_3b_training_attention_contract_test.py](../../backend/tests/iris_3b_training_attention_contract_test.py)<br>Iris fresh/resume は未指定/null/conduitを実際のconduitへ解決。API strict true/false、直接arg/config/重複入力の非対応値はweight load前拒否、失敗時YAML不変。実full/LoRA update・保存・全state復元・再開更新と解決値のYAML保存をCPU確認。共通legacy解決はloader stubで検証、GPU/owner UIは未受入。 | [backend/core/models/iris_3b/training_contract.py](../../backend/core/models/iris_3b/training_contract.py)<br>[backend/core/training/ops/iris_3b_ops.py](../../backend/core/training/ops/iris_3b_ops.py) |
-| `tq_backward_mode` | `"triton"` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
+| `tq_backward_mode` | `"triton"` | CPU 一部検証: [backend/tests/iris_3b_tq_policy_test.py](../../backend/tests/iris_3b_tq_policy_test.py)<br>Iris Full/LoRA × omitted/raw-null/auto/triton/fa2/fa2_deterministic: API/YAML setting, worker policy and saved config, actual FP32 native-fallback MNT2/GAS2 updates and optimizer step2→4 restoration. Iris full-KV dispatcher with BF16/64/GQA tensors passes actual shared TQ adapter arguments to SDPA kernel stand-in; outputs/input gradients checked against native. Mask/32-dim/FP32 cases never call TQ. Injected kernel failure raises under TRAINING default error policy; no silent fallback. Malformed raw options refuse preweights. Shared resolver and UI fallbacks use central/schema defaults; UI discloses Iris CUDA repeatability/memory/speed unaccepted. No actual Triton/FA2 kernel, official-weight CUDA, throughput/VRAM or owner browser/build/type-check acceptance. | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `min_snr_gamma` | `5.0` | 現状未消費・shared 通知: [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>epsilon-target の SD weighting は native Iris velocity objective に接続されていない。flow 用 weighting を導入するなら別 objective 評価が必要。現状は unused-key notice。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `text_encoding_mode` | `"swap_onthefly"` | CPU 一部検証: [backend/tests/iris_3b_full_trainer_test.py](../../backend/tests/iris_3b_full_trainer_test.py)<br>TE 四 mode と RGB 入力。latent disk cache は非適用・拒否。全 interval 値の性能は未検証。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/arch_capabilities.py](../../backend/api/arch_capabilities.py) |
 | `text_encoding_swap_interval` | `256` | CPU 一部検証: [backend/tests/iris_3b_full_trainer_test.py](../../backend/tests/iris_3b_full_trainer_test.py)<br>TE 四 mode と RGB 入力。latent disk cache は非適用・拒否。全 interval 値の性能は未検証。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |

@@ -3686,3 +3686,51 @@ model refresh, preserved edit selection, shared save errors and initialization
 failure propagation. Browser rendering, owner build/type-check and live REST
 refresh remain unverified. The refresh does not create a model or start servers.
 The two source diffs match main exactly; owner checkout remains untouched.
+
+
+### TQ backward policy evaluation (2026-10-10)
+
+Iris already routes the shared TQ worker policy through its conduit attention.
+The policy selects `auto`, `triton`, `fa2` or `fa2_deterministic`, orthogonal to
+attention backend selection. Shared fallback for an absent/null raw setting
+now uses TRAINING_DEFAULTS instead of a duplicate literal; the UI waits for its
+schema default and disables changes during loading. The screen no longer
+promises bit-exact full-model repeatability or Iris memory/speed acceptance.
+This execution setting is persisted into the run config on fresh and resumed
+construction; changing it on resume intentionally selects the new worker
+execution policy rather than an optimizer algorithm.
+
+Actual CPU Full/LoRA trainers exercise omitted/null and all four modes,
+MNT2/GAS2 updates, checkpoint2, optimizer restoration and continuation to4.
+Those FP32 tiny model forwards use native capability fallback: a tripwire
+ensures the TQ kernel is never invoked. Separate Iris full-KV dispatcher checks
+use BF16 head64/GQA4:1 tensors and the real shared TQ adapter with only its
+external kernel replaced by differentiable CPU SDPA. All mode arguments reach
+that boundary, with output and Q/K/V gradients checked against native. Masked,
+head32 and FP32 requests do not call the kernel. These are CPU wiring and
+fallback receipts, not real Triton/FA2 execution or official-weight acceptance.
+
+Injected external kernel failure exercises the default TRAINING error policy.
+It raises rather than silently selecting native; the initial test mistakenly
+expected fallback and was corrected to preserve this production contract.
+Masks/dimensions/dtypes that fail capability guards still use native before
+kernel invocation. UI describes this distinction. Malformed raw policies
+refuse before weights. Tests restore the process-local policy after every case;
+production training owns a separate worker, not one policy per live model.
+
+Frontend static review covers schema/default hydration, mode selector, shared
+request/preset restoration and loading/error paths.24 existing Node unit tests
+and direct four-mode preset/request transport checks pass; TSX syntax parsing
+reports no diagnostics. Owner browser/build/type-check and actual Iris CUDA
+TQ repeatability, memory, speed, full-model quality remain pending. No backend
+or frontend server was started, and main remains3a9e6063.
+
+The census is223 bounded CPU,5 bounded GPU,9 refusal-only,89 foreign static,
+55 unassessed and4 notices (385 total). Full integration and remaining option
+evaluation continue.
+
+
+Final verification:85 CPU cases pass across new Iris policy tests, shared
+TQ policy tests and existing Iris attention registry persistence tests. Changed
+backend/test modules pass py_compile and real API import with CUDA uninitialized.
+OpenAPI parsing, census regeneration/check and diff whitespace checks pass.

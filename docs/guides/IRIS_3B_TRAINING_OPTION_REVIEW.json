@@ -1643,5 +1643,10 @@
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_runtime_fp8_test.py",
     "scope": "API→YAML→real Iris LoRA constructor converts CPU floating aligned Linear to E4M3/E5M2 before adapter injection, persists matching generation base, and reuses matching prepacked input. Native/residual/hybrid × additive LoRA/LoHa/LoKr × checkpointing on/off perform MNT2/GAS2 updates, frozen packed bits unchanged, direct matching-base generation equality and step2→4 optimizer restoration. Wrong dtype resume refuses preweights; mismatched existing output refuses without overwrite. E5 small scales multiply in FP32 for FP16/BF16 forward/materialization. Full FT ignores setting with warning (including bridge-only Full FT); explicit packed materialization is separate. Decomposed packed branches still refuse. CPU tiny fixtures and frozen fake text encoder only; no CUDA FP8 kernels, memory/speed, official-weight quality, live REST/sample/browser/build acceptance."
+  },
+  "tq_backward_mode": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_tq_policy_test.py",
+    "scope": "Iris Full/LoRA × omitted/raw-null/auto/triton/fa2/fa2_deterministic: API/YAML setting, worker policy and saved config, actual FP32 native-fallback MNT2/GAS2 updates and optimizer step2→4 restoration. Iris full-KV dispatcher with BF16/64/GQA tensors passes actual shared TQ adapter arguments to SDPA kernel stand-in; outputs/input gradients checked against native. Mask/32-dim/FP32 cases never call TQ. Injected kernel failure raises under TRAINING default error policy; no silent fallback. Malformed raw options refuse preweights. Shared resolver and UI fallbacks use central/schema defaults; UI discloses Iris CUDA repeatability/memory/speed unaccepted. No actual Triton/FA2 kernel, official-weight CUDA, throughput/VRAM or owner browser/build/type-check acceptance."
   }
 }

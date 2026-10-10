@@ -22,7 +22,17 @@ def validate_training_components(options):
                          'does not use a vision encoder')
 
 
+def resolve_training_attention_impl(options):
+    selected = options.get("attention_impl")
+    if selected is None:
+        selected = TRAINING_DEFAULTS["attention_impl"]
+    if selected != "conduit":
+        raise ValueError("Iris attention_impl requires conduit; no diffusers training path exists")
+    return selected
+
+
 def validate_training_options(options):
+    resolve_training_attention_impl(options)
     validate_training_objective(options)
     from core.training.compile_rng import MODES
     mode = options.get("torch_compile", TRAINING_DEFAULTS["torch_compile"])

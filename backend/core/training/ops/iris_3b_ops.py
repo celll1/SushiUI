@@ -18,10 +18,14 @@ from core.training.mnt import training_noise_like
 
 
 def load_components(trainer):
-    from core.models.iris_3b.training_contract import validate_training_options
+    from core.models.iris_3b.training_contract import validate_training_options, resolve_training_attention_impl
     validate_training_options(dict(trainer.config,blocks_to_swap=trainer.blocks_to_swap,
         train_text_encoder=(getattr(trainer, "train_text_encoder", False) or trainer.config.get("train_text_encoder", False)),
         train_image_encoder=(getattr(trainer, "train_image_encoder", False) or trainer.config.get("train_image_encoder", False))))
+    requested = getattr(trainer, "_attention_impl_requested", None)
+    resolved = resolve_training_attention_impl(
+        trainer.config if requested is None else dict(trainer.config, attention_impl=requested))
+    trainer.attention_impl = trainer.config["attention_impl"] = resolved
     trainer.noise_process,trainer.prediction_target = "flow","velocity"
     from core.models.iris_3b.loader import load_components as load
 

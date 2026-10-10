@@ -63,6 +63,7 @@ async def generate_downstream(
     from api.generation_utils import create_db_image_record
     from utils import calculate_image_hash,save_image_with_metadata,create_thumbnail
     from config.settings import settings
+    attention_type=shared._validated_attention_type(attention_type)
     generation_id=start_generation(f"iris_{task}")
     created=[]
     shared.pipeline_manager.reset_cancel_flag()

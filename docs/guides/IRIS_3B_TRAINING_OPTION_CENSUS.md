@@ -6,11 +6,11 @@
 未個別評価の項目は未完了の評価・実装作業です。個別 GPU 検証と API／owner UI acceptance は別 gate です。
 
 - 全 defaults: 385
-- CPU 一部検証: 175
+- CPU 一部検証: 176
 - CPU 拒否検証（未実装）: 6
 - GPU 一部検証: 5
 - 他architecture専用（静的評価）: 77
-- 未個別評価: 120
+- 未個別評価: 119
 - 現状未消費・shared 通知: 1
 - 静的確認・モデル入力非適用: 1
 - Defaults declaration SHA-256: `ec05b1df3a187105e58b4c97b23af992ff62950a43ca7262b308f545919706f7`
@@ -175,7 +175,7 @@
 | `mixed_precision` | `True` | GPU 一部検証: [docs/audits/IRIS_3B_GPU_LORA_2026_10.md](../../docs/audits/IRIS_3B_GPU_LORA_2026_10.md)<br>公式INT8 ConvRot＋実Qwen TE・native shared LoRATrainer、BF16 weight/training＋mixed_precision=True、FP32 adapter/AdamW、rank/alpha8・512px・batch/GAS/MNT1・2更新→保存/厳密618 optimizer entry復元→3更新目。保存adapter/moment dtypeとpacked BF16契約も確認。FP16/FP32 training、mixed_precision=False、他algebra、UI/API、qualityは未受入。 追加: 公式浮動baseのBF16 full全639tensor・2更新→全parameter hash/639 optimizer entry完全一致復元→3更新目をGPU検証。[full GPU audit](../audits/IRIS_3B_GPU_FULL_2026_10.md)。他精度・full mixed_precision=False・qualityは未受入。 | [backend/core/training/ops/iris_3b_ops.py](../../backend/core/training/ops/iris_3b_ops.py)<br>[backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py) |
 | `attention_backend` | `"native"` | CPU 一部検証: [backend/tests/iris_3b_attention_test.py](../../backend/tests/iris_3b_attention_test.py)<br>native／shared attention 配線と native replay。外部 GPU kernel は未受入。 | [backend/core/models/iris_3b/attention.py](../../backend/core/models/iris_3b/attention.py)<br>[backend/core/models/iris_3b/downstream.py](../../backend/core/models/iris_3b/downstream.py) |
 | `use_flash_attention` | `False` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
-| `attention_impl` | `"conduit"` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/arch_capabilities.py](../../backend/api/arch_capabilities.py) |
+| `attention_impl` | `"conduit"` | CPU 一部検証: [backend/tests/iris_3b_training_attention_contract_test.py](../../backend/tests/iris_3b_training_attention_contract_test.py)<br>Iris fresh/resume は未指定/null/conduitを実際のconduitへ解決。API strict true/false、直接arg/config/重複入力の非対応値はweight load前拒否、失敗時YAML不変。実full/LoRA update・保存・全state復元・再開更新と解決値のYAML保存をCPU確認。共通legacy解決はloader stubで検証、GPU/owner UIは未受入。 | [backend/core/models/iris_3b/training_contract.py](../../backend/core/models/iris_3b/training_contract.py)<br>[backend/core/training/ops/iris_3b_ops.py](../../backend/core/training/ops/iris_3b_ops.py) |
 | `tq_backward_mode` | `"triton"` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `min_snr_gamma` | `5.0` | 現状未消費・shared 通知: [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>epsilon-target の SD weighting は native Iris velocity objective に接続されていない。flow 用 weighting を導入するなら別 objective 評価が必要。現状は unused-key notice。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `text_encoding_mode` | `"swap_onthefly"` | CPU 一部検証: [backend/tests/iris_3b_full_trainer_test.py](../../backend/tests/iris_3b_full_trainer_test.py)<br>TE 四 mode と RGB 入力。latent disk cache は非適用・拒否。全 interval 値の性能は未検証。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/arch_capabilities.py](../../backend/api/arch_capabilities.py) |

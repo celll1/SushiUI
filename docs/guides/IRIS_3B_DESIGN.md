@@ -3079,3 +3079,60 @@ public production initializer. No experimental codec policy is exposed to Iris
 here. The owner's updated quality policy applies: evaluate matched improvement
 trends over training; a bounded short probe cannot rule out longer recovery, and
 loss reduction alone does not prove visual improvement.
+
+
+## Training attention registry and resume fidelity (2026-10-10)
+
+Iris already executes the conduit on every training load. Previously, the shared
+pre-migration resume fallback resolved an omitted attention_impl to diffusers and
+persisted that value before Iris loaded. The actual kernel route was conduit, so
+the stored registry was inaccurate. Iris now resolves omitted/null settings from
+the central default and validates conduit only before native/TE weight loading;
+explicit diffusers/unknown values are refused regardless of strict_validation.
+Config-only invalid values cannot be masked by a valid constructor argument.
+The constructor's original request remains distinguishable from the shared
+compatibility resolution. Actual resolved state agrees in trainer, config and
+saved YAML; persistence happens after successful model initialization/REPA setup,
+so refused requests do not rewrite existing configs. Other architectures retain
+their existing fresh/resume resolution.
+
+| Setting source | Iris fresh / resume | Verified boundary |
+|---|---|---|
+| Omitted or null | conduit | Actual full/LoRA train/save/restore/update; YAML reflects execution |
+| Explicit conduit, constructor or config | conduit | Same actual paths; config and constructor inputs covered |
+| Explicit diffusers / unknown | Refused | API, direct constructor and config-only entry paths, before weights load |
+| Other architectures' omitted legacy resume | Existing compatibility resolver | Shared constructor with stub loader, persistence after success; no other model's GPU claim |
+
+The frontend exposes Iris's conduit-only selector, reads its fallback from the
+training schema, preserves controlled loading state and visibly retains an
+unsupported saved value until the user selects conduit. Old Iris YAML that
+explicitly recorded diffusers must be corrected to conduit; the backend does not
+silently accept a requested registry that has no execution path. Existing create,
+edit and preset payloads retain this field; the request type and OpenAPI now
+explicitly describe the already-supported nullable input. Owner build/type-check/
+browser remain open; frontend validation/default/state/save/error paths were
+statically reviewed.
+
+The downstream generation route also uses the shared attention-vocabulary guard
+before lifecycle start, followed by Iris's dense-backend restriction before model
+loading. Actual ASGI cases confirm400 for unknown or non-dense backends. The test
+app now registers the same error handlers as main; its initial failure on the
+shared custom exception was missing fixture registration, not an unhandled error
+in the production app.
+
+Forty new registry cases cover raw refusal, strict/non-strict API contracts,
+constructor/config refusal without YAML mutation, actual native full/LoRA
+fresh/resume state and further updates, plus six stub-loader shared resolution
+cases. Two additional downstream HTTP cases verify pre-load refusal. Final
+related gates pass177 cases and71 subtests;24 existing Iris attention/full-resume
+cases also passed separately (201 distinct cases, not a sum of overlapping runs).
+Changed backend files pass py_compile and real imports with CUDA uninitialized;
+OpenAPI parses. This is a bounded CPU contract, not external-kernel/GPU acceptance.
+The census is176 bounded CPU,5 bounded GPU,6 refusal-only,77 foreign static,119
+unassessed and2 notices (385 total).
+
+Main was reviewed through8ed4fda9. Its new commits report prompt-dependent Anima
+codec Full FT trends and separate current acceptance from historical probes;
+there is no new production initializer code to port in those commits. Matched
+improvement trends remain the quality criterion, and Anima's probe results do
+not establish Iris GPU quality.

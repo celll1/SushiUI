@@ -7451,7 +7451,7 @@ export interface TrainingRunCreateRequest {
   torch_compile?: "off" | "default" | "reduce-overhead" | "max-autotune" | "max-autotune-no-cudagraphs";
   torch_compile_dynamic?: boolean | null;
   attention_backend?: string;
-  attention_impl?: string;  // "conduit" | "diffusers" (training registry selector; SDXL/SD1.5)
+  attention_impl?: string | null;  // Iris is conduit-only; null resolves per architecture.
   tq_backward_mode?: "auto" | "triton" | "fa2" | "fa2_deterministic";
   use_flash_attention?: boolean;
   min_snr_gamma?: number;

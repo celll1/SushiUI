@@ -39,6 +39,8 @@ def client(tmp_path,monkeypatch):
     def session():
         with sessions() as db:yield db
     app=FastAPI();app.include_router(router,prefix="/api/v1")
+    from api.error_handlers import register_error_handlers
+    register_error_handlers(app)
     app.dependency_overrides[get_gallery_db]=session
     class Client:
         def request(self,method,path,**kwargs):
@@ -205,3 +207,15 @@ def test_awaiting_task_cancel_drains_worker_before_slot_release(client,monkeypat
         assert events==["enter","exit"]
         assert model_state_coordinator.snapshot()["active_generations"]==0
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("backend",["unknown","sla"])
+def test_attention_selection_refused_before_downstream_load(client,monkeypatch,backend):
+    connection,_=client
+    def forbidden(*args,**kwargs):pytest.fail("invalid attention reached model loading")
+    monkeypatch.setattr("core.models.iris_3b.downstream.DownstreamModel",forbidden)
+    stream=io.BytesIO();image(4,4).save(stream,format="PNG")
+    response=connection.request("POST","/api/v1/generate/iris-downstream",
+        data={"model_path":"missing","attention_type":backend},
+        files={"image":("input.png",stream.getvalue(),"image/png")})
+    assert response.status_code==400

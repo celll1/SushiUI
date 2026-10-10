@@ -3026,6 +3026,7 @@ class BaseTrainer(ABC):
         # consume self.attention_impl (conduit branch installs the conduit processors with
         # mode=TRAINING; diffusers branch keeps set_attention_backend). Ideogram4 remains on
         # diffusers dispatch (head_dim=256 rules out conduit-only backends) and ignores the flag.
+        self._attention_impl_requested = attention_impl
         if attention_impl is None:
             self.attention_impl = "diffusers" if self.resume_from_checkpoint else "conduit"
         else:
@@ -3035,7 +3036,6 @@ class BaseTrainer(ABC):
             _tc.get("tq_backward_mode"), resuming=bool(self.resume_from_checkpoint)
         )
         set_tq_backward_policy(self.tq_backward_mode)
-        self._persist_attention_impl()
         self.min_snr_gamma = min_snr_gamma
         # Hand-written YAML reaches the trainer without passing the Pydantic
         # request model, so the range is enforced here too.
@@ -3362,6 +3362,7 @@ class BaseTrainer(ABC):
         # corruption fallback) has finished, the arch handler that owns the tap
         # is bound, and no optimizer exists yet.
         self._setup_repa()
+        self._persist_attention_impl()
 
     def _load_model_components(self):
         """Load model components (dispatcher for different model types)."""
@@ -5112,8 +5113,6 @@ class BaseTrainer(ABC):
             train["tq_backward_mode"] = self.tq_backward_mode
             with open(config_path, "w", encoding="utf-8") as f:
                 yaml.safe_dump(cfg, f, sort_keys=False, allow_unicode=True)
-            # log_prefix is assigned later in __init__; this method runs before that,
-            # so use a safe fallback to avoid an AttributeError masking the real work.
             _lp = getattr(self, "log_prefix", "[Trainer]")
             print(
                 f"{_lp} Persisted attention_impl='{self.attention_impl}', "

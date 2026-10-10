@@ -27317,7 +27317,8 @@ components:
           example: "native"
         attention_impl:
           type: string
-          enum: ["conduit", "diffusers"]
+          nullable: true
+          enum: ["conduit", "diffusers", null]
           default: "conduit"
           description: |
             Attention implementation registry used during training. Selects WHICH
@@ -27332,6 +27333,9 @@ components:
             diffusers varlen dispatcher. Backward-compat: a fresh run defaults to
             `conduit`; a resume whose saved config lacks this key defaults to
             `diffusers` to reproduce prior numerics, and the resolved value is persisted.
+            Iris always uses conduit, including old resumes with an omitted/null key;
+            explicit non-conduit values are refused before loading weights. Resolved
+            attention settings are persisted only after successful model initialization.
           example: "conduit"
         tq_backward_mode:
           type: string

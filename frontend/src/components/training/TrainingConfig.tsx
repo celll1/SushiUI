@@ -487,7 +487,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   // attention_backend is authoritative; use_flash_attention is a derived compat mirror.
   const attentionBackend = params.attention_backend ?? "native";
   // Attention implementation registry (conduit|diffusers). See DEFAULT_CONFIG note.
-  const attentionImpl = params.attention_impl ?? "conduit";
+  const attentionImpl = params.attention_impl ?? trainingDefaults?.attention_impl ?? undefined;
   const tqBackwardMode = params.tq_backward_mode ?? "triton";
   const minSnrGamma = params.min_snr_gamma ?? 5.0;
   const reconstructionLossWeight = params.reconstruction_loss_weight ?? 0.0;
@@ -5913,23 +5913,28 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             )}
 
             {/* Only these training paths consume attention_impl. */}
-            {(baseModelArch === "sd15" || baseModelArch === "sdxl" || baseModelArch === "flux2") &&
+            {(baseModelArch === "sd15" || baseModelArch === "sdxl" || baseModelArch === "flux2" || isIris3BModel) &&
             <div className="space-y-1">
               <label htmlFor="attention-impl" className="block text-xs text-gray-300">
                 Attention Impl
               </label>
               <select
                 id="attention-impl"
-                value={attentionImpl}
+                disabled={loading || !trainingDefaults}
+                value={attentionImpl ?? ""}
                 onChange={(e) => updateParam("attention_impl", e.target.value)}
                 className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs"
               >
+                {attentionImpl == null && <option value="" disabled>Loading training defaults...</option>}
                 <option value="conduit">Conduit (unified dispatch)</option>
-                <option value="diffusers">Diffusers (legacy set_attention_backend)</option>
+                {!isIris3BModel && <option value="diffusers">Diffusers (legacy set_attention_backend)</option>}
+                {isIris3BModel && attentionImpl != null && attentionImpl !== "conduit" && (
+                  <option value={attentionImpl} disabled>Unsupported saved value ({attentionImpl})</option>
+                )}
               </select>
               <p className="text-xs text-gray-500 mt-1">
-                Selects which registry runs the attention kernel (orthogonal to the backend above).
-                "diffusers" reproduces the legacy path on SDXL/SD1.5 and FLUX.2.
+                {isIris3BModel ? "Iris uses conduit for fresh and resumed runs. Select conduit to replace an unsupported saved value."
+                  : 'Selects which registry runs the attention kernel. "diffusers" reproduces the legacy path on SDXL/SD1.5 and FLUX.2.'}
               </p>
             </div>}
 

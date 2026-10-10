@@ -1323,5 +1323,10 @@
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_sampling_schedule_test.py",
     "scope": "Uniform/legacy sgm_uniform は公式 shifted flow grid と一致。Karras rho7／Exponential はshift後の正sigmaを補間し最後にzero。独立数式・3sampler実生成と部分mask保持・full/LoRA実preview/PNG metadata・YAML/runner復元・encode前拒否・実progress callbackをCPU確認。公式重みGPU品質/owner UIは未受入。"
+  },
+  "attention_impl": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_training_attention_contract_test.py",
+    "scope": "Iris fresh/resume は未指定/null/conduitを実際のconduitへ解決。API strict true/false、直接arg/config/重複入力の非対応値はweight load前拒否、失敗時YAML不変。実full/LoRA update・保存・全state復元・再開更新と解決値のYAML保存をCPU確認。共通legacy解決はloader stubで検証、GPU/owner UIは未受入。"
   }
 }

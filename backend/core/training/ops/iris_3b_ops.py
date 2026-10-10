@@ -33,6 +33,13 @@ def load_components(trainer):
         raise ValueError("Iris uses native RGB pixels and has no VAE")
     from core.models.iris_3b.relora_artifacts import resume_base
     selected_path=resume_base(trainer)
+    if trainer.config.get('tread_enable',TRAINING_DEFAULTS['tread_enable']):
+        from core.models.iris_3b.loader import inspect_package
+        from core.models.iris_3b.training_contract import validate_token_routing
+        validate_token_routing(dict(trainer.config,blocks_to_swap=trainer.blocks_to_swap),
+                               inspect_package(selected_path)[0].model.depth)
+        if not trainer.config.get('tread_drop_ratio',TRAINING_DEFAULTS['tread_drop_ratio']):
+            trainer.tread_config=None
     from core.models.iris_3b.training_memory import validate_configuration,stage_model
     groups = getattr(trainer, 'num_optimizer_groups',
                      trainer.config.get('num_optimizer_groups', TRAINING_DEFAULTS['num_optimizer_groups']))
@@ -155,7 +162,9 @@ def train_step(trainer, ctx):
         output = trainer.transformer(noisy.to(trainer.weight_dtype), model_time,
                                      embeddings, y_mask=mask, capture=capture,
                                      **({"block_skip_config":trainer.block_skip_config}
-                                        if getattr(trainer,"block_skip_config",None) else {}))
+                                        if getattr(trainer,"block_skip_config",None) else {}),
+                                     **({"tread_config":trainer.tread_config}
+                                        if getattr(trainer,"tread_config",None) else {}))
     prediction = output.x.float()
     target = (noise-images).float()
     loss = F.mse_loss(prediction, target)

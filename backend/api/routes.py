@@ -15527,11 +15527,11 @@ class TrainingRunCreateRequest(BaseModel):
     anima_attn_mlp_lr_factor: float = Field(default=TRAINING_DEFAULTS["anima_attn_mlp_lr_factor"], ge=0)
     anima_mod_lr_factor: float = Field(default=TRAINING_DEFAULTS["anima_mod_lr_factor"], ge=0)
     anima_llm_adapter_lr_factor: float = Field(default=TRAINING_DEFAULTS["anima_llm_adapter_lr_factor"], ge=0)
-    # TREAD token routing (arXiv 2501.04765) — training-only acceleration (Anima).
-    tread_enable: bool = TRAINING_DEFAULTS["tread_enable"]
-    tread_drop_ratio: float = TRAINING_DEFAULTS["tread_drop_ratio"]
-    tread_start_block: int = TRAINING_DEFAULTS["tread_start_block"]
-    tread_end_block: int = TRAINING_DEFAULTS["tread_end_block"]
+    # Native Anima/Iris route image tokens while retaining the complete text stream.
+    tread_enable: bool = Field(default=TRAINING_DEFAULTS["tread_enable"], description="Training-only image-token routing for native Anima and Iris. Kept tokens share one sorted index set across the batch. Iris retains every text token, restores the complete patch grid before pixel refinement, and samples with all tokens. Native topology only; Iris Block Swap integration is pending.")
+    tread_drop_ratio: float = Field(default=TRAINING_DEFAULTS["tread_drop_ratio"], description="Fraction of image tokens bypassing the routed span. Iris requires a finite ratio in [0,1); zero or fewer than one rounded-away token disables routing without an RNG draw.")
+    tread_start_block: int = Field(default=TRAINING_DEFAULTS["tread_start_block"], description="Inclusive first trunk block in the routed span. Iris requires nonnegative integer bounds with start < end and start below the trunk depth.")
+    tread_end_block: int = Field(default=TRAINING_DEFAULTS["tread_end_block"], description="Exclusive last trunk block in the routed span. Iris caps this bound at its trunk depth; routed tokens are restored immediately after the last routed block.")
     # Patch-trunk dropout is training-only; pixel refinement always executes.
     block_skip_rate: float = Field(default=TRAINING_DEFAULTS["block_skip_rate"], description="Training-only stochastic depth for native Anima and Iris. Eligible block residuals are scaled by 1/(1-rate); rates above 0.35 are capped. Iris applies dropout to its patch trunk only, requires Block Swap disabled and keeps every pixel block. Sampling runs every block.")
     block_skip_protect_start: int = Field(default=TRAINING_DEFAULTS["block_skip_protect_start"], description="Inclusive start of the protected trunk-block span. Protected blocks always execute without residual scaling; the span is clamped to the trunk depth.")

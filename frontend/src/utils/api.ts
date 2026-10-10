@@ -7774,6 +7774,10 @@ export interface TrainingRunCreateRequest {
     multiplier: number;
   };
   concept_batch_order?: ConceptBatchOrderConfig;
+  tread_enable?: boolean;
+  tread_drop_ratio?: number;
+  tread_start_block?: number;
+  tread_end_block?: number;
   block_skip_rate?: number;
   block_skip_protect_start?: number;
   block_skip_protect_end?: number;

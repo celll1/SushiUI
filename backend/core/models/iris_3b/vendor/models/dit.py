@@ -1,4 +1,4 @@
-# Adapted for SushiUI: optional training dropout; provenance in UPSTREAM.md.
+# Adapted for SushiUI: optional training dropout/routing; provenance in UPSTREAM.md.
 """Dual-level pixel-space diffusion transformer, the Iris model.
 
 Level 1 (patch stage): text-conditioned transformer over p x p patch tokens.
@@ -265,6 +265,7 @@ class IrisDiT(nn.Module):
         capture: tuple[int, ...] = (),
         y_mask: torch.Tensor | None = None,
         block_skip_config: dict | None = None,
+        tread_config: dict | None = None,
     ) -> IrisOutput:
         """Predict flow velocity.
 
@@ -316,6 +317,16 @@ class IrisDiT(nn.Module):
         policy = self.activation_checkpointing if self.training else "none"
         every = self.ac_selective_every
 
+        route_start, route_end, kept_indices = 0, 0, None
+        if self.training and tread_config:
+            ratio = float(tread_config["drop_ratio"])
+            route_start, route_end = int(tread_config["start_block"]), min(len(self.blocks),int(tread_config["end_block"]))
+            if not math.isfinite(ratio) or not 0 <= ratio < 1 or not 0 <= route_start < route_end:
+                raise ValueError("Iris resolved TREAD requires ratio [0,1) and a valid trunk span")
+            if s.shape[1] > 1 and round(s.shape[1]*ratio) > 0:
+                from core.training.token_routing import select_kept_indices, gather_tokens, scatter_tokens
+                kept_indices = select_kept_indices(s.shape[1],ratio,s.device)
+        full_s, full_rope = None, rope_img
         skip_mask, eligible, inv_keep = None, set(), 1.0
         if self.training and block_skip_config:
             from core.training.block_dropout import compute_skip_mask
@@ -323,10 +334,15 @@ class IrisDiT(nn.Module):
             if not math.isfinite(rate) or not 0 <= rate < 1:
                 raise ValueError("Iris resolved stochastic depth rate must be in [0,1)")
             skip_mask, eligible_indices = compute_skip_mask(len(self.blocks), rate,
-                block_skip_config["protect_start"], block_skip_config["protect_end"], s.device)
+                block_skip_config["protect_start"], block_skip_config["protect_end"], s.device,
+                exclude=set(range(route_start,route_end)) if kept_indices is not None else None)
             eligible, inv_keep = set(eligible_indices), 1.0 / (1.0-rate)
         features: dict[int, torch.Tensor] = {}
         for i, block in enumerate(self.blocks):
+            if kept_indices is not None and i == route_start:
+                full_s = s
+                s = gather_tokens(s,kept_indices)
+                rope_img = full_rope.index_select(0,kept_indices)
             if skip_mask is None or not skip_mask[i]:
                 previous_s, previous_y = s, y
                 s, y = ac.run(block, (s, y, cond, rope_img, rope_txt), policy, i, every)
@@ -335,6 +351,9 @@ class IrisDiT(nn.Module):
                     y = previous_y + (y-previous_y)*inv_keep
             if i + 1 in capture:
                 features[i + 1] = s
+            if kept_indices is not None and i == route_end-1:
+                s = scatter_tokens(full_s,s,kept_indices)
+                rope_img = full_rope
 
         s = F.silu(t_emb + s)  # timestep re-fused into every patch token
 

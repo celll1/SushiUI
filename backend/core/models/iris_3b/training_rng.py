@@ -1,4 +1,4 @@
-"""Checkpoint RNG for native Iris stochastic-depth training."""
+"""Checkpoint RNG for native Iris randomized trunk training."""
 import torch
 
 

@@ -26,6 +26,7 @@ def validate_training_options(options):
     validate_training_objective(options)
     validate_training_components(options)
     validate_stochastic_depth(options)
+    validate_token_routing(options)
     choice = options.get('train_adapter', TRAINING_DEFAULTS['train_adapter'])
     if choice is not None and type(choice) is not bool:
         raise ValueError('Iris train_adapter requires a boolean or null')
@@ -46,5 +47,22 @@ def validate_stochastic_depth(options):
         raise ValueError('Iris stochastic depth requires nonnegative integer protected bounds with start <= end')
     if options.get('blocks_to_swap',TRAINING_DEFAULTS['blocks_to_swap']):
         raise ValueError('Iris stochastic depth with Block Swap is pending; set blocks_to_swap=0')
-    if options.get('tread_enable',TRAINING_DEFAULTS['tread_enable']) or options.get('blockskip_enable',TRAINING_DEFAULTS['blockskip_enable']):
-        raise ValueError('Iris stochastic depth cannot combine with TREAD or folded BlockSkip')
+    if options.get('blockskip_enable',TRAINING_DEFAULTS['blockskip_enable']):
+        raise ValueError('Iris stochastic depth cannot combine with folded BlockSkip')
+
+
+def validate_token_routing(options,depth=None):
+    enabled=options.get('tread_enable',TRAINING_DEFAULTS['tread_enable'])
+    if type(enabled) is not bool:raise ValueError('Iris tread_enable requires a boolean')
+    if not enabled:return
+    ratio=options.get('tread_drop_ratio',TRAINING_DEFAULTS['tread_drop_ratio'])
+    if isinstance(ratio,bool) or not isinstance(ratio,(int,float)) or not math.isfinite(ratio) or not 0<=ratio<1:
+        raise ValueError('Iris TREAD requires a finite drop ratio in [0,1)')
+    start=options.get('tread_start_block',TRAINING_DEFAULTS['tread_start_block'])
+    end=options.get('tread_end_block',TRAINING_DEFAULTS['tread_end_block'])
+    if type(start) is not int or type(end) is not int or not 0<=start<end:
+        raise ValueError('Iris TREAD requires nonnegative integer bounds with start < end')
+    if depth is not None and start>=depth:
+        raise ValueError('Iris TREAD start must be below the patch trunk depth')
+    if ratio and options.get('blocks_to_swap',TRAINING_DEFAULTS['blocks_to_swap']):
+        raise ValueError('Iris TREAD with Block Swap is pending; set blocks_to_swap=0')

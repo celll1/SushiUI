@@ -982,16 +982,36 @@
   "block_skip_rate": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_stochastic_depth_test.py",
-    "scope": "native patch trunkのみtraining時dropout、dual/single二stream残差scaleの独立module oracleと全勾配、checkpoint none/full、off/eval/全保護の完全一致・RNG非消費、pixel stack継続を確認。実full/LoRA .2と.9→.35capのsample/save/resume、実ランダムmask・input suffix完全一致、LoRA最終重み完全一致/full許容差、optimizer counter持越し。API/YAML/editとraw/constructor Block Swap拒否、REPA保護tap契約。nativeのみ、Block Swap/TREAD/foldedBlockSkip併用は未対応、GPU/品質/公開worker/owner UI未受入。"
+    "scope": "native patch trunkのみtraining時dropout、dual/single二stream残差scaleの独立module oracleと全勾配、checkpoint none/full、off/eval/全保護の完全一致・RNG非消費、pixel stack継続を確認。実full/LoRA .2と.9→.35capのsample/save/resume、実ランダムmask・input suffix完全一致、LoRA最終重み完全一致/full許容差、optimizer counter持越し。API/YAML/editとraw/constructor Block Swap拒否、REPA保護tap契約。nativeのみ、Block Swap/foldedBlockSkip併用は未対応。TREAD区間をdropout対象から除外するnative forward・tiny実full/LoRA併用再開は追加CPU確認。drop/keep両方発生、両mask suffixとparameter別counter一致。併用GPUは未受入、GPU/品質/公開worker/owner UI未受入。"
   },
   "block_skip_protect_start": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_stochastic_depth_test.py",
-    "scope": "native patch trunkのみtraining時dropout、dual/single二stream残差scaleの独立module oracleと全勾配、checkpoint none/full、off/eval/全保護の完全一致・RNG非消費、pixel stack継続を確認。実full/LoRA .2と.9→.35capのsample/save/resume、実ランダムmask・input suffix完全一致、LoRA最終重み完全一致/full許容差、optimizer counter持越し。API/YAML/editとraw/constructor Block Swap拒否、REPA保護tap契約。nativeのみ、Block Swap/TREAD/foldedBlockSkip併用は未対応、GPU/品質/公開worker/owner UI未受入。"
+    "scope": "native patch trunkのみtraining時dropout、dual/single二stream残差scaleの独立module oracleと全勾配、checkpoint none/full、off/eval/全保護の完全一致・RNG非消費、pixel stack継続を確認。実full/LoRA .2と.9→.35capのsample/save/resume、実ランダムmask・input suffix完全一致、LoRA最終重み完全一致/full許容差、optimizer counter持越し。API/YAML/editとraw/constructor Block Swap拒否、REPA保護tap契約。nativeのみ、Block Swap/foldedBlockSkip併用は未対応。TREAD区間をdropout対象から除外するnative forward・tiny実full/LoRA併用再開は追加CPU確認。drop/keep両方発生、両mask suffixとparameter別counter一致。併用GPUは未受入、GPU/品質/公開worker/owner UI未受入。"
   },
   "block_skip_protect_end": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_stochastic_depth_test.py",
-    "scope": "native patch trunkのみtraining時dropout、dual/single二stream残差scaleの独立module oracleと全勾配、checkpoint none/full、off/eval/全保護の完全一致・RNG非消費、pixel stack継続を確認。実full/LoRA .2と.9→.35capのsample/save/resume、実ランダムmask・input suffix完全一致、LoRA最終重み完全一致/full許容差、optimizer counter持越し。API/YAML/editとraw/constructor Block Swap拒否、REPA保護tap契約。nativeのみ、Block Swap/TREAD/foldedBlockSkip併用は未対応、GPU/品質/公開worker/owner UI未受入。"
+    "scope": "native patch trunkのみtraining時dropout、dual/single二stream残差scaleの独立module oracleと全勾配、checkpoint none/full、off/eval/全保護の完全一致・RNG非消費、pixel stack継続を確認。実full/LoRA .2と.9→.35capのsample/save/resume、実ランダムmask・input suffix完全一致、LoRA最終重み完全一致/full許容差、optimizer counter持越し。API/YAML/editとraw/constructor Block Swap拒否、REPA保護tap契約。nativeのみ、Block Swap/foldedBlockSkip併用は未対応。TREAD区間をdropout対象から除外するnative forward・tiny実full/LoRA併用再開は追加CPU確認。drop/keep両方発生、両mask suffixとparameter別counter一致。併用GPUは未受入、GPU/品質/公開worker/owner UI未受入。"
+  },
+  "tread_enable": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_token_routing_test.py",
+    "scope": "native patch trunkの画像token/RoPE同順gather・text全保持・identity scatter・全patch grid復帰を独立oracleと全勾配で確認。dual/single/全span、checkpoint none/full、ratio0/丸めdrop0/evalの完全一致・RNG非消費。実full/LoRAランダム選択・sample全token・step2→4再開でmask/input suffix完全一致、LoRA重み完全一致/full許容差・optimizer counter確認。API/YAML/edit/default/description parity、span depth preload guard、REPA routed tap拒否。Block Swap/foldedBlockSkip/rewired topology未対応。stochastic depthはrouting区間除外forwardとtiny実full/LoRA併用再開確認。seed3/rate.35でdrop/keep両方発生、routing/dropout両mask suffix・parameter別counter一致（skip対象2、それ以外4）。GPU・速度/メモリ・品質・公開worker・owner UI未受入。"
+  },
+  "tread_drop_ratio": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_token_routing_test.py",
+    "scope": "native patch trunkの画像token/RoPE同順gather・text全保持・identity scatter・全patch grid復帰を独立oracleと全勾配で確認。dual/single/全span、checkpoint none/full、ratio0/丸めdrop0/evalの完全一致・RNG非消費。実full/LoRAランダム選択・sample全token・step2→4再開でmask/input suffix完全一致、LoRA重み完全一致/full許容差・optimizer counter確認。API/YAML/edit/default/description parity、span depth preload guard、REPA routed tap拒否。Block Swap/foldedBlockSkip/rewired topology未対応。stochastic depthはrouting区間除外forwardとtiny実full/LoRA併用再開確認。seed3/rate.35でdrop/keep両方発生、routing/dropout両mask suffix・parameter別counter一致（skip対象2、それ以外4）。GPU・速度/メモリ・品質・公開worker・owner UI未受入。"
+  },
+  "tread_start_block": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_token_routing_test.py",
+    "scope": "native patch trunkの画像token/RoPE同順gather・text全保持・identity scatter・全patch grid復帰を独立oracleと全勾配で確認。dual/single/全span、checkpoint none/full、ratio0/丸めdrop0/evalの完全一致・RNG非消費。実full/LoRAランダム選択・sample全token・step2→4再開でmask/input suffix完全一致、LoRA重み完全一致/full許容差・optimizer counter確認。API/YAML/edit/default/description parity、span depth preload guard、REPA routed tap拒否。Block Swap/foldedBlockSkip/rewired topology未対応。stochastic depthはrouting区間除外forwardとtiny実full/LoRA併用再開確認。seed3/rate.35でdrop/keep両方発生、routing/dropout両mask suffix・parameter別counter一致（skip対象2、それ以外4）。GPU・速度/メモリ・品質・公開worker・owner UI未受入。"
+  },
+  "tread_end_block": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_token_routing_test.py",
+    "scope": "native patch trunkの画像token/RoPE同順gather・text全保持・identity scatter・全patch grid復帰を独立oracleと全勾配で確認。dual/single/全span、checkpoint none/full、ratio0/丸めdrop0/evalの完全一致・RNG非消費。実full/LoRAランダム選択・sample全token・step2→4再開でmask/input suffix完全一致、LoRA重み完全一致/full許容差・optimizer counter確認。API/YAML/edit/default/description parity、span depth preload guard、REPA routed tap拒否。Block Swap/foldedBlockSkip/rewired topology未対応。stochastic depthはrouting区間除外forwardとtiny実full/LoRA併用再開確認。seed3/rate.35でdrop/keep両方発生、routing/dropout両mask suffix・parameter別counter一致（skip対象2、それ以外4）。GPU・速度/メモリ・品質・公開worker・owner UI未受入。"
   }
 }

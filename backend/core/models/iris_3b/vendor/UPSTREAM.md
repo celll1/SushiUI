@@ -10,7 +10,13 @@ The upstream distributed trainer, dataset and optimizer are not vendored; SushiU
 owns the training loop and adapter subsystem. `config.py` retains upstream typed
 model/flow definitions; public API defaults belong to api/param_defaults.py.
 
-`models/dit.py` adds optional native training-only patch-trunk stochastic depth.
+`models/dit.py` adds optional native training-only patch-trunk stochastic depth
+and image-token routing.
 It samples outside activation-checkpoint regions and rescales both streams' residuals.
 The pixel stack is unchanged; default/off/eval forwards retain upstream numerics.
 SushiUI owns its RNG checkpoint record in `training_rng.py` outside this vendor tree.
+
+Routing gathers image tokens and their RoPE rows together, retains every text
+token, and scatters image tokens back before pixel refinement. Stochastic depth
+excludes the routed span. Selection is outside checkpoint recomputation; inference
+and default forwards do not route tokens. Both features share the RNG record.

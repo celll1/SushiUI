@@ -34,7 +34,7 @@ def test_native_dual_single_residual_and_gradient_oracle(monkeypatch,checkpoint,
     for index,block in enumerate(original_blocks):
         oracle.blocks[index]=IdentityBlock() if mask[index] else ScaledBlock(block,1/.8) if index in eligible else block
     calls=[]
-    def draw(depth,rate,start,end,device):
+    def draw(depth,rate,start,end,device,exclude=None):
         calls.append((depth,rate,start,end));return mask,eligible
     monkeypatch.setattr(block_dropout,'compute_skip_mask',draw)
     pixels=torch.randn(2,3,8,12);time=torch.tensor([200.,700.])
@@ -117,7 +117,7 @@ def test_actual_trainer_samples_save_resume_stochastic_depth(tmp_path,monkeypatc
 
 @pytest.mark.parametrize('policy',[dict(block_skip_rate=-.1),dict(block_skip_rate=float('nan')),
     dict(block_skip_rate=.2,block_skip_protect_start=-1),dict(block_skip_rate=.2,block_skip_protect_start=3,block_skip_protect_end=2),
-    dict(block_skip_rate=.2,blocks_to_swap=1),dict(block_skip_rate=.2,tread_enable=True)])
+    dict(block_skip_rate=.2,blocks_to_swap=1),dict(block_skip_rate=.2,blockskip_enable=True)])
 def test_api_contract_refuses_invalid_or_pending_combinations(tmp_path,policy):
     from core.models.iris_3b.loader import save_model
     from api.routes import TrainingRunCreateRequest

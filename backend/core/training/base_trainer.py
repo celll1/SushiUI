@@ -2760,16 +2760,13 @@ class BaseTrainer(ABC):
         self.block_swap_h2d_only = bool(_tc.get("block_swap_h2d_only", False))
         self.block_swap_ring_size = int(_tc.get("block_swap_ring_size", 2))
 
-        # TREAD token routing (arXiv 2501.04765) — training-only, currently wired
-        # for the Anima DiT (other archs ignore self.tread_config). When enabled,
-        # the arch ops attach this dict to the transformer for each training
-        # forward (cleared for sampling). Default OFF (self.tread_config is None).
+        # Native Anima/Iris route a shared image-token subset during training.
         self.tread_config = None
-        if bool(_tc.get("tread_enable", False)):
+        if bool(_tc.get("tread_enable", _TRAINING_DEFAULTS["tread_enable"])):
             self.tread_config = {
-                "drop_ratio": float(_tc.get("tread_drop_ratio", 0.5)),
-                "start_block": int(_tc.get("tread_start_block", 2)),
-                "end_block": int(_tc.get("tread_end_block", 26)),
+                "drop_ratio": float(_tc.get("tread_drop_ratio", _TRAINING_DEFAULTS["tread_drop_ratio"])),
+                "start_block": int(_tc.get("tread_start_block", _TRAINING_DEFAULTS["tread_start_block"])),
+                "end_block": int(_tc.get("tread_end_block", _TRAINING_DEFAULTS["tread_end_block"])),
             }
             print(f"[TREAD] Token routing ENABLED: {self.tread_config} "
                   f"(training-only; sampling runs the full network)")
@@ -5631,7 +5628,7 @@ class BaseTrainer(ABC):
                 "version": live_random[0], "state": list(live_random[1]),
                 "gauss_next": live_random[2],
             }
-            if self.block_skip_config is not None:
+            if self.block_skip_config is not None or self.tread_config is not None:
                 from core.models.iris_3b.training_rng import capture
                 state_serializable["iris_stochastic_rng_state"] = capture(self.device)
         temporary_state = state_file.with_suffix(".json.tmp")
@@ -17288,7 +17285,7 @@ class BaseTrainer(ABC):
         if concept_config and resume_from_checkpoint and global_step > 0 and resume_training_state is None:
             raise ValueError("Cannot resume concept batch order without matching training state")
         if resume_training_state is not None:
-            if getattr(self,"is_iris_3b",False) and self.block_skip_config is not None:
+            if getattr(self,"is_iris_3b",False) and (self.block_skip_config is not None or self.tread_config is not None):
                 self._iris_pending_stochastic_rng = resume_training_state.get("iris_stochastic_rng_state")
             if self._concept_multiplier_active:
                 self._occurrence_pending_gradients = resume_training_state.get("occurrence_gradients")

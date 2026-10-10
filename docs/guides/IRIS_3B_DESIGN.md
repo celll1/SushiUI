@@ -1931,3 +1931,65 @@ new gradient tensors are observed, but held color/face/figure quality worsens at
 new-branch LR0.00025 and the recipe is rejected. A smaller new-branch LR is the
 next experiment. Public topology/artifact/default acceptance remains open; no
 Iris structural change adopts this experiment.
+
+
+### Native image-token routing (TREAD)
+
+The four existing TREAD controls now reach native Iris full/LoRA training and the
+frontend. One shared random image-token subset runs through the configured patch
+trunk span; its image RoPE rows use the same indices, every text token remains,
+and bypassed image tokens retain their pre-span values. The original patch grid
+is restored before timestep fusion and the pixel stack. End is capped at trunk
+depth; start must be below it. Selection is outside checkpoint recomputation.
+Default/off/eval, zero ratio and rounded-zero dropped counts are exact no-ops
+without a new RNG draw. The batch shares one selection, matching the shared
+helper's bounded formulation rather than independent per-example masks.
+
+This supersedes the earlier blanket TREAD/dropout refusal: stochastic depth now
+excludes the routed span. Its combined native forward and tiny actual full/LoRA continuation are CPU checked;
+CUDA and quality acceptance remain pending. Block Swap, folded
+BlockSkip and rewired/hybrid topology combinations remain refused or unavailable.
+Shared REPA rejects taps inside the routed span; a tap outside it is structurally
+accepted, without claiming actual combined REPA training acceptance.
+
+The existing version1 Iris RNG checkpoint record now activates for either native
+randomized feature. Actual full/LoRA step2→4 CPU continuation reproduces masks,
+noisy RGB/time/text inputs and optimizer counters; LoRA final weights are exact,
+full uses rtol1e-6/atol1e-7. The combined case uses rate0.35, seed3 and routing block0 only: block1 is both
+kept and dropped across four steps. Both routing and dropout mask suffixes match
+after resume. Per-parameter optimizer counters match baseline, including counters2
+for dropped-block parameters versus4 elsewhere. An earlier seed17/rate0.2 case
+dropped nothing and could not verify this path; strengthening the test exposed
+that a universal counter4 assertion was wrong, not a production counter defect.
+Sampling directly after the baseline run uses all64
+patch tokens; training uses32 in this fixture. This does not establish random
+continuation with interleaved samples, old missing RNG records, CUDA migration,
+concept/MNT/fused/EMA combinations or general quality.
+
+An independent gather/per-token-stack oracle checks output and all gradients for
+spans in dual blocks, single blocks and the entire trunk, with checkpoint none/full.
+The initial oracle needed matching RoPE hooks in later routed blocks and the new
+sample test initially used the wrong architecture method name; both test mistakes
+were corrected. API/YAML/edit preserves the four fields and OpenAPI/runtime
+central defaults and descriptions agree. Raw constructor start-depth validation
+precedes weight loading. Frontend types, PARAM_KEYS/pass-through, edit/preset,
+central-default loading and capability gating are statically reviewed. Toggle-off
+retains stored numeric values and the backend ignores them while disabled.
+Owner build/typecheck/browser and live worker acceptance remain pending.
+
+Census after this bounded subset is146 CPU,5 GPU,6 pending-component refusals,
+44 foreign-model static reviews,182 unassessed and2 notices, total385. GPU routing,
+measured throughput/peak memory and held-prompt quality are not accepted by these
+CPU results.
+
+Main c3828b7d also rejects the lower-rate concat recipe despite field-error
+improvement: held blue-magenta colors and fragmented faces persist. Its frozen-body
+trajectory diagnostic does not support increased error on student-owned inputs
+for the two bounded prompts; velocity geometry is dominated by orthogonal error,
+not a scalar amplitude defect. This supports neither global output scaling nor a
+public Iris topology change. Quality-preserving U-net/hybrid acceptance is still
+open; no experimental recipe is adopted here.
+
+Final related CPU regression passes210 cases, then the strengthened routing suite
+passes20 including two added actual combined cases, for212 distinct cases. Changed
+backend files pass py_compile and real imports with CUDA uninitialized.

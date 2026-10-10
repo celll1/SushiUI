@@ -4972,8 +4972,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 {!textEncoderTrainingUnsupported && textEncoderTrainingAdvisory && (
                   <p className="text-xs text-amber-400 mt-1">{textEncoderTrainingAdvisory.reason}</p>
                 )}
-                {isIris3BModel && trainingMethod === "full_finetune" && trainTextEncoder && (
-                  <p className="text-xs text-gray-400 mt-1">Disable denoiser and bridge training for decoder-only training. Encoding runs live each step. Checkpoints include decoder weights; keep the local tokenizer/config package.</p>
+                {isIris3BModel && (trainingMethod === "full_finetune" || trainingMethod === "lora") && trainTextEncoder && (
+                  <p className="text-xs text-gray-400 mt-1">Disable denoiser and bridge training for decoder-only training. Encoding runs live each step. {trainingMethod === "full_finetune" ? "Checkpoints include decoder weights;" : "LoRA checkpoints include decoder attention/MLP adapters;"} keep the local tokenizer/config package.</p>
                 )}
               </div>}
 

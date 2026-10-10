@@ -5331,7 +5331,7 @@ so transient adapter embeddings need not pollute the frozen-base cache.
 | --- | --- | --- |
 | Scheduled sampler conditioning | Native Euler/Heun/DPM++2M parity; decoder sessions now feed refreshed positive/negative/NAG encoding after activation changes | Official-weight GPU acceptance |
 | Adapter conditioning cache | TE adapter requests bypass the shared cache and retain only the last active-state encoding within the request; frozen-base entries remain independent | Optional cross-request adapter cache optimization |
-| TE adapter training/public exposure | Dense decoder adapter kernels, component LR, save/restore and generation sessions are verified with real tiny Qwen weights; the public training-method guard is still pending | Shared LoRA trainer lifecycle/latest continuation, API/UI capability changes and official-weight acceptance |
+| TE adapter training/public exposure | Full and LoRA are public; actual shared-trainer lifecycle/latest continuation, six adapter families, generation and API/UI capability paths are CPU verified | ReLoRA/Control TE ownership, official-weight GPU and owner UI/build acceptance |
 
 CPU verification:195 cases pass across scheduled conditioning, prompt cache,
 native model, generation pipeline, NAG and guidance suites. Changed backend
@@ -5375,3 +5375,56 @@ Receipts: TEMP/iris-text-adapter-final.txt and iris-text-adapter-cleanup.txt.
 Main remains7d24f293. Official-weight GPU and owner UI/build acceptance remain
 outstanding. Public TE LoRA training remains guarded pending full shared-trainer
 lifecycle/latest-resume and method-contract/UI work; Full TE remains available.
+
+
+## Public TE LoRA training and frontend contract
+
+The public training contract now accepts `train_text_encoder` for Full and
+LoRA. Constructor and config-only TE requests normalize to the same selected
+component before loading. The dense decoder's attention/MLP adapters use the
+shared six adapter pairs; decoder-only and DiT+decoder training are supported.
+Full and LoRA both resolve `text_encoder_1_lr`, then `text_encoder_lr`, then the
+run learning rate, including an explicit0. Trainable decoder encoding uses
+live `onthefly_gpu` execution for every stored text-mode choice.
+
+OpenAPI request descriptions, capability examples and served method contracts
+agree. The frontend preserves TE selections when restoring or switching between
+Full and LoRA; switching to a currently unsupported TE method clears the choice.
+Checkbox/default/outgoing API paths and the decoder artifact guidance are
+statically reviewed and exercised against the served schema. Full's help explains
+bundled weights; LoRA's help explains decoder attention/MLP factors. Local
+Qwen tokenizer/config assets remain required. No frontend build/type-check was
+run, and owner UI/build acceptance remains pending.
+
+`iris_3b_lora_text_training_test.py` drives real tiny local Qwen weights through
+8 LoRA lifecycles (four stored modes, DiT+TE MNT1/GAS1 and TE-only MNT2/GAS2),
+plus five additional adapter-family lifecycles, config-only live selection and
+8 Full/LoRA LR precedence cases. It checks actual gradients/updates, preview
+PNG, generated conditioning from training artifacts, exact checkpoint restore,
+latest optimizer-step/RNG continuation and bounded continued-factor parity
+(rtol2e-5/atol1e-6). This remains FP32 CPU acceptance, not official 4B GPU or
+all-configuration acceptance. ReLoRA/Control TE merges/ownership and vision/
+reference integration still require their own implementation and acceptance.
+
+Current receipt:149 backend CPU cases pass across public LoRA TE, Full TE,
+component contracts, decoder adapter sessions and frozen-component regression;
+served-schema frontend6 cases pass within that run. Eight edited backend files
+compile and the five changed production modules import with CUDA untouched.
+The385-option census passes with281 CPU subsets,5 GPU subsets,8 refusal-only
+rows,87 foreign-option static rows and4 notices; no row is unassessed. Its
+TE/LR rows now describe actual consumption rather than the prior frozen-only
+scope. Main remains7d24f293. Receipt:
+TEMP/iris-lora-text-public-final.txt.
+
+
+Final public TE LoRA receipt: the current-state101-case recheck passes after
+central-default normalization, adding two actual LoRA guidance/sigma-null
+lifecycles and ten shared capability/Control cases to the149-case broad run
+(161 unique backend cases). Served frontend Full/LoRA TE6 and Control7 behavior/
+static cases pass,13 total. Both ordinary stochastic guidance and per-MNT
+sigma-null encoding retain differentiable current decoder adapters and update
+their factors. No GPU context was created. Receipt:
+TEMP/iris-lora-text-final-contract.txt. The385-row census was regenerated and
+`--check` passed; eight refusal-only rows still include TE ReLoRA/Control and
+vision/reference or native-codec boundaries. The broader integration goal
+remains active.

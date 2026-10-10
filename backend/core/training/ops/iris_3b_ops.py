@@ -20,12 +20,15 @@ from core.training.mnt import training_noise_like
 def load_components(trainer, *, resuming=False):
     from core.models.iris_3b.training_contract import validate_training_options, resolve_training_attention_impl
     from core.training.ops.training_method import resolve_training_method
+    train_te = (getattr(trainer,"train_text_encoder",TRAINING_DEFAULTS["train_text_encoder"]) or
+                trainer.config.get("train_text_encoder",TRAINING_DEFAULTS["train_text_encoder"]))
     validate_training_options(dict(trainer.config,training_method=resolve_training_method(trainer),
         blocks_to_swap=trainer.blocks_to_swap,
         train_unet=getattr(trainer,"train_unet",trainer.config.get("train_unet",TRAINING_DEFAULTS["train_unet"])),
         use_pinned_memory=getattr(trainer,"use_pinned_memory",trainer.config.get("use_pinned_memory",TRAINING_DEFAULTS["use_pinned_memory"])),
-        train_text_encoder=(getattr(trainer, "train_text_encoder", False) or trainer.config.get("train_text_encoder", False)),
+        train_text_encoder=train_te,
         train_image_encoder=(getattr(trainer, "train_image_encoder", False) or trainer.config.get("train_image_encoder", False))))
+    trainer.train_text_encoder = train_te
     from core.models.iris_3b.training_quantization import preflight_fp8_resume
     preflight_fp8_resume(trainer)
     requested = getattr(trainer, "_attention_impl_requested", None)

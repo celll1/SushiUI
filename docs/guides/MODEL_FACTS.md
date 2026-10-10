@@ -3600,14 +3600,16 @@ See the latest IRIS_3B_CONTROL_TRAINING_DESIGN.md section for exact scope and
 pending physical GPU/owner UI acceptance.
 
 
-### Iris Full text encoder training
+### Iris Full and LoRA text encoder training
 
-Iris now optionally trains the dense Qwen3-VL language decoder in Full, with
-independent `text_encoder_1` optimizer/LR ownership and decoder-inclusive native
-checkpoints. The default remains frozen. TE-only and DiT+TE training, MNT/GAS,
+Iris optionally trains the dense Qwen3-VL language decoder in Full or LoRA, with
+independent `text_encoder_1` optimizer/LR ownership. Full bundles decoder weights;
+LoRA saves decoder attention/MLP factors and configuration identity. The default remains frozen. TE-only and DiT+TE training, MNT/GAS,
 preview/save/latest continuation and live CFG/guidance null states have actual
 tiny-Qwen CPU receipts. Trainable text modes execute live each step. Tokenizer
-and architecture assets remain local companions. TE LoRA/ReLoRA/Control adapters
+and architecture assets remain local companions. Six TE adapter families have
+actual tiny-Qwen shared-trainer save/generation/latest receipts. TE1-specific LR
+precedes the common TE LR and preserves explicit0. ReLoRA/Control TE adapters
 and vision/reference training remain refused; official 4B GPU acceptance and
-owner UI/build are pending. See the latest Full TE section in
+owner UI/build are pending. See the latest TE sections in
 [IRIS_3B_DESIGN.md](IRIS_3B_DESIGN.md).

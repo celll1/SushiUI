@@ -15205,7 +15205,7 @@ class ConceptBatchOrderRequest(BaseModel):
         return self
 
 class TrainingRunCreateRequest(BaseModel):
-    """Iris supports dense language-decoder text encoder training with full_finetune; image/vision encoder training and reference conditioning remain rejected before weights load. Sample reference_image_path remains available for diagnostic GT only."""
+    """Iris supports dense language-decoder text encoder training with full_finetune and lora; image/vision encoder training and reference conditioning remain rejected before weights load. Sample reference_image_path remains available for diagnostic GT only."""
     dataset_id: Optional[int] = None  # Deprecated - use dataset_configs instead
     dataset_configs: Optional[List[DatasetConfigItem]] = None  # Multiple datasets with filters
     run_name: Optional[str] = None  # Optional - will use UUID if not provided
@@ -15456,7 +15456,7 @@ class TrainingRunCreateRequest(BaseModel):
     # Component-specific training
     train_unet: bool = True
     train_text_encoder: bool = Field(TRAINING_DEFAULTS["train_text_encoder"],
-        description='Train text encoder components. Iris-3B supports dense Qwen3-VL language-decoder training with full_finetune only; optimizer/checkpoint ownership includes the decoder. Cached/swap/prefetch text modes resolve to live onthefly_gpu encoding while it is trainable. Iris LoRA/ReLoRA/Control text-encoder adapters remain unavailable.')
+        description='Train text encoder components. Iris-3B supports dense Qwen3-VL language-decoder training with full_finetune and lora. Full checkpoints bundle the decoder; LoRA checkpoints include decoder attention/MLP adapter branches. Cached/swap/prefetch text modes resolve to live onthefly_gpu encoding while it is trainable. Iris ReLoRA/Control text-encoder adapters remain unavailable.')
     train_image_encoder: bool = False  # Reserved for future image encoder training
     # ge=0, not gt=0: an explicit 0 deliberately holds this component still
     # while another trains (resolve_component_lr treats "not None" as

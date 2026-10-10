@@ -24,38 +24,42 @@ function walk(node) {
 }
 walk(source);
 
-test('served method capabilities expose Full and refuse adapter TE training', () => {
+test('served method capabilities expose Full and LoRA and refuse remaining TE methods', () => {
   assert.equal(reason('full_finetune'), undefined);
-  for (const method of ['lora', 'relora', 'controlnet']) assert.match(reason(method), /full_finetune/);
+  assert.equal(reason('lora'), undefined);
+  for (const method of ['relora', 'controlnet']) assert.match(reason(method), /full_finetune/);
 });
 
 test('Full advisory explains live encoding and companion assets', () => {
   const advisory = exportsObject.trainingFeatureAdvisory(caps, 'iris_3b', 'text_encoder_training', 'full_finetune');
   assert.equal(advisory.level, 'high_memory');
   assert.match(advisory.reason, /onthefly_gpu/);
-  assert.equal(exportsObject.trainingFeatureAdvisory(caps, 'iris_3b', 'text_encoder_training', 'lora'), undefined);
+  assert.match(exportsObject.trainingFeatureAdvisory(caps, 'iris_3b', 'text_encoder_training', 'lora').reason, /attention\/MLP/);
 });
 
-test('actual outgoing property preserves restored Full choice and refuses adapter choice', () => {
+test('actual outgoing property preserves restored Full/LoRA choices and refuses unsupported methods', () => {
   assert.ok(outgoing);
   const evaluate = new Function('textEncoderTrainingUnsupported', 'params', `return (${outgoing});`);
   for (const value of [false, true]) assert.equal(evaluate(reason('full_finetune'), {train_text_encoder:value}), value);
-  assert.equal(evaluate(reason('lora'), {train_text_encoder:true}), false);
+  assert.equal(evaluate(reason('lora'), {train_text_encoder:true}), true);
+  assert.equal(evaluate(reason('relora'), {train_text_encoder:true}), false);
 });
 
-test('actual method-switch effect preserves Full and clears unsupported TE choice', () => {
+test('actual method-switch effect preserves Full/LoRA and clears unsupported TE choice', () => {
   assert.ok(adjustment);
   const apply = new Function('textEncoderTrainingUnsupported', 'params', 'updateParam', adjustment);
   const updates = [];
   apply(reason('full_finetune'), {train_text_encoder:true}, (...pair) => updates.push(pair));
   assert.deepEqual(updates, []);
   apply(reason('lora'), {train_text_encoder:true}, (...pair) => updates.push(pair));
+  assert.deepEqual(updates, []);
+  apply(reason('controlnet'), {train_text_encoder:true}, (...pair) => updates.push(pair));
   assert.deepEqual(updates, [['train_text_encoder', false]]);
 });
 
 test('TSX syntax and visible decoder-only guidance stay connected to live TE choice', () => {
   assert.deepEqual(source.parseDiagnostics, []);
-  assert.match(text, /isIris3BModel && trainingMethod === "full_finetune" && trainTextEncoder/);
+  assert.match(text, /isIris3BModel && \(trainingMethod === "full_finetune" \|\| trainingMethod === "lora"\) && trainTextEncoder/);
   assert.match(text, /Encoding runs live each step/);
   assert.match(text, /keep the local tokenizer\/config package/);
   assert.match(text, /checked=\{trainTextEncoder && !textEncoderTrainingUnsupported\}/);

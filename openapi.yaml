@@ -14418,8 +14418,8 @@ components:
                 methods: [lora, relora]
             iris_3b:
               text_encoder_training:
-                reason: "Iris text-encoder training requires full_finetune; adapter targets are pending"
-                methods: [lora, relora, controlnet]
+                reason: "Iris text-encoder training supports full_finetune and lora; ReLoRA/Control adapters are pending"
+                methods: [relora, controlnet]
         training_feature_params:
           type: object
           description: Training feature name -> the training-config keys that arm it.
@@ -14654,8 +14654,8 @@ components:
             iris_3b:
               text_encoder_training:
                 level: high_memory
-                reason: "Full trains the dense Qwen3-VL language decoder and bundles its weights. Trainable encoding uses onthefly_gpu; tokenizer/config assets stay local. Gradient checkpointing reduces activations; official 4B GPU acceptance is pending."
-                methods: [full_finetune]
+                reason: "Full trains and bundles the dense Qwen3-VL language decoder; LoRA trains its attention/MLP adapters and saves them separately. Trainable encoding uses onthefly_gpu; tokenizer/config assets stay local. Gradient checkpointing reduces activations; official 4B GPU acceptance is pending."
+                methods: [full_finetune, lora]
         arch_display_names:
           type: object
           description: |
@@ -27107,7 +27107,7 @@ components:
       required:
         - training_method
         - base_model_path
-      description: Iris supports dense language-decoder text encoder training with full_finetune; image/vision encoder training and reference conditioning remain rejected before weights load. Sample reference_image_path remains available for diagnostic GT only.
+      description: Iris supports dense language-decoder text encoder training with full_finetune and lora; image/vision encoder training and reference conditioning remain rejected before weights load. Sample reference_image_path remains available for diagnostic GT only.
       properties:
         training_method:
           type: string
@@ -28640,7 +28640,7 @@ components:
         train_text_encoder:
           type: 'boolean'
           default: false
-          description: Train text encoder components. Iris-3B supports dense Qwen3-VL language-decoder training with full_finetune only; optimizer/checkpoint ownership includes the decoder. Cached/swap/prefetch text modes resolve to live onthefly_gpu encoding while it is trainable. Iris LoRA/ReLoRA/Control text-encoder adapters remain unavailable.
+          description: Train text encoder components. Iris-3B supports dense Qwen3-VL language-decoder training with full_finetune and lora. Full checkpoints bundle the decoder; LoRA checkpoints include decoder attention/MLP adapter branches. Cached/swap/prefetch text modes resolve to live onthefly_gpu encoding while it is trainable. Iris ReLoRA/Control text-encoder adapters remain unavailable.
           example: false
         train_image_encoder:
           type: 'boolean'

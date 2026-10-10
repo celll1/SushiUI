@@ -409,8 +409,8 @@ for _depth_arch in TRAINING_DECLARED_ARCHS - {"anima", "iris_3b"}:
 
 _add_training_feature_unsupported("iris_3b", "reference_images", "Iris integration of this training control is pending")
 _add_training_feature_unsupported("iris_3b", "text_encoder_training",
-    "Iris text-encoder training requires full_finetune; adapter targets are pending",
-    methods=["lora", "relora", "controlnet"])
+    "Iris text-encoder training supports full_finetune and lora; ReLoRA/Control adapters are pending",
+    methods=["relora", "controlnet"])
 
 _add_training_feature_unsupported("iris_3b", "vae", "Iris trains native RGB pixels without a VAE")
 _add_training_feature_unsupported("iris_3b", "vae_swap", "Iris pixel/codec migration is not implemented")
@@ -646,8 +646,8 @@ def _add_supported_values(arch: str, feature: str, values: List[str]) -> None:
 
 
 _add_training_feature_advisory("iris_3b", "text_encoder_training", "high_memory",
-    "Full trains the dense Qwen3-VL language decoder and bundles its weights. Trainable encoding uses onthefly_gpu; tokenizer/config assets stay local. Gradient checkpointing reduces activations; official 4B GPU acceptance is pending.",
-    methods=["full_finetune"])
+    "Full trains and bundles the dense Qwen3-VL language decoder; LoRA trains its attention/MLP adapters and saves them separately. Trainable encoding uses onthefly_gpu; tokenizer/config assets stay local. Gradient checkpointing reduces activations; official 4B GPU acceptance is pending.",
+    methods=["full_finetune", "lora"])
 
 # Internal Iris native paths are exposed incrementally after their runtime gates.
 for _feature in ("style_transfer", "unet_quantization",

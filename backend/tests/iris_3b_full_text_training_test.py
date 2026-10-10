@@ -173,12 +173,14 @@ def test_public_te_api_yaml_scope_roundtrip(tmp_path, monkeypatch, strict, metho
     values = dict(base_model_path=root, training_method=method, train_unet=False,
         train_adapter=False, train_text_encoder=True, text_encoder_lr=.0003, total_steps=2,
         text_encoding_mode='pre_encoded_cache', strict_validation=strict)
-    if method != 'full_finetune':
+    if method not in ('full_finetune','lora'):
         with pytest.raises(ValueError, match='Iris train_text_encoder integration is pending'):
             TrainingRunCreateRequest(**values)
         return
     request = TrainingRunCreateRequest(**values)
-    rendered = TrainingConfigGenerator().generate_full_finetune_config(request.model_dump(),
+    generate = (TrainingConfigGenerator().generate_lora_config if method == "lora"
+                else TrainingConfigGenerator().generate_full_finetune_config)
+    rendered = generate(request.model_dump(),
         run_name='decoder', base_model_path=root, output_dir=str(tmp_path/'out'),
         dataset_configs=[dict(dataset_id=1,path=str(tmp_path))])
     process = yaml.safe_load(rendered)['config']['process'][0]

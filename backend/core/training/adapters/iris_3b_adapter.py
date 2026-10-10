@@ -60,7 +60,7 @@ class Iris3BFullParameterAdapter(BaseFullParameterAdapter):
         text_params = [parameter for parameter in owner.text_encoder.parameters() if parameter.requires_grad]
         if text_params:
             groups.append({"params": text_params,
-                "lr": resolve_component_lr(owner, "text_encoder_lr", label="Iris Qwen3-VL decoder"),
+                "lr": resolve_component_lr(owner, "text_encoder_1_lr", "text_encoder_lr", label="Iris Qwen3-VL decoder"),
                 "name": "text_encoder_1", "component": "text_encoder_1"})
         if not groups:
             raise ValueError("Iris full training has no selected parameters")
@@ -152,7 +152,7 @@ class Iris3BLoRAAdapter(BaseLoRAAdapter):
         return self.component_param_groups(lora_layers,{
             LORA_COMPONENT_UNET:lambda:resolve_component_lr(self.trainer,"unet_lr",label="Iris adapter"),
             LORA_COMPONENT_ADAPTER:lambda:bridge_lr(self.trainer),
-            LORA_COMPONENT_TEXT_ENCODER_1:lambda:resolve_component_lr(self.trainer,"text_encoder_lr",label="Iris text adapter")})
+            LORA_COMPONENT_TEXT_ENCODER_1:lambda:resolve_component_lr(self.trainer,"text_encoder_1_lr","text_encoder_lr",label="Iris text adapter")})
 
     def save_checkpoint(self,lora_layers,step,epoch,output_path):
         if not any(cls.__name__=="ReLoRATrainer" for cls in type(self.trainer).__mro__):

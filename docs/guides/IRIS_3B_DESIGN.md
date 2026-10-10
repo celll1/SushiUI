@@ -3661,3 +3661,28 @@ packed decomposed refusal. Before the final E5 materialization additions,
 cases). Changed modules pass py_compile and real API import without CUDA
 initialization; OpenAPI parse and census regeneration/check pass. Frontend
 build/type-check are reserved for the owner.
+
+
+### Main model-selection restoration port (2026-10-10)
+
+Ported the two frontend source changes from main3a9e6063 into the Iris worktree.
+Editing a run requests `GET /models?force_rescan=true`; initialization also
+refreshes the index before selecting an exported checkpoint. Windows drive/UNC
+paths compare case-insensitively after slash normalization; POSIX case remains
+significant. The saved selected path stays visible through architecture filters,
+and a missing indexed file retains a saved-path option with a warning. Iris
+architecture lookup now uses the same comparison, so its FP8/bridge/training
+capabilities survive Windows path spelling changes. An unindexed file does not
+invent an architecture or bypass backend capability checks.
+
+24 existing Node restore/preset/legacy-attention unit tests pass. Additional
+execution of the real extracted form/API functions verifies Iris recognition,
+Windows/UNC and POSIX cases, filtered selected-model retention, missing-index
+and scratch paths, editing versus new-run selection, and the optional API refresh
+argument. TS/TSX syntax parsing reports no diagnostics. TypeScript is borrowed
+read-only from the owner's installed dependency; this is neither a project build
+nor a type-check. Static review covers saved-path select values, asynchronous
+model refresh, preserved edit selection, shared save errors and initialization
+failure propagation. Browser rendering, owner build/type-check and live REST
+refresh remain unverified. The refresh does not create a model or start servers.
+The two source diffs match main exactly; owner checkout remains untouched.

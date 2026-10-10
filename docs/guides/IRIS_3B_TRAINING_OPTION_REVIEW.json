@@ -2,7 +2,7 @@
   "training_method": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_lora_text_training_test.py",
-    "scope": "Actual native Full and LoRA shared-trainer CPU lifecycles now include dense decoder training. TE-only/DiT+TE, adapter families, serialization, generation and latest continuation are verified subsets. Native Control/ReLoRA denoiser paths have separate audits; their TE adapters remain pending. This is not an all-method/all-option GPU acceptance claim. Complementary Full and session identity gates are in iris_3b_full_text_training_test.py and iris_3b_text_adapter_test.py."
+    "scope": "Actual native Full and LoRA shared-trainer CPU lifecycles now include dense decoder training. TE-only/DiT+TE, adapter families, serialization, generation and latest continuation are verified subsets. Native Control/ReLoRA denoiser paths have separate audits; Control TE adapters and public ReLoRA acceptance remain pending. This is not an all-method/all-option GPU acceptance claim. Complementary Full and session identity gates are in iris_3b_full_text_training_test.py and iris_3b_text_adapter_test.py. Actual TE-only/DiT+TE ReLoRATrainer CPU lifecycle evidence in backend/tests/iris_3b_relora_text_training_test.py covers step/epoch merges, three reset strategies, warmup2, MNT/GAS1 or2, previews and validated complete-bundle latest continuation (weights/loss/optimizer bounded parity; RNG/LR exact). Test-scoped gate bypass only; whole-method public refusal and official-weight GPU/extended-option acceptance remain pending."
   },
   "base_model_path": {
     "status": "CPU 一部検証",
@@ -497,22 +497,22 @@
   "relora_merge_every": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_relora_resume_test.py",
-    "scope": "public ReLoRA は引き続き拒否。gate bypass はテスト内のみ。interval1/2 × steps/epochs、native/residual × GAS1/2 の更新・merge数・保存・再開を連続実行と比較。ReLoRA bundle/retention/recovery テストで保存セット・強制終了復旧・保持を検証。bundle export、他optimizer/precision、MNT、EMA学習数値、fused/offload、REPA、GPUは未受入。"
+    "scope": "public ReLoRA は引き続き拒否。gate bypass はテスト内のみ。interval1/2 × steps/epochs、native/residual × GAS1/2 の更新・merge数・保存・再開を連続実行と比較。ReLoRA bundle/retention/recovery テストで保存セット・強制終了復旧・保持を検証。bundle export、他optimizer/precision、MNT、EMA学習数値、fused/offload、REPA、GPUは未受入。 Actual TE-only/DiT+TE ReLoRATrainer CPU lifecycle evidence in backend/tests/iris_3b_relora_text_training_test.py covers step/epoch merges, three reset strategies, warmup2, MNT/GAS1 or2, previews and validated complete-bundle latest continuation (weights/loss/optimizer bounded parity; RNG/LR exact). Test-scoped gate bypass only; whole-method public refusal and official-weight GPU/extended-option acceptance remain pending."
   },
   "relora_merge_unit": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_relora_resume_test.py",
-    "scope": "public ReLoRA は引き続き拒否。gate bypass はテスト内のみ。interval1/2 × steps/epochs、native/residual × GAS1/2 の更新・merge数・保存・再開を連続実行と比較。ReLoRA bundle/retention/recovery テストで保存セット・強制終了復旧・保持を検証。bundle export、他optimizer/precision、MNT、EMA学習数値、fused/offload、REPA、GPUは未受入。"
+    "scope": "public ReLoRA は引き続き拒否。gate bypass はテスト内のみ。interval1/2 × steps/epochs、native/residual × GAS1/2 の更新・merge数・保存・再開を連続実行と比較。ReLoRA bundle/retention/recovery テストで保存セット・強制終了復旧・保持を検証。bundle export、他optimizer/precision、MNT、EMA学習数値、fused/offload、REPA、GPUは未受入。 Actual TE-only/DiT+TE ReLoRATrainer CPU lifecycle evidence in backend/tests/iris_3b_relora_text_training_test.py covers step/epoch merges, three reset strategies, warmup2, MNT/GAS1 or2, previews and validated complete-bundle latest continuation (weights/loss/optimizer bounded parity; RNG/LR exact). Test-scoped gate bypass only; whole-method public refusal and official-weight GPU/extended-option acceptance remain pending."
   },
   "restart_warmup_steps": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_relora_resume_test.py",
-    "scope": "public ReLoRA は拒否を維持。テスト内限定で ordinary LoRA × AdamW FP32 の full_reset と restart warmup 0/2 を検証。merged base/optimizer/LR timeline/乱数の継続、正当な空state resetと破損の識別。pruning2方式、他値/optimizer/precision、MNT・EMA・fused/offload・GPU は未受入。"
+    "scope": "public ReLoRA は拒否を維持。テスト内限定で ordinary LoRA × AdamW FP32 の full_reset と restart warmup 0/2 を検証。merged base/optimizer/LR timeline/乱数の継続、正当な空state resetと破損の識別。pruning2方式、他値/optimizer/precision、MNT・EMA・fused/offload・GPU は未受入。 Actual TE-only/DiT+TE ReLoRATrainer CPU lifecycle evidence in backend/tests/iris_3b_relora_text_training_test.py covers step/epoch merges, three reset strategies, warmup2, MNT/GAS1 or2, previews and validated complete-bundle latest continuation (weights/loss/optimizer bounded parity; RNG/LR exact). Test-scoped gate bypass only; whole-method public refusal and official-weight GPU/extended-option acceptance remain pending."
   },
   "optimizer_reset_strategy": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_relora_resume_test.py",
-    "scope": "public ReLoRA は拒否を維持。テスト内限定で ordinary LoRA × AdamW FP32 の full_reset と restart warmup 0/2 を検証。merged base/optimizer/LR timeline/乱数の継続、正当な空state resetと破損の識別。pruning2方式、他値/optimizer/precision、MNT・EMA・fused/offload・GPU は未受入。"
+    "scope": "public ReLoRA は拒否を維持。テスト内限定で ordinary LoRA × AdamW FP32 の full_reset と restart warmup 0/2 を検証。merged base/optimizer/LR timeline/乱数の継続、正当な空state resetと破損の識別。pruning2方式、他値/optimizer/precision、MNT・EMA・fused/offload・GPU は未受入。 Actual TE-only/DiT+TE ReLoRATrainer CPU lifecycle evidence in backend/tests/iris_3b_relora_text_training_test.py covers step/epoch merges, three reset strategies, warmup2, MNT/GAS1 or2, previews and validated complete-bundle latest continuation (weights/loss/optimizer bounded parity; RNG/LR exact). Test-scoped gate bypass only; whole-method public refusal and official-weight GPU/extended-option acceptance remain pending."
   },
   "crop_augment_enable": {
     "status": "CPU 一部検証",
@@ -932,7 +932,7 @@
   "train_text_encoder": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_lora_text_training_test.py",
-    "scope": "Dense Qwen3-VL language-decoder training is public for Full and LoRA. Actual tiny local Qwen weights cover TE-only/DiT+TE ownership, four saved text modes resolving to live encoding, gradient checkpointing, batch2 MNT1/GAS1 and MNT2/GAS2, preview/save/latest optimizer-step and RNG continuation, adapter checkpoint generation application and all six adapter families. Full bundles decoder weights; LoRA stores decoder adapter factors and configuration identity. API strict false/true, YAML/edit/nonempty scope and served-schema frontend restore/method-switch paths are verified. ReLoRA/Control TE adapters and vision/reference training remain pending. Official 4B GPU and owner UI/build acceptance are not claimed. Complementary Full and session identity gates are in iris_3b_full_text_training_test.py and iris_3b_text_adapter_test.py."
+    "scope": "Dense Qwen3-VL language-decoder training is public for Full and LoRA. Actual tiny local Qwen weights cover TE-only/DiT+TE ownership, four saved text modes resolving to live encoding, gradient checkpointing, batch2 MNT1/GAS1 and MNT2/GAS2, preview/save/latest optimizer-step and RNG continuation, adapter checkpoint generation application and all six adapter families. Full bundles decoder weights; LoRA stores decoder adapter factors and configuration identity. API strict false/true, YAML/edit/nonempty scope and served-schema frontend restore/method-switch paths are verified. ReLoRA/Control TE adapters and vision/reference training remain pending. Official 4B GPU and owner UI/build acceptance are not claimed. Complementary Full and session identity gates are in iris_3b_full_text_training_test.py and iris_3b_text_adapter_test.py. Actual TE-only/DiT+TE ReLoRATrainer CPU lifecycle evidence in backend/tests/iris_3b_relora_text_training_test.py covers step/epoch merges, three reset strategies, warmup2, MNT/GAS1 or2, previews and validated complete-bundle latest continuation (weights/loss/optimizer bounded parity; RNG/LR exact). Test-scoped gate bypass only; whole-method public refusal and official-weight GPU/extended-option acceptance remain pending."
   },
   "train_image_encoder": {
     "status": "CPU 拒否検証（未実装）",
@@ -1637,7 +1637,7 @@
   "optimizer_pruning_ratio": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_relora_pruning_test.py",
-    "scope": "Foundation Iris ReLoRA only: public method gate intentionally bypassed in six actual CPU train/merge cases (magnitude/random × ratios0/.5/1). API→YAML ratio/strategy, independent sorted-percentile/seeded-random references verify every selected AdamW moment at actual resets; steps retained. Step2 checkpoint→step4 continuation preserves RNG/step/param-group config strictly and FP32 weights/moments within absolute2×FP32-epsilon continuation tolerance (not bit-exact). Invalid API range/nonfinite and malformed raw constructor ratios refuse early. API/YAML/runner/trainer/shared reset defaults central; random moment order fixed. Public Iris ReLoRA still refuses before weights; this is implementation feasibility evidence, not public support, 8-bit state pruning, extended EMA/fused/offload/MNT/REPA or official-weight CUDA acceptance."
+    "scope": "Foundation Iris ReLoRA only: public method gate intentionally bypassed in six actual CPU train/merge cases (magnitude/random × ratios0/.5/1). API→YAML ratio/strategy, independent sorted-percentile/seeded-random references verify every selected AdamW moment at actual resets; steps retained. Step2 checkpoint→step4 continuation preserves RNG/step/param-group config strictly and FP32 weights/moments within absolute2×FP32-epsilon continuation tolerance (not bit-exact). Invalid API range/nonfinite and malformed raw constructor ratios refuse early. API/YAML/runner/trainer/shared reset defaults central; random moment order fixed. Public Iris ReLoRA still refuses before weights; this is implementation feasibility evidence, not public support, 8-bit state pruning, extended EMA/fused/offload/MNT/REPA or official-weight CUDA acceptance. Actual TE-only/DiT+TE ReLoRATrainer CPU lifecycle evidence in backend/tests/iris_3b_relora_text_training_test.py covers step/epoch merges, three reset strategies, warmup2, MNT/GAS1 or2, previews and validated complete-bundle latest continuation (weights/loss/optimizer bounded parity; RNG/LR exact). Test-scoped gate bypass only; whole-method public refusal and official-weight GPU/extended-option acceptance remain pending."
   },
   "fp8_base_dtype": {
     "status": "CPU 一部検証",

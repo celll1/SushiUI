@@ -5461,3 +5461,32 @@ TEMP/iris-relora-text-artifacts.txt, iris-relora-text-artifacts-final.txt and
 iris-relora-text-prediction.txt. Main remains7d24f293; observed GPU usage was
 19875MiB/73%, so no GPU acceptance run was attempted. The integration goal
 remains active.
+
+
+## ReLoRA live decoder lifecycle CPU evidence
+
+`backend/tests/iris_3b_relora_text_training_test.py` now exercises the actual
+ReLoRATrainer with the public method/component gates bypassed only by a scoped
+pytest fixture. Six combinations cover TE-only and DiT+TE, step/epoch merges,
+full reset and magnitude/random pruning, warmup restart, MNT/GAS1 or2 and all
+four requested text encoding modes (live TE forces onthefly). Actual PNG dataset
+training produces previews and changes the merged decoder base; TE-only runs
+leave the DiT unchanged. A complete validated step6 bundle is copied into an
+isolated output directory and selected through `resume_from_checkpoint=latest`.
+Continued noise-step inputs, losses and model state match uninterrupted step8
+training within rtol2e-5/atol1e-6. RNG and learning rates match exactly; final
+optimizer groups/state, merge count and scheduler epoch also match.
+
+This CPU subset does not remove the architecture-wide ReLoRA refusal. Extended
+EMA/fused/offload/MNT/REPA combinations and official-weight GPU acceptance remain
+pending; public API/OpenAPI/UI TE ReLoRA restrictions therefore stay in place.
+The prior companion-only note above is superseded for this six-case lifecycle
+subset, not for public acceptance. CPU receipt: TEMP/iris-relora-text-latest.txt,
+6 passed. The broader integration goal remains active.
+
+Final related regression:75 CPU cases pass, covering the six live TE lifecycle
+cases, decoder companion artifacts, denoiser continuation, bundles, recovery
+and retention. The new backend test compiles and imports through the normal API
+root with CUDA uninitialized. Receipt: TEMP/iris-relora-text-lifecycle-final.txt.
+The385-option table generator/check remain synchronized. Main is7d24f293;
+GPU13769MiB/68% was in use by the owner, so no GPU test was attempted.

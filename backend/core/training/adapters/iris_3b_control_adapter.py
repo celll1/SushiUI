@@ -1,0 +1,67 @@
+"""Iris-specific control ownership and artifact lifecycle for the native RGB trainer."""
+import math
+import torch
+from .base_controlnet_adapter import BaseControlNetAdapter
+from core.models.iris_3b.control_network import IrisLLLiteControl
+from core.models.iris_3b.control_artifacts import (load_control,save_control,restore_control,validate_base)
+
+
+class Iris3BControlAdapter(BaseControlNetAdapter):
+    def __init__(self,trainer,controlnet_type,conditioning_channels):
+        from core.models.iris_3b.vendor.models import IrisDiT
+        if not isinstance(trainer.transformer,IrisDiT):raise ValueError("Iris control requires its native transformer")
+        if controlnet_type != "lllite":raise ValueError("Iris standard control branch is pending")
+        if type(conditioning_channels) is not int or conditioning_channels not in (3,4):
+            raise ValueError("Iris control requires RGB or RGB plus known mask")
+        super().__init__(trainer,controlnet_type,conditioning_channels)
+        self.checkpoint_metadata=None
+
+    def create_controlnet(self,init_from_unet,pretrained_path):
+        if type(init_from_unet) is not bool:raise ValueError("Iris control init_from_unet requires a boolean")
+        model=self.trainer.transformer
+        if any(parameter.requires_grad for parameter in model.parameters()):
+            raise ValueError("Iris control requires all base transformer parameters frozen")
+        dimensions=dict(input_channels=self.conditioning_channels,
+            conditioning_channels=self.trainer.lllite_conditioning_channels,rank=self.trainer.lllite_rank)
+        device=next(model.parameters()).device;dtype=self.trainer.weight_dtype
+        if dtype not in (torch.float32,torch.float16,torch.bfloat16):raise ValueError("Iris control requires a floating training dtype")
+        if pretrained_path:
+            control,self.checkpoint_metadata=load_control(pretrained_path,model,device=device,dtype=dtype,dimensions=dimensions)
+        else:
+            control=IrisLLLiteControl(model,**dimensions).to(device=device,dtype=dtype)
+        return control.train().requires_grad_(True)
+
+    def setup_trainable_parameters(self,controlnet):
+        validate_base(controlnet,self.trainer.transformer)
+        if any(p.requires_grad for p in self.trainer.transformer.parameters()):
+            raise ValueError("Iris control requires all base transformer parameters frozen")
+        params=list(controlnet.parameters())
+        base_ids={id(p) for p in self.trainer.transformer.parameters()}
+        if not params or any(not p.requires_grad or id(p) in base_ids for p in params):
+            raise ValueError("Iris control optimizer must own only trainable control parameters")
+        rate=self.trainer.unet_lr
+        if isinstance(rate,bool) or not isinstance(rate,(int,float)) or not math.isfinite(rate) or rate<=0:
+            raise ValueError("Iris control learning rate must be a finite positive number")
+        return [dict(params=params,lr=rate,name="controlnet",component="controlnet")]
+
+    def save_checkpoint(self,controlnet,step,epoch,output_path):
+        return save_control(controlnet,self.trainer.transformer,output_path,step=step,epoch=epoch)
+
+    def load_checkpoint(self,controlnet,checkpoint_path):
+        self.checkpoint_metadata=restore_control(controlnet,self.trainer.transformer,checkpoint_path)
+        return self.checkpoint_metadata["step"]
+
+    def predict(self,controlnet,noisy_pixels,timesteps,text_embeddings,condition_images,*,y_mask=None,partition_input=None):
+        if any(p.requires_grad for p in self.trainer.transformer.parameters()):
+            raise ValueError("Iris control requires all base transformer parameters frozen")
+        if (not isinstance(condition_images,torch.Tensor) or not condition_images.is_floating_point()
+                or not torch.isfinite(condition_images).all() or (condition_images<0).any() or (condition_images>1).any()):
+            raise ValueError("Iris control conditioning requires finite floating RGB[/known-mask] in [0,1]")
+        parameter=next(controlnet.parameters())
+        condition=condition_images.to(device=parameter.device,dtype=parameter.dtype)
+        context=controlnet.context(condition,strength=1.)
+        return self.trainer.transformer(noisy_pixels,timesteps,text_embeddings,y_mask=y_mask,
+            partition_input=partition_input,control_context=context)
+
+    def controlnet_forward(self,controlnet,noisy_latents,timesteps,text_embeddings,condition_images,added_cond_kwargs=None):
+        raise ValueError("Iris control requires native RGB predict; UNet down/mid residual execution is unsupported")

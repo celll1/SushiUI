@@ -28,6 +28,9 @@ class IrisLLLiteControl(nn.Module):
     def __init__(self,model,*,input_channels,conditioning_channels,rank):
         super().__init__()
         self.patch_size=model.cfg.patch_size
+        self.control_dimensions=dict(input_channels=input_channels,conditioning_channels=conditioning_channels,rank=rank)
+        from .control_artifacts import base_contract
+        self.base_contract=base_contract(model)
         targets=target_projections(model)
         self.target_widths={name:module.in_features for name,module in targets.items()}
         self.encoder=IrisControlEncoder(input_channels=input_channels,conditioning_channels=conditioning_channels,patch_size=self.patch_size)
@@ -58,6 +61,8 @@ def prepare_context(model,images,context,partition_input):
     from .control_conditioning import IrisControlField
     if not isinstance(context.network,IrisLLLiteControl) or not isinstance(context.field,IrisControlField):
         raise ValueError("Iris control context has invalid module/field ownership")
+    from .control_artifacts import validate_base
+    validate_base(context.network,model)
     p=model.cfg.patch_size
     if context.field.patch_size!=p or context.network.patch_size!=p:raise ValueError("Iris control patch size disagrees with base")
     widths={name:module.in_features for name,module in target_projections(model).items()}

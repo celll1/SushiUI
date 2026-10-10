@@ -1,0 +1,149 @@
+"""Native Iris control artifacts; validate complete payloads before base/adapter mutation."""
+from copy import deepcopy
+from dataclasses import asdict
+import json
+import os
+from pathlib import Path
+import tempfile
+import torch
+from safetensors import safe_open
+from safetensors.torch import save_file
+from core.rewiring.spec import canonical_json
+
+METADATA_KEY = "sushi.iris.control"
+ARTIFACT_TYPE = "iris_control_lllite"
+_FLOAT_DTYPES = {"F32": torch.float32, "F16": torch.float16, "BF16": torch.bfloat16}
+_DIMENSIONS = {"input_channels", "conditioning_channels", "rank"}
+
+
+def base_contract(model):
+    from .control_network import target_projections
+    from .partition_global import NAME
+    summary = getattr(model, NAME, None)
+    return dict(architecture="iris_3b", model=asdict(model.cfg),
+                topology=deepcopy(getattr(model, "_residual_unet_spec", None)),
+                global_summary=summary.metadata() if summary is not None else None,
+                targets={name:layer.in_features for name,layer in target_projections(model).items()})
+
+
+def validate_base(network, model):
+    if canonical_json(network.base_contract) != canonical_json(base_contract(model)):
+        raise ValueError("Iris control base configuration/topology/targets disagree")
+
+
+def _counter(value, name):
+    if type(value) is not int or value < 0:
+        raise ValueError(f"Iris control {name} requires a nonnegative integer")
+    return value
+
+
+def declaration(network, model, *, step, epoch):
+    validate_base(network, model)
+    return dict(schema_version=1, algorithm="image_qkv_input_lllite", base=deepcopy(network.base_contract),
+                dimensions=deepcopy(network.control_dimensions),
+                step=_counter(step,"step"),epoch=_counter(epoch,"epoch"))
+
+
+def _object(pairs):
+    result = {}
+    for key,value in pairs:
+        if key in result:raise ValueError("Iris control declaration has duplicate keys")
+        result[key] = value
+    return result
+
+
+def _constant(value):
+    raise ValueError("Iris control declaration contains a nonfinite JSON constant")
+
+
+def _parse(metadata, model):
+    if metadata.get("model_type") != "iris_3b" or metadata.get("artifact_type") != ARTIFACT_TYPE:
+        raise ValueError("Not a native Iris LLLite control artifact")
+    raw = metadata.get(METADATA_KEY)
+    if not isinstance(raw,str) or len(raw.encode("utf-8")) > 1024*1024:
+        raise ValueError("Iris control declaration is missing or oversized")
+    try:
+        value = json.loads(raw,object_pairs_hook=_object,parse_constant=_constant)
+    except (json.JSONDecodeError,RecursionError) as exc:
+        raise ValueError("Invalid Iris control declaration") from exc
+    if (not isinstance(value,dict) or set(value) != {"schema_version","algorithm","base","dimensions","step","epoch"}
+            or type(value["schema_version"]) is not int or value["schema_version"] != 1
+            or value["algorithm"] != "image_qkv_input_lllite"):
+        raise ValueError("Unsupported Iris control declaration")
+    dims = value["dimensions"]
+    if (not isinstance(dims,dict) or set(dims) != _DIMENSIONS
+            or any(type(v) is not int or v < 1 for v in dims.values()) or dims["input_channels"] not in (3,4)):
+        raise ValueError("Iris control declaration dimensions are invalid")
+    _counter(value["step"],"step");_counter(value["epoch"],"epoch")
+    if canonical_json(value["base"]) != canonical_json(base_contract(model)):
+        raise ValueError("Iris control artifact base configuration/topology/targets disagree")
+    return value
+
+
+def _finite_state(state, expected):
+    if set(state) != set(expected):raise ValueError("Iris control payload tensor names disagree")
+    dtypes = set()
+    for name,tensor in state.items():
+        if (tuple(tensor.shape) != tuple(expected[name].shape) or tensor.dtype not in _FLOAT_DTYPES.values()
+                or not torch.isfinite(tensor).all()):
+            raise ValueError(f"Iris control payload tensor shape/dtype/value disagrees: {name}")
+        dtypes.add(tensor.dtype)
+    if len(dtypes) != 1:raise ValueError("Iris control payload requires one floating parameter dtype")
+
+
+def _read(path, model, dimensions=None):
+    from .control_network import IrisLLLiteControl
+    with safe_open(str(path),framework="pt",device="cpu") as handle:
+        spec = _parse(handle.metadata() or {},model)
+        if dimensions is not None and canonical_json(spec["dimensions"]) != canonical_json(dimensions):
+            raise ValueError("Iris control resume/pretrained dimensions cannot change")
+        with torch.random.fork_rng(devices=[]),torch.device("meta"):
+            template = IrisLLLiteControl(model,**spec["dimensions"])
+        expected = template.state_dict()
+        if set(handle.keys()) != set(expected):raise ValueError("Iris control payload tensor names disagree")
+        for name,tensor in expected.items():
+            header = handle.get_slice(name)
+            if tuple(header.get_shape()) != tuple(tensor.shape) or header.get_dtype() not in _FLOAT_DTYPES:
+                raise ValueError(f"Iris control payload tensor header disagrees: {name}")
+        state = {name:handle.get_tensor(name) for name in expected}
+    _finite_state(state,expected)
+    return template,state,spec
+
+
+def save_control(network, model, path, *, step, epoch):
+    spec = declaration(network,model,step=step,epoch=epoch)
+    state = {name:value.detach().cpu().contiguous().clone() for name,value in network.state_dict().items()}
+    with torch.random.fork_rng(devices=[]),torch.device("meta"):
+        from .control_network import IrisLLLiteControl
+        expected = IrisLLLiteControl(model,**spec["dimensions"]).state_dict()
+    _finite_state(state,expected)
+    metadata = {"model_type":"iris_3b","artifact_type":ARTIFACT_TYPE,METADATA_KEY:canonical_json(spec)}
+    path = Path(path);path.parent.mkdir(parents=True,exist_ok=True)
+    fd,temporary = tempfile.mkstemp(prefix="."+path.name+".",suffix=".tmp",dir=path.parent)
+    os.close(fd)
+    try:
+        save_file(state,temporary,metadata=metadata)
+        os.replace(temporary,path)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+    return spec
+
+
+def load_control(path, model, *, device, dtype, dimensions=None):
+    if dtype not in _FLOAT_DTYPES.values():raise ValueError("Iris control load requires FP32/FP16/BF16")
+    network,state,spec = _read(path,model,dimensions)
+    converted = {name:value.to(device=device,dtype=dtype,copy=True) for name,value in state.items()}
+    _finite_state(converted,network.state_dict())
+    network.load_state_dict(converted,strict=True,assign=True)
+    return network,spec
+
+
+def restore_control(network, model, path):
+    validate_base(network,model)
+    _,state,spec = _read(path,model,network.control_dimensions)
+    expected = network.state_dict()
+    _finite_state(state,expected)
+    converted = {name:value.to(device=expected[name].device,dtype=expected[name].dtype) for name,value in state.items()}
+    _finite_state(converted,expected)
+    network.load_state_dict(converted,strict=True)
+    return spec

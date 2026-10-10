@@ -4224,3 +4224,42 @@ Public control trainer/artifacts/resume, preprocessing/cache/outpaint losses,
 generation/frontend and physical CUDA/compile/offload/concurrent lifecycle
 acceptance remain open. See [IRIS_3B_CONTROL_TRAINING_DESIGN.md](IRIS_3B_CONTROL_TRAINING_DESIGN.md)
 for the next gates.
+
+
+### Native control artifact and adapter lifecycle (2026-10-10)
+
+A strict single-file control artifact records model/topology/global geometry,
+QKV targets, dimensions and step/epoch. Header/payload validation precedes live
+mutation, declared resume dimensions precede materialization, meta construction
+preserves CPU RNG, converted overflow refuses, and writes replace atomically.
+Control parameters own storage after loading. Their FP32 restore output and actual
+AdamW four-update continuation match exactly after step-2 artifact/optimizer load.
+No base/TE weights are stored; matching float or packed geometry is composable.
+
+`Iris3BControlAdapter` creates the separate control module, owns its optimizer
+parameters exclusively and predicts native RGB velocity. Twelve tiny lifecycle
+cases cross native/residual/hybrid and RGB/known-mask with fresh/pretrained creation;
+three BF16 autocast cases also update/restore exactly. Four frozen packed formats
+preserve base bits and propagate finite control gradients. Seventy-nine new CPU
+cases cover these plus malformed payloads, source-file overwrite, partial write
+failure, runtime thaw, invalid source values, dimension/counter contracts and
+summary geometry. Related regression: 264 passed; final artifact selection:
+79 passed. Changed backend files compile, real imports keep CUDA uninitialized.
+Logs: `iris-control-artifacts-regression.txt` and
+`iris-control-artifacts-final79.txt` (TEMP), terminal exit 0.
+
+Official-config meta construction cross-checks default rank64/channels32 against
+independent conv/affine parameter formulas: RGB has24,916,384 parameters, mask
+input has24,916,672. FP32 weights are about95.05MiB; weights, gradients and two
+FP32 moments about380.19MiB. This excludes base/TE and all activation/workspace/
+allocator costs and is not a GPU resource acceptance. The geometry receipt is
+iris_3b_control_static_geometry_2026-10.json（非公開証跡）.
+
+The adapter remains private and is not registered in ControlNetTrainer; its UNet
+residual interface refuses. Native loss/condition/cache/outpaint data lifecycle,
+actual optimizer/RNG/dataset continuation, public capability/API/frontend,
+ControlNetManager/generation and standard native control branch remain required.
+The census changes only consumer links;258 CPU,5 GPU,9 refusal-only,89 foreign,
+20 unassessed and4 notices remain (385). Main9d3dbc4b and its tracked working tree
+are read-only/unchanged. See
+[IRIS_3B_CONTROL_TRAINING_DESIGN.md](IRIS_3B_CONTROL_TRAINING_DESIGN.md) for next gates.

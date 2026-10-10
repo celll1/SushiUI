@@ -105,12 +105,67 @@ CUDA, torch.compile or activation-offload acceptance yet. Official-weight qualit
 public control lifecycle, artifacts, sampling and frontend acceptance remain open.
 The 20 control/conditioning/outpaint options remain unassessed in the public census.
 
+## Native control artifact and adapter lifecycle
+
+`control_artifacts.py` saves a separate single-file safetensors payload with
+`artifact_type=iris_control_lllite` and `sushi.iris.control`. Schema 1 fixes the
+image-QKV-input residual algebra, full-canvas encoder and coordinate convention.
+Its declaration includes the native model configuration, residual/hybrid topology,
+global-summary geometry, target names/input widths, input/conditioning channels,
+rank and nonnegative step/epoch counters. No base or text-encoder weights are saved.
+The contract checks geometry; it deliberately does not bind to one base weight hash.
+Matching floating/packed bases retain the same native contract.
+
+Loading compares the complete declaration and tensor header shapes before any
+live mutation. Missing/extra tensors, nonfloating or mixed parameter dtypes,
+nonfinite values, invalid counters, duplicate/unknown JSON fields and incompatible
+base geometry refuse. Requested pretrained/resume dimensions refuse before tensor
+materialization. A meta template preserves CPU RNG. Loads own their parameter
+storage; converted overflow refuses before restore. Writes validate the complete
+state and use an atomic replacement, retaining an existing checkpoint on failure.
+Counters come from metadata rather than the filename. Only FP32/FP16/BF16 control
+parameters are accepted; frozen base packing does not quantize trainable control.
+
+`Iris3BControlAdapter` owns creation, exclusive control optimizer groups, native
+RGB prediction and artifact save/restore. Its base transformer must remain frozen;
+its condition source is checked before low-precision conversion. RGB and RGB plus
+fractional known mask are supported. LLLite always starts with a zero up residual;
+`init_from_unet` does not copy a branch in this method. Standard native control
+initialization remains a separate required implementation. Calling the UNet
+residual interface refuses explicitly. The adapter is not yet registered in the
+public ControlNet trainer, so this is not a public method enablement.
+
+Seventy-nine CPU cases cover three topologies, RGB/mask inputs and three artifact
+floating dtypes, malformed-payload and atomic-write refusals, explicit geometry
+preflight and base isolation. Actual AdamW four-update control continuation after
+step-2 artifact/optimizer restoration agrees exactly. Twelve adapter lifecycle
+cases train two updates, restore and reproduce velocity exactly; eight guard cases
+reject wrong owners/options. Three actual BF16 autocast cases update and restore
+exactly. Four packed-base cases (INT8, ConvRot INT8, FP8 E4M3/E5M2) retain base bits
+and propagate finite control gradients. Global-summary presence is part of the
+contract; source-file overwrite cannot change loaded parameters. Real imports
+keep CUDA uninitialized. The related selection passes 264 CPU cases; the final
+79-case run strengthens source overwrite verification. Logs in host TEMP:
+`iris-control-artifacts-regression.txt` and `iris-control-artifacts-final79.txt`,
+both terminal exit 0. No official-weight physical GPU or public runner acceptance.
+
+The official deployment configuration also constructs on meta without CUDA.
+Central defaults (conditioning channels 32, rank 64) produce 76 projection targets:
+72 with input width 2560 and four with width 1280. RGB control has 24,916,384
+parameters; adding the known-mask input gives 24,916,672. FP32 weights occupy
+about 95.05 MiB; weights, gradients and two FP32 Adam moments occupy about
+380.19 MiB. These are static parameter-state counts, independently checked against
+conv/affine formulas, excluding the base/TE, activations, workspaces, allocator and
+optimizer scalar overhead. They are not a measured VRAM peak or throughput promise.
+Receipt: static geometry（非公開証跡）.
+
 ## Required next gates
 
 - Extend the private attention bindings to retained-token routing, shared-base
   lifecycle, packed bases, compile/offload combinations and physical GPU acceptance.
-- Add Iris-specific control trainer/adapters, frozen-base optimizer ownership,
-  model-sigma RGB loss, samples/cancellation and strict save/resume artifacts.
+- Register the native adapter in the real ControlNet trainer/runner; enforce
+  frozen-base ownership and model-sigma RGB loss, paired conditions, sample
+  cancellation, checkpoint completeness and optimizer/RNG/dataset continuation.
 - Implement the standard native control branch and assess copy/random/pretrained
   initialization; refuse SD15/SDXL or mismatched Iris payloads before mutation.
 - Route supplied/preprocessed conditions and both cache modes through identical

@@ -15449,7 +15449,10 @@ class TrainingRunCreateRequest(BaseModel):
     train_adapter: Optional[bool] = TRAINING_DEFAULTS["train_adapter"]
     adapter_lr: Optional[float] = Field(default=TRAINING_DEFAULTS["adapter_lr"], ge=0)
     full_finetune_dequantize_int8_base: bool = TRAINING_DEFAULTS["full_finetune_dequantize_int8_base"]
-    training_export_format: Literal["none", "int8_convrot"] = TRAINING_DEFAULTS["training_export_format"]
+    training_export_format: Literal["none", "int8_convrot"] = Field(
+        default=TRAINING_DEFAULTS["training_export_format"],
+        description='Optional inference export after normal full fine-tune completion.\nIt is separate from the floating resumable checkpoint; no periodic\nexport is performed. INT8 ConvRot is currently implemented for\nQwen-Image 2.1, Ming-Image 0.1 and Iris-3B. Iris exports denoiser weights only; its text encoder remains external. Ming preserves companion stored\nprecision and writes a separate six-component native package.\n'
+    )
     text_encoder_lr: Optional[float] = Field(default=None, ge=0)  # Defaults to learning_rate if None
     text_encoder_1_lr: Optional[float] = Field(default=None, ge=0)  # SDXL TE1 LR (defaults to text_encoder_lr if None)
     text_encoder_2_lr: Optional[float] = Field(default=None, ge=0)  # SDXL TE2 LR (defaults to text_encoder_lr if None)
@@ -16337,11 +16340,11 @@ def _check_qwen_full_finetune_params(request: "TrainingRunCreateRequest") -> Non
             detail="full_finetune_dequantize_int8_base requires Qwen-Image 2.1, Ming or Iris full fine-tuning",
         )
     if request.training_export_format == "int8_convrot" and (
-        arch not in {"qwen_image_21", "ming_image_01"} or request.training_method != "full_finetune"
+        arch not in {"qwen_image_21", "ming_image_01", "iris_3b"} or request.training_method != "full_finetune"
     ):
         raise HTTPException(
             status_code=400,
-            detail="INT8 ConvRot training export requires Qwen-Image 2.1 or Ming full fine-tuning",
+            detail="INT8 ConvRot training export requires Qwen-Image 2.1, Ming or Iris full fine-tuning",
         )
     if arch == "qwen_image_21" and request.train_text_encoder \
             and request.training_method != "full_finetune":
@@ -18023,7 +18026,7 @@ async def start_training_export(
     if run.training_method != "full_finetune":
         raise HTTPException(status_code=400, detail="Training export requires full fine-tuning")
     from core.training.training_config import _detect_arch
-    if _detect_arch(run.base_model_path) not in {"qwen_image_21", "ming_image_01"}:
+    if _detect_arch(run.base_model_path) not in {"qwen_image_21", "ming_image_01", "iris_3b"}:
         raise HTTPException(status_code=400, detail="INT8 ConvRot training export is not available for this architecture")
     if run.status not in {"stopped", "completed"} or training_process_manager.is_live(run_id):
         raise HTTPException(status_code=409, detail="Wait until the training process has exited")

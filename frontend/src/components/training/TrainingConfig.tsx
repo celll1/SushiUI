@@ -1013,7 +1013,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       qwen_convrot_training_forward: params.qwen_convrot_training_forward,
       full_finetune_dequantize_int8_base: (isQwenImage21Model || isMingImageModel || isIris3BModel) && trainingMethod === "full_finetune"
         ? params.full_finetune_dequantize_int8_base : undefined,
-      training_export_format: (isQwenImage21Model || isMingImageModel) && trainingMethod === "full_finetune"
+      training_export_format: (isQwenImage21Model || isMingImageModel || isIris3BModel) && trainingMethod === "full_finetune"
         ? params.training_export_format : undefined,
       train_text_encoder: textEncoderTrainingUnsupported ? false : params.train_text_encoder,
       qwen_guidance_loss_weight: (isQwenImage21Model || isMingImageModel) ? params.qwen_guidance_loss_weight : 0,
@@ -4861,7 +4861,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               </label>
             )}
 
-            {(isQwenImage21Model || isMingImageModel) && trainingMethod === "full_finetune" && (
+            {(isQwenImage21Model || isMingImageModel || isIris3BModel) && trainingMethod === "full_finetune" && (
               <div className="mb-3">
                 <label className="block text-xs text-gray-400 mb-1">Inference export after normal completion</label>
                 <select

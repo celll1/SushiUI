@@ -1677,3 +1677,32 @@ read/server upload failures are displayed. Remove clears state before awaiting
 remote deletion. Browser execution/build/typecheck remain owner acceptance gates,
 so this supersedes the previous noted race at source level only.
 Census counts remain134 CPU,5 GPU,244 pending and2 notices, total385.
+
+
+### Full-checkpoint INT8 ConvRot inference export
+
+Iris floating full checkpoints can now use the shared manual export API and the
+existing automatic normal-completion export dispatch. The separate export folder
+contains a SushiUI denoiser checkpoint and per-layer conversion report. Only
+aligned Linear layers are quantized; other tensors remain floating. The Qwen text
+encoder remains external. Floating weights, state and optimizer files are retained
+for resume. API preflight accepts Iris full only; the config form and monitor
+expose the existing option/button, with no new default or API parameter.
+
+Single/shard conversion, strict packed reload and finite forward, unchanged source
+bytes, duplicate refusal, overwrite, publish rollback and packed/external source
+refusal are CPU checked. An independent ASGI app exercises POST/GET manual export
+through the real background job and confirms completed output.37 related Iris,
+Qwen and Ming export/upload cases pass; a subsequent schema test checks exact
+OpenAPI/runtime/default agreement. Backend compile/import keep CUDA untouched.
+Automatic completion uses the existing runner branch and is statically reviewed,
+not an end-to-end training-worker acceptance. Official saved full-weight export,
+GPU generation of the new derivative, browser and owner build/typecheck remain
+pending. This does not reverse the prior native full-checkpoint image-quality
+limitation. Census:135 CPU,5 GPU,243 pending and2 notices, total385.
+
+Main3262bcb8 records matched Anima Full FT correction-rate arms: structural
+LR5e-6 versus5e-5 still fails two-person composition. The tenfold recipe is rejected
+as a default remedy; native update reproducibility and quality remain open. Iris
+inherits none of these experimental settings. Frozen-body fitting is a proposed
+diagnostic, not replacement for full training support.

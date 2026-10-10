@@ -703,5 +703,10 @@
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_diagnostics_test.py",
     "scope": "tiny native full・診断/debug/tracking off/onでlossと全parameter完全一致、RGB companionと6 finite metrics、正規化RGB統計/PNG独立値、debug index0/1→resume2、diag step3、optimizer counters3。interval0/2/3実cadenceと通常sample継続、LoRA/full API-YAML-editで全6項目/interval0/1/2/5保持。[diagnostics audit](../audits/IRIS_3B_DIAGNOSTICS_2026_10.md)。tracking累積基準のresume継続、LoRA数値/GPU/実API/UIは未受入。shared regression3項目の制限はauditに明記。"
+  },
+  "training_export_format": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_full_export_test.py",
+    "scope": "単一/shard native floating full checkpointから共通export jobがConvRot変換・保存・厳密reload・finite forward。元weight/state/optimizer bytes不変、既存出力拒否/置換・publish失敗復旧、packed/外部source拒否、fullのみpreflight・YAMLとschema一致。training_sample_images_testの独立ASGIで実background POST/GET export完了も確認。公式weight/GPU再生成・自動学習完了worker全経路・owner UIは未受入。"
   }
 }

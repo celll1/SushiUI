@@ -6,9 +6,9 @@
 未個別評価の項目は未完了の評価・実装作業です。個別 GPU 検証と API／owner UI acceptance は別 gate です。
 
 - 全 defaults: 385
-- CPU 一部検証: 134
+- CPU 一部検証: 135
 - GPU 一部検証: 5
-- 未個別評価: 244
+- 未個別評価: 243
 - 現状未消費・shared 通知: 1
 - 静的確認・モデル入力非適用: 1
 - Defaults declaration SHA-256: `98af0c0d08fad9c1c32eb03bed452794b6221b02f8f2a23aadcca4aaf9a10cfc`
@@ -142,7 +142,7 @@
 | `train_adapter` | `None` | 未個別評価 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/adapters/anima_adapter.py](../../backend/core/training/adapters/anima_adapter.py) |
 | `adapter_lr` | `None` | 未個別評価 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/adapters/anima_adapter.py](../../backend/core/training/adapters/anima_adapter.py) |
 | `full_finetune_dequantize_int8_base` | `False` | CPU 一部検証: [backend/tests/iris_3b_quantized_training_test.py](../../backend/tests/iris_3b_quantized_training_test.py)<br>INT8／ConvRot／FP8 full の明示 materialization と provenance。損失を伴う初期化。 | [backend/core/models/iris_3b/training_memory.py](../../backend/core/models/iris_3b/training_memory.py)<br>[backend/core/training/adapters/iris_3b_adapter.py](../../backend/core/training/adapters/iris_3b_adapter.py) |
-| `training_export_format` | `"none"` | 未個別評価 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/train_runner.py](../../backend/core/training/train_runner.py) |
+| `training_export_format` | `"none"` | CPU 一部検証: [backend/tests/iris_3b_full_export_test.py](../../backend/tests/iris_3b_full_export_test.py)<br>単一/shard native floating full checkpointから共通export jobがConvRot変換・保存・厳密reload・finite forward。元weight/state/optimizer bytes不変、既存出力拒否/置換・publish失敗復旧、packed/外部source拒否、fullのみpreflight・YAMLとschema一致。training_sample_images_testの独立ASGIで実background POST/GET export完了も確認。公式weight/GPU再生成・自動学習完了worker全経路・owner UIは未受入。 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/train_runner.py](../../backend/core/training/train_runner.py) |
 | `chimera_training_stage` | `"unet"` | 未個別評価 | [backend/api/routes.py](../../backend/api/routes.py)<br>[backend/core/training/ops/sensenova_sdxl_chimera_ops.py](../../backend/core/training/ops/sensenova_sdxl_chimera_ops.py) |
 | `chimera_flow_version` | `"auto"` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `chimera_v2_parameterization` | `"auto"` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |

@@ -175,5 +175,28 @@ def test_real_create_update_http_persist_reference(tmp_path, monkeypatch, method
         denied = request('PUT', f"/training/runs/{run['id']}", json=values)
         assert denied.status_code == 400
         assert reference() == saved
+        if method == 'full_finetune':
+            import time
+            from iris_3b_quantization_test import fixture
+            from api.training_export_job import job_is_running
+            exported_model, exported_cfg = fixture()
+            save_model(exported_model, exported_cfg, output / 'reference_step_000001.safetensors')
+            (output / 'reference_step_000001_state.json').write_text('{}')
+            (output / 'reference_step_000001_optimizer.pt').write_bytes(b'optimizer fixture')
+            with sessions() as db:
+                record = db.get(TrainingRun, run['id'])
+                record.status = 'completed'
+                db.commit()
+            started = request('POST', f"/training/runs/{run['id']}/export", json={'overwrite':False})
+            assert started.status_code == 200, started.text
+            deadline = time.monotonic() + 10
+            while job_is_running(run['id']) and time.monotonic() < deadline:
+                time.sleep(.02)
+            assert not job_is_running(run['id'])
+            status = request('GET', f"/training/runs/{run['id']}/export")
+            assert status.status_code == 200, status.text
+            result = status.json()
+            assert result['state'] == 'completed', result
+            assert (Path(result['path']) / 'iris_3b_int8_convrot.safetensors').is_file()
     finally:
         engine.dispose()

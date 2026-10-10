@@ -4792,3 +4792,34 @@ Both changed production modules compile and import with CUDA untouched.
 Receipt: TEMP/iris-worker-cursor-regression.txt. Frontend static review confirms
 TrainingMonitor consumes the same status/phase_detail and metrics/sample APIs;
 API defaults, schema fields and frontend types are unchanged by this fix.
+
+
+## Public training start/stop and metrics retention
+
+`iris_3b_control_training_api_lifecycle_test.py` covers real ASGI POST create/start/
+stop, PUT configuration update, GET state/history/samples, TrainingProcessManager
+registration, actual asyncio child spawning and log-monitor completion for both
+Standard and LLLite. Public creation uses the run-owned v2 detail database. A
+second start cannot spawn another child; cooperative API stop saves step 4; latest
+resume reaches step 6, releases the lifecycle activity and preserves steps 1-6
+with no synthetic step-0 loss row. The child uses the tiny CPU Iris/text encoder;
+the fixture replaces only its bootstrap/device selection and pre-training GPU
+memory release. This closes the bounded CPU manager/start/stop gate, not live TCP,
+production GPU coordination, official-weight control GPU or browser acceptance.
+
+This test found two shared cleanup defects: interrupted runs skipped resource/
+metrics cleanup, and cleanup's flush added a fabricated step-0 loss row. The
+shared loop now cleans up on escaping exceptions while preserving the original
+exception, and cleanup flushes only the existing metric buffer. Frontend static
+review confirms api.ts start/stop/PUT and TrainingMonitor pending/error/finally
+paths use these unchanged contracts. Owner build/type-check/browser remain open.
+
+Validation: public lifecycle plus epoch-preparation/route regressions25 passed;
+receipt TEMP/iris-control-training-api-lifecycle-final.txt. The production module
+compiles and imports with CUDA untouched.
+
+Final shared regression: interrupted checkpoints, Control trainer, Full/LoRA
+dataset continuation, Full constructor resume and legacy/v2 history routing84
+passed after the final buffer fix. Receipt: TEMP/iris-interrupt-cleanup-final.txt.
+The public group25 and shared group84 are109 distinct passing cases. The385-row
+census check passes with unchanged status counts.

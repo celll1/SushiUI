@@ -14,6 +14,7 @@ Architecture:
 - Bucketing support for variable resolutions
 """
 
+import sys
 import os
 import torch
 import torch.nn.functional as F
@@ -21930,6 +21931,12 @@ class BaseTrainer(ABC):
             if getattr(self, "is_ming_image_01", False):
                 from core.models.ming_image_01.training_buffer import close_training_buffer
                 close_training_buffer(self)
+            if sys.exc_info()[0] is not None:
+                # Interrupted runs still own buffered metrics and offload hooks.
+                try:
+                    self.cleanup()
+                except Exception as cleanup_error:
+                    print(f"{self.log_prefix} WARNING: Training cleanup failed: {cleanup_error}")
 
         self._training_complete_epilogue()
 
@@ -22762,7 +22769,8 @@ class BaseTrainer(ABC):
         # Flush any remaining metrics to database
         if hasattr(self, '_metrics_buffer') and self._metrics_buffer and self.run_id is not None:
             print(f"{self.log_prefix} Flushing {len(self._metrics_buffer)} remaining metrics to database...")
-            self._log_metrics_to_db(step=0, force_flush=True)  # step ignored, force_flush processes buffer
+            buffer_to_flush, self._metrics_buffer = self._metrics_buffer, []
+            self._flush_metrics_to_db(buffer_to_flush)
 
         # Shutdown DB executor (wait for async writes to complete)
         self._shutdown_db_executor()

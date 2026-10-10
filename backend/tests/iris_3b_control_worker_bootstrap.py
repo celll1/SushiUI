@@ -21,14 +21,22 @@ def cpu_factory(**kwargs):
     return trainer
 train_runner.create_controlnet_trainer=cpu_factory
 stop_step=int(os.environ.get("IRIS_WORKER_STOP_AFTER_STEP","0"))
-if stop_step:
+pause_step=int(os.environ.get("IRIS_WORKER_PAUSE_AFTER_STEP","0"))
+if stop_step or pause_step:
     original_callback=train_runner.make_training_progress_callback
     def callback(reporter,trainer):
         publish=original_callback(reporter,trainer)
         def progress(phase,step,total,*args,**kwargs):
             result=publish(phase,step,total,*args,**kwargs)
-            if phase=="training" and step>=stop_step:
+            if phase=="training" and stop_step and step>=stop_step:
                 (trainer.output_dir/".stop_training").touch()
+            if phase=="training" and pause_step and step>=pause_step:
+                import time
+                (trainer.output_dir/".worker_step_ready").touch()
+                deadline=time.monotonic()+90
+                while not (trainer.output_dir/".stop_training").exists():
+                    if time.monotonic()>deadline:raise RuntimeError("Public stop fixture timed out")
+                    time.sleep(0.02)
             return result
         return progress
     train_runner.make_training_progress_callback=callback

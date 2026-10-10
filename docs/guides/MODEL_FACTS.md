@@ -3562,6 +3562,9 @@ GPU acceptance remain pending. See the latest control design and385-row census.
 Native Iris Standard/LLLite ControlNet now has bounded public generation API
 acceptance for txt2img/img2img/inpaint/outpaint: RGB/RGBA, direct/base64 conditions,
 PNG/gallery publication and failure recovery. The capability table accepts native
-controls while refusing style transfer. Official-weight control GPU, live server,
-training worker/subprocess and owner UI/build acceptance remain open; see the
-latest control design and iris_3b_control_job_api_test.py.
+controls while refusing style transfer. Bounded CPU public training create/start/
+stop/update, real worker/manager/log monitoring and v2 history retention also pass
+for Standard/LLLite (iris_3b_control_training_api_lifecycle_test.py). Interrupted
+cleanup preserves metrics without a synthetic step-0 loss. Official-weight control
+GPU, live TCP, production GPU coordination and owner UI/build acceptance remain
+open; see the latest control design and iris_3b_control_job_api_test.py.

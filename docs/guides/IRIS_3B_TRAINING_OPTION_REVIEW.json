@@ -12,7 +12,7 @@
   "train_unet": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_training_test.py",
-    "scope": "tiny native full adapter／flow math と export dtype。全 training method は未実装。"
+    "scope": "tiny native full adapter／flow math と export dtype。全 training method は未実装。 追加の公式浮動base BF16 full GPU更新・全639parameter復元/639 optimizer entry完全一致復元・step3のみの継続、BF16 native single-file保存は[full GPU audit](../audits/IRIS_3B_GPU_FULL_2026_10.md)。これは新たなbounded GPU subsetであり、全値/全組合せの受入ではない。"
   },
   "unet_lr": {
     "status": "CPU 一部検証",
@@ -27,7 +27,7 @@
   "output_dtype": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_training_test.py",
-    "scope": "tiny native full adapter／flow math と export dtype。全 training method は未実装。"
+    "scope": "tiny native full adapter／flow math と export dtype。全 training method は未実装。 追加の公式浮動base BF16 full GPU更新・全639parameter復元/639 optimizer entry完全一致復元・step3のみの継続、BF16 native single-file保存は[full GPU audit](../audits/IRIS_3B_GPU_FULL_2026_10.md)。これは新たなbounded GPU subsetであり、全値/全組合せの受入ではない。"
   },
   "lora_rank": {
     "status": "CPU 一部検証",
@@ -107,7 +107,7 @@
   "resume_from_checkpoint": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_memory_test.py",
-    "scope": "tiny native／residual の full／LoRA 更新、保存、optimizer 継続。全保存単位・batch size は未検証。 ReLoRA は公開拒否をテスト内のみ解除し、native/residual × step/epoch × GAS 1/2 × checkpoint 4/6 の16ケースで merged base・optimizer・LR・乱数の再開を連続実行と比較（iris_3b_relora_resume_test.py）。FP32 weight atol=1e-7、loss atol=2eps。stage/publication 失敗時の完全 bundle 保護・manifest 検証・停止/再開・EMA inventory と容量見積もりは iris_3b_relora_bundle_test.py で CPU 検証。強制終了した実 venv 子プロセスからの旧保存復元／新保存保持、初回保存、live writer 保護、破損拒否、latest 前の自動復旧は iris_3b_relora_recovery_test.py で検証。bundle export・MNT・EMA の学習数値・fused/offload・REPA・GPU は未受入。"
+    "scope": "tiny native／residual の full／LoRA 更新、保存、optimizer 継続。全保存単位・batch size は未検証。 ReLoRA は公開拒否をテスト内のみ解除し、native/residual × step/epoch × GAS 1/2 × checkpoint 4/6 の16ケースで merged base・optimizer・LR・乱数の再開を連続実行と比較（iris_3b_relora_resume_test.py）。FP32 weight atol=1e-7、loss atol=2eps。stage/publication 失敗時の完全 bundle 保護・manifest 検証・停止/再開・EMA inventory と容量見積もりは iris_3b_relora_bundle_test.py で CPU 検証。強制終了した実 venv 子プロセスからの旧保存復元／新保存保持、初回保存、live writer 保護、破損拒否、latest 前の自動復旧は iris_3b_relora_recovery_test.py で検証。bundle export・MNT・EMA の学習数値・fused/offload・REPA・GPU は未受入。 追加の公式浮動base BF16 full GPU更新・全639parameter復元/639 optimizer entry完全一致復元・step3のみの継続、BF16 native single-file保存は[full GPU audit](../audits/IRIS_3B_GPU_FULL_2026_10.md)。これは新たなbounded GPU subsetであり、全値/全組合せの受入ではない。"
   },
   "save_every": {
     "status": "CPU 一部検証",
@@ -612,21 +612,26 @@
   "lora_dtype": {
     "status": "GPU 一部検証",
     "evidence": "docs/audits/IRIS_3B_GPU_LORA_2026_10.md",
-    "scope": "公式INT8 ConvRot＋実Qwen TE・native shared LoRATrainer、BF16 weight/training＋mixed_precision=True、FP32 adapter/AdamW、rank/alpha8・512px・batch/GAS/MNT1・2更新→保存/厳密618 optimizer entry復元→3更新目。保存adapter/moment dtypeとpacked BF16契約も確認。非量子化base、FP16/FP32 training、mixed_precision=False、他algebra、full FT、UI/API、qualityは未受入。"
+    "scope": "公式INT8 ConvRot＋実Qwen TE・native shared LoRATrainer、BF16 weight/training＋mixed_precision=True、FP32 adapter/AdamW、rank/alpha8・512px・batch/GAS/MNT1・2更新→保存/厳密618 optimizer entry復元→3更新目。保存adapter/moment dtypeとpacked BF16契約も確認。非量子化base、FP16/FP32 training、mixed_precision=False、他algebra、UI/API、qualityは未受入。"
   },
   "weight_dtype": {
     "status": "GPU 一部検証",
     "evidence": "docs/audits/IRIS_3B_GPU_LORA_2026_10.md",
-    "scope": "公式INT8 ConvRot＋実Qwen TE・native shared LoRATrainer、BF16 weight/training＋mixed_precision=True、FP32 adapter/AdamW、rank/alpha8・512px・batch/GAS/MNT1・2更新→保存/厳密618 optimizer entry復元→3更新目。保存adapter/moment dtypeとpacked BF16契約も確認。非量子化base、FP16/FP32 training、mixed_precision=False、他algebra、full FT、UI/API、qualityは未受入。"
+    "scope": "公式INT8 ConvRot＋実Qwen TE・native shared LoRATrainer、BF16 weight/training＋mixed_precision=True、FP32 adapter/AdamW、rank/alpha8・512px・batch/GAS/MNT1・2更新→保存/厳密618 optimizer entry復元→3更新目。保存adapter/moment dtypeとpacked BF16契約も確認。FP16/FP32 training、mixed_precision=False、他algebra、UI/API、qualityは未受入。 追加: 公式浮動baseのBF16 full全639tensor・2更新→全parameter hash/639 optimizer entry完全一致復元→3更新目をGPU検証。[full GPU audit](../audits/IRIS_3B_GPU_FULL_2026_10.md)。他精度・full mixed_precision=False・qualityは未受入。"
   },
   "training_dtype": {
     "status": "GPU 一部検証",
     "evidence": "docs/audits/IRIS_3B_GPU_LORA_2026_10.md",
-    "scope": "公式INT8 ConvRot＋実Qwen TE・native shared LoRATrainer、BF16 weight/training＋mixed_precision=True、FP32 adapter/AdamW、rank/alpha8・512px・batch/GAS/MNT1・2更新→保存/厳密618 optimizer entry復元→3更新目。保存adapter/moment dtypeとpacked BF16契約も確認。非量子化base、FP16/FP32 training、mixed_precision=False、他algebra、full FT、UI/API、qualityは未受入。"
+    "scope": "公式INT8 ConvRot＋実Qwen TE・native shared LoRATrainer、BF16 weight/training＋mixed_precision=True、FP32 adapter/AdamW、rank/alpha8・512px・batch/GAS/MNT1・2更新→保存/厳密618 optimizer entry復元→3更新目。保存adapter/moment dtypeとpacked BF16契約も確認。FP16/FP32 training、mixed_precision=False、他algebra、UI/API、qualityは未受入。 追加: 公式浮動baseのBF16 full全639tensor・2更新→全parameter hash/639 optimizer entry完全一致復元→3更新目をGPU検証。[full GPU audit](../audits/IRIS_3B_GPU_FULL_2026_10.md)。他精度・full mixed_precision=False・qualityは未受入。"
   },
   "mixed_precision": {
     "status": "GPU 一部検証",
     "evidence": "docs/audits/IRIS_3B_GPU_LORA_2026_10.md",
-    "scope": "公式INT8 ConvRot＋実Qwen TE・native shared LoRATrainer、BF16 weight/training＋mixed_precision=True、FP32 adapter/AdamW、rank/alpha8・512px・batch/GAS/MNT1・2更新→保存/厳密618 optimizer entry復元→3更新目。保存adapter/moment dtypeとpacked BF16契約も確認。非量子化base、FP16/FP32 training、mixed_precision=False、他algebra、full FT、UI/API、qualityは未受入。"
+    "scope": "公式INT8 ConvRot＋実Qwen TE・native shared LoRATrainer、BF16 weight/training＋mixed_precision=True、FP32 adapter/AdamW、rank/alpha8・512px・batch/GAS/MNT1・2更新→保存/厳密618 optimizer entry復元→3更新目。保存adapter/moment dtypeとpacked BF16契約も確認。FP16/FP32 training、mixed_precision=False、他algebra、UI/API、qualityは未受入。 追加: 公式浮動baseのBF16 full全639tensor・2更新→全parameter hash/639 optimizer entry完全一致復元→3更新目をGPU検証。[full GPU audit](../audits/IRIS_3B_GPU_FULL_2026_10.md)。他精度・full mixed_precision=False・qualityは未受入。"
+  },
+  "optimizer": {
+    "status": "GPU 一部検証",
+    "evidence": "docs/audits/IRIS_3B_GPU_FULL_2026_10.md",
+    "scope": "native PyTorch AdamW: 公式浮動BF16 full全639stateとConvRot＋FP32 LoRA全618stateの2更新→全entry厳密復元→3更新目。full moments BF16、LoRA moments FP32をartifact metadataで確認。API既定のadamw8bitや他optimizer、fused/offload、quality、実API/UIはこの証拠では未受入。"
   }
 }

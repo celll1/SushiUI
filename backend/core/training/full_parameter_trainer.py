@@ -154,6 +154,10 @@ class FullParameterTrainer(BaseTrainer):
                     writer = getattr(self, "writer", None)
                     if writer is not None:
                         writer.close()
+            if "resume_from_checkpoint" not in kwargs:
+                requested = getattr(self, "resume_from_checkpoint", None)
+                if requested:
+                    kwargs["resume_from_checkpoint"] = requested
             return super().train(*args, **kwargs)
         finally:
             four_phase = getattr(self, "sensenova_four_phase", None)

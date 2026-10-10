@@ -12,7 +12,7 @@ import urllib.request
 def owner_state():
     results = {}
     for key, endpoint in (("generation", "generation/status"), ("training", "training/active")):
-        with urllib.request.urlopen(f"http://localhost:8000/api/v1/{endpoint}", timeout=10) as response:
+        with urllib.request.urlopen(f"http://127.0.0.1:8000/api/v1/{endpoint}", timeout=10) as response:
             results[key] = json.load(response)
     if results["generation"]["status"] != "idle" or results["training"]["is_running"]:
         raise RuntimeError("Owner backend is busy; skip standalone GPU probe")

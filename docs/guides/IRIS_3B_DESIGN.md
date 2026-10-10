@@ -724,12 +724,12 @@ reviews, one unused-key notice, 317 pending individual reviews).
 |---|---|---|
 | Official source/license | Vendored, pinned; LICENSE/NOTICE preserved | Continued file-level parity audit |
 | Official package / floating loader | CPU and standalone basic GPU txt2img verified against real T2I weights and TE | Broader GPU operations and live API lifecycle |
-| Native/shared artifact save/reload | CPU verified, single/sharded and shared trainer state/resume | Actual-weight GPU acceptance |
+| Native/shared artifact save/reload | CPU single/sharded; official native BF16 full single-file and all 639 named parameters / optimizer entries restored on GPU | Other formats / topologies / publication and public lifecycle |
 | Native/shared velocity training hooks | Public full trainer; CPU math/gradients/MNT/reconstruction/REPA captures and EMA save/resume/export verified | Remaining options and GPU EMA acceptance |
 | DPM++ / Euler / Heun sampling | Public pipeline and shared CFG controls CPU verified; basic DPM++ actual-weight GPU txt2img recorded | Euler/Heun/advanced-control GPU and running API lifecycle |
 | Img2img / mask / outpaint | CPU fixed-step schedules, image/float-pixel resize filters, pure-noise outpaint initialization and common orchestration/paste verified | Advanced outpaint controls, live API/GPU acceptance |
 | Generation LoRA / training adapters | Dense six-family and packed additive CPU lifecycle; official ConvRot rank-8 LoRA GPU updates / strict optimizer continuation / saved-adapter 1024px generation verified | Other algebras / bases / topologies, public lifecycle; packed decomposition refused |
-| Full / LoRA / ReLoRA / ControlNet training | Public full/LoRA save/resume; official ConvRot LoRA GPU continuation; gated ReLoRA bundle download/relocated resume CPU verified | Full / extended ReLoRA / ControlNet GPU, remaining options and public lifecycle |
+| Full / LoRA / ReLoRA / ControlNet training | Public full/LoRA; official floating BF16 full and ConvRot LoRA GPU continuation; gated ReLoRA bundle download/relocated resume CPU verified | Extended ReLoRA / ControlNet GPU, other options / precision / topology and public lifecycle |
 | Cache / REPA / loss options / memory options | Four TE modes, content-identified cache, MNT/CFG/accumulation, RGB SNR/Energy/both and REPA hooks CPU verified | Remaining individual options, memory paths and GPU acceptance |
 | Resolution curriculum / crop / ordinary bucketing | Native full/LoRA RGB input, phase caches and mid-epoch/boundary continuation CPU verified | Batch>1, multiple-base curriculum, priority/concept/hybrid combinations and actual-weight GPU |
 | Shared attention | Native/Flash/Sage/TQ conduit wiring, mask/GQA/mode policy and full/LoRA replay CPU verified | External GPU kernels and owner build |
@@ -1508,3 +1508,48 @@ made. Adapter SHA links training to generation in the audit JSON. The transient
 owner-API connection failure in the first generation attempt is terminal before
 its idle-checked retry; all probe process IDs are absent after exit. Public
 REST/GPU coordination and owner UI acceptance remain distinct open gates.
+
+
+### Full constructor resume and official-weight GPU restoration
+
+A physical full probe exposed that selecting the checkpoint in FullParameterTrainer
+construction loaded its weights but did not pass that selection to the shared
+training loop. Without repeating the train argument, optimizer/state continuation
+silently restarted. The wrapper now forwards the constructor selection only when
+the loop argument is absent; explicit values and None retain existing semantics.
+The train_runner already forwards an explicit argument, so the finding does not
+establish a public API failure. YuE2's separate AR loop is unchanged.
+
+Two new tiny native CPU cases fail before the fix for path and latest, then verify
+exact named optimizer state restoration, step three only and counters three after
+it. Shared wrapper override/no-resume and existing full/epoch-bookkeeping checks
+pass (24 cases), plus 176 checkpoint/bucketing/curriculum/scheduler/hybrid-LoRA
+regression cases. Compilation and real production imports keep CUDA uninitialized
+in those CPU processes. Frontend static review of the existing optional resume
+field, persisted recipe restore and create/update pass-through finds no new form
+or API contract required. Owner UI/build remains a separate gate.
+
+Official original floating weights now train all 639 BF16 tensors / 2,987,511,888
+parameters at 512px. Two updates change 431 tensors' bytes; all parameters are
+finite. The saved BF16 model restores all named parameter hashes exactly; every
+one of 639 optimizer entries matches saved tensors/scalars exactly, then step
+three advances all counters and changes the model. AdamW's moments are BF16 here,
+not FP32 masters. Scope and cleanup/timing limits are recorded in
+`docs/audits/IRIS_3B_GPU_FULL_2026_10.md` and its audit JSON.
+
+The census now has 120 bounded CPU reviews, five bounded GPU reviews (precision
+and native AdamW), 258 individual reviews pending, plus the two existing notices,
+totaling 385. Existing precision/resume/output/scope rows link the additional full
+GPU evidence; this is not all-value, all-combination or quality acceptance.
+
+Owner main was read through `5b1d3a0a`, which explicitly qualifies concurrent GPU
+packed adaptation timings. No such prototype or timing claim is adopted here.
+
+
+The saved step-three full model also reloads for 1024px/100-step DPM++ generation
+through the production mixin. All 100 raw predictions are finite, and the
+checkpoint SHA still matches the training artifact. The sleeping fox is
+recognizable, but visible grid/block artifacts preclude quality acceptance.
+The full GPU audit records image/hash, allocator and instrumentation scope.
+Status polling now uses the measured responsive IPv4 endpoint; historical
+localhost timing overhead must not be interpreted as a model speed difference.

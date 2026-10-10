@@ -69,3 +69,12 @@ allocated and 150,994,944 reserved bytes remain before process exit. The failed
 and successful generation PIDs 30008/32300 are absent afterwards. These bounded
 standalone results do not prove live API reservations, GPU cancellation,
 exclusive scheduling or restoration of the global GPU memory baseline.
+
+
+Later saved-full verification measures approximately 2.046s per localhost status
+request and immediate response from the same 127.0.0.1 endpoint. This historical
+LoRA probe polls two endpoints at each progress event, so its recorded 533.860s
+includes diagnostic network overhead. The reusable probe now uses IPv4; these
+historical measurements are retained and cannot establish a model execution
+speed difference. See `IRIS_3B_GPU_FULL_2026_10.md` for the later bounded full
+training and saved-model generation evidence; other full paths remain open.

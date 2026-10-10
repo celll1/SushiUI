@@ -268,6 +268,7 @@ class IrisDiT(nn.Module):
         tread_config: dict | None = None,
         blockskip_config: dict | None = None,
         partition_input=None,
+        control_context=None,
     ) -> IrisOutput:
         """Predict flow velocity.
 
@@ -292,6 +293,10 @@ class IrisDiT(nn.Module):
         grid = (height // p, width // p)
         from core.models.iris_3b.partition import region_rope,validate_input
         if partition_input is not None:validate_input(partition_input,grid)
+        from core.models.iris_3b.control_network import prepare_context,controlled_block
+        control_context=prepare_context(self,x,control_context,partition_input)
+        if control_context is not None and (tread_config or blockskip_config):
+            raise ValueError("Iris control with TREAD/folded BlockSkip is pending")
         n_patches = grid[0] * grid[1]
 
         patches = F.unfold(x, kernel_size=p, stride=p).transpose(1, 2)  # [B, L, p*p*C]
@@ -359,7 +364,7 @@ class IrisDiT(nn.Module):
                     rope_img = full_rope.index_select(0,kept_indices)
                 if skip_mask is None or not skip_mask[i]:
                     previous_s, previous_y = s, y
-                    s, y = run_region(self, block, (s, y, cond, rope_img, rope_txt), main_policy(self,policy,i), i, every)
+                    s, y = run_region(self, controlled_block(block,control_context,stream="blocks",index=i,grid=grid), (s, y, cond, rope_img, rope_txt), main_policy(self,policy,i), i, every)
                     if i in eligible:
                         s = previous_s + (s-previous_s)*inv_keep
                         y = previous_y + (y-previous_y)*inv_keep
@@ -378,7 +383,7 @@ class IrisDiT(nn.Module):
             pixels = self.pixel_embedder(x)  # [B*L, p*p, d_pix]
             rope_pix = region_rope(self,grid,x.device,"pixel",partition_input)
             for i, block in enumerate(self.pixel_blocks):
-                pixels = run_region(self, block, (pixels, s_cond, rope_pix, grid), policy, i, every)
+                pixels = run_region(self, controlled_block(block,control_context,stream="pixel_blocks",index=i,grid=grid), (pixels, s_cond, rope_pix, grid), policy, i, every)
             out = self.final_layer(pixels)  # [B*L, p*p, C]
             folded = out.reshape(batch, n_patches, p * p, -1).permute(0, 3, 2, 1)
             folded = folded.reshape(batch, -1, n_patches)

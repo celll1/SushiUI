@@ -66,10 +66,49 @@ Changed backend files compile and real helper imports complete with CUDA
 uninitialized. Official weights, physical CUDA, resource/quality acceptance and
 frontend/live REST acceptance are unverified for this new control foundation.
 
+## Private attention bindings
+
+`control_network.py` owns a separate encoder and a low-rank residual for each
+native image QKV input projection. The base network owns no new parameters.
+MM-DiT excludes text projections; single-stream residuals leave the explicit
+text prefix zero. PiT hooks its compact attention input, so its field uses
+main patch averages rather than the per-pixel embedding layout above. Residual
+and hybrid U-Net bindings use the current coarse patch grid after their codec.
+This defines attention conditioning; it does not replace a learned hybrid codec.
+
+Forward receives an explicit immutable control context. A checkpoint callable
+captures its full-canvas field, partition box, grid and control-network ownership.
+It installs projection hooks only during that block call and removes them in a
+finally clause, including checkpoint replay and cancellation. The encoded field
+retains its graph for encoder gradients. Batch selection is explicit; non-global
+regions require matching partition geometry. TREAD and folded BlockSkip with
+control refuse until their retained-token mapping is defined.
+
+Sixty-five tiny CPU cases compare native/residual/hybrid, fused QKV/GQA, global
+and nonzero-origin partition geometry, and four activation-checkpoint policies
+against independent projection hooks and affine formulas. All condition/input/
+text/control gradients agree; frozen base parameters receive no gradients.
+Zero initialization and zero strength preserve baseline output exactly; active
+control changes velocity, explicit batch selection agrees, and later uncontrolled
+calls reproduce baseline with no leaked hooks or altered base state. Six cases
+also compose model-local native attention routing with full checkpoint replay
+and compare output/gradients exactly. Invalid contexts and cancellation clean up.
+
+The broader selection passes352 CPU cases across these65 new cases, conditioning,
+native forwards, attention routing, U-Net rewiring, partition forwards/training
+and global-summary training. Changed backend files compile and real imports
+finish with CUDA uninitialized. Log:`iris-control-network-regression.txt` in
+the verification host TEMP; the session terminates with exit0.
+
+These bindings remain private. The temporary hooks have no concurrent/shared-base,
+CUDA, torch.compile or activation-offload acceptance yet. Official-weight quality,
+public control lifecycle, artifacts, sampling and frontend acceptance remain open.
+The 20 control/conditioning/outpaint options remain unassessed in the public census.
+
 ## Required next gates
 
-- Bind native attention/image-only residuals with explicit prefix and PiT grid
-  context, including residual/hybrid layouts, checkpoint replay and partitions.
+- Extend the private attention bindings to retained-token routing, shared-base
+  lifecycle, packed bases, compile/offload combinations and physical GPU acceptance.
 - Add Iris-specific control trainer/adapters, frozen-base optimizer ownership,
   model-sigma RGB loss, samples/cancellation and strict save/resume artifacts.
 - Implement the standard native control branch and assess copy/random/pretrained

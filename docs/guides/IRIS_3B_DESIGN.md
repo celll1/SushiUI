@@ -4193,3 +4193,34 @@ shared trainer loss/caching/sampling/save-resume, standard native control branch
 generation/UI and outpaint objectives remain required. The census retains258 CPU
 and20 unassessed options. The concrete design and remaining gates are in
 [IRIS_3B_CONTROL_TRAINING_DESIGN.md](IRIS_3B_CONTROL_TRAINING_DESIGN.md).
+
+
+### Native image-attention control bindings (2026-10-10)
+
+`control_network.py` owns image-only low-rank QKV-input residuals independently
+of the base model. Explicit full-canvas context and current native/coarse grid
+are captured in each block callable; temporary projection hooks are recreated
+on checkpoint replay and always removed. MM-DiT excludes text projections,
+single-stream preserves its text prefix, and PiT conditions compact attention
+with patch averages. Non-global context requires matching partition geometry;
+TREAD/folded BlockSkip plus control are pending and refuse.
+
+All352 selected CPU cases pass, including65 new independent output/input/text/
+condition/control-gradient comparisons over native/residual/hybrid, fused QKV/
+GQA, global/nonzero-origin regions and four checkpoint policies. Model-local
+native attention routing also composes exactly with control/checkpoint replay.
+Zero initialization/strength and post-cleanup base outputs are exact; base state
+and parameter gradients remain untouched. Changed backend files compile, real
+imports keep CUDA uninitialized, and the385-option census passes --check without
+promoting the20 unassessed public control/conditioning/outpaint settings.
+Verification log:`iris-control-network-regression.txt` (TEMP), terminal exit0.
+
+Main is read-only and now9d3dbc4b. Its only commit since3a9e6063 records native
+Anima/Qwen-VAE/eight-update hybrid generation comparisons; it changes no code.
+Those initial hybrid outputs lose coarse subject structure and cannot establish
+Iris quality, nor rule out long-training recovery. No receipt is treated as Iris
+acceptance. Existing native/residual/hybrid bindings remain bounded CPU evidence.
+Public control trainer/artifacts/resume, preprocessing/cache/outpaint losses,
+generation/frontend and physical CUDA/compile/offload/concurrent lifecycle
+acceptance remain open. See [IRIS_3B_CONTROL_TRAINING_DESIGN.md](IRIS_3B_CONTROL_TRAINING_DESIGN.md)
+for the next gates.

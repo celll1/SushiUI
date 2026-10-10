@@ -90,10 +90,10 @@ def _capture(value,grid,target):
     return F.interpolate(image.float(),size=target,mode='bilinear',align_corners=False).to(value.dtype).flatten(2).transpose(1,2)
 
 
-def rewired_forward(model,x,t,y,capture=(),y_mask=None,partition_input=None):
+def rewired_forward(model,x,t,y,capture=(),y_mask=None,partition_input=None,control_context=None):
     # Native pre/post-processing follows vendor/models/dit.py at the pinned revision.
     if getattr(model, '_residual_unet_spec', None) is None:
-        return type(model).forward(model, x, t, y, capture=capture, y_mask=y_mask,partition_input=partition_input)
+        return type(model).forward(model, x, t, y, capture=capture, y_mask=y_mask,partition_input=partition_input,control_context=control_context)
     validate_topology_identity(model._residual_unet_spec,model.cfg)
     cfg=model.cfg;p=cfg.patch_size
     batch,_,height,width=x.shape
@@ -101,6 +101,8 @@ def rewired_forward(model,x,t,y,capture=(),y_mask=None,partition_input=None):
     grid=(height//p,width//p);patches=grid[0]*grid[1]
     from .partition import region_rope,validate_input
     if partition_input is not None:validate_input(partition_input,grid)
+    from .control_network import prepare_context,controlled_block
+    control_context=prepare_context(model,x,control_context,partition_input)
     s=model.s_embedder(F.unfold(x,kernel_size=p,stride=p).transpose(1,2))
     from .partition_global import inject
     s=inject(model,x,s,partition_input)
@@ -119,7 +121,7 @@ def rewired_forward(model,x,t,y,capture=(),y_mask=None,partition_input=None):
         return region_rope(model,(h,w),value.device,"main",partition_input),(h,w)
     def execute_main(index,value,context):
         rope,current_grid=context
-        image,text=run_region(model,model.blocks[index],(value[:,prefix:],value[:,:prefix],cond,rope,rope_txt),main_policy(model,policy,index),index,every)
+        image,text=run_region(model,controlled_block(model.blocks[index],control_context,stream="blocks",index=index,grid=current_grid),(value[:,prefix:],value[:,:prefix],cond,rope,rope_txt),main_policy(model,policy,index),index,every)
         if index+1 in capture:features[index+1]=_capture(image,current_grid,grid)
         return torch.cat((text,image),dim=1)
     tokens=_stream(model,torch.cat((y,s),dim=1),'main',grid,prefix,
@@ -138,7 +140,7 @@ def rewired_forward(model,x,t,y,capture=(),y_mask=None,partition_input=None):
             current_cond,rope,current_grid=context
             count=current_grid[0]*current_grid[1]
             shaped=value.reshape(batch*count,p*p,cfg.pixel.hidden_size)
-            output=run_region(model,model.pixel_blocks[index],(shaped,current_cond.reshape(batch*count,-1),rope,current_grid),policy,index,every)
+            output=run_region(model,controlled_block(model.pixel_blocks[index],control_context,stream="pixel_blocks",index=index,grid=current_grid),(shaped,current_cond.reshape(batch*count,-1),rope,current_grid),policy,index,every)
             return output.reshape(batch,count,-1)
         pixels=_stream(model,pixels,'pixel',grid,0,(s,region_rope(model,grid,x.device,"pixel",partition_input),grid),execute_pixel,coarse_pixel)
         out=model.final_layer(pixels.reshape(batch*patches,p*p,cfg.pixel.hidden_size))

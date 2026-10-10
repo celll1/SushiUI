@@ -2505,3 +2505,62 @@ pytest's already-imported-anyio assertion-rewrite notice remains. Changed
 backend/test files compile, real route/optimizer imports and tests leave CUDA
 uninitialized. Census consistency passes:160 bounded CPU,5 bounded GPU,
 6 refusal-only,44 foreign static,168 unassessed and2 notices out of385.
+
+
+### Gradient timestep cosine: ordinary/fused CPU subset (2026-10-10)
+
+| Option | Implemented and verified subset | Remaining boundary |
+|---|---|---|
+| `grad_timestep_cosine_probe` | Ordinary pre-accumulation hooks and existing fused observers; native full/LoRA, batch1/MNT2; GradScaler correction, end-window emission and lifecycle cleanup | Only 2-D trainable parameters; MNT1/batch>1 disables with a log; GPU and owner UI acceptance pending |
+| `grad_timestep_cosine_sketch_dim` | Central default unchanged; API/YAML/edit bounds1..64; numerical k4/8 and statistical square-gradient regression | Estimated cosine, not fixed-model negative-transfer proof; cost depends on parameter shapes and k |
+
+The prior shared cache gave square gradients the same left and right Gaussian
+projection. Orthogonal E00/E11 then have sketched dot (row0 dot row1)^2,
+with positive expectation1/k. Roles now have independent, privately seeded
+projections held fixed across buckets/windows. A512-seed k8 regression verifies
+the orthogonal mean and unit norm expectation. The ratio used for cosine is
+still an estimate. Conditioning/noise draws and sequential optimizer updates
+can differ within an MNT window; this is an observed-stream diagnostic.
+
+Each ordinary hook observes its pass before GAS accumulation without modifying
+the gradient. The small FP32 sketch is divided by that pass's GradScaler scale;
+full gradients are not retained or upcast. Two bucket sketches per parameter
+plus cached projections consume memory; no universal overhead claim is made.
+Non-finite sketches omit the angle, failures leave backward unchanged, and
+rearming/cleanup remove hooks and only owned fused observers.
+
+Sixteen actual native full/LoRA runs cover GAS1/2, CPU scaler on/off and k4/8.
+Independent FP64 sketch calculations match reported all/unet metrics. Enabling
+the diagnostic leaves losses and final tensors bitwise unchanged. Step2 to4
+resume preserves the final window metric and LoRA weights exactly; full weights
+use an explicit3e-8 absolute bound. Four actual CPU-conductor fused runs cover
+full/LoRA with Adafactor or AdamW optimizer groups and verify finite metrics
+and automatic cleanup. Six request/YAML/edit cases cover k1/8/64 and rejected
+0/65. Shared adversarial/statistical cases cover hook faults, scaler changes,
+non-finite values and rearming. The final window's metric is ready before the
+same step's row drain (steps2/4), avoiding next-step-only delivery. This readiness
+check is not an actual database/UI acceptance receipt.
+
+Frontend static review covers schema defaults, restored enabled recipes with
+MNT1 (the checkbox remains accessible), input bounds, API types and diagnostic
+help. Owner build/type-check/UI and physical GPU performance remain pending.
+
+Main a1a14f9c adds private full-rank boundary feature fusion. Its initial teacher
+fit and strict tensor reload do not establish public optimizer resume or Iris
+acceptance. Subsequent matched Anima full training loses held-out figures and
+distorts faces/bodies; that recipe is rejected as a default. No further Iris
+adoption is made from this private experiment.
+
+
+Follow-up main6598a0f4 documents matched222-exposure stability controls:
+frozen-native structural learning and tenfold lower Full FT rates. Lower-rate
+full training preserves held coarse compositions and a fresh private reload
+matches755 tensors, while detail defects remain. This is a candidate recipe;
+private reload does not establish public artifacts or optimizer continuation,
+and P5/P6/public performance acceptance remain open. Iris adoption is unchanged.
+
+Final verification:55 diagnostic/config/adversarial CPU cases plus254 related
+memory/fused/MNT/metric cases and12 subtests pass; one CUDA-only case is skipped.
+Changed Python files compile and real route imports leave CUDA uninitialized.
+Census consistency passes:162 bounded CPU,5 bounded GPU,6 refusal-only,
+44 foreign static,166 unassessed and2 notices, total385.

@@ -278,7 +278,7 @@ def test_observer_attaches_to_and_detaches_from_an_optimizer():
     assert len(rec.seen) == 1
 
 
-def test_probe_refuses_without_the_fused_backward_path():
+def test_probe_supports_ordinary_and_fused_paths_but_needs_mnt():
     class Harness:
         _maybe_build_grad_t_cos_probe = BaseTrainerRef._maybe_build_grad_t_cos_probe
         _grad_t_cos_components = BaseTrainerRef._grad_t_cos_components
@@ -287,6 +287,8 @@ def test_probe_refuses_without_the_fused_backward_path():
             self.config = {"grad_timestep_cosine_probe": True}
             self.log_prefix = "[Test]"
             self.use_fused_backward = fused
+            self.parameter = torch.nn.Parameter(torch.zeros(4, 4))
+            self.optimizer = torch.optim.SGD([self.parameter], lr=.1)
 
         def _full_parameter_grad_components(self):
             return {}
@@ -297,7 +299,9 @@ def test_probe_refuses_without_the_fused_backward_path():
 
     h = Harness(False)
     h._maybe_build_grad_t_cos_probe(_Sampler(), 16)
-    assert h._grad_t_cos_probe is None
+    assert h._grad_t_cos_probe is not None
+    assert len(h._grad_t_cos_probe._handles) == 1
+    h._grad_t_cos_probe.close()
 
     h = Harness(True)
     h._maybe_build_grad_t_cos_probe(_Sampler(), 16)
@@ -321,3 +325,81 @@ def test_projection_does_not_consume_the_training_rng():
     probe._projection(128, torch.device("cpu"), torch.float32)
     probe._projection(4096, torch.device("cpu"), torch.float32)
     assert torch.equal(torch.randn(4), expected)
+
+
+def test_square_gradient_inner_product_has_no_shared_projection_bias():
+    # E00 and E11 are orthogonal; shared L=R instead yields E[(row0·row1)^2]=1/k.
+    inner, norm = [], []
+    for seed in range(512):
+        probe = GradTimestepCosineProbe(.5, sketch_dim=8, seed=seed)
+        left = probe._projection(2, "cpu", torch.float32)
+        right = probe._projection(2, "cpu", torch.float32, side="right")
+        a = left[0, :, None] * right[0, None, :]
+        b = left[1, :, None] * right[1, None, :]
+        inner.append(float((a * b).sum()))
+        norm.append(float(a.square().sum()))
+    assert abs(sum(inner) / len(inner)) < .025
+    assert abs(sum(norm) / len(norm) - 1.) < .08
+
+
+def test_ordinary_hook_uses_pass_gradients_and_unscales_without_mutation():
+    parameter = torch.nn.Parameter(torch.zeros(3, 4))
+    probe = GradTimestepCosineProbe(.5, sketch_dim=8)
+    assert probe.attach_ordinary([parameter, parameter]) == 1
+    probe.begin_window()
+    for timestep, scale, sign in [(.1, 2., 1.), (.2, 4., 1.), (.8, 8., -1.)]:
+        probe.begin_pass(timestep, gradient_scale=scale)
+        (parameter.sum() * sign * scale).backward()
+    assert torch.equal(parameter.grad, torch.full_like(parameter, -2.))
+    assert probe.finish_window()["grad_cos_t_all"] == pytest.approx(-1., abs=1e-6)
+    probe.close()
+    assert not parameter._backward_hooks
+    assert not probe._proj and not probe._acc[0] and not probe._acc[1]
+
+
+@pytest.mark.parametrize("dimension", [0, 65])
+def test_invalid_sketch_width_is_refused(dimension):
+    with pytest.raises(ValueError, match="between"):
+        GradTimestepCosineProbe(.5, sketch_dim=dimension)
+
+
+def test_ordinary_projection_failure_does_not_change_backward():
+    parameter = torch.nn.Parameter(torch.ones(3, 4))
+    probe = GradTimestepCosineProbe(.5)
+    probe.attach_ordinary([parameter])
+    def broken(*a, **kw): raise RuntimeError("projection unavailable")
+    probe._projection = broken
+    probe.begin_window(); probe.begin_pass(.1)
+    parameter.square().sum().backward()
+    assert torch.equal(parameter.grad, torch.full_like(parameter, 2.))
+    assert probe.finish_window() == {}
+    probe.close()
+
+
+def test_rearming_and_disabling_releases_ordinary_hooks():
+    from types import SimpleNamespace
+    class Harness:
+        _maybe_build_grad_t_cos_probe = BaseTrainerRef._maybe_build_grad_t_cos_probe
+        _grad_t_cos_components = BaseTrainerRef._grad_t_cos_components
+        _full_parameter_grad_components = lambda self: {}
+    owner = Harness()
+    owner.parameter = torch.nn.Parameter(torch.zeros(4, 4))
+    owner.optimizer = torch.optim.SGD([owner.parameter], lr=.1)
+    owner.config = {"grad_timestep_cosine_probe": True}
+    owner.log_prefix = "[Test]"
+    sampler = SimpleNamespace(icdf=lambda value: value)
+    owner._maybe_build_grad_t_cos_probe(sampler, 2)
+    previous = owner._grad_t_cos_probe
+    owner._maybe_build_grad_t_cos_probe(sampler, 2)
+    assert not previous._handles and len(owner.parameter._backward_hooks) == 1
+    owner.config["grad_timestep_cosine_probe"] = False
+    owner._maybe_build_grad_t_cos_probe(sampler, 2)
+    assert owner._grad_t_cos_probe is None and not owner.parameter._backward_hooks
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf")])
+def test_nonfinite_sketch_does_not_emit_nonfinite_metrics(value):
+    parameter = _param(torch.full((3, 4), value))
+    out = _run(GradTimestepCosineProbe(.5), [(.1, {parameter: parameter.grad}), (.9, {parameter: parameter.grad})])
+    assert "grad_cos_t_all" not in out
+    assert all(math.isfinite(metric) for metric in out.values())

@@ -15992,7 +15992,7 @@ class TrainingRunCreateRequest(BaseModel):
     stratified_timesteps: bool = TRAINING_DEFAULTS["stratified_timesteps"]
     # Diagnostic: cosine between the noisy-half and clean-half gradients
     grad_timestep_cosine_probe: bool = TRAINING_DEFAULTS["grad_timestep_cosine_probe"]
-    grad_timestep_cosine_sketch_dim: int = TRAINING_DEFAULTS["grad_timestep_cosine_sketch_dim"]
+    grad_timestep_cosine_sketch_dim: int = Field(TRAINING_DEFAULTS["grad_timestep_cosine_sketch_dim"], ge=1, le=64)
     trajectory_blend_alpha: float = Field(
         default=TRAINING_DEFAULTS["trajectory_blend_alpha"], ge=0.0, le=1.0)
     timestep_sampling: Optional[Dict[str, Any]] = None  # Timestep sampling config (distribution, min/max)

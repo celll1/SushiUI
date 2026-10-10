@@ -1083,5 +1083,15 @@
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_stochastic_rounding_test.py",
     "scope": "tiny native full/LoRA×FP32/BF16×None/False/True、ordinary Adafactor、body/bridge group、step2→4。BF16の実更新を独立random-word carryと照合、scratch上限2×最大parameter、再開直前weights/moments完全復元。BF16 full/LoRAとFP32 LoRAは継続結果完全一致。FP32 fullは有限更新のみ受入、最大weight差2.643466e-5/state差3.725290e-8を記録し連続実行一致は未受入。mixed base/LoRA dtype2 caseはBF16 autocast下でtrainable dtype判定を確認、autocastなしは非対応。AdamW未適用通知2 case、API/YAML/edit tri-state6 case。Irisの未指定はoff。公式weight/GPU/fused/mutable/offload/MNT/他adapter family/長期品質・性能は未受入。"
+  },
+  "grad_timestep_cosine_probe": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_grad_cosine_test.py",
+    "scope": "native tiny full／LoRA、ordinary AdamW、MNT2／batch1／GAS1/2、CPU GradScaler 有無、sketch4/8 の独立FP64 sketch照合、診断有無のloss/weight完全一致、step2保存→4再開、最終window metric記録準備。実fused Adafactor／AdamW groups full／LoRA のCPU conductor、observer解放。request/YAML/edit 1/8/64境界。左右独立projectionによる正方直交勾配の偏り修正、非有限・故障・rearm/cleanup検証。2Dのみ、有限sketchの比推定、MNT1/batch>1無効。GPU性能・実DB/UI・全dtype/optimizer組合せは未受入。"
+  },
+  "grad_timestep_cosine_sketch_dim": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_grad_cosine_test.py",
+    "scope": "native tiny full／LoRA、ordinary AdamW、MNT2／batch1／GAS1/2、CPU GradScaler 有無、sketch4/8 の独立FP64 sketch照合、診断有無のloss/weight完全一致、step2保存→4再開、最終window metric記録準備。実fused Adafactor／AdamW groups full／LoRA のCPU conductor、observer解放。request/YAML/edit 1/8/64境界。左右独立projectionによる正方直交勾配の偏り修正、非有限・故障・rearm/cleanup検証。2Dのみ、有限sketchの比推定、MNT1/batch>1無効。GPU性能・実DB/UI・全dtype/optimizer組合せは未受入。"
   }
 }

@@ -7686,20 +7686,10 @@ class BaseTrainer(ABC):
     def _maybe_build_grad_t_cos_probe(self, timestep_sampler,
                                       multi_noise_timesteps: int,
                                       batch_size: int = 1) -> None:
-        """Arm the noisy-vs-clean gradient cosine probe, if the config asks for it.
-
-        Answers one question the measured gradient NORMS cannot: are the two
-        ends of the timestep range merely different, or do they disagree? That
-        decides whether the negative-transfer literature (Min-SNR's multi-task
-        framing, timestep clustering, per-interval experts, PCGrad) applies here
-        at all, or whether this is purely a variance problem that stratified
-        sampling already addresses.
-
-        Requires the fused backward path, which is where the gradient is
-        observable: it is cleared per parameter inside the hook, so there is no
-        later point at which both buckets' gradients exist. That is also the
-        SenseNova full-fine-tune contract, which is the run this exists for.
-        """
+        """Build an opt-in MNT diagnostic before gradients are accumulated or cleared."""
+        previous = getattr(self, "_grad_t_cos_probe", None)
+        if previous is not None:
+            previous.close()
         self._grad_t_cos_probe = None
         if not self.config.get(
             "grad_timestep_cosine_probe",
@@ -7717,19 +7707,12 @@ class BaseTrainer(ABC):
             print(f"{self.log_prefix} grad_timestep_cosine_probe needs batch_size=1 "
                   f"(a batch's items have different timesteps); disabled")
             return
-        if not getattr(self, "use_fused_backward", False):
-            print(f"{self.log_prefix} grad_timestep_cosine_probe needs the fused "
-                  f"backward path (the gradient is cleared per parameter inside "
-                  f"the hook); disabled")
-            return
         try:
             split = float(timestep_sampler.icdf(torch.tensor([0.5])).item())
         except Exception:
             split = 0.5
         try:
             from .probes.grad_timestep_cosine import GradTimestepCosineProbe
-
-            from .optimizers.fused_grad_norm import attach_grad_observer
 
             self._grad_t_cos_probe = GradTimestepCosineProbe(
                 t_split=split,
@@ -7738,38 +7721,43 @@ class BaseTrainer(ABC):
                     _TRAINING_DEFAULTS["grad_timestep_cosine_sketch_dim"])),
                 components=self._grad_t_cos_components(),
             )
-            # Every optimizer, not just self.optimizer: under fused optimizer
-            # groups each one owns a slice of the parameters and runs its own
-            # hooks, so attaching to the first would silently sketch 1/N of the
-            # gradient.
-            attached = 0
-            for optimizer in all_optimizers(self):
-                attach_grad_observer(optimizer, self._grad_t_cos_probe)
-                attached += 1
+            optimizers = all_optimizers(self)
+            if getattr(self, "use_fused_backward", False) or getattr(self, "fused_optimizer_groups", None) is not None:
+                for optimizer in optimizers:
+                    self._grad_t_cos_probe.attach_fused(optimizer)
+                attached = len(optimizers)
+                path = "fused optimizers"
+            else:
+                parameters = [p for optimizer in optimizers for group in optimizer.param_groups for p in group["params"]]
+                attached = self._grad_t_cos_probe.attach_ordinary(parameters)
+                path = "ordinary gradient hooks"
             print(f"{self.log_prefix} grad_timestep_cosine_probe armed: split at "
-                  f"t={split:.4f} (the sampler's median), sketch dim "
-                  f"{self._grad_t_cos_probe.k}, attached to {attached} optimizer(s)")
+                  f"t={split:.4f}, sketch dim {self._grad_t_cos_probe.k}, "
+                  f"attached to {attached} {path}")
         except Exception as exc:
             print(f"{self.log_prefix} grad_timestep_cosine_probe failed to arm "
                   f"({exc}); continuing without it")
+            if self._grad_t_cos_probe is not None:
+                self._grad_t_cos_probe.close()
             self._grad_t_cos_probe = None
 
     def _grad_t_cos_components(self) -> Dict[int, str]:
-        """``id(param) -> component`` for the probe's per-branch cosines.
-
-        Reuses the adapter's own classification -- the same one
-        ``_calculate_grad_norms`` consults -- rather than re-deriving it from
-        parameter names, which is what mis-binned every architecture whose keys
-        are plain module paths (SenseNova among them). Mapped through
-        ``grad_norm_bucket`` so the metric names match the grad-norm slots the
-        chart already uses ('unet' for the generation half, 'te1' for
-        SenseNova's understanding half).
-        """
+        """Use the existing full/LoRA and optimizer ownership classifications."""
+        raw = {}
         try:
-            raw = self._full_parameter_grad_components() or {}
-            return {key: grad_norm_bucket(value) for key, value in raw.items()}
+            raw.update(self._full_parameter_grad_components() or {})
         except Exception:
-            return {}
+            pass
+        components = getattr(self, "lora_components", {})
+        for name, layer in getattr(self, "lora_layers", {}).items():
+            for parameter in layer.parameters():
+                if parameter.requires_grad:
+                    raw[id(parameter)] = components.get(name)
+        for optimizer in all_optimizers(self):
+            for group in optimizer.param_groups:
+                for parameter in group["params"]:
+                    raw.setdefault(id(parameter), group.get("component"))
+        return {key: grad_norm_bucket(value) for key, value in raw.items()}
 
     def _stratified_mnt_timesteps(self, timestep_sampler, multi_noise_timesteps: int,
                                   batch_size: int, global_step: int = 0,
@@ -20269,7 +20257,8 @@ class BaseTrainer(ABC):
                             # Bucket this pass BEFORE its backward, since the
                             # hook fires during it.
                             self._grad_t_cos_probe.begin_pass(
-                                float(timesteps.reshape(-1)[0]))
+                                float(timesteps.reshape(-1)[0]),
+                                gradient_scale=self.grad_scaler.get_scale() if self.use_grad_scaler else 1.)
 
                         # Determine if we should save debug latents (only on first MNT iteration)
                         # With MNT > 1, global_step increments multiple times per batch.
@@ -20969,6 +20958,11 @@ class BaseTrainer(ABC):
                                         torch.cuda.max_memory_reserved() / 2 ** 30,
                                     )
 
+                        # Emit on the window's final pass before its metric row is drained.
+                        if self._grad_t_cos_probe is not None and mnt_idx == multi_noise_timesteps - 1:
+                            for key, value in self._grad_t_cos_probe.finish_window().items():
+                                self.log_extra_metric(key, value)
+
                         # TensorBoard logging (per-iteration for loss only)
                         self.writer.add_scalar("train/loss", mnt_loss_value, global_step)
                         self.writer.add_scalar("train/pred_loss", mnt_pred_loss_value, global_step)
@@ -21259,14 +21253,6 @@ class BaseTrainer(ABC):
                     record_boundary = getattr(self, '_record_completed_training_batch', None)
                     if record_boundary is not None:
                         record_boundary(global_step, epoch, self._epoch_batch_position(batch_idx))
-
-                    # Noisy-vs-clean gradient cosine for the window just finished.
-                    # Emitted through the generic extra-metrics channel, so it
-                    # rides the next completed step's row (the same way
-                    # batches_skipped does) rather than needing a DB column.
-                    if self._grad_t_cos_probe is not None:
-                        for _k, _v in self._grad_t_cos_probe.finish_window().items():
-                            self.log_extra_metric(_k, _v)
 
                     # Free batch tensors AFTER all MNT iterations complete
                     del latents, text_embeddings
@@ -22794,6 +22780,10 @@ class BaseTrainer(ABC):
         - Close TensorBoard writer
         """
         print(f"{self.log_prefix} Cleaning up training resources...")
+        probe = getattr(self, "_grad_t_cos_probe", None)
+        if probe is not None:
+            probe.close()
+            self._grad_t_cos_probe = None
         frozen = getattr(self, "_ltx2_frozen_conditioner", None)
         if frozen is not None:
             try:

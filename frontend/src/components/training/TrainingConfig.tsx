@@ -812,6 +812,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const perParameterClipFactor = params.fused_grad_clip_factor ?? schemaTrainingDefaults?.fused_grad_clip_factor;
   const perParameterClipWarmup = params.fused_grad_clip_warmup_steps ?? schemaTrainingDefaults?.fused_grad_clip_warmup_steps;
   const gradientSpikeFactor = params.grad_spike_log_factor ?? schemaTrainingDefaults?.grad_spike_log_factor;
+  const gradientCosineProbe = params.grad_timestep_cosine_probe ?? schemaTrainingDefaults?.grad_timestep_cosine_probe;
+  const gradientCosineSketchDim = params.grad_timestep_cosine_sketch_dim ?? schemaTrainingDefaults?.grad_timestep_cosine_sketch_dim;
   const gradClippingIgnoredReason: string | undefined = (() => {
     if (maxGradNorm == null || maxGradNorm <= 0) return undefined;
     const fusedOptimizer = ["adafactor", "adamw8bit", "adamw8bit_ringbuffer",
@@ -3905,12 +3907,12 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               </div>
             )}
 
-            {typeof multiNoiseTimesteps === "number" && multiNoiseTimesteps > 1 && (
+            {((typeof multiNoiseTimesteps === "number" && multiNoiseTimesteps > 1) || gradientCosineProbe) && (
               <div>
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={params.grad_timestep_cosine_probe ?? false}
+                    checked={!!gradientCosineProbe}
                     onChange={(e) => updateParam("grad_timestep_cosine_probe", e.target.checked)}
                     className="w-3.5 h-3.5"
                   />
@@ -3918,17 +3920,19 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 </label>
                 <p className="text-xs text-gray-500 mt-1">
                   Diagnostic. Splits each MNT window's gradients at the sampler's median
-                  timestep and charts the cosine between the two halves per branch
-                  (grad_cos_t_*). Near 0 means distant timesteps are uncorrelated;
-                  negative means they conflict. Needs the fused backward path.
+                  timestep and charts a sketched cosine estimate per branch
+                  (grad_cos_t_*). Supports ordinary and fused backward. Requires
+                  batch size 1 and MNT greater than 1; otherwise disabled.
+                  Only 2-D trainable parameters are measured. A negative estimate
+                  suggests conflict; check sampling variance before drawing conclusions.
                 </p>
-                {params.grad_timestep_cosine_probe && (
+                {gradientCosineProbe && gradientCosineSketchDim != null && (
                   <div className="mt-2">
                     <label className="block text-xs text-gray-400 mb-1">Sketch dimension</label>
                     <NumberInput
-                      value={params.grad_timestep_cosine_sketch_dim ?? 8}
+                      value={gradientCosineSketchDim}
                       onCommit={(v) => updateParam("grad_timestep_cosine_sketch_dim", v)}
-                      defaultValue={8}
+                      defaultValue={schemaTrainingDefaults?.grad_timestep_cosine_sketch_dim}
                       min={1}
                       max={64}
                       step={1}

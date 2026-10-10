@@ -7628,7 +7628,7 @@ export interface TrainingRunCreateRequest {
   multi_noise_mode?: "independent" | "shared" | "trajectory" | "antithetic";
   stratified_timesteps?: boolean;  // One timestep per equal-probability stratum across the MNT window (default true)
   grad_timestep_cosine_probe?: boolean;  // Diagnostic: cosine between the noisy-half and clean-half gradients of each MNT window
-  grad_timestep_cosine_sketch_dim?: number;  // Bilinear sketch width for the above (default 8)
+  grad_timestep_cosine_sketch_dim?: number;  // Bilinear sketch width, 1..64; default from schema
   trajectory_blend_alpha?: number;
   timestep_sampling?: {
     distribution: string;

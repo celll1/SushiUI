@@ -29512,23 +29512,25 @@ components:
             sampler's median timestep and reports the cosine between them, per
             branch, on the `grad_cos_t_*` extra-metrics series.
 
-            This answers what gradient NORMS cannot: whether the noisy and clean
-            ends of the timestep range merely differ, or actively disagree. A
-            cosine near 0 means they are uncorrelated — a variance problem, which
-            `stratified_timesteps` already addresses. A negative cosine means real
-            negative transfer, which is the premise the timestep-clustering and
-            gradient-surgery literature rests on.
+            Cosines describe the observed training gradient stream. Sequential
+            optimizer updates and conditioning/noise draws may differ within a
+            window; a negative estimate alone does not establish negative transfer.
 
             Gradients are compressed by a bilinear sketch (L^T G R) before
-            accumulation, so the cost is ~0.1% of a parameter's backward and the
-            memory is k^2 floats per parameter rather than a second copy of the
-            gradient. Requires the fused backward path and
-            `multi_noise_timesteps` > 1; disabled with a log line otherwise.
+            accumulation, using independent left/right projections. Each bucket
+            stores k^2 floats per observed 2-D parameter plus cached projections;
+            no full-gradient copy is retained. Cost depends on shape and k.
+            Supports ordinary pre-accumulation gradient hooks and fused backward.
+            Requires batch_size=1 and `multi_noise_timesteps` > 1; disabled with
+            a log line otherwise. Non-2-D parameters are omitted. GradScaler's
+            current scale is removed from each pass's sketch. Finite-sketch
+            cosine is an estimate, not a proof of negative transfer.
           example: false
         grad_timestep_cosine_sketch_dim:
           type: 'integer'
           default: 8
           minimum: 1
+          maximum: 64
           description: |
             Bilinear sketch width for `grad_timestep_cosine_probe`. The
             concatenated sketch has (trainable Linears) x k^2 dimensions.

@@ -6,14 +6,14 @@
 未個別評価の項目は未完了の評価・実装作業です。個別 GPU 検証と API／owner UI acceptance は別 gate です。
 
 - 全 defaults: 385
-- CPU 一部検証: 164
+- CPU 一部検証: 166
 - CPU 拒否検証（未実装）: 6
 - GPU 一部検証: 5
 - 他architecture専用（静的評価）: 44
-- 未個別評価: 164
+- 未個別評価: 162
 - 現状未消費・shared 通知: 1
 - 静的確認・モデル入力非適用: 1
-- Defaults declaration SHA-256: `98af0c0d08fad9c1c32eb03bed452794b6221b02f8f2a23aadcca4aaf9a10cfc`
+- Defaults declaration SHA-256: `ec05b1df3a187105e58b4c97b23af992ff62950a43ca7262b308f545919706f7`
 
 再生成: repo venv Python で `tools/audit_iris_3b_training_options.py --write`。
 照合: 同じ command の `--check`。review JSON に根拠と検証範囲を明記してから更新します。
@@ -372,8 +372,8 @@
 | `async_cpu_offload_checkpointing` | `False` | CPU 一部検証: [backend/tests/iris_3b_checkpoint_offload_test.py](../../backend/tests/iris_3b_checkpoint_offload_test.py)<br>PyTorch save_on_cpuによるcheckpoint入力CPU保存、blocking／pinned復元／両flagはpinned優先。native/residual×prefix全体/0/2 の出力・全勾配・RNG完全一致、eval/checkpoint無効時offloadなし。tiny full/LoRA MNT2/GAS2、IID/stratified、診断offとのloss/weight完全一致、別outputへstep2→4 checkpoint隣接optimizer/state再開（LoRA完全一致/full atol3e-8）。API/YAML/edit4flag組合せ、raw非bool拒否。CPUでは物理転送/VRAM削減なし。CUDA2caseは受入待ち。hybrid構造module・mutable swap・compile/offload組合せ・全dtype/公式GPU性能・owner UI/buildは未受入。pinned D2H packingはblocking、H2D restoreのみ非blocking。 | [backend/core/models/iris_3b/checkpointing.py](../../backend/core/models/iris_3b/checkpointing.py)<br>[backend/core/models/iris_3b/training_contract.py](../../backend/core/models/iris_3b/training_contract.py) |
 | `fp8_base_dtype` | `None` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `audio_loss_weight` | `1.0` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
-| `torch_compile` | `"off"` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
-| `torch_compile_dynamic` | `None` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
+| `torch_compile` | `"off"` | CPU 一部検証: [backend/tests/iris_3b_compile_test.py](../../backend/tests/iris_3b_compile_test.py)<br>API/YAML/edit full/LoRA×5mode×dynamic null/false/true、中央default/enum整合とraw無効値拒否。実native FP32 AOT-eager compilerでcheckpoint on/off×dynamic3×2shapeのFX/AOT graph、出力完全一致・全gradient rtol1e-5/atol1e-7、module/state key/parameter identity保持。compiler setup/forwardで乱数消費後に故障させた実Iris full MNT2/GAS2/stochastic-depthのloss/weight/RNG完全一致fallback。Dynamo suppress_errorsをforward scope後に戻す。LoRA/Block Swap/no DiT/offは既存gate維持、backward failureは再実行せず伝播。AOT-eager CPU検証はproduction Inductor/GPU/CUDA graph性能の受入ではない。compiled実trainer継続・全dtype/topology/offload/REPA組合せ・owner UI/build未受入。fallbackはTorch RNGのみ、mutable state副作用のrollbackなし。 | [backend/core/models/iris_3b/training_contract.py](../../backend/core/models/iris_3b/training_contract.py)<br>[backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py) |
+| `torch_compile_dynamic` | `None` | CPU 一部検証: [backend/tests/iris_3b_compile_test.py](../../backend/tests/iris_3b_compile_test.py)<br>API/YAML/edit full/LoRA×5mode×dynamic null/false/true、中央default/enum整合とraw無効値拒否。実native FP32 AOT-eager compilerでcheckpoint on/off×dynamic3×2shapeのFX/AOT graph、出力完全一致・全gradient rtol1e-5/atol1e-7、module/state key/parameter identity保持。compiler setup/forwardで乱数消費後に故障させた実Iris full MNT2/GAS2/stochastic-depthのloss/weight/RNG完全一致fallback。Dynamo suppress_errorsをforward scope後に戻す。LoRA/Block Swap/no DiT/offは既存gate維持、backward failureは再実行せず伝播。AOT-eager CPU検証はproduction Inductor/GPU/CUDA graph性能の受入ではない。compiled実trainer継続・全dtype/topology/offload/REPA組合せ・owner UI/build未受入。fallbackはTorch RNGのみ、mutable state副作用のrollbackなし。 | [backend/core/models/iris_3b/training_contract.py](../../backend/core/models/iris_3b/training_contract.py)<br>[backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py) |
 | `danbooru_aug_enable` | `False` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `danbooru_aug_queries` | `""` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `danbooru_aug_weight_static` | `1.0` | 未個別評価 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |

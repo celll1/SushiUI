@@ -812,6 +812,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const perParameterClipFactor = params.fused_grad_clip_factor ?? schemaTrainingDefaults?.fused_grad_clip_factor;
   const perParameterClipWarmup = params.fused_grad_clip_warmup_steps ?? schemaTrainingDefaults?.fused_grad_clip_warmup_steps;
   const gradientSpikeFactor = params.grad_spike_log_factor ?? schemaTrainingDefaults?.grad_spike_log_factor;
+  const trainingCompileMode = params.torch_compile ?? schemaTrainingDefaults?.torch_compile;
+  const trainingCompileDynamic = params.torch_compile_dynamic === undefined
+    ? schemaTrainingDefaults?.torch_compile_dynamic : params.torch_compile_dynamic;
   const gradientCosineProbe = params.grad_timestep_cosine_probe ?? schemaTrainingDefaults?.grad_timestep_cosine_probe;
   const gradientCosineSketchDim = params.grad_timestep_cosine_sketch_dim ?? schemaTrainingDefaults?.grad_timestep_cosine_sketch_dim;
   const gradClippingIgnoredReason: string | undefined = (() => {
@@ -8236,25 +8239,26 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <div>
                 <label className="block text-xs text-gray-400 mb-1">torch.compile</label>
                 <select
-                  value={params.torch_compile ?? "off"}
+                  value={trainingCompileMode ?? ""}
                   onChange={(e) => updateParam("torch_compile", e.target.value)}
                   className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm"
                 >
                   <option value="off">Off</option>
                   <option value="default">Default</option>
                   <option value="reduce-overhead">Reduce overhead</option>
-                  <option value="max-autotune">Max autotune</option>
+                  <option value="max-autotune">Max autotune (CUDA graphs)</option>
+                  <option value="max-autotune-no-cudagraphs">Max autotune (no CUDA graphs)</option>
                 </select>
               </div>
               <div>
                 <label className="block text-xs text-gray-400 mb-1">Dynamic shapes</label>
                 <select
-                  value={params.torch_compile_dynamic == null ? "auto" : String(params.torch_compile_dynamic)}
+                  value={trainingCompileDynamic == null ? "auto" : String(trainingCompileDynamic)}
                   onChange={(e) => updateParam(
                     "torch_compile_dynamic",
                     e.target.value === "auto" ? null : e.target.value === "true"
                   )}
-                  disabled={(params.torch_compile ?? "off") === "off"}
+                  disabled={trainingCompileMode === "off"}
                   className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm disabled:opacity-50"
                 >
                   <option value="auto">Auto</option>
@@ -8264,7 +8268,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               </div>
             </div>
             <p className="text-xs text-gray-500">
-              Compilation is opt-in and may spend extra time compiling each resolution shape.
+              Compilation is opt-in, applies to full-parameter DiT training, and skips
+              LoRA or Block Swap. Each resolution may require compilation. Setup/forward
+              failures fall back to eager; backward errors propagate. Speedup is not guaranteed.
             </p>
           </div>
 

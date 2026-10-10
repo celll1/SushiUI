@@ -3163,9 +3163,9 @@ class BaseTrainer(ABC):
         # Opt-in torch.compile for DiT training. "off" (default) disables it;
         # any other value is a torch.compile mode string. Resolved/gated later
         # by _maybe_compile_transformer() (called once before the training loop).
-        _tc = self.config.get("torch_compile", "off")
+        _tc = self.config.get("torch_compile", _TRAINING_DEFAULTS["torch_compile"])
         self.torch_compile = str(_tc) if _tc not in (None, False) else "off"
-        self.torch_compile_dynamic = self.config.get("torch_compile_dynamic", None)
+        self.torch_compile_dynamic = self.config.get("torch_compile_dynamic", _TRAINING_DEFAULTS["torch_compile_dynamic"])
         self._transformer_compiled = False
 
         # Legacy dtype for compatibility
@@ -15801,32 +15801,10 @@ class BaseTrainer(ABC):
                                 log=log, strict=True)
 
     def _maybe_compile_transformer(self):
-        """Opt-in torch.compile for DiT training (config key ``torch_compile``).
+        """Compile forward in place; preserve state keys and gate adapter/swap paths.
 
-        Compiles the DiT transformer's ``forward`` IN PLACE (replaces the
-        instance ``forward`` attribute with the compiled callable) rather than
-        wrapping the module in an ``OptimizedModule``. This is deliberate:
-
-          * ``self.transformer`` stays the SAME nn.Module object, so
-            ``state_dict()`` keys remain UNPREFIXED (no ``_orig_mod.``) and every
-            checkpoint save path (e.g. AnimaFullParameterAdapter.save_checkpoint
-            reads ``trainer.transformer.state_dict()``) is byte-for-byte
-            unaffected.
-          * Optimizer parameter references, block-swap attribute access, and the
-            sampling helpers that call ``self.transformer(...)`` all keep working
-            unchanged (nn.Module.__call__ dispatches to the compiled forward).
-
-        Gating (each skip is logged, never raises):
-          * DiT only — ``self.transformer`` must be set (U-Net archs skip).
-          * Full-parameter FT only — LoRA skips (compile over freshly-inserted
-            LoRA wrappers is recompile-heavy and not the measurement target).
-          * Incompatible with block swap (``blocks_to_swap > 0``) — the
-            LayerOffloadConductor's CPU<->GPU hooks and Dynamo conflict; skip.
-
-        Any Inductor / compile failure at call time is caught and the module is
-        left in eager mode (safe fallback). Must be called once, AFTER the model
-        is on device/dtype, AFTER gradient-checkpointing + adapter/optimizer
-        setup, and BEFORE the training loop.
+        Forward fallback restores Iris Torch RNG, not arbitrary module side effects.
+        AOT backward errors propagate outside this guard.
         """
         mode = getattr(self, "torch_compile", "off") or "off"
         if mode == "off":
@@ -15856,39 +15834,26 @@ class BaseTrainer(ABC):
 
         dynamic = getattr(self, "torch_compile_dynamic", None)
         try:
-            # Inductor/Triton compilation is LAZY: it runs on the first forward
-            # per input shape, NOT at the torch.compile() call below. Two layers
-            # of fallback so a compile failure never crashes training:
-            #   1. Dynamo suppress_errors: falls back to eager for any graph it
-            #      cannot trace/lower (covers most inductor-lowering failures and
-            #      per-shape recompiles under bucketing).
-            #   2. A guarded forward wrapper: some Triton codegen errors (e.g.
-            #      "CantSplit" on an awkward bucket shape) are raised at kernel
-            #      launch and are NOT intercepted by suppress_errors. The wrapper
-            #      catches ANY exception from the compiled FORWARD path and
-            #      permanently reverts self.transformer.forward to the original
-            #      eager forward, then re-runs the forward eagerly (side-effect-
-            #      free, so a re-run is safe).
-            #      LIMITATION: only the forward is guarded. The AOTAutograd
-            #      backward graph executes inside loss.backward(), outside this
-            #      wrapper — a Triton kernel-launch failure there still crashes
-            #      the run. The feature is opt-in (default "off") precisely for
-            #      this reason.
             import torch._dynamo
-            torch._dynamo.config.suppress_errors = True
+            from core.training.compile_rng import capture, restore
             orig_forward = self.transformer.forward
+            setup_rng = capture(self.device) if getattr(self, "is_iris_3b", False) else None
             compiled_forward = torch.compile(orig_forward, mode=mode, dynamic=dynamic)
             _fb = {"eager": False}
 
             def _guarded_compiled_forward(*args, **kwargs):
                 if _fb["eager"]:
                     return orig_forward(*args, **kwargs)
+                rng = capture(self.device) if getattr(self, "is_iris_3b", False) else None
                 try:
-                    return compiled_forward(*args, **kwargs)
+                    with torch._dynamo.config.patch(suppress_errors=True):
+                        return compiled_forward(*args, **kwargs)
                 except Exception as ce:  # Triton/Inductor runtime codegen failure
                     print(f"{self.log_prefix} WARNING: compiled DiT forward failed "
                           f"({type(ce).__name__}: {str(ce)[:200]}); permanently "
                           f"falling back to EAGER for the rest of training.")
+                    if rng is not None:
+                        restore(rng, self.device)
                     _fb["eager"] = True
                     self._transformer_compiled = False
                     # Bypass the wrapper on all subsequent calls.
@@ -15899,9 +15864,11 @@ class BaseTrainer(ABC):
             self._transformer_compiled = True
             print(f"{self.log_prefix} torch.compile ENABLED for DiT transformer "
                   f"(mode={mode!r}, dynamic={dynamic}). First training step will "
-                  f"pay a one-time compilation cost; steady-state should speed up. "
-                  f"(Guarded: any compile failure reverts to eager.)")
+                  f"pay compilation cost; speedup is workload-dependent. "
+                  f"(Setup/forward failures revert to eager; backward errors propagate.)")
         except Exception as e:
+            if getattr(self, "is_iris_3b", False) and "setup_rng" in locals() and setup_rng is not None:
+                restore(setup_rng, self.device)
             print(f"{self.log_prefix} WARNING: torch.compile(mode={mode!r}) failed "
                   f"to set up ({type(e).__name__}: {e}); continuing in eager mode.")
             self._transformer_compiled = False
@@ -16686,7 +16653,7 @@ class BaseTrainer(ABC):
                     print(f"{self.log_prefix} [ResCurriculum] WARNING: switch epoch "
                           f"({_rc_switch_epoch}) >= num_epochs ({num_epochs}) - the entire "
                           f"run stays in warmup (never reaches the target resolution).")
-                if str(self.config.get("torch_compile", "off")).lower() not in ("off", "", "none"):
+                if str(self.config.get("torch_compile", _TRAINING_DEFAULTS["torch_compile"])).lower() not in ("off", "", "none"):
                     print(f"{self.log_prefix} [ResCurriculum] WARNING: torch_compile is on - "
                           f"the resolution switch changes token shapes and forces a one-time "
                           f"recompile at the switch epoch.")

@@ -24,6 +24,13 @@ def validate_training_components(options):
 
 def validate_training_options(options):
     validate_training_objective(options)
+    from core.training.compile_rng import MODES
+    mode = options.get("torch_compile", TRAINING_DEFAULTS["torch_compile"])
+    if not isinstance(mode, str) or mode not in MODES:
+        raise ValueError("Iris torch_compile requires a supported compilation mode")
+    dynamic = options.get("torch_compile_dynamic", TRAINING_DEFAULTS["torch_compile_dynamic"])
+    if dynamic is not None and type(dynamic) is not bool:
+        raise ValueError("Iris torch_compile_dynamic requires a boolean or null")
     for key in ("cpu_offload_checkpointing", "async_cpu_offload_checkpointing"):
         if type(options.get(key, TRAINING_DEFAULTS[key])) is not bool:
             raise ValueError(f"Iris {key} requires a boolean")

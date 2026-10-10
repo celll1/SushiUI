@@ -617,8 +617,8 @@ def _build_train_section(
     # torch.compile (opt-in DiT training acceleration). Persisted so resumes
     # reproduce the same compile mode. Non-DiT / LoRA / block-swap runs read it
     # but the trainer no-ops with a warning.
-    train["torch_compile"] = p.get("torch_compile", "off")
-    train["torch_compile_dynamic"] = p.get("torch_compile_dynamic", None)
+    train["torch_compile"] = p.get("torch_compile", TRAINING_DEFAULTS["torch_compile"])
+    train["torch_compile_dynamic"] = p.get("torch_compile_dynamic", TRAINING_DEFAULTS["torch_compile_dynamic"])
     for key in ('tread_enable','tread_drop_ratio','tread_start_block','tread_end_block'):
         train[key] = p.get(key, TRAINING_DEFAULTS[key])
     # Native Anima/Iris training consumes patch-trunk stochastic depth.

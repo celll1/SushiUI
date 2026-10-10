@@ -1103,5 +1103,15 @@
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_checkpoint_offload_test.py",
     "scope": "PyTorch save_on_cpuによるcheckpoint入力CPU保存、blocking／pinned復元／両flagはpinned優先。native/residual×prefix全体/0/2 の出力・全勾配・RNG完全一致、eval/checkpoint無効時offloadなし。tiny full/LoRA MNT2/GAS2、IID/stratified、診断offとのloss/weight完全一致、別outputへstep2→4 checkpoint隣接optimizer/state再開（LoRA完全一致/full atol3e-8）。API/YAML/edit4flag組合せ、raw非bool拒否。CPUでは物理転送/VRAM削減なし。CUDA2caseは受入待ち。hybrid構造module・mutable swap・compile/offload組合せ・全dtype/公式GPU性能・owner UI/buildは未受入。pinned D2H packingはblocking、H2D restoreのみ非blocking。"
+  },
+  "torch_compile": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_compile_test.py",
+    "scope": "API/YAML/edit full/LoRA×5mode×dynamic null/false/true、中央default/enum整合とraw無効値拒否。実native FP32 AOT-eager compilerでcheckpoint on/off×dynamic3×2shapeのFX/AOT graph、出力完全一致・全gradient rtol1e-5/atol1e-7、module/state key/parameter identity保持。compiler setup/forwardで乱数消費後に故障させた実Iris full MNT2/GAS2/stochastic-depthのloss/weight/RNG完全一致fallback。Dynamo suppress_errorsをforward scope後に戻す。LoRA/Block Swap/no DiT/offは既存gate維持、backward failureは再実行せず伝播。AOT-eager CPU検証はproduction Inductor/GPU/CUDA graph性能の受入ではない。compiled実trainer継続・全dtype/topology/offload/REPA組合せ・owner UI/build未受入。fallbackはTorch RNGのみ、mutable state副作用のrollbackなし。"
+  },
+  "torch_compile_dynamic": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_compile_test.py",
+    "scope": "API/YAML/edit full/LoRA×5mode×dynamic null/false/true、中央default/enum整合とraw無効値拒否。実native FP32 AOT-eager compilerでcheckpoint on/off×dynamic3×2shapeのFX/AOT graph、出力完全一致・全gradient rtol1e-5/atol1e-7、module/state key/parameter identity保持。compiler setup/forwardで乱数消費後に故障させた実Iris full MNT2/GAS2/stochastic-depthのloss/weight/RNG完全一致fallback。Dynamo suppress_errorsをforward scope後に戻す。LoRA/Block Swap/no DiT/offは既存gate維持、backward failureは再実行せず伝播。AOT-eager CPU検証はproduction Inductor/GPU/CUDA graph性能の受入ではない。compiled実trainer継続・全dtype/topology/offload/REPA組合せ・owner UI/build未受入。fallbackはTorch RNGのみ、mutable state副作用のrollbackなし。"
   }
 }

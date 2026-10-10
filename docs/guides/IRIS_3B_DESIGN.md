@@ -2611,3 +2611,61 @@ Changed Python files compile and real route/training imports leave CUDA
 uninitialized. All vendored normalized hashes and census consistency pass.
 Current census:164 bounded CPU,5 bounded GPU,6 refusal-only,44 foreign static,
 164 unassessed and2 notices, total385. Owner build/type-check remain pending.
+
+
+### Compilation settings and RNG-preserving fallback (2026-10-10)
+
+| Option | Implemented and verified subset | Remaining boundary |
+|---|---|---|
+| `torch_compile` | All5 published modes including max-autotune with/without CUDA graphs; API/YAML/edit, raw validation; real CPU FX/AOT graphs and failure fallback | Production Inductor and CUDA graph speed/VRAM, compiled trainer optimizer continuation and full dtype/topology combinations pending |
+| `torch_compile_dynamic` | Central nullable boolean default; null/false/true settings roundtrip; native two-shape CPU AOT forward/backward | All bucketing/curriculum shapes, GPU and UI acceptance pending |
+
+The old UI offered max-autotune while OpenAPI listed only its no-CUDA-graph
+variant. Both supported Torch mode names are now explicit in API, UI and types.
+Iris rejects invalid raw modes/dynamic types before model load. UI uses schema
+defaults and preserves explicit null/false/true dynamic choices. Existing gates
+keep LoRA, Block Swap and architectures without a transformer eager. Compiler
+setup and forward failures fall back; AOT backward errors propagate without
+retry. Docs no longer claim every compiler failure is recoverable or a speedup
+is guaranteed. Defaults remain off/null.
+
+The old forward retry could draw random values twice after a partially executed
+compiled forward. Iris captures Torch CPU/selected-CUDA generator state before
+compile setup and each guarded forward. On failure it restores that state before
+eager retry. Successful forwards retain their advanced RNG state. This does not
+roll back mutable input/buffer/callback side effects or guarantee arbitrary
+stateful module replay. CPU paths do not read CUDA RNG or initialize CUDA.
+Dynamo suppress_errors is applied around the guarded compiled call instead of
+being left enabled globally afterward; it is restored on success and failure.
+
+Thirty full/LoRA ×5mode ×3dynamic request/YAML/edit cases check the published
+contract. Two actual full trainer cases inject setup/forward failure after
+random draws; stochastic-depth MNT2/GAS2 loss, final weights and Torch RNG match
+pure eager exactly. Four existing-gate cases avoid compiler invocation. A
+backward-failure case establishes propagation without a second forward.
+Six real AOT-eager compiler cases exercise native checkpointing on/off and
+three dynamic settings at two image shapes. Captured FX/AOT graphs exist;
+outputs match exactly and every input/parameter gradient uses explicit
+rtol1e-5/atol1e-7. State keys and parameter identity remain native. This is actual
+CPU AOT graph evidence, not a mocked numerical result, and not production
+Inductor/GPU acceptance. PyTorch warns that tracing ignores its cached checkpoint
+context wrapper; the checked shapes/gradients pass, but broader cases remain
+unaccepted. Owner frontend build/type-check/UI remain pending.
+
+Main advanced to25ce07eb/3a9d15e6. Full-rank boundary fusion is now declared in
+schema v2, reconstructed by public shared factories, exported/restored for Anima
+with bounded named optimizer continuation and verified API declaration/count
+roundtrip. It is no longer solely a private experiment. Defaults stay none and
+broad quality/performance gates remain open. Iris still needs this new shared
+operator port, its trunk/PiT grid math and full/LoRA save/resume/generation tests.
+Its official config is trunk width2560 and PiT pixel width16 at patch16; packed
+PiT stream width4096 follows current Iris rewiring ownership. Full-rank fusion
+therefore adds19,660,800 trunk or50,331,648 PiT weights per boundary by3*width²,
+before optimizer/workspace costs. These are static counts, not GPU acceptance.
+
+Final verification:234 distinct CPU cases pass (228 configuration/trainer/
+checkpoint/component cases plus6 previously completed real AOT cases). Two
+physical CUDA offload cases skip. Changed Python compiles; real route/training
+imports and tests leave CUDA uninitialized. Census consistency passes:166
+bounded CPU,5 bounded GPU,6 refusal-only,44 foreign static,162 unassessed
+and2 notices, total385. Owner build/type-check and GPU compile acceptance pending.

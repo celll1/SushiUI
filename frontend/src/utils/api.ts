@@ -7448,7 +7448,7 @@ export interface TrainingRunCreateRequest {
   cpu_offload_checkpointing?: boolean;
   async_cpu_offload_checkpointing?: boolean;
   fp8_base_dtype?: string | null;
-  torch_compile?: string;
+  torch_compile?: "off" | "default" | "reduce-overhead" | "max-autotune" | "max-autotune-no-cudagraphs";
   torch_compile_dynamic?: boolean | null;
   attention_backend?: string;
   attention_impl?: string;  // "conduit" | "diffusers" (training registry selector; SDXL/SD1.5)

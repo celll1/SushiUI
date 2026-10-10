@@ -15559,11 +15559,8 @@ class TrainingRunCreateRequest(BaseModel):
     # would INVERT the audio gradient, training the audio head away from its
     # target while the video half trains toward it.
     audio_loss_weight: float = Field(TRAINING_DEFAULTS["audio_loss_weight"], ge=0.0)
-    # torch.compile (opt-in DiT training acceleration). "off" (default) |
-    # "default" | "reduce-overhead" | "max-autotune-no-cudagraphs". Gated to
-    # DiT full-parameter FT; skipped for LoRA / block swap; falls back to eager
-    # on Inductor failure. See api/param_defaults.py for semantics.
-    torch_compile: str = TRAINING_DEFAULTS["torch_compile"]
+    # Setup/forward fallback leaves AOT backward failures visible.
+    torch_compile: Literal["off", "default", "reduce-overhead", "max-autotune", "max-autotune-no-cudagraphs"] = TRAINING_DEFAULTS["torch_compile"]
     torch_compile_dynamic: Optional[bool] = TRAINING_DEFAULTS["torch_compile_dynamic"]
 
     # Online Danbooru augmentation (image-generation). SSOT: TRAINING_DEFAULTS.

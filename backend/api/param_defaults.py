@@ -3408,18 +3408,8 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     # Ignored by every other architecture.
     "audio_loss_weight": 1.0,
     # ---- torch.compile (opt-in DiT training acceleration) ----
-    # Wraps the DiT transformer's forward with torch.compile (Inductor) once,
-    # after model/dtype/device + gradient-checkpointing setup, before the loop.
-    # Values:
-    #   "off"                        (default) — eager, no compile
-    #   "default"                    — torch.compile(mode="default")
-    #   "reduce-overhead"            — CUDA-graphs mode (higher VRAM)
-    #   "max-autotune-no-cudagraphs" — autotuned kernels, no CUDA graphs
-    # Gated to DiT archs (transformer is not None) + full-parameter FT;
-    # skipped (with a log warning) for LoRA and when block swap is active
-    # (blocks_to_swap > 0). Any compile/Inductor failure at runtime falls back
-    # to eager. The forward is replaced in-place (module stays the same object),
-    # so state_dict keys remain unprefixed and checkpoint saves are unaffected.
+    # Full-parameter DiT forward only; adapters and Block Swap stay eager.
+    # Setup/forward fallback does not catch AOT backward failures.
     "torch_compile": "off",
     # Dynamic-shape handling for torch.compile. None = auto (Dynamo detects
     # varying shapes and recompiles / promotes to dynamic as needed — best with

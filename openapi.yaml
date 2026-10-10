@@ -14574,11 +14574,6 @@ components:
                 reason: "the generation branch is the artefact: SenseNovaLoRAAdapter refuses to save an understanding-only LoRA, since inference applies both branches from one file"
                 methods: [lora]
             iris_3b:
-              torch_compile:
-                value: 'off'
-                reason: Native Iris Control compilation remains pending
-                methods:
-                - controlnet
               bucket_strategy:
                 value: resize
                 reason: Native Iris Control replays the target resize/crop transforms on its conditions
@@ -29084,7 +29079,8 @@ components:
             - `max-autotune-no-cudagraphs`: autotuned kernels, no CUDA graphs.
 
             Gated to DiT architectures (Anima/Z-Image/Lens/FLUX.2/Krea2/etc.) and
-            full-parameter fine-tuning only; skipped with a log warning for LoRA
+            full-parameter fine-tuning and native Iris Standard/LLLite Control;
+            skipped with a log warning for LoRA
             and when block swap is active (blocks_to_swap > 0). Any Inductor
             setup or forward failure falls back to eager; backward failures still
             propagate. Iris restores Torch CPU/selected-CUDA RNG before forward

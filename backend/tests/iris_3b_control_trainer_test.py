@@ -132,11 +132,11 @@ def test_native_constructor_refuses_unwired_combinations_before_component_loadin
     opts={}
     if bad=="swap":opts["blocks_to_swap"]=-1
     if bad=="standard_unfused":opts.update(controlnet_type="standard",blocks_to_swap=1,train_config={"optimizer":"adamw"})
-    if bad=="compile":opts["train_config"]={"torch_compile":"default"}
+    if bad=="compile":opts["train_config"]={"torch_compile":"typo"}
     if bad=="folded_depth":opts["train_config"]={"blockskip_enable":True,"blockskip_front":2,"blockskip_back":0}
     kwargs=dict(model_path=str(root),output_dir=str(tmp_path/"fail"),controlnet_type="lllite")
     kwargs.update(opts)
-    with pytest.raises(ValueError,match="nonnegative" if bad=="swap" else "optimizer groups" if bad=="standard_unfused" else "middle" if bad=="folded_depth" else "pending"):Iris3BControlTrainer(**kwargs)
+    with pytest.raises(ValueError,match="nonnegative" if bad=="swap" else "optimizer groups" if bad=="standard_unfused" else "middle" if bad=="folded_depth" else "compilation mode"):Iris3BControlTrainer(**kwargs)
     assert not calls
 
 

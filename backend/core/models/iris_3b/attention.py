@@ -72,9 +72,9 @@ def install_attention(model,backend,*,nag=None,query_chunk_tokens=None):
                 out=guide_attention(out,nag)
             return out
         original=type(module).forward
-        # Isolate kernel lookup without changing vendor or process-wide globals.
+        # Give Dynamo a distinct code object for each isolated kernel namespace.
         namespace=dict(original.__globals__,scaled_dot_product=scaled)
-        routed=FunctionType(original.__code__,namespace,original.__name__,
+        routed=FunctionType(original.__code__.replace(),namespace,original.__name__,
                             original.__defaults__,original.__closure__)
         routed.__kwdefaults__=original.__kwdefaults__
         snapshots.append((module,module.__dict__.get("forward",_MISSING)))

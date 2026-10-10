@@ -8534,9 +8534,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               </div>
             </div>
             <p className="text-xs text-gray-500">
-              Compilation is opt-in, applies to full-parameter DiT training, and skips
-              LoRA or Block Swap. Each resolution may require compilation. Setup/forward
-              failures fall back to eager; backward errors propagate. Speedup is not guaranteed.
+              Compilation is opt-in, applies to full-parameter DiT training and native Iris
+              Standard/LLLite Control, and skips LoRA or Block Swap. Each resolution may require
+              compilation. Setup/forward failures fall back to eager; backward errors propagate. Speedup is not guaranteed.
             </p>
           </div>
 

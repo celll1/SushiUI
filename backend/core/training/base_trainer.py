@@ -15800,15 +15800,14 @@ class BaseTrainer(ABC):
                   f"architecture has no DiT transformer (U-Net archs are not "
                   f"supported yet); skipping compile.")
             return
-        # Gate to full-parameter FT: adapter paths (LoRA/ReLoRA/ControlNet) freeze
-        # the base, and compiling over freshly-inserted adapter wrappers is
-        # recompile-heavy and off-target.
-        from core.training.ops.training_method import is_full_finetune
+        # Native Iris Control keeps parameter ownership outside the compiled forward.
+        from core.training.ops.training_method import is_full_finetune, resolve_training_method
         trainer_cls = type(self).__name__
-        if not is_full_finetune(self):
+        native_control = getattr(self, "is_iris_3b", False) and resolve_training_method(self) == "controlnet"
+        if not is_full_finetune(self) and not native_control:
             print(f"{self.log_prefix} torch_compile={mode!r} requested but trainer "
-                  f"is {trainer_cls} (not full-parameter FT); compile is gated to "
-                  f"full-parameter FT - skipping (adapter paths run eager).")
+                  f"is {trainer_cls}; compile requires full-parameter FT or native "
+                  f"Iris Control - skipping (other adapter paths run eager).")
             return
         if getattr(self, "blocks_to_swap", 0) > 0:
             print(f"{self.log_prefix} torch_compile={mode!r} requested but block "

@@ -1219,10 +1219,6 @@ for _a in sorted(TRAINING_DECLARED_ARCHS - {"sd15", "sdxl", "sensenova", "iris_3
         "(controlnet_trainer._create_adapter selects ControlNetSDXLAdapter or "
         "ControlNetSD15Adapter and has no branch for this architecture)")
 
-for _param, _value in (("torch_compile", "off"),):
-    _add_training_required_value("iris_3b", _param, _value,
-        "Native Iris Control compilation remains pending",
-        methods=["controlnet"])
 _add_training_required_value("iris_3b", "bucket_strategy", TRAINING_DEFAULTS["bucket_strategy"],
     "Native Iris Control replays the target resize/crop transforms on its conditions",
     methods=["controlnet"], values=["resize", "crop", "random_crop"])

@@ -77,6 +77,16 @@ def validate_vae_options(options):
         raise ValueError("Iris uses native RGB pixels without a VAE; bundling or swapping a VAE is unavailable")
 
 
+def validate_compile_options(options):
+    from core.training.compile_rng import MODES
+    mode = options.get("torch_compile", TRAINING_DEFAULTS["torch_compile"])
+    if not isinstance(mode, str) or mode not in MODES:
+        raise ValueError("Iris torch_compile requires a supported compilation mode")
+    dynamic = options.get("torch_compile_dynamic", TRAINING_DEFAULTS["torch_compile_dynamic"])
+    if dynamic is not None and type(dynamic) is not bool:
+        raise ValueError("Iris torch_compile_dynamic requires a boolean or null")
+
+
 def validate_training_options(options):
     from .training_guidance import validate_training_configuration
     validate_training_configuration(options)
@@ -91,13 +101,7 @@ def validate_training_options(options):
     validate_online_augmentation(options)
     validate_repa_options(options)
     validate_training_objective(options)
-    from core.training.compile_rng import MODES
-    mode = options.get("torch_compile", TRAINING_DEFAULTS["torch_compile"])
-    if not isinstance(mode, str) or mode not in MODES:
-        raise ValueError("Iris torch_compile requires a supported compilation mode")
-    dynamic = options.get("torch_compile_dynamic", TRAINING_DEFAULTS["torch_compile_dynamic"])
-    if dynamic is not None and type(dynamic) is not bool:
-        raise ValueError("Iris torch_compile_dynamic requires a boolean or null")
+    validate_compile_options(options)
     for key in ("cpu_offload_checkpointing", "async_cpu_offload_checkpointing",
                 "use_pinned_memory", "optimizer_state_host_resident"):
         if type(options.get(key, TRAINING_DEFAULTS[key])) is not bool:

@@ -5007,3 +5007,53 @@ production compile/imports leave CUDA untouched. Defaults/description/capability
 provenance and385-row census match. Main7d24f293 has no tracked new edits. GPU was
 busy and was not allocated; official Control GPU, speed/memory/quality and owner
 UI/build/type-check remain open. See the latest Control design for receipts.
+
+
+### Native Control compilation (2026-10-11)
+
+Standard and LLLite Control now use the shared opt-in, in-place forward compiler.
+Their optimizers continue to own only Control parameters; checkpoint keys and
+parameter identities remain stable. Control validates the published compile mode
+and nullable dynamic setting before loading. The API capability recipe no longer
+pins compilation off; OpenAPI and UI describe the same boundary. LoRA, Block Swap
+and foreign Control retain their existing eager gates. Defaults remain off/null.
+
+Instance-local attention routing now gives each isolated kernel namespace a
+separate code object. Sharing the vendor code object caused Dynamo to reuse a
+compiled function name from another attention instance's globals during the
+initial training sample. A separate code object preserves attention selection
+without changing vendor or process-wide globals.
+
+CPU AOT-eager verifies native checkpoint on/off and dynamic null/false/true at
+two resolutions, plus checkpointed inherited residual/hybrid and INT8 ConvRot
+Control, comparing outputs and every Control/input gradient. Real failed
+setup/forward injections preserve eager updates, Torch RNG and hook cleanup;
+backward failures propagate. All four enabled modes roundtrip through public
+request, YAML, edit extraction and the actual runner constructor; CPU AOT uses
+an explicit backend, so these mode roundtrips do not accept production Inductor
+or CUDA graph behavior. Physical GPU, performance, all dtype/offload/region/
+TREAD/stochastic/folded combinations and owner UI/build remain pending.
+
+
+Actual tiny FP32 outpaint Standard/LLLite runs complete three compiled updates,
+initial and scheduled samples, native Control/optimizer saves and latest step2→3
+continuation. Both runs must retain the compiled flag and produce AOT graphs;
+resume must add graphs. Eager and compiled final weights agree at rtol1e-5 /
+atol3e-7, Torch RNG matches exactly, optimizer steps reach3 and every frozen base
+tensor remains unchanged. Temporary Control hooks are absent afterward.
+
+Receipts: 138 backend compile/Control cases plus57 attention regressions (195
+unique cases across bounded runs), 98 frontend behavior/static fixtures plus7
+served-schema adjustment cases. Eight changed backend files pass py_compile;
+six real production imports leave CUDA uninitialized. The initial failed runs
+were resolved by divisible topology fixture shapes, the CPU CUDA probe stub,
+attention code isolation and matching trainer initialization order. Final logs:
+TEMP/iris-control-compile-lifecycle-final.txt, iris-control-compile-lifecycle-cpu.txt
+(topology subset), iris-control-full-compile-regression-cpu.txt,
+iris-control-compile-regression.txt (112 passing non-AOT cases),
+iris-control-compile-attention.txt and iris-control-compile-ui-final.txt.
+Frontend review covers compile enums/defaults, nullable dynamic settings,
+required-value adjustments and restored recipes. Owner build/type-check and
+physical official-weight Control acceptance remain pending. Main remains
+7d24f293 with only its existing untracked cache directory; its active GPU run
+was observed without allocating CUDA from these tests.

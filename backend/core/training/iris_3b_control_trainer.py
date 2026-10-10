@@ -29,8 +29,8 @@ def validate_control_configuration(train, control):
             and not train.get("num_optimizer_groups",TRAINING_DEFAULTS["num_optimizer_groups"])
             and str(train.get("optimizer",TRAINING_DEFAULTS["optimizer"])).lower() not in FUSED_BACKWARD_OPTIMIZERS):
         raise ValueError("Iris Standard block swap requires optimizer groups or a fused-backward optimizer")
-    if train.get("torch_compile", TRAINING_DEFAULTS["torch_compile"]) != "off":
-        raise ValueError("Iris control torch.compile integration is pending")
+    from core.models.iris_3b.training_contract import validate_compile_options
+    validate_compile_options(train)
     if train.get("bucket_strategy",TRAINING_DEFAULTS["bucket_strategy"]) not in ("resize","crop","random_crop"):
         raise ValueError("Iris Control requires resize, crop or random_crop image geometry")
     dimensions=("lllite_conditioning_channels", "lllite_rank") if control.get("type",TRAINING_DEFAULTS["controlnet_type"])=="lllite" else ("lllite_conditioning_channels",)

@@ -737,6 +737,7 @@ reviews, one unused-key notice, 317 pending individual reviews).
 | INT8 ConvRot / INT8 / FP8 | CPU packed artifacts and actual-weight ConvRot basic GPU txt2img recorded | Broader quantization GPU parity, runtime controls and optimized training |
 | Depth / restoration | Public dedicated API, shared queue panel and gallery/raw-depth download; CPU ASGI plus official-weight native GPU depth / 9-tile restoration verified | Owner UI/build, live lifecycle/resource acceptance and broader quality / downstream training |
 | Iris U-net/hybrid | Public residual/hybrid full/LoRA; native RGB teacher fitting/rollback, public initialization job/publication, lineage, streams, gradients, packed artifacts, train/resume and generation CPU verified | Block swap/partition integration and actual-weight GPU acceptance |
+| Iris partition forward | Native/residual/hybrid full-canvas DiT/PiT RoPE and checkpoint gradients verified on CPU | Region loss/backward dispatch, global summaries, API/UI capability and CUDA/quality acceptance |
 | OpenAPI / public defaults / frontend | Image model/default/sampler and generation CFG controls wired; static review | Remaining advanced controls, full operation review; owner build |
 | Native VAE training | Non-applicable to VAE-free Iris | Public preflight refusal |
 
@@ -3734,3 +3735,65 @@ Final verification:85 CPU cases pass across new Iris policy tests, shared
 TQ policy tests and existing Iris attention registry persistence tests. Changed
 backend/test modules pass py_compile and real API import with CUDA uninitialized.
 OpenAPI parsing, census regeneration/check and diff whitespace checks pass.
+
+
+### Iris partition forward foundation and integration sequence (2026-10-10)
+
+Partition implementation now starts with explicit, immutable patch-canvas
+geometry passed to each native/residual/hybrid forward. Both the DiT trunk and
+compacted PiT head slice their own full-canvas RoPE tables. At U-Net/hybrid
+coarse levels, origin and extent are divided by cumulative factors only when
+aligned; full-canvas aspect and centering are preserved at that level. The
+geometry is captured by the forward's closures, not installed as mutable
+model-wide state that could change before checkpoint recomputation. A full-box
+input retains native behavior. The adapter declares prefix_attends_target=True:
+Iris text tokens update from the image, so a future tile loop must recompute the
+whole native text/image forward for each region rather than reuse one updated
+prefix as independent conditioning. Frozen 4D encoder outputs are inputs to
+that bridge, not completed DiT prefix states.
+
+CPU forward tests compare native/residual/hybrid × checkpoint off/on ×
+full-box/nonzero-origin crop with independently selected full/coarse rotary
+tables. They compare outputs, input gradients and every participating parameter
+gradient. Separate exact rotary-row checks cover both streams and coarse origin;
+invalid geometry/coarse alignment refuses. Shared deterministic four-region
+planning covers the patch canvas exactly once and preserves global row-major
+positions. The shared plan's even halo rule is retained; an initial test used
+halo1 and was corrected to the supported halo2. This is not a relaxation of the
+planner contract.
+
+Local-region attention differs from full-frame attention. The nonzero-origin
+oracle verifies the region function with correct coordinates, not equality to
+full-frame global context or image quality. New code does not yet enable public
+partition training: handler support stays false, and API/runner refusal remains.
+No training default is newly classified as supported on this foundation alone;
+the223 CPU/5 GPU/9 refusal/89 foreign/55 unassessed/4 notice census is unchanged.
+
+Remaining integration sequence:
+1. Resolve canonical/legacy partition settings, threshold/fixed counts,
+   reproducible epoch/occurrence plans, topology-aligned halos and partition
+   checkpoint-depth overrides before loading/starting a run.
+2. Generate Iris noise and shifted flow timesteps once for the whole canvas;
+   execute each region with global geometry and supervise its core exactly
+   once. Accumulate core-area-weighted backward under GAS/MNT/microbatch scaling,
+   preserving bridge gradients, per-sample diagnostics and cancellation.
+3. Connect real Full/LoRA training, optimizer restoration, API/schema/UI gates
+   and profiling; verify native/residual/hybrid, packed bases and supported
+   checkpoint/offload combinations. Evaluate global summaries separately rather
+   than silently treating its option as ignored.
+4. Audit incompatible auxiliary objectives/regularization and any required
+   full-frame targets explicitly, then run official-weight CUDA/owner UI
+   acceptance when the owner's execution resources are available.
+
+This sequence implements the original feature-parity scope; the region forward
+is an intermediate foundation and does not replace the remaining training,
+global-adapter or owner acceptance work. Main remains3a9e6063 and is untouched.
+
+
+Verification passes179 CPU cases across partition forward, native/rewired
+models, existing compile, hybrid checkpoint offload and runtime FP8 suites.
+Changed backend/test files pass py_compile and real API import with CUDA
+uninitialized. Compile receipts use existing CPU FX/AOT backends, not CUDA
+Inductor performance; three existing cache-wrapper tracing warnings are
+reported without observed numerical failure. Census check and whitespace
+checks pass. Public partition training remains pending as stated above.

@@ -90,15 +90,17 @@ def _capture(value,grid,target):
     return F.interpolate(image.float(),size=target,mode='bilinear',align_corners=False).to(value.dtype).flatten(2).transpose(1,2)
 
 
-def rewired_forward(model,x,t,y,capture=(),y_mask=None):
+def rewired_forward(model,x,t,y,capture=(),y_mask=None,partition_input=None):
     # Native pre/post-processing follows vendor/models/dit.py at the pinned revision.
     if getattr(model, '_residual_unet_spec', None) is None:
-        return type(model).forward(model, x, t, y, capture=capture, y_mask=y_mask)
+        return type(model).forward(model, x, t, y, capture=capture, y_mask=y_mask,partition_input=partition_input)
     validate_topology_identity(model._residual_unet_spec,model.cfg)
     cfg=model.cfg;p=cfg.patch_size
     batch,_,height,width=x.shape
     if height%p or width%p:raise ValueError('Iris pixels must align to patch stride')
     grid=(height//p,width//p);patches=grid[0]*grid[1]
+    from .partition import region_rope,validate_input
+    if partition_input is not None:validate_input(partition_input,grid)
     s=model.s_embedder(F.unfold(x,kernel_size=p,stride=p).transpose(1,2))
     t_emb=model.t_embedder(t);cond=F.silu(t_emb)
     y=y[:,:cfg.text_len]
@@ -112,14 +114,14 @@ def rewired_forward(model,x,t,y,capture=(),y_mask=None):
     policy=model.activation_checkpointing if model.training else 'none'
     every=model.ac_selective_every;features={}
     def coarse_main(context,value,h,w,text_count):
-        return model._fetch_rope_img((h,w),value.device),(h,w)
+        return region_rope(model,(h,w),value.device,"main",partition_input),(h,w)
     def execute_main(index,value,context):
         rope,current_grid=context
         image,text=run_region(model,model.blocks[index],(value[:,prefix:],value[:,:prefix],cond,rope,rope_txt),main_policy(model,policy,index),index,every)
         if index+1 in capture:features[index+1]=_capture(image,current_grid,grid)
         return torch.cat((text,image),dim=1)
     tokens=_stream(model,torch.cat((y,s),dim=1),'main',grid,prefix,
-        (model._fetch_rope_img(grid,x.device),grid),execute_main,coarse_main)
+        (region_rope(model,grid,x.device,"main",partition_input),grid),execute_main,coarse_main)
     s=F.silu(t_emb+tokens[:,prefix:])
     if model.pixel_blocks is None:
         folded=model.final_layer(s).transpose(1,2)
@@ -129,14 +131,14 @@ def rewired_forward(model,x,t,y,capture=(),y_mask=None):
             current_cond,_,old_grid=context
             values=current_cond.transpose(1,2).reshape(batch,-1,*old_grid)
             current_cond=F.avg_pool2d(values,(old_grid[0]//h,old_grid[1]//w)).flatten(2).transpose(1,2)
-            return current_cond,model._fetch_rope_pix((h,w),value.device),(h,w)
+            return current_cond,region_rope(model,(h,w),value.device,"pixel",partition_input),(h,w)
         def execute_pixel(index,value,context):
             current_cond,rope,current_grid=context
             count=current_grid[0]*current_grid[1]
             shaped=value.reshape(batch*count,p*p,cfg.pixel.hidden_size)
             output=run_region(model,model.pixel_blocks[index],(shaped,current_cond.reshape(batch*count,-1),rope,current_grid),policy,index,every)
             return output.reshape(batch,count,-1)
-        pixels=_stream(model,pixels,'pixel',grid,0,(s,model._fetch_rope_pix(grid,x.device),grid),execute_pixel,coarse_pixel)
+        pixels=_stream(model,pixels,'pixel',grid,0,(s,region_rope(model,grid,x.device,"pixel",partition_input),grid),execute_pixel,coarse_pixel)
         out=model.final_layer(pixels.reshape(batch*patches,p*p,cfg.pixel.hidden_size))
         folded=out.reshape(batch,patches,p*p,-1).permute(0,3,2,1).reshape(batch,-1,patches)
     return IrisOutput(x=F.fold(folded,output_size=(height,width),kernel_size=p,stride=p),features=features)

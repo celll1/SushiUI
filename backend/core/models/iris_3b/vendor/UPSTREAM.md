@@ -37,3 +37,10 @@ Pinned mode uses blocking packing and non-blocking restoration; defaults stay na
 Native training forwards may dispatch a two-stream folded trunk through SushiUI
 `blockskip.folded_trunk`; dropout masks are replayed and pixel refinement stays
 outside the fold. Eval forwards retain the original complete trunk.
+
+
+`models/dit.py` accepts optional Iris partition patch-canvas geometry. SushiUI
+selects both trunk and PiT rotary rows from the full-canvas tables; omitted
+geometry retains native behavior. Partition training dispatch remains outside
+this vendor tree. This changes the attention canvas for local regions and is
+not an assertion of full-frame attention equivalence.

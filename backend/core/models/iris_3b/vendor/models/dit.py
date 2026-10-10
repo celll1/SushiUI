@@ -267,6 +267,7 @@ class IrisDiT(nn.Module):
         block_skip_config: dict | None = None,
         tread_config: dict | None = None,
         blockskip_config: dict | None = None,
+        partition_input=None,
     ) -> IrisOutput:
         """Predict flow velocity.
 
@@ -289,6 +290,8 @@ class IrisDiT(nn.Module):
             # head would silently emit a zero band on the remainder rows
             raise ValueError(f"input {height}x{width} is not divisible by patch_size {p}")
         grid = (height // p, width // p)
+        from core.models.iris_3b.partition import region_rope,validate_input
+        if partition_input is not None:validate_input(partition_input,grid)
         n_patches = grid[0] * grid[1]
 
         patches = F.unfold(x, kernel_size=p, stride=p).transpose(1, 2)  # [B, L, p*p*C]
@@ -311,7 +314,7 @@ class IrisDiT(nn.Module):
         if self.y_pos_embedding is not None:
             y = y + self.y_pos_embedding[:, : y.shape[1]].to(y.dtype)
 
-        rope_img = self._fetch_rope_img(grid, x.device)
+        rope_img = region_rope(self,grid,x.device,"main",partition_input)
         rope_txt = self._fetch_rope_txt(y.shape[1], x.device)
 
         # eval and sampling never build a backward graph, so no region is entered
@@ -371,7 +374,7 @@ class IrisDiT(nn.Module):
         else:
             s_cond = s.reshape(batch * n_patches, -1)
             pixels = self.pixel_embedder(x)  # [B*L, p*p, d_pix]
-            rope_pix = self._fetch_rope_pix(grid, x.device)
+            rope_pix = region_rope(self,grid,x.device,"pixel",partition_input)
             for i, block in enumerate(self.pixel_blocks):
                 pixels = run_region(self, block, (pixels, s_cond, rope_pix, grid), policy, i, every)
             out = self.final_layer(pixels)  # [B*L, p*p, C]

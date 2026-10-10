@@ -3525,14 +3525,14 @@ class BaseTrainer(ABC):
         block depth so the forward stashes the grad-connected image hidden state
         for the alignment loss.
         """
-        self.repa_enable = bool(self.config.get("repa_enable", False))
+        self.repa_enable = bool(self.config.get("repa_enable", _TRAINING_DEFAULTS["repa_enable"]))
         self.repa_target_source = str(
-            self.config.get("repa_target_source", "pixel") or "pixel").strip().lower()
+            self.config.get("repa_target_source", _TRAINING_DEFAULTS["repa_target_source"]) or "pixel").strip().lower()
         if self.repa_target_source not in ("pixel", "latent_stem"):
             raise ValueError(
                 f"Unknown repa_target_source={self.repa_target_source!r}; expected "
                 "'pixel' or 'latent_stem'")
-        self.repa_profile_steps = max(0, int(self.config.get("repa_profile_steps", 0) or 0))
+        self.repa_profile_steps = max(0, int(self.config.get("repa_profile_steps", _TRAINING_DEFAULTS["repa_profile_steps"]) or 0))
         self._repa_profile_calls = 0
         self._repa_profile_samples = []
         self._repa_profile_events = None
@@ -3555,9 +3555,9 @@ class BaseTrainer(ABC):
         # video archs held back, refuse here.
         tap = self.arch.repa_tap(self)
 
-        source = str(self.config.get("repa_encoder_source", "tagger") or "tagger").strip().lower()
-        tagger_dir = str(self.config.get("repa_tagger_model_dir", "") or "").strip()
-        siglip2_repo = str(self.config.get("repa_siglip2_repo", "") or "").strip()
+        source = str(self.config.get("repa_encoder_source", _TRAINING_DEFAULTS["repa_encoder_source"]) or "tagger").strip().lower()
+        tagger_dir = str(self.config.get("repa_tagger_model_dir", _TRAINING_DEFAULTS["repa_tagger_model_dir"]) or "").strip()
+        siglip2_repo = str(self.config.get("repa_siglip2_repo", _TRAINING_DEFAULTS["repa_siglip2_repo"]) or "").strip()
         if source == "tagger" and not tagger_dir:
             tagger_dir = self._discover_default_tagger_dir()
             print(f"{self.log_prefix} [REPA] auto-selected tagger dir: {tagger_dir}")
@@ -3595,13 +3595,13 @@ class BaseTrainer(ABC):
             )
             teacher_identity = teacher_content_identity(encoder)
             self.repa_latent_stem, self.repa_latent_stem_metadata = load_latent_stem(
-                self.config.get("repa_latent_stem_path", ""), vae=self.vae,
+                self.config.get("repa_latent_stem_path", _TRAINING_DEFAULTS["repa_latent_stem_path"]), vae=self.vae,
                 teacher_identity=teacher_identity, encoder_dim=enc_dim,
                 device=self.device, dtype=repa_dtype)
         else:
             self.repa_latent_stem = None
 
-        res_override = int(self.config.get("repa_encoder_resolution", 0) or 0)
+        res_override = int(self.config.get("repa_encoder_resolution", _TRAINING_DEFAULTS["repa_encoder_resolution"]) or 0)
         sized = [s for s in (res_override, native, declared_size) if s and s > 0]
         self.repa_size = sized[0] if sized else 384
         if not sized:
@@ -3612,15 +3612,15 @@ class BaseTrainer(ABC):
 
         hidden = tap.hidden_size
         depth = tap.depth
-        align = resolve_align_depth(self.config.get("repa_align_depth", -1), depth)
+        align = resolve_align_depth(self.config.get("repa_align_depth", _TRAINING_DEFAULTS["repa_align_depth"]), depth)
         if getattr(self.arch, "consumes_block_loop_features", False):
             # Only worth checking where the architecture's forward reads these:
             # elsewhere the config keys are built and then ignored, so refusing
             # on them would reject a run that used to train.
             assert_repa_depth_compatible(self, align, depth)
         self.repa_align_depth = align
-        self.repa_weight = float(self.config.get("repa_weight", 0.5))
-        self.repa_proj_lr_factor = float(self.config.get("repa_proj_lr_factor", 1.0))
+        self.repa_weight = float(self.config.get("repa_weight", _TRAINING_DEFAULTS["repa_weight"]))
+        self.repa_proj_lr_factor = float(self.config.get("repa_proj_lr_factor", _TRAINING_DEFAULTS["repa_proj_lr_factor"]))
 
         self.repa_projector = RepaProjector(hidden, enc_dim).to(
             device=self.device, dtype=PROJECTOR_PARAM_DTYPE)
@@ -3629,14 +3629,16 @@ class BaseTrainer(ABC):
         self._repa_tap_module = tap.module
         self._repa_moved = True
 
-        # Resume: load a sibling projector saved next to the base checkpoint, if present
-        # (dims must match the current encoder/variant; otherwise keep the fresh head).
+        # Iris refuses corrupt or incompatible projector payloads.
         try:
             sib = self._repa_resume_sidecar_path()
             if sib is not None:
                 if os.path.isfile(sib):
                     from safetensors.torch import load_file as _load_file
-                    self.repa_projector.load_state_dict(_load_file(sib))
+                    projector_state = _load_file(sib)
+                    if getattr(self,"is_iris_3b",False) and any(not torch.isfinite(value).all() for value in projector_state.values()):
+                        raise ValueError("saved projector contains nonfinite tensors")
+                    self.repa_projector.load_state_dict(projector_state)
                     print(f"{self.log_prefix} [REPA] resumed projector from {sib}")
                 else:
                     # Silence here used to mean a sharded resume threw away a
@@ -3644,6 +3646,10 @@ class BaseTrainer(ABC):
                     print(f"{self.log_prefix} [REPA] no projector beside the base "
                           f"({sib}); starting from a fresh head")
         except Exception as _e:
+            if getattr(self,"is_iris_3b",False):
+                writer=getattr(self,"writer",None)
+                if writer is not None:writer.close()
+                raise ValueError(f"Iris REPA projector restore failed: {_e}") from _e
             print(f"{self.log_prefix} [REPA] projector resume skipped (using fresh head): {_e}")
 
         site = f" ({tap.site_labels[align]})" if align < len(tap.site_labels) else ""

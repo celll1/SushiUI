@@ -37,9 +37,28 @@ def validate_online_augmentation(options):
         raise ValueError("Iris danbooru_aug_enable requires a boolean")
 
 
+def validate_repa_options(options):
+    enabled=options.get("repa_enable",TRAINING_DEFAULTS["repa_enable"])
+    if type(enabled) is not bool:
+        raise ValueError("Iris repa_enable requires a boolean")
+    steps=options.get("repa_profile_steps",TRAINING_DEFAULTS["repa_profile_steps"])
+    if type(steps) is not int or steps<0:
+        raise ValueError("Iris repa_profile_steps requires a nonnegative integer")
+    if not enabled:return
+    source=options.get("repa_encoder_source",TRAINING_DEFAULTS["repa_encoder_source"])
+    source=TRAINING_DEFAULTS["repa_encoder_source"] if source is None else source
+    if not isinstance(source,str) or (source.strip().lower() or TRAINING_DEFAULTS["repa_encoder_source"]) not in ("tagger","siglip2"):
+        raise ValueError("Iris repa_encoder_source requires tagger or siglip2")
+    target=options.get("repa_target_source",TRAINING_DEFAULTS["repa_target_source"])
+    target=TRAINING_DEFAULTS["repa_target_source"] if target is None else target
+    if not isinstance(target,str) or (target.strip().lower() or TRAINING_DEFAULTS["repa_target_source"]) != "pixel":
+        raise ValueError("Iris REPA requires repa_target_source=pixel; latent stems require a VAE")
+
+
 def validate_training_options(options):
     resolve_training_attention_impl(options)
     validate_online_augmentation(options)
+    validate_repa_options(options)
     validate_training_objective(options)
     from core.training.compile_rng import MODES
     mode = options.get("torch_compile", TRAINING_DEFAULTS["torch_compile"])

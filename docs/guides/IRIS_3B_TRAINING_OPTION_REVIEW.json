@@ -342,32 +342,32 @@
   "repa_enable": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_repa_test.py",
-    "scope": "offline frozen teacher／pixel target。residual full/LoRA・hybrid full の loss/全勾配、projector LR/保存、明示/latest optimizer 再開。実 teacher と official-weight GPU は未検証。latent_stem は SDXL 限定。"
+    "scope": "offline frozen teacher／pixel target。residual full/LoRA・hybrid full の loss/全勾配、projector LR/保存、明示/latest optimizer 再開。実 teacher と official-weight GPU は未検証。latent_stem は SDXL 限定。 追加実教師・native/hybrid full/LoRA CPU receipt は iris_3b_repa_sources_test。既存 sidecar の破損/形状不一致/欠落キー/非有限値を拒否し writer を close。以前の「実 teacher 未検証」は tiny local fixture について更新、公式教師 GPU は引き続き未受入。"
   },
   "repa_weight": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_repa_test.py",
-    "scope": "offline frozen teacher／pixel target。residual full/LoRA・hybrid full の loss/全勾配、projector LR/保存、明示/latest optimizer 再開。実 teacher と official-weight GPU は未検証。latent_stem は SDXL 限定。"
+    "scope": "offline frozen teacher／pixel target。residual full/LoRA・hybrid full の loss/全勾配、projector LR/保存、明示/latest optimizer 再開。実 teacher と official-weight GPU は未検証。latent_stem は SDXL 限定。 追加実教師・native/hybrid full/LoRA CPU receipt は iris_3b_repa_sources_test。既存 sidecar の破損/形状不一致/欠落キー/非有限値を拒否し writer を close。以前の「実 teacher 未検証」は tiny local fixture について更新、公式教師 GPU は引き続き未受入。"
   },
   "repa_align_depth": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_repa_test.py",
-    "scope": "offline frozen teacher／pixel target。residual full/LoRA・hybrid full の loss/全勾配、projector LR/保存、明示/latest optimizer 再開。実 teacher と official-weight GPU は未検証。latent_stem は SDXL 限定。"
+    "scope": "offline frozen teacher／pixel target。residual full/LoRA・hybrid full の loss/全勾配、projector LR/保存、明示/latest optimizer 再開。実 teacher と official-weight GPU は未検証。latent_stem は SDXL 限定。 追加実教師・native/hybrid full/LoRA CPU receipt は iris_3b_repa_sources_test。既存 sidecar の破損/形状不一致/欠落キー/非有限値を拒否し writer を close。以前の「実 teacher 未検証」は tiny local fixture について更新、公式教師 GPU は引き続き未受入。"
   },
   "repa_proj_lr_factor": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_repa_test.py",
-    "scope": "offline frozen teacher／pixel target。residual full/LoRA・hybrid full の loss/全勾配、projector LR/保存、明示/latest optimizer 再開。実 teacher と official-weight GPU は未検証。latent_stem は SDXL 限定。"
+    "scope": "offline frozen teacher／pixel target。residual full/LoRA・hybrid full の loss/全勾配、projector LR/保存、明示/latest optimizer 再開。実 teacher と official-weight GPU は未検証。latent_stem は SDXL 限定。 追加実教師・native/hybrid full/LoRA CPU receipt は iris_3b_repa_sources_test。既存 sidecar の破損/形状不一致/欠落キー/非有限値を拒否し writer を close。以前の「実 teacher 未検証」は tiny local fixture について更新、公式教師 GPU は引き続き未受入。"
   },
   "repa_encoder_resolution": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_repa_test.py",
-    "scope": "offline frozen teacher／pixel target。residual full/LoRA・hybrid full の loss/全勾配、projector LR/保存、明示/latest optimizer 再開。実 teacher と official-weight GPU は未検証。latent_stem は SDXL 限定。"
+    "scope": "offline frozen teacher／pixel target。residual full/LoRA・hybrid full の loss/全勾配、projector LR/保存、明示/latest optimizer 再開。実 teacher と official-weight GPU は未検証。latent_stem は SDXL 限定。 追加実教師・native/hybrid full/LoRA CPU receipt は iris_3b_repa_sources_test。既存 sidecar の破損/形状不一致/欠落キー/非有限値を拒否し writer を close。以前の「実 teacher 未検証」は tiny local fixture について更新、公式教師 GPU は引き続き未受入。"
   },
   "repa_target_source": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_repa_test.py",
-    "scope": "offline frozen teacher／pixel target。residual full/LoRA・hybrid full の loss/全勾配、projector LR/保存、明示/latest optimizer 再開。実 teacher と official-weight GPU は未検証。latent_stem は SDXL 限定。"
+    "scope": "offline frozen teacher／pixel target。residual full/LoRA・hybrid full の loss/全勾配、projector LR/保存、明示/latest optimizer 再開。実 teacher と official-weight GPU は未検証。latent_stem は SDXL 限定。 追加実教師・native/hybrid full/LoRA CPU receipt は iris_3b_repa_sources_test。既存 sidecar の破損/形状不一致/欠落キー/非有限値を拒否し writer を close。以前の「実 teacher 未検証」は tiny local fixture について更新、公式教師 GPU は引き続き未受入。"
   },
   "lr_scheduler": {
     "status": "CPU 一部検証",
@@ -1498,5 +1498,30 @@
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_blockskip_test.py",
     "scope": "native 4-block dual/single + PiT、FP32 full/LoRA、float/ConvRot additive の独立恒等Jacobian oracle、制御した非ゼロadapter stochastic probeで出力/RNG/勾配を照合。front/back片側0・両0・dual境界、中間REPA、checkpoint on/off、実MNT2/GAS2更新・保存/再開・API/YAML編集・invalid span pre-weight refusalを確認。勾配は近似、skipped param所有権は残る。共有LoRAはdropout optionを持たずstochastic probeはtest-only。residual/hybrid・TREAD・stochastic depth・Block Swap併用は拒否、公式weight GPU memory/quality・owner UIは未受入。"
+  },
+  "repa_encoder_source": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_repa_sources_test.py",
+    "scope": "固定解像度のローカル実 SigLIP 教師（乱数初期化 tiny fixture、公式 pretrained SigLIP2 ではない）を実 AutoModel 経路で読込。siglip2 source／merged tagger file／tagger dir × native/hybrid × full/LoRA、教師の凍結、projector とモデルの更新、sidecar/optimizer 復元後 step4 継続を CPU 確認。network／ONNX／teacher LoRA／NaFlex／自動探索／公式教師 GPU・画質は未受入。 公開 request の値保持と strict false/true の不正 source/latent_stem 拒否。"
+  },
+  "repa_tagger_model_dir": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_repa_sources_test.py",
+    "scope": "固定解像度のローカル実 SigLIP 教師（乱数初期化 tiny fixture、公式 pretrained SigLIP2 ではない）を実 AutoModel 経路で読込。siglip2 source／merged tagger file／tagger dir × native/hybrid × full/LoRA、教師の凍結、projector とモデルの更新、sidecar/optimizer 復元後 step4 継続を CPU 確認。network／ONNX／teacher LoRA／NaFlex／自動探索／公式教師 GPU・画質は未受入。 公開 request の値保持と strict false/true の不正 source/latent_stem 拒否。"
+  },
+  "repa_siglip2_repo": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_repa_sources_test.py",
+    "scope": "固定解像度のローカル実 SigLIP 教師（乱数初期化 tiny fixture、公式 pretrained SigLIP2 ではない）を実 AutoModel 経路で読込。siglip2 source／merged tagger file／tagger dir × native/hybrid × full/LoRA、教師の凍結、projector とモデルの更新、sidecar/optimizer 復元後 step4 継続を CPU 確認。network／ONNX／teacher LoRA／NaFlex／自動探索／公式教師 GPU・画質は未受入。 公開 request の値保持と strict false/true の不正 source/latent_stem 拒否。"
+  },
+  "repa_profile_steps": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_repa_sources_test.py",
+    "scope": "非負整数の raw 契約、公開 request 保持、steps=2 の CPU 実学習で一度だけ CUDA 計測不可を通知・eventなし/call count=0 を確認。CUDA event の時間精度・同期負荷・性能は未受入。"
+  },
+  "repa_latent_stem_path": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/training/base_trainer.py",
+    "scope": "共有実装は SDXL+tagger の VAE latent stem artifact 専用。VAE を持たない Iris の latent_stem target は教師/モデル読込前に拒否。pixel target ではこの path は未使用であり、path 単体の拒否は主張しない。"
   }
 }

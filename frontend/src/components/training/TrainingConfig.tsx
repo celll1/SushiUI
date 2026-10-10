@@ -3110,6 +3110,12 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 />
                 <span className="text-sm text-gray-300">REPA (Representation Alignment)</span>
               </label>
+              {isIris3BModel && (params.repa_enable ?? schemaTrainingDefaults?.repa_enable) && (
+                <p className="text-xs text-blue-300">
+                  Iris aligns native RGB patch features to a frozen teacher. Latent stems are unavailable.
+                  An unreadable, nonfinite or incompatible saved projector stops restoration. Profiling uses CUDA timers.
+                </p>
+              )}
               <div>
                 <label className="block text-xs text-gray-400 mb-1">Profile calls (0 = off)</label>
                 <input

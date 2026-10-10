@@ -28655,6 +28655,8 @@ components:
             SigLIP2 so400m: `tagger` = this repo's Danbooru/anime fine-tuned
             tagger encoder (domain-matched), `siglip2` = an off-the-shelf
             checkpoint from `repa_siglip2_repo`.
+            Iris accepts pixel targets; an existing unreadable, nonfinite or
+            geometrically incompatible projector refuses restoration.
           example: 'tagger'
         repa_tagger_model_dir:
           type: 'string'

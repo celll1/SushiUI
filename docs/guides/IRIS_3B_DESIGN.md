@@ -3244,3 +3244,52 @@ quantized/checkpoint gates pass202 further cases:313 distinct cases total.
 Changed backend files pass py_compile and real API/capability imports with CUDA
 uninitialized; OpenAPI parsing, census regeneration/check and diff checks pass.
 No GPU memory/time/quality or owner frontend build/type-check receipt is added.
+
+
+### Local real REPA teacher sources and strict projector restoration
+
+The `siglip2` source's existing AutoModel route and the tagger file/directory
+routes now have real local teacher receipts. The fixture is a randomly initialized,
+fixed-resolution Transformers SigLIP with hidden width16 and input16; it is not an
+official pretrained SigLIP2 acceptance test. Teacher construction, loading and
+forward are real and offline; the frozen Qwen conditioning fixture remains tiny.
+Native/hybrid Iris × Full/LoRA × three sources train with MNT2 and GAS2, keep
+teacher weights and gradients frozen, update denoiser/projector, save projector
+weights, restore optimizer/projector and continue from step2 to step4.
+
+Iris rejects an existing unreadable, nonfinite, shape-incompatible or key-incomplete
+projector instead of silently replacing it. The constructor closes its writer
+on that failure. Missing sidecars still announce a fresh head, allowing REPA on
+older bases. Other architectures retain their existing restore fallback.
+The adapter foundation test now checks Iris's ReLoRA wrapper delegates to shared
+checkpoint saving, both with and without base lineage, rather than assuming
+function identity. Eleven REPA config fallbacks use central training defaults.
+
+The raw contract refuses invalid source, latent-stem target and negative or
+noninteger profile counts before Iris weight loading. Public request tests cover
+source value retention and source/target refusals under both strictness settings.
+CPU profiling warns once and allocates no CUDA events; CUDA timing and overhead
+are still unverified. The SDXL VAE latent stem path is foreign to Iris and unused
+for its pixel target, not independently forbidden as a path.
+
+Frontend static review confirms existing request types and PARAM_KEYS preserve
+teacher paths/source/profile through request, copy, preset and edit. Schema values
+feed the controls; the SDXL-only latent-stem option is disabled for Iris. The new
+Iris notice describes frozen RGB alignment and strict projector restoration.
+Submission errors/cancellation continue through shared handlers. Owner build,
+type-check and browser checks remain pending. No GPU quality receipt is added.
+
+The updated census is214 bounded CPU,5 bounded GPU,6 refusal-only,78 foreign
+static,80 unassessed and2 notices (385 total). Main remains reviewed through
+`f9c44b60` with no newer production U-Net initializer to port.
+
+License rechecked against the official [weight model card](https://huggingface.co/speridlabs/iris-3b)
+and [code LICENSE](https://github.com/speridlabs/iris-3b/blob/main/LICENSE): both
+state Apache-2.0. Existing preserved LICENSE/NOTICE and provenance remain intact.
+
+
+Final REPA/source gates pass110 cases; public/component/objective/BlockSkip gates
+pass219 cases, with26 shared cases:303 distinct CPU cases total. All changed
+backend/test modules pass py_compile and real API imports with CUDA uninitialized.
+OpenAPI parse, regenerated census/check and git diff checks pass. The existing
+anyio assert-rewrite warning does not affect these assertions.

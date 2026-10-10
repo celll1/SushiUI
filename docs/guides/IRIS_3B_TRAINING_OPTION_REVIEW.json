@@ -1096,13 +1096,13 @@
   },
   "cpu_offload_checkpointing": {
     "status": "CPU 一部検証",
-    "evidence": "backend/tests/iris_3b_checkpoint_offload_test.py",
-    "scope": "PyTorch save_on_cpuによるcheckpoint入力CPU保存、blocking／pinned復元／両flagはpinned優先。native/residual×prefix全体/0/2 の出力・全勾配・RNG完全一致、eval/checkpoint無効時offloadなし。tiny full/LoRA MNT2/GAS2、IID/stratified、診断offとのloss/weight完全一致、別outputへstep2→4 checkpoint隣接optimizer/state再開（LoRA完全一致/full atol3e-8）。API/YAML/edit4flag組合せ、raw非bool拒否。CPUでは物理転送/VRAM削減なし。CUDA2caseは受入待ち。hybrid構造module・mutable swap・compile/offload組合せ・全dtype/公式GPU性能・owner UI/buildは未受入。pinned D2H packingはblocking、H2D restoreのみ非blocking。"
+    "evidence": "backend/tests/iris_3b_hybrid_checkpoint_offload_test.py",
+    "scope": "PyTorch save_on_cpuによるcheckpoint入力CPU保存、blocking／pinned復元／両flagはpinned優先。native/residual×prefix全体/0/2 の出力・全勾配・RNG完全一致、eval/checkpoint無効時offloadなし。tiny full/LoRA MNT2/GAS2、IID/stratified、CPU保存offとのloss/weight完全一致、別outputへstep2→4 checkpoint隣接optimizer/state再開（LoRA完全一致/full atol3e-8）。API/YAML/edit4flag組合せ、raw非bool拒否。CPUでは物理転送/VRAM削減なし。CUDA2caseは受入待ち。mutable swap・compile/offload組合せ・全dtype/公式GPU性能・owner UI/buildは未受入。pinned D2H packingはblocking、H2D restoreのみ非blocking。 追加: learned full_rank hybrid trunk/PiT down/up・local・skip capture/restore・fusion に同一保存policyを配線。full/selective_layer×blocking/pinned/both、B2矩形grid/prefix0でも構造checkpointの実pack/unpack・出力/全勾配/RNG完全一致、eval/checkpoint無効no-op。hybrid実full/LoRA MNT2/GAS2/stratified、fusion実更新、CPU保存offとのloss/weight完全一致、別outputへstep2→4 optimizer/state再開（LoRA完全一致/full atol3e-8）。encoder replay×none/full/selective_layerの既存全gradient/RNG契約維持。共有pin指定Noneの既存device-derived policy保持。CPU検証では物理pinned memory/GPU転送・VRAM効果未実証。replay prefix入力の既存blocking転送は変更なし。"
   },
   "async_cpu_offload_checkpointing": {
     "status": "CPU 一部検証",
-    "evidence": "backend/tests/iris_3b_checkpoint_offload_test.py",
-    "scope": "PyTorch save_on_cpuによるcheckpoint入力CPU保存、blocking／pinned復元／両flagはpinned優先。native/residual×prefix全体/0/2 の出力・全勾配・RNG完全一致、eval/checkpoint無効時offloadなし。tiny full/LoRA MNT2/GAS2、IID/stratified、診断offとのloss/weight完全一致、別outputへstep2→4 checkpoint隣接optimizer/state再開（LoRA完全一致/full atol3e-8）。API/YAML/edit4flag組合せ、raw非bool拒否。CPUでは物理転送/VRAM削減なし。CUDA2caseは受入待ち。hybrid構造module・mutable swap・compile/offload組合せ・全dtype/公式GPU性能・owner UI/buildは未受入。pinned D2H packingはblocking、H2D restoreのみ非blocking。"
+    "evidence": "backend/tests/iris_3b_hybrid_checkpoint_offload_test.py",
+    "scope": "PyTorch save_on_cpuによるcheckpoint入力CPU保存、blocking／pinned復元／両flagはpinned優先。native/residual×prefix全体/0/2 の出力・全勾配・RNG完全一致、eval/checkpoint無効時offloadなし。tiny full/LoRA MNT2/GAS2、IID/stratified、CPU保存offとのloss/weight完全一致、別outputへstep2→4 checkpoint隣接optimizer/state再開（LoRA完全一致/full atol3e-8）。API/YAML/edit4flag組合せ、raw非bool拒否。CPUでは物理転送/VRAM削減なし。CUDA2caseは受入待ち。mutable swap・compile/offload組合せ・全dtype/公式GPU性能・owner UI/buildは未受入。pinned D2H packingはblocking、H2D restoreのみ非blocking。 追加: learned full_rank hybrid trunk/PiT down/up・local・skip capture/restore・fusion に同一保存policyを配線。full/selective_layer×blocking/pinned/both、B2矩形grid/prefix0でも構造checkpointの実pack/unpack・出力/全勾配/RNG完全一致、eval/checkpoint無効no-op。hybrid実full/LoRA MNT2/GAS2/stratified、fusion実更新、CPU保存offとのloss/weight完全一致、別outputへstep2→4 optimizer/state再開（LoRA完全一致/full atol3e-8）。encoder replay×none/full/selective_layerの既存全gradient/RNG契約維持。共有pin指定Noneの既存device-derived policy保持。CPU検証では物理pinned memory/GPU転送・VRAM効果未実証。replay prefix入力の既存blocking転送は変更なし。"
   },
   "torch_compile": {
     "status": "CPU 一部検証",

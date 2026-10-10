@@ -7079,7 +7079,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 </label>
                 <p className="text-xs text-gray-500">
                   Requires gradient checkpointing. Applies to checkpointed trunk and pixel
-                  blocks, including residual rewiring; structural hybrid modules are excluded.
+                  blocks and hybrid down/up, refiner, skip and boundary-fusion modules.
                   Pinned mode takes precedence when both are enabled. CPU packing is blocking;
                   restore can be asynchronous. Speed and VRAM savings depend on the run.
                 </p>

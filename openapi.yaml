@@ -28677,7 +28677,8 @@ components:
             On Iris, save checkpoint-region inputs on CPU using PyTorch saved-tensor
             hooks and restore them for backward. Requires gradient checkpointing;
             the native prefix and pixel checkpoint policy still apply. Non-checkpoint
-            regions and hybrid structural-module checkpoints are unaffected.
+            regions are unaffected. Hybrid down/up, refiner, skip and boundary-fusion
+            module checkpoints use the same CPU storage policy.
         async_cpu_offload_checkpointing:
           type: 'boolean'
           default: false

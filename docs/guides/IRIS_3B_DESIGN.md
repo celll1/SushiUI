@@ -2731,3 +2731,55 @@ fusion cases and related Iris/Anima/Ming/Qwen/hybrid regressions. The real route
 training imports and tests leave CUDA uninitialized. Anima CPU-autocast and Ming
 rotary-constructor deprecation warnings remain; they are not numerical failures.
 GPU fusion acceptance and owner build/type-check/UI remain pending.
+
+
+## Hybrid structural checkpoint input CPU storage
+
+This extends the earlier native/residual checkpoint CPU-storage receipt. Iris
+now forwards its blocking/pinned policy to hybrid down/up, local refiner,
+skip capture/restore and full-rank boundary-fusion checkpoints. Trunk prefix
+limits continue to govern native trunk blocks; structural-module checkpoints
+retain their existing global activation-checkpoint policy. Disabled/eval paths
+do not acquire CPU-storage hooks. Pinned mode wins when both flags are enabled.
+
+The shared helper accepts an optional pin choice. Omitted choice preserves the
+existing device-derived behavior for Anima/Ming/Qwen; Iris supplies its explicit
+choice. No checkpoint state keys or module/optimizer ownership change. PyTorch
+non-reentrant checkpointing owns recomputation and RNG. Encoder-replay prefix
+input transfers retain their existing blocking behavior; this change does not
+promise asynchronous skip/replay transfers, D2H overlap or measured speedup.
+
+`backend/tests/iris_3b_hybrid_checkpoint_offload_test.py` verifies actual saved-
+tensor hooks inside structural calls rather than inferring them from trunk
+hooks. Tiny learned fusion, B2 rectangular grids, trunk prefix0 and full /
+selective-layer checkpoint policies match all outputs, input/native/structural
+gradients and RNG exactly for blocking, pinned and both flags. Eval and disabled
+checkpointing invoke no storage hooks. Real full/LoRA MNT2/GAS2 stratified runs
+update fusion parameters and match the no-offload loss/weight sequence exactly;
+step2-to4 continuation in a different output directory matches LoRA exactly and
+full parameters within3e-8. Encoder replay retains its existing all-gradient /
+RNG contract for none/full/selective-layer policies. Separate helper cases
+check omitted/false/true pin choice on CPU. Physical pinned memory, GPU transfer,
+VRAM effects and official-weight quality/performance remain pending.
+
+OpenAPI and the Iris training-panel explanation now include structural modules.
+Static review confirms unchanged optional boolean API types, centralized false
+defaults, explicit-false preservation and the existing update/edit flow. These
+checkboxes create no new asynchronous operation, cancellation or error path.
+Owner build/type-check/UI acceptance has not been run by the agent.
+
+Main6bfe70ce compares frozen-body Anima single512 vs alternating512/256 fitting
+with matched initialization, updates and random seeds. Mixed grids recover some
+held small-grid figure outlines, but a two-person scene still fails and combined
+codec grid texture remains. This supports keeping multi-grid initialization as
+an acceptance item; it is not an Iris numerical/quality receipt or a default
+promotion. An official-weight Iris held multi-grid quality comparison remains
+outstanding.
+
+Final verification:21 new CPU cases and276 related cases pass (297 total).
+Fourteen physical-CUDA cases are skipped in this deliberately CPU-only suite.
+Real route/trainer imports and the assertions leave CUDA uninitialized;
+py_compile covers both changed backend modules and the new test. Existing
+Anima CPU-autocast and Ming rotary-constructor deprecation warnings persist.
+The385-option census still has166 bounded CPU and162 unassessed entries;
+this turn expands two existing receipts rather than claiming new global parity.

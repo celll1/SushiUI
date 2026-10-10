@@ -76,8 +76,11 @@ def _stream(model,hidden,stream,grid,prefix,context,execute,coarse):
     if spec['method']=='hybrid_unet_ssdit':
         modules=model.rewiring_modules
         if modules.declaration!=spec:raise ValueError('Iris hybrid modules disagree with topology')
+        checkpoint=model.training and model.activation_checkpointing!='none'
+        offload=getattr(model,'_iris_checkpoint_offload',None)
         return modules.forward_stream(hidden,stream,*grid,prefix,context,execute,coarse,
-            checkpoint_modules=model.training and model.activation_checkpointing!='none')
+            checkpoint_modules=checkpoint,checkpoint_offload=checkpoint and offload is not None,
+            checkpoint_offload_pin_memory=offload=='pinned')
     return run_rewired_stream(hidden,spec,stream,*grid,prefix,context,execute,coarse)
 
 

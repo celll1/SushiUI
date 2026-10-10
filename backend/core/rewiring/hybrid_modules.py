@@ -87,14 +87,16 @@ class HybridModules(nn.Module):
             self.skips[item["id"]] = CompressedSkip(widths[item["stream"]], item["rank"])
 
     def forward_stream(self, hidden, stream, height, width, prefix, context, execute_block, coarse_context, *,
-                       grid_groups=1, checkpoint_modules=False, checkpoint_offload=False, allow_encoder_replay=True):
+                       grid_groups=1, checkpoint_modules=False, checkpoint_offload=False, allow_encoder_replay=True,
+                       checkpoint_offload_pin_memory=None):
         if hidden.shape[-1] != self.declaration["stream_widths"].get(stream):
             raise ValueError("Hybrid hidden width differs from declaration")
         if type(grid_groups) is not int or grid_groups < 1 or height % grid_groups:
             raise ValueError("Hybrid grid groups must evenly divide token height")
         hybrid_preview(self.declaration, height // grid_groups, width,
                        batch_size=hidden.shape[0] * grid_groups, element_bytes=hidden.element_size())
-        execution = HybridExecution(self, stream, grid_groups, checkpoint_modules, checkpoint_offload)
+        execution = HybridExecution(self, stream, grid_groups, checkpoint_modules, checkpoint_offload,
+                                    checkpoint_offload_pin_memory=checkpoint_offload_pin_memory)
         if torch.is_grad_enabled() and any(item["stream"] == stream and skip_storage(item) == "recompute"
                                            for item in self.declaration["skips"]):
             if not allow_encoder_replay:
@@ -107,12 +109,13 @@ class HybridModules(nn.Module):
 class HybridExecution:
     """Per-forward activation ownership; module state never retains a skip graph."""
     def __init__(self, modules, stream, grid_groups=1, checkpoint_modules=False, checkpoint_offload=False,
-                 capture_skips=True, capture_target=None):
+                 capture_skips=True, capture_target=None, checkpoint_offload_pin_memory=None):
         self.modules = modules
         self.stream = stream
         self.grid_groups = grid_groups
         self.checkpoint_modules = checkpoint_modules
         self.checkpoint_offload = checkpoint_offload
+        self.checkpoint_offload_pin_memory = checkpoint_offload_pin_memory
         self.saved = {}
         self.capture_skips = capture_skips
         self.capture_target = capture_target
@@ -152,7 +155,10 @@ class HybridExecution:
             return function(*values)
         from torch.utils.checkpoint import checkpoint
         if self.checkpoint_offload:
-            with torch.autograd.graph.save_on_cpu(pin_memory=any(value.is_cuda for value in values)):
+            pin_memory = self.checkpoint_offload_pin_memory
+            if pin_memory is None:
+                pin_memory = any(value.is_cuda for value in values)
+            with torch.autograd.graph.save_on_cpu(pin_memory=pin_memory):
                 return checkpoint(function, *values, use_reentrant=False)
         return checkpoint(function, *values, use_reentrant=False)
 

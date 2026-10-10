@@ -16,8 +16,8 @@
   },
   "unet_lr": {
     "status": "CPU 一部検証",
-    "evidence": "backend/tests/iris_3b_training_test.py",
-    "scope": "tiny native full adapter／flow math と export dtype。全 training method は未実装。"
+    "evidence": "backend/tests/iris_3b_control_memory_test.py",
+    "scope": "tiny native full adapter／flow math と export dtype。全 training method は未実装。 Iris Control fused optimizer groups preserve the Control-specific rate independently of global learning_rate, checked through actual constructor/update fixtures."
   },
   "reconstruction_loss_weight": {
     "status": "CPU 一部検証",
@@ -91,8 +91,8 @@
   },
   "sample_every": {
     "status": "CPU 一部検証",
-    "evidence": "backend/tests/iris_3b_training_sample_test.py",
-    "scope": "tiny native full／LoRA の周期 sample と PNG metadata、6 schedule の YAML／runner／SampleContext を検証。CFG start=0、unit base の動的 negative conditioning、SNR limiter／threshold、停止後の mode/device 復帰。sampler 実学習は Heun、他2種類は生成テスト。SNR alpha は snr_based のみ。実重み GPU／API／owner build は未受入。"
+    "evidence": "backend/tests/iris_3b_control_memory_test.py",
+    "scope": "tiny native full／LoRA の周期 sample と PNG metadata、6 schedule の YAML／runner／SampleContext を検証。CFG start=0、unit base の動的 negative conditioning、SNR limiter／threshold、停止後の mode/device 復帰。sampler 実学習は Heun、他2種類は生成テスト。SNR alpha は snr_based のみ。実重み GPU／API／owner build は未受入。 Native Control samples preserve mutable base/branch CPU masters through residency moves; per-step sampling with floating/ConvRot bases is CPU verified."
   },
   "attention_backend": {
     "status": "CPU 一部検証",
@@ -136,8 +136,8 @@
   },
   "blocks_to_swap": {
     "status": "CPU 一部検証",
-    "evidence": "backend/tests/iris_3b_memory_test.py",
-    "scope": "CPU conductor replay／writeback／group ownership と refusals。物理 CUDA は未受入。 Additional Control groundwork: iris_3b_control_memory_test uses explicitly attached CPU transfer conductors for independent base/Standard branch ownership, all gradients/two updates, frozen floating/ConvRot bases and actual grouped AdamW artifact/optimizer-state continuation. Multi-conductor ownership is implemented, but public Control constructor/residency/sample wiring and CUDA acceptance remain gated."
+    "evidence": "backend/tests/iris_3b_control_memory_test.py",
+    "scope": "CPU conductor replay／writeback／group ownership と refusals。物理 CUDA は未受入。 Additional Control groundwork: iris_3b_control_memory_test uses explicitly attached CPU transfer conductors for independent base/Standard branch ownership, all gradients/two updates, frozen floating/ConvRot bases and actual grouped AdamW artifact/optimizer-state continuation. Multi-conductor ownership is implemented, but public Control constructor/residency/sample wiring and CUDA acceptance remain gated. Native Control constructor connects frozen base streaming and a separate Standard branch conductor; LLLite adapters remain resident. Floating/ConvRot CPU resource fixtures verify update/sample/save/latest resume. CUDA validation is proxied for these tests; physical CUDA remains pending. Standard zero-group swap refuses non-fused optimizers before loading."
   },
   "block_swap_ring_size": {
     "status": "CPU 一部検証",
@@ -146,8 +146,8 @@
   },
   "num_optimizer_groups": {
     "status": "CPU 一部検証",
-    "evidence": "backend/tests/iris_3b_memory_test.py",
-    "scope": "CPU conductor replay／writeback／group ownership と refusals。物理 CUDA は未受入。 Additional Control groundwork: iris_3b_control_memory_test uses explicitly attached CPU transfer conductors for independent base/Standard branch ownership, all gradients/two updates, frozen floating/ConvRot bases and actual grouped AdamW artifact/optimizer-state continuation. Multi-conductor ownership is implemented, but public Control constructor/residency/sample wiring and CUDA acceptance remain gated."
+    "evidence": "backend/tests/iris_3b_control_memory_test.py",
+    "scope": "CPU conductor replay／writeback／group ownership と refusals。物理 CUDA は未受入。 Additional Control groundwork: iris_3b_control_memory_test uses explicitly attached CPU transfer conductors for independent base/Standard branch ownership, all gradients/two updates, frozen floating/ConvRot bases and actual grouped AdamW artifact/optimizer-state continuation. Multi-conductor ownership is implemented, but public Control constructor/residency/sample wiring and CUDA acceptance remain gated. Native Standard/LLLite Control public construction now connects ownership groups; Standard branch trainables exclude the frozen base, LLLite groups own resident adapters. Control group LR preserves unet_lr. CPU update/sample/latest resume verified; physical CUDA pending."
   },
   "block_swap_h2d_only": {
     "status": "CPU 一部検証",
@@ -306,8 +306,8 @@
   },
   "sample_prompts": {
     "status": "CPU 一部検証",
-    "evidence": "backend/tests/iris_3b_training_sample_test.py",
-    "scope": "tiny native full／LoRA の周期 sample と PNG metadata、6 schedule の YAML／runner／SampleContext を検証。CFG start=0、unit base の動的 negative conditioning、SNR limiter／threshold、停止後の mode/device 復帰。sampler 実学習は Heun、他2種類は生成テスト。SNR alpha は snr_based のみ。実重み GPU／API／owner build は未受入。 追加: temp_img参照/条件画像をrun-owned sample_inputsへ複製。元画像削除後の実Iris RGB GT比較・dedup・publish失敗後始末・schema説明/default一致を5 CPU casesで検証。create/update配線は静的確認、live REST/owner UIは未受入。 追加ASGI: LoRA/full各1 caseでPOST作成・GET params・PUT更新、DB/YAML画像経路一致、一時画像削除後の読込、running更新400を実経路で確認。owner live server/UI検証とは別。"
+    "evidence": "backend/tests/iris_3b_control_memory_test.py",
+    "scope": "tiny native full／LoRA の周期 sample と PNG metadata、6 schedule の YAML／runner／SampleContext を検証。CFG start=0、unit base の動的 negative conditioning、SNR limiter／threshold、停止後の mode/device 復帰。sampler 実学習は Heun、他2種類は生成テスト。SNR alpha は snr_based のみ。実重み GPU／API／owner build は未受入。 追加: temp_img参照/条件画像をrun-owned sample_inputsへ複製。元画像削除後の実Iris RGB GT比較・dedup・publish失敗後始末・schema説明/default一致を5 CPU casesで検証。create/update配線は静的確認、live REST/owner UIは未受入。 追加ASGI: LoRA/full各1 caseでPOST作成・GET params・PUT更新、DB/YAML画像経路一致、一時画像削除後の読込、running更新400を実経路で確認。owner live server/UI検証とは別。 Native Control per-step prompt sampling, save and latest resume are verified through public constructor CPU resource fixtures with floating/ConvRot bases."
   },
   "lr_layer_decay": {
     "status": "CPU 一部検証",

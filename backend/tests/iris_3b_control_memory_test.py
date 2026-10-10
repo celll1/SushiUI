@@ -184,3 +184,87 @@ def test_frozen_eval_control_base_replays_only_when_requested(tmp_path, monkeypa
         assert len(calls)==1
     finally:
         handle.remove();owner.cleanup()
+
+
+@pytest.mark.parametrize("kind", ["lllite", "standard"])
+@pytest.mark.parametrize("groups", [False, True])
+@pytest.mark.parametrize("format", [None, "int8_convrot"])
+def test_public_control_swap_constructor_update_sample_and_resume(tmp_path, monkeypatch, kind, groups, format):
+    from iris_3b_full_trainer_test import setup
+    from iris_3b_control_trainer_test import make
+    from core.models.iris_3b import training_memory
+    from core.models.iris_3b.loader import inspect_package
+    donor,data,root=setup(tmp_path,monkeypatch,"cpu_prefetch");donor.cleanup()
+    if format:
+        from core.models.iris_3b.loader import load_model,save_model
+        from core.models.iris_3b.quantization import convert_model
+        model,config=load_model(root,dtype=torch.float32)
+        convert_model(model,format);save_model(model,config,root)
+    cfg=inspect_package(root)[0].model
+    count=cfg.depth+cfg.pixel.depth;swapped=count-1
+    validate=training_memory.validate_configuration
+    def cpu_validation(owner,config):
+        proxy=SimpleNamespace(**vars(owner));proxy.device="cuda"
+        validate(proxy,config)
+    monkeypatch.setattr(training_memory,"validate_configuration",cpu_validation)
+    created=[]
+    def conductor(**kwargs):
+        assert kwargs["blocks_to_swap"]==len(kwargs["layers"])-1
+        value=cpu_conductor(kwargs["layers"],kwargs["ring_size"])
+        created.append(value)
+        return value
+    monkeypatch.setattr("core.memory_management.LayerOffloadConductor",conductor)
+    optimizer="adafactor" if kind=="standard" and not groups else "adamw"
+    def trainer(resume=None):
+        return make(root,tmp_path/"control/run","outpaint",resume,controlnet_type=kind,
+            blocks_to_swap=swapped,num_optimizer_groups=count if groups else 0,unet_lr=2e-4,
+            train_config={"gradient_checkpointing":True,"block_swap_h2d_only":False,"optimizer":optimizer})
+    options=dict(num_epochs=3,batch_size=1,max_grad_norm=0,multi_noise_timesteps=1,
+        save_every_n_steps=1,sample_every_n_steps=1,sample_prompts=[{"positive":"red fox"}],
+        sample_width=32,sample_height=32,sample_steps=2,sample_sampler="euler",
+        enable_bucketing=False,base_resolutions=[32],text_encoding_mode="cpu_prefetch",
+        latent_encoding_mode="onthefly_gpu",optimizer_type=optimizer)
+    owner=trainer()
+    assert len(owner._layer_offload_conductors())==(2 if kind=="standard" else 1)
+    frozen={name:value.clone() for name,value in owner.transformer.state_dict().items()}
+    try:
+        owner.train([data],total_steps=2,**options)
+        assert (owner.fused_optimizer_groups is not None)==groups
+        if groups:
+            assert all(optimizer.param_groups[0]["lr"]==owner.unet_lr for optimizer in owner.fused_optimizer_groups.optimizers)
+        assert (owner.output_dir/"run_step_000002.safetensors").is_file()
+        assert list((owner.output_dir/"samples").glob("*.png"))
+        assert all(value._closed for value in created)
+        for name,value in frozen.items():assert torch.equal(owner.transformer.state_dict()[name],value),name
+        resumed=trainer("latest")
+        try:
+            resumed.train([data],total_steps=3,resume_from_checkpoint="latest",**options)
+            assert (resumed.output_dir/"run_step_000003.safetensors").is_file()
+            for name,value in frozen.items():assert torch.equal(resumed.transformer.state_dict()[name],value),name
+            assert all(value._closed for value in created)
+        finally:resumed.cleanup()
+    finally:owner.cleanup()
+
+
+def test_branch_swap_initialization_failure_releases_base_hooks(tmp_path, monkeypatch):
+    from iris_3b_full_trainer_test import setup
+    from iris_3b_control_trainer_test import make
+    from core.models.iris_3b import training_memory
+    from core.models.iris_3b.loader import inspect_package
+    donor,data,root=setup(tmp_path,monkeypatch,"cpu_prefetch");donor.cleanup()
+    cfg=inspect_package(root)[0].model;count=cfg.depth+cfg.pixel.depth
+    validate=training_memory.validate_configuration
+    def cpu_validation(owner,config):
+        proxy=SimpleNamespace(**vars(owner));proxy.device="cuda";validate(proxy,config)
+    monkeypatch.setattr(training_memory,"validate_configuration",cpu_validation)
+    created=[]
+    def factory(**kwargs):
+        if created:raise RuntimeError("branch allocation failure")
+        conductor=cpu_conductor(kwargs["layers"],kwargs["ring_size"])
+        created.append(conductor);return conductor
+    monkeypatch.setattr("core.memory_management.LayerOffloadConductor",factory)
+    with pytest.raises(RuntimeError,match="branch allocation failure"):
+        make(root,tmp_path/"control/run","outpaint",controlnet_type="standard",
+             blocks_to_swap=count-1,num_optimizer_groups=count)
+    assert len(created)==1 and created[0]._closed
+    assert not created[0].hook_handles

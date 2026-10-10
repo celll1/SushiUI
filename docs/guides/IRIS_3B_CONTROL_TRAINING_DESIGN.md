@@ -968,9 +968,9 @@ refuses overlapping trainable block ownership. A Standard copied branch owns its
 streamed trainable blocks; the frozen base owns no optimizer parameters. LLLite
 parameters remain resident. Real Control trainer fixtures exercise grouped AdamW
 updates, artifacts and exact optimizer-state continuation with explicitly attached
-CPU transfer conductors. Public Control blocks_to_swap/num_optimizer_groups remain
-gated pending constructor, residency/sample and physical CUDA wiring; the fixture
-is groundwork for that integration, not public-option or GPU acceptance.
+CPU transfer conductors. Public Control blocks_to_swap/num_optimizer_groups are now connected through
+the constructor and sampling residency path (see the acceptance update below).
+Physical CUDA transfer and official-weight Control acceptance remain pending.
 
 Direct CPU transfer oracles compare all Control gradients, input/condition/text
 gradients, two applied updates, stable leaf identities and immutable base tensors
@@ -988,3 +988,33 @@ Receipts: TEMP/iris-control-checkpoint-ownership-final.txt and
 TEMP/iris-control-frozen-offload-final.txt. All4 changed production modules compile
 and import with CUDA untouched; the385-row census passes. Frontend static review
 finds unchanged gradient/checkpoint/offload contracts; owner build remains pending.
+
+
+## Public native Control Block Swap and optimizer groups
+
+Native Standard/LLLite Control now connects positive blocks_to_swap and
+num_optimizer_groups through actual trainer construction. The frozen base has
+its own conductor; Standard additionally streams its independent branch, while
+LLLite trainables remain resident. Standard requires optimizer groups or a
+supported fused-backward optimizer; LLLite with zero groups supports a regular
+optimizer. Existing CUDA, checkpointing, group-count, H2D-only and hybrid
+composition validation remains enforced. Control group optimizers preserve
+unet_lr rather than inheriting the global learning_rate.
+
+Initial branch staging happens on CPU before resident placement. Sampling moves
+only resident tensors and preserves mutable CPU masters. Constructor failure
+closes already-created base hooks without masking the original exception.
+
+Validation: final six-file backend regression271 passed (TEMP/
+iris-control-public-swap-regression-final.txt). Eight actual-constructor fixtures
+cover floating/ConvRot bases, Standard/LLLite and groups ON/OFF, with per-step
+samples, updates, saves, latest continuation and unchanged frozen bases. The CPU
+resource fixture replaces the CUDA device validation and transfer engine; it
+proves wiring and ownership, not physical CUDA transfer or VRAM savings. All five
+production modules compile/import with CUDA untouched. Three frontend suites40
+passed, including actual JSX help for each Control type and ordinary Iris runs;
+frontend types, shared defaults, state/API serialization and option paths were
+statically reviewed. Owner build/type-check/browser acceptance remains pending.
+Official-weight Control GPU acceptance also remains pending. The385-row census
+retains its bounded status definitions; this closes public constructor/sampling
+wiring, not every option combination or full model parity.

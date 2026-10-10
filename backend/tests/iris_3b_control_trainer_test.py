@@ -123,20 +123,21 @@ def test_resume_selection_and_counter_contract(tmp_path, monkeypatch, bad):
     finally:owner.cleanup()
 
 
-@pytest.mark.parametrize("bad", ["swap", "partition", "compile", "routing"])
+@pytest.mark.parametrize("bad", ["swap", "partition", "compile", "routing", "standard_unfused"])
 def test_native_constructor_refuses_unwired_combinations_before_component_loading(tmp_path,monkeypatch,bad):
     from core.training.ops import iris_3b_ops
     donor,_,root=setup(tmp_path,monkeypatch,"cpu_prefetch");donor.cleanup()
     calls=[]
     monkeypatch.setattr(iris_3b_ops,"load_components",lambda *a,**kw:calls.append(True))
     opts={}
-    if bad=="swap":opts["blocks_to_swap"]=1
+    if bad=="swap":opts["blocks_to_swap"]=-1
+    if bad=="standard_unfused":opts.update(controlnet_type="standard",blocks_to_swap=1,train_config={"optimizer":"adamw"})
     if bad=="partition":opts["train_config"]={"dit_partition_training_enabled":True}
     if bad=="compile":opts["train_config"]={"torch_compile":"default"}
     if bad=="routing":opts["train_config"]={"tread_enable":True}
     kwargs=dict(model_path=str(root),output_dir=str(tmp_path/"fail"),controlnet_type="lllite")
     kwargs.update(opts)
-    with pytest.raises(ValueError,match="pending"):Iris3BControlTrainer(**kwargs)
+    with pytest.raises(ValueError,match="nonnegative" if bad=="swap" else "optimizer groups" if bad=="standard_unfused" else "pending"):Iris3BControlTrainer(**kwargs)
     assert not calls
 
 

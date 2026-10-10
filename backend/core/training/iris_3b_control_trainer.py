@@ -6,7 +6,7 @@ from pathlib import Path
 from api.param_defaults import TRAINING_DEFAULTS
 from safetensors import SafetensorError
 from core.model_loader import ModelLoader
-from .base_trainer import BaseTrainer, _checkpoint_step_from_name
+from .base_trainer import BaseTrainer, FUSED_BACKWARD_OPTIMIZERS, _checkpoint_step_from_name
 from .controlnet_trainer import ControlNetTrainer
 from .adapters.iris_3b_control_adapter import Iris3BControlAdapter
 
@@ -15,10 +15,19 @@ def validate_control_configuration(train, control):
     """Run before loading the base for both generated YAML and direct construction."""
     if control.get("type", TRAINING_DEFAULTS["controlnet_type"]) not in ("lllite","standard"):
         raise ValueError("Iris control type requires standard or lllite")
-    for key in ("blocks_to_swap", "num_optimizer_groups", "tread_enable", "blockskip_enable",
+    for key in ("tread_enable", "blockskip_enable",
                 "dit_partition_training_enabled", "qwen_partition_training_enabled"):
         if train.get(key, TRAINING_DEFAULTS[key]):
             raise ValueError(f"Iris control {key} integration is pending")
+    for key in ("blocks_to_swap", "num_optimizer_groups"):
+        value=train.get(key,TRAINING_DEFAULTS[key])
+        if type(value) is not int or value < 0:
+            raise ValueError(f"Iris control {key} requires a nonnegative integer")
+    if (control.get("type",TRAINING_DEFAULTS["controlnet_type"])=="standard"
+            and train.get("blocks_to_swap",TRAINING_DEFAULTS["blocks_to_swap"])
+            and not train.get("num_optimizer_groups",TRAINING_DEFAULTS["num_optimizer_groups"])
+            and str(train.get("optimizer",TRAINING_DEFAULTS["optimizer"])).lower() not in FUSED_BACKWARD_OPTIMIZERS):
+        raise ValueError("Iris Standard block swap requires optimizer groups or a fused-backward optimizer")
     if train.get("torch_compile", TRAINING_DEFAULTS["torch_compile"]) != "off":
         raise ValueError("Iris control torch.compile integration is pending")
     if train.get("bucket_strategy", TRAINING_DEFAULTS["bucket_strategy"]) != "resize" or train.get("crop_augment_enable", TRAINING_DEFAULTS["crop_augment_enable"]):
@@ -63,6 +72,19 @@ class Iris3BControlTrainer(ControlNetTrainer):
         if not self.is_iris_3b:
             raise ValueError("Iris control loaded a different architecture")
         self.log_prefix = "[Iris Control Trainer]"
+        from core.models.iris_3b.training_memory import setup_control_block_swap
+        try:
+            setup_control_block_swap(self)
+        except BaseException:
+            try:self.cleanup()
+            except Exception as error:print(f"{self.log_prefix} WARNING: Initialization cleanup failed: {error}")
+            raise
+
+    def _layer_offload_conductors(self):
+        conductors=super()._layer_offload_conductors()
+        branch=getattr(self,"_iris_control_branch_offloader",None)
+        if branch is not None and branch not in conductors:conductors.append(branch)
+        return conductors
 
     def _freeze_base_models(self):
         super()._freeze_base_models()
@@ -75,6 +97,14 @@ class Iris3BControlTrainer(ControlNetTrainer):
         if not self.is_iris_3b:
             raise ValueError("Iris control adapter requires an Iris transformer")
         self.adapter = Iris3BControlAdapter(self, self.controlnet_type, self.conditioning_channels)
+
+    def _setup_fused_optimizer_groups(self, optimizer_type, total_steps, lr_scheduler_type):
+        configured_rate=self.learning_rate
+        self.learning_rate=self.unet_lr
+        try:
+            return super()._setup_fused_optimizer_groups(optimizer_type,total_steps,lr_scheduler_type)
+        finally:
+            self.learning_rate=configured_rate
 
     def get_outpaint_planner(self):
         from .crop_planner import OutpaintControlPlanner
@@ -164,3 +194,6 @@ class Iris3BControlTrainer(ControlNetTrainer):
         provider=getattr(self,"_iris_condition_provider",None)
         if provider is not None:provider.processor.loaded_preprocessors.clear()
         super().cleanup()
+        self._iris_control_branch_offloader=None
+        branch=getattr(getattr(self,"controlnet",None),"branch",None)
+        if branch is not None:branch._layer_offload_conductor=None

@@ -270,6 +270,12 @@ def train_step(trainer, ctx):
     return loss, pred_loss, recon.detach()
 
 
+def _sample_model_to(trainer, model, device):
+    from core.training.mutable_model_residency import move_with_mutable_conductors
+    conductors=getattr(trainer,"_layer_offload_conductors",lambda:())()
+    if not move_with_mutable_conductors(model,device,conductors):model.to(device)
+
+
 def generate_sample(trainer, ctx):
     from core.models.iris_3b.sampling_schedule import validate_schedule
     validate_schedule(ctx.schedule_type)
@@ -287,7 +293,8 @@ def generate_sample(trainer, ctx):
                     if requires_negative(ctx.guidance_scale, guidance) else None)
         nag_negative=encoder.null(guidance["nag_negative_prompt"] or ctx.negative_prompt) if nag_enabled(guidance) else None
         encoder.to("cpu")
-        model.to(trainer.device).eval()
+        _sample_model_to(trainer,model,trainer.device)
+        model.eval()
         def cancelled():
             trainer._check_stop_requested()
             return False
@@ -306,4 +313,5 @@ def generate_sample(trainer, ctx):
         return pixels_to_image(output)
     finally:
         encoder.to(encoder_device)
-        model.to(model_device).train(was_training)
+        _sample_model_to(trainer,model,model_device)
+        model.train(was_training)

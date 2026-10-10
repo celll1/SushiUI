@@ -52,6 +52,21 @@ def setup_block_swap(trainer):
     conductor.register_hooks()
 
 
+def setup_control_block_swap(trainer):
+    if not trainer.blocks_to_swap:return
+    setup_block_swap(trainer)
+    from .standard_control import IrisStandardControl
+    if not isinstance(trainer.controlnet,IrisStandardControl):return
+    from core.memory_management import LayerOffloadConductor
+    conductor=LayerOffloadConductor(layers=block_layers(trainer.controlnet.branch),
+        blocks_to_swap=trainer.blocks_to_swap,device=trainer.device,
+        use_pinned_memory=trainer.use_pinned_memory,ring_size=trainer.block_swap_ring_size,
+        enable_prefetch=True,enable_activation_offload=False)
+    trainer._iris_control_branch_offloader=conductor
+    trainer.controlnet.branch._layer_offload_conductor=conductor
+    conductor.register_hooks()
+
+
 def _mutable_conductors(trainer):
     resolve = getattr(trainer, "_layer_offload_conductors", None)
     conductors = tuple(resolve()) if resolve is not None else (trainer.layer_offload_conductor,)

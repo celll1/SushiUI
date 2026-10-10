@@ -6714,7 +6714,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
           <h3 className="text-sm font-medium text-gray-300 mb-3">Block Swap (Training VRAM Optimization)</h3>
           {baseModelArch === "iris_3b" && <p className="text-xs text-gray-400">
             Counts trunk blocks followed by Pixel-head blocks. Shared modulation cores stay resident.
-            Requires gradient checkpointing and a fused optimizer update path. Hybrid U-Net is currently incompatible.
+            Requires CUDA and gradient checkpointing. Hybrid U-Net is currently incompatible.
+            {trainingMethod === "controlnet" ? (controlnetType === "standard"
+              ? " Standard streams both the frozen base and its independent branch; choose optimizer groups or a fused-backward optimizer."
+              : " LLLite streams the frozen base and keeps its adapter resident; regular optimizers can use zero groups.")
+              : " A fused optimizer update path is required."}
           </p>}
 
           {blockSwapUnsupported && (
@@ -8006,9 +8010,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
           <div className="text-xs text-gray-500 space-y-1">
             <p><strong>Block Swap:</strong> Offloads transformer blocks to CPU during training, reducing VRAM usage. Only active during forward and backward passes.</p>
             <p><strong>Pinned Memory:</strong> Uses CUDA pinned memory for faster transfer between CPU and GPU. Recommended if you have sufficient system RAM.</p>
-            <p><strong>Fused Optimizer Groups:</strong> Enables ANY optimizer to work with Block Swap by dividing parameters into groups. Recommended: 4-10 groups for large models.</p>
-            <p className="text-blue-500"><strong>Optimizer Compatibility:</strong> If "Fused Optimizer Groups" is 0, only Adafactor works with Block Swap (uses per-parameter updates). If Fused Optimizer Groups &gt; 0, ANY optimizer works (AdamW, AdamW8bit, Lion8bit, etc.).</p>
-            <p className="text-yellow-500"><strong>Note:</strong> Only supported for Full Fine-tuning (not LoRA). Training speed may decrease with higher block swap counts. Requires PyTorch 2.1+ for fused backward/optimizer.</p>
+            <p><strong>Fused Optimizer Groups:</strong> Divides parameters into ownership groups for supported optimizers. Required group counts depend on the architecture and streamed blocks.</p>
+            <p className="text-blue-500"><strong>Optimizer Compatibility:</strong> Streamed trainable weights require supported fused-backward updates or fused optimizer groups. Fused groups reject 8-bit optimizers. Resident-only Iris LLLite parameters can use a regular optimizer with zero groups.</p>
+            <p className="text-yellow-500"><strong>Note:</strong> Supported training methods depend on the architecture. Training speed may decrease with higher block swap counts. Requires PyTorch 2.1+ for fused backward/optimizer.</p>
           </div>
         </div>
 

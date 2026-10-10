@@ -3572,5 +3572,8 @@ open; see the latest control design and iris_3b_control_job_api_test.py.
 Frozen Iris Control eval bases now honor requested checkpoint replay/input
 offload during autograd without enabling unrelated training-mode features.
 CPU oracles prove independent base/Standard branch mutable ownership and grouped
-optimizer continuation; public Control Block Swap/group wiring remains gated.
+optimizer continuation. Public native Control Block Swap/group constructor,
+sampling and resume are CPU verified with floating/ConvRot bases; Standard needs
+groups or fused backward, while LLLite adapters remain resident. Physical CUDA
+transfer and official-weight Control acceptance remain pending.
 See iris_3b_control_memory_test.py and the latest control design.

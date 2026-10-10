@@ -66,7 +66,10 @@ def sample_control(trainer,ctx):
         raise ValueError("Iris control sample requires the native adapter/module")
     device=next(module.parameters()).device;training=module.training
     try:
-        module.to(trainer.device).eval()
+        from core.training.ops.iris_3b_ops import _sample_model_to
+        _sample_model_to(trainer,module,trainer.device)
+        module.eval()
         with torch.no_grad():yield prepare(trainer,ctx)
     finally:
-        module.to(device).train(training)
+        _sample_model_to(trainer,module,device)
+        module.train(training)

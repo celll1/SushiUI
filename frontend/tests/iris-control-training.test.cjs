@@ -134,3 +134,34 @@ test('native Standard exposes encoder width and omits the low-rank field', () =>
   standard.inputs[0].props.onChange({ target: { value: '9' } }); assert.deepEqual(standard.updates, [['lllite_conditioning_channels', 9]]);
   const lowrank = dimensions('lllite'); assert.equal(lowrank.inputs.length, 2); assert.equal(lowrank.inputs[1].props.value, 3);
 });
+
+
+function blockSwapHelp(method, kind) {
+  let paragraph;
+  function scan(node) {
+    if (ts.isJsxElement(node) && node.openingElement.tagName.getText(source) === 'p'
+        && node.getText(source).includes('Counts trunk blocks followed by Pixel-head blocks')) paragraph = node.getText(source);
+    ts.forEachChild(node, scan);
+  }
+  scan(source); assert.ok(paragraph);
+  const scope = { exports: {}, trainingMethod: method, controlnetType: kind,
+    require: () => ({ jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) }) };
+  const compiled = ts.transpileModule('exports.tree = ' + paragraph + ';', {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX }, reportDiagnostics: true });
+  assert.deepEqual(compiled.diagnostics, []); vm.runInNewContext(compiled.outputText, scope);
+  return JSON.stringify(scope.exports.tree);
+}
+
+test('Iris Standard control swap help requires grouped or fused branch updates', () => {
+  const help = blockSwapHelp('controlnet', 'standard');
+  assert.match(help, /streams both the frozen base and its independent branch/);
+  assert.match(help, /choose optimizer groups or a fused-backward optimizer/);
+});
+test('Iris LLLite swap help explains resident optimizer parameters', () => {
+  assert.match(blockSwapHelp('controlnet', 'lllite'), /regular optimizers can use zero groups/);
+});
+test('Iris non-control swap help retains the fused update requirement', () => {
+  const help = blockSwapHelp('full_finetune', 'standard');
+  assert.match(help, /A fused optimizer update path is required/);
+  assert.doesNotMatch(help, /Standard streams both/);
+});

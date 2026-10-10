@@ -26,7 +26,7 @@ class Iris3BControlAdapter(BaseControlNetAdapter):
         dimensions=dict(input_channels=self.conditioning_channels,
             conditioning_channels=self.trainer.lllite_conditioning_channels)
         if self.controlnet_type=="lllite":dimensions["rank"]=self.trainer.lllite_rank
-        device=next(model.parameters()).device;dtype=self.trainer.weight_dtype
+        device="cpu" if self.trainer.blocks_to_swap else next(model.parameters()).device;dtype=self.trainer.weight_dtype
         if dtype not in (torch.float32,torch.float16,torch.bfloat16):raise ValueError("Iris control requires a floating training dtype")
         if pretrained_path:
             control,self.checkpoint_metadata=load_control(pretrained_path,model,device=device,dtype=dtype,dimensions=dimensions)
@@ -42,6 +42,12 @@ class Iris3BControlAdapter(BaseControlNetAdapter):
             from core.models.iris_3b.attention import install_attention
             install_attention(control.branch,getattr(self.trainer,"attention_backend",TRAINING_DEFAULTS["attention_backend"]),
                 query_chunk_tokens=self.trainer.config.get("qwen_full_kv_query_chunk_tokens",TRAINING_DEFAULTS["qwen_full_kv_query_chunk_tokens"]))
+        if self.trainer.blocks_to_swap:
+            if isinstance(control,IrisStandardControl):
+                from core.training.model_staging import stage_block_model
+                from core.models.iris_3b.training_memory import block_layers
+                stage_block_model(control,block_layers(control.branch),self.trainer.blocks_to_swap,self.trainer.device)
+            else:control.to(self.trainer.device)
         return control
 
     def setup_trainable_parameters(self,controlnet):

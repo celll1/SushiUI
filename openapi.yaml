@@ -29289,7 +29289,12 @@ components:
             training. Iris counts trunk blocks followed by Pixel-head blocks
             (0 through 27 for the official 24+4 layout). Its shared modulation
             cores remain resident. Iris requires CUDA and gradient checkpointing;
-            shared fused-update restrictions apply. Hybrid Iris remains incompatible
+            shared fused-update restrictions apply. Native Iris Control streams the
+            frozen base; Standard also streams its independent branch and requires
+            fused optimizer groups or a fused-backward optimizer. LLLite keeps its
+            adapter parameters resident and supports a regular optimizer with zero
+            groups. Native Control sampling preserves mutable CPU masters.
+            Hybrid Iris remains incompatible
             with Block Swap. SenseNova accepts 0 through 41 and uses branch-aware
             slots: the understanding and generation halves of the same physical
             layer are independent transfer keys. It requires gradient
@@ -29806,7 +29811,10 @@ components:
             Fused optimizer group count. Iris requires Block Swap and at least one
             group per streamed block plus one resident group. Groups never span
             streamed blocks, and unused parameters do not delay their updates.
-            Zero selects the shared per-parameter fused route.
+            Native Iris Standard Control separates resident weights and streamed
+            branch blocks; frozen base parameters are excluded. Native LLLite
+            groups contain only its resident adapter parameters.
+            Zero selects the architecture's ordinary or per-parameter fused route.
         multi_noise_timesteps:
           type: 'integer'
           default: 1

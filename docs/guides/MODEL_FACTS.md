@@ -3508,3 +3508,10 @@ ordered grids per phase without changing update counts, and retains exact old
 single-grid weights and lineage. CPU generation/full/LoRA continuation and
 transactional restoration are verified; official-weight GPU quality and owner
 UI acceptance remain open. See [the implementation table](IRIS_3B_DESIGN.md).
+
+
+Iris initialization phases also accept the recorded compressed-skip LR multiplier
+from main bede3ecd. Default1 preserves uniform updates; reduced rates affect skip
+capture/restore modules only. Float/ConvRot CPU update scaling, REST lineage,
+full/LoRA continuation and rollback are verified. It does not set later training
+rates or establish GPU quality. See the latest Iris implementation-table section.

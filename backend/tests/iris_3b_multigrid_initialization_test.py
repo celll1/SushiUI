@@ -87,6 +87,7 @@ def test_actual_all_grids_data_trajectory_cycle_and_native_restoration(tmp_path,
 
 def test_actual_single_grid_matches_pre_port_weights_and_record(tmp_path):
     components,source,spec,items,options=native(tmp_path)
+    for phase in options["phases"]:phase.pop("skip_learning_rate_multiplier",None)
     before=deepcopy(components)
     text=subprocess.run(['git','show','cc9ac6a7:backend/core/rewiring/iris_initialization.py'],check=True,
         capture_output=True,text=True,encoding='utf-8').stdout

@@ -2906,3 +2906,45 @@ Anima held-prompt multi-grid comparisons likewise do not establish Iris quality.
 The training-option census remains172 bounded CPU,5 bounded GPU,6 refusal-only,
 44 foreign-architecture static reviews,156 unassessed and2 notices (385 total).
 This initialization feature does not eliminate those remaining individual reviews.
+
+
+## Recorded compressed-skip initialization rates (2026-10-10)
+
+Ported main bede3ecd's skip_learning_rate_multiplier into Iris and the shared
+initializer owners. It is a per-phase initialization setting, not a subsequent
+full/LoRA training LR setting. The previously deferred phase ABI item is now wired.
+
+| Surface | Implemented / bounded evidence | Remaining gate |
+|---|---|---|
+| Phase setting | Central default1; strict request accepts (0,1], rejects booleans/nonfinite/underflow; values below1 require compressed skips | Owner UI/build/browser acceptance |
+| Optimizer ownership | Only rewiring_modules.skips uses multiplied LR; down/up/local/fusion keep phase LR; each parameter has exactly one owner; fresh optimizer/rate overrides enforced | Official-weight AdamW8bit/SR/transfer acceptance for Iris |
+| Native Iris updates | Float / INT8 ConvRot, data-noising / teacher-trajectory, multiplier1/.25; independent single-SGD-step delta comparison, unchanged native weights and unchanged non-skip updates | CPU SGD scaling does not establish quality gains or long-run stability |
+| Persistence / continuation | Native save/load retains explicit rates; real full/LoRA mixed-grid initialization, MNT2/GAS2 and relocated optimizer resume; REST dataset→exclusive job→status→inspection retains settings | Official-weight GPU mixed-grid continuation |
+| Compatibility / rollback | Historical missing field remains missing in old records/hash; default1 keeps update values and flat optimizer order; failed optimizer override restores weights/RNG/grad state | New public default-bearing records explicitly include1 and therefore have new lineage content |
+
+Public phase defaults are served through the existing schema and appear in the
+advanced JSON editor. Frontend API types accept optional phase multipliers;
+request spreading carries them intact. Static review covers central default
+loading, JSON parse/API errors, busy/stale response guards, cancellation, result
+selection and the distinction between initialization and subsequent training.
+Owner frontend build/type-check was not run. The legacy exact-weight/record test
+now explicitly supplies historical phases without the new optional field, rather
+than generating those historical inputs from today's expanded API defaults.
+
+Validation:92 primary CPU cases pass, including12 Iris-specific cases,
+main's shared numerical/ownership/metadata rejection cases and existing mixed-grid
+contracts. Related owner/export/fusion regression results are recorded below.
+Changed backend files pass py_compile and real API/initializer imports with CUDA
+uninitialized. Main's real Anima BF16/AdamW8bit/SR rate receipt is reference evidence,
+not an Iris GPU receipt. No new topology or reduced-rate default is promoted.
+Training-default census counts remain172 bounded CPU,5 bounded GPU,6 refusal-only,
+44 foreign-architecture static,156 unassessed and2 notices, total385. This phase
+setting belongs to initialization defaults, so it does not change those385 items.
+
+Final receipt for this phase:92 primary plus156 distinct owner/export/fusion/
+resolution regression cases pass (248 total); repeated earlier runs are not
+counted again. The tests include the actual REST calibration dataset and worker
+publication/inspection path, not only request serialization. Census generation
+and check, changed-backend compilation/real imports and diff whitespace checks
+pass. CUDA remains uninitialized. Existing Transformers/CPU-autocast warnings
+remain; no production server or owner frontend build was started.

@@ -151,6 +151,10 @@ class _Stub(nn.Module):
     def __init__(self):
         super().__init__()
         self.proj = nn.Linear(4, 4)
+        self.blocks = nn.ModuleList()
+
+    def set_attention_backend(self,backend):
+        self.attention_backend=backend
 
 
 def _fp8_trainer(cls, *, fp8="e4m3", **extra):
@@ -166,6 +170,8 @@ def _fp8_trainer(cls, *, fp8="e4m3", **extra):
     trainer.gradient_checkpointing = False
     trainer.blocks_to_swap = 0
     trainer.use_flash_attention = False
+    trainer.attention_backend = "native"
+    trainer._resolve_training_backend = lambda backend:backend
     for key, value in extra.items():
         setattr(trainer, key, value)
     return trainer
@@ -275,7 +281,9 @@ def _run_sdxl_load(trainer):
         vae=_Stub(), text_encoder=_Stub(), tokenizer=object(), unet=_Stub(),
         scheduler=object(), text_encoder_2=_Stub(), tokenizer_2=object(),
     )
-    with patch.object(sd_sdxl_ops.StableDiffusionXLPipeline, "from_single_file",
+    with patch("core.model_loader.ModelLoader.detect_model_type",return_value="sdxl"), \
+            patch("core.models.components.sd_vae_alignment.read_checkpoint_metadata",return_value={}), \
+            patch.object(sd_sdxl_ops.StableDiffusionXLPipeline, "from_single_file",
                       return_value=pipeline), \
             patch("core.models.common.vae_source.resolve_vae_source",
                   side_effect=_PastTheGate), \
@@ -374,3 +382,17 @@ def test_flux2_block_swap_still_admits_lora():
     assert flux2_ops.block_swap_h2d_args(_flux2_trainer(_LoRAish)) == {
         "h2d_only": True, "ring_size": 2,
     }
+
+
+def test_resolver_sees_real_relora_and_derived_trainers_without_config_method():
+    from core.training.relora_trainer import ReLoRATrainer
+    class Derived(ReLoRATrainer):
+        pass
+    for kind in (ReLoRATrainer,Derived):
+        owner=kind.__new__(kind)
+        owner.config={}
+        assert resolve_training_method(owner)=="relora"
+        assert not is_full_finetune(owner)
+        assert not trains_denoiser_weights(owner)
+        owner.config={"training_method":"lora"}
+        assert resolve_training_method(owner)=="relora"

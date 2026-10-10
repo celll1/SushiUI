@@ -5490,3 +5490,49 @@ and retention. The new backend test compiles and imports through the normal API
 root with CUDA uninitialized. Receipt: TEMP/iris-relora-text-lifecycle-final.txt.
 The385-option table generator/check remain synchronized. Main is7d24f293;
 GPU13769MiB/68% was in use by the owner, so no GPU test was attempted.
+
+
+## ReLoRA method identity, MNT/offload and REPA CPU evidence
+
+The shared method resolver now recognizes the actual ReLoRATrainer and its
+subclasses through the MRO, including runs whose generated train section carries
+no method name. It no longer silently classifies those trainers as LoRA. Iris
+hybrid topology accepts the internal ReLoRA method for the verified foundation;
+the architecture-wide public ReLoRA and TE component acceptance gates remain.
+The frontend method selector still consumes the served training_unsupported
+reason; no public API/default or UI availability changes accompany this fix.
+
+`iris_3b_relora_mnt_offload_test.py` covers four noise modes, MNT3/GAS2, four
+merge/reinit cycles, restart warmup and blocking/pinned/both input-checkpoint
+policies. Offload-on and offload-off produce identical noise, timestep, loss,
+RNG and LR traces on CPU. Step6 continuation restores the final weights and
+optimizer within rtol2e-5/atol1e-6, with exact RNG, LR and merge/scheduler counts.
+Physical CUDA storage/transfer tests are not represented by this CPU evidence.
+
+`iris_3b_relora_repa_test.py` covers residual and hybrid U-Net with REPA depths1/3,
+shared MNT2 and blocking input offload. Projector weights and optimizer moments
+stay exactly unchanged across each merge/reset itself, while dataset updates
+change projector weights. The frozen tiny teacher remains without gradients.
+Validated bundles include the projector sidecar; checkpoint construction restores
+it exactly, and step6-to8 continuation matches uninterrupted final DiT/projector
+weights and optimizer within rtol2e-5/atol1e-6 and exact RNG/counters. This does
+not cover official teacher weights, GPU behavior, EMA or fused updates.
+
+The existing shared method gate fixtures now include current Anima block,
+LTX attention and SDXL checkpoint identity/metadata loader boundaries. Their
+method assertions remain intact. The REPA topology test now follows the shipped
+Iris partition allowance while retaining TREAD/BlockSkip refusal assertions.
+The broader integration goal remains active; ReLoRA public acceptance still
+requires the remaining extended options and official-weight GPU evidence.
+
+Verification:235 unique related CPU cases pass across the final127-case joint
+method/component/REPA/TE/MNT/rewiring run, the72-case shared-gate/resume/pruning
+run (33 overlap) and79-case checkpoint-input/MNT run (10 overlap). Two physical
+CUDA transfer cases are skipped. The six changed backend files compile and
+normal API-root plus both changed production modules/new tests import with CUDA
+uninitialized. Receipts: TEMP/iris-relora-extended-final.txt,
+iris-relora-shared-gates-final.txt and iris-relora-mnt-offload-final.txt. The385
+option generator/check agree. Frontend static review confirms method refusal
+still comes from served capabilities; owner build/type-check remains pending.
+Main remains7d24f293; observed GPU usage was20074MiB/100%, so no GPU acceptance
+was attempted. No server lifecycle command was issued.

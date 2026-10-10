@@ -172,7 +172,9 @@ def test_iris_repa_gate_preserves_other_topology_feature_refusals():
     for hybrid in (False,True):
         selected=default_hybrid_spec(spec,stream_widths(cfg.model)) if hybrid else spec
         validate_training_features(dict(dit_rewiring_spec=selected,repa_enable=True),"iris_3b")
-        for key in ("tread_enable","blockskip_enable","dit_partition_training_enabled"):
+        validate_training_features(dict(dit_rewiring_spec=selected,repa_enable=True,
+                                        dit_partition_training_enabled=True),"iris_3b")
+        for key in ("tread_enable","blockskip_enable"):
             with pytest.raises(ValueError,match="incompatible"):
                 validate_training_features(dict(dit_rewiring_spec=selected,repa_enable=True,**{key:True}),"iris_3b")
 

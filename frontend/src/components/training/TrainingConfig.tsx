@@ -6790,6 +6790,23 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               </div>
             )}
 
+            {isIris3BModel && (
+              <div className="pt-2 border-t border-gray-700 space-y-2">
+                <label className="block text-xs text-gray-400">Checkpointed Patch-Trunk Blocks</label>
+                <input type="number" min={0} step={1} placeholder="auto"
+                  value={params.dit_gradient_checkpointing_blocks ?? ""}
+                  onChange={(e) => updateParam("dit_gradient_checkpointing_blocks",
+                    e.target.value === "" ? null : Number(e.target.value))}
+                  className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200" />
+                <p className="text-xs text-gray-500">
+                  Empty uses every trunk block when gradient checkpointing is enabled.
+                  A count selects the prefix; pixel refinement follows the global switch.
+                  Swapped trunk blocks remain checkpointed. The server validates the model's saved depth.
+                  Lower counts trade activation memory for less recomputation; Iris performance is unmeasured.
+                </p>
+              </div>
+            )}
+
             {(isQwenImage21Model || isMingImageModel || isAnimaModel(baseModelPath)) && (
               <div className="pt-2 border-t border-gray-700 space-y-2">
                 <div className="flex items-center space-x-2">

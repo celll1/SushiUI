@@ -105,13 +105,14 @@ def rewired_forward(model,x,t,y,capture=(),y_mask=None):
     else:y=model.y_embedder(y)
     if model.y_pos_embedding is not None:y=y+model.y_pos_embedding[:,:y.shape[1]].to(y.dtype)
     prefix=y.shape[1];rope_txt=model._fetch_rope_txt(prefix,x.device)
+    from .checkpointing import main_policy
     policy=model.activation_checkpointing if model.training else 'none'
     every=model.ac_selective_every;features={}
     def coarse_main(context,value,h,w,text_count):
         return model._fetch_rope_img((h,w),value.device),(h,w)
     def execute_main(index,value,context):
         rope,current_grid=context
-        image,text=ac.run(model.blocks[index],(value[:,prefix:],value[:,:prefix],cond,rope,rope_txt),policy,index,every)
+        image,text=ac.run(model.blocks[index],(value[:,prefix:],value[:,:prefix],cond,rope,rope_txt),main_policy(model,policy,index),index,every)
         if index+1 in capture:features[index+1]=_capture(image,current_grid,grid)
         return torch.cat((text,image),dim=1)
     tokens=_stream(model,torch.cat((y,s),dim=1),'main',grid,prefix,

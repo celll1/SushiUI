@@ -20,3 +20,7 @@ Routing gathers image tokens and their RoPE rows together, retains every text
 token, and scatters image tokens back before pixel refinement. Stochastic depth
 excludes the routed span. Selection is outside checkpoint recomputation; inference
 and default forwards do not route tokens. Both features share the RNG record.
+
+Trunk checkpoint regions may be limited to a training-configured prefix; pixel
+regions retain the global policy. Mutable-swapped trunk blocks always retain
+checkpointing. The same prefix resolver is used by SushiUI rewired forwards.

@@ -1636,6 +1636,11 @@ def _apply_dit_checkpoint_contract(
         depth = inspect_artifact(base_model_path, require_weights=False).configs["transformer"]["n_layers"]
         block_limit(train_config, depth)
         block_limit(train_config, depth, partition=True)
+    if architecture == "iris_3b":
+        from core.models.iris_3b.loader import inspect_package
+        from core.models.iris_3b.checkpointing import block_limit
+        depth = inspect_package(base_model_path)[0].model.depth
+        block_limit(train_config, depth)
     if architecture == "anima":
         from core.models.anima.residual_unet import preflight_artifact
         from core.models.anima.checkpointing import block_limit

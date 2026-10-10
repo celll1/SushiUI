@@ -27538,7 +27538,9 @@ components:
             that declare partial DiT checkpoint support. Null selects the
             architecture policy; validation against the actual depth occurs
             before training begins. Ming applies this count to main-stream blocks only;
-            its refiners follow the global gradient_checkpointing switch.
+            its refiners follow the global gradient_checkpointing switch. Iris applies
+            the count to its patch trunk only; pixel blocks follow the global switch,
+            and swapped trunk blocks remain checkpointed regardless of the prefix.
         dit_partition_gradient_checkpointing_blocks:
           type: integer
           nullable: true

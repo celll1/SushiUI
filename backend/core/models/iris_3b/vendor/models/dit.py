@@ -1,4 +1,4 @@
-# Adapted for SushiUI: optional training dropout/routing; provenance in UPSTREAM.md.
+# Adapted for SushiUI: optional training dropout/routing/checkpoint prefix; provenance in UPSTREAM.md.
 """Dual-level pixel-space diffusion transformer, the Iris model.
 
 Level 1 (patch stage): text-conditioned transformer over p x p patch tokens.
@@ -337,6 +337,7 @@ class IrisDiT(nn.Module):
                 block_skip_config["protect_start"], block_skip_config["protect_end"], s.device,
                 exclude=set(range(route_start,route_end)) if kept_indices is not None else None)
             eligible, inv_keep = set(eligible_indices), 1.0 / (1.0-rate)
+        from core.models.iris_3b.checkpointing import main_policy
         features: dict[int, torch.Tensor] = {}
         for i, block in enumerate(self.blocks):
             if kept_indices is not None and i == route_start:
@@ -345,7 +346,7 @@ class IrisDiT(nn.Module):
                 rope_img = full_rope.index_select(0,kept_indices)
             if skip_mask is None or not skip_mask[i]:
                 previous_s, previous_y = s, y
-                s, y = ac.run(block, (s, y, cond, rope_img, rope_txt), policy, i, every)
+                s, y = ac.run(block, (s, y, cond, rope_img, rope_txt), main_policy(self,policy,i), i, every)
                 if i in eligible:
                     s = previous_s + (s-previous_s)*inv_keep
                     y = previous_y + (y-previous_y)*inv_keep

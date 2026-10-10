@@ -27,6 +27,8 @@ def validate_training_options(options):
     validate_training_components(options)
     validate_stochastic_depth(options)
     validate_token_routing(options)
+    from .checkpointing import block_limit
+    block_limit(options)
     choice = options.get('train_adapter', TRAINING_DEFAULTS['train_adapter'])
     if choice is not None and type(choice) is not bool:
         raise ValueError('Iris train_adapter requires a boolean or null')

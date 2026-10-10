@@ -1993,3 +1993,61 @@ open; no experimental recipe is adopted here.
 Final related CPU regression passes210 cases, then the strengthened routing suite
 passes20 including two added actual combined cases, for212 distinct cases. Changed
 backend files pass py_compile and real imports with CUDA uninitialized.
+
+
+### Partial patch-trunk checkpointing and ordinary RNG continuation
+
+The existing `dit_gradient_checkpointing_blocks` now applies to Iris, including
+native, residual and hybrid forwards. Null preserves the native global policy;
+0 disables trunk checkpoint regions; an explicit count checkpoints a prefix.
+Pixel regions and hybrid refiners follow the global checkpoint switch. A count
+cannot turn checkpointing on when that switch is off. Mutable-swapped main blocks
+retain checkpointing outside the prefix, with the ownership boundary computed
+from trunk plus pixel blocks. This avoids retaining storage that the conductor
+will reuse. A CPU ring1 oracle compares input gradients within rtol1e-5/atol1e-7 and
+fused-updated weights exactly with the resident reference; this is not physical CUDA transfer acceptance.
+
+Validation reads native depth from the package header before weight load, rather
+than trusting the released24-block count. Raw YAML and constructors reject bool,
+noninteger, negative and excessive values; legacy raw Qwen spellings are resolved
+with conflict checks. API/YAML/edit/default/description parity is checked against
+tiny saved depth2. The frontend exposes the count independently of tiled training,
+which remains unsupported for Iris. Input types and PARAM_KEYS/pass-through,
+edit/preset and existing create/error paths are statically reviewed. The count is
+retained while the global switch is off and only affects execution when enabled.
+Owner build/typecheck/browser and public worker checks remain outstanding.
+
+Actual full/LoRA prefix0/1/2 save-at-step2 then continue-to-step4 initially failed
+on final weights, exposing an ordinary Iris resume gap: only randomized trunk
+features recorded Torch RNG, although native noise and timesteps also consume it.
+All new Iris training checkpoints now record the same version1 CPU/selected-device
+CUDA RNG record and restore it once before the first resumed batch. The legacy
+`iris_stochastic_rng_state` key is retained for compatibility. This supersedes the
+earlier default/off no-record behavior. Older missing-record checkpoints still
+load, but cannot establish exact RNG continuation; CUDA/device migration remains
+unaccepted. The corrected CPU test checks exact noisy RGB/time/text suffixes,
+exact LoRA final weights and full rtol1e-6/atol1e-7, plus eval samples. A fixture
+mistakenly passed gradient_checkpointing as a constructor keyword and omitted
+required training_method in one refusal request; those tests were corrected.
+The transfer fixture also initially omitted the mutable optimizer fence protocol;
+its fused-update oracle now follows the existing conductor contract.
+
+The new suite passes39 CPU cases: native/residual/hybrid prefix/global policies,
+all parameter gradients, mutable transfer replay, real trainer/sample/resume and
+preload/API/YAML guards. Changed backend files pass py_compile and real import
+with CUDA uninitialized. Throughput, memory savings, official-weight GPU, all
+MNT/EMA/fused/REPA/randomized-depth combinations and held quality remain unverified.
+The census is147 bounded CPU,5 bounded GPU,6 pending refusals,44 foreign-model
+static reviews,181 unassessed and2 notices, total385.
+
+Main a8b37659 adds private full-channel depthwise skip restoration:12 CPU cases,
+200 matched frozen-body updates and129,024 new weights, but held face/limb/color
+quality still fails despite lower field error. The temporary wrapper is explicitly
+not publicly exported and its preview misses capture overhead. Its rejected recipe
+does not change Iris topology, initialization, quality acceptance or defaults.
+
+The final related regression run passes322 CPU cases with CUDA uninitialized,
+including existing mutable memory, stochastic depth, TREAD, REPA, dataset rebase,
+concept continuation and configuration/capability suites. The16 existing mutable
+optimizer-test scheduler warnings are reported by pytest; no GPU or owner build
+acceptance is implied.

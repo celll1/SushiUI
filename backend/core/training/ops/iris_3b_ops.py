@@ -33,6 +33,10 @@ def load_components(trainer):
         raise ValueError("Iris uses native RGB pixels and has no VAE")
     from core.models.iris_3b.relora_artifacts import resume_base
     selected_path=resume_base(trainer)
+    from core.models.iris_3b.checkpointing import block_limit,configure
+    if block_limit(trainer.config) is not None:
+        from core.models.iris_3b.loader import inspect_package
+        block_limit(trainer.config,inspect_package(selected_path)[0].model.depth)
     if trainer.config.get('tread_enable',TRAINING_DEFAULTS['tread_enable']):
         from core.models.iris_3b.loader import inspect_package
         from core.models.iris_3b.training_contract import validate_token_routing
@@ -76,6 +80,7 @@ def load_components(trainer):
     trainer.vae_latent_channels = 3
     trainer.layer_offload_conductor = None
     trainer.transformer.activation_checkpointing = "full" if trainer.gradient_checkpointing else "none"
+    configure(trainer.transformer,dict(trainer.config,blocks_to_swap=trainer.blocks_to_swap))
     setup_attention_backend(trainer)
 
 

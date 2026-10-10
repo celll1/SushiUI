@@ -15782,7 +15782,8 @@ class TrainingRunCreateRequest(BaseModel):
         le=16384,
     )
     dit_gradient_checkpointing_blocks: Optional[int] = Field(
-        default=TRAINING_DEFAULTS["dit_gradient_checkpointing_blocks"], ge=0
+        default=TRAINING_DEFAULTS["dit_gradient_checkpointing_blocks"], ge=0,
+        description='Optional checkpointed transformer-block count for architectures that declare partial DiT checkpoint support. Null selects the architecture policy; validation against the actual depth occurs before training begins. Ming applies this count to main-stream blocks only; its refiners follow the global gradient_checkpointing switch. Iris applies the count to its patch trunk only; pixel blocks follow the global switch, and swapped trunk blocks remain checkpointed regardless of the prefix.'
     )
     dit_partition_gradient_checkpointing_blocks: Optional[int] = Field(
         default=TRAINING_DEFAULTS["dit_partition_gradient_checkpointing_blocks"], ge=0
@@ -15805,6 +15806,10 @@ class TrainingRunCreateRequest(BaseModel):
         if architecture == "iris_3b":
             from core.models.iris_3b.training_contract import validate_training_options
             validate_training_options(self.model_dump())
+            from core.models.iris_3b.checkpointing import block_limit
+            if block_limit(self.model_dump()) is not None:
+                from core.models.iris_3b.loader import inspect_package
+                block_limit(self.model_dump(),inspect_package(self.base_model_path)[0].model.depth)
         if architecture == "anima":
             from core.models.anima.partition_training import validate_training_options
             validate_training_options(self.model_dump(), method=self.training_method)

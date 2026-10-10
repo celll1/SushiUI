@@ -9,6 +9,7 @@ class Iris3BArchHandler(ArchHandler):
     name = "iris_3b"
     wiring = IRIS_3B_WIRING
     pixel_align = 16
+    dit_checkpoint_block_count = 24
     timestep_convention = "t0"
     velocity_sign = "eps_minus_x0"
     cfg_null_stage = "caption"

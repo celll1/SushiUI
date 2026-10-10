@@ -5628,9 +5628,8 @@ class BaseTrainer(ABC):
                 "version": live_random[0], "state": list(live_random[1]),
                 "gauss_next": live_random[2],
             }
-            if self.block_skip_config is not None or self.tread_config is not None:
-                from core.models.iris_3b.training_rng import capture
-                state_serializable["iris_stochastic_rng_state"] = capture(self.device)
+            from core.models.iris_3b.training_rng import capture
+            state_serializable["iris_stochastic_rng_state"] = capture(self.device)
         temporary_state = state_file.with_suffix(".json.tmp")
         with open(temporary_state, 'w') as f:
             json.dump(state_serializable, f, indent=2)
@@ -17285,7 +17284,7 @@ class BaseTrainer(ABC):
         if concept_config and resume_from_checkpoint and global_step > 0 and resume_training_state is None:
             raise ValueError("Cannot resume concept batch order without matching training state")
         if resume_training_state is not None:
-            if getattr(self,"is_iris_3b",False) and (self.block_skip_config is not None or self.tread_config is not None):
+            if getattr(self,"is_iris_3b",False):
                 self._iris_pending_stochastic_rng = resume_training_state.get("iris_stochastic_rng_state")
             if self._concept_multiplier_active:
                 self._occurrence_pending_gradients = resume_training_state.get("occurrence_gradients")

@@ -55,6 +55,15 @@ def validate_repa_options(options):
         raise ValueError("Iris REPA requires repa_target_source=pixel; latent stems require a VAE")
 
 
+def validate_vae_options(options):
+    from core.training.vae_swap import resolve_vae_swap_source
+    bundle=options.get("bundle_vae",TRAINING_DEFAULTS["bundle_vae"])
+    if bundle is not None and type(bundle) is not bool:
+        raise ValueError("Iris bundle_vae requires a boolean or null")
+    if bundle or options.get("vae_path") or resolve_vae_swap_source(options):
+        raise ValueError("Iris uses native RGB pixels without a VAE; bundling or swapping a VAE is unavailable")
+
+
 def validate_training_options(options):
     resolve_training_attention_impl(options)
     from .attention import validate_query_chunk_tokens
@@ -73,6 +82,7 @@ def validate_training_options(options):
         if type(options.get(key, TRAINING_DEFAULTS[key])) is not bool:
             raise ValueError(f"Iris {key} requires a boolean")
     validate_training_components(options)
+    validate_vae_options(options)
     validate_crop_loss(options)
     from .blockskip import validate as validate_blockskip
     validate_blockskip(options)

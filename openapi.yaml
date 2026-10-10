@@ -27368,6 +27368,7 @@ components:
             section), `false` for all other architectures (their loaders fall back to
             the default VAE resolution when the section is absent). An explicit
             boolean always wins. Ignored for LoRA and for pixel-space MiniT2I (no VAE).
+            Iris has no VAE: null/false are accepted, while true is refused before weights load.
           example: null
         use_flash_attention:
           type: boolean
@@ -29018,6 +29019,7 @@ components:
         vae_dtype:
           type: 'string'
           default: 'fp16'
+          description: VAE compute dtype; retained but unused for native RGB Iris training.
         mixed_precision:
           type: 'boolean'
           default: true
@@ -29795,6 +29797,7 @@ components:
         sdxl_micro_conditioning:
           type: 'boolean'
           default: true
+          description: SDXL/Chimera size and crop conditioning. Unused for Iris, which has no matching input.
         vae_swap_source:
           type: 'string'
           default: ''
@@ -29802,7 +29805,8 @@ components:
             VAE to migrate this full fine-tune to, as `registry:<key>` (a family
             in the shared VAE table), `file:<path>` (a standalone VAE file or
             diffusers directory) or `model:<path>` (the VAE inside another full
-            checkpoint). Empty keeps the base model's own VAE.
+            checkpoint). Empty keeps the base model's own VAE. Iris native RGB training
+            refuses every nonempty swap source and active legacy sdxl_vae_type alias.
 
             Candidates and their per-architecture compatibility come from
             `GET /training/vae-sources`. The latent input/output layers are

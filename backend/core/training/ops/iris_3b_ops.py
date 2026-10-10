@@ -33,8 +33,6 @@ def load_components(trainer):
     validate_selection(trainer.attention_backend)
     if getattr(trainer, "train_text_encoder", False):
         raise ValueError("Iris text-encoder training integration is pending")
-    if trainer.config.get("vae_path"):
-        raise ValueError("Iris uses native RGB pixels and has no VAE")
     from core.models.iris_3b.relora_artifacts import resume_base
     selected_path=resume_base(trainer)
     from core.models.iris_3b.checkpointing import block_limit,configure

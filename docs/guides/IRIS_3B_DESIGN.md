@@ -3341,3 +3341,53 @@ Flash benefit or image-quality claim is added.
 The census is215 bounded CPU,5 bounded GPU,6 refusal-only,78 foreign static,
 79 unassessed and2 notices (385 total). Main remains at `f9c44b60`; no new
 production U-Net/hybrid initializer needs porting in this turn.
+
+
+### Native RGB component boundaries and dormant settings
+
+Iris now refuses an explicit VAE bundle, nonempty VAE swap source, active legacy
+codec alias or raw VAE path before native weights load. Null/false bundling,
+empty source and the shared legacy neutral values (none/sdxl) remain compatible.
+The contract is enforced for Full/LoRA and both API strictness settings. This
+closes a path where explicit bundling or a raw swap could otherwise be ignored;
+it does not implement pixel-to-codec migration. The shared VAE alignment registry
+now explicitly excludes Iris, and its architecture coverage invariant passes.
+
+Fourteen previously unassessed options have individual evidence. VAE dtype,
+SDXL micro-conditioning and source-disabled calibration settings remain dormant.
+The shared loop records image size/crop metadata for Iris too, but no SDXL
+conditioning argument reaches its native forward. Three dtype spellings × two
+micro-conditioning values × Full/LoRA execute MNT2 updates with VAE absent,
+frozen Qwen parameters and gradients, DiT/adapter-only optimizer ownership,
+step2 native saving, optimizer restoration and step4 continuation. Saved weights
+and metadata have no VAE component. Positive text/image/vision encoder LRs are
+retained in recipe/YAML but do not create optimizer groups for frozen or absent
+components. Their present exclusion does not claim future encoder training is
+impossible; DiT/conditioning-bridge LRs remain supported.
+
+MiniT2I's deprecated label-drop spelling resolves to Iris's architecture default.
+Its simultaneous explicit use with cfg_uncond_drop_rate still refuses under the
+shared resolver; Iris's native CFG setting is cfg_uncond_drop_rate. Legacy
+single-key compatibility is measured. MNT2 checkpoint receipts use complete step2/step4
+windows, rather than assuming a one-update window.
+
+The frontend explains native RGB ownership, dormant VAE/encoder settings and
+provides a schema-backed action to clear restored bundle/swap/legacy aliases.
+It preserves unrelated recipe values, disables the action before schema hydration
+and during submission, and feeds the usual request/preset/edit handlers. VAE and
+swap controls remain hidden by central capabilities; API errors and cancellation
+use existing handlers. This is static review, with owner build/type-check and
+browser checks still pending. OpenAPI documents the refusal and dormant fields.
+Two config-generator fallbacks now read central defaults.
+
+Final gates pass165 distinct CPU cases, including43 new boundary/ownership cases,
+shared component refusals, codec registry coverage, CFG resolution, bridge
+ownership and config-generator regression. Changed backend/test modules pass
+py_compile and real API imports with CUDA uninitialized; OpenAPI parse, census
+regeneration/check and diff checks pass. No new GPU or sample-quality acceptance
+is claimed. Main is still reviewed at f9c44b60.
+
+The census is215 bounded CPU,5 bounded GPU,9 refusal-only,89 foreign static,
+65 unassessed and2 notices (385 total). The 14 classifications describe current
+Iris execution and supported boundaries; they do not turn unused settings into
+implemented capabilities.

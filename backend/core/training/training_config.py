@@ -233,7 +233,7 @@ def _build_train_section(
         "noise_process": p.get("noise_process", "auto"),
         "prediction_target": p.get("prediction_target", "auto"),
         "strict_validation": p.get("strict_validation", False),
-        "sdxl_micro_conditioning": p.get("sdxl_micro_conditioning", True),
+        "sdxl_micro_conditioning": p.get("sdxl_micro_conditioning", _TD["sdxl_micro_conditioning"]),
         "vae_swap_source": p.get("vae_swap_source", _TD["vae_swap_source"]),
         "vae_swap_new_channel_init": p.get("vae_swap_new_channel_init",
                                            _TD["vae_swap_new_channel_init"]),
@@ -579,13 +579,8 @@ def _build_train_section(
     train["anima_attn_mlp_lr_factor"] = p.get("anima_attn_mlp_lr_factor", 1.0)
     train["anima_mod_lr_factor"] = p.get("anima_mod_lr_factor", 1.0)
     train["anima_llm_adapter_lr_factor"] = p.get("anima_llm_adapter_lr_factor", 1.0)
-    # Phase D memory optimisations (Anima only — other archs ignore).
-    # Full-parameter save: embed the VAE into the single-file checkpoint.
-    # None passes through = per-arch default resolved by the adapters
-    # (BUNDLE_VAE_DEFAULTS_BY_ARCH in api/param_defaults.py; sd15/sdxl True,
-    # others False); an explicit boolean always wins.
-    # Read unconditionally; LoRA / pixel-space archs ignore it.
-    train["bundle_vae"] = p.get("bundle_vae", None)
+    # Codec-owning adapters resolve null via the per-architecture defaults.
+    train["bundle_vae"] = p.get("bundle_vae", _TD["bundle_vae"])
     # SenseNova full-fine-tune save format. Written unconditionally (it is not a
     # block-swap option and full FT does not go through that branch); every other
     # architecture reads it and ignores it.

@@ -4650,6 +4650,25 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     select Auto or the native objective above.
                   </p>}
 
+                  {isIris3BModel && <div className="text-xs text-gray-400 space-y-1">
+                    <p>Iris trains RGB pixels without a VAE. VAE dtype and SDXL crop conditioning are unused.
+                      A restored VAE bundle or swap request must be cleared before training.</p>
+                    <p>The Qwen encoder stays frozen. Text, image and vision encoder learning rates do not apply;
+                      use the DiT and conditioning adapter learning rate controls.</p>
+                    {(params.bundle_vae === true || !!params.vae_swap_source
+                      || !!params.sdxl_vae_type && !["none", "sdxl"].includes(String(params.sdxl_vae_type).trim().toLowerCase())) && (
+                      <button type="button" disabled={loading || !schemaTrainingDefaults}
+                        onClick={() => setParams(prev => ({ ...prev,
+                          bundle_vae: schemaTrainingDefaults?.bundle_vae,
+                          vae_swap_source: schemaTrainingDefaults?.vae_swap_source,
+                          sdxl_vae_type: schemaTrainingDefaults?.sdxl_vae_type,
+                        }))}
+                        className="text-blue-300 underline disabled:opacity-50">
+                        Clear restored VAE bundle and swap settings
+                      </button>
+                    )}
+                  </div>}
+
                   {!vaeSwapUnsupported && trainingMethod === "full_finetune" && (
                     <VaeSwapSourceSelector
                       value={params.vae_swap_source ?? ""}

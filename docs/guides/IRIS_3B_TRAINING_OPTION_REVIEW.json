@@ -1528,5 +1528,75 @@
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_query_chunk_test.py",
     "scope": "Iris trunk/PiT の query 行だけを分割し各 site の全 K/V を保持。独立 FP64 oracle と FP32/FP16/BF16 の出力・Q/K/V 全勾配、GQA、bool/additive/query mask・全 mask 行、native/ConvRot の checkpoint 再計算と残存 parameter/input 勾配、native/hybrid Full/LoRA × checkpoint の MNT2/GAS2 save/optimizer resume を CPU 検証。NAG は連結後に適用、context 例外復帰、API/YAML/edit zero reset、不正 raw/negative request 拒否。外部 backend/autocast は mocked kernel の配線 receipt のみ。公式重み GPU の時間/peak memory、全 backend、owner UI/build は未受入。"
+  },
+  "bundle_vae": {
+    "status": "CPU 拒否検証（未実装）",
+    "evidence": "backend/tests/iris_3b_noncomponents_test.py",
+    "scope": "native RGB Iris は VAE/codec を持たない。bundle_vae=true、非空 swap source、active legacy sdxl_vae_type を API strict false/true と raw full/LoRA の両方で重み読込前に拒否。null/false、空 source、legacy neutral none/sdxl は許容。pixel-to-codec migration は未実装であり構造的に永久不可能とは主張しない。"
+  },
+  "vae_swap_source": {
+    "status": "CPU 拒否検証（未実装）",
+    "evidence": "backend/tests/iris_3b_noncomponents_test.py",
+    "scope": "native RGB Iris は VAE/codec を持たない。bundle_vae=true、非空 swap source、active legacy sdxl_vae_type を API strict false/true と raw full/LoRA の両方で重み読込前に拒否。null/false、空 source、legacy neutral none/sdxl は許容。pixel-to-codec migration は未実装であり構造的に永久不可能とは主張しない。"
+  },
+  "sdxl_vae_type": {
+    "status": "CPU 拒否検証（未実装）",
+    "evidence": "backend/tests/iris_3b_noncomponents_test.py",
+    "scope": "native RGB Iris は VAE/codec を持たない。bundle_vae=true、非空 swap source、active legacy sdxl_vae_type を API strict false/true と raw full/LoRA の両方で重み読込前に拒否。null/false、空 source、legacy neutral none/sdxl は許容。pixel-to-codec migration は未実装であり構造的に永久不可能とは主張しない。"
+  },
+  "vae_dtype": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/tests/iris_3b_noncomponents_test.py",
+    "scope": "現行 native RGB Iris は VAE encoding/codec calibration/SDXL time_ids を消費しない。dtype fp32/fp16/bf16 × micro true/false × full/LoRA の実 MNT2 学習で VAEなし・凍結Qwen・step2保存とoptimizer復元step4継続を確認。共有crop metadataは記録されるがSDXL conditioningとして渡されない。paired_spatial/calibration samples7/resolution128 は source空の dormant 設定として保持。全値・codec migration の受入ではない。"
+  },
+  "sdxl_micro_conditioning": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/tests/iris_3b_noncomponents_test.py",
+    "scope": "現行 native RGB Iris は VAE encoding/codec calibration/SDXL time_ids を消費しない。dtype fp32/fp16/bf16 × micro true/false × full/LoRA の実 MNT2 学習で VAEなし・凍結Qwen・step2保存とoptimizer復元step4継続を確認。共有crop metadataは記録されるがSDXL conditioningとして渡されない。paired_spatial/calibration samples7/resolution128 は source空の dormant 設定として保持。全値・codec migration の受入ではない。"
+  },
+  "vae_swap_new_channel_init": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/tests/iris_3b_noncomponents_test.py",
+    "scope": "現行 native RGB Iris は VAE encoding/codec calibration/SDXL time_ids を消費しない。dtype fp32/fp16/bf16 × micro true/false × full/LoRA の実 MNT2 学習で VAEなし・凍結Qwen・step2保存とoptimizer復元step4継続を確認。共有crop metadataは記録されるがSDXL conditioningとして渡されない。paired_spatial/calibration samples7/resolution128 は source空の dormant 設定として保持。全値・codec migration の受入ではない。"
+  },
+  "vae_swap_calibration_samples": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/tests/iris_3b_noncomponents_test.py",
+    "scope": "現行 native RGB Iris は VAE encoding/codec calibration/SDXL time_ids を消費しない。dtype fp32/fp16/bf16 × micro true/false × full/LoRA の実 MNT2 学習で VAEなし・凍結Qwen・step2保存とoptimizer復元step4継続を確認。共有crop metadataは記録されるがSDXL conditioningとして渡されない。paired_spatial/calibration samples7/resolution128 は source空の dormant 設定として保持。全値・codec migration の受入ではない。"
+  },
+  "vae_swap_calibration_resolution": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/tests/iris_3b_noncomponents_test.py",
+    "scope": "現行 native RGB Iris は VAE encoding/codec calibration/SDXL time_ids を消費しない。dtype fp32/fp16/bf16 × micro true/false × full/LoRA の実 MNT2 学習で VAEなし・凍結Qwen・step2保存とoptimizer復元step4継続を確認。共有crop metadataは記録されるがSDXL conditioningとして渡されない。paired_spatial/calibration samples7/resolution128 は source空の dormant 設定として保持。全値・codec migration の受入ではない。"
+  },
+  "text_encoder_lr": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/tests/iris_3b_noncomponents_test.py",
+    "scope": "現行 Iris は Qwen decoderを凍結し、第二TE・trainable image/vision encoderは未配線。設定済みLRを持つ12 CPU full/LoRA runsでもoptimizerはDiT/adapterのみ、Qwen重み/grad不変、native保存/step4再開を確認。API/YAMLは値を保持。対応LRはunet_lr/adapter_lr。将来encoder trainingの実装可能性を否定しない。"
+  },
+  "text_encoder_1_lr": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/tests/iris_3b_noncomponents_test.py",
+    "scope": "現行 Iris は Qwen decoderを凍結し、第二TE・trainable image/vision encoderは未配線。設定済みLRを持つ12 CPU full/LoRA runsでもoptimizerはDiT/adapterのみ、Qwen重み/grad不変、native保存/step4再開を確認。API/YAMLは値を保持。対応LRはunet_lr/adapter_lr。将来encoder trainingの実装可能性を否定しない。"
+  },
+  "text_encoder_2_lr": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/tests/iris_3b_noncomponents_test.py",
+    "scope": "現行 Iris は Qwen decoderを凍結し、第二TE・trainable image/vision encoderは未配線。設定済みLRを持つ12 CPU full/LoRA runsでもoptimizerはDiT/adapterのみ、Qwen重み/grad不変、native保存/step4再開を確認。API/YAMLは値を保持。対応LRはunet_lr/adapter_lr。将来encoder trainingの実装可能性を否定しない。"
+  },
+  "image_encoder_lr": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/tests/iris_3b_noncomponents_test.py",
+    "scope": "現行 Iris は Qwen decoderを凍結し、第二TE・trainable image/vision encoderは未配線。設定済みLRを持つ12 CPU full/LoRA runsでもoptimizerはDiT/adapterのみ、Qwen重み/grad不変、native保存/step4再開を確認。API/YAMLは値を保持。対応LRはunet_lr/adapter_lr。将来encoder trainingの実装可能性を否定しない。"
+  },
+  "vision_encoder_lr": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/tests/iris_3b_noncomponents_test.py",
+    "scope": "現行 Iris は Qwen decoderを凍結し、第二TE・trainable image/vision encoderは未配線。設定済みLRを持つ12 CPU full/LoRA runsでもoptimizerはDiT/adapterのみ、Qwen重み/grad不変、native保存/step4再開を確認。API/YAMLは値を保持。対応LRはunet_lr/adapter_lr。将来encoder trainingの実装可能性を否定しない。"
+  },
+  "minit2i_label_drop_rate": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/tests/iris_3b_noncomponents_test.py",
+    "scope": "共有 CFG resolver で MiniT2I 専用 legacy spelling。Irisでは値.4を保持してもarch defaultへ解決し、共通cfg_uncond_drop_rateとの同時明示は既存resolverが拒否する。実 full/LoRA の MNT2 学習・保存・再開で legacy単独を確認。Iris用は既に配線されたcfg_uncond_drop_rate。"
   }
 }

@@ -2334,3 +2334,46 @@ compile; real route/trainer imports and test runs leave CUDA uninitialized.
 The generated option census passes its consistency check. Frontend static review
 is complete for this control; owner build/type-check and GPU acceptance remain
 pending.
+
+
+## Optimizer-reset warmup acceptance (2026-10-10)
+
+| Surface | Implemented evidence | Remaining acceptance |
+|---|---|---|
+| `rewarmup_on_optimizer_reset` on/off | Real native Iris full/LoRA, GAS1/2, missing/restored optimizer sidecar and per-group curve/counter checks | Official weights/GPU, fused/mutable/offload Iris resumes, optimizer-class switches, mixed fresh/restored tensors within one group and runtime-retarget combinations |
+| Full FT bridge added on resume | Named load preserves body moments; newly enabled bridge starts fresh and alone receives the ramp | Other trainable-scope/topology changes and GPU |
+| LoRA bridge added on resume | Four constructor refusal cases preserve the checkpoint and enforce recorded target scope | This extension remains unsupported; refusal is not implementation |
+
+The existing shared reset-warmup path is wired through Iris. Sixteen cases resume
+real step4 checkpoints after ordinary two-group training, comparing on/off and
+missing/present optimizer state. Body cosine and bridge linear schedules are
+checked independently at the actual optimizer-step boundary. Warmup composes at
+the resumed scheduler position, with the GAS1/2 axis conversion; the underlying
+curve does not restart. Zero-LR steps preserve each group's parameters while
+moments still accumulate. Restored optimizers keep their original counters;
+fresh ones count only subsequent updates. Four more Full FT cases add a bridge
+that was frozen before saving: named body moments restore and only the new
+bridge gets the fresh ramp. Iris LoRA deliberately requires the same adapter
+target scope, so its four analogous cases verify refusal rather than an extended
+resume capability. No production training algorithm change was needed here.
+
+Four public request-to-YAML-to-edit cases preserve both boolean values and the
+configured warmup. The UI already uses the central default and exposes the
+checkbox only when warmup is positive; its help now explains partial restoration.
+The existing OpenAPI description records fresh-only ramping and Iris LoRA's
+scope constraint. No parameter/default was added. Evaluation moves this one
+option from unassessed to bounded CPU evidence (155 CPU,173 unassessed of385).
+
+Main is now at `a45853c1`. Its private spatial-phase boundary branches have
+bounded layout/gradient/context tests and a200-update Anima fit, but held samples
+still lose heads/figures and show bands/deformed detail. The recipe is rejected
+for a default, has no public topology/optimizer/resume lineage and is not adopted
+for Iris. The default runtime remains unchanged without its private callback.
+
+
+Final related verification:72 CPU cases pass (28 new Iris trainer/refusal/config
+cases plus44 shared rewarmup and component-LR alignment cases). The typed API,
+OpenAPI and central boolean default agree. Test compilation and real imports
+complete with CUDA uninitialized. Census consistency passes; static frontend
+review covers schema default, warmup visibility, boolean persistence and edit
+roundtrip. Owner UI/build/type-check and hardware acceptance remain pending.

@@ -1053,5 +1053,10 @@
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_activation_dispatch_test.py",
     "scope": "virtual CUDA2 telemetryの実BaseTrainer dispatcherでRGB32×48/batch4 family隔離、独立cold-start式によるfast/offload/escalateとmicro2、選択device全query/cap/peak、測定値校正・固定/fused batch縮小禁止・低threshold結果をdefault fitから除外確認。sync/async context引数・mock engine再利用とbudget確認。実tiny full/LoRA constructor・API/YAML/edit8field往復、CUDAavailableでもCPU学習はtelemetryを読まない確認。物理D2H/H2D、実pinned arena/event、GPU割当/VRAM/速度/品質・実micro学習gradient・公開worker・owner UIは未受入。 追加共有preflight: APIの有限/非負float・fraction[0,1]・非負int threshold、raw YAML/constructorの厳格bool/数値/int/mode/budget拒否を重みロード前に確認。nullではなく省略時に中央既定値、0/fraction端点/budget端点保持。API既存coercionとraw型拒否は別契約。GPU転送/性能未受入。"
+  },
+  "rewarmup_on_optimizer_reset": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_optimizer_rewarmup_test.py",
+    "scope": "tiny Iris full/LoRA × GAS1/2 × rewarm on/off。実 step4 checkpoint の optimizer復元／sidecar欠落を比較し、body cosine/bridge linearの各LRを独立式でoptimizer.step直前に照合。fresh momentだけresume位置からrampし、既存schedule位置・復元counterを保持。fullではbridge追加のpartial named loadでbody stateを保持しbridgeだけfresh/ramp。LoRAのbridge追加は保存target scope違いを明示拒否（4拒否case、対応済みとは扱わない）。24実trainer/refusalcase＋4 API/YAML/edit往復。CPU AdamW・2group・同一native topologyのみ。GPU、fused/mutable/offloadの実Iris再開、optimizer種別切替、同一group内mixed fresh/restored、runtime retargetの組合せは未検証。"
   }
 }

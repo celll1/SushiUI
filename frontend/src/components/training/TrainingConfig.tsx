@@ -5330,9 +5330,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <span className="text-xs text-gray-400">Re-apply warmup if a resume resets the optimizer</span>
                 </label>
                 <p className="text-xs text-gray-500 mt-1">
-                  When a resume finds no usable optimizer state, the schedule has already
-                  advanced past its warmup. This re-applies the {lrWarmupSteps}-step ramp
-                  from the resumed step without moving the schedule.
+                  Fresh optimizer moments receive a new {lrWarmupSteps}-step ramp from
+                  the resumed step. Restored moments keep their scheduled rate; the
+                  underlying schedule stays at its original position.
                 </p>
               </div>
             )}

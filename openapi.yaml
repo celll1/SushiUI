@@ -27197,8 +27197,11 @@ components:
 
             The ramp is composed on top of the existing schedule and anchored at
             the resumed step, so the underlying schedule keeps its absolute
-            position (a cosine or plateau segment is not restarted). Every fused
-            optimizer group's scheduler is re-armed, not just the first.
+            position (a cosine or plateau segment is not restarted). This also
+            applies to fused optimizer groups. When only some moments are fresh,
+            only those tensors receive the new ramp; restored tensors keep their
+            scheduled learning rate. Architecture-specific resume scope checks
+            still apply: Iris LoRA refuses changed adapter target scopes.
 
             No effect when the optimizer state restores normally, and none when
             `lr_warmup_steps` is 0.

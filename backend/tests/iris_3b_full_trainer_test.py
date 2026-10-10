@@ -51,7 +51,7 @@ class Encoder:
         return self.encode([prompt])
 
 
-def setup(tmp_path,monkeypatch,text_mode):
+def setup(tmp_path,monkeypatch,text_mode,*,optimizer_options=None):
     from core.training import latent_cache
     monkeypatch.setattr(torch.cuda,'is_available',lambda:False)
     monkeypatch.setattr(latent_cache,'get_cache_base_dir',lambda:str(tmp_path/'cache'))
@@ -63,7 +63,7 @@ def setup(tmp_path,monkeypatch,text_mode):
     owner=FullParameterTrainer(model_path=str(root),output_dir=str(tmp_path/'run'),
         device='cpu',weight_dtype='fp32',training_dtype='fp32',vae_dtype='fp32',
         mixed_precision=False,attention_backend='native',
-        train_config={'seed':17,'text_encoding_mode':text_mode})
+        train_config={'seed':17,'text_encoding_mode':text_mode},**(optimizer_options or {}))
     image=tmp_path/'image.png'
     Image.new('RGB',(32,32),(100,80,60)).save(image)
     dataset=SimpleNamespace(unique_id='iris-tiny',dataset_root=tmp_path,

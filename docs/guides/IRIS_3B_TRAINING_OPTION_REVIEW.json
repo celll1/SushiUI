@@ -632,6 +632,31 @@
   "optimizer": {
     "status": "GPU 一部検証",
     "evidence": "docs/audits/IRIS_3B_GPU_FULL_2026_10.md",
-    "scope": "native PyTorch AdamW: 公式浮動BF16 full全639stateとConvRot＋FP32 LoRA全618stateの2更新→全entry厳密復元→3更新目。full moments BF16、LoRA moments FP32をartifact metadataで確認。API既定のadamw8bitや他optimizer、fused/offload、quality、実API/UIはこの証拠では未受入。"
+    "scope": "native PyTorch AdamW: 公式浮動BF16 full全639stateとConvRot＋FP32 LoRA全618stateの2更新→全entry厳密復元→3更新目。full moments BF16、LoRA moments FP32をartifact metadataで確認。他optimizer、fused/offload、quality、実API/UIはこの証拠では未受入。 追加: API既定名adamw8bitで公式ConvRot＋FP32 LoRA全618stateの厳密復元/step3継続、1190 uint8 stateと実bnb classを確認、native AdamW fallbackを禁止。[bnb GPU audit](../audits/IRIS_3B_GPU_BNB8_2026_10.md)。full BF16でのadamw8bitや全API既定値の受入ではない。"
+  },
+  "optimizer_cautious": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_optimizer_options_test.py",
+    "scope": "tiny Iris実full trainer・通常AdamWで指定flagが無効である旨を名前付き通知し、1更新/保存を完了。Lion Schedule-Freeはfactory/fallback前の拒否を検証。UI capabilityとレシピ復元の静的レビューは[optimizer audit](../audits/IRIS_3B_GPU_BNB8_2026_10.md)。有効RingBuffer経路のIris学習数値、GPU、Block Swap併用、実API/UIは未受入。"
+  },
+  "optimizer_schedule_free": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_optimizer_options_test.py",
+    "scope": "tiny Iris実full trainer・通常AdamWで指定flagが無効である旨を名前付き通知し、1更新/保存を完了。Lion Schedule-Freeはfactory/fallback前の拒否を検証。UI capabilityとレシピ復元の静的レビューは[optimizer audit](../audits/IRIS_3B_GPU_BNB8_2026_10.md)。有効RingBuffer経路のIris学習数値、GPU、Block Swap併用、実API/UIは未受入。"
+  },
+  "optimizer_schedule_free_r": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_optimizer_options_test.py",
+    "scope": "tiny Iris実full trainer・通常AdamWで指定flagが無効である旨を名前付き通知し、1更新/保存を完了。Lion Schedule-Freeはfactory/fallback前の拒否を検証。UI capabilityとレシピ復元の静的レビューは[optimizer audit](../audits/IRIS_3B_GPU_BNB8_2026_10.md)。有効RingBuffer経路のIris学習数値、GPU、Block Swap併用、実API/UIは未受入。"
+  },
+  "optimizer_schedule_free_weight_lr_power": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_optimizer_options_test.py",
+    "scope": "tiny Iris実full trainer・通常AdamWで指定flagが無効である旨を名前付き通知し、1更新/保存を完了。Lion Schedule-Freeはfactory/fallback前の拒否を検証。UI capabilityとレシピ復元の静的レビューは[optimizer audit](../audits/IRIS_3B_GPU_BNB8_2026_10.md)。有効RingBuffer経路のIris学習数値、GPU、Block Swap併用、実API/UIは未受入。"
+  },
+  "optimizer_use_radam": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_optimizer_options_test.py",
+    "scope": "tiny Iris実full trainer・通常AdamWで指定flagが無効である旨を名前付き通知し、1更新/保存を完了。Lion Schedule-Freeはfactory/fallback前の拒否を検証。UI capabilityとレシピ復元の静的レビューは[optimizer audit](../audits/IRIS_3B_GPU_BNB8_2026_10.md)。有効RingBuffer経路のIris学習数値、GPU、Block Swap併用、実API/UIは未受入。"
   }
 }

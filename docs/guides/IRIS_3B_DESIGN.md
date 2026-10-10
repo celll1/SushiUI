@@ -1553,3 +1553,41 @@ recognizable, but visible grid/block artifacts preclude quality acceptance.
 The full GPU audit records image/hash, allocator and instrumentation scope.
 Status polling now uses the measured responsive IPv4 endpoint; historical
 localhost timing overhead must not be interpreted as a model speed difference.
+
+
+### API-default optimizer and Schedule-Free form correction
+
+Official ConvRot Iris LoRA now passes the same bounded 512px lifecycle with the
+API-default optimizer name adamw8bit: every one of618 adapter tensors updates,
+all618 named optimizer entries restore exactly, and step3 alone continues.
+Both sessions prove the actual bitsandbytes AdamW8bit class and1190 uint8 state
+tensors; the probe rejects native AdamW fallback. This does not establish all
+API defaults or full BF16 AdamW8bit training. Evidence and allocator scope are
+in `docs/audits/IRIS_3B_GPU_BNB8_2026_10.md` and its linked JSON.
+
+Six tiny CPU option checks plus full/resume regression pass19 cases. Cautious,
+Schedule-Free, r, weight_lr_power and RAdam are explicitly notified as ignored
+when requested with ordinary AdamW; Lion Schedule-Free refuses before factory
+or fallback. Enabled Iris RingBuffer numeric/GPU acceptance remains open.
+The census now has125 bounded CPU reviews, five bounded GPU reviews,
+253 individual reviews pending and two notices, totaling385.
+
+Static frontend review finds Schedule-Free was shown for both optimizers that
+support cautious, although Lion Schedule-Free is refused by the backend.
+A separate capability now offers it only for AdamW8bit RingBuffer. Optimizer
+changes reset stale Schedule-Free fields from central defaults; restored recipes
+are preserved with a warning and explicit reset action. API field types and
+payload persistence remain unchanged. Owner build/typecheck/browser verification
+and Block Swap combinations remain distinct open gates.
+
+Main was read through8f4c864e: wider Anima skip rank at unchanged LR degrades
+held images, while lower skip-only LR partly recovers them. The private
+per-group-LR initializer lacks public API/provenance and quality acceptance.
+These are experimental controls without runtime-default changes, so they are
+not adopted or claimed as Iris U-net evidence.
+
+
+The saved AdamW8bit-trained adapter also completes production-mixin
+1024px/100-step generation with309 targets, all100 raw predictions finite and
+the adapter SHA matching training. The image is coherent fox/fur/snow; the
+bnb audit records PNG/allocator scope without attributing quality improvement.

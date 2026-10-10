@@ -1820,6 +1820,18 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     }
   }, [params.optimizer, updateParam]);
 
+  useEffect(() => {
+    if (!schemaTrainingDefaults || restoringFromYAMLRef.current
+      || restoredRecipeRef.current?.optimizer === optimizer
+      || OPTIMIZER_CONFIGS[optimizer]?.supportsScheduleFree) return;
+    updateParam("optimizer_schedule_free", schemaTrainingDefaults.optimizer_schedule_free);
+    updateParam("optimizer_use_radam", schemaTrainingDefaults.optimizer_use_radam);
+    updateParam("optimizer_schedule_free_r", schemaTrainingDefaults.optimizer_schedule_free_r);
+    updateParam("optimizer_schedule_free_weight_lr_power", schemaTrainingDefaults.optimizer_schedule_free_weight_lr_power);
+    setLocalScheduleFreeRText(String(schemaTrainingDefaults.optimizer_schedule_free_r ?? ""));
+    setLocalScheduleFreeWeightLrPowerText(String(schemaTrainingDefaults.optimizer_schedule_free_weight_lr_power ?? ""));
+  }, [optimizer, schemaTrainingDefaults, updateParam]);
+
   const loadDatasets = async () => {
     const startTime = performance.now();
     console.log("[TrainingConfig] loadDatasets starting...");
@@ -5329,8 +5341,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   </div>
                 )}
 
-                {/* schedule-free option (Ring Buffer optimizers only) */}
-                {OPTIMIZER_CONFIGS[optimizer]?.supportsCautious && (
+                {/* Lion Schedule-Free is refused by the optimizer. */}
+                {OPTIMIZER_CONFIGS[optimizer]?.supportsScheduleFree && (
                   <div className="space-y-2">
                     <div className="flex items-center space-x-2">
                       <input
@@ -5390,6 +5402,30 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                         </div>
                       </div>
                     )}
+                  </div>
+                )}
+
+                {!OPTIMIZER_CONFIGS[optimizer]?.supportsScheduleFree && (
+                  optimizerScheduleFree || optimizerUseRadam || (schemaTrainingDefaults && (
+                    (params.optimizer_schedule_free_r !== undefined
+                      && params.optimizer_schedule_free_r !== schemaTrainingDefaults.optimizer_schedule_free_r)
+                    || (params.optimizer_schedule_free_weight_lr_power !== undefined
+                      && params.optimizer_schedule_free_weight_lr_power !== schemaTrainingDefaults.optimizer_schedule_free_weight_lr_power)
+                  ))
+                ) && (
+                  <div className="text-xs text-amber-400">
+                    This restored recipe contains Schedule-Free options for an unsupported optimizer.
+                    Choose AdamW 8-bit Ring Buffer or
+                    <button type="button" className="underline ml-1" disabled={!schemaTrainingDefaults}
+                      onClick={() => {
+                        if (!schemaTrainingDefaults) return;
+                        updateParam("optimizer_schedule_free", schemaTrainingDefaults.optimizer_schedule_free);
+                        updateParam("optimizer_use_radam", schemaTrainingDefaults.optimizer_use_radam);
+                        updateParam("optimizer_schedule_free_r", schemaTrainingDefaults.optimizer_schedule_free_r);
+                        updateParam("optimizer_schedule_free_weight_lr_power", schemaTrainingDefaults.optimizer_schedule_free_weight_lr_power);
+                        setLocalScheduleFreeRText(String(schemaTrainingDefaults.optimizer_schedule_free_r ?? ""));
+                        setLocalScheduleFreeWeightLrPowerText(String(schemaTrainingDefaults.optimizer_schedule_free_weight_lr_power ?? ""));
+                      }}>reset Schedule-Free options</button>.
                   </div>
                 )}
 

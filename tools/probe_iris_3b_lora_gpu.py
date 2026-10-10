@@ -17,6 +17,7 @@ def main():
     parser.add_argument('--checkpoint',required=True)
     parser.add_argument('--image',required=True)
     parser.add_argument('--output',required=True)
+    parser.add_argument('--optimizer',choices=['adamw','adamw8bit'],default='adamw')
     args=parser.parse_args()
     root=Path(__file__).resolve().parents[1]
     sys.path.insert(0,str(root/'backend'))
@@ -58,8 +59,22 @@ def main():
         owner.train([data],num_epochs=total,total_steps=total,batch_size=1,
             save_every_n_steps=1,sample_every_n_steps=0,enable_bucketing=False,
             base_resolutions=[512],text_encoding_mode='pre_encoded_cache',latent_encoding_mode='onthefly_gpu',
-            optimizer_type='adamw',lr_scheduler_type='constant',progress_callback=progress,
+            optimizer_type=args.optimizer,lr_scheduler_type='constant',progress_callback=progress,
             max_step_saves_to_keep=3,max_optimizer_saves_to_keep=3)
+    def optimizer_contract(owner):
+        module=type(owner.optimizer).__module__
+        if args.optimizer=='adamw8bit' and not module.startswith('bitsandbytes.'):
+            raise RuntimeError('8-bit optimizer silently fell back')
+        dtypes={}
+        for state in owner.optimizer.state.values():
+            for value in state.values():
+                if isinstance(value,torch.Tensor):
+                    key=str(value.dtype)
+                    dtypes[key]=dtypes.get(key,0)+1
+        if args.optimizer=='adamw8bit' and not dtypes.get('torch.uint8'):
+            raise RuntimeError('No actual 8-bit optimizer state')
+        return dict(requested=args.optimizer,module=module,name=type(owner.optimizer).__name__,
+                    state_tensor_dtypes=dtypes)
     def branch_hashes(owner):
         result={}
         for name,layer in owner.lora_layers.items():
@@ -78,6 +93,7 @@ def main():
         initial=branch_hashes(owner)
         run(owner,2)
         saved=branch_hashes(owner)
+        first_optimizer=optimizer_contract(owner)
         changed=sum(saved[k]!=initial[k] for k in initial)
         if not changed:raise RuntimeError('No adapter tensors updated')
         checkpoint=owner.output_dir/'iris_lora_gpu_step_000002.safetensors'
@@ -115,13 +131,16 @@ def main():
         resumed.load_optimizer_state=restore
         run(resumed,3)
         final=branch_hashes(resumed)
+        final_optimizer=optimizer_contract(resumed)
         if final==saved:raise RuntimeError('Resumed adapter did not update')
         counters=sorted(set(float(s['step']) for s in resumed.optimizer.state.values()))
         if counters!=[3.]:raise RuntimeError('Resumed optimizer counters differ')
         if len(loaded)!=1:raise RuntimeError('Resume loader not called exactly once')
+        if [event['step'] for event in records]!=[1,2,3]:raise RuntimeError('Training progress did not continue')
         result=dict(scope='official ConvRot base + real local Qwen encoder, standalone shared trainer; no live API/UI or quality acceptance',
             implementation=os.environ.get('IRIS_PROBE_COMMIT'),checkpoint=str(Path(args.checkpoint).resolve()),
             source_sha256=hashlib.sha256(source.read_bytes()).hexdigest(),config=config,trainer_options=options,
+            optimizer_contract=dict(first=first_optimizer,final=final_optimizer),
             resolution=512,updates=3,first_updates=2,resume_step=2,changed_tensors_after_two_updates=changed,
             adapter_tensors=len(saved),optimizer_restoration=loaded,final_optimizer_counters=counters,
             progress=records,seconds=time.monotonic()-started,peak_allocated_bytes=torch.cuda.max_memory_allocated(),
@@ -131,6 +150,8 @@ def main():
         result['adapter_path']=str(final_path)
         result['adapter_sha256']=hashlib.sha256(final_path.read_bytes()).hexdigest()
     finally:release(resumed)
+    resumed.load_optimizer_state=original
+    del original
     del resumed
     gc.collect();torch.cuda.empty_cache()
     result['allocated_after_cleanup_bytes']=torch.cuda.memory_allocated()

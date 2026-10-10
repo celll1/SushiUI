@@ -25,6 +25,7 @@ export const FORCED_BF16_ARCHITECTURES = new Set([
 export const OPTIMIZER_CONFIGS: Record<string, {
   label: string;
   supportsCautious?: boolean;
+  supportsScheduleFree?: boolean;
   defaults: {
     beta1?: string;
     beta2?: string;
@@ -43,6 +44,7 @@ export const OPTIMIZER_CONFIGS: Record<string, {
   "adamw8bit_ringbuffer": {
     label: "AdamW 8-bit Ring Buffer",
     supportsCautious: true,
+    supportsScheduleFree: true,
     defaults: { beta1: "0.9", beta2: "0.999", epsilon: "1e-8", weight_decay: "0.01" }
   },
   "lion8bit": {

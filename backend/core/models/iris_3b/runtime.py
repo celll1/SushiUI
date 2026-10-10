@@ -50,20 +50,24 @@ def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, s
     dtype = next(model.parameters()).dtype
     batch = positive.embeddings.shape[0]
     shape = (batch, 3, height, width)
+    current_control=control_context
     if control_context is not None:
-        from .control_network import IrisControlContext, prepare_context
+        from .control_network import IrisControlBundle,control_entries,prepare_context
         from .control_conditioning import IrisControlField
-        if not isinstance(control_context,IrisControlContext) or not isinstance(control_context.field,IrisControlField):
-            raise ValueError("Iris sampling requires its native control context")
-        values=control_context.field.values
-        if (values.shape[0]!=batch or tuple(values.shape[-2:])!=(height,width)
-                or values.device!=next(model.parameters()).device or control_context.box is not None):
-            raise ValueError("Iris sampling control must match the full batch/canvas/device")
-        prepare_context(model,values[:,:1].expand(-1,3,-1,-1),control_context,None)
+        for entry in control_entries(control_context):
+            if not isinstance(entry.field,IrisControlField):
+                raise ValueError("Iris sampling requires its native control context")
+            values=entry.field.values
+            if (values.shape[0]!=batch or tuple(values.shape[-2:])!=(height,width)
+                    or values.device!=next(model.parameters()).device or entry.box is not None):
+                raise ValueError("Iris sampling control must match the full batch/canvas/device")
+            prepare_context(model,values[:,:1].expand(-1,3,-1,-1),entry,None)
     def control_kwargs(copies):
-        if control_context is None:return {}
-        indices=torch.arange(batch,device=control_context.field.values.device).repeat(copies)
-        return dict(control_context=control_context.select(indices))
+        if current_control is None:return {}
+        entries=control_entries(current_control)
+        if not entries:return {}
+        indices=torch.arange(batch,device=entries[0].field.values.device).repeat(copies)
+        return dict(control_context=current_control.select(indices))
     if source is not None:
         if tuple(source.shape) != shape or not torch.isfinite(source).all():
             raise ValueError("Iris source pixels must match the generation batch and dimensions")
@@ -130,6 +134,9 @@ def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, s
     total = len(grid) - 1
     for index, (s, t) in enumerate(zip(grid, grid[1:]), 1):
         check_cancel()
+        if control_context is not None:
+            bundle=control_context if isinstance(control_context,IrisControlBundle) else IrisControlBundle((control_context,))
+            current_control=bundle.at_step(index-1,total)
         if before_step is not None:
             before_step(index-1,total)
         if mask is not None:

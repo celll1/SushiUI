@@ -4346,3 +4346,19 @@ change does not enable public control capabilities. Census stays258 CPU,5 GPU,
 9 refusal-only,89 foreign,20 unassessed and4 notices (385). Code LICENSE and the
 pinned official weights card were re-fetched: both declare Apache-2.0; the card
 also identifies the external Qwen3-VL-4B-Instruct encoder as Apache-2.0.
+
+## Multiple control generation progress (2026-10-10)
+
+Actual Iris generation now consumes request-scoped native control bundles:
+independent conditions, additive branches, per-projection weights and inclusive
+0..1000 windows. CFG/NAG conditions follow each image row; repeated artifact paths
+reuse one loaded module; failures release hooks and restore CPU placement.
+Explicit RGBA alpha supplies mask-control known regions. New CPU cases:69;
+final related regression:524 passed. Changed backend files compile and real
+imports keep CUDA uninitialized. See
+[control training design](IRIS_3B_CONTROL_TRAINING_DESIGN.md) for exact scope.
+
+Public generation capability stays disabled until intake/defaults/OpenAPI,
+preprocessing, layer-info/UI and official-weight acceptance are complete. Training
+runner/standard-control acceptance and20 unassessed public control-training rows
+remain pending. Main7d24f293 was inspected read-only and left untouched.

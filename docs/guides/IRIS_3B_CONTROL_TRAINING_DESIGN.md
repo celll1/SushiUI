@@ -356,6 +356,55 @@ windows/layer weights, preprocessing/cache, standard native control, public
 runner/API/UI capability enablement and official-weight GPU acceptance remain
 required. All 20 public control-option rows remain unassessed.
 
+## Multiple native controls in the generation mixin (2026-10-10)
+
+`IrisControlBundle` combines explicit contexts. Each projection receives the sum
+of branch residuals computed from the same original hidden input, not sequentially
+modified branch inputs. Each branch has a finite scalar strength, optional exact
+native-projection weights, and an ordered integer 0..1000 step range. Bounds use
+inclusive floor-scaled sampling-step indices; all evaluations within a Heun step
+share its active set. Runtime repeats every branch consistently for CFG/NAG,
+validates all fields/options before sampling RNG, and keeps zero/empty/all-zero
+weight cases bit-exact with unconditioned sampling. Physical strength-times-layer
+weight overflow refuses. Partition preparation retains each returned region.
+
+`generation_controls` now reaches actual Iris txt2img/img2img/inpaint sampling
+inside the adapter/attention scopes. It loads compatible native artifacts through
+the manager, resizes RGB or explicit RGBA known-mask conditions (unknown RGB becomes neutral
+gray and fractional alpha blends RGB, matching training), owns independent
+condition fields, reuses repeated artifact paths within a request, and restores
+control modules to CPU after success, cancellation or failure. Configs must carry
+resolved strength/start/end bounds and matching decoded images. Missing conditions
+refuse; separate prompts, reference-guide/style semantics and unresolved named
+preprocessors refuse instead of being ignored. Mask artifacts require explicit
+alpha/known-mask input. This session does not infer a known mask from an RGB image.
+
+45 new bundle CPU cases compare three topologies, three solvers, CFG/NAG and two
+image rows to independent simultaneous projection injection, including overlapping
+windows and per-projection weights. They also cover zero/no-op and malformed
+options. Actual generation cases cover two RGB/RGBA controls, all three solvers,
+txt2img/img2img/inpaint, exact known pixels, decoded-image identity, repeated
+artifact reuse, missing masks and failure cleanup. These are tiny CPU receipts,
+not official-weight GPU residency or network endpoint acceptance.
+
+Actual generation new CPU cases:24. Final related regression:524 passed,
+terminal exit0, covering bundles, generation, independent network/gradient hooks,
+manager/artifacts, controlled sampling/trainer, shared staging and hybrid init.
+Changed backend files compile and real imports keep CUDA uninitialized. Host TEMP
+log: `iris-control-generation-final524.txt`. No physical GPU acceptance is claimed.
+
+Frontend static review found `ControlNetConfig.layer_weights` currently typed as
+`{down,mid,up}`, whereas native control uses exact projection names; existing
+LLLite info hides layers. These are concrete remaining UI/type contracts. No
+frontend source change or owner build/type-check is claimed in this receipt.
+
+Public capability remains disabled pending OpenAPI/intake defaults and error
+contracts, shared preprocessing, native layer-info/UI controls and owner/GPU
+acceptance. Training runner and standard native control are separate pending
+work. The 385-option public census remains unchanged, including20 unassessed
+control-training rows. Main7d24f293 was inspected read-only; no new Iris/U-Net
+structural delta or tracked working change was available.
+
 ## Required next gates
 
 - Extend the private attention bindings to retained-token routing, shared-base
@@ -372,8 +421,9 @@ required. All 20 public control-option rows remain unassessed.
   and feather planners where their semantics match native RGB.
 - Verify public map/planner construction against the implemented full-frame RGB
   weighted objective; extend reduction and seam accounting to partitioned control.
-- Connect generation artifact discovery, strength/window/cleanup and matching
-  image/outpaint conditioning; wire OpenAPI/defaults/types/frontend operations.
+- Finish public generation intake/defaults/errors, shared preprocessing and
+  native layer-info/UI operations; verify mask/outpaint API condition contracts
+  and official-weight device residency for the connected native generation session.
 - Verify actual Full control/LLLite MNT/GAS, optimizer/artifact continuation,
   packed frozen bases, auxiliary/memory combinations and owner/GPU acceptance.
 

@@ -36,7 +36,7 @@ class Iris3BMixin:
     def _iris_3b_preflight(self, params):
         if not self.iris_3b_components:
             raise RuntimeError("Iris-3B is not loaded")
-        for key in ("controlnets", "style_transfer", "style_transfers", "vae_path",
+        for key in ("style_transfer", "style_transfers", "vae_path",
                     "enable_block_swap", "spectrum_enable",
                     "fbcache_enable", "use_torch_compile", "input_latent_id", "vae_tiling"):
             if params.get(key):
@@ -65,6 +65,8 @@ class Iris3BMixin:
     def _iris_3b_generate(self, params, source_image=None, mask_image=None,
                           progress_callback=None, step_callback=None):
         params = self._iris_3b_preflight(params)
+        from core.models.iris_3b.control_generation import request_controls,generation_controls
+        controls=request_controls(params)
         guidance = resolve_guidance(params) | resolve_nag(params)
         components = self.iris_3b_components
         model, cfg, encoder = components['transformer'], components['config'], components['text_encoder']
@@ -98,10 +100,12 @@ class Iris3BMixin:
             from core.models.iris_3b.lora import generation_adapters
             from core.extensions.lora_manager import lora_manager
             from api.generation_status import add_warning
+            from core.extensions.controlnet_manager import controlnet_manager
             from core.models.iris_3b.attention import attention_backend
             with attention_backend(model,params['attention_type']), generation_adapters(model,params.get("loras"),
                     resolve_path=lora_manager._resolve_lora_path,
-                    warn=lambda message,code:add_warning(message,code)) as adapters:
+                    warn=lambda message,code:add_warning(message,code)) as adapters, generation_controls(
+                    model,controls,width=width,height=height,device=self.device,manager=controlnet_manager) as control:
                 def before_step(index,total):
                     adapters.set_step(index,total)
                     if step_callback is not None:step_callback(index,total)
@@ -114,7 +118,7 @@ class Iris3BMixin:
                     fix_steps=params["img2img_fix_steps"],
                     outpaint_noise_init=params.get("_outpaint_noise_init",False),
                     nag_negative=nag_negative,attention_type=params["attention_type"],
-                    schedule_type=params["schedule_type"])
+                    schedule_type=params["schedule_type"],control_context=control)
             return pixels_to_image(pixels), seed, 0
         finally:
             encoder.to('cpu')

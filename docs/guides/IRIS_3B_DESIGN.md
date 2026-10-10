@@ -2669,3 +2669,65 @@ physical CUDA offload cases skip. Changed Python compiles; real route/training
 imports and tests leave CUDA uninitialized. Census consistency passes:166
 bounded CPU,5 bounded GPU,6 refusal-only,44 foreign static,162 unassessed
 and2 notices, total385. Owner build/type-check and GPU compile acceptance pending.
+
+
+### Public full-rank feature fusion port for Iris (2026-10-10)
+
+| Surface | Implementation and verified CPU subset | Pending acceptance |
+|---|---|---|
+| Declaration/factory | Port main25ce07eb: optional boundary fusion none/full_rank, central default none, layout hash/strict weights, old omitted-field lineage retained | All malformed/legacy artifact combinations beyond current strict tests |
+| Iris trunk/PiT | Fine saved grid plus bilinearly restored actual coarse input/output, independent zero-output1x1 residual correction; PiT packed pixel channel ownership retained | Official-weight GPU gradients/quality/performance |
+| Full training | RGB teacher initialization; float/INT8/ConvRot explicit materialization, structural updates and strict save/reload; single/sharded optimizer continuation | Full native/quantized dtype/swap/partition/EMA combinations |
+| LoRA training/generation | All6 dense families own structural fusion weights once; update/save/native-or-hybrid restore; request-local generation module restoration, strength/range refusal | Packed decomposed pairs remain unsupported; broader GPU combinations |
+| Public API/UI | ASGI schema/inspect/build/validate, counts/workspace and422 invalid-fusion refusal; inherited/none/full-rank editor, graph/count labels | Owner build/type-check/live UI and initializer job acceptance |
+
+This ports the public declaration/factory/operator and editor changes, not the
+private research hook or codec experiment. The shared runtime exposes actual
+coarse input/output to each boundary's owned fusion. Missing/none keeps old
+module state and topology hashes. Full-rank adds3*width² parameters and starts
+with zero output; existing native blocks/widths and default recipes are retained.
+The graph also consults validated server workspace for inherited fusion, so its
+marker reflects the effective operator. Temporary forward storage is a logical
+BF16 estimate per image grid/batch item, excluding autograd and kernel workspace.
+
+Four independent Iris oracle cases cover checkpoint off/on and blocking/pinned
+checkpoint-input policy. Explicit native block wrappers implement trunk pooling,
+text preservation, coarse PiT conditioning and F.conv2d over the three fields,
+without shared rewiring/fusion code. Outputs use rtol1e-5/atol1e-7; all native and
+fusion/input gradients use rtol1e-4/atol1e-7. Every fusion gradient is nonzero.
+These policy cases do not claim structural-module offload or GPU transfer.
+Four additional learned-fusion cases establish exact all-gradient/input/text/
+feature-capture parity for nested rectangular batches, CPU compressed skips and
+encoder replay under none/full/selective-layer checkpointing.
+
+Twelve fitted adapter cases cover6 dense families × native/hybrid resume;
+structural parameters have unique optimizer ownership and remain full module
+payloads, not adapted conv targets. Two actual shared dataset LoRA runs verify
+explicit/latest optimizer continuation. Three actual full trainer cases cover
+float, INT8 and ConvRot source initialization/materialization, optimizer restore
+and preserved source/initialization provenance. Two full artifact cases verify
+single/sharded strict weights and exact optimizer continuation. A public Iris
+mixin generation/cancellation case includes nonzero fusion weights and restores
+module identity and forward/topology ownership. ASGI requests verify declared
+trunk/PiT counts and workspace; fixture-added weights are3*(64²+128²)=61,440.
+These are tiny FP32 numerical receipts, not official-weight quality acceptance.
+
+Static frontend review covers optional types, central inherited default,
+remove-field behavior, dirty/pending/validation errors, revision guards for late
+responses, graph placement and count/workspace interpretation. No owner build
+or server restart is performed. Existing validated apply/cancel workflow owns
+the selection.
+
+Main fda69816 additionally reports bounded Anima public hybrid/codec performance:
+hybrid alone is faster atB1/2/4 while increasing peak allocated storage; combined
+codec behavior depends on batch size. Matched generation still has gridlike
+noise/distorted figures with the Qwen codec, including the swap-only control.
+Codec alignment/quality remains open and those results are not Iris evidence;
+Iris produces native RGB and has no VAE. This fusion port does not adopt a codec
+or claim the same measured speed/VRAM behavior.
+
+Final verification:169 distinct CPU cases pass, covering the new Iris/shared
+fusion cases and related Iris/Anima/Ming/Qwen/hybrid regressions. The real route/
+training imports and tests leave CUDA uninitialized. Anima CPU-autocast and Ming
+rotary-constructor deprecation warnings remain; they are not numerical failures.
+GPU fusion acceptance and owner build/type-check/UI remain pending.

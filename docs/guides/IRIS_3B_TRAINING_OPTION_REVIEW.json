@@ -187,12 +187,12 @@
   "dit_rewiring_mode": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_rewiring_test.py",
-    "scope": "native 二 stream residual／hybrid full と residual LoRA、artifact 継承。追加の backend/tests/iris_3b_hybrid_lora_test.py は teacher 初期化済み hybrid の全4 adapter pair、structural parameter 一意所有・更新、保存／native・hybrid resume／生成後 module identity 復元、実 dataset 明示・latest 継続を検証。hybrid swap／partition と actual-weight GPU は未受入。REPA の個別証拠は repa_enable 行。"
+    "scope": "native 二 stream residual／hybrid full と residual LoRA、artifact 継承。追加の backend/tests/iris_3b_hybrid_lora_test.py は teacher 初期化済み hybrid の全4 adapter pair、structural parameter 一意所有・更新、保存／native・hybrid resume／生成後 module identity 復元、実 dataset 明示・latest 継続を検証。hybrid swap／partition と actual-weight GPU は未受入。REPA の個別証拠は repa_enable 行。 main25ce07ebの公開full_rank feature fusionを移植。iris_3b_feature_fusion_testでtrunk/PiT独立3field conv式の出力・全gradient、nested/長方形batch/encoder replay、全6 dense family LoRA所有権・更新・native/hybrid復元・生成後identity/取消復帰、実LoRA明示/latest optimizer継続、float/INT8/ConvRot full学習・復元、single/sharded optimizer一致継続、ASGI schema/inspect/build/validate/count/workspace/422拒否をCPU確認。公式weight GPU品質/速度/VRAM・全dtype/swap/partition・owner UI/buildは未受入。default none/旧hashを保持。"
   },
   "dit_rewiring_spec": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_rewiring_test.py",
-    "scope": "native 二 stream residual／hybrid full と residual LoRA、artifact 継承。追加の backend/tests/iris_3b_hybrid_lora_test.py は teacher 初期化済み hybrid の全4 adapter pair、structural parameter 一意所有・更新、保存／native・hybrid resume／生成後 module identity 復元、実 dataset 明示・latest 継続を検証。hybrid swap／partition と actual-weight GPU は未受入。REPA の個別証拠は repa_enable 行。"
+    "scope": "native 二 stream residual／hybrid full と residual LoRA、artifact 継承。追加の backend/tests/iris_3b_hybrid_lora_test.py は teacher 初期化済み hybrid の全4 adapter pair、structural parameter 一意所有・更新、保存／native・hybrid resume／生成後 module identity 復元、実 dataset 明示・latest 継続を検証。hybrid swap／partition と actual-weight GPU は未受入。REPA の個別証拠は repa_enable 行。 main25ce07ebの公開full_rank feature fusionを移植。iris_3b_feature_fusion_testでtrunk/PiT独立3field conv式の出力・全gradient、nested/長方形batch/encoder replay、全6 dense family LoRA所有権・更新・native/hybrid復元・生成後identity/取消復帰、実LoRA明示/latest optimizer継続、float/INT8/ConvRot full学習・復元、single/sharded optimizer一致継続、ASGI schema/inspect/build/validate/count/workspace/422拒否をCPU確認。公式weight GPU品質/速度/VRAM・全dtype/swap/partition・owner UI/buildは未受入。default none/旧hashを保持。"
   },
   "regularization_type": {
     "status": "CPU 一部検証",

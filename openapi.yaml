@@ -20955,7 +20955,7 @@ components:
           example: zero_token_tail_v1
 
     LoadedModelInfo:
-      description: Loaded image/video/audio model facts; Iris-3B uses type iris_3b and native RGB pixel-space generation with no VAE. Iris shared full_finetune and LoRA/LoHa/LoKr/dense DoRA training are registered. Native and exported floating weights plus validated INT8/INT8 ConvRot/FP8 files load through the same model path; unfinished runtime quantization and training controls are reported through schema/arch-capabilities.
+      description: Loaded image/video/audio model facts; Iris-3B uses type iris_3b and native RGB pixel-space generation with no VAE. Iris shared full_finetune and LoRA/LoHa/LoKr/dense DoRA training are registered; native frozen-base LLLite training has bounded CPU runner/update/resume receipts for paired RGB and RGB/RGBA outpaint, with required settings in schema/arch-capabilities. Standard and training preprocessor/cache generation remain pending. Native and exported floating weights plus validated INT8/INT8 ConvRot/FP8 files load through the same model path; unfinished runtime quantization and training controls are reported through schema/arch-capabilities.
       type: object
       additionalProperties: true
       properties:
@@ -30277,12 +30277,14 @@ components:
         controlnet_type:
           type: 'string'
           default: 'standard'
+          description: Iris-3B currently accepts native LLLite only, using a frozen RGB base and paired references or self-supervised outpaint; Standard and training preprocessor/cache generation remain pending.
         controlnet_pretrained_path:
           type: 'string'
           nullable: true
         controlnet_init_from_unet:
           type: 'boolean'
           default: true
+          description: Standard ControlNet can initialize from UNet. Native Iris LLLite creates zero-output projections and does not copy base weights for either flag value.
         lllite_conditioning_channels:
           type: 'integer'
           default: 32

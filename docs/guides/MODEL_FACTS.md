@@ -3515,3 +3515,16 @@ from main bede3ecd. Default1 preserves uniform updates; reduced rates affect ski
 capture/restore modules only. Float/ConvRot CPU update scaling, REST lineage,
 full/LoRA continuation and rollback are verified. It does not set later training
 rates or establish GPU quality. See the latest Iris implementation-table section.
+
+
+### Iris native control training runner
+
+The public runner selects the Iris-specific frozen-base LLLite trainer.
+Paired RGB and self-supervised RGB/RGBA outpaint, native artifacts, inventory
+path weight initialization and MNT/GAS batch-boundary continuation have bounded
+CPU receipts. Seam rings use pixels rather than SD latent cells. Frontend/schema
+contracts expose its required settings. Standard native control and training
+processor/cache generation remain pending; nonempty processor selection is
+refused rather than ignored. Full worker/HTTP, official-weight control GPU and
+owner UI/build receipts remain open. See the latest
+[control design](IRIS_3B_CONTROL_TRAINING_DESIGN.md).

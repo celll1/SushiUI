@@ -1,4 +1,4 @@
-"""Native Iris LLLite lifecycle; public runner acceptance remains separate."""
+"""Native Iris LLLite lifecycle and pre-load runner configuration gates."""
 import inspect
 import json
 from pathlib import Path
@@ -11,21 +11,47 @@ from .controlnet_trainer import ControlNetTrainer
 from .adapters.iris_3b_control_adapter import Iris3BControlAdapter
 
 
+def validate_control_configuration(train, control):
+    """Run before loading the base for both generated YAML and direct construction."""
+    if control.get("type", TRAINING_DEFAULTS["controlnet_type"]) != "lllite":
+        raise ValueError("Iris standard control branch is pending; choose lllite")
+    for key in ("blocks_to_swap", "num_optimizer_groups", "tread_enable", "blockskip_enable",
+                "dit_partition_training_enabled", "qwen_partition_training_enabled"):
+        if train.get(key, TRAINING_DEFAULTS[key]):
+            raise ValueError(f"Iris control {key} integration is pending")
+    if train.get("torch_compile", TRAINING_DEFAULTS["torch_compile"]) != "off":
+        raise ValueError("Iris control torch.compile integration is pending")
+    if train.get("bucket_strategy", TRAINING_DEFAULTS["bucket_strategy"]) != "resize" or train.get("crop_augment_enable", TRAINING_DEFAULTS["crop_augment_enable"]):
+        raise ValueError("Iris control requires aligned resize geometry without crop augmentation")
+    if train.get("latent_encoding_mode", TRAINING_DEFAULTS["latent_encoding_mode"]) == "pre_encoded_cache":
+        raise ValueError("Iris control pre-encoded image crop alignment is pending")
+    for key in ("lllite_conditioning_channels", "lllite_rank"):
+        value=control.get(key,TRAINING_DEFAULTS[key])
+        if type(value) is not int or value < 1:
+            raise ValueError(f"Iris control {key} requires a positive integer")
+    if type(control.get("init_from_unet",TRAINING_DEFAULTS["controlnet_init_from_unet"])) is not bool:
+        raise ValueError("Iris control init_from_unet requires a boolean")
+    if control.get("condition_cache_mode",TRAINING_DEFAULTS["condition_cache_mode"]) not in ("on_the_fly","pre_generate"):
+        raise ValueError("Iris control condition_cache_mode requires on_the_fly or pre_generate")
+    if control.get("conditioning_mode",TRAINING_DEFAULTS["conditioning_mode"]) not in ("preprocessor","outpaint"):
+        raise ValueError("Iris control conditioning_mode requires preprocessor or outpaint")
+    if control.get("condition_preprocessors"):
+        raise ValueError("Iris training condition preprocessors/cache integration is pending; supply paired references or use outpaint")
+
+
 class Iris3BControlTrainer(ControlNetTrainer):
     supports_mask_lllite = True
 
     def __init__(self, **kwargs):
         if ModelLoader.detect_model_type(kwargs.get("model_path")) != "iris_3b":
             raise ValueError("Iris control trainer requires an Iris base package")
-        if kwargs.get("controlnet_type", TRAINING_DEFAULTS["controlnet_type"]) != "lllite":
-            raise ValueError("Iris standard control branch is pending; choose lllite")
         config = dict(kwargs.get("train_config") or {})
+        checked = dict(config)
         for key in ("blocks_to_swap", "num_optimizer_groups", "tread_enable", "blockskip_enable",
                     "dit_partition_training_enabled", "qwen_partition_training_enabled"):
-            if kwargs.get(key, config.get(key, TRAINING_DEFAULTS[key])):
-                raise ValueError(f"Iris control {key} integration is pending")
-        if config.get("torch_compile", TRAINING_DEFAULTS["torch_compile"]) != "off":
-            raise ValueError("Iris control torch.compile integration is pending")
+            if key in kwargs: checked[key] = kwargs[key]
+        control=dict(kwargs, type=kwargs.get("controlnet_type",TRAINING_DEFAULTS["controlnet_type"]))
+        validate_control_configuration(checked,control)
         config["training_method"] = "controlnet"
         kwargs["train_config"] = config
         super().__init__(**kwargs)

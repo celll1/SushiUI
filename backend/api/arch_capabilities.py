@@ -1211,17 +1211,25 @@ _add_training_unsupported(
     "qwen_image_21", "relora",
     "Qwen-Image 2.1 ReLoRA merging is not implemented; use LoRA or full_finetune")
 
-# ControlNet training implements SD1.5 and SDXL adapters only
-# (adapters/controlnet_sd15_adapter.py, adapters/controlnet_sdxl_adapter.py; the
-# selection in controlnet_trainer._create_adapter is `if is_sdxl else sd15`).
-# Z-Image/FLUX.2 are refused explicitly in ControlNetTrainer.__init__; every
-# other architecture would silently build an SD1.5 ControlNet against a DiT.
-for _a in sorted(TRAINING_DECLARED_ARCHS - {"sd15", "sdxl", "sensenova"}):
+# Native Iris uses its dedicated trainer; the generic control trainer owns SD adapters.
+for _a in sorted(TRAINING_DECLARED_ARCHS - {"sd15", "sdxl", "sensenova", "iris_3b"}):
     _add_training_unsupported(
         _a, "controlnet",
         "ControlNet training implements SD1.5 and SDXL adapters only "
         "(controlnet_trainer._create_adapter selects ControlNetSDXLAdapter or "
         "ControlNetSD15Adapter and has no branch for this architecture)")
+
+for _param, _value in (("controlnet_type", "lllite"), ("condition_preprocessors", None), ("bucket_strategy", "resize"),
+                        ("crop_augment_enable", False), ("blocks_to_swap", 0),
+                        ("num_optimizer_groups", 0), ("tread_enable", False),
+                        ("dit_partition_training_enabled", False),
+                        ("qwen_partition_training_enabled", False), ("torch_compile", "off")):
+    _add_training_required_value("iris_3b", _param, _value,
+        "Native Iris control currently uses aligned RGB LLLite with a frozen base; this combination is required",
+        methods=["controlnet"])
+_add_training_required_value("iris_3b", "latent_encoding_mode", "swap_onthefly",
+    "Native Iris control requires aligned on-the-fly RGB resizing",
+    methods=["controlnet"], values=["swap_onthefly", "onthefly_gpu"])
 
 # --- Block Swap -------------------------------------------------------------
 # `blocks_to_swap` is consumed on the training path by the per-arch

@@ -1713,11 +1713,18 @@ def _prepare_training_process_config(
         for key in _TRAINING_SCOPE_FLAGS:
             _normalize_scope_flag(train_config, key, key == "train_unet")
         validate_training_options(train_config)
+        if network_type == "controlnet":
+            from core.training.iris_3b_control_trainer import validate_control_configuration
+            control = network_config.get("controlnet") or {}
+            validate_control_configuration(train_config, control)
     mode, topology = validate_training_rewiring(
         train_config, ModelLoader.detect_model_type(base_model_path))
     train_config["dit_rewiring_mode"] = mode
     train_config["dit_rewiring_spec"] = topology
-    if (mode == "configure" or topology is not None) and network_type not in {"lora", "full_finetune"}:
+    rewiring_methods = {"lora", "full_finetune"}
+    if ModelLoader.detect_model_type(base_model_path) == "iris_3b":
+        rewiring_methods.add("controlnet")
+    if (mode == "configure" or topology is not None) and network_type not in rewiring_methods:
         raise ValueError("Residual rewiring currently supports lora and full_finetune training")
     _apply_dit_checkpoint_contract(base_model_path, train_config)
     _apply_yue2_training_contract(base_model_path, network_type, train_config)
@@ -2975,6 +2982,23 @@ def _resolve_training_sample_config(
         "sensenova_img_cfg_scale": section.get("sensenova_img_cfg_scale", TRAINING_DEFAULTS["sensenova_sample_img_cfg_scale"]),
         "sensenova_cfg_norm": section.get("sensenova_cfg_norm", TRAINING_DEFAULTS["sensenova_sample_cfg_norm"]),
     }
+
+
+def create_controlnet_trainer(**kwargs):
+    """Select the trainer from the base package, never the checkpoint filename."""
+    from core.model_loader import ModelLoader
+    if ModelLoader.detect_model_type(kwargs.get("model_path")) == "iris_3b":
+        from core.training.iris_3b_control_trainer import Iris3BControlTrainer
+        pretrained = kwargs.get("controlnet_pretrained_path")
+        if pretrained:
+            from core.extensions.controlnet_manager import controlnet_manager
+            resolved = controlnet_manager._resolve_controlnet_path(pretrained)
+            if resolved is None or not resolved.is_file():
+                raise ValueError("Iris pretrained control artifact was not found")
+            kwargs = dict(kwargs, controlnet_pretrained_path=str(resolved.resolve()))
+        return Iris3BControlTrainer(**kwargs)
+    from core.training.controlnet_trainer import ControlNetTrainer
+    return ControlNetTrainer(**kwargs)
 
 
 def main():
@@ -4630,7 +4654,6 @@ def main():
 
         elif network_type == 'controlnet':
             print("[TrainRunner] Training method: ControlNet")
-            from core.training.controlnet_trainer import ControlNetTrainer
 
             # Get dtype settings from unified dtype section
             dtype_config = process_config.get('dtype', {})
@@ -4700,7 +4723,7 @@ def main():
             # Stochastic rounding for BF16 parameter updates (RingBuffer optimizers)
             optimizer_stochastic_rounding = train_config.get('optimizer_stochastic_rounding', False)
 
-            trainer = ControlNetTrainer(
+            trainer = create_controlnet_trainer(
                 model_path=run.base_model_path,
                 output_dir=run.output_dir,
                 run_name=run.run_name,

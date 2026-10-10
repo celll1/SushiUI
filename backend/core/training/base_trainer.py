@@ -19773,24 +19773,15 @@ class BaseTrainer(ABC):
                                     weight_t = known_w + (1.0 - known_w) * gate_t
                                     loss_size = (height, width) if self.is_iris_3b else (height // 8, width // 8)
                                     weight_latent = _F.interpolate(weight_t, size=loss_size, mode="nearest")
-                                    # Optional seam-ring boost: add extra loss weight on the
-                                    # GENERATE-side latent cells immediately adjacent to the
-                                    # known region (the boundary the model must render a
-                                    # coherent continuation across). 0 (default) = no boost.
+                                    # Rings use the prediction grid; Iris measures their widths in pixels.
                                     seam_boost = float(self.outpaint_seam_loss_boost)
                                     if seam_boost > 0.0:
                                         known_latent = _F.interpolate(
-                                            (1.0 - gate_t), size=(height // 8, width // 8), mode="nearest"
-                                        )  # 1 on known, 0 on generate (latent res, binary)
+                                            (1.0 - gate_t), size=loss_size, mode="nearest"
+                                        )
                                         dil1 = _F.max_pool2d(known_latent, kernel_size=3, stride=1, padding=1)
                                         ring1 = (dil1 > 0.5).float() * (known_latent <= 0.5).float()  # generate cells touching known
                                         weight_latent = weight_latent + seam_boost * ring1
-                                        # Optional 2nd ring (outpaint_seam_ring_width=2, default 1 =
-                                        # byte-identical to the single-ring behavior above): one more
-                                        # dilation step outward (k=5), weighted at HALF the boost
-                                        # increment -- the seam physics (visible discontinuity +
-                                        # VAE encode-bleed floor) spans roughly the first 1-2 latent
-                                        # cells, not a hard cliff at cell 1.
                                         if int(getattr(self, "outpaint_seam_ring_width", 1)) >= 2:
                                             dil2 = _F.max_pool2d(known_latent, kernel_size=5, stride=1, padding=2)
                                             ring2 = (dil2 > 0.5).float() * (known_latent <= 0.5).float() * (1.0 - ring1)

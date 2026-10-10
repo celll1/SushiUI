@@ -507,8 +507,8 @@ control-training rows remain pending; the385-option census is unchanged.
 
 - Extend the private attention bindings to retained-token routing, shared-base
   lifecycle, packed bases, compile/offload combinations and physical GPU acceptance.
-- Register the native trainer and controlled previews in the real runner/API;
-  complete preprocessing/cache and public optimizer/RNG/dataset continuation
+- Native trainer selection is connected in the real runner with bounded CPU receipts;
+  complete full worker/HTTP, preprocessing/cache and public optimizer/RNG/dataset continuation
   acceptance on nontrivial datasets and official weights, including strict policy
   for missing/corrupt optimizer/state sidecars (artifact-only restore is not a
   full continuation receipt).
@@ -567,3 +567,50 @@ standard native control and the20 unassessed training options remain pending.
 The385-option census remains258 bounded CPU,5 bounded GPU,9 refusal-only,
 89 foreign static,20 unassessed and4 notices; no generation-only work promotes
 training rows. Main7d24f293 was checked read-only and left untouched.
+
+
+## Public native control runner progress (2026-10-11)
+
+The actual ControlNet runner branch now selects `Iris3BControlTrainer` from the
+base-package architecture. Pretrained paths use the generation inventory's
+resolver, including additional directories; this is weight initialization,
+separate from optimizer/cursor continuation. Generated Iris control YAML retains
+bucketing, memory-group, priority and diagnostic settings rather than silently
+dropping them. Native preflight rejects incompatible resize/crop/cache, compile,
+swap, partition and grouped optimizer settings before loading the base.
+
+Schema capabilities now advertise the bounded native LLLite method with required
+settings; Standard remains explicitly refused. The frontend uses the same schema
+contract and supports RGB/RGBA outpaint LLLite without the legacy automatic
+Standard transition. It labels paired input, pending training preprocessing,
+pixel seam rings and weight initialization distinctly. Owner build/type-check
+and real browser acceptance remain pending.
+
+Public outpaint exposed a real seam-boost defect: the weight map used native RGB
+resolution while its rings retained the SD /8 grid. Both now use the chosen loss
+grid; SD behavior is unchanged. An independent per-pixel neighborhood oracle
+checks the two generate-side pixel rings, including fractional inward feather.
+
+New18 bounded CPU cases cover public request/YAML/preflight and the actual
+`main()` constructor expression, with a CPU device override in the harness,
+followed by real native trainer updates/artifacts/optimizer continuation.
+Paired, RGB-outpaint and RGBA-outpaint run with two TE residencies, MNT2/GAS2,
+nondefault crop/anchor/feather/seam/normalization values, and unchanged frozen
+base weights. Related regression:156 passed. Five production backend files
+compile and real imports leave CUDA uninitialized. Frontend actual JSX/function
+cases:34 passed (six new training-operation/default cases). Receipts:
+TEMP/iris-control-runner-final.txt and TEMP/iris-control-training-ui.txt.
+
+These receipts do not represent the full DB-backed worker subprocess or live
+training HTTP lifecycle, official-weight control GPU execution, all optional
+memory/auxiliary combinations, or owner UI acceptance. Training preprocessor
+and cache generation have no current consumer and nonempty processor selection
+is refused before load; implementing both remains required. Standard native
+control and its copy/random initialization also remain required. Generation
+job/HTTP acceptance and its capability promotion remain separate unfinished work.
+
+The exhaustive385-option table now records275 bounded CPU,5 bounded GPU,
+10 refusal-only,89 foreign static,2 unassessed and4 notices. The two unassessed
+rows are controlnet_init_from_unet and condition_cache_mode. The CPU control-type
+receipt covers LLLite and Standard refusal, not Standard implementation.
+Main7d24f293 was inspected read-only; only owner's untracked cache remains.

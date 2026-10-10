@@ -196,13 +196,12 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const [scratchVaeType, setScratchVaeType] = useState("sdxl");
 
   // ControlNet parameters
-  // ControlNet parameters (Phase 3l: migrated to params)
-  const controlnetType = (params.controlnet_type ?? "standard") as "standard" | "lllite";
+  const controlnetType = (params.controlnet_type ?? schemaTrainingDefaults?.controlnet_type) as "standard" | "lllite";
   const controlnetPretrainedPath = params.controlnet_pretrained_path ?? "";
-  const controlnetInitFromUnet = params.controlnet_init_from_unet ?? true;
+  const controlnetInitFromUnet = params.controlnet_init_from_unet ?? schemaTrainingDefaults?.controlnet_init_from_unet;
   const [availableControlNets, setAvailableControlNets] = useState<{path: string; name: string}[]>([]);
-  const llliteConditioningChannels = params.lllite_conditioning_channels ?? 32;
-  const llliteRank = params.lllite_rank ?? 64;
+  const llliteConditioningChannels = params.lllite_conditioning_channels ?? schemaTrainingDefaults?.lllite_conditioning_channels;
+  const llliteRank = params.lllite_rank ?? schemaTrainingDefaults?.lllite_rank;
   const conditionPreprocessors = params.condition_preprocessors ?? [];
   const conditionCacheMode = (params.condition_cache_mode ?? "on_the_fly") as "on_the_fly" | "pre_generate";
   const conditioningMode = (params.conditioning_mode ?? "preprocessor") as "preprocessor" | "outpaint";
@@ -3472,6 +3471,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
         {trainingMethod === "controlnet" && (
           <div className="break-inside-avoid bg-gray-800/50 rounded-lg p-3 space-y-3">
             <h3 className="text-sm font-semibold">ControlNet Settings</h3>
+            {isIris3BModel && <p className="text-xs text-yellow-300">Iris LLLite freezes the base and text encoder. CPU update, resume and preview checks pass; official-weight GPU and owner UI acceptance are pending. Init from UNet does not copy weights into LLLite.</p>}
 
             <div>
               <label className="block text-xs text-gray-400 mb-1">ControlNet Type</label>
@@ -3480,8 +3480,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 onChange={(e) => updateParam("controlnet_type", e.target.value as "standard" | "lllite")}
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               >
-                <option value="standard">Standard (diffusers ControlNetModel)</option>
-                <option value="lllite" disabled={conditioningMode === "outpaint"}>LLLite (kohya-ss sd-scripts compatible){conditioningMode === "outpaint" ? " - unavailable in Outpaint-native mode" : ""}</option>
+                <option value="standard" disabled={isIris3BModel}>Standard (diffusers ControlNetModel){isIris3BModel ? " — Iris branch pending" : ""}</option>
+                <option value="lllite" disabled={conditioningMode === "outpaint" && !isIris3BModel}>{isIris3BModel ? "Native Iris LLLite (RGB / known-mask)" : "LLLite (kohya-ss sd-scripts compatible)"}{conditioningMode === "outpaint" && !isIris3BModel ? " - unavailable in Outpaint-native mode" : ""}</option>
               </select>
             </div>
 
@@ -3494,13 +3494,13 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   updateParam("conditioning_mode", mode);
                   // Outpaint conditioning is structurally incompatible with LLLite
                   // (4-ch crop+mask cond vs. LLLite's hardcoded 3-ch encoder).
-                  if (mode === "outpaint" && controlnetType === "lllite") {
+                  if (mode === "outpaint" && controlnetType === "lllite" && !isIris3BModel) {
                     updateParam("controlnet_type", "standard");
                   }
                 }}
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               >
-                <option value="preprocessor">Preprocessor (paired / aux)</option>
+                <option value="preprocessor">{isIris3BModel ? "Paired reference image" : "Preprocessor (paired / aux)"}</option>
                 <option value="outpaint">Outpaint-native (crop→full)</option>
               </select>
               <p className="text-xs text-gray-500 mt-1">Outpaint-native builds a self-supervised crop-to-full conditioning pair from each dataset item's own image (no paired condition images needed).</p>
@@ -3508,7 +3508,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
             {conditioningMode === "outpaint" && (
               <div className={`text-xs rounded p-2 border ${bucketStrategy === "resize" && !params.crop_augment_enable ? "border-gray-700 bg-gray-900/50 text-gray-400" : "border-yellow-700 bg-yellow-900/20 text-yellow-300"}`}>
-                Outpaint-native conditioning requires <strong>ControlNet Type = Standard</strong>, <strong>Bucketing Strategy = Resize</strong>, and <strong>Crop Augmentation = disabled</strong> (Dataset / Bucketing section). Mismatched settings will fail training at startup.
+                Outpaint-native conditioning requires <strong>ControlNet Type = {isIris3BModel ? "Native Iris LLLite" : "Standard"}</strong>, <strong>Bucketing Strategy = Resize</strong>, and <strong>Crop Augmentation = disabled</strong> (Dataset / Bucketing section). Mismatched settings will fail training at startup.
                 {(bucketStrategy !== "resize" || params.crop_augment_enable) && (
                   <> Current: bucket_strategy=&quot;{bucketStrategy}&quot;, crop_augment_enable={String(!!params.crop_augment_enable)}.</>
                 )}
@@ -3599,7 +3599,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     />
                   </div>
                   <div>
-                    <label className="block text-xs text-gray-400 mb-1">Seam Ring Width (latent cells)</label>
+                    <label className="block text-xs text-gray-400 mb-1">Seam Ring Width ({isIris3BModel ? "pixels" : "latent cells"})</label>
                     <select
                       value={outpaintSeamRingWidth}
                       onChange={(e) => updateParam("outpaint_seam_ring_width", parseInt(e.target.value, 10))}
@@ -3681,7 +3681,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <option key={cn.path} value={cn.path}>{cn.name}</option>
                 ))}
               </select>
-              <p className="text-xs text-gray-500 mt-1">Select an existing ControlNet checkpoint to resume training from</p>
+              <p className="text-xs text-gray-500 mt-1">{isIris3BModel ? "Initialize native control weights. Optimizer/cursor continuation uses Resume from Checkpoint separately." : "Select an existing ControlNet checkpoint to resume training from"}</p>
             </div>
 
             {controlnetType === "lllite" && (
@@ -3691,8 +3691,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <input
                     type="number"
                     value={llliteConditioningChannels}
-                    onChange={(e) => updateParam("lllite_conditioning_channels", parseInt(e.target.value) || 32)}
-                    min="8"
+                    onChange={(e) => updateParam("lllite_conditioning_channels", parseInt(e.target.value) || schemaTrainingDefaults?.lllite_conditioning_channels)}
+                    min={isIris3BModel ? 1 : 8}
                     max="128"
                     className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
                   />
@@ -3702,8 +3702,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <input
                     type="number"
                     value={llliteRank}
-                    onChange={(e) => updateParam("lllite_rank", parseInt(e.target.value) || 64)}
-                    min="4"
+                    onChange={(e) => updateParam("lllite_rank", parseInt(e.target.value) || schemaTrainingDefaults?.lllite_rank)}
+                    min={isIris3BModel ? 1 : 4}
                     max="256"
                     className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
                   />
@@ -3720,6 +3720,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       <input
                         type="checkbox"
                         checked={conditionPreprocessors.includes(pp)}
+                        disabled={isIris3BModel}
                         onChange={(e) => {
                           if (e.target.checked) {
                             updateParam("condition_preprocessors", [...conditionPreprocessors, pp]);
@@ -3733,7 +3734,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     </label>
                   ))}
                 </div>
-                <p className="text-xs text-gray-500 mt-1">Auto-generate condition images when reference images are not provided. Multiple selections = random per image.</p>
+                <p className="text-xs text-gray-500 mt-1">{isIris3BModel ? "Training preprocessor/cache generation is pending. Supply paired reference images or choose Outpaint-native." : "Auto-generate condition images when reference images are not provided. Multiple selections = random per image."}</p>
               </div>
             )}
 
@@ -3742,6 +3743,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <label className="block text-xs text-gray-400 mb-1">Cache Mode</label>
                 <select
                   value={conditionCacheMode}
+                  disabled={isIris3BModel}
                   onChange={(e) => updateParam("condition_cache_mode", e.target.value as "on_the_fly" | "pre_generate")}
                   className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
                 >

@@ -441,8 +441,8 @@
   },
   "max_grad_norm": {
     "status": "CPU 一部検証",
-    "evidence": "backend/tests/iris_3b_scheduler_test.py",
-    "scope": "全9 scheduler（alias含む）× tiny full/LoRA × accumulation 1/2 × global/unet group override。AdamW FP32・layer decay 3 group の LR を独立式と照合し、同一totalの中間 checkpointから optimizer再開。beta1=.8/beta2=.95/eps=1e-6/WD=.04 を実 group 照合、clip=.07 を独立 FP64 norm/scale と全grad照合。optimizer保存上限3で中間状態を保持。18 API/YAML/edit 往復。実weight GPU、他optimizer、runtime retarget、reset時rewarmupの組合せは未検証。"
+    "evidence": "backend/tests/iris_3b_global_gradient_clip_test.py",
+    "scope": "全9 scheduler（alias含む）× tiny full/LoRA × accumulation 1/2 × global/unet group override。AdamW FP32・layer decay 3 group の LR を独立式と照合し、同一totalの中間 checkpointから optimizer再開。beta1=.8/beta2=.95/eps=1e-6/WD=.04 を実 group 照合、clip=.07 を独立 FP64 norm/scale と全grad照合。optimizer保存上限3で中間状態を保持。18 API/YAML/edit 往復。実weight GPU、他optimizer、runtime retarget、reset時rewarmupの組合せは未検証。 main 6631b079 の全 group clip 修正を取り込み。非zero modulation の tiny native full/LoRA・denoiser/bridge 2 group・GAS2・2 optimizer updates。CPU GradScaler有無でunscale後の全gradientを独立共有norm係数と照合し、moment更新・最終weight同値性を確認。45既存fused caseと4 analytical caseを含む関連回帰。GPU FP16、実重み品質は未検証。"
   },
   "max_optimizer_saves_to_keep": {
     "status": "CPU 一部検証",

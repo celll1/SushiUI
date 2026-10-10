@@ -2284,3 +2284,53 @@ review confirms the four image panels and queue retain `text_encoder_path`, the
 server's per-request error reaches their existing failure path and gallery paths
 remain available for local reuse; no frontend code changed in this increment.
 Owner UI/build/type-check and official-weight GPU acceptance remain pending.
+
+
+## Shared all-group gradient clipping adoption (2026-10-10)
+
+| Surface | Implemented evidence | Remaining acceptance |
+|---|---|---|
+| Ordinary `max_grad_norm` across all optimizer groups | Main6631b079 method and both ordinary call sites adopted; analytical norm/update/duplicate/absent-grad tests; real Iris full/LoRA body+bridge groups, accumulation and CPU GradScaler parity | GPU FP16/unscale, mixed-device optimizer groups and official-weight acceptance |
+| Max Grad Norm UI | Schema-owned default, unset/empty handling and shared-group explanation; existing fused-route notice retained | Owner build/type-check and UI execution |
+
+The old ordinary step paths clipped only optimizer group0. This branch now uses
+main's `_clip_global_grad_norm` in both the GradScaler and unscaled step paths:
+it computes one norm over all unique optimizer parameters. Separate native-body,
+bridge, layer-rate and structural groups therefore share the same clipping
+coefficient. Single-group behavior, absent gradients and fused-path policy remain
+unchanged. Only the public correctness fix and its four analytical tests were
+ported from6631b079; its private Anima experiments were not adopted as Iris recipes.
+
+The two new Iris cases each run actual full/LoRA training with separate denoiser
+and bridge groups under two rates, four minibatches, accumulation2 and two AdamW
+updates. Every clipped gradient is compared with an independent FP64 summed
+norm and coefficient. Both groups contribute nonzero gradients and update
+moments. Enabled CPU GradScaler(scale8) exercises scale/backward/unscale/step;
+its unscaled gradients and final parameters match the plain FP32 run. This is
+CPU branch coverage, not GPU FP16 acceptance. The toy config uses nonzero
+modulation initialization so both groups have live gradients on the first step;
+the ordinary zero-initialized fixture legitimately had a zero bridge gradient
+there and was unsuitable for that particular acceptance assertion. Matched LoRA
+initialization seeds are explicit. The official model's initialization is unchanged.
+
+The frontend no longer hardcodes1.0 for this control or its fused-warning gate.
+It consumes the published training default, displays empty while unavailable and
+keeps cleared values unset. Static review confirms zero handling, optional API
+field propagation and the existing fused warning. No API parameter/default changed.
+The option census retains154 bounded CPU/5 bounded GPU/174 unassessed entries;
+`max_grad_norm` evidence and scope are updated, not promoted to broad GPU acceptance.
+
+Main subsequently advanced to `f4e52d61`: a private factory-described boundary
+rank-extension control copies existing coordinates and zero-pads new outputs.
+Although its bounded field loss improves, held samples still degrade and the
+recipe is rejected for default quality. Module reload evidence does not prove
+optimizer/resume acceptance. No Iris capacity/default adoption follows from it.
+
+
+Final verification:232 distinct CPU cases pass (51 shared/global/Iris clipping
+and181 bridge/scheduler/EMA/fused-group/OOM regressions). The adopted helper's AST
+matches6631b079 and both ordinary call sites use it. Changed backend/test files
+compile; real route/trainer imports and test runs leave CUDA uninitialized.
+The generated option census passes its consistency check. Frontend static review
+is complete for this control; owner build/type-check and GPU acceptance remain
+pending.

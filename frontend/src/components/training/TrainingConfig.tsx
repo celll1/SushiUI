@@ -808,8 +808,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   // exists. Mirrors the three conditions in base_trainer.setup_optimizer, and
   // says the same thing base_trainer._warn_grad_clipping_ignored_under_fused
   // says as a trainer notice once the run has started.
+  const maxGradNorm = params.max_grad_norm ?? schemaTrainingDefaults?.max_grad_norm;
   const gradClippingIgnoredReason: string | undefined = (() => {
-    if ((params.max_grad_norm ?? 1.0) <= 0) return undefined;
+    if (maxGradNorm == null || maxGradNorm <= 0) return undefined;
     const fusedOptimizer = ["adafactor", "adamw8bit", "adamw8bit_ringbuffer",
       "lion8bit_ringbuffer"].includes(optimizer);
     const route =
@@ -3764,12 +3765,13 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <input
                 type="number"
                 step="any"
-                value={params.max_grad_norm ?? 1.0}
-                onChange={(e) => updateParam("max_grad_norm", e.target.value === '' ? (undefined as any) : parseFloat(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("max_grad_norm", 1.0); }}
+                value={maxGradNorm ?? ""}
+                onChange={(e) => updateParam("max_grad_norm", e.target.value === '' ? (undefined as any) : parseFloat(e.target.value))}
+                onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("max_grad_norm", undefined); }}
                 min="0"
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               />
-              <p className="text-xs text-gray-500 mt-1">Gradient clipping threshold. 0 disables clipping.</p>
+              <p className="text-xs text-gray-500 mt-1">Clips one shared norm across all optimizer groups. 0 disables clipping.</p>
               {gradClippingIgnoredReason && (
                 <p className="text-xs text-amber-400 mt-1">{gradClippingIgnoredReason}</p>
               )}

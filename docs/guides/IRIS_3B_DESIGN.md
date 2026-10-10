@@ -4175,3 +4175,21 @@ and `iris-guidance-regression-head-baseline.txt` in the verification host's TEMP
 The broad selection is not reported as wholly green. Actual CUDA OOM recovery
 is unverified; the four micro-batch tests exercise its shared two-stage slicing
 and gradient ownership on CPU rather than fabricating a GPU memory failure.
+
+
+### Native control-conditioning foundation (2026-10-10)
+
+`control_conditioning.py` adds explicit full-canvas RGB[/known-mask] encoding,
+main patch and PiT pixel-slot fields, strict region/coarse-grid/batch selection,
+and the shared LLLite linear algebra with protected text-prefix residuals.
+The46 CPU cases verify independent outputs/gradients, official native pixel
+ordering, actual residual U-Net patch-lattice pooling, input/mask normalization,
+invalid-input refusals and six actual native/residual/hybrid frozen-model private
+embedding-hook optimizer checks. BF16 comparisons allow measured affine rounding
+rather than claiming bit parity. Main remains3a9e6063 and is untouched.
+
+This is not a public ControlNet/LLLite method or artifact. Attention bindings,
+shared trainer loss/caching/sampling/save-resume, standard native control branch,
+generation/UI and outpaint objectives remain required. The census retains258 CPU
+and20 unassessed options. The concrete design and remaining gates are in
+[IRIS_3B_CONTROL_TRAINING_DESIGN.md](IRIS_3B_CONTROL_TRAINING_DESIGN.md).

@@ -1,0 +1,88 @@
+# Iris control-training integration
+
+Status: private RGB conditioning geometry and low-rank residual foundations.
+Public ControlNet/LLLite training, condition preprocessing/cache transport,
+control artifacts/generation and outpaint objectives are not implemented by
+this foundation. The twenty associated options remain unassessed in the
+implementation census. See [IRIS_3B_DESIGN.md](IRIS_3B_DESIGN.md).
+
+## Existing boundaries
+
+The shared `ControlNetTrainer` creates an SD15/SDXL adapter and calls the UNet
+residual path in `BaseTrainer.train_step_controlnet`. An Iris transformer is not
+a UNet, has no VAE, uses updated layerwise text prefixes and emits RGB velocity.
+Its standard and low-rank control implementations therefore need native model
+ownership and architecture-tagged artifacts rather than SD checkpoint aliases.
+The existing SD LLLite helper flattens and interpolates a conditioning map in
+one dimension and can repeat batches implicitly. Neither operation represents
+Iris's global two-dimensional patch geometry, text prefix or PiT pixel slots.
+
+## Private foundation
+
+`control_conditioning.py` provides one full-canvas encoder for unit-range RGB
+or RGB plus a unit-range known-mask channel. Only RGB is normalized to[-1,1];
+the fourth channel retains fractional feather values. Encoding precedes region
+selection, so convolution neighborhoods at a partition edge remain those of
+the full canvas. The feature field keeps its explicit patch size and provides
+strict global region/grid lookup and explicit batch index selection.
+
+Main-stream features average the full-resolution field over patch regions and
+integer coarse grids. PiT preserves the row-major pixel positions inside each
+patch and pools only the patch lattice. The native residual U-Net path reshapes
+`[B*patches,p*p,hidden]` to`[B,patches,p*p*hidden]` before spatial pooling; resizing
+the RGB feature image directly would mix different pixel slots and is incorrect.
+The new codec matches that patch-lattice operation at both native and coarse
+resolutions. Learned hybrid spatial codecs will require their own binding and
+policy acceptance; this field does not claim to replace their learned codec.
+
+`IrisLLLiteResidual` uses the shared `LLLiteLinearLayers` down/mid/up algebra
+and zero up initialization. It consumes already-mapped features and an explicit
+prefix length. Prefix residuals are exactly zero; batch repeats, prefix guesses
+and sequence interpolation are refused. PiT callers use the native per-patch
+batch layout. Constructors require explicit dimensions; no API defaults are
+duplicated and no model or public method capability is opened.
+
+## Verified subset
+
+Forty-six CPU cases pass. Independent cell/pixel-slot formulas compare global,
+nonzero-origin, native and coarsened fields plus gradients. The real native
+PixelEmbedder proves pixel order; its grouped patch-grid pooling proves the
+coarse codec differs from image resizing. Encoder checks preserve input RGB and
+soft known masks and demonstrate why full-canvas convolution must precede crops.
+FP32 low-rank outputs match an independent affine formula exactly; BF16 uses a
+bounded rounding tolerance for strided prefix slices and gradient comparisons.
+Zero initialization updates the up layer while protecting text-prefix gradients.
+Invalid images, dimensions, coordinates, grids and batch indices refuse.
+
+Six private-hook tests use actual tiny frozen Iris models: native/residual/hybrid
+cross main/PiT embedding injection. Zero initialization preserves baseline output,
+then two optimizer updates train the control encoder/residual and affect velocity.
+All base parameter bits remain unchanged, receive no gradients and reproduce
+baseline output after hook removal. These test-owned temporary embedding hooks
+prove field/gradient compatibility; they are not the final attention bindings,
+public trainer lifecycle, checkpoint format or request-scoped generation path.
+
+Changed backend files compile and real helper imports complete with CUDA
+uninitialized. Official weights, physical CUDA, resource/quality acceptance and
+frontend/live REST acceptance are unverified for this new control foundation.
+
+## Required next gates
+
+- Bind native attention/image-only residuals with explicit prefix and PiT grid
+  context, including residual/hybrid layouts, checkpoint replay and partitions.
+- Add Iris-specific control trainer/adapters, frozen-base optimizer ownership,
+  model-sigma RGB loss, samples/cancellation and strict save/resume artifacts.
+- Implement the standard native control branch and assess copy/random/pretrained
+  initialization; refuse SD15/SDXL or mismatched Iris payloads before mutation.
+- Route supplied/preprocessed conditions and both cache modes through identical
+  crop/resize geometry. Reuse shared processors and deterministic outpaint crop
+  and feather planners where their semantics match native RGB.
+- Implement known/generate/seam RGB weighting, normalization and cross-seam loss
+  with independent objective and per-item gradient comparisons.
+- Connect generation artifact discovery, strength/window/cleanup and matching
+  image/outpaint conditioning; wire OpenAPI/defaults/types/frontend operations.
+- Verify actual Full control/LLLite MNT/GAS, optimizer/artifact continuation,
+  packed frozen bases, auxiliary/memory combinations and owner/GPU acceptance.
+
+This list preserves the original integration objective. A private zero residual
+or passing layout test does not satisfy the public control-training requirement.

@@ -35,7 +35,7 @@ def validate_options(options):
     if checkpoint is not None and (type(checkpoint) is not int or checkpoint<0):raise ValueError('Iris partition checkpoint depth requires a nonnegative integer or null')
     if config_value(options,'global_rank')>512 or config_value(options,'global_tokens')>256:
         raise ValueError('Iris global summary rank/token bounds exceeded')
-    if config_value(options,'global_adapter_enabled'):
+    if config_value(options,'global_adapter_enabled') and options.get('training_method') != 'controlnet':
         if not config_value(options,'training_enabled') or not options.get('train_unet',TRAINING_DEFAULTS['train_unet']):
             raise ValueError('Iris global summaries require partition training and train_unet')
         if options.get('training_method') not in (None,'full','full_finetune','lora'):

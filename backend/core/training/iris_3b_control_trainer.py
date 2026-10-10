@@ -1,0 +1,97 @@
+"""Native Iris LLLite lifecycle; public runner acceptance remains separate."""
+import inspect
+import json
+from pathlib import Path
+
+from api.param_defaults import TRAINING_DEFAULTS
+from safetensors import SafetensorError
+from core.model_loader import ModelLoader
+from .base_trainer import BaseTrainer, _checkpoint_step_from_name
+from .controlnet_trainer import ControlNetTrainer
+from .adapters.iris_3b_control_adapter import Iris3BControlAdapter
+
+
+class Iris3BControlTrainer(ControlNetTrainer):
+    supports_mask_lllite = True
+
+    def __init__(self, **kwargs):
+        if ModelLoader.detect_model_type(kwargs.get("model_path")) != "iris_3b":
+            raise ValueError("Iris control trainer requires an Iris base package")
+        if kwargs.get("controlnet_type", TRAINING_DEFAULTS["controlnet_type"]) != "lllite":
+            raise ValueError("Iris standard control branch is pending; choose lllite")
+        config = dict(kwargs.get("train_config") or {})
+        for key in ("blocks_to_swap", "num_optimizer_groups", "tread_enable", "blockskip_enable",
+                    "dit_partition_training_enabled", "qwen_partition_training_enabled"):
+            if kwargs.get(key, config.get(key, TRAINING_DEFAULTS[key])):
+                raise ValueError(f"Iris control {key} integration is pending")
+        if config.get("torch_compile", TRAINING_DEFAULTS["torch_compile"]) != "off":
+            raise ValueError("Iris control torch.compile integration is pending")
+        config["training_method"] = "controlnet"
+        kwargs["train_config"] = config
+        super().__init__(**kwargs)
+        if not self.is_iris_3b:
+            raise ValueError("Iris control loaded a different architecture")
+        self.log_prefix = "[Iris Control Trainer]"
+
+    def _freeze_base_models(self):
+        super()._freeze_base_models()
+        self.transformer.requires_grad_(False).eval()
+        self.train_unet = self.train_text_encoder = self.train_image_encoder = False
+
+    def _create_adapter(self):
+        if not self.is_iris_3b:
+            raise ValueError("Iris control adapter requires an Iris transformer")
+        self.adapter = Iris3BControlAdapter(self, self.controlnet_type, self.conditioning_channels)
+
+    def save_checkpoint(self, step, epoch):
+        path = self.output_dir / f"{self.run_name}_step_{step:06d}.safetensors"
+        self.adapter.save_checkpoint(self.controlnet, step, epoch, path)
+
+    def _is_complete_controlnet_checkpoint(self, path):
+        from core.models.iris_3b.control_artifacts import _read
+        try:
+            _, _, spec = _read(path, self.transformer, self.controlnet.control_dimensions)
+            return _checkpoint_step_from_name(Path(path).name) == spec["step"]
+        except (OSError, ValueError, RuntimeError, SafetensorError):
+            return False
+
+    def _find_latest_controlnet_checkpoint(self):
+        candidates = []
+        for path in self.output_dir.glob(f"{self.run_name}_step_*.safetensors"):
+            step = _checkpoint_step_from_name(path.name)
+            if step is not None:
+                candidates.append((step, path))
+        for _, path in sorted(candidates, reverse=True):
+            if self._is_complete_controlnet_checkpoint(path):
+                return path
+        return None
+
+    def _resume_controlnet_weights(self):
+        super()._resume_controlnet_weights()
+        path = getattr(self, "_loaded_checkpoint_path", None)
+        if path is None:
+            return
+        # Sidecars and the control artifact must describe the same update boundary.
+        step = self.adapter.checkpoint_metadata["step"]
+        if _checkpoint_step_from_name(Path(path).name) != step:
+            raise ValueError("Iris control checkpoint filename and metadata step disagree")
+        state_path = Path(path).with_name(Path(path).stem + "_state.json")
+        if state_path.exists():
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            if state.get("global_step") != step:
+                raise ValueError("Iris control checkpoint and training state step disagree")
+
+    def _cleanup_old_checkpoints(self, max_step_saves_to_keep):
+        return BaseTrainer._cleanup_old_checkpoints(self, max_step_saves_to_keep)
+
+    def train(self, datasets, *args, **kwargs):
+        arguments = inspect.signature(BaseTrainer.train).bind(self, datasets, *args, **kwargs).arguments
+        strategy = arguments.get("bucket_strategy", TRAINING_DEFAULTS["bucket_strategy"])
+        if strategy != "resize" or self.config.get("crop_augment_enable", TRAINING_DEFAULTS["crop_augment_enable"]):
+            raise ValueError("Iris control requires aligned resize geometry without crop augmentation")
+        if arguments.get("latent_encoding_mode", TRAINING_DEFAULTS["latent_encoding_mode"]) == "pre_encoded_cache":
+            raise ValueError("Iris control pre-encoded image crop alignment is pending")
+        return super().train(datasets, *args, **kwargs)
+
+    def generate_sample(self, *args, **kwargs):
+        raise ValueError("Iris control training sample integration is pending")

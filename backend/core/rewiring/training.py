@@ -30,7 +30,8 @@ def validate_training_features(config, architecture=None):
         if (any(skip_storage(item) == "recompute" for item in requested["skips"])
                 and int(config.get("blocks_to_swap", TRAINING_DEFAULTS["blocks_to_swap"])) > 0):
             raise ValueError("Hybrid encoder replay is incompatible with Block Swap; use blocks_to_swap=0")
-        if config.get("training_method") not in (None, "full", "full_finetune", "lora"):
+        if (config.get("training_method") not in (None, "full", "full_finetune", "lora")
+                and not (architecture == "iris_3b" and config.get("training_method") == "controlnet")):
             raise ValueError("Hybrid U-Net supports full-parameter or LoRA training")
         if architecture != "anima" and int(config.get("blocks_to_swap", TRAINING_DEFAULTS["blocks_to_swap"])) > 0:
             raise ValueError("Hybrid U-Net training Block Swap currently supports Anima only; use blocks_to_swap=0 and activation offload for other architectures")

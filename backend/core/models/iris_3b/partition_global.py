@@ -135,6 +135,15 @@ def configure_training(trainer, model, *, resuming=False):
         if existing is not None:
             raise ValueError("Iris saved global summaries require explicit training enablement")
         return None
+    method = resolve_training_method(trainer)
+    if method == "controlnet":
+        if existing is None:
+            raise ValueError("Iris control cannot introduce missing global summary weights")
+        expected = tuple(config_value(trainer.config, key) for key in ("global_rank", "global_tokens"))
+        if (existing.rank, existing.summary_tokens) != expected:
+            raise ValueError("Iris restored global summary dimensions cannot change")
+        existing.requires_grad_(False).eval()
+        return existing
     if not trainer.train_unet:
         raise ValueError("Iris global summaries require train_unet")
     method = resolve_training_method(trainer)
@@ -221,6 +230,8 @@ def preflight_configuration(path, options, *, method, resuming=False):
     if (raw is None) != (not owns):
         raise ValueError("Iris global summary base declaration and weight ownership disagree")
     if raw is None:
+        if enabled and method == "controlnet":
+            raise ValueError("Iris control cannot introduce missing global summary weights")
         if enabled and resuming and method in ("full", "full_finetune"):
             raise ValueError("Iris Full resume cannot introduce missing global summary weights")
         return
@@ -230,7 +241,7 @@ def preflight_configuration(path, options, *, method, resuming=False):
         raise ValueError("Iris global summary base declaration requires an object")
     if not enabled:
         raise ValueError("Iris saved global summaries require explicit training enablement")
-    if method not in ("full", "full_finetune"):
+    if method not in ("full", "full_finetune", "controlnet"):
         raise ValueError("Iris LoRA on a saved global-summary base requires an additive-base contract; use Full")
     if (module.rank, module.summary_tokens) != tuple(config_value(options, key) for key in ("global_rank", "global_tokens")):
         raise ValueError("Iris restored global summary dimensions cannot change")

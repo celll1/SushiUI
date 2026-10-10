@@ -4285,3 +4285,26 @@ remain required. The census remains258 CPU,5 GPU,9 refusal-only,89 foreign,
 Main advanced read-only from9d3dbc4b to7d24f293, changing only Anima reconstruction
 metrics and related tests/docs. No additional Iris/U-Net structural change occurs
 in that delta. Main has not been modified by this task.
+
+## Native control trainer lifecycle progress (2026-10-10)
+
+`Iris3BControlTrainer` now uses actual shared control training with native adapter
+selection, complete base/TE freeze and separate optimizer ownership. Native RGB
+outpaint maps use full image resolution. Native/residual/hybrid and ConvRot bases
+construct/save/restore; saved global summaries train only as frozen base geometry.
+Eight exact four-update continuation cases cross four text-residency modes and
+MNT 1/2. Paired/outpaint non-square image geometry, optimizer restoration before
+forward and explicit cross-output sidecar ownership are exercised.
+
+New native trainer cases:34. Final related CPU selection:405 passed; compile and
+real imports leave CUDA uninitialized. Separate common method-gate selection has
+13 old fixture failures reproduced with the HEAD 9f8f24f9 resolver (Anima/LTX stub
+fields and nonexistent SDXL file), and is excluded from the passing claim.
+See [control training design](IRIS_3B_CONTROL_TRAINING_DESIGN.md) for logs and scope.
+
+Public runner/API/frontend registration, native standard branch, controlled
+sampling/generation, preprocessing/cache and memory/partition combinations remain
+required. The public census remains258 CPU,5 GPU,9 refusal-only,89 foreign,
+20 unassessed and4 notices (385). Main7d24f293 was inspected read-only: no tracked
+working changes; untracked owner cache remains untouched. No additional Iris/U-Net
+structural delta was available for incorporation.

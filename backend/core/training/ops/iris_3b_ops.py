@@ -81,7 +81,7 @@ def load_components(trainer, *, resuming=False):
     from core.models.iris_3b.residual_unet import configure_training_topology
     resume=getattr(trainer,'resume_from_checkpoint',None)
     options={}
-    if resume and getattr(trainer,'_manages_own_resume',False):
+    if resume and getattr(trainer,'_manages_own_resume',False) and resolve_training_method(trainer) != 'controlnet':
         from core.rewiring.artifacts import read_artifact_topology
         from core.training.lora_trainer import resolve_lora_resume_checkpoint
         checkpoint = resolve_lora_resume_checkpoint(trainer, resume)

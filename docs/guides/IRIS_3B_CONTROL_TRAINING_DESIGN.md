@@ -202,13 +202,72 @@ lifecycle, partition control, standard native branch and generation/API/frontend
 acceptance remain required. The 20 control options remain unassessed in the public
 385-option census; private consumers do not establish public feature acceptance.
 
+## Native trainer lifecycle receipt (2026-10-10)
+
+`Iris3BControlTrainer` now extends the real shared ControlNet trainer. It selects
+only the native Iris adapter, freezes the complete transformer/caption bridge and
+TE, and exposes only separate control parameters to the optimizer. SD LLLite keeps
+its RGB-only contract; the native trainer explicitly permits RGB plus known mask.
+The shared constructor defaults now reference `TRAINING_DEFAULTS`.
+
+Training method resolution recognizes the actual ControlNet trainer class. Native
+control resume does not enter LoRA topology inheritance. Saved residual/hybrid
+bases remain frozen and are bound by the control artifact geometry. Saved global
+summaries require explicit matching dimensions and remain frozen; a control run
+cannot introduce new summary weights. Partitioned control, routing, folded BlockSkip,
+block swapping/grouped transfer and torch.compile currently refuse rather than
+silently losing conditioning. Native training samples remain pending.
+
+Native checkpoint names share the exact step stem with optimizer/state sidecars.
+Latest selection validates the full native control payload and filename/metadata
+counter before selecting it; invalid higher-step files are skipped. Present state
+counters must agree with the artifact. Explicit cross-output resume uses the source
+sidecars. Shared checkpoint cleanup handles these native single-file artifacts.
+
+Actual shared training now builds outpaint weight maps at Iris RGB resolution,
+retaining the existing SD /8 grid. Paired and outpaint source geometry are verified
+on a non-square spatial gradient image. Only aligned resize without crop augmentation
+is accepted; pre-encoded image-cache crop alignment remains pending. Text residency
+is independent of this image-cache restriction. Shared preprocessors and both
+condition-cache modes still need native runner acceptance.
+
+Eight actual CPU continuation cases cross four text-residency modes and MNT 1/2:
+four uninterrupted AdamW updates agree exactly with two updates plus step-2
+artifact/optimizer/RNG/dataset restoration and two more updates, for every control
+parameter and optimizer state. Actual paired/outpaint loops also preserve base/TE
+bits and restore optimizer state before the next native forward. Six actual
+constructor/checkpoint cases cover native/residual/hybrid and floating/ConvRot
+bases. These are tiny CPU receipts, not official-weight GPU resource acceptance.
+
+Thirty-four new native trainer CPU cases cover these plus malformed higher-step
+selection, counter disagreement, constructor/runtime geometry guards, explicit
+cross-output continuation and actual frozen-summary training. The final related
+selection passes 405 cases; changed backend files compile and real imports,
+including API routes, keep CUDA uninitialized. Host TEMP log:
+`iris-control-trainer-final405.txt`, terminal exit 0.
+
+A separate common method-gate selection has 13 existing fixture failures (Anima
+stub lacks blocks, LTX stub lacks attention backend, SDXL refers to nonexistent
+`model.safetensors`). Restoring the HEAD 9f8f24f9 method resolver in memory reproduces
+all 13 failures and 13 passing cases. That selection is not wholly green and is not
+included in the 405-case claim. Logs: `iris-control-trainer-global-geometry.txt`
+and `iris-control-method-head-baseline.txt`.
+
+The public runner/API/frontend control capability is still disabled. Standard
+native control, controlled samples and generation lifecycle, preprocessing/cache,
+partition loss, additional auxiliary/memory/optimizer combinations and official
+GPU/owner UI acceptance remain required. The public 385-option census therefore
+keeps the 20 control options unassessed.
+
 ## Required next gates
 
 - Extend the private attention bindings to retained-token routing, shared-base
   lifecycle, packed bases, compile/offload combinations and physical GPU acceptance.
-- Register the native adapter in the real ControlNet trainer/runner; enforce
-  frozen-base ownership and model-sigma RGB loss, paired conditions, sample
-  cancellation, checkpoint completeness and optimizer/RNG/dataset continuation.
+- Register the native trainer in the real runner/API; complete controlled sample
+  cancellation, preprocessing/cache and public optimizer/RNG/dataset continuation
+  acceptance on nontrivial datasets and official weights, including strict policy
+  for missing/corrupt optimizer/state sidecars (artifact-only restore is not a
+  full continuation receipt).
 - Implement the standard native control branch and assess copy/random/pretrained
   initialization; refuse SD15/SDXL or mismatched Iris payloads before mutation.
 - Route supplied/preprocessed conditions and both cache modes through identical

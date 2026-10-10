@@ -19766,24 +19766,13 @@ class BaseTrainer(ABC):
                                         cond_np = cond_np[:, :, :3]
                                     cond_tensor = torch.from_numpy(cond_np).permute(2, 0, 1).unsqueeze(0).float()  # [1, C, H, W]
 
-                                    # Loss weight map (latent space [1,1,H/8,W/8]): the
-                                    # KNOWN region (inside rect, gate==0) is down-weighted
-                                    # to outpaint_known_loss_weight; the GENERATE region
-                                    # (gate==1) stays at full weight 1.0. Derived from the
-                                    # same gate the conditioning was built from (pixel-exact
-                                    # agreement), then downsampled with the codebase's
-                                    # standard mask->latent convention (nearest, /8) --
-                                    # see custom_sampling.py's inpaint mask_latent build.
-                                    # Computed BEFORE the two list appends so an exception
-                                    # here can never desync condition_images_list from
-                                    # loss_weight_maps_list (both append together, below).
+                                    # Iris predicts full-resolution RGB; SD maps retain the /8 grid.
                                     _F = torch.nn.functional
                                     known_w = float(self.outpaint_known_loss_weight)
                                     gate_t = torch.from_numpy(gate_np).unsqueeze(0).unsqueeze(0).float()  # [1,1,H,W]
                                     weight_t = known_w + (1.0 - known_w) * gate_t
-                                    weight_latent = _F.interpolate(
-                                        weight_t, size=(height // 8, width // 8), mode="nearest"
-                                    )
+                                    loss_size = (height, width) if self.is_iris_3b else (height // 8, width // 8)
+                                    weight_latent = _F.interpolate(weight_t, size=loss_size, mode="nearest")
                                     # Optional seam-ring boost: add extra loss weight on the
                                     # GENERATE-side latent cells immediately adjacent to the
                                     # known region (the boundary the model must render a

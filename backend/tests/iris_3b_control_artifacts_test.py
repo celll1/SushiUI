@@ -3,6 +3,7 @@ from copy import deepcopy
 import json
 import pytest
 import torch
+from api.param_defaults import TRAINING_DEFAULTS
 from safetensors import safe_open
 from safetensors.torch import save_file
 from iris_3b_full_trainer_test import cpu_threads
@@ -200,7 +201,7 @@ def test_native_adapter_creation_optimizer_artifact_prediction_and_metadata_resu
     from types import SimpleNamespace
     from core.training.adapters.iris_3b_control_adapter import Iris3BControlAdapter
     model=models(profile,True);base=deepcopy(model.state_dict())
-    trainer=SimpleNamespace(transformer=model,lllite_conditioning_channels=5,lllite_rank=3,weight_dtype=torch.float32,unet_lr=.01)
+    trainer=SimpleNamespace(transformer=model,blocks_to_swap=TRAINING_DEFAULTS["blocks_to_swap"],lllite_conditioning_channels=5,lllite_rank=3,weight_dtype=torch.float32,unet_lr=.01)
     adapter=Iris3BControlAdapter(trainer,"lllite",channels)
     path=tmp_path/"misnamed_step_999.safetensors"
     if pretrained:save_control(network_for(model,channels),model,path,step=2,epoch=1)
@@ -234,7 +235,7 @@ def test_native_adapter_refuses_wrong_owner_or_contract_before_prediction(tmp_pa
     from types import SimpleNamespace
     from core.training.adapters.iris_3b_control_adapter import Iris3BControlAdapter
     model=models("native",True)
-    trainer=SimpleNamespace(transformer=model,lllite_conditioning_channels=5,lllite_rank=3,weight_dtype=torch.float32,unet_lr=.01)
+    trainer=SimpleNamespace(transformer=model,blocks_to_swap=TRAINING_DEFAULTS["blocks_to_swap"],lllite_conditioning_channels=5,lllite_rank=3,weight_dtype=torch.float32,unet_lr=.01)
     if bad=="unknown_type":
         with pytest.raises(ValueError,match="control type"):Iris3BControlAdapter(trainer,"unknown",3)
         return
@@ -271,7 +272,7 @@ def test_adapter_rejects_source_values_before_low_precision_conversion(bad):
     from types import SimpleNamespace
     from core.training.adapters.iris_3b_control_adapter import Iris3BControlAdapter
     model=models("native",True)
-    trainer=SimpleNamespace(transformer=model,lllite_conditioning_channels=5,lllite_rank=3,weight_dtype=torch.bfloat16,unet_lr=.01)
+    trainer=SimpleNamespace(transformer=model,blocks_to_swap=TRAINING_DEFAULTS["blocks_to_swap"],lllite_conditioning_channels=5,lllite_rank=3,weight_dtype=torch.bfloat16,unet_lr=.01)
     adapter=Iris3BControlAdapter(trainer,"lllite",3);control=adapter.create_controlnet(True,None)
     pixels,time,text,mask,condition=inputs(3)
     condition.flatten()[0]={"roundable_high":1.00001,"roundable_negative":-1e-50,"nonfinite":float("nan")}[bad]
@@ -303,7 +304,7 @@ def test_adapter_actual_bf16_autocast_updates_and_restoration(tmp_path,profile):
     from types import SimpleNamespace
     from core.training.adapters.iris_3b_control_adapter import Iris3BControlAdapter
     model=models(profile,True).bfloat16();base=deepcopy(model.state_dict())
-    trainer=SimpleNamespace(transformer=model,lllite_conditioning_channels=5,lllite_rank=3,weight_dtype=torch.bfloat16,unet_lr=.01)
+    trainer=SimpleNamespace(transformer=model,blocks_to_swap=TRAINING_DEFAULTS["blocks_to_swap"],lllite_conditioning_channels=5,lllite_rank=3,weight_dtype=torch.bfloat16,unet_lr=.01)
     adapter=Iris3BControlAdapter(trainer,"lllite",4);control=adapter.create_controlnet(True,None)
     pixels,time,text,mask,condition=inputs(4);original=condition.clone()
     optim=torch.optim.SGD(adapter.setup_trainable_parameters(control))

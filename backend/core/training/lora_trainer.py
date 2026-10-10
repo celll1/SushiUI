@@ -425,6 +425,9 @@ class LoRATrainer(BaseTrainer):
                 )
 
         checkpoint = load_file(checkpoint_path)
+        if getattr(self,"is_iris_3b",False):
+            from core.models.iris_3b.lora import validate_text_adapter_resume
+            validate_text_adapter_resume(self,metadata,checkpoint)
         from core.rewiring.training_adapters import validate_hybrid_payload_resume
         hybrid_record = validate_hybrid_payload_resume(self, self.lora_layers, metadata, checkpoint)
 

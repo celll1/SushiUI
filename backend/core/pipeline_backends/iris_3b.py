@@ -90,12 +90,6 @@ class Iris3BMixin:
         controls=request_controls(params,input_image=prepared_input,known_mask=known_mask)
         try:
             te_device = 'cpu' if params['cpu_text_encoding'] else self.device
-            positive, negative, nag_negative = encode_conditioning(
-                encoder, cfg.text_encoder, params, guidance, te_device,
-                getattr(self, "current_model", None))
-            if self.device != 'cpu':
-                torch.cuda.empty_cache()
-            model.to(self.device).eval()
             def progress(step, total, clean):
                 if progress_callback is not None:
                     progress_callback(step-1, total, clean.detach(), None, clean.detach())
@@ -105,9 +99,32 @@ class Iris3BMixin:
             from core.extensions.controlnet_manager import controlnet_manager
             from core.models.iris_3b.attention import attention_backend
             with attention_backend(model,params['attention_type']), generation_adapters(model,params.get("loras"),
+                    decoder=getattr(encoder,"decoder",None),
                     resolve_path=lora_manager._resolve_lora_path,
                     warn=lambda message,code:add_warning(message,code)) as adapters, generation_controls(
                     model,controls,width=width,height=height,device=self.device,manager=controlnet_manager) as control:
+                last_state = object()
+                last_conditioning = None
+                def conditioning(index,total):
+                    nonlocal last_state,last_conditioning
+                    state = adapters.text_adapter_state(index,total)
+                    if last_conditioning is None or state != last_state:
+                        staged = te_device != 'cpu' and self.device != 'cpu'
+                        if staged:
+                            model.to('cpu')
+                            torch.cuda.empty_cache()
+                        result = encode_conditioning(encoder,cfg.text_encoder,params,guidance,te_device,
+                            getattr(self,"current_model",None),cache_enabled=not adapters.has_text_adapters)
+                        from core.models.iris_3b.vendor.text.base import TextEncoding
+                        last_conditioning = tuple(None if value is None else TextEncoding(
+                            value.embeddings.detach().to('cpu'),value.mask.detach().to('cpu')) for value in result)
+                        last_state = state
+                        if staged:
+                            model.to(self.device)
+                    return last_conditioning
+                adapters.set_step(0,int(params['steps']))
+                positive,negative,nag_negative = conditioning(0,int(params['steps']))
+                model.to(self.device).eval()
                 def before_step(index,total):
                     adapters.set_step(index,total)
                     if step_callback is not None:step_callback(index,total)
@@ -120,7 +137,8 @@ class Iris3BMixin:
                     fix_steps=params["img2img_fix_steps"],
                     outpaint_noise_init=params.get("_outpaint_noise_init",False),
                     nag_negative=nag_negative,attention_type=params["attention_type"],
-                    schedule_type=params["schedule_type"],control_context=control)
+                    schedule_type=params["schedule_type"],control_context=control,
+                    conditioning_provider=conditioning if adapters.has_text_adapters else None)
             return pixels_to_image(pixels), seed, 0
         finally:
             encoder.to('cpu')

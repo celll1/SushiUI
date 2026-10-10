@@ -122,13 +122,37 @@ class Iris3BLoRAAdapter(BaseLoRAAdapter):
         return count
 
     def apply_lora_to_text_encoders(self,lora_layers):
-        raise ValueError("Iris text-encoder adapter integration is pending")
+        from core.models.iris_3b.lora import iter_text_lora_slots, flatten_to_key
+        from core.adapters import is_adapter_covered
+        from .base_adapter import LORA_COMPONENT_TEXT_ENCODER_1
+        owner = self.trainer
+        reject_quantized_base(owner.text_encoder, model_label="Iris Qwen3-VL decoder")
+        if not lora_layers:
+            owner.transformer.requires_grad_(False).train()
+        owner.text_encoder.requires_grad_(False).train()
+        count = 0
+        for parent, attribute, path in list(iter_text_lora_slots(owner.text_encoder)):
+            original = getattr(parent, attribute)
+            if is_adapter_covered(original):
+                continue
+            name = flatten_to_key(path, "text_encoder")
+            branch = self.build_branch(original, name)
+            setattr(parent, attribute, branch)
+            self.register_lora_layer(lora_layers, name, branch, LORA_COMPONENT_TEXT_ENCODER_1)
+            count += 1
+        if not count:
+            raise ValueError("Iris text adapter has no selected dense decoder Linear targets")
+        if getattr(owner, "gradient_checkpointing", False):
+            owner.text_encoder.gradient_checkpointing_enable()
+            owner.text_encoder.enable_input_require_grads()
+        return count
 
     def arch_param_groups(self,lora_layers):
-        from .base_adapter import LORA_COMPONENT_UNET, LORA_COMPONENT_ADAPTER
+        from .base_adapter import LORA_COMPONENT_UNET, LORA_COMPONENT_ADAPTER, LORA_COMPONENT_TEXT_ENCODER_1
         return self.component_param_groups(lora_layers,{
             LORA_COMPONENT_UNET:lambda:resolve_component_lr(self.trainer,"unet_lr",label="Iris adapter"),
-            LORA_COMPONENT_ADAPTER:lambda:bridge_lr(self.trainer)})
+            LORA_COMPONENT_ADAPTER:lambda:bridge_lr(self.trainer),
+            LORA_COMPONENT_TEXT_ENCODER_1:lambda:resolve_component_lr(self.trainer,"text_encoder_lr",label="Iris text adapter")})
 
     def save_checkpoint(self,lora_layers,step,epoch,output_path):
         if not any(cls.__name__=="ReLoRATrainer" for cls in type(self.trainer).__mro__):
@@ -145,6 +169,10 @@ class Iris3BLoRAAdapter(BaseLoRAAdapter):
         from core.models.iris_3b.relora_artifacts import META_BASE
         from core.models.iris_3b.partition_global import metadata as global_metadata
         extra={META_BASE:json.dumps(self._relora_base_record,sort_keys=True)} if hasattr(self,"_relora_base_record") else {}
+        if any(name.startswith("lora_te1_") for name in lora_layers):
+            from core.models.iris_3b.lora import TEXT_ADAPTER_CONFIG
+            from core.models.iris_3b.text_artifacts import decoder_config
+            extra[TEXT_ADAPTER_CONFIG] = json.dumps(decoder_config(self.trainer.text_encoder.config),sort_keys=True)
         return {**extra,**global_metadata(self.trainer.transformer),**model_topology_metadata(self.trainer.transformer),**checkpoint_metadata(self.trainer),"model_type":"iris_3b","modelspec.architecture":"iris_3b","format":"pt",
             "lora_rank":str(self.lora_rank),"lora_alpha":str(self.lora_alpha),
             "step":str(step),"epoch":str(epoch)}

@@ -5329,9 +5329,9 @@ so transient adapter embeddings need not pollute the frozen-base cache.
 
 | TE adapter surface | Current evidence | Remaining work |
 | --- | --- | --- |
-| Scheduled sampler conditioning | Native Euler/Heun/DPM++2M fixed-provider exact parity; changing CFG embeddings/masks reach every prediction | Connect installed decoder adapters and cache identity in generation pipeline |
-| Adapter conditioning cache | Separate identity entries and live bypass preserve the frozen-base entry | Derive identity from loaded decoder adapter weights, strength and active state |
-| Public TE LoRA training/generation | Still explicitly pending; Full decoder training remains supported | Decoder target/key serialization, optimizer/resume, session installation, API/UI capability changes and official-weight acceptance |
+| Scheduled sampler conditioning | Native Euler/Heun/DPM++2M parity; decoder sessions now feed refreshed positive/negative/NAG encoding after activation changes | Official-weight GPU acceptance |
+| Adapter conditioning cache | TE adapter requests bypass the shared cache and retain only the last active-state encoding within the request; frozen-base entries remain independent | Optional cross-request adapter cache optimization |
+| TE adapter training/public exposure | Dense decoder adapter kernels, component LR, save/restore and generation sessions are verified with real tiny Qwen weights; the public training-method guard is still pending | Shared LoRA trainer lifecycle/latest continuation, API/UI capability changes and official-weight acceptance |
 
 CPU verification:195 cases pass across scheduled conditioning, prompt cache,
 native model, generation pipeline, NAG and guidance suites. Changed backend
@@ -5339,3 +5339,39 @@ files compile and production modules import with CUDA uninitialized. No GPU
 or frontend build acceptance is claimed. Receipt:
 TEMP/iris-scheduled-conditioning-final.txt. This is preparatory implementation,
 not a claim that public TE LoRA is enabled or the integration goal is complete.
+
+
+## Dense TE adapters: artifact and generation connection
+
+Iris owns its reversible adapter key codec: existing `lora_unet_` keys remain
+unchanged; `lora_te1_` identifies dense Qwen3-VL decoder attention/MLP targets.
+Decoder adapter artifacts record normalized decoder configuration. Generation
+and resume reject an incompatible configuration before installing/restoring
+weights, and resume also requires matching decoder-component selection.
+Decoder branches use the shared LoRA/LoHa/LoKr algebra and decomposition builders
+and the `text_encoder_1` optimizer component. TE-only adapter preparation freezes
+the denoiser; mixed preparation retains its installed DiT branches.
+
+Generation installs decoder branches before encoding. Its per-request encoding
+is refreshed only when decoder branch activation changes, after `set_step`.
+GPU text encoding stages the DiT on CPU until the decoder finishes; encoding
+results are CPU-owned. The global frozen-encoder cache is bypassed for decoder
+adapter requests. Normal completion, cancellation and encoder failure release
+both components and restore their original slots. The existing generation
+LoRASelector's Text Encoder boolean is already wired to `apply_to_text_encoder`;
+no new UI/API parameter or default is introduced in this backend phase.
+
+CPU verification:283 unique cases pass (280 broad cases plus three new NAG/cleanup cases, with17 TE cases rechecked) across the TE adapter, DiT LoRA, generation,
+prompt cache, scheduled sampler, ReLoRA resume and native Control suites. Six
+adapter families perform real tiny-Qwen gradient updates, save, exact shared
+LoRATrainer checkpoint restore and bounded generation parity (rtol2e-5/atol2e-6).
+Tests also cover decoder configuration/scope refusals, activation ranges,
+component toggles, encoding refresh counts and cache isolation. Six edited
+backend files compile; normal API-root imports and four changed production
+modules import with CUDA uninitialized. The pre-existing Control fixture's
+missing `blocks_to_swap` field was corrected from central defaults; the Control
+production adapter was checked identical to committed HEAD.
+Receipts: TEMP/iris-text-adapter-final.txt and iris-text-adapter-cleanup.txt.
+Main remains7d24f293. Official-weight GPU and owner UI/build acceptance remain
+outstanding. Public TE LoRA training remains guarded pending full shared-trainer
+lifecycle/latest-resume and method-contract/UI work; Full TE remains available.

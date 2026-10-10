@@ -3488,3 +3488,58 @@ the previous receipt; there is no new production U-net initializer to port.
 The census is 218 bounded CPU, 5 bounded GPU, 9 refusal-only, 89 foreign
 static, 60 unassessed and 4 notices (385 total). Remaining option evaluation,
 implementation and owner acceptance gates continue; this is not completion.
+
+
+### Block-swap pin requests and optimizer host-residency wiring
+
+`iris_3b_host_memory_options_test.py` adds sixteen CPU cases. Full/LoRA,
+AdamW/Lion ring-buffer, false/true choices go through public API/YAML and the
+real optimizer factory/constructor. The selected optimizer owns the trainer's
+persistent HostOptimizerStateAllocator when enabled; it has no allocator when
+disabled. CUDA extension loading and map initialization are mocked. State is
+lazy: this receipt proves constructor/ownership wiring, not actual 8-bit state
+allocation, ring-buffer updates, physical pinning or GPU memory savings.
+
+Ordinary AdamW now reports optimizer_state_host_resident as an unsupported
+option, alongside the other ring-buffer-only options. Full/LoRA tests execute
+CPU updates, restore saved moments and continue step2 to step4 with no host
+allocator. Malformed raw booleans are refused before Iris weights load.
+The frontend shows a restored host flag on a non-ring optimizer and offers a
+schema-default reset, disabled during loading/submission or before defaults
+arrive. This flag does not turn another optimizer into a ring-buffer optimizer.
+
+The separate use_pinned_memory option round-trips into actual Iris trainer
+construction. Existing native trunk/Pixel-head conductor snapshot tests now
+exercise both values with a fixture conductor, preserving wrapped block
+ownership, hooks and setup-once behavior. The real shared conductor requests
+pinning and may fall back to unpinned CPU buffers. No block swap means no active
+block buffers. API/OpenAPI and the Iris checkbox disclose this boundary and
+separate it from optimizer host state. API/generator/runner/BaseTrainer defaults
+now read the central definition, with no default-value change. CUDA block swap,
+physical pinned allocations and transfer throughput remain unaccepted here.
+
+The wider shared host-state resume suite exposed stale fixtures: healthy CPU
+buffers were unpinned despite the strict residency contract, and the file-load
+probe lacked the current sidecar resolver. Healthy CPU fixtures now explicitly
+simulate a pinned tensor for the census; CUDA tests retain real allocation.
+An actual unpinned CPU tensor must still fail the real residency guard. The file
+probe borrows the real sidecar resolver. Production residency checks are not
+weakened. These simulated CPU receipts cannot support physical pinning claims.
+
+Frontend static review covers API types and parameter restoration, ring-buffer
+selection, block-swap visibility, the existing loading state, schema hydration,
+reset actions and shared submit/error/cancellation paths. Owner browser/build/
+type-check remain pending. Main remains at f9c44b60 with no new production
+U-net initializer since the previous review.
+
+
+Final verification passes192 CPU cases and8 subtests, including16 new Iris
+memory-option cases, native block ownership/replay, optimizer-option refusals,
+shared allocator wiring/resume and common config regressions. Eight explicit
+CUDA tests are skipped, not accepted. Changed backend/test modules pass
+py_compile and real API imports with CUDA uninitialized. OpenAPI parsing,
+diff whitespace and regenerated census/check pass.
+
+The census is220 bounded CPU,5 bounded GPU,9 refusal-only,89 foreign static,
+58 unassessed and4 notices (385 total). Evaluation and implementation continue;
+owner UI and hardware acceptance remain separate gates.

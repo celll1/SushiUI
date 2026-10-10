@@ -92,7 +92,8 @@ def validate_training_options(options):
     dynamic = options.get("torch_compile_dynamic", TRAINING_DEFAULTS["torch_compile_dynamic"])
     if dynamic is not None and type(dynamic) is not bool:
         raise ValueError("Iris torch_compile_dynamic requires a boolean or null")
-    for key in ("cpu_offload_checkpointing", "async_cpu_offload_checkpointing"):
+    for key in ("cpu_offload_checkpointing", "async_cpu_offload_checkpointing",
+                "use_pinned_memory", "optimizer_state_host_resident"):
         if type(options.get(key, TRAINING_DEFAULTS[key])) is not bool:
             raise ValueError(f"Iris {key} requires a boolean")
     validate_training_components(options)

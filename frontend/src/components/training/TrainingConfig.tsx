@@ -5699,6 +5699,17 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   </p>
                 )}
 
+                {isIris3BModel && !optimizer.endsWith("_ringbuffer") && params.optimizer_state_host_resident === true && (
+                  <p className="col-span-2 text-xs text-amber-400">
+                    This optimizer cannot use the saved host-resident state setting.
+                    Choose a ring-buffer optimizer or
+                    <button type="button" className="underline ml-1" disabled={!schemaTrainingDefaults || loading}
+                      onClick={() => {
+                        if (schemaTrainingDefaults) updateParam("optimizer_state_host_resident", schemaTrainingDefaults.optimizer_state_host_resident);
+                      }}>reset to the schema default</button>.
+                  </p>
+                )}
+
                 {/* Ring-buffer-only allocator choice. SenseNova full
                     fine-tuning REFUSES those two optimizers without it. */}
                 {optimizer.endsWith("_ringbuffer") && (
@@ -6725,7 +6736,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   className="w-4 h-4"
                 />
                 <label htmlFor="use-pinned-memory" className="text-xs text-gray-300 cursor-pointer">
-                  Use Pinned Memory (faster CPU-GPU transfer)
+                  Use Pinned Memory {isIris3BModel ? "(request pinned block-swap buffers; allocation may fall back)" : "(faster CPU-GPU transfer)"}
                 </label>
               </div>
             )}

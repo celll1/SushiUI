@@ -122,7 +122,8 @@ def test_invalid_mutable_settings_refuse_before_tensor_moves(setting,value,match
     assert all(value.device.type=='cpu' for value in model.parameters())
 
 
-def test_setup_snapshots_wrapped_native_trunk_and_pixel_head_once(monkeypatch):
+@pytest.mark.parametrize("pinned",[False,True])
+def test_setup_snapshots_wrapped_native_trunk_and_pixel_head_once(monkeypatch,pinned):
     from types import SimpleNamespace
     from core.models.iris_3b.training_memory import setup_block_swap,block_layers
     from mutable_offload_arch_wiring_test import FakeConductor
@@ -132,12 +133,13 @@ def test_setup_snapshots_wrapped_native_trunk_and_pixel_head_once(monkeypatch):
     FakeConductor.calls.clear()
     model,cfg,_=fixture()
     owner=SimpleNamespace(transformer=model,blocks_to_swap=6,device='cuda',config={},
-        gradient_checkpointing=True,use_pinned_memory=False,block_swap_ring_size=2,
+        gradient_checkpointing=True,use_pinned_memory=pinned,block_swap_ring_size=2,
         layer_offload_conductor=None)
     setup_block_swap(owner);setup_block_swap(owner)
     assert len(FakeConductor.calls)==1 and owner.layer_offload_conductor.registered
     assert owner.layer_offload_conductor.kwargs['layers']==block_layers(model)
     assert owner.layer_offload_conductor.kwargs['ring_size']==2
+    assert owner.layer_offload_conductor.kwargs['use_pinned_memory'] is pinned
     assert BaseTrainer._layer_offload_conductors(owner)==[owner.layer_offload_conductor]
     assert model._layer_offload_conductor is owner.layer_offload_conductor
     from api.arch_capabilities import training_feature_unsupported_reason

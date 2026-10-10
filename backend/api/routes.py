@@ -15650,7 +15650,7 @@ class TrainingRunCreateRequest(BaseModel):
 
     # Block Swap settings (training VRAM optimization)
     blocks_to_swap: int = 0  # Number of transformer blocks to swap (0 to disable)
-    use_pinned_memory: bool = False  # Use CUDA pinned memory for faster transfer
+    use_pinned_memory: bool = Field(default=TRAINING_DEFAULTS["use_pinned_memory"], description="Request pinned host buffers for block swap, including Iris trunk and Pixel-head blocks. Effective only when block swap is active; allocation may fall back to unpinned buffers. Separate from optimizer_state_host_resident.")
     sensenova_mot_phase_eviction: bool = TRAINING_DEFAULTS["sensenova_mot_phase_eviction"]
     # SenseNova full fine-tune only: split the backward at the prefix KV cache so
     # a TRAINED understanding half can still be evicted. Carried here rather than

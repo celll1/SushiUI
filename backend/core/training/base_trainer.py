@@ -2587,7 +2587,7 @@ class BaseTrainer(ABC):
         image_encoder_lr: Optional[float] = None,  # Image Encoder (future T2I support)
         # Block Swap settings (training VRAM optimization)
         blocks_to_swap: int = 0,
-        use_pinned_memory: bool = False,
+        use_pinned_memory: bool = _TRAINING_DEFAULTS["use_pinned_memory"],
         # Per-bucket activation offload dispatcher (proactive, OOM-detection-free)
         activation_dispatch_enable: bool = _TRAINING_DEFAULTS["activation_dispatch_enable"],
         activation_dispatch_allow_batch_reduction: bool = _TRAINING_DEFAULTS[
@@ -8501,6 +8501,7 @@ class BaseTrainer(ABC):
         ("optimizer_schedule_free_r", 0.0),
         ("optimizer_schedule_free_weight_lr_power", 2.0),
         ("optimizer_use_radam", False),
+        ("optimizer_state_host_resident", _TRAINING_DEFAULTS["optimizer_state_host_resident"]),
     )
 
     def _ringbuffer_optimizer_kwargs(self) -> Dict[str, Any]:

@@ -82,6 +82,24 @@ class _PretendCuda(torch.Tensor):
         return True
 
 
+class _PretendPinned(torch.Tensor):
+    """CPU census fixture; this does not allocate physically pinned memory."""
+    def is_pinned(self, *args, **kwargs):
+        return True
+
+
+class _CpuCensusAllocator(HostOptimizerStateAllocator):
+    def __init__(self):
+        super().__init__(pin=False)
+
+    def __call__(self, parameter, dtype=torch.uint8):
+        return super().__call__(parameter,dtype).as_subclass(_PretendPinned)
+
+
+def _healthy_allocator():
+    return HostOptimizerStateAllocator() if CUDA else _CpuCensusAllocator()
+
+
 class _FakeRingBuffer(torch.optim.Optimizer):
     """A ring-buffer optimizer's state SHAPE, without its CUDA kernels.
 
@@ -163,7 +181,7 @@ def _quiet(fn, *args, **kwargs):
 class HostResidentResumeTest(unittest.TestCase):
     def setUp(self):
         self.params = _params()
-        self.allocator = HostOptimizerStateAllocator(pin=CUDA)
+        self.allocator = _healthy_allocator()
         self.optimizer = _FakeRingBuffer(
             self.params, get_state_buffer=self.allocator)
         self.optimizer.init_state(fill=0)
@@ -395,7 +413,7 @@ class ResidencyIsRecheckedAfterLoadTest(unittest.TestCase):
 
     def test_a_healthy_resume_reports_the_census(self):
         params = _params(1)
-        allocator = HostOptimizerStateAllocator(pin=CUDA)
+        allocator = _healthy_allocator()
         optimizer = _FakeRingBuffer(params, get_state_buffer=allocator)
         optimizer.init_state()
         trainer = _Trainer(host_resident=True)
@@ -422,6 +440,7 @@ class FromAFileTest(unittest.TestCase):
 
     class _Probe:
         load_optimizer_state = BaseTrainer.load_optimizer_state
+        _resume_sidecar_path = BaseTrainer._resume_sidecar_path
         _load_one_optimizer_state = BaseTrainer._load_one_optimizer_state
         _remap_optimizer_state_by_group_prefix = (
             BaseTrainer._remap_optimizer_state_by_group_prefix)
@@ -449,7 +468,7 @@ class FromAFileTest(unittest.TestCase):
         torch.save(payload, path)
 
         params = _params(1)
-        allocator = HostOptimizerStateAllocator(pin=CUDA)
+        allocator = _healthy_allocator()
         optimizer = _FakeRingBuffer(params, get_state_buffer=allocator)
         optimizer.init_state()
         buffers = {key: optimizer.state[params[0]][key].data_ptr()
@@ -530,7 +549,7 @@ class LionScheduleFreeResumeTest(unittest.TestCase):
 
     def _resume(self):
         params = [nn.Parameter(torch.zeros(512, dtype=torch.bfloat16))]
-        allocator = HostOptimizerStateAllocator(pin=CUDA)
+        allocator = _healthy_allocator()
         optimizer = _FakeLionRingBuffer(params, get_state_buffer=allocator)
         optimizer.init_state(fill=0)
         buffer_ptr = optimizer.state[params[0]]["state_z"].data_ptr()
@@ -584,9 +603,16 @@ class CensusFailsClosedTest(unittest.TestCase):
             assert_state_host_resident(optimizer)
         self.assertIn("fourth_moment", str(raised.exception))
 
+    def test_real_unpinned_cpu_bulk_state_is_refused(self):
+        param = nn.Parameter(torch.zeros(64))
+        optimizer = _FakeRingBuffer([param], HostOptimizerStateAllocator(pin=False))
+        optimizer.state[param]["exp_avg"] = torch.zeros(64,dtype=torch.uint8)
+        with self.assertRaisesRegex(HostStateResidencyError,"not pinned"):
+            assert_state_host_resident(optimizer)
+
     def test_absmax_is_still_the_one_allowed_exception(self):
         param = nn.Parameter(torch.zeros(64))
-        allocator = HostOptimizerStateAllocator(pin=CUDA)
+        allocator = _healthy_allocator()
         optimizer = _FakeRingBuffer([param], get_state_buffer=allocator)
         optimizer.init_state()
         optimizer.state[param]["absmax1"] = (
@@ -618,7 +644,7 @@ class PlacementRefusesAMismatchTest(unittest.TestCase):
         "Continuing with fresh optimizer state" either."""
         params = _params(1)
         optimizer = _FakeRingBuffer(
-            params, get_state_buffer=HostOptimizerStateAllocator(pin=CUDA))
+            params, get_state_buffer=_healthy_allocator())
         optimizer.init_state()
         saved = _saved_state(_params(1), fill=7)
         for entry in saved["state"].values():
@@ -660,7 +686,7 @@ class CallersStateDictIsNotMutatedTest(unittest.TestCase):
 
     def test_a_resume_leaves_the_saved_payload_alone(self):
         params = _params(1)
-        allocator = HostOptimizerStateAllocator(pin=CUDA)
+        allocator = _healthy_allocator()
         optimizer = _FakeRingBuffer(params, get_state_buffer=allocator)
         optimizer.init_state()
         saved = _saved_state(_params(1), fill=5)
@@ -716,7 +742,7 @@ class UnreadableOptimizerFileTest(unittest.TestCase):
     def _probe(self, tmp, host_resident=True):
         params = _params(1)
         optimizer = _FakeRingBuffer(
-            params, get_state_buffer=HostOptimizerStateAllocator(pin=CUDA))
+            params, get_state_buffer=_healthy_allocator())
         optimizer.init_state()
         probe = self._Probe(tmp, optimizer)
         probe.optimizer_state_host_resident = host_resident
@@ -883,7 +909,7 @@ class AdamWNonScheduleFreeIsUnchangedTest(unittest.TestCase):
 
     def _live_optimizer(self):
         param = nn.Parameter(torch.zeros(512))
-        allocator = HostOptimizerStateAllocator(pin=CUDA)
+        allocator = _healthy_allocator()
         optimizer = _FakeRingBuffer([param], get_state_buffer=allocator)
         optimizer.init_state()
         optimizer.state[param]["absmax1"] = (
@@ -938,7 +964,7 @@ class AdamWNonScheduleFreeIsUnchangedTest(unittest.TestCase):
 
     def test_a_full_resume_still_lands_in_the_allocator_buffers(self):
         params = _params(1)
-        allocator = HostOptimizerStateAllocator(pin=CUDA)
+        allocator = _healthy_allocator()
         optimizer = _FakeRingBuffer(params, get_state_buffer=allocator)
         optimizer.init_state()
         pointers = {key: optimizer.state[params[0]][key].data_ptr()

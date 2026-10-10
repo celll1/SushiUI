@@ -4297,7 +4297,7 @@ def main():
                 min_snr_gamma=min_snr_gamma,
                 reconstruction_loss_weight=reconstruction_loss_weight,
                 blocks_to_swap=train_config.get('blocks_to_swap', 0),
-                use_pinned_memory=train_config.get('use_pinned_memory', False),
+                use_pinned_memory=train_config.get('use_pinned_memory', TRAINING_DEFAULTS['use_pinned_memory']),
                 activation_dispatch_enable=train_config.get('activation_dispatch_enable', False),
                 activation_dispatch_margin_gb=train_config.get('activation_dispatch_margin_gb', 1.0),
                 activation_dispatch_seed_coef=train_config.get('activation_dispatch_seed_coef', 24.0e-6),

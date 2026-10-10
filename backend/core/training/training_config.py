@@ -444,7 +444,7 @@ def _build_train_section(
     # Block Swap (training VRAM optimization) - LoRA/Full FT only
     if include_block_swap:
         train["blocks_to_swap"] = p.get("blocks_to_swap", 0)
-        train["use_pinned_memory"] = p.get("use_pinned_memory", False)
+        train["use_pinned_memory"] = p.get("use_pinned_memory", _TD["use_pinned_memory"])
         train["sensenova_mot_phase_eviction"] = p.get(
             "sensenova_mot_phase_eviction", _TD["sensenova_mot_phase_eviction"]
         )

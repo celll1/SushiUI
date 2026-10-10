@@ -1623,5 +1623,15 @@
     "status": "現状未消費・shared 通知",
     "evidence": "backend/tests/iris_3b_dataset_options_test.py",
     "scope": "Native Iris has no VAE: saved swap_onthefly/pre_encoded_cache modes become onthefly_gpu RGB. Full/LoRA with saved intervals 1/7/256 round-trip through API/YAML and produce bit-exact equal updated model states; latent disk-cache entry is a failure tripwire. This VAE swap interval is dormant, not a supported Iris buffer control. API/OpenAPI/frontend notice disclose it; API/generator/runner/BaseTrainer fallback defaults use TRAINING_DEFAULTS. No physical CUDA swap or throughput claim."
+  },
+  "use_pinned_memory": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_host_memory_options_test.py",
+    "scope": "Full/LoRA API/YAML false/true → real trainer constructor preserves block-swap pin choice; existing iris_3b_memory_test now checks both values at the shared conductor snapshot/hook boundary (conductor is a fixture). Native trunk+Pixel-head ownership and setup-once contract preserved. Strict malformed raw flags refuse before weights. Shared LayerOffloadConductor pin allocation can fall back to unpinned memory; no block swap means this setting has no active buffers. API/OpenAPI clarify separation from optimizer host allocation. No actual CUDA pinning/transfer speed or memory gain acceptance."
+  },
+  "optimizer_state_host_resident": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_host_memory_options_test.py",
+    "scope": "Full/LoRA × AdamW/Lion ring-buffer × false/true: real API/YAML optimizer choice, factory and constructor bind the trainer-owned persistent HostOptimizerStateAllocator when enabled, absent when disabled. CUDA extension loading/map initialization mocked; state is lazy, so no actual ring-buffer state allocation/update/pinning or memory savings claim. Plain AdamW warns option is unsupported, performs real CPU updates, saves and restores moments and continues step2→4 without a host allocator. Malformed raw flag refuses preweights. UI discloses a restored stale flag on non-ring optimizer and offers schema-default reset. Existing shared host-state/resume tests remain separate bounded evidence; actual Iris CUDA ring-buffer acceptance pending."
   }
 }

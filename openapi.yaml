@@ -29066,6 +29066,11 @@ components:
         use_pinned_memory:
           type: 'boolean'
           default: false
+          description: >-
+            Request pinned host buffers for block swap, including Iris trunk
+            and Pixel-head blocks. Effective only when block swap is active;
+            allocation may fall back to unpinned buffers. Separate from
+            optimizer_state_host_resident.
         sensenova_mot_phase_eviction:
           type: 'boolean'
           default: false

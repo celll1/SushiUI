@@ -20,6 +20,7 @@ from core.training.mnt import training_noise_like
 def load_components(trainer):
     from core.models.iris_3b.training_contract import validate_training_options, resolve_training_attention_impl
     validate_training_options(dict(trainer.config,blocks_to_swap=trainer.blocks_to_swap,
+        use_pinned_memory=getattr(trainer,"use_pinned_memory",trainer.config.get("use_pinned_memory",TRAINING_DEFAULTS["use_pinned_memory"])),
         train_text_encoder=(getattr(trainer, "train_text_encoder", False) or trainer.config.get("train_text_encoder", False)),
         train_image_encoder=(getattr(trainer, "train_image_encoder", False) or trainer.config.get("train_image_encoder", False))))
     requested = getattr(trainer, "_attention_impl_requested", None)

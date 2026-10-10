@@ -17,9 +17,10 @@ from core.models.iris_3b.guidance import CONTROL_KEYS, resolve_guidance, require
 from core.training.mnt import training_noise_like
 
 
-def load_components(trainer):
+def load_components(trainer, *, resuming=False):
     from core.models.iris_3b.training_contract import validate_training_options, resolve_training_attention_impl
     validate_training_options(dict(trainer.config,blocks_to_swap=trainer.blocks_to_swap,
+        train_unet=getattr(trainer,"train_unet",trainer.config.get("train_unet",TRAINING_DEFAULTS["train_unet"])),
         use_pinned_memory=getattr(trainer,"use_pinned_memory",trainer.config.get("use_pinned_memory",TRAINING_DEFAULTS["use_pinned_memory"])),
         train_text_encoder=(getattr(trainer, "train_text_encoder", False) or trainer.config.get("train_text_encoder", False)),
         train_image_encoder=(getattr(trainer, "train_image_encoder", False) or trainer.config.get("train_image_encoder", False))))
@@ -44,6 +45,9 @@ def load_components(trainer):
         raise ValueError("Iris text-encoder training integration is pending")
     from core.models.iris_3b.relora_artifacts import resume_base
     selected_path=resume_base(trainer)
+    from core.models.iris_3b.partition_global import preflight_configuration
+    from core.training.ops.training_method import resolve_training_method
+    preflight_configuration(selected_path,trainer.config,method=resolve_training_method(trainer),resuming=resuming)
     from core.models.iris_3b.checkpointing import block_limit,configure
     from core.models.iris_3b.partition_training import config_value
     partition_depth=config_value(trainer.config,"gradient_checkpointing_blocks")
@@ -91,6 +95,8 @@ def load_components(trainer):
         raise ValueError("Iris folded BlockSkip with residual/hybrid topology is pending")
     from core.models.iris_3b.training_quantization import apply_fp8_training_base
     apply_fp8_training_base(trainer,components["transformer"],components["config"])
+    from core.models.iris_3b.partition_global import configure_training as configure_global
+    configure_global(trainer,components["transformer"],resuming=resuming)
     trainer.iris_3b_config = components["config"]
     trainer.iris_3b_encoder = components["text_encoder"]
     trainer.iris_text_cache_identity = text_cache_identity(trainer.iris_3b_encoder.cfg)

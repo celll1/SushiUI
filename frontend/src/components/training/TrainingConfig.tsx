@@ -6968,13 +6968,39 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   Shares full-image noise and timesteps; each pixel contributes once through its core.
                   Local attention changes the training objective. CUDA memory, speed and quality remain unmeasured.
                   Requires conventional backward. Block swap, REPA, TREAD, stochastic depth, folded BlockSkip,
-                  crop decode loss, extra regularization and global summaries are pending.
+                  crop decode loss and extra regularization are pending.
                 </p>
-                {!!params.dit_partition_global_adapter_enabled && <p className="text-xs text-amber-400">
-                  This saved global-summary setting is unsupported for Iris.
-                  <button type="button" disabled={loading} className="underline ml-1"
-                    onClick={() => updateParam("dit_partition_global_adapter_enabled", schemaTrainingDefaults.dit_partition_global_adapter_enabled)}>Reset to the schema default</button>.
-                </p>}
+                <label className="flex items-center gap-2 text-xs text-gray-300">
+                  <input type="checkbox" disabled={loading}
+                    checked={params.dit_partition_global_adapter_enabled ?? schemaTrainingDefaults.dit_partition_global_adapter_enabled}
+                    onChange={(e) => updateParam("dit_partition_global_adapter_enabled", e.target.checked)} />
+                  Train full-image RGB summaries
+                </label>
+                {(params.dit_partition_global_adapter_enabled ?? schemaTrainingDefaults.dit_partition_global_adapter_enabled) && <>
+                  <div className="grid grid-cols-2 gap-2">
+                    {([
+                      ["dit_partition_global_rank", "Summary rank", 512],
+                      ["dit_partition_global_tokens", "Summary tokens", 256],
+                    ] as const).map(([key, label, maximum]) => (
+                      <label key={key} className="text-xs text-gray-400">{label}
+                        <input type="number" min={1} max={maximum} step={1} disabled={loading}
+                          value={params[key] ?? schemaTrainingDefaults[key] ?? ""}
+                          onChange={(e) => updateParam(key, e.target.value === "" ? schemaTrainingDefaults[key] : Number(e.target.value))}
+                          className="block w-full bg-gray-800 text-gray-200" />
+                      </label>
+                    ))}
+                  </div>
+                  <p className="text-xs text-gray-500">
+                    Full saves the complete summary module; LoRA includes its full weights alongside low-rank branches.
+                    Generation restores the module. Resume requires the same rank and token count.
+                    Hybrid structural payloads still require strength 1 and a full generation step range.
+                    LoRA training on a Full checkpoint that already contains summaries is pending.
+                  </p>
+                  {(!(params.dit_partition_training_enabled ?? schemaTrainingDefaults.dit_partition_training_enabled)
+                    || !trainUnet || !["full_finetune", "lora"].includes(trainingMethod)) && <p className="text-xs text-amber-400">
+                    Enable region training and DiT training with Full or LoRA, or disable summaries before submitting.
+                  </p>}
+                </>}
                 {(params.dit_partition_training_enabled ?? schemaTrainingDefaults.dit_partition_training_enabled) && <div className="grid grid-cols-2 gap-2">
                   <label className="text-xs text-gray-400">When to partition
                     <select disabled={loading} value={params.dit_partition_mode ?? schemaTrainingDefaults.dit_partition_mode}

@@ -15819,6 +15819,9 @@ class TrainingRunCreateRequest(BaseModel):
         if architecture == "iris_3b":
             from core.models.iris_3b.training_contract import validate_training_options
             validate_training_options(self.model_dump(exclude_unset=True))
+            if self.base_model_path and Path(self.base_model_path).exists():
+                from core.models.iris_3b.partition_global import preflight_configuration
+                preflight_configuration(self.base_model_path,self.model_dump(exclude_unset=True),method=self.training_method)
             if self.blockskip_enable:
                 from core.models.iris_3b.blockskip import validate as validate_blockskip
                 from core.models.iris_3b.loader import inspect_package
@@ -15843,7 +15846,7 @@ class TrainingRunCreateRequest(BaseModel):
             validate_training_features(self.model_dump(), architecture)
         return self
 
-    dit_partition_training_enabled: bool = Field(default=TRAINING_DEFAULTS["dit_partition_training_enabled"], description='Architecture-gated complete-coverage DiT region training. Iris supports native RGB Full/LoRA on native/residual/hybrid topology with conventional backward. Noise and shifted timesteps are shared across the full canvas; cores contribute area-weighted loss. Local attention changes the objective relative to full-frame attention. Iris global summaries, fused backward, block swap, REPA, TREAD, stochastic depth, folded BlockSkip, crop decode loss and additional regularization combinations remain pending and are refused.')
+    dit_partition_training_enabled: bool = Field(default=TRAINING_DEFAULTS["dit_partition_training_enabled"], description='Architecture-gated complete-coverage DiT region training. Iris supports native RGB Full/LoRA on native/residual/hybrid topology with conventional backward, including trainable global summaries. Noise and shifted timesteps are shared across the full canvas; cores contribute area-weighted loss. Local attention changes the objective relative to full-frame attention. Iris fused backward, block swap, REPA, TREAD, stochastic depth, folded BlockSkip, crop decode loss and additional regularization combinations remain pending and are refused.')
     dit_partition_mode: Literal["fixed", "token_threshold"] = TRAINING_DEFAULTS["dit_partition_mode"]
     dit_partition_fixed_count: Literal[2, 4] = TRAINING_DEFAULTS["dit_partition_fixed_count"]
     dit_partition_full_frame_max_tokens: int = Field(
@@ -15860,9 +15863,7 @@ class TrainingRunCreateRequest(BaseModel):
     )
     dit_partition_seed: int = TRAINING_DEFAULTS["dit_partition_seed"]
     dit_partition_profile: bool = TRAINING_DEFAULTS["dit_partition_profile"]
-    dit_partition_global_adapter_enabled: bool = TRAINING_DEFAULTS[
-        "dit_partition_global_adapter_enabled"
-    ]
+    dit_partition_global_adapter_enabled: bool = Field(default=TRAINING_DEFAULTS["dit_partition_global_adapter_enabled"], description="Enable the architecture adapter's trainable full-canvas summary path when supported. Anima requires full_finetune, partition training and train_unet. Iris requires Full or LoRA, partition training and train_unet; Full saves complete summary weights, LoRA saves a full-module payload alongside low-rank branches. Iris summary rank/tokens must match on resume. LoRA on a saved Iris global-summary Full base is pending and refused. Generation honors supported request strength and step ranges; hybrid structural payloads retain their stricter contract. CUDA quality and performance acceptance remain pending. Invalid combinations return 422 before configuration is written.")
     dit_partition_global_rank: int = Field(
         default=TRAINING_DEFAULTS["dit_partition_global_rank"], ge=1, le=512
     )

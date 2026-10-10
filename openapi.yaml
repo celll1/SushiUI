@@ -27659,14 +27659,14 @@ components:
           type: boolean
           default: false
           description: >-
-            Architecture-gated complete-coverage DiT region training. Iris
-            supports native RGB Full/LoRA on native/residual/hybrid topology
-            with conventional backward. Noise and shifted timesteps are shared
-            across the full canvas; cores contribute area-weighted loss. Local
-            attention changes the objective relative to full-frame attention.
-            Iris global summaries, fused backward, block swap, REPA, TREAD,
-            stochastic depth, folded BlockSkip, crop decode loss and additional
-            regularization combinations remain pending and are refused.
+            Architecture-gated complete-coverage DiT region training. Iris supports
+            native RGB Full/LoRA on native/residual/hybrid topology with conventional
+            backward, including trainable global summaries. Noise and shifted timesteps
+            are shared across the full canvas; cores contribute area-weighted loss.
+            Local attention changes the objective relative to full-frame attention. Iris
+            fused backward, block swap, REPA, TREAD, stochastic depth, folded BlockSkip,
+            crop decode loss and additional regularization combinations remain pending
+            and are refused.
         dit_partition_mode:
           type: string
           enum: [fixed, token_threshold]
@@ -27716,7 +27716,7 @@ components:
         dit_partition_global_adapter_enabled:
           type: boolean
           default: false
-          description: Enable the architecture adapter's trainable full-canvas summary path when supported. Anima requires full_finetune, partition training and train_unet; invalid combinations return 422 before configuration is written. Its global weights are saved with the full checkpoint and used in generation.
+          description: Enable the architecture adapter's trainable full-canvas summary path when supported. Anima requires full_finetune, partition training and train_unet. Iris requires Full or LoRA, partition training and train_unet; Full saves complete summary weights, LoRA saves a full-module payload alongside low-rank branches. Iris summary rank/tokens must match on resume. LoRA on a saved Iris global-summary Full base is pending and refused. Generation honors supported request strength and step ranges; hybrid structural payloads retain their stricter contract. CUDA quality and performance acceptance remain pending. Invalid combinations return 422 before configuration is written.
         dit_partition_global_rank:
           type: integer
           minimum: 1

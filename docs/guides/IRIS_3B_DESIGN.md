@@ -737,8 +737,8 @@ reviews, one unused-key notice, 317 pending individual reviews).
 | INT8 ConvRot / INT8 / FP8 | CPU packed artifacts and actual-weight ConvRot basic GPU txt2img recorded | Broader quantization GPU parity, runtime controls and optimized training |
 | Depth / restoration | Public dedicated API, shared queue panel and gallery/raw-depth download; CPU ASGI plus official-weight native GPU depth / 9-tile restoration verified | Owner UI/build, live lifecycle/resource acceptance and broader quality / downstream training |
 | Iris U-net/hybrid | Public residual/hybrid full/LoRA; native RGB teacher fitting/rollback, public initialization job/publication, lineage, streams, gradients, packed artifacts, train/resume and generation CPU verified | Block swap/partition integration and actual-weight GPU acceptance |
-| Iris partition training | Native/residual/hybrid Full/LoRA region backward, global coordinates, loss oracle, MNT/GAS, checkpoint/resume, API/YAML/runner and UI settings wired; CPU subset verified | Global summaries, swap/fused/auxiliary combinations, live REST and CUDA/owner UI/quality acceptance |
-| Iris global-summary foundation | RGB patch/coordinate summaries, zero-init trunk residual, PiT conditioning, explicit full-noisy-canvas region input and strict full-checkpoint restore; private CPU numerical subset | Public Full/LoRA setup, optimizer ownership and resume, API/UI enablement, CUDA performance and quality |
+| Iris partition training | Native/residual/hybrid Full/LoRA region backward, global coordinates, loss oracle, MNT/GAS, checkpoint/resume, API/YAML/runner and UI settings wired; CPU subset verified | Swap/fused/auxiliary combinations, live REST and CUDA/owner UI/quality acceptance |
+| Iris global summaries | Public Full/LoRA on native/residual/hybrid; full-module payload ownership, optimizer/save/resume, generation strength/step ranges and rollback, canonical/legacy API/YAML/UI controls; bounded CPU verified | LoRA additive contract on a saved-global Full base, hybrid structural strength/range restrictions, extended partition combinations, live REST/owner UI and CUDA performance/quality |
 | OpenAPI / public defaults / frontend | Image model/default/sampler and generation CFG controls wired; static review | Remaining advanced controls, full operation review; owner build |
 | Native VAE training | Non-applicable to VAE-free Iris | Public preflight refusal |
 
@@ -3966,3 +3966,101 @@ An additional44 existing compile-contract, RNG fallback and actual CPU
 FX/AOT forward/backward cases pass after the native-forward change. Default
 module absence retains native output/gradient behavior. This establishes CPU
 compile regression evidence only, not CUDA/Inductor compilation acceptance.
+
+
+### 2026-10-10: public Iris global-summary training and frontend controls
+
+The six canonical/legacy global options now configure native RGB summaries in
+Full or LoRA training. The schema defaults remain authoritative. Partition
+training and train_unet are required; ranks1..512 and summary tokens1..256 are
+strictly bounded. The current partition compatibility refusals still apply.
+The module also runs on full-frame threshold fallback batches, so saved
+inference does not omit a tile-only training feature.
+
+Full checkpoints own the complete module and its declaration. Full resume
+requires existing summary weights; it cannot silently add a fresh module to a
+checkpoint that lacks them. Stored rank/tokens cannot change, and disabling
+summaries on a saved-summary training base refuses. LoRA registers the complete
+floating summary module as FullModulePayload in its unet optimizer component;
+its internal Linear layers are excluded from low-rank target traversal. The
+module is saved alongside ordinary adapter branches without alpha. Resume
+validates module ownership, declaration, exact tensor scope, shapes, finite
+values and target dtype before updating any tensor.
+
+LoRA on a Full base already containing global summaries remains a disclosed
+boundary: no additive-base contract is implemented. It refuses instead of
+replacing or double-applying that base module. Fresh-base LoRA summary payloads
+support the six adapter families on floating bases; packed decomposed adapters
+retain their existing refusal. Runtime FP8 packs the frozen base before
+summary installation, so the summary remains floating and is independently
+saved. Generation must select that same packed base function and compute dtype.
+
+Request-scoped generation prepares all summary payloads before adapter mutation,
+then applies their weighted residuals alongside the low-rank branches. Native
+strengths, duplicate-file stacking and step windows follow the request. Cleanup
+restores the previous summary context and ordinary adapter tree on success,
+cancellation and failure. Hybrid structural payloads still require strength1
+and a complete step window; those established ownership restrictions are not
+weakened by summary support.
+
+The API and OpenAPI descriptions match. Canonical/legacy fields traverse
+request validation, generated YAML, runner/header validation and edit
+extraction. Iris's schema-backed panel includes the enable switch and bounded
+rank/token inputs, plus prerequisite, resume and generation restriction notices.
+Loading disables the controls. Disabling partitions retains restored summary
+settings visibly and explains the required correction; the API refuses invalid
+submission. Existing error/progress/cancellation paths are retained.
+
+The new public suite passes31 cases:12 actual Full/LoRA × native/residual/hybrid
+× count2/4 runs,2 native FP8 frozen-base runs,4 canonical/legacy API transport
+cases,6 pre-weight invalid-setting cases,1 restored-base/resume boundary case,
+and6 adapter-family lifecycle/strength/window/corruption cases. Actual runs use
+MNT2/GAS2, save at2, load optimizer state successfully and continue to4; final
+floating state is compared with independent uninterrupted training at absolute
+3e-7 (not a bit-exact claim). Summary parameters occur exactly once in optimizer
+groups, update, and appear in the complete checkpoint scope. Saved artifacts
+reproduce direct trained forward within the measured CPU tolerance and survive
+normal/cancelled cleanup without changing the selected base.
+
+Tiny native training validation uses nonzero modulation gates rather than the
+untrained zero-gate fixture, which initially disconnects image conditioning from
+PiT output. This is a test fixture choice, not a production gate change. Frozen
+Qwen outputs are a fixture; official weights, actual CUDA quality/throughput,
+live REST/browser and owner build/type-check acceptance remain unverified here.
+Six bounded CPU options are added: census248 CPU,5 GPU,9 refusal-only,89 foreign
+static,30 unassessed and4 notices (385 total). Remaining objectives/control
+methods and extended combinations keep the integration goal active.
+
+
+Final acceptance extends the public suite to47 cases across the final runs:
+2 actual Full/LoRA full-frame threshold fallback runs,2 normal/corrupt
+summary-payload RNG-preservation checks,2 actual CPU AOT graph/gradient
+comparisons with checkpointing on/off, and10 header/sharded checks supplement
+the original31 cases. The final41-case suite passes, followed by all10 final
+single/sharded checks (4 single-file cases overlap).175 related adapter,
+hybrid, summary and partition cases also pass in the broader selection; these
+counts overlap and must not be summed as independent coverage.
+
+Generation reconstructs summary modules on meta and materializes their saved
+weights on CPU without initialization draws. Success and rejected corrupt
+payloads both preserve CPU RNG. Actual CPU AOT captures preserve forward,
+input/parameter gradients, parameter identity and state-key ownership; this
+is not GPU/Inductor acceptance.
+
+Header-only preflight is shared by requests and the loader hook before weight
+loading. Saved-summary bases require explicit enablement and matching dimensions,
+and reject unsupported LoRA replacement before writing a request configuration.
+Single files use safetensors key headers; sharded artifacts use their index
+weight map, preserving existing Full checkpoint compatibility. Tests prevent
+weight loading during preflight and verify exact parameter bits plus bounded
+FP32 forward error after actual sharded restoration, with and without summaries.
+
+All changed backend modules compile and a real API import completes with CUDA
+uninitialized. The final30 frontend unit checks and TSX syntax parsing pass.
+Static review covers schema defaults, typed pass-through fields, canonical and
+legacy restoration, loading state, prerequisites, errors and request cleanup;
+owner build/type-check/browser results remain pending. The census and diff
+checks pass. Main remains3a9e6063 and is untouched. The30 remaining unassessed
+options are guidance-loss/null-sigma settings and ControlNet/LLLite/conditioning/
+outpaint settings; they still require architecture-specific evaluation and
+implementation rather than a blanket foreign-architecture classification.

@@ -7,7 +7,7 @@ const source = fs.readFileSync(path.join(__dirname, '../src/components/training/
 const plumbing = import('data:text/javascript;base64,' + Buffer.from(stripTypeScriptTypes(source)).toString('base64'));
 const values = { training_enabled: true, mode: 'fixed', fixed_count: 4, halo_tokens: 2,
   split_ratio_min: .4, split_ratio_max: .6, seed: 19, profile: true,
-  gradient_checkpointing_blocks: 1, global_adapter_enabled: false, global_rank: 32, global_tokens: 8 };
+  gradient_checkpointing_blocks: 1, global_adapter_enabled: true, global_rank: 32, global_tokens: 8 };
 for (const prefix of ['dit_partition_', 'qwen_partition_']) {
   for (const camel of [false, true]) {
     test(`partition recipe ${prefix} camel=${camel} survives request transport`, async () => {
@@ -26,8 +26,10 @@ for (const prefix of ['dit_partition_', 'qwen_partition_']) {
 test('canonical false and cleared checkpoint prefix win stale aliases', async () => {
   const { presetConfigToParams } = await plumbing;
   const result = presetConfigToParams({dit_partition_training_enabled:false,qwen_partition_training_enabled:true,
-    dit_partition_gradient_checkpointing_blocks:null,qwen_partition_gradient_checkpointing_blocks:2});
+    dit_partition_gradient_checkpointing_blocks:null,qwen_partition_gradient_checkpointing_blocks:2,
+    dit_partition_global_adapter_enabled:false,qwen_partition_global_adapter_enabled:true});
   assert.equal(result.dit_partition_training_enabled,false);
+  assert.equal(result.dit_partition_global_adapter_enabled,false);
   assert.equal(result.dit_partition_gradient_checkpointing_blocks,null);
 });
 test('legacy null checkpoints clear, nullable legacy placeholders do not enable features', async () => {

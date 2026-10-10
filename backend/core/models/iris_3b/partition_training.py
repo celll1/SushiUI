@@ -33,7 +33,13 @@ def validate_options(options):
         raise ValueError('Iris partition split ratios require 0 < min <= .5 <= max < 1')
     checkpoint=config_value(options,'gradient_checkpointing_blocks')
     if checkpoint is not None and (type(checkpoint) is not int or checkpoint<0):raise ValueError('Iris partition checkpoint depth requires a nonnegative integer or null')
-    if config_value(options,'global_adapter_enabled'):raise ValueError('Iris partition global summaries are pending')
+    if config_value(options,'global_rank')>512 or config_value(options,'global_tokens')>256:
+        raise ValueError('Iris global summary rank/token bounds exceeded')
+    if config_value(options,'global_adapter_enabled'):
+        if not config_value(options,'training_enabled') or not options.get('train_unet',TRAINING_DEFAULTS['train_unet']):
+            raise ValueError('Iris global summaries require partition training and train_unet')
+        if options.get('training_method') not in (None,'full','full_finetune','lora'):
+            raise ValueError('Iris global summaries require Full or LoRA training')
     if not config_value(options,'training_enabled'):return
     for key in ('repa_enable','tread_enable','blockskip_enable','crop_decode_loss_enable','blocks_to_swap'):
         if options.get(key,TRAINING_DEFAULTS[key]):raise ValueError(f'Iris partition training with {key} is pending')

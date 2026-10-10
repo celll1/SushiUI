@@ -340,6 +340,8 @@ class LoRATrainer(BaseTrainer):
             validate_model_base(self.transformer,checkpoint_path,metadata)
             from core.models.iris_3b.training_quantization import validate_resume
             validate_resume(self,metadata)
+            from core.models.iris_3b.partition_global import validate_resume as validate_global_resume, METADATA_KEY
+            validate_global_resume(self.transformer,metadata.get(METADATA_KEY))
             from core.rewiring.spec import read_checkpoint_metadata
             if read_checkpoint_metadata(metadata)!=getattr(self.transformer,'_residual_unet_spec',None):
                 raise ValueError('Iris adapter resume topology does not match this run')

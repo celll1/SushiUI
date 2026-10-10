@@ -4495,7 +4495,7 @@ class BaseTrainer(ABC):
         if self.is_iris_3b:
             self.model_path = checkpoint_path
             from core.training.ops import iris_3b_ops
-            iris_3b_ops.load_components(self)
+            iris_3b_ops.load_components(self,resuming=True)
             return
 
         if self.is_ideogram4:

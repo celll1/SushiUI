@@ -69,7 +69,7 @@ def declaration(model, *, rank, summary_tokens):
                 coordinate_axes=["height", "width"])
 
 
-def install(model, specification, *, dtype=None):
+def create(model, specification, *, dtype=None):
     if specification is None:
         return None
     if not isinstance(specification, dict):
@@ -82,6 +82,13 @@ def install(model, specification, *, dtype=None):
         dtype=dtype or next(model.parameters()).dtype)
     if specification != adapter.metadata():
         raise ValueError("Iris global summary declaration conflicts with native geometry")
+    return adapter
+
+
+def install(model, specification, *, dtype=None):
+    adapter = create(model, specification, dtype=dtype)
+    if adapter is None:
+        return None
     if hasattr(model, NAME):
         raise ValueError("Iris global summary adapter is already installed")
     model.add_module(NAME, adapter)
@@ -95,7 +102,8 @@ def metadata(model):
 
 def inject(model, pixels, tokens, partition_input=None):
     adapter = getattr(model, NAME, None)
-    if adapter is None:
+    entries = getattr(model, "_iris_global_generation", ())
+    if adapter is None and not entries:
         return tokens
     if partition_input is None:
         full, box = pixels, None
@@ -108,7 +116,121 @@ def inject(model, pixels, tokens, partition_input=None):
         if (not isinstance(full, torch.Tensor) or tuple(full.shape) != expected
                 or full.device != pixels.device or full.dtype != pixels.dtype):
             raise ValueError("Iris global region forward requires matching full-canvas noisy RGB pixels")
-    delta = adapter(full, box)
-    if delta.shape != tokens.shape:
-        raise ValueError("Iris global summary output disagrees with patch embeddings")
-    return tokens + delta.to(tokens.dtype)
+    modules = ([] if adapter is None else [(adapter, 1.)]) + [
+        (entry["module"], entry["file"].strength) for entry in entries if entry["active"] and entry["file"].strength]
+    for module, strength in modules:
+        delta = module.to(full.device)(full, box)
+        if delta.shape != tokens.shape:
+            raise ValueError("Iris global summary output disagrees with patch embeddings")
+        tokens = tokens + delta.to(tokens.dtype) * strength
+    return tokens
+
+
+def configure_training(trainer, model, *, resuming=False):
+    from .partition_training import config_value
+    from core.training.ops.training_method import resolve_training_method
+    existing = getattr(model, NAME, None)
+    enabled = config_value(trainer.config, "global_adapter_enabled")
+    if not enabled:
+        if existing is not None:
+            raise ValueError("Iris saved global summaries require explicit training enablement")
+        return None
+    if not trainer.train_unet:
+        raise ValueError("Iris global summaries require train_unet")
+    method = resolve_training_method(trainer)
+    if method not in ("full", "lora"):
+        raise ValueError("Iris global summaries require Full or LoRA training")
+    rank, tokens = (config_value(trainer.config, name) for name in ("global_rank", "global_tokens"))
+    if existing is not None:
+        if method == "lora":
+            raise ValueError("Iris LoRA on a saved global-summary base requires an additive-base contract; use Full")
+        if (existing.rank, existing.summary_tokens) != (rank, tokens):
+            raise ValueError("Iris restored global summary dimensions cannot change")
+        return existing
+    if method == "full" and (resuming or getattr(trainer, "_loaded_checkpoint_path", None)):
+        raise ValueError("Iris Full resume cannot introduce missing global summary weights")
+    return install(model, declaration(model, rank=rank, summary_tokens=tokens), dtype=trainer.weight_dtype)
+
+
+def register_training_payload(adapter, layers):
+    from core.adapters.full_module import FullModulePayload
+    from core.training.adapters.base_adapter import LORA_COMPONENT_UNET
+    module = getattr(adapter.trainer.transformer, NAME, None)
+    if module is None:
+        return
+    module.requires_grad_(True).train()
+    adapter.register_lora_layer(layers, NAME, FullModulePayload(module), LORA_COMPONENT_UNET)
+
+
+def validate_resume(model, declaration_text):
+    module = getattr(model, NAME, None)
+    if (module is None) != (declaration_text is None):
+        raise ValueError("Iris global summary resume ownership does not match this run")
+    if module is not None:
+        expected = module.metadata()
+        actual = json.loads(declaration_text)
+        if (not isinstance(actual, dict) or actual != expected or set(actual) != set(expected)
+                or any(type(value) is not type(expected[key]) for key, value in actual.items())):
+            raise ValueError("Iris global summary resume declaration does not match this run")
+
+
+def generation_entries(model, files):
+    from core.adapters.full_module import FullModulePayload
+    result = []
+    for file in files:
+        if not file.apply_to_unet:
+            continue
+        state = {key.removeprefix(NAME + "."): value for key, value in file.tensors.items()
+                 if key.startswith(NAME + ".")}
+        raw = file.metadata.get(METADATA_KEY)
+        if raw is None:
+            if state:
+                raise ValueError("Iris global summary adapter weights lack a declaration")
+            continue
+        if getattr(model, NAME, None) is not None:
+            raise ValueError("Iris global-summary adapter cannot replace a saved global-summary base")
+        with torch.device("meta"):
+            module = create(model, json.loads(raw))
+        if module is None:
+            raise ValueError("Iris global summary adapter declaration requires an object")
+        module.to_empty(device="cpu")
+        FullModulePayload(module).load_tensors(state)
+        module.eval().requires_grad_(False)
+        result.append(dict(module=module, file=file, active=True))
+    return result
+
+
+def preflight_configuration(path, options, *, method, resuming=False):
+    from types import SimpleNamespace
+    from .loader import inspect_package
+    from .partition_training import config_value
+    from core.models.common.single_file_format import read_metadata, is_index_path
+    from safetensors import safe_open
+    cfg, weights, prefixed = inspect_package(path)
+    raw = read_metadata(str(weights)).get(METADATA_KEY) if prefixed else None
+    enabled = config_value(options, "global_adapter_enabled")
+    if is_index_path(str(weights)):
+        from pathlib import Path
+        names = json.loads(Path(weights).read_text(encoding="utf-8")).get("weight_map")
+        if not isinstance(names, dict):
+            raise ValueError("Iris sharded global summary preflight requires a weight map")
+    else:
+        with safe_open(str(weights), framework="pt", device="cpu") as handle:
+            names = handle.keys()
+    owns = any(key.startswith(("transformer." if prefixed else "") + NAME + ".") for key in names)
+    if (raw is None) != (not owns):
+        raise ValueError("Iris global summary base declaration and weight ownership disagree")
+    if raw is None:
+        if enabled and resuming and method in ("full", "full_finetune"):
+            raise ValueError("Iris Full resume cannot introduce missing global summary weights")
+        return
+    with torch.device("meta"):
+        module = create(SimpleNamespace(cfg=cfg.model), json.loads(raw), dtype=torch.float32)
+    if module is None:
+        raise ValueError("Iris global summary base declaration requires an object")
+    if not enabled:
+        raise ValueError("Iris saved global summaries require explicit training enablement")
+    if method not in ("full", "full_finetune"):
+        raise ValueError("Iris LoRA on a saved global-summary base requires an additive-base contract; use Full")
+    if (module.rank, module.summary_tokens) != tuple(config_value(options, key) for key in ("global_rank", "global_tokens")):
+        raise ValueError("Iris restored global summary dimensions cannot change")

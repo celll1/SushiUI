@@ -102,6 +102,8 @@ class Iris3BLoRAAdapter(BaseLoRAAdapter):
             component = LORA_COMPONENT_ADAPTER if is_bridge and separate_bridge else LORA_COMPONENT_UNET
             self.register_lora_layer(lora_layers,name,branch,component)
             count+=1
+        from core.models.iris_3b.partition_global import register_training_payload
+        register_training_payload(self,lora_layers)
         if not count:raise ValueError("Iris adapter has no selected Linear targets")
         return count
 
@@ -127,7 +129,8 @@ class Iris3BLoRAAdapter(BaseLoRAAdapter):
         from core.models.iris_3b.residual_unet import model_topology_metadata
         import json
         from core.models.iris_3b.relora_artifacts import META_BASE
+        from core.models.iris_3b.partition_global import metadata as global_metadata
         extra={META_BASE:json.dumps(self._relora_base_record,sort_keys=True)} if hasattr(self,"_relora_base_record") else {}
-        return {**extra,**model_topology_metadata(self.trainer.transformer),**checkpoint_metadata(self.trainer),"model_type":"iris_3b","modelspec.architecture":"iris_3b","format":"pt",
+        return {**extra,**global_metadata(self.trainer.transformer),**model_topology_metadata(self.trainer.transformer),**checkpoint_metadata(self.trainer),"model_type":"iris_3b","modelspec.architecture":"iris_3b","format":"pt",
             "lora_rank":str(self.lora_rank),"lora_alpha":str(self.lora_alpha),
             "step":str(step),"epoch":str(epoch)}

@@ -11,7 +11,7 @@ def iter_lora_slots(model):
         for attribute,child in module.named_children():
             path=f"{prefix}.{attribute}" if prefix else attribute
             # Shared modulation cores have hidden aliases; replacing only the owner is unsafe.
-            if path in {"modulation_cores", "rewiring_modules"}:continue
+            if path in {"modulation_cores", "rewiring_modules", "iris_partition_global_adapter"}:continue
             if is_lora_wrappable_linear(child) or is_adapter_covered(child):
                 yield module,attribute,path
             else:
@@ -47,12 +47,17 @@ def generation_adapters(model,configs,*,resolve_path,warn=None):
         iter_targets=iter_lora_slots,build_branch=build)]
     transaction=None
     previous_forward=model.__dict__.get("forward")
+    previous_global=getattr(model,"_iris_global_generation",None)
     def restore_transaction():
+        if previous_global is None:model.__dict__.pop("_iris_global_generation",None)
+        else:model._iris_global_generation=previous_global
         if transaction is not None:transaction.restore()
         if previous_forward is None:model.__dict__.pop("forward",None)
         else:model.forward=previous_forward
     try:
         files=session.parse(configs)
+        from .partition_global import generation_entries
+        global_entries=generation_entries(model,files)
         from .residual_unet import native_config,validate_topology_identity,restore_topology
         from core.rewiring.adapters import resolve_adapter_topology, HybridPayloadTransaction
         model.config=native_config(model.cfg)
@@ -62,6 +67,16 @@ def generation_adapters(model,configs,*,resolve_path,warn=None):
         with generation_policy(model,files):
             session.load(files,components)
             transaction.install()
+            model._iris_global_generation=global_entries
+            native_set_step=session.set_step
+            def set_step(current_step,total_steps):
+                native_set_step(current_step,total_steps)
+                if total_steps>0:
+                    for entry in global_entries:
+                        span=entry["file"].step_range
+                        if span is not None and len(span)==2:
+                            entry["active"]=int(span[0]/1000*total_steps)<=current_step<=int(span[1]/1000*total_steps)
+            session.set_step=set_step
             session.own_cleanup(components[0],restore_transaction)
             yield session
     finally:

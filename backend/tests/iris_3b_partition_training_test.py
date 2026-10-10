@@ -69,19 +69,19 @@ def test_core_weighted_loss_all_parameter_and_bridge_gradients(count,halo,weight
 @pytest.mark.parametrize('method',['full_finetune','lora'])
 @pytest.mark.parametrize('profile',['native','residual','hybrid'])
 @pytest.mark.parametrize('count',[2,4])
-def test_real_iris_partition_updates_checkpoint_and_optimizer_resume(tmp_path,monkeypatch,method,profile,count,fp8=None):
+def test_real_iris_partition_updates_checkpoint_and_optimizer_resume(tmp_path,monkeypatch,method,profile,count,fp8=None,global_options=None):
     from core.training.full_parameter_trainer import FullParameterTrainer
     from core.training.lora_trainer import LoRATrainer
     initial,data,root=setup(tmp_path,monkeypatch,'pre_encoded_cache');initial.cleanup()
     topology={}
-    if profile!='native':
+    if profile!='native' or global_options:
         from iris_3b_rewiring_test import fixture as rewired_fixture
         from core.models.iris_3b.loader import save_model
         from core.models.iris_3b.residual_unet import restore_topology,stream_widths
         from core.rewiring.hybrid_spec import default_hybrid_spec
         model,cfg,spec=rewired_fixture()
         if profile=='residual':restore_topology(model,spec)
-        else:topology=dict(dit_rewiring_mode='configure',dit_rewiring_spec=default_hybrid_spec(spec,stream_widths(cfg.model)))
+        elif profile=='hybrid':topology=dict(dit_rewiring_mode='configure',dit_rewiring_spec=default_hybrid_spec(spec,stream_widths(cfg.model)))
         root=save_model(model,cfg,tmp_path/'profile.safetensors')
     cls=FullParameterTrainer if method=='full_finetune' else LoRATrainer
     args=dict(model_path=str(root),output_dir=str(tmp_path/'partition'),device='cpu',weight_dtype='fp32',
@@ -90,6 +90,7 @@ def test_real_iris_partition_updates_checkpoint_and_optimizer_resume(tmp_path,mo
             dit_partition_fixed_count=count,dit_partition_halo_tokens=2,dit_partition_gradient_checkpointing_blocks=1,
             dit_partition_profile=True,gradient_checkpointing=True,**topology))
     if fp8 is not None:args["train_config"]["fp8_base_dtype"]=fp8
+    args["train_config"].update(global_options or {})
     owner=cls(**args)
     def run(trainer,steps):
         trainer.train([data],num_epochs=steps,total_steps=steps,batch_size=1,optimizer_type='adamw',
@@ -100,7 +101,42 @@ def test_real_iris_partition_updates_checkpoint_and_optimizer_resume(tmp_path,mo
         run(owner,2)
         assert any(not torch.equal(value,owner.transformer.state_dict()[name]) for name,value in before.items() if value.dtype not in (torch.float8_e4m3fn,torch.float8_e5m2))
         checkpoint=next(owner.output_dir.glob('*step_000002.safetensors'))
-        assert owner._iris_partition_profile['count']==count
+        if global_options:
+            from core.models.iris_3b.partition_global import NAME, METADATA_KEY
+            from safetensors import safe_open
+            module=getattr(owner.transformer,NAME)
+            assert module.out.weight.abs().sum()>0
+            global_ids={id(parameter) for parameter in module.parameters()}
+            optimizer_ids=[id(parameter) for group in owner.optimizer.param_groups for parameter in group['params']]
+            assert all(optimizer_ids.count(identifier)==1 for identifier in global_ids)
+            with safe_open(str(checkpoint),framework='pt',device='cpu') as handle:
+                assert METADATA_KEY in handle.metadata()
+                prefix=('transformer.' if method=='full_finetune' else '')+NAME+'.'
+                assert {key.removeprefix(prefix) for key in handle.keys() if key.startswith(prefix)}==set(module.state_dict())
+            from core.models.iris_3b.loader import load_model
+            from core.models.iris_3b.lora import generation_adapters
+            from contextlib import nullcontext
+            pixels=torch.randn(1,3,16,16);time=torch.tensor([200.]);text=torch.randn(1,8,2,32);mask=torch.ones(1,8,dtype=torch.long)
+            owner.transformer.eval()
+            expected=owner.transformer(pixels,time,text,y_mask=mask).x.detach()
+            base_path=getattr(owner,'iris_runtime_fp8_base_path',None) or root
+            inference,_=load_model(checkpoint if method=='full_finetune' else base_path,dtype=torch.float32)
+            inference.eval();snapshot=deepcopy(inference.state_dict())
+            for cancel in (False,True):
+                try:
+                    scope=generation_adapters(inference,[dict(path=str(checkpoint),strength=1.)],resolve_path=str) if method=='lora' else nullcontext()
+                    with scope:
+                        torch.testing.assert_close(inference(pixels,time,text,y_mask=mask).x,expected,rtol=1e-5,atol=1e-6)
+                        if cancel:raise RuntimeError('cancelled')
+                except RuntimeError as error:assert str(error)=='cancelled'
+                assert set(inference.state_dict())==set(snapshot)
+                for key,value in snapshot.items():
+                    restored=inference.state_dict()[key]
+                    if value.dtype in (torch.float8_e4m3fn,torch.float8_e5m2):assert torch.equal(value.view(torch.uint8),restored.view(torch.uint8))
+                    else:assert torch.equal(value,restored)
+                assert not hasattr(inference,'_iris_global_generation')
+        if (global_options or {}).get('dit_partition_mode')=='token_threshold':assert not hasattr(owner,'_iris_partition_profile')
+        else:assert owner._iris_partition_profile['count']==count
     finally:owner.cleanup()
     resumed=cls(**dict(args,resume_from_checkpoint=str(checkpoint)))
     try:
@@ -178,7 +214,7 @@ def test_public_api_yaml_runner_contract_and_restore(tmp_path,monkeypatch,method
 @pytest.mark.parametrize('setting,value',[('dit_partition_training_enabled','wrong'),
     ('dit_partition_halo_tokens',1),('dit_partition_split_ratio_min',float('nan')),
     ('dit_partition_fixed_count',3),('dit_partition_gradient_checkpointing_blocks',99),
-    ('dit_partition_global_adapter_enabled',True),('repa_enable',True)])
+    ('dit_partition_global_rank',513),('repa_enable',True)])
 def test_public_or_raw_bad_partition_options_refuse_before_weights(tmp_path,monkeypatch,setting,value):
     from core.training.lora_trainer import LoRATrainer
     initial,_,root=setup(tmp_path,monkeypatch,'pre_encoded_cache');initial.cleanup()

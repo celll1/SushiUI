@@ -105,6 +105,8 @@ def backward_regions(trainer,ctx,*,plan,backward_scale):
     noisy,model_time,noise,sigma=prepare_training_pair(trainer,clean,ctx.timesteps)
     from .partition_global import NAME as GLOBAL_NAME
     summary_pixels=noisy.to(trainer.weight_dtype) if getattr(trainer.transformer,GLOBAL_NAME,None) is not None else None
+    from .training_guidance import condition,teacher_prediction,objective,log_metrics,value
+    declaration,mix,selected=condition(trainer,sigma.flatten(),ctx.cfg_drop_mask)
     target=(noise-clean).float();weight=float(trainer.reconstruction_loss_weight)
     if not math.isfinite(weight) or not 0<=weight<=1:raise ValueError('Iris reconstruction weight requires [0,1]')
     crop=lambda value,box:value[...,p*box.top:p*box.bottom,p*box.left:p*box.right]
@@ -117,7 +119,21 @@ def backward_regions(trainer,ctx,*,plan,backward_scale):
     if profiling and clean.device.type=="cuda":torch.cuda.synchronize(clean.device)
     started=time.perf_counter()
     precision=lambda:torch.autocast(device_type=torch.device(trainer.device).type,dtype=trainer.training_dtype) if trainer.mixed_precision else nullcontext()
+    guidance_metrics={}
     with checkpoint_scope(trainer.transformer,trainer.config):
+        null_canvas=None;effective=None
+        if declaration is not None and bool(selected.any()):
+            null_canvas=torch.empty_like(target)
+            for region in plan.regions:
+                context=IrisPartitionInput(plan.full_height,plan.full_width,region.input,summary_pixels)
+                teacher=teacher_prediction(trainer,crop(noisy,region.input),model_time,selected,partition_input=context)
+                core=region.core
+                null_canvas[...,p*core.top:p*core.bottom,p*core.left:p*core.right]=crop(teacher,region.core_in_input)
+            cap=value(trainer.config,"guidance_loss_extrapolation_max_rms")
+            if cap>0:
+                from core.training.ops.qwen_image_21_ops import _capped_guidance_scale
+                distance=(sigma*(target-null_canvas)).square().flatten(1).mean(1)
+                effective=_capped_guidance_scale(sigma.flatten(),declaration,distance,cap)
         for index,region in enumerate(plan.regions):
             check=getattr(trainer,'_check_stop_requested',None)
             if check is not None:check()
@@ -127,11 +143,17 @@ def backward_regions(trainer,ctx,*,plan,backward_scale):
             prediction=crop(prediction,region.core_in_input).float()
             expected=crop(target,region.core)
             if prediction.shape!=expected.shape:raise ValueError('Iris partition prediction disagrees with supervised core')
-            per_item=(prediction-expected).square().mean((1,2,3))
+            _,per_item,metrics=objective(trainer,prediction,expected,
+                None if null_canvas is None else crop(null_canvas,region.core),sigma.flatten(),
+                declaration,mix,selected,effective_scale_override=effective)
             recovered=crop(noisy,region.core).float()-sigma*prediction
             recon=(recovered-crop(clean,region.core).float()).square().mean((1,2,3))
             combined=(1-weight)*per_item+weight*recon
             fraction=region.core.tokens/plan.full_tokens
+            for key in ("normal","guided"):
+                if key in metrics:guidance_metrics[key]=guidance_metrics.get(key,0)+fraction*metrics[key]
+            for key in ("mix_weight","selected_fraction","effective_scale"):
+                if key in metrics:guidance_metrics[key]=metrics[key]
             scaled=combined.mean()*fraction*backward_scale
             retain=shared_graph and index+1<len(plan.regions)
             if getattr(trainer,'use_grad_scaler',False):trainer.grad_scaler.scale(scaled).backward(retain_graph=retain)
@@ -141,6 +163,10 @@ def backward_regions(trainer,ctx,*,plan,backward_scale):
             if stitched is not None:
                 box=region.core;stitched[...,p*box.top:p*box.bottom,p*box.left:p*box.right]=prediction.detach().cpu()
             del prediction,per_item,recon,recovered,combined,scaled
+    if declaration is not None:
+        if null_canvas is not None:
+            guidance_metrics["null_clean_rms"]=(sigma*(target-null_canvas)).square().flatten(1).mean(1).sqrt().detach()
+        log_metrics(trainer,guidance_metrics,selected)
     trainer._last_loss_per_sample=pred_items
     if getattr(trainer,'_collect_concept_sample_loss',False):trainer._pending_concept_sample_loss=combined_items
     if stitched is not None:

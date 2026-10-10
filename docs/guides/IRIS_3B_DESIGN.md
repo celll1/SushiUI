@@ -737,6 +737,7 @@ reviews, one unused-key notice, 317 pending individual reviews).
 | INT8 ConvRot / INT8 / FP8 | CPU packed artifacts and actual-weight ConvRot basic GPU txt2img recorded | Broader quantization GPU parity, runtime controls and optimized training |
 | Depth / restoration | Public dedicated API, shared queue panel and gallery/raw-depth download; CPU ASGI plus official-weight native GPU depth / 9-tile restoration verified | Owner UI/build, live lifecycle/resource acceptance and broader quality / downstream training |
 | Iris U-net/hybrid | Public residual/hybrid full/LoRA; native RGB teacher fitting/rollback, public initialization job/publication, lineage, streams, gradients, packed artifacts, train/resume and generation CPU verified | Block swap/partition integration and actual-weight GPU acceptance |
+| Iris guidance-target training | All ten shared guidance/null-sigma options wired through Full/LoRA, ordinary/partition paths and schema-backed UI; native sigma, fresh detached text-prefix teacher, global RGB cap, CPU gradients/continuation verified | Official weights/CUDA quality and performance, live REST/browser, owner build/type-check and wider auxiliary/swap/fused combinations |
 | Iris partition training | Native/residual/hybrid Full/LoRA region backward, global coordinates, loss oracle, MNT/GAS, checkpoint/resume, API/YAML/runner and UI settings wired; CPU subset verified | Swap/fused/auxiliary combinations, live REST and CUDA/owner UI/quality acceptance |
 | Iris global summaries | Public Full/LoRA on native/residual/hybrid; full-module payload ownership, optimizer/save/resume, generation strength/step ranges and rollback, canonical/legacy API/YAML/UI controls; bounded CPU verified | LoRA additive contract on a saved-global Full base, hybrid structural strength/range restrictions, extended partition combinations, live REST/owner UI and CUDA performance/quality |
 | OpenAPI / public defaults / frontend | Image model/default/sampler and generation CFG controls wired; static review | Remaining advanced controls, full operation review; owner build |
@@ -4098,3 +4099,79 @@ overrides and missing already-sampled timesteps refuse. Changed backend files
 compile and real API/helper imports leave CUDA uninitialized. The regenerated
 census retains248 CPU and30 unassessed options; no public feature is promoted.
 Main remains3a9e6063 and is untouched.
+
+
+### Public RGB guidance loss and sigma-null training (2026-10-10)
+
+All ten guidance/null-sigma fields now reach Iris training. The shared names
+remain stable for API/YAML/edit compatibility; omitted Iris weight stays the
+central default0. Full and LoRA use a frozen empty-caption encoding but execute
+the current model's text prefix and RGB path afresh for selected items. The
+null teacher has no gradients, shares current adapter/structural/global-summary
+weights, and ends its autocast scope before positive training. Positive features
+and auxiliary reconstruction/regularization paths remain differentiable.
+Inactive ordinary training preserves its original MSE reduction order.
+
+One batch draw is allocated before micro-batch slicing; MNT sigma-null uses
+Iris's full-canvas shifted discrete sigma rather than sampler index density.
+The same draw selects guided loss or an ordinary/null label. Layerwise blank
+replacement honors the sequence axis. High-noise-only schedules initialize the
+teacher even at low weight0. Pre-weight request and raw-loader validation reject
+invalid guidance values/prerequisites. Sigma-null requires stochastic active
+guidance and a positive resolved CFG-null rate; MNT>1 requires per-MNT null drop.
+
+Partition execution performs one no-gradient null forward per selected region,
+with global coordinates and selected full-noisy RGB summary input. Detached null
+cores are stitched once; a positive cap measures clean RGB RMS over the complete
+supervised image before any region backward. Every core uses that same per-image
+scale. No region independently changes the extrapolated target. The additional
+buffer is one full-canvas RGB velocity, not retained transformer activations.
+Stop checks cover teacher and positive passes; checkpoint prefix scope restores
+on cancellation. Concept and null/conditional loss monitoring receive actual
+per-image guidance prediction losses. Six Iris metrics declare chart units for
+loss, probability, effective target scale and clean RGB RMS.
+
+The87-case new public CPU suite passes:36 actual model loss/input/all-parameter
+oracle comparisons across native/residual/hybrid, full/2/4 regions and summary
+on/off;24 Full/LoRA full-frame/partition MNT2/GAS2 save-resume comparisons across
+those topologies and stochastic/blend modes;6 invalid public/raw pre-weight
+contracts;8 actual four-mode frozen-TE runs;1 BF16 null/positive autocast ownership
+check;2 request/YAML/edit/OpenAPI checks for all ten fields;4 two-stage micro-batch
+checks with shared input graphs and unchanged draws/null labels;2 cancellation
+checks;2 high-noise-only public continuations and2 FP8 frozen-base LoRA artifact,
+optimizer and generation continuations. Actual continuation loads optimizer
+state and compares resumed versus separate uninterrupted final floating state
+at absolute3e-7; FP8 packed bits remain exact. The68 independent mathematical
+foundation tests are part of the related regression selection, not extra public
+lifecycle cases. Tiny weights and a frozen-encoder fixture are used.
+
+UI adds Iris to the shared objective panel and preserves both guidance fields
+in requests. All default values come from the loaded schema; loading presents
+no active controls. Restored invalid sigma-null remains visible and is passed
+for validation, while explicit objective/mix changes clear incompatible coupling.
+A direct clear action corrects restored invalid sigma-null even when the selected
+objective hides the mixture controls. The panel explains native model sigma, RGB cap, extra null-forward cost and MNT
+prerequisites. Thirteen frontend tests pass with TSX syntax parsing. Static review
+covers request/types/defaults, restoration and deliberate user transitions;
+existing cancellation/error paths are retained. Owner build/type-check/browser
+and live REST acceptance are pending, as are official-weight guidance CUDA
+quality/performance and wider auxiliary/swap/fused combinations.
+
+All changed backend files compile; real API/helper imports leave CUDA
+uninitialized. The census promotes only this bounded CPU subset:258 CPU,5 GPU,
+9 refusal-only,89 foreign static,20 unassessed and4 notices (385 total). Remaining
+unassessed items are ControlNet/LLLite/conditioning/outpaint training settings.
+The goal remains active. Main remains3a9e6063 and is untouched.
+
+
+Related regression passes183 cases and exposes two stale Qwen fixtures in
+`cfg_null_caption_stage_test.py`: its mock `encode_prompt` omits the current
+`requires_grad` argument, and its inference mock assumes a removed diffusers
+pipe instead of native Qwen components. Both failures reproduce with the entire
+BaseTrainer module loaded from pre-change HEAD664108bc; the Qwen generation
+module is unchanged. Neither fixture is weakened or altered in this change.
+Logs: `iris-guidance-public-final87.txt`, `iris-guidance-public-regression.txt`
+and `iris-guidance-regression-head-baseline.txt` in the verification host's TEMP.
+The broad selection is not reported as wholly green. Actual CUDA OOM recovery
+is unverified; the four micro-batch tests exercise its shared two-stage slicing
+and gradient ownership on CPU rather than fabricating a GPU memory failure.

@@ -1038,8 +1038,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       training_export_format: (isQwenImage21Model || isMingImageModel || isIris3BModel) && trainingMethod === "full_finetune"
         ? params.training_export_format : undefined,
       train_text_encoder: textEncoderTrainingUnsupported ? false : params.train_text_encoder,
-      qwen_guidance_loss_weight: (isQwenImage21Model || isMingImageModel) ? params.qwen_guidance_loss_weight : 0,
-      qwen_cfg_null_sigma_schedule: (isQwenImage21Model || isMingImageModel) &&
+      qwen_guidance_loss_weight: (isQwenImage21Model || isMingImageModel || isIris3BModel) ? params.qwen_guidance_loss_weight : 0,
+      qwen_cfg_null_sigma_schedule: isIris3BModel ? params.qwen_cfg_null_sigma_schedule : (isQwenImage21Model || isMingImageModel) &&
         (params.cfg_uncond_drop_rate ?? cfgUncondDropDefaultRate ?? 0) > 0
         ? params.qwen_cfg_null_sigma_schedule : false,
       dataset_configs: datasetConfigs.filter(c => c.dataset_id !== 0),
@@ -6685,9 +6685,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
           </div>
         )}
 
-        {(isQwenImage21Model || isMingImageModel) && (
+        {(isQwenImage21Model || isMingImageModel || isIris3BModel) && (
           <QwenTrainingObjective
             ming={isMingImageModel}
+            iris={isIris3BModel}
             params={params}
             defaults={trainingDefaults}
             onChange={(patch) => setParams(prev => ({ ...prev, ...patch }))}

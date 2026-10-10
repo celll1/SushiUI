@@ -207,6 +207,9 @@ def train_step(trainer, ctx):
     embeddings = ctx.text_embeddings.to(device=trainer.device, dtype=trainer.weight_dtype)
     mask = ctx.attention_mask.to(trainer.device)
     noisy, model_time, noise, sigma = prepare_training_pair(trainer, images, ctx.timesteps)
+    from core.models.iris_3b.training_guidance import condition,teacher_prediction,objective,log_metrics
+    declaration,mix,selected=condition(trainer,sigma.flatten(),ctx.cfg_drop_mask)
+    null_prediction=teacher_prediction(trainer,noisy,model_time,selected) if declaration is not None else None
     depth = getattr(trainer.transformer, "_repa_tap_depth", None)
     capture = (int(depth)+1,) if getattr(trainer, "repa_enable", False) and ctx.repa_pixels is not None and depth is not None else ()
     precision = torch.autocast(device_type=torch.device(trainer.device).type, dtype=trainer.training_dtype) if trainer.mixed_precision else nullcontext()
@@ -221,13 +224,19 @@ def train_step(trainer, ctx):
                                         if getattr(trainer,"blockskip_config",None) else {}))
     prediction = output.x.float()
     target = (noise-images).float()
-    loss = F.mse_loss(prediction, target)
+    loss,per_item,metrics=objective(trainer,prediction,target,null_prediction,sigma.flatten(),declaration,mix,selected)
+    if declaration is None:loss=F.mse_loss(prediction,target)
+    else:log_metrics(trainer,metrics,selected)
     trainer.stash_cfg_null_per_sample_loss(prediction, target)
+    trainer._last_loss_per_sample=per_item.detach()
     pred_loss = loss.detach()
     pred_x0 = noisy.float()-sigma*prediction
-    recon = F.mse_loss(pred_x0, images.float())
+    recon_items=(pred_x0-images.float()).square().flatten(1).mean(1)
+    recon = F.mse_loss(pred_x0,images.float())
     weight = float(getattr(trainer, "reconstruction_loss_weight", 0.) or 0.)
     loss = (1-weight)*loss + weight*recon if weight else loss
+    if getattr(trainer,"_collect_concept_sample_loss",False):
+        trainer._pending_concept_sample_loss=((1-weight)*per_item+weight*recon_items).detach()
     for regularizer in (getattr(trainer, "snr_regularization_loss", None),
                         getattr(trainer, "energy_regularization_loss", None)):
         if regularizer is not None:

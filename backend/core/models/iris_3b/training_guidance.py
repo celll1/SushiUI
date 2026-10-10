@@ -130,7 +130,10 @@ def objective(trainer, prediction, target, null_prediction, sigma, declaration, 
     effective=torch.full_like(sigma,declaration[4],dtype=torch.float32) if declaration[5]=="constant" else 1+(declaration[4]-1)*sigma.float()
     if bool(selected.any()) and null_prediction is None:
         raise ValueError("Iris selected guidance requires a detached null velocity")
-    if null_prediction is None:return normal.mean(),normal,dict(normal=normal.mean().detach())
+    if null_prediction is None:
+        return normal.mean(),normal,dict(normal=normal.mean().detach(),guided=normal.new_zeros(()),
+            selected_fraction=selected.float().mean(),
+            mix_weight=(_guidance_mix_weight(sigma,declaration[3],*declaration[6:])*declaration[2]).mean().detach())
     if null_prediction.shape!=target.shape:raise ValueError("Iris null velocity disagrees with the full RGB target")
     null=null_prediction.detach().float()
     cap=value(trainer.config,"guidance_loss_extrapolation_max_rms")
@@ -148,3 +151,50 @@ def objective(trainer, prediction, target, null_prediction, sigma, declaration, 
                  selected_fraction=selected.float().mean(),mix_weight=(_guidance_mix_weight(sigma,declaration[3],*declaration[6:])*declaration[2]).mean().detach(),effective_scale=effective.detach(),
                  null_clean_rms=distance.detach().sqrt())
     return per_item.mean(),per_item,metrics
+
+
+
+def validate_training_configuration(options):
+    validate_options(options)
+    if not value(options,"cfg_null_sigma_schedule"):return
+    from api.cfg_null_resolver import resolve_and_check
+    rate=resolve_and_check(options,arch="iris_3b").rate
+    if not rate:
+        raise ValueError("Iris sigma-null scheduling requires positive cfg_uncond_drop_rate")
+    mnt=options.get("multi_noise_timesteps",TRAINING_DEFAULTS["multi_noise_timesteps"])
+    if mnt>1 and not options.get("cfg_uncond_drop_per_mnt",TRAINING_DEFAULTS["cfg_uncond_drop_per_mnt"]):
+        raise ValueError("Iris sigma-null scheduling requires cfg_uncond_drop_per_mnt=true with MNT > 1")
+
+
+def teacher_prediction(trainer,noisy,model_time,selected,*,partition_input=None):
+    if not bool(selected.any()):return None
+    check=getattr(trainer,"_check_stop_requested",None)
+    if check is not None:check()
+    blank=getattr(trainer,"_qwen_guidance_blank_encoding",None)
+    if blank is None:raise ValueError("Iris guidance requires a cached frozen empty-caption encoding")
+    empty,empty_mask=blank
+    indices=selected.nonzero(as_tuple=True)[0]
+    features=empty.to(device=trainer.device,dtype=trainer.weight_dtype).expand(len(indices),*empty.shape[1:])
+    mask=empty_mask.reshape(1,-1).to(trainer.device).expand(len(indices),-1)
+    if partition_input is not None and partition_input.full_pixels is not None:
+        from dataclasses import replace
+        partition_input=replace(partition_input,full_pixels=partition_input.full_pixels[indices])
+    from contextlib import nullcontext
+    precision=torch.autocast(device_type=torch.device(trainer.device).type,dtype=trainer.training_dtype) if trainer.mixed_precision else nullcontext()
+    # Exit the null autocast scope before the positive forward to keep parameter casts differentiable.
+    with torch.no_grad(),precision:
+        output=trainer.transformer(noisy[indices].to(trainer.weight_dtype),model_time[indices],features,
+            y_mask=mask,**({"partition_input":partition_input} if partition_input is not None else {})).x
+        result=output.new_zeros(noisy.shape,dtype=torch.float32)
+        result[indices]=output.float()
+    return result
+
+
+def log_metrics(trainer,metrics,selected):
+    emit=getattr(trainer,"log_extra_metric",None)
+    if emit is None:return
+    for key in ("normal","guided","selected_fraction","mix_weight"):
+        if key in metrics:emit("iris_guidance_loss_"+key,float(metrics[key]))
+    if selected is not None and bool(selected.any()) and "effective_scale" in metrics:
+        emit("iris_guidance_loss_effective_scale",float(metrics["effective_scale"][selected].mean()))
+        emit("iris_guidance_loss_null_clean_rms",float(metrics["null_clean_rms"][selected].mean()))

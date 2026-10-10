@@ -2,25 +2,28 @@ import { TrainingRunCreateRequest } from "@/utils/api";
 
 type Props = {
   ming?: boolean;
+  iris?: boolean;
   params: TrainingRunCreateRequest;
   defaults: Record<string, unknown> | null;
   onChange: (patch: Partial<TrainingRunCreateRequest>) => void;
 };
 
-export default function QwenTrainingObjective({ params, defaults, onChange, ming }: Props) {
-  const low = params.qwen_guidance_loss_weight ?? Number(defaults?.qwen_guidance_loss_weight ?? 0);
+export default function QwenTrainingObjective({ params, defaults, onChange, ming, iris }: Props) {
+  if (!defaults) return <p className="text-xs text-gray-500">Loading training objective defaults…</p>;
+  const low = params.qwen_guidance_loss_weight ?? Number(defaults.qwen_guidance_loss_weight);
   const schedule = params.qwen_guidance_loss_weight_schedule ??
-    (defaults?.qwen_guidance_loss_weight_schedule as "constant" | "high_noise_smoothstep" | undefined) ?? "constant";
-  const high = params.qwen_guidance_loss_high_noise_weight ?? Number(defaults?.qwen_guidance_loss_high_noise_weight ?? 1);
+    (defaults.qwen_guidance_loss_weight_schedule as "constant" | "high_noise_smoothstep");
+  const high = params.qwen_guidance_loss_high_noise_weight ?? Number(defaults.qwen_guidance_loss_high_noise_weight);
+  const sigmaNull = params.qwen_cfg_null_sigma_schedule ?? Boolean(defaults.qwen_cfg_null_sigma_schedule);
   const objective = schedule === "constant" || low === high
     ? (low === 0 ? "mse" : low === 1 ? "contrastive" : "mixed")
     : "mixed";
   const mode = params.qwen_guidance_loss_mix_mode ??
-    (defaults?.qwen_guidance_loss_mix_mode as "stochastic" | "blend" | undefined) ?? "stochastic";
+    (defaults.qwen_guidance_loss_mix_mode as "stochastic" | "blend");
 
   return (
     <div className="break-inside-avoid border border-amber-800/50 rounded p-4 space-y-3">
-      <h3 className="text-sm font-medium text-amber-300">Training Objective · {ming ? "Ming-Image 0.1" : "Qwen-Image 2.1"}</h3>
+      <h3 className="text-sm font-medium text-amber-300">Training Objective · {iris ? "Iris-3B" : ming ? "Ming-Image 0.1" : "Qwen-Image 2.1"}</h3>
       <label className="block text-xs text-gray-300">Objective
         <select
           value={objective}
@@ -44,7 +47,12 @@ export default function QwenTrainingObjective({ params, defaults, onChange, ming
         </select>
       </label>
       <p className="text-xs text-gray-400">
-        {ming ? (
+        {iris ? (
+          <>Iris defaults to ordinary MSE. Guided selections run the current model
+            with a frozen empty-caption encoding and no teacher gradient. Native
+            discrete model sigma controls the schedules. RGB reconstruction losses
+            remain ordinary. Extra null forwards increase training cost.</>
+        ) : ming ? (
           <>Ming defaults to ordinary MSE. Guided selections reuse a no-gradient
             dual-zero conditioning prediction with the same native reference latents.
             Layer loss follows its target frame weights. Guidance loss requires a frozen conditioner.</>
@@ -55,14 +63,14 @@ export default function QwenTrainingObjective({ params, defaults, onChange, ming
       </p>
       {objective !== "mse" && (
         <div className="grid grid-cols-2 gap-2">
-          <label className="text-xs text-gray-400">{ming ? "Target extrapolation" : "Target CFG"}
+          <label className="text-xs text-gray-400">{ming || iris ? "Target extrapolation" : "Target CFG"}
             <input type="number" min={1} max={10} step={0.25}
-              value={params.qwen_guidance_loss_scale ?? Number(defaults?.qwen_guidance_loss_scale ?? 3)}
+              value={params.qwen_guidance_loss_scale ?? Number(defaults.qwen_guidance_loss_scale)}
               onChange={(event) => onChange({ qwen_guidance_loss_scale: Number(event.target.value) })}
               className="mt-1 w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200" />
           </label>
           <label className="text-xs text-gray-400">Target CFG schedule
-            <select value={params.qwen_guidance_loss_schedule ?? String(defaults?.qwen_guidance_loss_schedule ?? "sigma")}
+            <select value={params.qwen_guidance_loss_schedule ?? String(defaults.qwen_guidance_loss_schedule)}
               onChange={(event) => onChange({ qwen_guidance_loss_schedule: event.target.value as "constant" | "sigma" })}
               className="mt-1 w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200">
               <option value="sigma">Sigma tapered</option>
@@ -73,7 +81,7 @@ export default function QwenTrainingObjective({ params, defaults, onChange, ming
       )}
       {objective !== "mse" && (
         <div className="space-y-1">
-          <label className="block text-xs text-gray-400">Max target extrapolation (clean latent RMS; 0 = off)
+          <label className="block text-xs text-gray-400">Max target extrapolation ({iris ? "clean RGB" : "clean latent"} RMS; 0 = off)
             <input type="number" min={0} step="any"
               value={params.qwen_guidance_loss_extrapolation_max_rms ??
                 (typeof defaults?.qwen_guidance_loss_extrapolation_max_rms === "number"
@@ -89,6 +97,13 @@ export default function QwenTrainingObjective({ params, defaults, onChange, ming
             Guidance samples only; one factor per image across all partitions. This does not freeze null weights.
           </p>
         </div>
+      )}
+      {iris && sigmaNull && (
+        <p className="text-xs text-amber-300">Sigma-null scheduling requires stochastic
+          guidance and a positive CFG-null drop rate. With MNT &gt; 1, enable per-MNT
+          CFG-null drop. Restored settings are retained; invalid combinations are rejected.
+          <button type="button" onClick={() => onChange({ qwen_cfg_null_sigma_schedule: false })}
+            className="ml-2 underline">Disable sigma-null schedule</button></p>
       )}
       {objective === "mixed" && (
         <div className="space-y-2 border-t border-gray-700 pt-2">
@@ -127,13 +142,13 @@ export default function QwenTrainingObjective({ params, defaults, onChange, ming
               </label>
               <label className="text-xs text-gray-400">Ramp starts at σ
                 <input type="number" min={0} max={1} step={0.05}
-                  value={params.qwen_guidance_loss_ramp_start ?? Number(defaults?.qwen_guidance_loss_ramp_start ?? 0.5)}
+                  value={params.qwen_guidance_loss_ramp_start ?? Number(defaults.qwen_guidance_loss_ramp_start)}
                   onChange={(event) => onChange({ qwen_guidance_loss_ramp_start: Number(event.target.value) })}
                   className="mt-1 w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200" />
               </label>
               <label className="text-xs text-gray-400">Ramp ends at σ
                 <input type="number" min={0} max={1} step={0.05}
-                  value={params.qwen_guidance_loss_ramp_end ?? Number(defaults?.qwen_guidance_loss_ramp_end ?? 0.8)}
+                  value={params.qwen_guidance_loss_ramp_end ?? Number(defaults.qwen_guidance_loss_ramp_end)}
                   onChange={(event) => onChange({ qwen_guidance_loss_ramp_end: Number(event.target.value) })}
                   className="mt-1 w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200" />
               </label>
@@ -142,8 +157,8 @@ export default function QwenTrainingObjective({ params, defaults, onChange, ming
           {mode === "stochastic" && (
             <>
               <label className="flex items-center gap-2 text-xs text-gray-300">
-                <input type="checkbox" checked={(params.cfg_uncond_drop_rate ?? 0) > 0 && !!params.qwen_cfg_null_sigma_schedule}
-                  disabled={(params.cfg_uncond_drop_rate ?? 0) <= 0}
+                <input type="checkbox" checked={iris ? sigmaNull : (params.cfg_uncond_drop_rate ?? 0) > 0 && sigmaNull}
+                  disabled={!iris && (params.cfg_uncond_drop_rate ?? 0) <= 0}
                   onChange={(event) => onChange({ qwen_cfg_null_sigma_schedule: event.target.checked })}
                   className="w-3.5 h-3.5" />
                 Apply CFG-null drop only after ordinary MSE is selected

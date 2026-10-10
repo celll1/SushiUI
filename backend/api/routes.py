@@ -15909,33 +15909,36 @@ class TrainingRunCreateRequest(BaseModel):
         default=TRAINING_DEFAULTS["qwen_convrot_backward_prefetch_depth"], ge=0, le=7
     )
     qwen_guidance_loss_weight: float = Field(
-        default=TRAINING_DEFAULTS["qwen_guidance_loss_weight"], ge=0, le=1
+        default=TRAINING_DEFAULTS["qwen_guidance_loss_weight"], ge=0, le=1, description="Qwen-Image 2.1, Ming-Image 0.1 and Iris-3B. Probability of selecting guidance-target MSE in stochastic mode, or guided-loss fraction in blend mode, for conditional items. Zero disables the extra null forward. Ming zeros both native conditioning streams and preserves reference latents; Layer loss follows frame supervision weights. Iris uses a fresh empty-caption forward through its updated text prefix and native RGB velocity; schedules use the shifted discrete model sigma, not sampled index density. CFG-null items always retain ordinary MSE. Omission resolves to 1.0 for a new Qwen run and 0.0 for other architectures; explicit 0.0 remains ordinary MSE. Existing YAML values are preserved."
     )
-    qwen_guidance_loss_mix_mode: Literal["stochastic", "blend"] = TRAINING_DEFAULTS[
-        "qwen_guidance_loss_mix_mode"
-    ]
-    qwen_cfg_null_sigma_schedule: bool = TRAINING_DEFAULTS["qwen_cfg_null_sigma_schedule"]
+    qwen_guidance_loss_mix_mode: Literal["stochastic", "blend"] = Field(
+        default=TRAINING_DEFAULTS["qwen_guidance_loss_mix_mode"], description="Choose guided or ordinary loss independently per logical image, or blend both losses as in earlier Qwen training runs."
+    )
+    qwen_cfg_null_sigma_schedule: bool = Field(
+        default=TRAINING_DEFAULTS["qwen_cfg_null_sigma_schedule"], description="Qwen, Ming and Iris. First select guided loss with probability p(sigma), then apply cfg_uncond_drop_rate=q_max only among ordinary-MSE choices. The marginal native-null probability is (1-p(sigma))*q_max. Requires stochastic loss selection, a positive guidance weight, and a positive CFG-null drop rate. For MNT>1, cfg_uncond_drop_per_mnt must be true."
+    )
     qwen_guidance_loss_scale: float = Field(
-        default=TRAINING_DEFAULTS["qwen_guidance_loss_scale"], ge=1, le=10
+        default=TRAINING_DEFAULTS["qwen_guidance_loss_scale"], ge=1, le=10, description="Extrapolation factor from current empty-prompt velocity toward the ordinary flow target."
     )
     qwen_guidance_loss_extrapolation_max_rms: float = Field(
-        default=TRAINING_DEFAULTS["qwen_guidance_loss_extrapolation_max_rms"],
-        ge=0, allow_inf_nan=False,
+        default=TRAINING_DEFAULTS["qwen_guidance_loss_extrapolation_max_rms"], ge=0, allow_inf_nan=False, description="Guidance-only cap on the per-image clean-space RMS distance (native RGB for Iris) of the extrapolated target from the ordinary target. Zero disables the cap. Positive tau uses g_eff = 1 + min(g_base - 1, tau / d), where d is the detached RMS error of the empty-prompt clean estimate. Partitioned training measures d across all non-overlapping cores before backward and uses one factor per image. Ordinary MSE and CFG-null training samples are unaffected; no extra model forwards."
     )
-    qwen_guidance_loss_schedule: Literal["constant", "sigma"] = TRAINING_DEFAULTS[
-        "qwen_guidance_loss_schedule"
-    ]
+    qwen_guidance_loss_schedule: Literal["constant", "sigma"] = Field(
+        default=TRAINING_DEFAULTS["qwen_guidance_loss_schedule"], description="Sigma schedule uses effective scale 1 + (scale - 1) * sigma, avoiding full extrapolation at nearly clean timesteps."
+    )
     qwen_guidance_loss_weight_schedule: Literal[
         "constant", "high_noise_smoothstep"
-    ] = TRAINING_DEFAULTS["qwen_guidance_loss_weight_schedule"]
+    ] = Field(
+        default=TRAINING_DEFAULTS["qwen_guidance_loss_weight_schedule"], description="Qwen/Ming/Iris guidance probability/weight schedule. Constant keeps the low-noise value; high_noise_smoothstep transitions from it at low sigma to qwen_guidance_loss_high_noise_weight at high sigma."
+    )
     qwen_guidance_loss_high_noise_weight: float = Field(
-        default=TRAINING_DEFAULTS["qwen_guidance_loss_high_noise_weight"], ge=0, le=1
+        default=TRAINING_DEFAULTS["qwen_guidance_loss_high_noise_weight"], ge=0, le=1, description="Guided-loss probability or blend fraction at and above the high-noise ramp end."
     )
     qwen_guidance_loss_ramp_start: float = Field(
-        default=TRAINING_DEFAULTS["qwen_guidance_loss_ramp_start"], ge=0, le=1
+        default=TRAINING_DEFAULTS["qwen_guidance_loss_ramp_start"], ge=0, le=1, description="Sigma below which the configured low-noise probability/weight applies unchanged."
     )
     qwen_guidance_loss_ramp_end: float = Field(
-        default=TRAINING_DEFAULTS["qwen_guidance_loss_ramp_end"], ge=0, le=1
+        default=TRAINING_DEFAULTS["qwen_guidance_loss_ramp_end"], ge=0, le=1, description="Sigma at or above which the high-noise probability/weight applies."
     )
 
     @model_validator(mode="after")

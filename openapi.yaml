@@ -27855,10 +27855,10 @@ components:
           default: 0.0
           example: 0.25
           description: >-
-            Qwen-Image 2.1 and Ming-Image 0.1. Probability of selecting guidance-target MSE
+            Qwen-Image 2.1, Ming-Image 0.1 and Iris-3B. Probability of selecting guidance-target MSE
             in stochastic mode, or guided-loss fraction in blend mode, for
             conditional items. Zero disables the extra null forward. Ming zeros both native conditioning streams and preserves reference latents; Layer loss follows frame supervision weights.
-            CFG-null items always retain ordinary MSE. Omission resolves to
+            Iris uses a fresh empty-caption forward through its updated text prefix and native RGB velocity; schedules use the shifted discrete model sigma, not sampled index density. CFG-null items always retain ordinary MSE. Omission resolves to
             1.0 for a new Qwen run and 0.0 for other architectures; explicit
             0.0 remains ordinary MSE. Existing YAML values are preserved.
         qwen_guidance_loss_mix_mode:
@@ -27874,7 +27874,7 @@ components:
           default: false
           example: true
           description: >-
-            Qwen and Ming. First select guided loss with probability p(sigma), then
+            Qwen, Ming and Iris. First select guided loss with probability p(sigma), then
             apply cfg_uncond_drop_rate=q_max only among ordinary-MSE choices.
             The marginal native-null probability is
             (1-p(sigma))*q_max. Requires stochastic loss selection, a positive
@@ -27903,7 +27903,7 @@ components:
           default: 0.0
           example: 0.5
           description: >-
-            Qwen guidance-only cap on the per-image clean-latent RMS distance
+            Guidance-only cap on the per-image clean-space RMS distance (native RGB for Iris)
             of the extrapolated target from the ordinary target. Zero disables
             the cap. Positive tau uses g_eff = 1 + min(g_base - 1, tau / d),
             where d is the detached RMS error of the empty-prompt clean estimate.
@@ -27916,7 +27916,7 @@ components:
           default: constant
           example: high_noise_smoothstep
           description: >-
-            Qwen-only guidance probability/weight schedule. Constant keeps the
+            Qwen/Ming/Iris guidance probability/weight schedule. Constant keeps the
             low-noise value; high_noise_smoothstep transitions from it at low
             sigma to qwen_guidance_loss_high_noise_weight at high sigma.
         qwen_guidance_loss_high_noise_weight:

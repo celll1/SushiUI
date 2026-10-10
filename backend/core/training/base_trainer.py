@@ -11610,15 +11610,15 @@ class BaseTrainer(ABC):
         # can slice them uniformly.
         qwen_guidance_draw = (
             getattr(self, "_qwen_guidance_draw_for_step", None)
-            if (self.is_qwen_image_21 or self.is_ming_image_01) else None
+            if (self.is_qwen_image_21 or self.is_ming_image_01 or self.is_iris_3b) else None
         )
         if (
             qwen_guidance_draw is None
-            and (self.is_qwen_image_21 or self.is_ming_image_01)
-            and self.config.get("qwen_guidance_loss_mix_mode", "blend") == "stochastic"
+            and (self.is_qwen_image_21 or self.is_ming_image_01 or self.is_iris_3b)
+            and self.config.get("qwen_guidance_loss_mix_mode", _TRAINING_DEFAULTS["qwen_guidance_loss_mix_mode"]) == "stochastic"
             and (float(self.config.get(
                 "qwen_guidance_loss_weight", _TRAINING_DEFAULTS["qwen_guidance_loss_weight"]
-            ) or 0.0) > 0 or (self.is_ming_image_01
+            ) or 0.0) > 0 or ((self.is_ming_image_01 or self.is_iris_3b)
                 and self.config.get("qwen_guidance_loss_weight_schedule", _TRAINING_DEFAULTS["qwen_guidance_loss_weight_schedule"]) == "high_noise_smoothstep"
                 and float(self.config.get("qwen_guidance_loss_high_noise_weight", _TRAINING_DEFAULTS["qwen_guidance_loss_high_noise_weight"])) > 0))
         ):
@@ -16501,17 +16501,17 @@ class BaseTrainer(ABC):
         _guidance_weight = float(self.config.get(
             "qwen_guidance_loss_weight", _TRAINING_DEFAULTS["qwen_guidance_loss_weight"]
         ) or 0.0)
-        _ming_guidance_ramp = (self.is_ming_image_01
+        _high_noise_guidance_ramp = ((self.is_ming_image_01 or self.is_iris_3b)
             and self.config.get("qwen_guidance_loss_weight_schedule", _TRAINING_DEFAULTS["qwen_guidance_loss_weight_schedule"]) == "high_noise_smoothstep"
             and float(self.config.get("qwen_guidance_loss_high_noise_weight", _TRAINING_DEFAULTS["qwen_guidance_loss_high_noise_weight"])) > 0)
-        _guidance_active = _guidance_weight > 0 or _ming_guidance_ramp
+        _guidance_active = _guidance_weight > 0 or _high_noise_guidance_ramp
         self._qwen_sigma_null_enabled = bool(self.config.get(
             "qwen_cfg_null_sigma_schedule", _TRAINING_DEFAULTS["qwen_cfg_null_sigma_schedule"]
         ))
         if self._qwen_sigma_null_enabled:
-            if not (self.is_qwen_image_21 or self.is_ming_image_01) or not _guidance_active or not _cfg_null_rate:
+            if not (self.is_qwen_image_21 or self.is_ming_image_01 or self.is_iris_3b) or not _guidance_active or not _cfg_null_rate:
                 raise ValueError(
-                    "Qwen sigma-dependent CFG-null drop requires Qwen or Ming training, "
+                    "Qwen sigma-dependent CFG-null drop requires Qwen, Ming or Iris training, "
                     "positive guidance loss weight, and positive cfg_uncond_drop_rate"
                 )
             if self.config.get(
@@ -16527,10 +16527,10 @@ class BaseTrainer(ABC):
         if not 0 <= _guidance_weight <= 1:
             raise ValueError("qwen_guidance_loss_weight must be between 0 and 1")
         if _guidance_active:
-            if not (self.is_qwen_image_21 or self.is_ming_image_01):
-                raise ValueError("qwen_guidance_loss_weight requires Qwen-Image 2.1 or Ming-Image 0.1 training")
+            if not (self.is_qwen_image_21 or self.is_ming_image_01 or self.is_iris_3b):
+                raise ValueError("qwen_guidance_loss_weight requires Qwen-Image 2.1, Ming-Image 0.1 or Iris-3B training")
             _guidance_mode = str(self.config.get(
-                "qwen_guidance_loss_mix_mode", "blend"
+                "qwen_guidance_loss_mix_mode", _TRAINING_DEFAULTS["qwen_guidance_loss_mix_mode"]
             ))
             if _guidance_mode not in {"stochastic", "blend"}:
                 raise ValueError("Qwen guidance loss mix mode must be stochastic or blend")
@@ -16546,7 +16546,7 @@ class BaseTrainer(ABC):
                 raise ValueError("Qwen guidance loss requires scale in [1, 10] and schedule constant/sigma")
             from core.training.ops.qwen_image_21_ops import resolve_guidance_weight_schedule
             _weight_schedule = resolve_guidance_weight_schedule(self.config, _guidance_weight)
-            if self.is_qwen_image_21:
+            if self.is_qwen_image_21 or self.is_iris_3b:
                 blank_emb, blank_mask = self.encode_caption("")
                 self._qwen_guidance_blank_encoding = (
                     blank_emb.detach().cpu(), blank_mask.detach().cpu()
@@ -20231,9 +20231,14 @@ class BaseTrainer(ABC):
 
                         self._qwen_guidance_draw_for_step = None
                         if self._qwen_sigma_null_enabled:
-                            from core.training.ops.qwen_image_21_ops import sigma_null_drop_mask
+                            if self.is_iris_3b:
+                                from core.models.iris_3b.training_guidance import sigma_null_drop_mask,model_sigma
+                                null_sigma=model_sigma(self,latents,timesteps)
+                            else:
+                                from core.training.ops.qwen_image_21_ops import sigma_null_drop_mask
+                                null_sigma=timesteps
                             mnt_cfg_drop_mask, self._qwen_guidance_draw_for_step = sigma_null_drop_mask(
-                                self.config, timesteps, float(_cfg_null_rate)
+                                self.config, null_sigma, float(_cfg_null_rate)
                             )
 
                         if not _sensenova_text_batch_active:
@@ -20424,8 +20429,11 @@ class BaseTrainer(ABC):
                                     mnt_attention_mask = attention_mask.detach() if attention_mask is not None else None
                                 mnt_pooled_embeddings = pooled_embeddings.detach() if pooled_embeddings is not None else None
 
-                        if self._qwen_sigma_null_enabled and self.is_qwen_image_21:
-                            from core.training.ops.qwen_image_21_ops import apply_sigma_null_condition
+                        if self._qwen_sigma_null_enabled and (self.is_qwen_image_21 or self.is_iris_3b):
+                            if self.is_iris_3b:
+                                from core.models.iris_3b.training_guidance import apply_null_condition as apply_sigma_null_condition
+                            else:
+                                from core.training.ops.qwen_image_21_ops import apply_sigma_null_condition
                             mnt_text_embeddings, mnt_attention_mask = apply_sigma_null_condition(
                                 mnt_text_embeddings, mnt_attention_mask,
                                 mnt_cfg_drop_mask, self._qwen_guidance_blank_encoding,

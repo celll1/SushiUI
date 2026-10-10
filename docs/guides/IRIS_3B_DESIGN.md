@@ -5182,3 +5182,62 @@ the single strict-tolerance routed regression is covered by the final routed
 corpus and the explicit tolerance note above. Main remains7d24f293 with only
 its existing untracked cache directory. The owner GPU run was observed active;
 no server restart or physical CUDA allocation was made for these tests.
+
+
+## Text decoder training and artifact groundwork (2026-10-11)
+
+`IrisTextEncoder.encode_training()` uses the native `_run` template, caption
+budget, selected hidden layers and padding mask while retaining autograd.
+Inference `encode()` and `null()` remain detached. The vendored source is not
+modified. Native zero AdaLN gates block initial text gradients; the test fixture
+randomizes those zero weights to represent a trained checkpoint.
+
+Native saves can carry `text_encoder.*` language-decoder weights, declared by
+`has_text_encoder=true` and `iris_text_decoder_config`. Loading first obtains the
+local Qwen package, then strictly restores the bundled decoder before exposing
+components. Decoder configuration is compared after normalizing JSON label-map
+keys and dropping source-path/version/precision fields. Tokenizer/config assets
+are still required locally; this is not a self-contained Qwen package. Unknown
+components, undeclared or missing decoder payloads, key/shape/configuration
+mismatches, non-floating/nonfinite tensors and requested-dtype overflow refuse.
+Subsequent decoder reads verify declarations and exact index/shard key mapping
+and read only decoder tensor payloads; paths must remain in the index directory.
+
+ConvRot full-checkpoint export retains the dense decoder component. A restored
+weight-content digest joins the existing local-package identity for frozen
+training prompt caches, so two bundled decoder revisions cannot share that
+identity. Generation caches already belong to the live encoder instance.
+
+The actual local tiny Qwen3-VL decoder has a native RGB loss gradient and an
+AdamW update. Single-file and sharded saves restore DiT and decoder tensors
+exactly; prompt/null states match exactly, native two-step Euler generation
+uses atol2e-7 (measured FP32 reload maximum1.19e-7 with identical weights), and
+next-step losses/weights use rtol1e-6/atol1e-7. These are bounded CPU tolerances,
+not a bitwise generation/optimizer or official-weight GPU claim. The source of
+the tiny DiT floating reduction difference is not established.
+
+`iris_3b_text_artifacts_test.py` covers these lifecycles, FP16/BF16 export,
+ConvRot preservation, malformed/overflow/shard refusal, content identity, and
+real Full trainer consumption of a bundled frozen decoder. Public
+`train_text_encoder=true` remains rejected by API/direct trainer and hidden by
+the existing frontend unsupported-capability adjustment. Optimizer/component
+ownership, updated null/dropout/teacher conditioning, shared MNT/GAS replay,
+public trainer sample/save/latest continuation and method-specific UI capability
+wiring remain required before enabling Full TE training. TE LoRA also needs
+separate training/generation adapter targets and artifact support.
+
+Final CPU receipt:29 decoder-artifact cases and118 existing generation/export/
+cache/shard/component-contract cases pass (147 unique cases). The final
+export-validation run includes the29 decoder cases and7 existing export cases;
+the remaining111 existing cases passed in the preceding full regression.
+Export validates dense decoder key/shape geometry against a meta Qwen decoder
+before publication, so malformed decoder payloads cannot be relayed into a
+ConvRot artifact. Six changed backend files compile; seven production modules
+import with CUDA untouched. Static frontend review confirms the existing
+unsupported-feature checkbox/submission adjustment remains consistent; no
+frontend build/type-check or owner UI acceptance is claimed. The385-row option
+census passes its generator/check; the public TE refusal status is unchanged.
+Logs: TEMP/iris-text-artifacts-final-regression.txt (145 passes) and
+iris-text-artifacts-export-validation.txt (36 passes, including29 new cases). This
+work does not complete the wider Iris parity objective. Main remains7d24f293;
+the current owner GPU workload was observed active and was not touched.

@@ -932,7 +932,7 @@
   "train_text_encoder": {
     "status": "CPU 拒否検証（未実装）",
     "evidence": "backend/tests/iris_3b_component_contract_test.py",
-    "scope": "API LoRA/full、strict false/trueと直接trainerで未対応指定をweights/TE load前に拒否。診断reference_image_pathは利用可能。これは対象featureの実装完了ではなく未接続を明示するcontract。text/vision encoder/reference trainingの実装可能性・導入は未完了。"
+    "scope": "API LoRA/full、strict false/trueと直接trainerで未対応指定をweights/TE load前に拒否。診断reference_image_pathは利用可能。これは対象featureの実装完了ではなく未接続を明示するcontract。text/vision encoder/reference trainingの実装可能性・導入は未完了。 2026-10-11: Full TE groundwork now provides differentiable native Qwen language-decoder encoding, strict declared decoder/config bundles, actual local Qwen update/save/reload/native generation/next optimizer-step oracles, FP16/BF16 export, ConvRot decoder preservation, and restored-weight-sensitive frozen prompt-cache identity (iris_3b_text_artifacts_test.py). Public Full/LoRA train_text_encoder remains refused: optimizer ownership, live CFG/null refresh, MNT/GAS, trainer sample/save/latest resume, and UI method capability wiring are not yet connected. This groundwork is not acceptance of the training option or official 4B GPU training."
   },
   "train_image_encoder": {
     "status": "CPU 拒否検証（未実装）",

@@ -100,6 +100,10 @@ def load_components(trainer, *, resuming=False):
     trainer.iris_3b_config = components["config"]
     trainer.iris_3b_encoder = components["text_encoder"]
     trainer.iris_text_cache_identity = text_cache_identity(trainer.iris_3b_encoder.cfg)
+    decoder_identity = getattr(trainer.iris_3b_encoder, "_iris_decoder_checkpoint_identity", "")
+    if decoder_identity:
+        trainer.iris_text_cache_identity = sha256(
+            (trainer.iris_text_cache_identity + decoder_identity).encode()).hexdigest()
     trainer.transformer = stage_model(trainer,components["transformer"].train())
     trainer.transformer_original = trainer.transformer
     trainer.transformer_uncond = None

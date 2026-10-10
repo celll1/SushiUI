@@ -96,10 +96,13 @@ def load_model(path, *, dtype=torch.bfloat16):
                 install_global(model, specification, dtype=dtype)
     expected = model.state_dict()
     if prefixed:
-        tensors, _ = read_state_dict(str(weights))
-        if any(not key.startswith("transformer.") for key in tensors):
+        tensors, metadata = read_state_dict(str(weights))
+        from .text_artifacts import component
+        component(tensors, metadata)
+        if any(not key.startswith(("transformer.", "text_encoder.")) for key in tensors):
             raise ValueError("Unexpected Iris checkpoint component")
-        source = {key.removeprefix("transformer."): value for key, value in tensors.items()}
+        source = {key.removeprefix("transformer."): value for key, value in tensors.items()
+                  if key.startswith("transformer.")}
     else:
         source = None
     packed = source is not None and any(key.endswith((".weight_scale", ".comfy_quant")) for key in source)
@@ -147,7 +150,7 @@ def load_model(path, *, dtype=torch.bfloat16):
     return model, cfg
 
 
-def save_model(model, cfg, path, *, max_shard_bytes=None, extra_metadata=None, dtype=None):
+def save_model(model, cfg, path, *, max_shard_bytes=None, extra_metadata=None, dtype=None, text_decoder=None):
     if dtype not in (None, torch.float32, torch.float16, torch.bfloat16):
         raise ValueError("Iris checkpoint export requires fp32, fp16 or bf16")
     packed = any(value.dtype in (torch.int8, torch.uint8, torch.float8_e4m3fn, torch.float8_e5m2)
@@ -156,6 +159,11 @@ def save_model(model, cfg, path, *, max_shard_bytes=None, extra_metadata=None, d
         raise ValueError("Iris packed export must preserve stored dtypes")
     metadata = {"model_type": MODEL_TYPE, "format": "pt", CONFIG_KEY: json.dumps(configuration(cfg)),
                 "has_text_encoder": "false", "has_vae": "false"}
+    text_state = {}
+    if text_decoder is not None:
+        from .text_artifacts import export_component
+        text_state, text_metadata = export_component(text_decoder, dtype)
+        metadata.update(text_metadata)
     from .residual_unet import model_topology_metadata
     metadata.update(model_topology_metadata(model))
     from .partition_global import metadata as global_metadata
@@ -163,11 +171,13 @@ def save_model(model, cfg, path, *, max_shard_bytes=None, extra_metadata=None, d
     initialization=getattr(model,"_iris_full_initialization",None)
     if initialization is not None:
         metadata["iris_full_initialization"]=json.dumps(initialization,sort_keys=True)
-    if set(extra_metadata or {}) & set(metadata):
+    from .text_artifacts import CONFIG_KEY as TEXT_CONFIG_KEY
+    if set(extra_metadata or {}) & (set(metadata) | {TEXT_CONFIG_KEY}):
         raise ValueError("Iris checkpoint metadata cannot override architecture declarations")
     metadata.update(extra_metadata or {})
     state = {"transformer." + key: value.detach().to(device="cpu", dtype=dtype or value.dtype).contiguous()
              for key, value in model.state_dict().items()}
+    state.update(text_state)
     kwargs = {} if max_shard_bytes is None else {"max_shard_bytes": max_shard_bytes}
     return save_single_file_state(state, metadata, str(path), **kwargs)
 
@@ -186,6 +196,12 @@ def load_text_encoder(cfg, model_path, text_encoder_path=None):
 def load_components(path, *, dtype=torch.bfloat16, text_encoder_path=None, text_encoder_base_path=None):
     model, cfg = load_model(path, dtype=dtype)
     encoder = load_text_encoder(cfg, text_encoder_base_path or path, text_encoder_path)
+    _, weights, prefixed = inspect_package(path)
+    if prefixed:
+        from .text_artifacts import read_decoder_artifact, restore_component
+        artifact = read_decoder_artifact(weights)
+        if artifact is not None:
+            restore_component(encoder, artifact)
     cfg.text_encoder = encoder.cfg
     return {"type": MODEL_TYPE, "transformer": model.eval().requires_grad_(False),
             "config": cfg, "text_encoder": encoder, "tokenizer": encoder.tokenizer,

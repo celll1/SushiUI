@@ -14,6 +14,8 @@ def export_iris_full_checkpoint(checkpoint, output_dir, *, overwrite=False):
     if checkpoint.parent != root or not checkpoint.is_file():
         raise ValueError('Iris export source must be a checkpoint file inside this run')
     model, cfg = load_model(checkpoint, dtype=torch.float32)
+    from core.models.iris_3b.text_artifacts import read_decoder_artifact
+    text_decoder = read_decoder_artifact(checkpoint)
     if any(value.dtype not in (torch.float32, torch.float16, torch.bfloat16)
            for value in model.state_dict().values()):
         raise ValueError('Iris training export requires a floating full checkpoint')
@@ -36,7 +38,8 @@ def export_iris_full_checkpoint(checkpoint, output_dir, *, overwrite=False):
         if report['converted'] == 0:
             raise ValueError('Iris checkpoint has no ConvRot-compatible Linear layers')
         save_model(model, cfg, staging / 'iris_3b_int8_convrot.safetensors',
-                   extra_metadata={'inference_export': 'int8_convrot', 'source_checkpoint': checkpoint.name})
+                   extra_metadata={'inference_export': 'int8_convrot', 'source_checkpoint': checkpoint.name},
+                   text_decoder=text_decoder)
         (staging / 'conversion.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
         if published.exists():
             os.replace(published, backup)

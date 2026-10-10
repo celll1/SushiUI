@@ -17821,6 +17821,8 @@ class BaseTrainer(ABC):
                 self._current_epoch = epoch
                 self._epochs_entered += 1
                 self._epoch_batch_offset = 0  # only the resumed epoch is truncated
+                # A preparation-time stop must not inherit the previous epoch's cursor.
+                batch_idx = -1
                 print(f"\n{self.log_prefix} Epoch {epoch + 1}/{num_epochs}")
 
                 _epoch_skips_before = self._batches_skipped

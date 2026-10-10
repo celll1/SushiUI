@@ -4760,3 +4760,35 @@ Final public-route group31 passed after explicit thumbnail checks and cleanup of
 local decoder naming. All three changed production modules compile and import
 with CUDA untouched; OpenAPI parses and the385-row census check passes with
 unchanged status counts. Final receipt: TEMP/iris-control-http-public-final.txt.
+
+
+## Real training worker and epoch-preparation continuation
+
+`iris_3b_control_worker_test.py` executes the complete `train_runner.main()`
+in a separate repo-venv process against isolated dataset, gallery and training
+SQLite databases. CPU device selection and the tiny text encoder are boundary
+fixtures; trainer construction, YAML intake, datasets, condition generation,
+optimizer updates, checkpoint publication, progress reporting and DB writes are
+real. Standard and LLLite cover outpaint and canonical `condition_preprocessors`
+with invert, MNT=2/GAS=2, initial step-0 PNG and latest-checkpoint continuation.
+The fixture checks frozen in-memory base weights and source-file immutability.
+
+The stop/resume cases found a shared loop bug: stopping while preparing the next
+epoch reused the previous epoch's batch cursor. A target of six updates then
+reported completion after four. Resetting the local batch cursor before epoch
+preparation records zero consumed batches for the new epoch. Real Full/LoRA
+regression cases also exercise this boundary. User-stop DB detail now says
+`Stopped by user` in both initialization and training.
+
+Worker exit codes distinguish success (0), failure (1) and user stop (2).
+Public ASGI GET routes read the worker's run, status, metric history and sample
+PNG. This does not certify POST create/start, TrainingProcess manager/monitor,
+live TCP transport, official-weight control GPU behavior or owner frontend
+build/type-check/browser acceptance; those remain separate gates.
+
+Final validation: 18 passed across real Control worker (9), Full/LoRA
+epoch-preparation continuation (2), and Full constructor resume contracts (7).
+Both changed production modules compile and import with CUDA untouched.
+Receipt: TEMP/iris-worker-cursor-regression.txt. Frontend static review confirms
+TrainingMonitor consumes the same status/phase_detail and metrics/sample APIs;
+API defaults, schema fields and frontend types are unchanged by this fix.

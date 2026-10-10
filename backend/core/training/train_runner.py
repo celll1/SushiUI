@@ -5060,31 +5060,16 @@ def main():
             sys.exit(1)
 
     except KeyboardInterrupt:
-        # Distinguish an intentional user stop (SIGTERM/SIGINT from
-        # TrainingProcess.stop(), or a .stop_training flag caught by
-        # _check_init_stop() during dataset scan/caption processing/
-        # bucketing) from an actual failure. KeyboardInterrupt is a
-        # BaseException, not an Exception, so it is never caught by the
-        # `except Exception` below -- an aborted initialization is always
-        # correctly reported as "stopped", never "failed".
-        #
-        # No model/checkpoint exists yet during init, and the dataset scan
-        # is in-memory (plus a tolerant pickle cache) with no incremental DB
-        # writes, so aborting anywhere here is inherently DB-consistent.
-        print(f"[TrainRunner] Training stopped by user during initialization")
+        # Scan and training stops share the same stopped status and exit code.
+        print(f"[TrainRunner] Training stopped by user")
 
-        # Reuse the existing long-lived training_db session (same as the
-        # "failed" path below) rather than opening a new one.
         run = training_db.query(TrainingRun).filter(TrainingRun.id == run_id).first()
         if run:
             run.status = "stopped"
-            run.phase_detail = "Initialization stopped by user"
+            run.phase_detail = "Stopped by user"
             training_db.commit()
 
-        # Non-zero exit so the parent monitor's returncode != 0 / user-stopped
-        # path fires (matches the existing convention for the failed path,
-        # which exits 1; use 2 here so the two outcomes remain distinguishable
-        # in process exit codes if ever inspected).
+        # The parent distinguishes a user stop (2) from a failure (1).
         sys.exit(2)
 
     except Exception as e:

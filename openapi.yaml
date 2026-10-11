@@ -21136,6 +21136,18 @@ components:
       type: object
       additionalProperties: true
       properties:
+        generation_dimension_multiples:
+          type: object
+          required: [width, height]
+          properties:
+            width:
+              type: integer
+              minimum: 1
+            height:
+              type: integer
+              minimum: 1
+          description: "Loaded Iris width/height divisibility, including native patch stride and cumulative main/pixel U-net region reductions. Used by loop editing, enqueue and scale compounding."
+          example: {width: 64, height: 32}
         generation_style_block_max:
           type: integer
           minimum: 0
@@ -21207,7 +21219,7 @@ components:
         dit_rewiring_token_stride:
           type: integer
           minimum: 1
-          description: Native image pixels per DiT token on each spatial axis, used for the restored-topology preview.
+          description: Native image pixels per DiT token on each spatial axis, used for restored-topology preview. Iris loop dimensions use generation_dimension_multiples, which additionally includes U-net region reductions.
           example: 16
         source_type:
           type: string

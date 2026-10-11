@@ -241,3 +241,31 @@ export function prepareIrisLoopConditions<T extends {
     needsImage: conditions.some(cn => cn.is_style_transfer && cn.useLoopImage),
   };
 }
+
+
+export type LoopDimensionMultiples = { width: number; height: number };
+
+export function irisLoopDimensionMultiples(arch: string | undefined, dimensions: LoopDimensionMultiples | undefined): LoopDimensionMultiples | undefined {
+  if (arch !== "iris_3b") return undefined;
+  if (!dimensions || ![dimensions.width, dimensions.height].every(value => Number.isInteger(value) && value > 0))
+    throw new Error("Iris loop geometry is unavailable. Reload the model before queueing the loop.");
+  return { ...dimensions };
+}
+
+export function roundLoopDimension(value: number, multiple?: number): number {
+  if (!Number.isFinite(value) || value <= 0)
+    throw new Error("Loop dimensions must be finite and positive.");
+  if (multiple == null) return Math.round(value);
+  if (!Number.isInteger(multiple) || multiple < 1)
+    throw new Error("Loop dimension multiple must be a positive integer.");
+  return Math.max(multiple, Math.round(value / multiple) * multiple);
+}
+
+
+export function validateFrozenIrisLoopGeometry(dimensions: LoopDimensionMultiples | undefined,
+  model: { type?: string; generation_dimension_multiples?: LoopDimensionMultiples } | null | undefined): void {
+  if (dimensions == null) return;
+  const loaded = model?.generation_dimension_multiples;
+  if (model?.type !== "iris_3b" || loaded?.width !== dimensions.width || loaded?.height !== dimensions.height)
+    throw new Error("Iris loop geometry changed after queueing. Requeue the loop for the loaded model.");
+}

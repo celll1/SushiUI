@@ -462,6 +462,7 @@ export interface MingGlobalSummaryInfo {
 }
 
 export interface ModelInfo {
+  generation_dimension_multiples?: { width: number; height: number };
   generation_block_swap_max?: number;
   generation_style_block_max?: number;
   loaded_video_constraints?: VideoConstraints;

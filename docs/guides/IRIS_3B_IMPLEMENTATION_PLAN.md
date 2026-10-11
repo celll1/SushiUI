@@ -235,3 +235,14 @@ publication are CPU verified. Frontend labels and queued native source condition
 are aligned; preceding-image Style reuse retains publication via lookahead.
 Official GPU, owner browser/build and loaded-patch-aware loop dimension controls
 remain open. Full task completion is not claimed by this slice.
+
+
+### Loaded loop geometry update (2026-10-11)
+
+The loop editor, enqueue path and RGB/image scale compounding use the loaded
+Iris axis-specific grid. The new model-info field includes native patch stride
+and cumulative residual/hybrid main/pixel reductions, with nested and rectangular
+CPU API coverage. Frozen queue geometry is checked before dispatch; the API
+rejects invalid dimensions before encoding. Hybrid learned boundaries remain
+isotropic2x. Owner browser/build/type-check and physical GPU acceptance remain
+open. The full task remains active; see the latest design implementation table.

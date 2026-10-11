@@ -130,6 +130,7 @@ type GenerationResultDraft =
  *  that is not the enqueuing panel and (b) let an edit made mid-run retarget a
  *  loop that is already in flight. */
 export interface LoopStepFrozenConfig {
+  dimensionMultiples?: {width: number; height: number};
   sizeMode: "absolute" | "scale";
   scale?: number;
   useMainControlNets: boolean;

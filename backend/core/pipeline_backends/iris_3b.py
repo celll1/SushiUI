@@ -49,6 +49,12 @@ class Iris3BMixin:
                 raise ValueError("Iris text encoder override must be applied before sampling")
         from core.models.iris_3b.attention import validate_selection
         resolved=image_defaults_for_arch("iris_3b") | params
+        from core.models.iris_3b.residual_unet import generation_dimension_multiples
+        dimensions=generation_dimension_multiples(self.iris_3b_components["transformer"])
+        if any(type(resolved[axis]) is not int or resolved[axis]<=0 or resolved[axis]%multiple for axis,multiple in dimensions.items()):
+            from api.error_handlers import APIError
+            raise APIError(f"Iris dimensions require width multiple {dimensions['width']} and height multiple {dimensions['height']}",
+                status_code=422,code="iris_geometry_invalid")
         if resolved["loop_decode"] not in ("full","cheap","none"):
             raise ValueError("Iris loop_decode requires full, cheap or none")
         if resolved["loop_decode"]=="none":

@@ -64,7 +64,7 @@ import {
   segmentChainFirstFrames,
   chainSegmentProvenance,
 } from "@/utils/videoChain";
-import { migrateLoopGenerationConfig, computeLoopDecodeDirective, prepareIrisLoopConditions } from "@/utils/loopGenerationInheritance";
+import { migrateLoopGenerationConfig, computeLoopDecodeDirective, prepareIrisLoopConditions, irisLoopDimensionMultiples, roundLoopDimension } from "@/utils/loopGenerationInheritance";
 import { getSamplers, getScheduleTypes, Img2VidParams, Txt2VidParams, MiniMaxH3Keyframe, MiniMaxH3References, Ref2VidParams, OutpaintVideoParams, Aud2AudParams, aud2audMusic3RepaintModes, toBase64, LoRAConfig, ControlNetConfig, generateTIPOPrompt, cancelGeneration, unetQuantizationOptions, normalizeUnetQuantization, normalizeIrisGenerationSwap, transformerQuantizationLabel, archSupportsFeature, archDisplayName, normalizeVideoFrames, fitVideoCanvas, videoCanvasRule, videoCanvasAxisBounds, videoMinInferenceSteps, videoCanvasExceedsEnvelope, planVideoChain, snapUpValidVideoFrameCount, effectiveSegmentFrames, VideoChainManifest, VIDEO_BLOCK_SWAP_MAX } from "@/utils/api";
 import { useActiveTraining } from "@/hooks/useActiveTraining";
 import { useSmoothProgress } from "@/hooks/useSmoothProgress";
@@ -3057,12 +3057,22 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
 
       if (step.sizeMode === "scale") {
         // Scale mode: calculate from main params
-        stepWidth = Math.round(mainParams.width * (step.scale || 1.0));
-        stepHeight = Math.round(mainParams.height * (step.scale || 1.0));
+        stepWidth = mainParams.width * (step.scale || 1.0);
+        stepHeight = mainParams.height * (step.scale || 1.0);
       } else {
         // Absolute mode: use step's dimensions or fallback to main params
         stepWidth = step.width || mainParams.width;
         stepHeight = step.height || mainParams.height;
+      }
+
+      const dimensionMultiples = irisLoopDimensionMultiples(currentModelInfo?.model_info?.type,
+        currentModelInfo?.model_info?.generation_dimension_multiples);
+      if (dimensionMultiples != null) {
+        stepWidth = roundLoopDimension(stepWidth, dimensionMultiples.width);
+        stepHeight = roundLoopDimension(stepHeight, dimensionMultiples.height);
+      } else if (step.sizeMode === "scale") {
+        stepWidth = Math.round(stepWidth);
+        stepHeight = Math.round(stepHeight);
       }
 
       const stepParams: any = {
@@ -3260,6 +3270,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
         trainingRunId: activeTraining?.run_id,
         savePreviewToGallery,
         loopStepConfig: {
+          dimensionMultiples,
           sizeMode: step.sizeMode,
           scale: step.scale,
           useMainControlNets: step.useMainControlNets,
@@ -5903,6 +5914,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
         <IrisPixelLoopNotice arch={currentModelInfo?.model_info?.type} />
         <LoopGenerationPanel
           arch={currentModelInfo?.model_info?.type}
+          dimensionMultiples={currentModelInfo?.model_info?.type === "iris_3b" ? currentModelInfo.model_info.generation_dimension_multiples : undefined}
           config={loopGenerationConfig}
           onChange={setLoopGenerationConfig}
           mode="img2img"

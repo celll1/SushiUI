@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 import torch
 from iris_3b_full_trainer_test import setup,cpu_threads
-from iris_3b_training_test import fixture
+from iris_3b_training_test import fixture as training_fixture
 from iris_3b_rewiring_test import fixture as model_fixture
 from core.models.iris_3b.partition_training import training_plan,backward_regions
 from core.models.iris_3b.partition import IrisPartitionInput
@@ -12,6 +12,12 @@ from core.models.iris_3b.residual_unet import restore_topology,stream_widths
 from core.rewiring.hybrid_spec import default_hybrid_spec
 from core.models.iris_3b.partition_global import install,declaration as global_declaration
 from core.training.ops.iris_3b_ops import prepare_training_pair,train_step
+
+
+def fixture():
+    owner,ctx,positive,negative=training_fixture()
+    owner.text_encoder.requires_grad_(False)
+    return owner,ctx,positive,negative
 
 
 def settings(mode="stochastic",**extra):
@@ -122,8 +128,7 @@ def test_actual_partition_guidance_mnt_gas_summary_save_resume(tmp_path,monkeypa
     dict(qwen_cfg_null_sigma_schedule=True,qwen_guidance_loss_weight=.5,cfg_uncond_drop_rate=.5,multi_noise_timesteps=2,cfg_uncond_drop_per_mnt=False),
     dict(qwen_guidance_loss_weight=.5,qwen_guidance_loss_scale=11),
     dict(qwen_guidance_loss_weight=.5,qwen_guidance_loss_schedule="bad"),
-    dict(qwen_guidance_loss_weight=float("nan")),
-    dict(qwen_guidance_loss_weight=.5,train_text_encoder=True)])
+    dict(qwen_guidance_loss_weight=float("nan"))])
 def test_public_and_raw_guidance_prerequisites_refuse_before_weights(tmp_path,monkeypatch,options):
     from api.routes import TrainingRunCreateRequest
     from core.training.full_parameter_trainer import FullParameterTrainer
@@ -286,3 +291,13 @@ def test_guidance_frozen_fp8_base_actual_lora_optimizer_and_generation_restore(t
     from iris_3b_partition_training_test import test_real_iris_partition_updates_checkpoint_and_optimizer_resume as actual_run
     options=settings("blend",dit_partition_global_adapter_enabled=True,dit_partition_global_rank=3,dit_partition_global_tokens=2)
     actual_run(tmp_path,monkeypatch,"lora","native",2,fp8=fp8,global_options=options)
+
+
+def test_public_guidance_accepts_trainable_text_encoder(tmp_path,monkeypatch):
+    from api.routes import TrainingRunCreateRequest
+    from core.models.iris_3b.training_contract import validate_training_options
+    initial,_,root=setup(tmp_path,monkeypatch,"pre_encoded_cache");initial.cleanup()
+    options=settings(train_text_encoder=True,text_encoding_mode="onthefly_gpu")
+    request=TrainingRunCreateRequest(base_model_path=str(root),training_method="full_finetune",**options)
+    assert request.train_text_encoder and request.qwen_guidance_loss_weight==.4
+    validate_training_options(options)

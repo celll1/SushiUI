@@ -6153,7 +6153,39 @@ known-region contract; a cached RGB source does not invent a mask channel.
 
 Acceptance remains bounded to CPU/native API and static/Node frontend evidence.
 Official GPU/cache-transfer performance, actual browser loop acceptance,
-scheduled decoder/adapters and full-size memory remain pending. The shared loop
-size controls still round/compound independently of loaded Iris patch geometry;
-loaded-model geometry-aware loop dimension handling remains required work.
+scheduled decoder/adapters and full-size memory remain pending. Loaded-model
+geometry-aware loop handling is implemented in the following update.
 See `docs/audits/IRIS_3B_RGB_LOOP_CPU_AUDIT_2026_10.md`.
+
+
+### Loaded native/U-net loop geometry (2026-10-11)
+
+LoadedModelInfo exposes `generation_dimension_multiples: {width,height}` for
+Iris. Native models use their patch stride. Residual/hybrid models additionally
+include cumulative down factors through nested regions in both main and pixel
+streams, taking an LCM separately per axis. `dit_rewiring_token_stride` retains
+its native preview meaning. An anisotropic residual model requiring width16,
+height32 accepts exactly that rectangle; forcing both axes to32 is unnecessary.
+Hybrid learned boundaries retain their existing isotropic2x restriction.
+
+| Surface | Implementation | Evidence / remaining acceptance |
+|---|---|---|
+| Loaded geometry | Exact axis divisibility from validated topology | Independent shared preview oracle and real rectangular API generation |
+| Public refusal | HTTP422 `iris_geometry_invalid` before encoding/model mutation | Both invalid axes, residual and nested hybrid |
+| Loop editor/enqueue | Axis-specific slider steps, linked dimensions, scale conversion and frozen geometry | Actual Node helpers and TSX/static review |
+| Queue compounding | Scale prior RGB/image dimensions on the frozen axis grid | Three actual scaled cache steps across native patch4/16 and residual/hybrid |
+| Model changes | Refuse changed loaded geometry before queued dispatch | Node guard; matching-grid Iris weight changes remain allowed |
+
+CPU/native API and Node/static evidence are recorded in
+`docs/audits/IRIS_3B_LOOP_GEOMETRY_CPU_AUDIT_2026_10.md`. Owner frontend
+build/type-check/browser and official-weight GPU acceptance remain pending.
+This update does not enable reference/vision training or complete the full task.
+
+
+Geometry verification: 68 targeted CPU cases passed. The broader run passed506
+other cases and exposed44 stale Guidance-test assumptions; the frozen fixture
+and public trainable-encoder acceptance were updated without production Guidance
+changes. All155 final Guidance/Full-TE/LoRA-TE/GEMM cases passed, including13 actual
+Node contracts with zero skips. CUDA remained uninitialized. Training census
+classifications remain unchanged across385 options. Official GPU and owner
+frontend acceptance remain pending.

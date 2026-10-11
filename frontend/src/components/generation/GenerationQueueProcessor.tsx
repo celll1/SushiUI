@@ -10,6 +10,7 @@
 // state. Panels render `progressSnapshot` and `completedResults` instead.
 
 import { useCallback, useEffect, useRef } from "react";
+import { roundLoopDimension, validateFrozenIrisLoopGeometry } from "@/utils/loopGenerationInheritance";
 import { QueueItem, typeToPanel, useGenerationQueue } from "@/contexts/GenerationQueueContext";
 import { useStartup } from "@/contexts/StartupContext";
 import { advanceVideoChain } from "@/utils/videoChain";
@@ -272,8 +273,8 @@ export default function GenerationQueueProcessor() {
         updateQueueItemByLoop(groupId, nextIndex, (queued) => ({
           params: {
             ...queued.params,
-            width: Math.round(currentWidth * scale),
-            height: Math.round(currentHeight * scale),
+            width: roundLoopDimension(currentWidth * scale, nextStepConfig.dimensionMultiples?.width),
+            height: roundLoopDimension(currentHeight * scale, nextStepConfig.dimensionMultiples?.height),
           } as any,
         }));
       }
@@ -313,8 +314,8 @@ export default function GenerationQueueProcessor() {
         updateQueueItemByLoop(groupId, nextIndex, (queued) => ({
           params: {
             ...queued.params,
-            width: Math.round(size.width * stepConfig!.scale!),
-            height: Math.round(size.height * stepConfig!.scale!),
+            width: roundLoopDimension(size.width * stepConfig!.scale!, stepConfig!.dimensionMultiples?.width),
+            height: roundLoopDimension(size.height * stepConfig!.scale!, stepConfig!.dimensionMultiples?.height),
           } as any,
         }));
       }
@@ -585,6 +586,7 @@ export default function GenerationQueueProcessor() {
     }
 
     try {
+      validateFrozenIrisLoopGeometry(item.loopStepConfig?.dimensionMultiples, modelInfo);
       let result: any;
       let imageUrl: string;
 
@@ -668,7 +670,7 @@ export default function GenerationQueueProcessor() {
           : "Generation failed: " + (error instanceof Error ? error.message : String(error)));
       }
     }
-  }, [advanceLoopGroup, appendImageResults, completeCurrentItem, failCurrentItem, publishCompletedResult, publishFailure, scheduleNext, trainingPreviewUrl]);
+  }, [advanceLoopGroup, appendImageResults, completeCurrentItem, failCurrentItem, publishCompletedResult, publishFailure, scheduleNext, trainingPreviewUrl, modelInfo]);
 
   // Shared tail for every video item: publish the clip, then let
   // advanceVideoChain feed this chain's next segment (a no-op for an unchained
@@ -895,6 +897,7 @@ export default function GenerationQueueProcessor() {
     // capture an already-queued item.
     const runId = item.trainingRunId;
     try {
+      validateFrozenIrisLoopGeometry(item.loopStepConfig?.dimensionMultiples, modelInfo);
       let result: any;
       let imageUrl: string | undefined;
 
@@ -984,7 +987,7 @@ export default function GenerationQueueProcessor() {
       scheduleNext();
     }
   }, [advanceLoopGroup, appendImageResults, completeCurrentItem, failCurrentItem,
-      publishCompletedResult, publishFailure, scheduleNext, trainingPreviewUrl]);
+      publishCompletedResult, publishFailure, scheduleNext, trainingPreviewUrl, modelInfo]);
 
   const dispatch = useCallback(async (nextItem: QueueItem) => {
     switch (nextItem.type) {

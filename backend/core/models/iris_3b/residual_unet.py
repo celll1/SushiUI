@@ -174,9 +174,25 @@ def configure_training_topology(model,config,**kwargs):
         restore_topology,default_topology,**kwargs)
 
 
+def generation_dimension_multiples(model):
+    import math
+    height=width=model.cfg.patch_size
+    spec=getattr(model,'_residual_unet_spec',None)
+    if spec is not None:
+        spec=validate_topology_identity(spec,model.cfg)
+        factors={}
+        for region in spec['regions']:
+            ph,pw=factors[region['parent']] if region['parent'] else (1,1)
+            fh,fw=region['down_factor'];factors[region['id']]=(ph*fh,pw*fw)
+            height=math.lcm(height,model.cfg.patch_size*ph*fh)
+            width=math.lcm(width,model.cfg.patch_size*pw*fw)
+    return dict(width=width,height=height)
+
+
 def generation_model_info(model):
     from core.rewiring.parameters import parameter_counts
-    return dict(generation_style_block_max=len(model.blocks)-1,
+    return dict(generation_dimension_multiples=generation_dimension_multiples(model),
+        generation_style_block_max=len(model.blocks)-1,
         generation_block_swap_max=len(model.blocks)+len(model.pixel_blocks or [])-1,
         dit_rewiring_spec=getattr(model,'_residual_unet_spec',None),
         dit_rewiring_token_stride=model.cfg.patch_size,

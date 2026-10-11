@@ -227,3 +227,46 @@ test('Iris loop condition preparation preserves native source reuse and style-im
     assert.match(file,/stepParams\.controlnets = preparedConditions\.conditions/);
   }
 });
+
+
+test('loaded Iris axis geometry rounds editing, enqueue and both scale hand-offs', () => {
+  const loop=load('../src/utils/loopGenerationInheritance.ts',{});
+  for (const dimensions of [{width:4,height:4},{width:16,height:32},{width:32,height:16}]) {
+    assert.deepEqual(JSON.parse(JSON.stringify(loop.irisLoopDimensionMultiples('iris_3b',dimensions))),dimensions);
+    for (const multiple of [dimensions.width,dimensions.height]) {
+      for (const value of [1,72,1031,1024*1.1]) {
+        const actual=loop.roundLoopDimension(value,multiple);
+        assert.equal(actual%multiple,0);
+        assert.equal(actual,Math.max(multiple,Math.round(value/multiple)*multiple));
+      }
+    }
+    loop.validateFrozenIrisLoopGeometry(dimensions,{type:'iris_3b',generation_dimension_multiples:dimensions});
+    assert.throws(()=>loop.validateFrozenIrisLoopGeometry(dimensions,{type:'iris_3b',generation_dimension_multiples:{width:dimensions.width*2,height:dimensions.height}}),/Requeue/);
+  }
+  for (const bad of [undefined,{width:0,height:16},{width:16,height:NaN},{width:Infinity,height:8},{width:4,height:1.5}]) assert.throws(()=>loop.irisLoopDimensionMultiples('iris_3b',bad),/geometry/);
+  assert.equal(loop.irisLoopDimensionMultiples('sdxl',undefined),undefined);
+  assert.equal(loop.roundLoopDimension(1126.4),1126);
+  assert.equal(loop.roundLoopDimension(23.6,16),16);
+  for (const bad of [0,-1,NaN,Infinity]) assert.throws(()=>loop.roundLoopDimension(bad,16));
+  loop.validateFrozenIrisLoopGeometry(undefined,{type:'sdxl'});
+  assert.throws(()=>loop.validateFrozenIrisLoopGeometry({width:16,height:16},{type:'sdxl'}),/Requeue/);
+  const component=fs.readFileSync(path.resolve(__dirname,'../src/components/generation/LoopGenerationPanel.tsx'),'utf8');
+  assert.doesNotMatch(component,/roundToMultipleOf8/);
+  assert.match(component,/step=\{widthStep\}/);
+  assert.match(component,/step=\{heightStep\}/);
+  assert.match(component,/roundDimension\(raw, field\)/);
+  assert.equal(ts.createSourceFile('Loop.tsx',component,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX).parseDiagnostics.length,0);
+  for (const panel of ['Txt2ImgPanel','Img2ImgPanel','InpaintPanel']) {
+    const file=fs.readFileSync(path.resolve(__dirname,`../src/components/generation/${panel}.tsx`),'utf8');
+    assert.match(file,/stepWidth = roundLoopDimension\(stepWidth, dimensionMultiples\.width\)/);
+    assert.doesNotMatch(file,/stepWidth = Math.round\(mainParams.width \* \(step.scale/);
+    assert.match(file,/dimensionMultiples=\{currentModelInfo/);
+    assert.match(file,/loopStepConfig: \{\s+dimensionMultiples,/);
+    assert.equal(ts.createSourceFile(panel+'.tsx',file,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX).parseDiagnostics.length,0);
+  }
+  const queue=fs.readFileSync(path.resolve(__dirname,'../src/components/generation/GenerationQueueProcessor.tsx'),'utf8');
+  assert.match(queue,/roundLoopDimension\(currentWidth \* scale, nextStepConfig\.dimensionMultiples\?\.width\)/);
+  assert.match(queue,/roundLoopDimension\(size\.width \* stepConfig!\.scale!, stepConfig!\.dimensionMultiples\?\.width\)/);
+  assert.equal((queue.match(/validateFrozenIrisLoopGeometry\(item\.loopStepConfig/g)||[]).length,2);
+  assert.equal(ts.createSourceFile('Queue.tsx',queue,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX).parseDiagnostics.length,0);
+});

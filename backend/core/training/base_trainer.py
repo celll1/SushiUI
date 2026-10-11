@@ -1869,9 +1869,11 @@ def _checkpoint_member_files(entry_path: Path) -> List[Path]:
         return [path for path in entry_path.rglob("*") if path.is_file()]
 
     name = entry_path.name
+    projector=entry_path.parent/(_checkpoint_aux_base(entry_path)+".repa.safetensors")
     if not name.endswith(_INDEX_SUFFIX):
         companion=entry_path.with_name(entry_path.stem+"_relora_base.safetensors")
         files = [entry_path, companion] if companion.is_file() else [entry_path]
+        if projector.is_file():files.append(projector)
         for suffix in ("_relora_bundle.json", "_control_bundle.json"):
             manifest = entry_path.with_name(entry_path.stem + suffix)
             if manifest.is_file():
@@ -1879,6 +1881,7 @@ def _checkpoint_member_files(entry_path: Path) -> List[Path]:
         return files
 
     files: List[Path] = [entry_path]
+    if projector.is_file():files.append(projector)
     directory = entry_path.parent
     seen: set = set()
     try:
@@ -7023,7 +7026,7 @@ class BaseTrainer(ABC):
             marker = f"_step_{int(step):06d}"
             after_entries = set(self.output_dir.iterdir()) if self.output_dir.exists() else set()
             new_entries = [p for p in (after_entries - before_entries) if marker in p.name]
-            aux_markers = ("_optimizer.pt", "_state.json", "_gradients.pt", EMA_ENTRY_MARKER, "vision_encoder")
+            aux_markers = ("_optimizer.pt", "_state.json", "_gradients.pt", ".repa.safetensors", "_control_bundle.json", EMA_ENTRY_MARKER, "vision_encoder")
             primary = [p for p in new_entries if not any(m in p.name for m in aux_markers)]
             if not primary:
                 return

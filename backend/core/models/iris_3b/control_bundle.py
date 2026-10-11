@@ -50,13 +50,15 @@ def _digest(path):
     return result.hexdigest()
 
 
-def _members(path,ema,gradients=False):
+def _members(path,ema,gradients=False,repa=False):
     path=Path(path);stem=path.stem
     names={path.name,stem+'_state.json',stem+'_optimizer.pt'}
     if gradients:names.add(stem+"_gradients.pt")
+    if repa:names.add(stem+'.repa.safetensors')
     if ema:
         run,step=stem.rsplit('_step_',1)
         names|={stem+'_ema_state.pt',run+'_ema_step_'+step+'.safetensors'}
+        if repa:names.add(run+'_ema_step_'+step+'.repa.safetensors')
     return names
 
 
@@ -66,7 +68,9 @@ def _ema_enabled(trainer):
 
 def _parameters(trainer):
     names=trainer._build_ema_param_name_map()
-    params={names[id(p)]:p for module in (trainer.controlnet,trainer.text_encoder)
+    from core.training.repa import repa_enabled
+    modules=(trainer.controlnet,trainer.text_encoder)+((trainer.repa_projector,) if repa_enabled(trainer) else ())
+    params={names[id(p)]:p for module in modules
             for p in module.parameters() if p.requires_grad}
     if not params or not any(name.startswith('text_encoder.') for name in params):
         raise ValueError('Iris Control TE bundle requires trainable Control/decoder ownership')
@@ -130,6 +134,11 @@ def _contents(path,trainer,record):
     if module._iris_text_decoder_config is None or module._iris_control_train_text_encoder is not True:
         raise ValueError('Iris Control TE bundle requires its trained-decoder declaration')
     validate_conditioning(module,trainer.iris_3b_encoder,required=True)
+    from core.training.repa import repa_enabled
+    from .control_projector_artifacts import prepare_projector
+    if bool(record.get('repa',False))!=repa_enabled(trainer):
+        raise ValueError('Iris Control REPA selection disagrees with saved bundle')
+    prepare_projector(trainer,path,record['step'],record['epoch'])
     state=json.loads(path.with_name(path.stem+'_state.json').read_text(encoding='utf-8'),object_pairs_hook=_object)
     if not isinstance(state,dict) or any(type(state.get(key)) is not int or state[key]!=record[field] for key,field in [('global_step','step'),('epoch','epoch')]):
         raise ValueError('Iris Control bundle counters disagree with training state')
@@ -168,6 +177,7 @@ def _contents(path,trainer,record):
         if spec['step']!=record['step'] or spec['epoch']!=record['epoch'] or module._iris_text_decoder_config is None:
             raise ValueError('Iris Control EMA artifact counters/component disagree')
         validate_conditioning(module,trainer.iris_3b_encoder,required=True)
+        prepare_projector(trainer,path.with_name(run+'_ema_step_'+step+'.safetensors'),record['step'],record['epoch'])
 
 
 def validate_bundle(path,trainer):
@@ -176,12 +186,13 @@ def validate_bundle(path,trainer):
     if not manifest.is_file():raise ValueError('Iris Control TE resume requires a complete bundle receipt')
     if manifest.stat().st_size>65536:raise ValueError('Oversized Iris Control bundle receipt')
     record=json.loads(manifest.read_text(encoding='utf-8'),object_pairs_hook=_object)
-    if (not isinstance(record,dict) or set(record)!={'schema_version','step','epoch','train_text_encoder','ema','files'}|({'gradients'} if record.get('schema_version')==2 else set())
-            or type(record['schema_version']) is not int or record['schema_version'] not in (1,2)
+    if (not isinstance(record,dict) or set(record)!={'schema_version','step','epoch','train_text_encoder','ema','files'}|({'gradients'} if record.get('schema_version') in (2,3) else set())|({'repa'} if record.get('schema_version')==3 else set())
+            or type(record['schema_version']) is not int or record['schema_version'] not in (1,2,3)
             or any(type(record[key]) is not int or record[key]<0 for key in ('step','epoch'))
             or record['train_text_encoder'] is not True or type(record['ema']) is not bool
-            or record['schema_version']==2 and type(record['gradients']) is not bool
-            or not isinstance(record['files'],dict) or set(record['files'])!=_members(path,record['ema'],record.get('gradients',False))):
+            or record['schema_version'] in (2,3) and type(record['gradients']) is not bool
+            or record['schema_version']==3 and type(record['repa']) is not bool
+            or not isinstance(record['files'],dict) or set(record['files'])!=_members(path,record['ema'],record.get('gradients',False),record.get('repa',False))):
         raise ValueError('Invalid Iris Control bundle receipt')
     if not trainer.train_text_encoder or record['ema']!=_ema_enabled(trainer):
         raise ValueError('Iris Control TE/EMA resume selection disagrees with saved bundle')
@@ -201,9 +212,10 @@ def publish_bundle(path,trainer,step,epoch):
     state_path=path.with_name(path.stem+'_state.json')
     if not state_path.is_file():return False
     state=json.loads(state_path.read_text(encoding='utf-8'),object_pairs_hook=_object)
-    record=dict(schema_version=2,step=int(step),epoch=int(epoch),train_text_encoder=True,
-                ema=_ema_enabled(trainer),gradients=state.get('occurrence_gradients') is not None,files={})
-    names=_members(path,record['ema'],record['gradients'])
+    from core.training.repa import repa_enabled
+    record=dict(schema_version=3,step=int(step),epoch=int(epoch),train_text_encoder=True,
+                ema=_ema_enabled(trainer),gradients=state.get('occurrence_gradients') is not None,repa=repa_enabled(trainer),files={})
+    names=_members(path,record['ema'],record['gradients'],record['repa'])
     if not all((path.parent/name).is_file() for name in names):return False
     _contents(path,trainer,record)
     record['files']={name:_digest(path.parent/name) for name in sorted(names)}

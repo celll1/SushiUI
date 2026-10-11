@@ -81,6 +81,8 @@ class Iris3BControlAdapter(BaseControlNetAdapter):
             groups.append(dict(params=text,
                 lr=resolve_component_lr(self.trainer,'text_encoder_1_lr','text_encoder_lr',label='Iris Control decoder'),
                 name='text_encoder_1',component='text_encoder_1'))
+        from core.training.repa import projector_param_groups
+        groups.extend(projector_param_groups(self.trainer,label="Iris Control"))
         return groups
 
     def save_checkpoint(self,controlnet,step,epoch,output_path):
@@ -88,15 +90,25 @@ class Iris3BControlAdapter(BaseControlNetAdapter):
         bundled=getattr(self.trainer,"train_text_encoder",TRAINING_DEFAULTS["train_text_encoder"]) or bool(getattr(encoder,'_iris_decoder_checkpoint_identity',None))
         from core.models.iris_3b.text_artifacts import decoder_artifact
         from core.models.iris_3b.conditioning_contract import conditioning_contract
-        return save_control(controlnet,self.trainer.transformer,output_path,step=step,epoch=epoch,
+        spec=save_control(controlnet,self.trainer.transformer,output_path,step=step,epoch=epoch,
                             text_decoder=decoder_artifact(encoder.decoder) if bundled else None,
                             text_conditioning=conditioning_contract(encoder) if encoder is not None else None,
                             training_text_encoder=getattr(self.trainer,"train_text_encoder",TRAINING_DEFAULTS["train_text_encoder"]))
 
+        from core.models.iris_3b.control_projector_artifacts import save_projector
+        save_projector(self.trainer,output_path,step,epoch)
+        return spec
+
     def load_checkpoint(self,controlnet,checkpoint_path):
+        from core.models.iris_3b.control_artifacts import _parse
+        from core.models.iris_3b.control_projector_artifacts import prepare_projector
+        from safetensors import safe_open
+        with safe_open(str(checkpoint_path),framework='pt',device='cpu') as handle:spec=_parse(handle.metadata() or {},self.trainer.transformer)
+        prepared=prepare_projector(self.trainer,checkpoint_path,spec['step'],spec['epoch'])
         self.checkpoint_metadata=restore_control(controlnet,self.trainer.transformer,checkpoint_path,
             text_encoder=getattr(self.trainer,"iris_3b_encoder",None),require_text_decoder=getattr(self.trainer,"train_text_encoder",TRAINING_DEFAULTS["train_text_encoder"]),
             require_conditioning=getattr(self.trainer,"train_text_encoder",TRAINING_DEFAULTS["train_text_encoder"]))
+        if prepared is not None:self.trainer.repa_projector.load_state_dict(prepared,strict=True)
         return self.checkpoint_metadata["step"]
 
     def make_context(self,controlnet,condition_images):

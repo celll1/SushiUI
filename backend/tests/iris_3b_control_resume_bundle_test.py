@@ -123,7 +123,7 @@ def test_manifest_schema_refusals_and_failed_publication_has_no_receipt(tmp_path
     try:
         path=owner.output_dir/'run_step_000004.safetensors';receipt=bundle_path(path)
         original=receipt.read_bytes();record=json.loads(original)
-        legacy=deepcopy(record);legacy['schema_version']=1;legacy.pop('gradients')
+        legacy=deepcopy(record);legacy['schema_version']=1;legacy.pop('gradients');legacy.pop('repa')
         receipt.write_text(json.dumps(legacy),encoding='utf-8')
         assert validate_bundle(path,owner)['schema_version']==1
         receipt.write_bytes(original)

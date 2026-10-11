@@ -52,7 +52,12 @@ def test_actual_control_te_pending_gradients_resume_matches_continuous(tmp_path,
         rng_before=torch.get_rng_state().clone()
         record=validate_bundle(checkpoint,baseline)
         torch.testing.assert_close(torch.get_rng_state(),rng_before,rtol=0,atol=0)
-        assert record['schema_version']==2 and record['gradients']
+        assert record['schema_version']==3 and record['gradients']
+        receipt=bundle_path(checkpoint);original_receipt=receipt.read_bytes()
+        legacy=deepcopy(record);legacy['schema_version']=2;legacy.pop('repa')
+        receipt.write_text(json.dumps(legacy),encoding='utf-8')
+        assert validate_bundle(checkpoint,baseline)['schema_version']==2
+        receipt.write_bytes(original_receipt)
         assert budgets and budgets[0]>=sum((checkpoint.parent/name).stat().st_size for name in record['files'])
         state=json.loads(checkpoint.with_name(checkpoint.stem+'_state.json').read_text(encoding='utf-8'))
         reference=state['occurrence_gradients'];assert reference and reference['gas']==3

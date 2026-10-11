@@ -112,6 +112,10 @@ class Iris3BControlTrainer(ControlNetTrainer):
             self.text_encoder.requires_grad_(True).train()
             if self.gradient_checkpointing:self.text_encoder.gradient_checkpointing_enable()
 
+    def _repa_resume_sidecar_path(self):
+        if getattr(self,'resume_from_checkpoint',None):return None
+        return super()._repa_resume_sidecar_path()
+
     def _create_adapter(self):
         if not self.is_iris_3b:
             raise ValueError("Iris control adapter requires an Iris transformer")
@@ -174,6 +178,8 @@ class Iris3BControlTrainer(ControlNetTrainer):
         from core.models.iris_3b.control_artifacts import _read
         try:
             _, _, spec = _read(path, self.transformer, self.controlnet.control_dimensions)
+            from core.models.iris_3b.control_projector_artifacts import prepare_projector
+            prepare_projector(self,path,spec["step"],spec["epoch"])
             return _checkpoint_step_from_name(Path(path).name) == spec["step"]
         except (OSError, ValueError, RuntimeError, SafetensorError):
             return False
@@ -196,7 +202,7 @@ class Iris3BControlTrainer(ControlNetTrainer):
                         continue
                 return path
         from core.models.iris_3b.control_bundle import bundle_path
-        if candidates and (self.train_text_encoder or any(bundle_path(path).is_file() for _,path in candidates) or incomplete_te):
+        if candidates and (self.train_text_encoder or getattr(self,"repa_enable",False) or any(bundle_path(path).is_file() for _,path in candidates) or incomplete_te):
             raise ValueError("No complete compatible Iris Control TE bundle is available for latest resume")
         return None
 

@@ -26,7 +26,7 @@ def test_actual_iris_pruning_merge_and_resume(tmp_path,monkeypatch,strategy,rati
     from api.routes import TrainingRunCreateRequest
     from core.training.training_config import TrainingConfigGenerator
     from core.training.relora_trainer import ReLoRATrainer
-    from core.training import relora_trainer
+    from core.training import relora_utils
     first,data,root=setup(tmp_path,monkeypatch,'pre_encoded_cache');first.cleanup()
     request=TrainingRunCreateRequest(base_model_path=str(root),training_method='relora',total_steps=4,
         optimizer='adamw',optimizer_reset_strategy=strategy,optimizer_pruning_ratio=ratio,
@@ -36,7 +36,7 @@ def test_actual_iris_pruning_merge_and_resume(tmp_path,monkeypatch,strategy,rati
     assert section['optimizer_pruning_ratio']==ratio and section['optimizer_reset_strategy']==strategy
     # Public Iris ReLoRA remains gated; exercise its foundation implementation only.
     monkeypatch.setattr(ReLoRATrainer,'_refuse_unsupported_relora',staticmethod(lambda _:None))
-    original=relora_trainer.reset_optimizer_state;calls=[]
+    original=relora_utils.reset_optimizer_state;calls=[]
     def reset(optimizer,**kw):
         selected=kw['trainable_param_ids'];generator=torch.Generator().set_state(torch.random.get_rng_state())
         reference={}
@@ -53,7 +53,7 @@ def test_actual_iris_pruning_merge_and_resume(tmp_path,monkeypatch,strategy,rati
             torch.testing.assert_close(optimizer.state[parameter][key],value,rtol=0,atol=0)
         for p,step in steps.items():torch.testing.assert_close(optimizer.state[p]['step'],step,rtol=0,atol=0)
         calls.append(len(reference));return result
-    monkeypatch.setattr(relora_trainer,'reset_optimizer_state',reset)
+    monkeypatch.setattr(relora_utils,'reset_optimizer_state',reset)
     args=dict(model_path=str(root),output_dir=str(tmp_path/'prune'),device='cpu',weight_dtype='fp32',
         training_dtype='fp32',mixed_precision=False,attention_backend='native',lora_rank=4,lora_alpha=6,
         relora_merge_every=2,restart_warmup_steps=0,optimizer_reset_strategy=section['optimizer_reset_strategy'],
@@ -122,3 +122,29 @@ def test_public_iris_relora_gate_is_preserved(package,tmp_path,monkeypatch):
     monkeypatch.setattr('core.models.iris_3b.loader.load_components',forbidden)
     with pytest.raises(ValueError,match='ReLoRA is not supported.*iris_3b'):
         ReLoRATrainer(model_path=str(package),output_dir=str(tmp_path/'public'),device='cpu')
+
+
+@pytest.mark.parametrize('strategy',['magnitude_pruning','random_pruning'])
+@pytest.mark.parametrize('ratio',[0,.5,1])
+def test_factored_adafactor_pruning_matches_independent_masks(strategy,ratio):
+    from types import SimpleNamespace
+    from core.training.relora_utils import reset_optimizer_collection
+    selected=torch.nn.Parameter(torch.zeros(2,3))
+    auxiliary=torch.nn.Parameter(torch.zeros(1))
+    state={'step':7,'RMS':torch.tensor(.7),
+           'exp_avg_sq_row':torch.tensor([1.,4.]),'exp_avg_sq_col':torch.tensor([2.,3.,5.])}
+    preserved={'step':9,'exp_avg_sq':torch.tensor([6.])}
+    optimizer=SimpleNamespace(state={selected:deepcopy(state),auxiliary:deepcopy(preserved)},
+                              param_groups=[{'params':[auxiliary,selected]}])
+    torch.manual_seed(47)
+    generator=torch.Generator().set_state(torch.get_rng_state())
+    reference={key:expected(state[key],strategy,ratio,generator)
+               for key in ('exp_avg_sq_row','exp_avg_sq_col')}
+    reset_optimizer_collection([optimizer],strategy,ratio,{id(selected)},[selected,auxiliary])
+    for key,value in reference.items():
+        torch.testing.assert_close(optimizer.state[selected][key],value,rtol=0,atol=0)
+    assert optimizer.state[selected]['step']==7
+    torch.testing.assert_close(optimizer.state[selected]['RMS'],state['RMS'],rtol=0,atol=0)
+    assert optimizer.state[auxiliary]['step']==9
+    torch.testing.assert_close(optimizer.state[auxiliary]['exp_avg_sq'],preserved['exp_avg_sq'],rtol=0,atol=0)
+    torch.testing.assert_close(torch.get_rng_state(),generator.get_state(),rtol=0,atol=0)

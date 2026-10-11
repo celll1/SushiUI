@@ -5587,3 +5587,54 @@ notice is limited to Iris+ReLoRA+EMA; schema defaults, method refusal and outgoi
 parameters remain unchanged. Owner build/type-check are pending. The385-option
 generator/check agree. Main remains7d24f293; latest observed GPU usage3558MiB/13%
 was active, so no GPU acceptance was attempted.
+
+
+### ReLoRA fused mutable offload and EMA foundation
+
+The CPU mutable-transfer-engine oracle now exercises real shared-trainer fused
+Adafactor and grouped AdamW updates against resident regular optimizers. Cases
+cover native/residual U-Net, EMA on/off, all three reset strategies, checkpoint
+input offload off/blocking/pinned/both, eight updates/four merges and step6
+continuation. The public whole-method ReLoRA gate remains in place; these tests
+bypass it locally and do not establish physical CUDA or official-weight parity.
+
+Merge/reinitialization edited CPU masters but retained cached device-slot values.
+Iris now flushes masters before merging and invalidates idle slot mappings after
+reinitialization, preserving slot allocations. The engine rejects invalidation
+while a layer owns an active slot. Regression tests verify dirty writeback,
+external master edits, pointer ownership and storage reuse.
+
+Fused updates previously skipped EMA entirely. Only Iris ReLoRA opts into the
+new fused EMA capability; ordinary trainers keep their existing refusal. Its
+EMA reads wait for mutable master transfers before averaging effective dense
+weights. A delayed-transfer test independently checks the resulting shadow.
+Dense FP32 shadows retain the previously documented memory/disk cost.
+
+Iris pruning now traverses adapter parameters in a stable global order across
+optimizer partitions, retaining random-mask assignment. Selective resets also
+prune factored Adafactor row/column second moments, preserving steps/RMS and
+unselected auxiliary state. Independent mask tests cover both pruning methods
+and ratios0/0.5/1; the existing real AdamW merge/resume assertions are retained.
+
+The shared constant-feature fake encoder produced identical layer vectors and
+near-zero Q/K gradients. Floating-point noise in those gradients was amplified
+by Adafactor normalization. This fused lifecycle fixture uses deterministic
+varying layer/token/dimension features, keeping the original comparison bounds
+(rtol2e-5, atol1e-6); no production optimizer numerics were relaxed.
+
+Official code and weight pages reconfirm Apache-2.0:
+https://github.com/speridlabs/iris-3b#license and
+https://huggingface.co/speridlabs/iris-3b#license.
+Vendored LICENSE/NOTICE and artifact provenance remain retained.
+Main is still7d24f293; no main checkout was edited.
+
+
+Final receipt: TEMP/iris-relora-fused-master-final.txt,78 passed/6 physical-CUDA
+skips. This includes the5 fused/offload/transfer cases,24 pruning cases,5 CPU
+mutable-transfer cases,9 dense EMA cases and35 shared ReLoRA scheduler cases.
+Eight changed backend/test files compile; the API root and all5 changed
+production modules import with CUDA uninitialized. The385-option generator and
+check agree (281 CPU subsets,5 GPU subsets,8 refusal-only,87 foreign static,
+3 shared notices,1 nonapplicable). GPU usage15041MiB/92% was active, so physical
+GPU tests were not attempted. No frontend/API/default surface changed in this
+phase; owner build/type-check and remaining integration acceptance are pending.

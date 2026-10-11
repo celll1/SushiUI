@@ -8865,7 +8865,7 @@ class BaseTrainer(ABC):
                         f"(3) disable Block Swap (blocks_to_swap=0)"
                     )
 
-                if getattr(self, "use_ema", False):
+                if getattr(self, "use_ema", False) and not self._supports_fused_ema():
                     raise NotImplementedError(
                         "use_ema is not yet supported together with Block Swap + Fused "
                         "Optimizer Groups (num_optimizer_groups>0). The EMA update is "
@@ -8879,7 +8879,7 @@ class BaseTrainer(ABC):
                 # Fused optimizer groups: works with non-8bit optimizers only
                 self._setup_fused_optimizer_groups(optimizer_type, total_steps, lr_scheduler_type)
             elif optimizer_type.lower() in FUSED_BACKWARD_OPTIMIZERS:
-                if getattr(self, "use_ema", False):
+                if getattr(self, "use_ema", False) and not self._supports_fused_ema():
                     raise NotImplementedError(
                         "use_ema is not yet supported together with the fused backward "
                         "pass (Block Swap + Adafactor/AdamW8bit/ring-buffer optimizers). "
@@ -9673,6 +9673,9 @@ class BaseTrainer(ABC):
         print(f"{self.log_prefix} Weight EMA enabled: decay={self.ema_decay}, "
               f"update_every={self.ema_update_every}, shadow_device={self.ema_device}, "
               f"{len(self._ema_param_order)} tensors ({format_param_count(n_params)} params)")
+
+    def _supports_fused_ema(self):
+        return False
 
     def _update_ema(self):
         """Update the EMA shadow in-place after an optimizer.step().
@@ -21129,6 +21132,8 @@ class BaseTrainer(ABC):
                                 # possible here - see the warning.
                                 self._warn_grad_clipping_ignored_under_fused(max_grad_norm)
                                 grad_norm_total, grad_norm_te, grad_norm_te1, grad_norm_te2, grad_norm_unet, grad_norm_ve = self._calculate_grad_norms()
+                                if self._supports_fused_ema():
+                                    self._update_ema()
 
                             # LR scheduler step
                             if self.fused_optimizer_groups is not None:

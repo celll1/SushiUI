@@ -318,6 +318,10 @@ class LayerOffloadConductor:
         return {id(tensor) for idx in self.swappable
                 for _,_,tensor in self._owned_tensors(self.layers[idx])}
 
+    def invalidate_cached_weights(self) -> None:
+        self.flush()
+        self.engine.invalidate_cache()
+
     def park_device_slots(self) -> None:
         self.flush()
         self.engine.park_slots()

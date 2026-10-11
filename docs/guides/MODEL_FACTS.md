@@ -3624,3 +3624,12 @@ adapters; full shadow/RNG/optimizer continuation and dense decoder exports are
 verified on tiny models. Shadow storage costs four bytes per averaged parameter,
 and EMA checkpoints/rollback require additional disk. CUDA/fused/offload and
 official-weight acceptance remain pending. See [IRIS_3B_DESIGN.md](IRIS_3B_DESIGN.md).
+
+
+Iris ReLoRA fused foundation additionally has CPU resident/fused Adafactor and
+grouped AdamW parity through real mutable-transfer-engine hooks, native/residual
+U-Net, dense EMA, pruning and step6 continuation. Merge/reinit invalidates cached
+slot mappings; EMA waits for master transfers. Factored Adafactor moments are
+pruned and random-mask order is stable across optimizer grouping. Public ReLoRA
+and physical CUDA/official-weight acceptance remain pending. See
+`iris_3b_relora_fused_offload_test.py` and the Iris design audit.

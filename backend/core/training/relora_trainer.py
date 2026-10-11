@@ -254,19 +254,37 @@ class ReLoRATrainer(LoRATrainer):
 
         self._save_pre_merge_checkpoint(global_step, epoch)
 
+        self._flush_layer_offload_conductors()
         merged_count = merge_lora_into_base(self.lora_layers)
         print(f"{self.log_prefix} Merged {merged_count}/{len(self.lora_layers)} LoRA layers into base model")
 
         reinitialize_lora(self.lora_layers)
+        if getattr(self,"is_iris_3b",False):
+            for conductor in self._layer_offload_conductors():
+                conductor.invalidate_cached_weights()
         print(f"{self.log_prefix} Reinitialized LoRA layers (A=kaiming, B=zeros)")
 
         trainable_param_ids = self._get_trainable_param_ids()
-        reset_optimizer_state(
-            self.optimizer,
-            strategy=self.optimizer_reset_strategy,
-            pruning_ratio=self.optimizer_pruning_ratio,
-            trainable_param_ids=trainable_param_ids,
-        )
+        optimizers=[self.optimizer]
+        if self.fused_optimizer_groups is not None:
+            optimizers.extend(optimizer for optimizer in self.fused_optimizer_groups.optimizers
+                              if optimizer is not self.optimizer)
+        if getattr(self,"is_iris_3b",False):
+            from .relora_utils import reset_optimizer_collection
+            parameters=[];seen=set()
+            for layer in self.lora_layers.values():
+                for parameter in layer.parameters():
+                    if parameter.requires_grad and id(parameter) not in seen:
+                        parameters.append(parameter);seen.add(id(parameter))
+            reset_optimizer_collection(optimizers,self.optimizer_reset_strategy,self.optimizer_pruning_ratio,
+                                       trainable_param_ids,parameters)
+        else:
+            reset_optimizer_state(
+                self.optimizer,
+                strategy=self.optimizer_reset_strategy,
+                pruning_ratio=self.optimizer_pruning_ratio,
+                trainable_param_ids=trainable_param_ids,
+            )
         print(f"{self.log_prefix} Reset optimizer state (strategy={self.optimizer_reset_strategy})")
 
         # The fused clip's running scales describe the gradients of the adapters
@@ -280,7 +298,7 @@ class ReLoRATrainer(LoRATrainer):
                   f"(warmup restarts for every parameter)")
 
         # If fused optimizer groups, reset all optimizers
-        if self.fused_optimizer_groups is not None:
+        if self.fused_optimizer_groups is not None and not getattr(self,"is_iris_3b",False):
             for i, optimizer in enumerate(self.fused_optimizer_groups.optimizers):
                 if optimizer is not self.optimizer:  # Already reset above
                     reset_optimizer_state(
@@ -474,9 +492,13 @@ class ReLoRATrainer(LoRATrainer):
             from core.models.iris_3b.relora_ema import setup
             setup(self)
 
+    def _supports_fused_ema(self):
+        return bool(getattr(self,"is_iris_3b",False))
+
     def _update_ema(self):
         if getattr(self,"is_iris_3b",False) and getattr(self,"use_ema",False):
             from core.models.iris_3b.relora_ema import update
+            self._flush_layer_offload_conductors()
             return update(self)
         return super()._update_ema()
 

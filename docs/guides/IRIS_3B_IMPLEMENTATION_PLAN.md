@@ -884,3 +884,14 @@ defaults and actual TSX predicates/callbacks pass16 Node cases; related runtime
 regression passes17 Python cases.
 See [memory UI recovery audit](../audits/IRIS_3B_TRAINING_MEMORY_UI_RECOVERY_AUDIT_2026_10.md).
 Owner build/type-check/browser and physical CUDA extended acceptance remain open.
+
+## Inspected Block Swap count (2026-10-12)
+
+Iris UI uses inspected main/enabled-pixel counts and count-1 bounds, replacing
+the fixed30 estimate. Stale/missing metadata has no guessed bound/percentage;
+non-editor methods use scoped header inspection with cancellation/error/retry.
+Backend stream widths/counts and preset selection honor pixel.enabled=false.
+Six actual single/sharded package responses feed the TSX/helper tests;63 related
+Python regressions and the final focused2 tests pass.
+See [inspected count audit](../audits/IRIS_3B_INSPECTED_BLOCK_COUNT_UI_AUDIT_2026_10.md).
+Owner build/type-check/browser and physical CUDA extended acceptance remain open.

@@ -8,7 +8,7 @@ def block_layers(model):
 
 
 def validate_configuration(trainer,config):
-    count=int(config.depth)+(int(config.pixel.depth) if config.pixel is not None else 0)
+    count=int(config.depth)+(int(config.pixel.depth) if config.pixel is not None and getattr(config.pixel,'enabled',True) else 0)
     blocks=trainer.blocks_to_swap
     if type(blocks) is not int or not 0<=blocks<count:
         raise ValueError(f'Iris blocks_to_swap must be between 0 and {count-1}')

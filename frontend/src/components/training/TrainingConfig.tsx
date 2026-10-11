@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { X, Save, FolderOpen, Trash2 } from "lucide-react";
-import { getDiTRewiringSchema, createTrainingRun, updateTrainingRun, listDatasets, Dataset, TrainingRun, getModels, DatasetConfigItem, SenseNovaTaskView, getRandomCaption, getSamplers, getScheduleTypes, listTrainingPresets, createTrainingPreset, deleteTrainingPreset, TrainingPreset, getTrainingRunParams, updateTrainingConfig, getControlNets, getAvailablePreprocessors, SamplePrompt, TrainingRunCreateRequest, listTrainingRuns, trainingMethodUnsupportedReason, trainingFeatureUnsupportedReason, trainingRequiredValues, TrainingRequiredValue, trainingFeatureAdvisory, TrainingFeatureAdvisory, archDisplayName, cfgUncondDropDefault, trainingSampleParameterSupported, trainingSampleNote, trainableAdapterAlgorithms, adapterTrainingRefusalReason, weightDecomposeTrainable, decomposedAdapterFamily, getLrSchedulePreview, LrSchedulePreview, getDatasetLatentCache, LatentCacheStatus } from "@/utils/api";
+import { inspectDiTRewiring, getDiTRewiringSchema, createTrainingRun, updateTrainingRun, listDatasets, Dataset, TrainingRun, getModels, DatasetConfigItem, SenseNovaTaskView, getRandomCaption, getSamplers, getScheduleTypes, listTrainingPresets, createTrainingPreset, deleteTrainingPreset, TrainingPreset, getTrainingRunParams, updateTrainingConfig, getControlNets, getAvailablePreprocessors, SamplePrompt, TrainingRunCreateRequest, listTrainingRuns, trainingMethodUnsupportedReason, trainingFeatureUnsupportedReason, trainingRequiredValues, TrainingRequiredValue, trainingFeatureAdvisory, TrainingFeatureAdvisory, archDisplayName, cfgUncondDropDefault, trainingSampleParameterSupported, trainingSampleNote, trainableAdapterAlgorithms, adapterTrainingRefusalReason, weightDecomposeTrainable, decomposedAdapterFamily, getLrSchedulePreview, LrSchedulePreview, getDatasetLatentCache, LatentCacheStatus } from "@/utils/api";
 import { useStartup } from "@/contexts/StartupContext";
 import { fetchTrainingDefaults } from "@/utils/api";
 import { saveTempImage, loadTempImage, deleteTempImageRef } from "@/utils/tempImageStorage";
@@ -15,6 +15,7 @@ import QwenTrainingObjective from "./QwenTrainingObjective";
 import MingConditionerTraining from "./MingConditionerTraining";
 import AdapterOptionsEditor from "./AdapterOptionsEditor";
 import DiTRewiringEditor from "./DiTRewiringEditor";
+import { irisBlockSwapLayerCount } from "./irisBlockSwap";
 import type { DiTRewiringSpec, DiTRewiringModelInfo } from "@/utils/api";
 import GpuSelect from "./GpuSelect";
 import VaeSwapSourceSelector from "./VaeSwapSourceSelector";
@@ -88,6 +89,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const [rewiringArchitectures, setRewiringArchitectures] = useState<string[]>([]);
   const [validatedRewiring, setValidatedRewiring] = useState<{ modelPath: string; method: string; input: DiTRewiringSpec | null | undefined } | null>(null);
   const [rewiringInspection, setRewiringInspection] = useState<{ modelPath: string; method: string; info: DiTRewiringModelInfo } | null>(null);
+  const [irisBlockCountRequest, setIrisBlockCountRequest] = useState<{ modelPath: string; method: string; pending: boolean; error?: string } | null>(null);
+  const [irisBlockCountRevision, setIrisBlockCountRevision] = useState(0);
   const [controlSummaryInspection, setControlSummaryInspection] = useState<{ modelPath: string; status: "loading" | "ready" | "error"; error?: string } | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -542,7 +545,6 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const blocksToSwap = params.blocks_to_swap ?? 0;
   const usePinnedMemory = params.use_pinned_memory ?? false;
   const senseNovaBlockSwap = isSenseNovaModel(baseModelPath);
-  const blockSwapLayerCount = senseNovaBlockSwap ? 42 : 30;
   const numOptimizerGroups = params.num_optimizer_groups ?? schemaTrainingDefaults?.num_optimizer_groups;
 
   // Per-bucket activation offload dispatcher
@@ -868,6 +870,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   // and from the run's own lift params, so a CONDITIONAL entry (`unless`) is
   // resolved rather than presented as an absolute pin.
   const baseModelArch = getModelArchitecture(baseModelPath) ?? "";
+  const blockSwapLayerCount = baseModelArch === "iris_3b"
+    ? irisBlockSwapLayerCount(rewiringInspection, baseModelPath, trainingMethod)
+    : senseNovaBlockSwap ? 42 : 30;
   const onRewiringInspected = useCallback((info: DiTRewiringModelInfo | null) => {
     setRewiringInspection(info ? { modelPath: baseModelPath, method: trainingMethod, info } : null);
   }, [baseModelPath, trainingMethod]);
@@ -885,6 +890,29 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   }, [baseModelPath, trainingMethod, params.dit_rewiring_spec]);
   const rewiringMethodSupported = ["full_finetune", "lora"].includes(trainingMethod)
     || (baseModelArch === "iris_3b" && trainingMethod === "controlnet");
+  useEffect(() => {
+    if (baseModelArch !== "iris_3b" || rewiringMethodSupported || blockSwapUnsupported || !baseModelPath) return;
+    let cancelled = false;
+    onRewiringInspected(null);
+    setIrisBlockCountRequest({ modelPath: baseModelPath, method: trainingMethod, pending: true });
+    inspectDiTRewiring(baseModelPath).then(info => {
+      if (!cancelled) {
+        if (irisBlockSwapLayerCount({ modelPath: baseModelPath, method: trainingMethod, info }, baseModelPath, trainingMethod) === null) {
+          throw new Error("Model inspection did not return a valid Iris block layout");
+        }
+        onRewiringInspected(info);
+        setIrisBlockCountRequest({ modelPath: baseModelPath, method: trainingMethod, pending: false });
+      }
+    }).catch(error => {
+      if (!cancelled) {
+        const detail = error?.response?.data?.detail;
+        setIrisBlockCountRequest({ modelPath: baseModelPath, method: trainingMethod, pending: false,
+          error: typeof detail === "string" ? detail : typeof error?.message === "string" ? error.message : "Model block inspection failed" });
+      }
+    });
+    return () => { cancelled = true; };
+  }, [baseModelArch, rewiringMethodSupported, blockSwapUnsupported, baseModelPath,
+      trainingMethod, onRewiringInspected, irisBlockCountRevision]);
   const hybridValidationNeeded = params.dit_rewiring_spec?.method === "hybrid_unet_ssdit";
   const rewiringValidationStale = validatedRewiring?.modelPath !== baseModelPath
     || validatedRewiring?.method !== trainingMethod || validatedRewiring?.input !== params.dit_rewiring_spec;
@@ -6805,7 +6833,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 value={blocksToSwap}
                 onChange={(e) => updateParam("blocks_to_swap", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("blocks_to_swap", 0); }}
                 min={0}
-                max={senseNovaBlockSwap ? 41 : undefined}
+                max={baseModelArch === "iris_3b" ? (blockSwapLayerCount === null ? undefined : blockSwapLayerCount - 1) : senseNovaBlockSwap ? 41 : undefined}
                 step={1}
                 className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs"
               />
@@ -6856,9 +6884,26 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     }}>Reset groups to the schema default</button>.
                 </p>
               )}
-              {blocksToSwap > 0 && (
-                <p className="text-xs text-blue-400 mt-1">
-                  Approximate transformer-layer share streamed: ~{Math.min(100, Math.round((blocksToSwap / blockSwapLayerCount) * 100))}%
+              {baseModelArch === "iris_3b" && blockSwapLayerCount !== null && <p className="text-xs text-gray-500 mt-1">
+                Inspected swap layers: {blockSwapLayerCount}. Choose 0–{blockSwapLayerCount - 1}; at least one layer stays resident.
+              </p>}
+              {baseModelArch === "iris_3b" && blockSwapLayerCount !== null && blocksToSwap >= blockSwapLayerCount && <p className="text-xs text-amber-400" role="alert">
+                This recipe streams too many blocks for the selected model. Reduce Blocks to Swap to {blockSwapLayerCount - 1} or less.
+              </p>}
+              {baseModelArch === "iris_3b" && blockSwapLayerCount === null && <p className="text-xs text-gray-500 mt-1">
+                Block count is unavailable until model inspection succeeds.
+                {irisBlockCountRequest?.modelPath === baseModelPath && irisBlockCountRequest.method === trainingMethod
+                  && irisBlockCountRequest.error && !rewiringMethodSupported && <>
+                    {" "}{irisBlockCountRequest.error}{" "}
+                    <button id="iris-block-count-retry" type="button" className="underline"
+                      disabled={loading || irisBlockCountRequest.pending}
+                      onClick={() => setIrisBlockCountRevision(value => value + 1)}>Retry block inspection</button>.
+                  </>}
+              </p>}
+              {blocksToSwap > 0 && blockSwapLayerCount !== null && (baseModelArch !== "iris_3b" || blocksToSwap < blockSwapLayerCount) && (
+                <p id="training-block-swap-share" className="text-xs text-blue-400 mt-1">
+                  {baseModelArch === "iris_3b" ? <>Streamed blocks: {blocksToSwap}/{blockSwapLayerCount} ({Math.round((blocksToSwap / blockSwapLayerCount) * 100)}% of blocks)</>
+                    : <>Approximate transformer-layer share streamed: ~{Math.min(100, Math.round((blocksToSwap / blockSwapLayerCount) * 100))}%</>}
                 </p>
               )}
               {senseNovaBlockSwap && blocksToSwap > 0 && (

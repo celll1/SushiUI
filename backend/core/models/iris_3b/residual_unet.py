@@ -17,7 +17,7 @@ def streams(config):
     cfg=native_config(config)
     result=[{'name':'main','block_count':cfg['depth']}]
     pixel=cfg['pixel']
-    if pixel is not None and pixel['depth']:
+    if pixel is not None and pixel.get('enabled',True) and pixel['depth']:
         result.append({'name':'pixel','block_count':pixel['depth']})
     return result
 
@@ -26,7 +26,7 @@ def stream_widths(config):
     cfg=native_config(config)
     result={'main':cfg['hidden_size']}
     pixel=cfg['pixel']
-    if pixel is not None and pixel['depth']:
+    if pixel is not None and pixel.get('enabled',True) and pixel['depth']:
         result['pixel']=cfg['patch_size']**2*pixel['hidden_size']
     return result
 
@@ -162,7 +162,7 @@ def default_topology(config):
     from api.param_defaults import DIT_REWIRING_PRESETS
     from core.rewiring.spec import build_spec,OPERATORS
     cfg=native_config(config);preset=deepcopy(DIT_REWIRING_PRESETS['iris_3b'])
-    if cfg['depth']!=preset['block_count'] or cfg['pixel'] is None or cfg['pixel']['depth']!=preset['pixel_block_count']:
+    if cfg['depth']!=preset['block_count'] or cfg['pixel'] is None or not cfg['pixel'].get('enabled',True) or cfg['pixel']['depth']!=preset['pixel_block_count']:
         return None
     return validate_topology_identity(build_spec('iris_3b',streams(cfg),
         [dict(region,**OPERATORS) for region in preset['regions']],cfg),cfg)

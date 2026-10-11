@@ -70,7 +70,9 @@ def test_full_resume_missing_summary_and_saved_base_lora_boundaries():
         configure_training(owner,model,resuming=True)
     configure_training(owner,model)
     owner.config['training_method']='lora'
-    with pytest.raises(ValueError,match='additive-base contract'):configure_training(owner,model)
+    delta=configure_training(owner,model)
+    assert delta is not getattr(model,NAME) and not delta.out.weight.any()
+    assert all(not p.requires_grad for p in getattr(model,NAME).parameters())
     owner.config['training_method']='full_finetune';owner.config['dit_partition_global_rank']=4
     with pytest.raises(ValueError,match='dimensions cannot change'):configure_training(owner,model)
     owner.config['dit_partition_global_adapter_enabled']=False
@@ -209,7 +211,7 @@ def test_saved_summary_header_api_and_raw_preflight_without_weights(tmp_path,mon
     options=dict(dit_partition_training_enabled=True,dit_partition_global_adapter_enabled=case!='disabled',
                  dit_partition_global_rank=4 if case=='rank' else 3,dit_partition_global_tokens=2)
     method='lora' if case=='lora' else 'full_finetune'
-    if case=='valid':
+    if case in ('valid','lora'):
         request=TrainingRunCreateRequest(base_model_path=str(path),training_method=method,**options)
         assert request.dit_partition_global_rank==3
         preflight_configuration(path,options,method=method)

@@ -82,7 +82,7 @@ def iter_lora_slots(model):
         for attribute,child in module.named_children():
             path=f"{prefix}.{attribute}" if prefix else attribute
             # Shared modulation cores have hidden aliases; replacing only the owner is unsafe.
-            if path in {"modulation_cores", "rewiring_modules", "iris_partition_global_adapter"}:continue
+            if path in {"modulation_cores", "rewiring_modules", "iris_partition_global_adapter", "_iris_partition_global_delta"}:continue
             if is_lora_wrappable_linear(child) or is_adapter_covered(child):
                 yield module,attribute,path
             else:

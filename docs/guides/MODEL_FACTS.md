@@ -3956,3 +3956,15 @@ checkpoint/optimizer/EMA/RNG continuation and learned-reference generation pass.
 See [BF16 receipt](../audits/IRIS_3B_BF16_REFERENCE_CPU_AUDIT_2026_10.md).
 Owner run176 was active; official CUDA, public BF16 workers, broader compositions
 and owner UI/build remain pending.
+
+
+### Saved summary Full base → additive LoRA (2026-10-12)
+
+The earlier refusal is superseded: Full summary weights stay frozen and LoRA
+trains a separate zero-output summary payload. Generation and resume validate
+the recorded summary-base identity. Six adapter families, native/residual/hybrid
+partition continuation and a genuinely trained native Full-to-LoRA lifecycle
+pass CPU checks; OpenAPI/API and UI guidance agree. See
+[additive-base receipt](../audits/IRIS_3B_GLOBAL_ADDITIVE_BASE_CPU_AUDIT_2026_10.md).
+Official GPU, public workers, packed conversion/reference combinations and owner
+UI/build remain pending.

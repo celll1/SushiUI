@@ -102,15 +102,22 @@ def test_real_iris_partition_updates_checkpoint_and_optimizer_resume(tmp_path,mo
         assert any(not torch.equal(value,owner.transformer.state_dict()[name]) for name,value in before.items() if value.dtype not in (torch.float8_e4m3fn,torch.float8_e5m2))
         checkpoint=next(owner.output_dir.glob('*step_000002.safetensors'))
         if global_options:
-            from core.models.iris_3b.partition_global import NAME, METADATA_KEY
+            from core.models.iris_3b.partition_global import NAME, DELTA_NAME, METADATA_KEY, BASE_KEY, base_identity
             from safetensors import safe_open
-            module=getattr(owner.transformer,NAME)
+            module=getattr(owner.transformer,DELTA_NAME,None)
+            additive=module is not None
+            if module is None:module=getattr(owner.transformer,NAME)
             assert module.out.weight.abs().sum()>0
             global_ids={id(parameter) for parameter in module.parameters()}
             optimizer_ids=[id(parameter) for group in owner.optimizer.param_groups for parameter in group['params']]
             assert all(optimizer_ids.count(identifier)==1 for identifier in global_ids)
+            if additive:
+                frozen=getattr(owner.transformer,NAME)
+                assert all(not parameter.requires_grad and id(parameter) not in optimizer_ids for parameter in frozen.parameters())
+                assert all(torch.equal(value,before[NAME+'.'+key]) for key,value in frozen.state_dict().items())
             with safe_open(str(checkpoint),framework='pt',device='cpu') as handle:
                 assert METADATA_KEY in handle.metadata()
+                if additive:assert handle.metadata()[BASE_KEY]==base_identity(owner.transformer)
                 prefix=('transformer.' if method=='full_finetune' else '')+NAME+'.'
                 assert {key.removeprefix(prefix) for key in handle.keys() if key.startswith(prefix)}==set(module.state_dict())
             from core.models.iris_3b.loader import load_model

@@ -217,3 +217,5 @@ and must not be referenced as current contracts.
 - [Iris frozen Vision recovery worker CPU acceptance](../audits/IRIS_3B_VISION_SOURCE_RECOVERY_WORKER_CPU_AUDIT_2026_10.md) — same-run source restoration, retry/stop/latest completion and cleared diagnostics.
 
 - [Iris BF16 reference Full CPU acceptance](../audits/IRIS_3B_BF16_REFERENCE_CPU_AUDIT_2026_10.md) — six ownership/autocast cases, exact CPU continuation and learned-bundle generation.
+
+- [Iris additive summaries on saved Full bases](../audits/IRIS_3B_GLOBAL_ADDITIVE_BASE_CPU_AUDIT_2026_10.md) — frozen original plus trainable payload, base identity, six families and native/residual/hybrid continuation.

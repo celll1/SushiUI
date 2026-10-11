@@ -16,6 +16,7 @@ The plan is [IRIS_3B_IMPLEMENTATION_PLAN.md](IRIS_3B_IMPLEMENTATION_PLAN.md).
 | Reference Control | Standard/LLLite, frozen Vision/RGB base, optional dense decoder; complete v4 continuation | [Public Control CPU](../audits/IRIS_3B_PUBLIC_REFERENCE_CONTROL_CPU_AUDIT_2026_10.md) |
 | Reference gradient routing | Batch-wide decoder freeze with RGB/Control/Vision gradient paths; public stop/latest worker receipts for all four methods | [Shared-loop CPU](../audits/IRIS_3B_GRADIENT_ROUTING_TRAINING_CPU_AUDIT_2026_10.md), [all-worker CPU](../audits/IRIS_3B_GRADIENT_ROUTING_ALL_WORKER_CPU_AUDIT_2026_10.md) |
 | Separate Vision source | Compatible local Qwen3-VL directory for training and request-scoped generation; retained decoder/tokenizer and rollback; Full keeps checkpoint Vision, frozen adapters/Control reject changed identity | [Training CPU](../audits/IRIS_3B_TRAINING_VISION_SOURCE_CPU_AUDIT_2026_10.md), [Generation CPU](../audits/IRIS_3B_GENERATION_VISION_SOURCE_CPU_AUDIT_2026_10.md), [worker CPU](../audits/IRIS_3B_TRAINING_VISION_SOURCE_WORKER_CPU_AUDIT_2026_10.md) |
+| Saved Full summary base → LoRA | Frozen original summary plus zero-output additive payload, exact summary-base identity; six families and native/residual/hybrid CPU training/generation/resume | [Additive-base CPU](../audits/IRIS_3B_GLOBAL_ADDITIVE_BASE_CPU_AUDIT_2026_10.md) |
 | Training options | 387 central-default fields individually evaluated with evidence and refusal scope | [Option census](IRIS_3B_TRAINING_OPTION_CENSUS.md), [machine-readable review](IRIS_3B_TRAINING_OPTION_REVIEW.json) |
 | Frozen Vision recovery | Same run retries after exact source restoration; LoRA/ReLoRA/Standard/LLLite workers stop at4, resume latest to6 with contiguous loss history and cleared error | [Recovery worker CPU](../audits/IRIS_3B_VISION_SOURCE_RECOVERY_WORKER_CPU_AUDIT_2026_10.md) |
 | Failure diagnostics | Worker reason retained through process monitoring and detail/status APIs; Control latest includes rejected-bundle cause; new start clears stale error | [Source-change worker CPU](../audits/IRIS_3B_VISION_SOURCE_CHANGE_WORKER_CPU_AUDIT_2026_10.md) |
@@ -766,7 +767,7 @@ reviews, one unused-key notice, 317 pending individual reviews).
 | Iris U-net/hybrid | Public residual/hybrid full/LoRA; native RGB teacher fitting/rollback, public initialization job/publication, lineage, streams, gradients, packed artifacts, train/resume and generation CPU verified | Block swap/partition integration and actual-weight GPU acceptance |
 | Iris guidance-target training | All ten shared guidance/null-sigma options wired through Full/LoRA, ordinary/partition paths and schema-backed UI; native sigma, fresh detached text-prefix teacher, global RGB cap, CPU gradients/continuation verified | Official weights/CUDA quality and performance, live REST/browser, owner build/type-check and wider auxiliary/swap/fused combinations |
 | Iris partition training | Native/residual/hybrid Full/LoRA region backward, global coordinates, loss oracle, MNT/GAS, checkpoint/resume, API/YAML/runner and UI settings wired; CPU subset verified | Swap/fused/auxiliary combinations, live REST and CUDA/owner UI/quality acceptance |
-| Iris global summaries | Public Full/LoRA on native/residual/hybrid; full-module payload ownership, optimizer/save/resume, generation strength/step ranges and rollback, canonical/legacy API/YAML/UI controls; bounded CPU verified | LoRA additive contract on a saved-global Full base, hybrid structural strength/range restrictions, extended partition combinations, live REST/owner UI and CUDA performance/quality |
+| Iris global summaries | Public Full/LoRA on native/residual/hybrid; full-module payload ownership, optimizer/save/resume, generation strength/step ranges and rollback, canonical/legacy API/YAML/UI controls; bounded CPU verified | Hybrid structural strength/range restrictions, extended partition combinations, live REST/owner UI and CUDA performance/quality |
 | OpenAPI / public defaults / frontend | Image model/default/sampler and generation CFG controls wired; static review | Remaining advanced controls, full operation review; owner build |
 | Native VAE training | Non-applicable to VAE-free Iris | Public preflight refusal |
 
@@ -6727,3 +6728,15 @@ checkpoint/optimizer/EMA/RNG continuation and learned-reference generation pass.
 See [BF16 receipt](../audits/IRIS_3B_BF16_REFERENCE_CPU_AUDIT_2026_10.md).
 Owner run176 was active; official CUDA, public BF16 workers, broader compositions
 and owner UI/build remain pending.
+
+
+### Saved summary Full base → additive LoRA (2026-10-12)
+
+The earlier refusal is superseded: Full summary weights stay frozen and LoRA
+trains a separate zero-output summary payload. Generation and resume validate
+the recorded summary-base identity. Six adapter families, native/residual/hybrid
+partition continuation and a genuinely trained native Full-to-LoRA lifecycle
+pass CPU checks; OpenAPI/API and UI guidance agree. See
+[additive-base receipt](../audits/IRIS_3B_GLOBAL_ADDITIVE_BASE_CPU_AUDIT_2026_10.md).
+Official GPU, public workers, packed conversion/reference combinations and owner
+UI/build remain pending.

@@ -7,6 +7,8 @@ from core.training.partition import PartitionBox
 
 NAME = "iris_partition_global_adapter"
 METADATA_KEY = "sushi.iris.partition_global"
+DELTA_NAME = "_iris_partition_global_delta"
+BASE_KEY = "sushi.iris.partition_global_base"
 
 
 class IrisPartitionGlobalAdapter(nn.Module):
@@ -95,15 +97,49 @@ def install(model, specification, *, dtype=None):
     return adapter
 
 
+def state_identity(values):
+    from hashlib import sha256
+    digest=sha256()
+    for name,value in sorted(values.items()):
+        value=value.detach().to(device='cpu',dtype=torch.float32).contiguous()
+        digest.update(json.dumps([name,list(value.shape)]).encode())
+        digest.update(value.numpy().tobytes())
+    return digest.hexdigest()
+
+
+def record_base_identity(model, values):
+    module=getattr(model,NAME)
+    module._iris_source_identity=(state_identity(values),state_identity(module.state_dict()))
+
+
+def base_identity(model):
+    module=getattr(model,NAME,None)
+    if module is None:return None
+    current=state_identity(module.state_dict())
+    # Preserve source identity across inference casts while detecting weight changes.
+    saved=getattr(module,'_iris_source_identity',None)
+    return saved[0] if saved is not None and saved[1]==current else current
+
+
+def validate_base(model, recorded, *, additive):
+    expected=base_identity(model) if additive else None
+    if recorded!=expected:
+        raise ValueError('Iris global summary additive base identity does not match')
+
+
 def metadata(model):
     adapter = getattr(model, NAME, None)
-    return {} if adapter is None else {METADATA_KEY: json.dumps(adapter.metadata(), sort_keys=True)}
+    if adapter is None:return {}
+    result={METADATA_KEY:json.dumps(adapter.metadata(),sort_keys=True)}
+    if getattr(model,DELTA_NAME,None) is not None:result[BASE_KEY]=base_identity(model)
+    return result
 
 
 def inject(model, pixels, tokens, partition_input=None):
     adapter = getattr(model, NAME, None)
     entries = getattr(model, "_iris_global_generation", ())
-    if adapter is None and not entries:
+    delta=getattr(model,DELTA_NAME,None)
+    if adapter is None and delta is None and not entries:
         return tokens
     if partition_input is None:
         full, box = pixels, None
@@ -116,7 +152,7 @@ def inject(model, pixels, tokens, partition_input=None):
         if (not isinstance(full, torch.Tensor) or tuple(full.shape) != expected
                 or full.device != pixels.device or full.dtype != pixels.dtype):
             raise ValueError("Iris global region forward requires matching full-canvas noisy RGB pixels")
-    modules = ([] if adapter is None else [(adapter, 1.)]) + [
+    modules = ([] if adapter is None else [(adapter, 1.)]) + ([] if delta is None else [(delta,1.)]) + [
         (entry["module"], entry["file"].strength) for entry in entries if entry["active"] and entry["file"].strength]
     for module, strength in modules:
         delta = module.to(full.device)(full, box)
@@ -151,10 +187,13 @@ def configure_training(trainer, model, *, resuming=False):
         raise ValueError("Iris global summaries require Full or LoRA training")
     rank, tokens = (config_value(trainer.config, name) for name in ("global_rank", "global_tokens"))
     if existing is not None:
-        if method == "lora":
-            raise ValueError("Iris LoRA on a saved global-summary base requires an additive-base contract; use Full")
         if (existing.rank, existing.summary_tokens) != (rank, tokens):
             raise ValueError("Iris restored global summary dimensions cannot change")
+        if method == "lora":
+            existing.requires_grad_(False).eval()
+            delta=create(model,existing.metadata(),dtype=trainer.weight_dtype)
+            model.add_module(DELTA_NAME,delta)
+            return delta
         return existing
     if method == "full" and (resuming or getattr(trainer, "_loaded_checkpoint_path", None)):
         raise ValueError("Iris Full resume cannot introduce missing global summary weights")
@@ -164,14 +203,16 @@ def configure_training(trainer, model, *, resuming=False):
 def register_training_payload(adapter, layers):
     from core.adapters.full_module import FullModulePayload
     from core.training.adapters.base_adapter import LORA_COMPONENT_UNET
-    module = getattr(adapter.trainer.transformer, NAME, None)
+    module = getattr(adapter.trainer.transformer, DELTA_NAME, None)
+    if module is None:module=getattr(adapter.trainer.transformer, NAME, None)
     if module is None:
         return
     module.requires_grad_(True).train()
     adapter.register_lora_layer(layers, NAME, FullModulePayload(module), LORA_COMPONENT_UNET)
 
 
-def validate_resume(model, declaration_text):
+def validate_resume(model, declaration_text, recorded_base=None):
+    validate_base(model,recorded_base,additive=getattr(model,DELTA_NAME,None) is not None)
     module = getattr(model, NAME, None)
     if (module is None) != (declaration_text is None):
         raise ValueError("Iris global summary resume ownership does not match this run")
@@ -193,11 +234,12 @@ def generation_entries(model, files):
                  if key.startswith(NAME + ".")}
         raw = file.metadata.get(METADATA_KEY)
         if raw is None:
+            if file.metadata.get(BASE_KEY) is not None:
+                raise ValueError('Iris global summary base identity lacks a declaration')
             if state:
                 raise ValueError("Iris global summary adapter weights lack a declaration")
             continue
-        if getattr(model, NAME, None) is not None:
-            raise ValueError("Iris global-summary adapter cannot replace a saved global-summary base")
+        validate_base(model,file.metadata.get(BASE_KEY),additive=getattr(model,NAME,None) is not None)
         with torch.device("meta"):
             module = create(model, json.loads(raw))
         if module is None:
@@ -241,7 +283,7 @@ def preflight_configuration(path, options, *, method, resuming=False):
         raise ValueError("Iris global summary base declaration requires an object")
     if not enabled:
         raise ValueError("Iris saved global summaries require explicit training enablement")
-    if method not in ("full", "full_finetune", "controlnet"):
-        raise ValueError("Iris LoRA on a saved global-summary base requires an additive-base contract; use Full")
+    if method not in ("full", "full_finetune", "lora", "controlnet"):
+        raise ValueError("Iris saved global summaries require Full, LoRA or Control training")
     if (module.rank, module.summary_tokens) != tuple(config_value(options, key) for key in ("global_rank", "global_tokens")):
         raise ValueError("Iris restored global summary dimensions cannot change")

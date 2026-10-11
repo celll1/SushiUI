@@ -143,6 +143,9 @@ def load_model(path, *, dtype=torch.bfloat16):
     if missing:
         raise ValueError(f"Missing Iris tensors: {sorted(missing)[:8]}")
     model.load_state_dict(state, strict=True, assign=True)
+    from .partition_global import NAME,record_base_identity
+    if getattr(model,NAME,None) is not None:
+        record_base_identity(model,{key.removeprefix(NAME+'.'):value for key,value in source.items() if key.startswith(NAME+'.')})
     if prefixed:
         from core.models.common.single_file_format import read_metadata
         from .quantization import restore_initialization

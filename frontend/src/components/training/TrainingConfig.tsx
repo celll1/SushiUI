@@ -7050,7 +7050,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     Full saves the complete summary module; LoRA includes its full weights alongside low-rank branches.
                     Generation restores the module. Resume requires the same rank and token count.
                     Hybrid structural payloads still require strength 1 and a full generation step range.
-                    LoRA training on a Full checkpoint that already contains summaries is pending.
+                    LoRA on a Full checkpoint keeps its existing summaries frozen and trains an additional summary branch. Use matching summary dimensions and retain the same base for resume and generation.
                   </p>
                   {(!(params.dit_partition_training_enabled ?? schemaTrainingDefaults.dit_partition_training_enabled)
                     || !trainUnet || !["full_finetune", "lora"].includes(trainingMethod)) && <p className="text-xs text-amber-400">

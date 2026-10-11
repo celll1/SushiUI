@@ -6449,6 +6449,23 @@ paths:
             schema:
               $ref: '#/components/schemas/TrainingRunCreateRequest'
             examples:
+              iris_vision_only:
+                summary: Iris Full with only dense Qwen Vision trainable (every item needs references)
+                value:
+                  run_name: iris_vision_only
+                  training_method: full_finetune
+                  base_model_path: models/iris-3b
+                  total_steps: 100
+                  train_unet: false
+                  train_text_encoder: false
+                  train_adapter: false
+                  use_reference_images: true
+                  train_vision_encoder: true
+                  cfg_uncond_drop_rate: 0.0
+                  dataset_configs:
+                    - dataset_id: 1
+                      caption_types: [caption]
+                      filters: {}
               iris_reference_vision_source:
                 summary: Iris reference conditioning with a separate compatible Qwen Vision source
                 value:
@@ -28965,6 +28982,8 @@ components:
             Iris full/LoRA null inherits train_unet for y_embedder; true/false
             independently train/freeze that bridge. Iris LoRA uses adapter branches
             on bridge Linears, and full fine-tuning includes bridge normalization.
+            Iris conditioner-only runs may freeze this bridge while training the
+            Qwen decoder, or Vision in reference-enabled full fine-tuning.
             This is not text-encoder training or a VAE swap.
           example: true
         adapter_lr:

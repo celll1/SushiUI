@@ -15485,7 +15485,7 @@ class TrainingRunCreateRequest(BaseModel):
     # learning_rate" fallback.
     unet_lr: Optional[float] = Field(default=None, ge=0)  # Defaults to learning_rate if None
     train_adapter: Optional[bool] = Field(default=TRAINING_DEFAULTS["train_adapter"],
-        description="Train the architecture's conditioning bridge/adapter. Null preserves\nits existing method-specific policy. Qwen-Image 2.1 LoRA targets\ntxt_in only when true; Ming LoRA similarly targets cap_embedder.1 only\nwhen true. Ming full fine-tuning null inherits DiT trainability; true/false\nexplicitly train/freeze its caption bridge, including normalization.\nIris full/LoRA null inherits train_unet for y_embedder; true/false\nindependently train/freeze that bridge. Iris LoRA uses adapter branches\non bridge Linears, and full fine-tuning includes bridge normalization.\nThis is not text-encoder training or a VAE swap.\n")
+        description="Train the architecture's conditioning bridge/adapter. Null preserves\nits existing method-specific policy. Qwen-Image 2.1 LoRA targets\ntxt_in only when true; Ming LoRA similarly targets cap_embedder.1 only\nwhen true. Ming full fine-tuning null inherits DiT trainability; true/false\nexplicitly train/freeze its caption bridge, including normalization.\nIris full/LoRA null inherits train_unet for y_embedder; true/false\nindependently train/freeze that bridge. Iris LoRA uses adapter branches\non bridge Linears, and full fine-tuning includes bridge normalization.\nIris conditioner-only runs may freeze this bridge while training the\nQwen decoder, or Vision in reference-enabled full fine-tuning.\nThis is not text-encoder training or a VAE swap.\n")
     adapter_lr: Optional[float] = Field(default=TRAINING_DEFAULTS["adapter_lr"], ge=0,
         description="Independent conditioning adapter learning rate. Null keeps the\narchitecture's existing rate; zero deliberately holds it still.\n")
     full_finetune_dequantize_int8_base: bool = TRAINING_DEFAULTS["full_finetune_dequantize_int8_base"]
@@ -16401,6 +16401,10 @@ def _check_adapter_params(request: "TrainingRunCreateRequest") -> None:
                 return
         if (arch == "qwen_image_21" and request.training_method == "full_finetune"
                 and request.train_text_encoder):
+            return
+        if arch == "iris_3b" and (request.train_text_encoder or
+                (request.training_method == "full_finetune" and request.use_reference_images
+                 and request.train_vision_encoder)):
             return
         raise HTTPException(
             status_code=400,

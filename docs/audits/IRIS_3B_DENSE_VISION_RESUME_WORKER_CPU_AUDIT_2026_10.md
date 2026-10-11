@@ -23,3 +23,5 @@ Nine changed Python files compile. All five changed production modules and impor
 ## Remaining acceptance
 
 This supersedes the dense-Vision-worker gap only for the mixed Full configuration above. Worker Vision-only/zero-LR and other scopes, source-tamper failures through the worker API, live TCP/WebSocket, packed/dtype/U-Net/swap compositions, official-weight GPU memory/quality and owner frontend build/type-check/browser remain open. Frontend static review confirms existing periodic ve metrics consumption; no new UI execution receipt is claimed. No server was started, stopped or restarted.
+
+Vision-only successor: [IRIS_3B_VISION_ONLY_PUBLIC_WORKER_CPU_AUDIT_2026_10.md](IRIS_3B_VISION_ONLY_PUBLIC_WORKER_CPU_AUDIT_2026_10.md) fixes public frozen-bridge admission and verifies positive-LR Vision-only workers with references in every update. Its receipts supersede that scope gap above; zero-LR/other combinations and GPU/UI remain open.

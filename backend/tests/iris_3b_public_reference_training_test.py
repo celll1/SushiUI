@@ -1,6 +1,7 @@
 """Full reference admission through public config/runner without boundary substitutes."""
 import pytest
 import yaml
+from pathlib import Path
 from iris_3b_full_vision_training_test import reference_package, cpu_threads
 from api.routes import TrainingRunCreateRequest
 from core.models.iris_3b.training_contract import validate_training_components
@@ -73,3 +74,33 @@ def test_public_lora_reference_yaml_reaches_actual_runner_dispatch(reference_pac
     _apply_reference_training_contract(root,train,method=method)
     assert train['iris_reference_max_tokens']==8
     assert process['sample']['prompts'][0]['reference_image_paths']==['one.png']
+
+
+@pytest.mark.parametrize('method,decoder,vision,references,accepted',[
+    ('full_finetune',False,True,True,True),('full_finetune',True,False,False,True),
+    ('lora',True,False,False,True),('full_finetune',False,False,False,False),
+    ('full_finetune',False,True,False,False),('lora',False,True,True,False)])
+def test_explicit_frozen_bridge_keeps_iris_conditioner_scopes(reference_package,method,decoder,vision,references,accepted):
+    from api.routes import _check_adapter_params
+    from fastapi import HTTPException
+    root,_=reference_package
+    values=dict(base_model_path=root,training_method=method,
+        train_unet=False,train_text_encoder=decoder,train_adapter=False,
+        train_vision_encoder=vision,use_reference_images=references,total_steps=2)
+    if accepted:_check_adapter_params(TrainingRunCreateRequest(**values))
+    else:
+        with pytest.raises((HTTPException,ValueError),
+                match='adapter-only training|requires use_reference_images|requires full_finetune'):
+            _check_adapter_params(TrainingRunCreateRequest(**values))
+
+
+def test_frozen_bridge_contract_and_vision_only_example_match_openapi():
+    spec=yaml.safe_load(Path('openapi.yaml').read_text(encoding='utf-8'))
+    schema=spec['components']['schemas']['TrainingRunCreateRequest']['properties']['train_adapter']
+    field=TrainingRunCreateRequest.model_fields['train_adapter']
+    assert field.description==schema['description']
+    assert field.default==schema['default']
+    example=spec['paths']['/training/runs']['post']['requestBody']['content']['application/json']['examples']['iris_vision_only']['value']
+    request=TrainingRunCreateRequest(**example)
+    assert not request.train_unet and not request.train_text_encoder and request.train_adapter is False
+    assert request.train_vision_encoder and request.use_reference_images and request.cfg_uncond_drop_rate==0.

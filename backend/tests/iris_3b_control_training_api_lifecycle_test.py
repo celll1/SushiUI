@@ -16,7 +16,7 @@ from iris_3b_control_worker_test import setup_worker
 @pytest.mark.parametrize("kind", ["standard", "lllite"])
 @pytest.mark.parametrize("te", [False, True])
 @pytest.mark.parametrize("reference", [False, True])
-def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te, reference, transform=None, routing=False, method="controlnet", vision_source=False, dense_vision=False):
+def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te, reference, transform=None, routing=False, method="controlnet", vision_source=False, dense_vision=False, vision_only=False):
     from api import routes
     from api.error_handlers import register_error_handlers
     import database
@@ -36,6 +36,14 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
             value.add_(.002 if name.startswith('model.visual.') else .4)
         save_file(weights, str(source_path/'model.safetensors'))
 
+    if vision_only:
+        from database.models import DatasetItem
+        engine=create_engine(f"sqlite:///{root/'datasets.db'}")
+        with sessionmaker(bind=engine)() as db:
+            for item in db.query(DatasetItem):
+                if item.base_name=='normal':item.related_images={'reference':[str(root/'reference_0.png'),str(root/'reference_1.png')]}
+            db.commit()
+        engine.dispose()
     if transform:
         from dataclasses import replace
         from core.models.iris_3b.loader import load_model,save_model
@@ -79,7 +87,7 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
                  IRIS_WORKER_METHOD=method, IRIS_WORKER_TRANSFORM=transform or "", IRIS_WORKER_ROUTING="1" if routing else "0",
                  IRIS_WORKER_VISION_SOURCE=str(source_path) if source_path else "", IRIS_WORKER_FIRST_START="1" if not spawned else "0",
                  IRIS_WORKER_DENSE_VISION="1" if dense_vision else "0", IRIS_WORKER_RESUME_STEP=str(2 if len(spawned)==1 else 4),
-                 IRIS_WORKER_REFERENCE_EXPECTED="0" if pause["step"]==0 and len(spawned)==2 else "1")
+                 IRIS_WORKER_REFERENCE_EXPECTED="0" if not vision_only and pause["step"]==0 and len(spawned)==2 else "1")
         for name in ["CACHE_DIR","OUTPUTS_DIR","THUMBNAILS_DIR","TRAINING_DIR"]:
             env[name]=str(root/name.lower())
         kwargs["env"]=env
@@ -124,7 +132,7 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
     if routing:
         payload.update(gradient_routing_ve=True,cfg_uncond_drop_rate=0.)
     if method!="controlnet":
-        payload.update(train_unet=True,lora_rank=4,lora_alpha=6,relora_merge_every=6,restart_warmup_steps=1)
+        payload.update(train_unet=not vision_only,lora_rank=4,lora_alpha=6,relora_merge_every=6,restart_warmup_steps=1)
         if method!='relora':payload['train_adapter']=False
     if transform:
         payload["total_steps"]=final_total
@@ -196,9 +204,9 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
             if transform=='crop':
                 assert receipt['crop_windows'] and all(window is not None for window in receipt['crop_windows'])
                 assert any(window[2]<128 or window[3]<128 for window in receipt['crop_windows'])
-            if routing:assert receipt['routing'] and not receipt['decoder_unchanged']
+            if routing:assert receipt['routing'] and receipt['decoder_unchanged'] is vision_only
             assert receipt['tracking_interval']==2
-            expected_components = {('controlnet' if method=='controlnet' else 'unet'),'te1'} if te else {'controlnet'}
+            expected_components = {'unet','te1'} if vision_only else ({('controlnet' if method=='controlnet' else 'unet'),'te1'} if te else {'controlnet'})
             if dense_vision:expected_components.add('ve')
             assert set(receipt['tracking_components'])==expected_components
             state=await client.get(prefix)
@@ -214,25 +222,28 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
                 assert not values['param_update_norm_unet'] and not values['param_cumulative_drift_unet']
             else:
                 assert [point['step'] for point in values['param_update_norm_unet']]==[2,4,6]
-                assert all(point['value']>0 for point in values['param_update_norm_unet'])
+                assert all((point['value']>0) is (not vision_only) for point in values['param_update_norm_unet'])
             for key,group in ([('param_update_norm_controlnet','param_update'),('param_cumulative_drift_controlnet','param_drift')] if method=='controlnet' else []):
                 series=values['extra_metrics'][key]
                 assert [point['step'] for point in series]==list(range(2,final_total+1,2))
                 assert all(point['value']>0 for point in series)
                 assert values['extra_metric_defs'][key]['family']=='param_change'
                 assert values['extra_metric_defs'][key]['scale_group']==group
-            assert bool(values['param_update_norm_te1']) is te
+            if vision_only:
+                assert values['param_update_norm_te1'] and all(point['value']==0. for point in values['param_update_norm_te1'])
+            else:
+                assert bool(values['param_update_norm_te1']) is te
             if dense_vision:
                 points=values['param_update_norm_ve']
                 assert [point['step'] for point in points]==[2,4,6]
-                assert all(point['value']>0 for point in points[:2]) and points[-1]['value']==0.
+                assert all(point['value']>0 for point in points[:2]) and (points[-1]['value']>0) is vision_only
                 drift=values['param_cumulative_drift_ve']
                 assert [point['step'] for point in drift]==[2,4,6]
-                assert all(point['value']>0 for point in drift[:2]) and drift[-1]['value']==0.
+                assert all(point['value']>0 for point in drift[:2]) and (drift[-1]['value']>0) is vision_only
             if routing:
                 points=values['param_update_norm_te1']
                 assert [point['step'] for point in points]==[2,4,6]
-                assert [point['value'] for point in points[:2]]==[0.,0.] and points[-1]['value']>0
+                assert [point['value'] for point in points[:2]]==[0.,0.] and (points[-1]['value']>0) is (not vision_only)
             final_checkpoint=output/f"api_control_step_{final_total:06d}.safetensors"
             assert final_checkpoint.is_file()
             if dense_vision:
@@ -242,8 +253,12 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
                 components=load_reference_components(final_checkpoint,dtype=torch.float32)
                 restored=components['text_encoder']
                 selected=load_file(str(source_path/'model.safetensors'))
-                for name,value in restored.vision.state_dict().items():
-                    assert torch.equal(value,previous['vision_encoder.'+name])
+                if vision_only:
+                    assert any(not torch.equal(value,previous['vision_encoder.'+name])
+                        for name,value in restored.vision.state_dict().items())
+                else:
+                    for name,value in restored.vision.state_dict().items():
+                        assert torch.equal(value,previous['vision_encoder.'+name])
                 assert any(not torch.equal(value,selected['model.visual.'+name])
                     for name,value in restored.vision.state_dict().items())
                 from iris_3b_encoder_override_test import owner
@@ -349,3 +364,8 @@ def test_public_selected_vision_stop_resume_worker(tmp_path,monkeypatch,method,k
 def test_public_dense_selected_vision_stop_resume_worker(tmp_path,monkeypatch):
     test_public_create_start_stop_resume_manager(tmp_path,monkeypatch,'standard',True,True,
         routing=True,method='full_finetune',vision_source=True,dense_vision=True)
+
+
+def test_public_vision_only_selected_source_stop_resume_worker(tmp_path,monkeypatch):
+    test_public_create_start_stop_resume_manager(tmp_path,monkeypatch,'standard',False,True,
+        routing=True,method='full_finetune',vision_source=True,dense_vision=True,vision_only=True)

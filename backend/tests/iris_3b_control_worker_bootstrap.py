@@ -139,7 +139,10 @@ finally:
             for name,value in before.items():assert torch.equal(value,trainer.transformer.state_dict()[name]),name
             assert all(not parameter.requires_grad and parameter.grad is None for parameter in trainer.transformer.parameters())
         else:
-            assert any(not torch.equal(value,trainer.transformer.state_dict()[name]) for name,value in before.items())
+            changed=any(not torch.equal(value,trainer.transformer.state_dict()[name]) for name,value in before.items())
+            assert changed is bool(trainer.train_unet)
+            if not trainer.train_unet:
+                assert all(not p.requires_grad and p.grad is None for p in trainer.transformer.parameters())
     if os.environ.get('IRIS_WORKER_OPTIONS')=='1':
         import json
         for trainer,_ in created:

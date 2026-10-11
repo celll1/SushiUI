@@ -9,7 +9,7 @@ The plan is [IRIS_3B_IMPLEMENTATION_PLAN.md](IRIS_3B_IMPLEMENTATION_PLAN.md).
 |---|---|---|
 | Basic generation | Native RGB and INT8 ConvRot, explicit sampler/CFG, image operations | [Official-weight GPU generation](../audits/IRIS_3B_GPU_GENERATION_2026_10.md) |
 | Basic training | Full and LoRA shared-trainer paths with bounded official-weight runs | [Full GPU](../audits/IRIS_3B_GPU_FULL_2026_10.md), [LoRA GPU](../audits/IRIS_3B_GPU_LORA_2026_10.md) |
-| Reference Full | Qwen image prefixes and optional dense Vision/decoder updates; mixed worker latest preserves learned Vision and ve metrics | [Public Full CPU](../audits/IRIS_3B_PUBLIC_REFERENCE_FULL_CPU_AUDIT_2026_10.md), [dense worker CPU](../audits/IRIS_3B_DENSE_VISION_RESUME_WORKER_CPU_AUDIT_2026_10.md) |
+| Reference Full | Qwen image prefixes and optional dense Vision/decoder updates; Vision-only and mixed workers retain learned Vision and ve metrics | [Public Full CPU](../audits/IRIS_3B_PUBLIC_REFERENCE_FULL_CPU_AUDIT_2026_10.md), [dense worker CPU](../audits/IRIS_3B_DENSE_VISION_RESUME_WORKER_CPU_AUDIT_2026_10.md), [Vision-only worker CPU](../audits/IRIS_3B_VISION_ONLY_PUBLIC_WORKER_CPU_AUDIT_2026_10.md) |
 | Reference LoRA | Frozen Vision; transformer, decoder or mixed adapter updates | [Public LoRA CPU](../audits/IRIS_3B_PUBLIC_REFERENCE_LORA_CPU_AUDIT_2026_10.md) |
 | Reference ReLoRA | Floating bases, frozen Vision; complete merged/EMA conditioner companions | [Public ReLoRA CPU](../audits/IRIS_3B_PUBLIC_REFERENCE_RELORA_CPU_AUDIT_2026_10.md) |
 | Reference Control | Standard/LLLite, frozen Vision/RGB base, optional dense decoder; complete v4 continuation | [Public Control CPU](../audits/IRIS_3B_PUBLIC_REFERENCE_CONTROL_CPU_AUDIT_2026_10.md) |
@@ -6678,3 +6678,14 @@ Mixed Full dense Vision now passes public worker stop/latest, learned-Vision
 restoration/generation and ve parameter tracking after fixing source reset on
 resume. See [dense worker receipt](../audits/IRIS_3B_DENSE_VISION_RESUME_WORKER_CPU_AUDIT_2026_10.md).
 Broader worker scopes, official GPU/compositions and owner UI remain pending.
+
+
+### Vision-only public Full worker (2026-10-12)
+
+Explicit frozen denoiser/decoder/bridge with dense Vision now passes public
+create/stop/latest worker acceptance after fixing the adapter-only admission
+rule. Ordered references in every update retain a Vision gradient path; native
+RGB/decoder remain frozen. Vision metrics, complete bundles and learned-Vision
+generation are CPU verified. OpenAPI example and UI guidance agree. See
+[Vision-only worker receipt](../audits/IRIS_3B_VISION_ONLY_PUBLIC_WORKER_CPU_AUDIT_2026_10.md).
+Broader combinations, official-weight GPU and owner UI remain pending.

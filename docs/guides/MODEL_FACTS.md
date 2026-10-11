@@ -3910,3 +3910,14 @@ Mixed Full dense Vision now passes public worker stop/latest, learned-Vision
 restoration/generation and ve parameter tracking after fixing source reset on
 resume. See [dense worker receipt](../audits/IRIS_3B_DENSE_VISION_RESUME_WORKER_CPU_AUDIT_2026_10.md).
 Broader worker scopes, official GPU/compositions and owner UI remain pending.
+
+
+### Vision-only public Full worker (2026-10-12)
+
+Explicit frozen denoiser/decoder/bridge with dense Vision now passes public
+create/stop/latest worker acceptance after fixing the adapter-only admission
+rule. Ordered references in every update retain a Vision gradient path; native
+RGB/decoder remain frozen. Vision metrics, complete bundles and learned-Vision
+generation are CPU verified. OpenAPI example and UI guidance agree. See
+[Vision-only worker receipt](../audits/IRIS_3B_VISION_ONLY_PUBLIC_WORKER_CPU_AUDIT_2026_10.md).
+Broader combinations, official-weight GPU and owner UI remain pending.

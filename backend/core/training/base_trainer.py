@@ -13818,6 +13818,7 @@ class BaseTrainer(ABC):
         seed: int,
         negative_prompt: str = "",
         reference_image_path: Optional[str] = None,
+        reference_image_paths: Optional[List[str]] = None,
         condition_image_path: Optional[str] = None,
         current_step: int = 0,
         sampler: str = _TRAINING_DEFAULTS["sample_sampler"],
@@ -13864,6 +13865,7 @@ class BaseTrainer(ABC):
             seed=seed,
             negative_prompt=negative_prompt,
             reference_image_path=reference_image_path,
+            reference_image_paths=reference_image_paths,
             condition_image_path=condition_image_path,
             current_step=current_step,
             sampler=sampler,
@@ -14212,6 +14214,7 @@ class BaseTrainer(ABC):
         sensenova_cfg_norm: str,
         condition_image_path: Optional[str] = None,
         reference_image_path: Optional[str] = None,
+        reference_image_paths: Optional[List[str]] = None,
     ) -> None:
         # Only what this architecture's sample path actually reads. A SenseNova
         # preview is produced by its own prefix + Euler loop, which has no
@@ -14257,6 +14260,9 @@ class BaseTrainer(ABC):
             metadata.add_text("condition_image_path", condition_image_path)
         if reference_image_path:
             metadata.add_text("reference_image_path", reference_image_path)
+        if reference_image_paths and _arch_name == "iris_3b":
+            metadata.add_text("reference_image_paths", json.dumps([str(path) for path in reference_image_paths]))
+            metadata.add_text("iris_reference_recipe_sha256", sample._iris_reference_recipe_sha256)
         metadata.add_text("sample_settings_revision", str(getattr(self, "_live_sample_revision", 0)))
         if getattr(sample, "_ming_result_group", None) is not None:
             from core.models.ming_image_01.training_sampling import publish_training_sample
@@ -14351,6 +14357,7 @@ class BaseTrainer(ABC):
             negative_prompt=negative_prompt,
             condition_image_path=condition_image_path,
             reference_image_path=reference_image_path,
+            reference_image_paths=prompt_config.get('reference_image_paths'),
             current_step=0,
             sampler=sample_sampler,
             schedule_type=sample_schedule_type,
@@ -14400,6 +14407,7 @@ class BaseTrainer(ABC):
                 sensenova_cfg_norm=sensenova_sample_cfg_norm,
                 condition_image_path=condition_image_path,
                 reference_image_path=reference_image_path,
+                reference_image_paths=prompt_config.get('reference_image_paths'),
             )
             self._mark_step0_sample_done()
             print(f"{self.log_prefix} [Step 0] Saved sample to {step0_sample_path.relative_to(self.output_dir)}")
@@ -21514,6 +21522,7 @@ class BaseTrainer(ABC):
                                     seed=actual_seed,
                                     negative_prompt=prompt_config.get('negative', ''),
                                     reference_image_path=reference_image_path,
+                                    reference_image_paths=prompt_config.get('reference_image_paths'),
                                     condition_image_path=condition_image_path,
                                     current_step=global_step,
                                     sampler=sample_sampler,
@@ -21583,6 +21592,7 @@ class BaseTrainer(ABC):
                                     sensenova_cfg_norm=sensenova_sample_cfg_norm,
                                     condition_image_path=condition_image_path,
                                     reference_image_path=reference_image_path,
+                                    reference_image_paths=prompt_config.get('reference_image_paths'),
                                 )
                                 if on_demand_request is None and sample_step == 0 and sample_idx == 0:
                                     self._mark_step0_sample_done()

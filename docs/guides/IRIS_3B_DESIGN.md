@@ -6341,3 +6341,19 @@ external Vision and other methods/GPU/UI remain in scope.
 Continuation verification:122 combined CPU cases in69.86 seconds, followed by
 8 strengthened receipt/runner cases in4.75 seconds. Real imports and compilation
 passed with CUDA uninitialized; public/GPU/owner gates remain open.
+
+### Internal reference-conditioned preview update (2026-10-11)
+
+Ordered internal sample reference_image_paths now reach actual Qwen prefix
+encoding and the RGB sampler through shared step-zero/scheduled dispatch, with
+ordered PNG metadata and recipe hash. Singular reference_image_path stays a
+separate diagnostic GT input. CFG/NAG negatives are text-only; image conditions
+bypass the text-only cache. Modes/residency/rope state restore after cancellation,
+Qwen/sampler failure and success. See [the preview audit](../audits/IRIS_3B_REFERENCE_SAMPLING_CPU_AUDIT_2026_10.md).
+Public typed sample prompts, upload ownership/live validation and frontend
+controls must still be extended; the public generation mixin supplies no prefix
+paths yet. Public admission, other method Vision and GPU/owner gates remain open.
+
+Preview verification:135 combined CPU cases in44.15 seconds, followed by10
+final string/Path publication cases in5.07 seconds. Compilation and real imports
+passed with CUDA uninitialized. Public upload/API/frontend admission remains open.

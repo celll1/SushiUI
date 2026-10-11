@@ -11,7 +11,15 @@ def _template_ids(encoder, name):
     return None if ids is None else tuple(ids.tolist())
 
 
-def encode_conditioning(encoder, cfg, params, guidance, device, model_key=None, *, cache_identity=None, cache_enabled=True):
+def encode_conditioning(encoder, cfg, params, guidance, device, model_key=None, *, cache_identity=None, cache_enabled=True,
+                        reference_image_paths=None, cancelled=None):
+    def check_cancelled():
+        if cancelled is not None and cancelled():
+            from .runtime import IrisCancelled
+            raise IrisCancelled('Iris generation conditioning cancelled')
+    check_cancelled()
+    if reference_image_paths is not None:
+        cache_enabled = False
     negative = params["negative_prompt"] if requires_negative(float(params["cfg_scale"]), guidance) else None
     nag = (guidance["nag_negative_prompt"] or params["negative_prompt"]) if nag_enabled(guidance) else None
     key = conditioning_cache_key(
@@ -27,9 +35,19 @@ def encode_conditioning(encoder, cfg, params, guidance, device, model_key=None, 
         return tuple(None if value is None else TextEncoding(*value) for value in cached)
     try:
         encoder.to(device)
-        positive = encoder.encode([params["prompt"]])
+        if reference_image_paths is None:
+            positive = encoder.encode([params["prompt"]])
+        else:
+            from .training_references import load_rows
+            with load_rows(encoder, [params["prompt"]], [reference_image_paths],
+                           cancelled=cancelled) as (captions, rows):
+                positive = (encoder.encode(captions, rows, cancelled=cancelled)
+                            if rows is not None else encoder.encode(captions))
+        check_cancelled()
         unconditional = encoder.null(negative) if negative is not None else None
+        check_cancelled()
         nag_negative = encoder.null(nag) if nag is not None else None
+        check_cancelled()
         result = (positive, unconditional, nag_negative)
         # Cache tensors explicitly: the shared tree copier does not copy dataclasses.
         if cache_enabled:

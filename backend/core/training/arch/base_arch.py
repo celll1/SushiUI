@@ -165,6 +165,7 @@ class SampleContext:
     # Chimera-only explicit probe. Receives scalar-only records; ordinary and
     # scheduled samples leave it unset and pay no diagnostic reductions.
     cfg_probe_callback: Optional[Callable[[Dict[str, Any]], None]] = None
+    reference_image_paths: Optional[List[str]] = None
 
 
 # ---------------------------------------------------------------------------

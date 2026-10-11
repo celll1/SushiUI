@@ -316,7 +316,7 @@ def _sample_model_to(trainer, model, device):
 def generate_sample(trainer, ctx):
     from core.models.iris_3b.sampling_schedule import validate_schedule
     validate_schedule(ctx.schedule_type)
-    from core.models.iris_3b.nag import NAG_KEYS, resolve_nag, enabled as nag_enabled
+    from core.models.iris_3b.nag import NAG_KEYS, resolve_nag
     guidance = resolve_guidance({key: getattr(ctx, key) for key in CONTROL_KEYS})
     guidance.update(resolve_nag({key:getattr(ctx,key) for key in NAG_KEYS}))
     encoder, model = trainer.iris_3b_encoder, trainer.transformer
@@ -331,17 +331,16 @@ def generate_sample(trainer, ctx):
         if reference_model is not None:
             reference_model.eval()
         encoder.decoder.eval()
-        encoder.to("cpu" if getattr(trainer, "_text_encoding_mode", None) == "cpu_prefetch" else trainer.device)
-        positive = encoder.encode([ctx.prompt])
-        negative = (encoder.null(ctx.negative_prompt)
-                    if requires_negative(ctx.guidance_scale, guidance) else None)
-        nag_negative=encoder.null(guidance["nag_negative_prompt"] or ctx.negative_prompt) if nag_enabled(guidance) else None
-        encoder.to("cpu")
-        _sample_model_to(trainer,model,trainer.device)
-        model.eval()
         def cancelled():
             trainer._check_stop_requested()
             return False
+        from core.models.iris_3b.conditioning import encode_conditioning
+        positive, negative, nag_negative = encode_conditioning(encoder, encoder.cfg,
+            dict(prompt=ctx.prompt, negative_prompt=ctx.negative_prompt, cfg_scale=ctx.guidance_scale),
+            guidance, "cpu" if getattr(trainer, "_text_encoding_mode", None) == "cpu_prefetch" else trainer.device,
+            cache_enabled=False, reference_image_paths=ctx.reference_image_paths, cancelled=cancelled)
+        _sample_model_to(trainer,model,trainer.device)
+        model.eval()
         def progress(completed, total, clean):
             if ctx.step_progress_callback is not None:
                 ctx.step_progress_callback(completed, total)
@@ -354,7 +353,10 @@ def generate_sample(trainer, ctx):
                 cancelled=cancelled, guidance=guidance, nag_negative=nag_negative,
                 attention_type=trainer.attention_backend, schedule_type=ctx.schedule_type,**control_options)
         from core.pipeline_backends.iris_3b import pixels_to_image
-        return pixels_to_image(output)
+        image = pixels_to_image(output)
+        if ctx.reference_image_paths:
+            image._iris_reference_recipe_sha256 = encoder.conditioning_recipe_sha256()
+        return image
     finally:
         encoder.to(encoder_device)
         if reference_model is not None:

@@ -5139,6 +5139,19 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ControlNetInfo'
+              examples:
+                trainedIrisControl:
+                  summary: Native Iris control with a bundled trained decoder
+                  value:
+                    name: iris_control.safetensors
+                    path: iris_control.safetensors
+                    layers: [blocks.0.attn.q_proj_x]
+                    is_lllite: true
+                    exists: true
+                    architecture: iris_3b
+                    input_channels: 3
+                    supports_layer_weights: true
+                    has_text_encoder: true
 
   /controlnet/detect-preprocessor:
     get:
@@ -23564,7 +23577,7 @@ components:
     ControlNetInfo:
       type: object
       description: Header-based model information. Native Iris payload values are validated when loading, not during discovery.
-      required: [name, path, layers, is_lllite, exists, architecture, input_channels, supports_layer_weights]
+      required: [name, path, layers, is_lllite, exists, architecture, input_channels, supports_layer_weights, has_text_encoder]
       properties:
         name:
           type: string
@@ -23597,6 +23610,10 @@ components:
           nullable: true
           description: Native Iris condition channels (3 RGB or 4 RGB plus known mask); null for legacy controls or failed inspection.
           example: 4
+        has_text_encoder:
+          type: boolean
+          description: True when a validated native Iris control includes a trained text decoder. Generation uses it for the whole request and restores the previously loaded decoder afterward; controls with different decoders cannot be combined.
+          example: false
         supports_layer_weights:
           type: boolean
           description: True for standard SD and native Iris Standard/LLLite; false for legacy SD LLLite and failed inspection.

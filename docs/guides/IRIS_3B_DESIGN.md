@@ -5638,3 +5638,67 @@ check agree (281 CPU subsets,5 GPU subsets,8 refusal-only,87 foreign static,
 3 shared notices,1 nonapplicable). GPU usage15041MiB/92% was active, so physical
 GPU tests were not attempted. No frontend/API/default surface changed in this
 phase; owner build/type-check and remaining integration acceptance are pending.
+
+
+### Native Control trained-decoder artifact and generation foundation
+
+Native Standard/LLLite controls can carry an optional dense Qwen decoder using
+`text_encoder.*`, `has_text_encoder` and `iris_text_decoder_config` metadata.
+The existing control declaration stays at schema1 and no-decoder artifacts
+remain compatible. This is artifact/generation groundwork for Control TE
+training; the public `train_text_encoder` Control gate is deliberately still
+closed. No shared-trainer Control TE lifecycle is claimed here.
+
+Standalone discovery validates the exact declared decoder keys, floating dtypes,
+shapes and Qwen configuration through meta tensors without loading weight values.
+Actual load/export additionally rejects nonfinite tensors. Complete payloads
+are checked before live control weights change; invalid exports leave existing
+files untouched. Loading keeps decoder tensors on CPU as an ordinary artifact
+attribute, separate from the Control module's trainable parameters/device moves.
+Restoring a legacy artifact removes stale attached decoder state.
+
+The public generation mixin installs the Control decoder before neutral TE
+adapters attach, so text LoRA/LoHA operate on the learned dense decoder. At
+request exit or exception, disk-backed rollback restores decoder tensors and
+checkpoint/merged-base identity. The stash costs temporary disk equal to the
+currently loaded decoder's state (roughly8GiB for4B BF16 or16GiB FP32) plus the
+shared stash capacity margin; artifact tensors also consume CPU RAM. No physical
+CUDA cost/performance acceptance is implied by tiny CPU tests.
+
+An included decoder is applied at full weight for the entire enabled Control
+request; Control strength/windows/layer weights govern Control residuals.
+Different included decoder states/configurations cannot be combined. Identical
+included states are compatible; controls without a decoder share the selected
+conditioning encoder. A decoder-bearing control without an encoder refuses
+before sampling. Decoder replacement clears stale merged-base TE identity for
+the scope, and restores it afterward.
+
+`GET /api/v1/controlnets/{path}/info` now reports `has_text_encoder` from validated
+headers (false for legacy/failed inspection). OpenAPI schema/example and frontend
+`ControlNetInfo` are synchronized. The native Control detail panel explains full
+weight application and incompatible decoder combinations. UI static review
+covers reset on path/reload, stale-response cancellation, loading/error states,
+legacy-server optional-field compatibility and unchanged outgoing Control
+parameters. Owner frontend build/type-check remain pending.
+
+Actual local Qwen joint Control/decoder updates, save/reload, native sampling and
+next optimizer update are verified for Standard and LLLite. Additional tests
+cover three decoder export dtypes, legacy restoration, malformed declarations/
+keys/shapes/dtypes/nonfinite values, failed-export preservation, public generation
+success/cancellation/body failure, identity restoration, TE LoRA/LoHA composition
+and REST/OpenAPI presence. Public Control TE training still needs optimizer
+ownership/LR, component/conditioning-policy identity, initial capacity accounting,
+shared-loop preview/EMA and complete-bundle latest continuation before its gate
+can be lifted. Official4B decoder and Control GPU acceptance remain pending.
+
+
+Final CPU receipt: TEMP/iris-control-te-complete-regression.txt,368 cases passed,
+including31 new combined decoder cases and existing Control artifacts, Standard,
+generation, manager, text artifacts/adapters, public pipeline and shared Control
+trainer cases. Five changed production files plus the new test compile; API-root
+and all changed modules import with CUDA uninitialized. The final OpenAPI response
+example validates against `ControlNetInfo`. The385-option generator/check agree;
+classification counts are unchanged. Main remains7d24f293. Latest GPU observation
+4625MiB/7% was active; no GPU acceptance or server lifecycle action occurred.
+Frontend static review passed for the new model-detail information; owner
+build/type-check remain pending. The full integration goal remains active.

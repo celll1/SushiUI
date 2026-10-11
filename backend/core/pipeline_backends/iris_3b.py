@@ -98,11 +98,12 @@ class Iris3BMixin:
             from api.generation_status import add_warning
             from core.extensions.controlnet_manager import controlnet_manager
             from core.models.iris_3b.attention import attention_backend
-            with attention_backend(model,params['attention_type']), generation_adapters(model,params.get("loras"),
+            with attention_backend(model,params['attention_type']), generation_controls(
+                    model,controls,width=width,height=height,device=self.device,manager=controlnet_manager,
+                    encoder=encoder) as control, generation_adapters(model,params.get("loras"),
                     decoder=getattr(encoder,"decoder",None),
                     resolve_path=lora_manager._resolve_lora_path,
-                    warn=lambda message,code:add_warning(message,code)) as adapters, generation_controls(
-                    model,controls,width=width,height=height,device=self.device,manager=controlnet_manager) as control:
+                    warn=lambda message,code:add_warning(message,code)) as adapters:
                 last_state = object()
                 last_conditioning = None
                 def conditioning(index,total):

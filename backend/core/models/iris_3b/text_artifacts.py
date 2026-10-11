@@ -67,6 +67,36 @@ def export_component(artifact, dtype=None):
     return converted, {"has_text_encoder": "true", CONFIG_KEY: json.dumps(config, sort_keys=True)}
 
 
+def validate_component_headers(handle):
+    """Check optional decoder declarations without materializing weight tensors."""
+    metadata=handle.metadata() or {}
+    flag=metadata.get('has_text_encoder','false')
+    names={key for key in handle.keys() if key.startswith(PREFIX)}
+    raw=metadata.get(CONFIG_KEY)
+    if flag=='false':
+        if names or raw is not None:
+            raise ValueError('Undeclared Iris text encoder component')
+        return None
+    if flag!='true' or not names or not isinstance(raw,str) or len(raw.encode('utf-8'))>1024*1024:
+        raise ValueError('Missing or invalid Iris text encoder component declaration')
+    try:
+        config=json.loads(raw)
+        if not isinstance(config,dict):raise ValueError('configuration must be an object')
+        config=decoder_config(config)
+        from transformers import Qwen3VLTextConfig,Qwen3VLTextModel
+        with torch.device('meta'):
+            expected=Qwen3VLTextModel(Qwen3VLTextConfig(**config)).state_dict()
+    except (TypeError,ValueError,KeyError) as exc:
+        raise ValueError('Invalid Iris text encoder configuration') from exc
+    if names!={PREFIX+key for key in expected}:
+        raise ValueError('Iris text encoder tensor keys disagree with configuration')
+    for key,tensor in expected.items():
+        header=handle.get_slice(PREFIX+key)
+        if tuple(header.get_shape())!=tuple(tensor.shape) or header.get_dtype() not in ('F32','F16','BF16'):
+            raise ValueError(f'Iris text encoder tensor header disagrees: {key}')
+    return config
+
+
 def restore_component(encoder, artifact):
     state, config = artifact
     if decoder_config(encoder.decoder.config) != config:

@@ -5453,6 +5453,7 @@ export interface ControlNetInfo {
   architecture?: string | null;
   input_channels?: number | null;
   supports_layer_weights?: boolean;
+  has_text_encoder?: boolean;
   error?: string;
 }
 

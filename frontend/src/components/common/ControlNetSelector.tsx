@@ -77,6 +77,7 @@ function ControlNetLayerWeights({ controlnetPath, weights, onChange, disabled, l
   const [isLoading, setIsLoading] = useState(false);
   const [isLllite, setIsLllite] = useState(false);
   const [nativeChannels, setNativeChannels] = useState<number | null>(null);
+  const [hasTextEncoder, setHasTextEncoder] = useState(false);
   const [infoError, setInfoError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -84,6 +85,7 @@ function ControlNetLayerWeights({ controlnetPath, weights, onChange, disabled, l
     setLayers([]);
     setIsLllite(false);
     setNativeChannels(null);
+    setHasTextEncoder(false);
     setInfoError(null);
     if (!controlnetPath) {
       setIsLoading(false);
@@ -100,6 +102,7 @@ function ControlNetLayerWeights({ controlnetPath, weights, onChange, disabled, l
       const weighted = info.supports_layer_weights ?? !info.is_lllite;
       setIsLllite(info.is_lllite && !weighted);
       setNativeChannels(native ? info.input_channels ?? null : null);
+      setHasTextEncoder(native && info.has_text_encoder === true);
       setLayers(weighted ? info.layers : []);
     }).catch((error) => {
       if (active) setInfoError(String(error));
@@ -138,6 +141,9 @@ function ControlNetLayerWeights({ controlnetPath, weights, onChange, disabled, l
         <p className="text-xs text-gray-400">
           {nativeChannels === 4 ? "Iris condition: RGBA image; alpha marks the known region." : "Iris condition: RGB image."}
         </p>
+        {hasTextEncoder && <p className="text-xs text-amber-300">
+          Includes a trained text encoder, applied for this request at full weight. Controls with different text encoders cannot be combined.
+        </p>}
         <button type="button" className="text-xs text-blue-400" disabled={disabled}
           onClick={() => onChange({})}>Use default weights</button>
         <div className="max-h-64 overflow-y-auto space-y-1">

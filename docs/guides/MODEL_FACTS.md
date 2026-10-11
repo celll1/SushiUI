@@ -3633,3 +3633,12 @@ slot mappings; EMA waits for master transfers. Factored Adafactor moments are
 pruned and random-mask order is stable across optimizer grouping. Public ReLoRA
 and physical CUDA/official-weight acceptance remain pending. See
 `iris_3b_relora_fused_offload_test.py` and the Iris design audit.
+
+
+Native Iris Control artifacts can optionally include a dense Qwen decoder.
+Generation installs it for the request before TE adapters and restores the live
+decoder on success/cancellation/failure; different decoder bundles conflict.
+The info API/detail UI reports this component. Actual joint tiny Control+Qwen
+updates, generation and next-step restoration are verified at the artifact
+boundary. Public Control TE shared-trainer support remains pending; see
+`iris_3b_control_text_artifacts_test.py` and the Iris design audit.

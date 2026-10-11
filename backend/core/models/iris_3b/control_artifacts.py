@@ -114,7 +114,12 @@ def _header(handle, model, dimensions=None):
     with torch.device("meta"):
         template = _template(model,spec)
     expected = template.state_dict()
-    if set(handle.keys()) != set(expected):raise ValueError("Iris control payload tensor names disagree")
+    from .text_artifacts import validate_component_headers,PREFIX
+    decoder_config=validate_component_headers(handle)
+    decoder_names={name for name in handle.keys() if name.startswith(PREFIX)}
+    if set(handle.keys()) != set(expected)|decoder_names:
+        raise ValueError("Iris control payload tensor names disagree")
+    template._iris_text_decoder_config=decoder_config
     dtypes=set()
     for name,tensor in expected.items():
         header = handle.get_slice(name)
@@ -132,7 +137,7 @@ def control_layers(spec):
     return [f"blocks.{i}" for i in range(cfg["depth"])] + [f"pixel_blocks.{i}" for i in range(cfg["pixel"]["depth"] if cfg["pixel"]["enabled"] else 0)]
 
 
-def inspect_control(path):
+def inspect_control(path, *, include_components=False):
     """Validate standalone declaration/tensor headers; loading also checks finite values."""
     from omegaconf import OmegaConf
     from .vendor.config import ModelConfig
@@ -156,7 +161,9 @@ def inspect_control(path):
             model=IrisDiT(cfg)
             if base["topology"] is not None:restore_topology(model,base["topology"])
             if base["global_summary"] is not None:install(model,base["global_summary"])
-            _,validated=_header(handle,model)
+            template,validated=_header(handle,model)
+        if include_components:
+            return validated|{'has_text_encoder':template._iris_text_decoder_config is not None}
         return validated
 
 
@@ -164,17 +171,27 @@ def _read(path, model, dimensions=None):
     with safe_open(str(path),framework="pt",device="cpu") as handle:
         template,spec=_header(handle,model,dimensions)
         state = {name:handle.get_tensor(name) for name in template.state_dict()}
+        from .text_artifacts import component,export_component,PREFIX
+        decoder=component({name:handle.get_tensor(name) for name in handle.keys() if name.startswith(PREFIX)},
+                          handle.metadata() or {})
+        if decoder is not None:
+            checked,_=export_component(decoder)
+            template._iris_text_decoder_artifact=({name.removeprefix(PREFIX):tensor for name,tensor in checked.items()},decoder[1])
     _finite_state(state,template.state_dict())
     return template,state,spec
 
 
-def save_control(network, model, path, *, step, epoch):
+def save_control(network, model, path, *, step, epoch, text_decoder=None):
     spec = declaration(network,model,step=step,epoch=epoch)
     state = {name:value.detach().cpu().contiguous().clone() for name,value in network.state_dict().items()}
     with torch.device("meta"):
         expected = _template(model,spec).state_dict()
     _finite_state(state,expected)
     metadata = {"model_type":"iris_3b","artifact_type":STANDARD_ARTIFACT_TYPE if spec["algorithm"]==_STANDARD_ALGORITHM else ARTIFACT_TYPE,METADATA_KEY:canonical_json(spec)}
+    if text_decoder is not None:
+        from .text_artifacts import export_component
+        text_state,text_metadata=export_component(text_decoder)
+        state.update(text_state);metadata.update(text_metadata)
     path = Path(path);path.parent.mkdir(parents=True,exist_ok=True)
     fd,temporary = tempfile.mkstemp(prefix="."+path.name+".",suffix=".tmp",dir=path.parent)
     os.close(fd)
@@ -197,10 +214,16 @@ def load_control(path, model, *, device, dtype, dimensions=None):
 
 def restore_control(network, model, path):
     validate_base(network,model)
-    _,state,spec = _read(path,model,network.control_dimensions)
+    template,state,spec = _read(path,model,network.control_dimensions)
     expected = network.state_dict()
     _finite_state(state,expected)
     converted = {name:value.to(device=expected[name].device,dtype=expected[name].dtype) for name,value in state.items()}
     _finite_state(converted,expected)
     network.load_state_dict(converted,strict=True)
+    artifact=getattr(template,'_iris_text_decoder_artifact',None)
+    if artifact is None:
+        network.__dict__.pop('_iris_text_decoder_artifact',None)
+    else:
+        network._iris_text_decoder_artifact=artifact
+    network._iris_text_decoder_config=template._iris_text_decoder_config
     return spec

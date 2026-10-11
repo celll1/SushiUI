@@ -92,7 +92,48 @@ def condition_pixels(image,width,height,channels,device,dtype):
 
 
 @contextmanager
-def generation_controls(model,configs,*,width,height,device,manager):
+def control_decoder(encoder,modules):
+    artifacts=[getattr(module,'_iris_text_decoder_artifact',None) for module in modules]
+    artifacts=[artifact for artifact in artifacts if artifact is not None]
+    if not artifacts:
+        yield
+        return
+    if encoder is None or getattr(encoder,'decoder',None) is None:
+        raise ValueError('Iris control includes a trained text decoder; a matching encoder is required')
+    artifact=artifacts[0]
+    for other in artifacts[1:]:
+        if (other[1]!=artifact[1] or other[0].keys()!=artifact[0].keys()
+                or any(other[0][key].dtype!=value.dtype or not torch.equal(other[0][key],value)
+                       for key,value in artifact[0].items())):
+            raise ValueError('Iris controls cannot combine different trained text decoders')
+    from .text_artifacts import decoder_config,restore_component
+    if decoder_config(encoder.decoder.config)!=artifact[1]:
+        raise ValueError('Iris control text decoder configuration disagrees with loaded encoder')
+    from core.training.ema_stash import EmaParameterStash
+    stash=EmaParameterStash(encoder.decoder.state_dict(keep_vars=True).items())
+    missing=object()
+    identity=getattr(encoder,'_iris_decoder_checkpoint_identity',missing)
+    base_identity=getattr(encoder.decoder,'_iris_relora_base_sha256',missing)
+    try:
+        stash.capture();stash.mutating=True
+        restore_component(encoder,artifact)
+        encoder.decoder.__dict__.pop('_iris_relora_base_sha256',None)
+        yield
+    finally:
+        try:
+            if stash.mutating:
+                stash.parameters=tuple(encoder.decoder.state_dict(keep_vars=True).items())
+                stash.restore()
+        finally:
+            for owner,key,value in ((encoder,'_iris_decoder_checkpoint_identity',identity),
+                                    (encoder.decoder,'_iris_relora_base_sha256',base_identity)):
+                if value is missing:owner.__dict__.pop(key,None)
+                else:setattr(owner,key,value)
+            stash.close()
+
+
+@contextmanager
+def generation_controls(model,configs,*,width,height,device,manager,encoder=None):
     if not configs:
         yield None
         return
@@ -111,6 +152,7 @@ def generation_controls(model,configs,*,width,height,device,manager):
                 context=module.context(pixels,strength=config["strength"])
                 contexts.append(replace(context,layer_weights=dict(config["layer_weights"]) if config.get("layer_weights") is not None else None,
                     step_range=(config["start_step"],config["end_step"])))
-            yield IrisControlBundle(tuple(contexts))
+            with control_decoder(encoder,(module for module,_ in modules.values())):
+                yield IrisControlBundle(tuple(contexts))
     finally:
         for module,original in reversed(list(modules.values())):module.to(original)

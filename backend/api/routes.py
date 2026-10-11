@@ -10840,13 +10840,13 @@ async def get_controlnet_info(controlnet_path: str):
                 raise ValueError("ControlNet model not found")
             if controlnet_manager.is_iris_control_model(controlnet_path):
                 from core.models.iris_3b.control_artifacts import inspect_control,control_layers
-                spec = inspect_control(path)
-                return spec["algorithm"]=="image_qkv_input_lllite", control_layers(spec), "iris_3b", spec["dimensions"]["input_channels"], True
+                spec = inspect_control(path, include_components=True)
+                return spec["algorithm"]=="image_qkv_input_lllite", control_layers(spec), "iris_3b", spec["dimensions"]["input_channels"], True, spec["has_text_encoder"]
             is_lllite = controlnet_manager.is_lllite_model(controlnet_path)
             layers = controlnet_manager.get_controlnet_layers(controlnet_path) if not is_lllite else []
-            return is_lllite, layers, None, None, not is_lllite
+            return is_lllite, layers, None, None, not is_lllite, False
 
-        is_lllite, layers, architecture, input_channels, supports_layer_weights = await asyncio.to_thread(inspect_controlnet)
+        is_lllite, layers, architecture, input_channels, supports_layer_weights, has_text_encoder = await asyncio.to_thread(inspect_controlnet)
         return {
             "name": os.path.basename(controlnet_path),
             "path": controlnet_path,
@@ -10856,6 +10856,7 @@ async def get_controlnet_info(controlnet_path: str):
             "architecture": architecture,
             "input_channels": input_channels,
             "supports_layer_weights": supports_layer_weights,
+            "has_text_encoder": has_text_encoder,
         }
     except Exception as e:
         print(f"Error getting ControlNet info: {e}")
@@ -10868,6 +10869,7 @@ async def get_controlnet_info(controlnet_path: str):
             "architecture": None,
             "input_channels": None,
             "supports_layer_weights": False,
+            "has_text_encoder": False,
             "error": str(e)
         }
 

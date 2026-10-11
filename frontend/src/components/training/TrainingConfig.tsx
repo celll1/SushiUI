@@ -8193,7 +8193,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <p className="text-xs text-gray-500 mt-1">
                   {baseModelArch === "iris_3b" ? <>
                     Keeps each streamed block in a separate ownership group. Choose 0 or at least {blocksToSwap + 1} groups;
-                    resident weights have their own group. Positive counts require Block Swap. Compatible non-8-bit optimizers can use this path. Iris region training requires zero groups and a conventional CPU-capable optimizer.
+                    resident weights have their own group. Positive counts require Block Swap. Compatible non-8-bit optimizers can use this path. Iris region training requires zero groups and conventional accumulated updates; region Block Swap also requires a CPU-capable optimizer.
                   </> : <>Divides parameters into N groups with separate optimizers. Updates each group immediately after gradients are computed. Works with ANY optimizer (AdamW, AdamW8bit, Lion8bit, etc.). Set to 0 to use Fused Backward Pass (Adafactor only).</>}
                 </p>
               </div>
@@ -8206,7 +8206,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             <p><strong>Fused Optimizer Groups:</strong> Divides parameters into ownership groups for supported optimizers. Required group counts depend on the architecture and streamed blocks.</p>
             <p id="iris-block-swap-optimizer-help" className="text-blue-500"><strong>Optimizer Compatibility:</strong>{" "}
               {irisRegionTraining
-                ? "Iris region training uses a conventional CPU-capable optimizer with zero optimizer groups. AdamW has bounded CPU acceptance with native/residual Block Swap; physical CUDA memory and speed remain unverified. Fused updates and hybrid Block Swap are refused."
+                ? blocksToSwap > 0
+                  ? "Iris region Block Swap uses a conventional CPU-capable optimizer with zero optimizer groups. AdamW has bounded CPU acceptance with native/residual Block Swap; physical CUDA memory and speed remain unverified. Fused updates and hybrid Block Swap are refused."
+                  : "Iris region training uses conventional accumulated updates with zero optimizer groups. With Block Swap disabled, optimizer device compatibility follows the selected optimizer. Fused backward remains refused."
                 : "Streamed trainable weights require supported fused-backward updates or fused optimizer groups. Fused groups reject 8-bit optimizers. Resident-only Iris LLLite parameters can use a regular optimizer with zero groups."}
             </p>
             <p className="text-yellow-500"><strong>Note:</strong> Supported training methods depend on the architecture. Training speed may decrease with higher block swap counts. Requires PyTorch 2.1+ for fused backward/optimizer.</p>

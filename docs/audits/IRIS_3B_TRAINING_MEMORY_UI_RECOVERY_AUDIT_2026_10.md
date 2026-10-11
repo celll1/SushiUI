@@ -53,3 +53,11 @@ training form, rewiring editor and api.ts. No server starts/restarts or agent-ru
 frontend build/type-check. Owner build/type-check/browser acceptance remains
 open; expression tests do not establish rendered-browser interaction.
 Main's checkout is unchanged.
+
+## Subsequent optimizer-scope correction
+
+The CPU-capable qualifier applies to region Block Swap. Resident region updates
+need conventional backward/groups0 and follow the optimizer device contract.
+Current dynamic help and request/YAML/preflight evidence are recorded in
+[resident-region optimizer audit](IRIS_3B_RESIDENT_REGION_OPTIMIZER_UI_AUDIT_2026_10.md). No optimizer capability is added
+or removed by this UI correction.

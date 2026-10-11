@@ -130,6 +130,9 @@ test('Iris region optimizer help describes conventional updates and preserves fu
     ts.isJsxExpression(child) && ts.isConditionalExpression(child.expression)).expression.getText(source);
   for (const field of ['dit_partition_training_enabled', 'qwen_partition_training_enabled']) {
     assert.match(evaluate(help, scopeFor({ [field]: true })), /conventional CPU-capable optimizer with zero optimizer groups/);
+    const resident = evaluate(help, scopeFor({ [field]: true }, { blocksToSwap: 0 }));
+    assert.match(resident, /conventional accumulated updates with zero optimizer groups/);
+    assert.doesNotMatch(resident, /CPU-capable/);
   }
   assert.match(evaluate(help, scopeFor({ dit_partition_training_enabled: false })), /supported fused-backward updates/);
   assert.match(evaluate(help, scopeFor({ dit_partition_training_enabled: true }, { isIris3BModel: false })), /supported fused-backward updates/);

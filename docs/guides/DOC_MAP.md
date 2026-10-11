@@ -253,3 +253,5 @@ and must not be referenced as current contracts.
 - [Iris inspected Block Swap count](../audits/IRIS_3B_INSPECTED_BLOCK_COUNT_UI_AUDIT_2026_10.md) — physical stream bounds, disabled-pixel ownership, header-to-TSX flow and cancellation/retry.
 
 - [Iris patch-only RGB runtime](../audits/IRIS_3B_PATCH_ONLY_TRAINING_CPU_AUDIT_2026_10.md) — Math SDPA sampler/training continuation with a recorded default CPU precision boundary.
+
+- [Iris resident-region optimizer UI](../audits/IRIS_3B_RESIDENT_REGION_OPTIMIZER_UI_AUDIT_2026_10.md) — swap-scoped CPU requirements and preserved GPU-optimizer admission.

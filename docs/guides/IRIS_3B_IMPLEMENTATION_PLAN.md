@@ -906,3 +906,14 @@ Full exceeds the unchanged3e-7 continuation bound at3.3155e-7; it remains open.
 See [patch-only CPU audit](../audits/IRIS_3B_PATCH_ONLY_TRAINING_CPU_AUDIT_2026_10.md).
 Physical CUDA, packed/Control/reference/summary compositions and owner UI remain
 open. Production attention/defaults are unchanged.
+
+## Resident region optimizer guidance (2026-10-12)
+
+UI now scopes CPU-capable optimizer requirements to active region Block Swap;
+resident region updates use conventional backward/groups0 and the selected
+optimizer device contract. Eight Full/LoRA canonical/legacy GPU-optimizer
+request/YAML/preflight restoration cases pass without GPU updates. Related25
+Python tests and16 served-default frontend cases pass.
+See [resident optimizer UI audit](../audits/IRIS_3B_RESIDENT_REGION_OPTIMIZER_UI_AUDIT_2026_10.md).
+Owner UI/build and physical GPU optimizer acceptance remain pending; owner
+main GPU training is active. No production optimizer/default changes are made.

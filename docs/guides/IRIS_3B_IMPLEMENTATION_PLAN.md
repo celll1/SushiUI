@@ -777,3 +777,23 @@ stochastic depth; mixed/no-op regions retain correct ordinary dropout. See
 [region TREAD CPU](../audits/IRIS_3B_PARTITION_TREAD_CPU_AUDIT_2026_10.md). This supersedes earlier native
 region TREAD refusal notes. Region REPA/Block Swap, routing residual/hybrid,
 folded combinations, official GPU and owner UI remain pending.
+
+
+### Region REPA and current main review (2026-10-12)
+
+Full/LoRA and Standard/LLLite now align area-weighted core taps against one full
+teacher grid on native/residual/hybrid. Projector ownership, saved sidecars and
+latest optimizer restoration are reused; API/OpenAPI and frontend help agree.
+The [region REPA receipt](../audits/IRIS_3B_PARTITION_REPA_CPU_AUDIT_2026_10.md)
+supersedes earlier region REPA refusal notes. Block Swap/fused backward,
+extended compositions, official GPU and owner UI remain pending.
+
+Read-only main review: HEAD `7d24f2933e2fbfeb6c39ce16bd625a2d5564e375`, only the
+preexisting untracked cache. Eight newer rewiring commits are not ancestors of
+this Iris branch. In particular `25ce07eb` introduces declarative full-rank
+boundary fusion across modules/spec/API/editor; `d78be0e7` adds deterministic
+multi-grid recipes/provenance; `1e85d2e7` wires those recipes for Anima/Ming/Qwen;
+`81da6cdc` adds the measured Anima full-width candidate. Earlier prototype
+commits are `bede3ecd`, `cb1b4ad4`, `a45853c1`, `a1a14f9c`. These need a separate
+integration/compatibility pass for Iris, including parameter/optimizer/artifact
+ownership and region REPA tap restoration. No main work or commit was changed.

@@ -28235,10 +28235,10 @@ components:
             Iris-3B exposes a main text-prefix/image-tail trunk and a pixel stream
             whose tokens own all pixels in each patch. Both use the image patch grid.
             Iris Full and LoRA support residual/hybrid structures, including RGB region
-            and global-summary training; full-frame REPA is supported. Iris Standard/LLLite
+            and global-summary training; full-frame and region REPA are supported. Iris Standard/LLLite
             Control inherits saved structures and accepts matching explicit inherited specs;
-            create and save a new Full base before Control training. Hybrid Iris Block Swap,
-            region REPA and token/block skipping remain refused.
+            create and save a new Full base before Control training. Hybrid Iris Block Swap
+            and token/block skipping remain refused.
             SenseNova residual training requires batch_size 1. Resume requires the same topology.
             Incompatible with token/block skipping and positive stochastic block dropout.
             Ming-Image 0.1 supports combined partition/global-adapter training;
@@ -28273,8 +28273,7 @@ components:
             Local attention changes the objective relative to full-frame attention. Iris
             native folded BlockSkip supports Full/LoRA and Standard/LLLite Control,
             including full-canvas auxiliary replay; residual/hybrid folded combinations remain refused.
-            Native Iris TREAD selects one local route per region and reuses it through Control and auxiliary replay; stochastic depth excludes active routed spans. Iris fused backward, block swap and REPA combinations remain pending
-            and are refused.
+            Native Iris TREAD selects one local route per region and reuses it through Control and auxiliary replay; stochastic depth excludes active routed spans. Region REPA uses one full-image teacher grid and area-weighted core alignment for native/residual/hybrid Full/LoRA and Standard/LLLite Control. Iris fused backward and block swap combinations remain pending and are refused.
         dit_partition_mode:
           type: string
           enum: [fixed, token_threshold]

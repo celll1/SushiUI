@@ -4005,3 +4005,13 @@ base identity are verified. See [packed summary receipt](../audits/IRIS_3B_GLOBA
 Official GPU, BF16 packed compute, public workers, reference/swap compositions and
 owner UI/build remain pending; earlier packed-composition CPU pending notes are
 superseded only for this matrix.
+
+
+Iris region REPA follow-up: native/residual/hybrid Full/LoRA and Standard/LLLite
+Control use one full-image teacher grid per canvas pair and area-weighted core
+student taps, with restored coarse grids, shared projector groups/sidecars and
+latest optimizer restoration. The CPU gradient/scaler/crop/regularization and
+public Control MNT/GAS scopes are recorded in
+`docs/audits/IRIS_3B_PARTITION_REPA_CPU_AUDIT_2026_10.md`; earlier region REPA
+refusals are superseded. Tap compatibility guards, region Block Swap/fused
+refusals and broader composition/GPU/owner UI acceptance remain unchanged.

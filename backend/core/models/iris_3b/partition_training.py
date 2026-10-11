@@ -41,7 +41,7 @@ def validate_options(options):
         if options.get('training_method') not in (None,'full','full_finetune','lora'):
             raise ValueError('Iris global summaries require Full or LoRA training')
     if not config_value(options,'training_enabled'):return
-    for key in ('repa_enable','blocks_to_swap'):
+    for key in ('blocks_to_swap',):
         if options.get(key,TRAINING_DEFAULTS[key]):raise ValueError(f'Iris partition training with {key} is pending')
     from .training_contract import validate_stochastic_depth
     validate_stochastic_depth(options)
@@ -162,6 +162,9 @@ def backward_regions(trainer,ctx,*,plan,backward_scale):
         skip_kwargs=dict(block_skip_config=skip_config,
                          block_skip_state=(tuple(mask_state),tuple(eligible)))
     region_kwargs=region_forward_kwargs(trainer,plan,skip_kwargs)
+    from .partition_repa import prepare as prepare_repa,core_loss as repa_core_loss,record as record_repa
+    repa=prepare_repa(trainer,ctx,plan)
+    repa_total=clean.new_zeros((),dtype=torch.float32)
     with ExitStack() as scopes:
         scopes.enter_context(checkpoint_scope(trainer.transformer,trainer.config))
         branch=getattr(getattr(trainer,'controlnet',None),'branch',None)
@@ -201,15 +204,26 @@ def backward_regions(trainer,ctx,*,plan,backward_scale):
             if check is not None:check()
             if seam is not None:restore(seam.states[index],trainer.device)
             with precision():
-                prediction=trainer.transformer(crop(noisy,region.input).to(trainer.weight_dtype),model_time,
+                output=trainer.transformer(crop(noisy,region.input).to(trainer.weight_dtype),model_time,
                     embeddings,y_mask=mask,partition_input=IrisPartitionInput(plan.full_height,plan.full_width,region.input,summary_pixels),
-                    **({"control_context":control} if control is not None else {}),**region_kwargs[index]).x
-            prediction=crop(prediction,region.core_in_input).float()
+                    capture=() if repa is None else (repa[0],),
+                    **({"control_context":control} if control is not None else {}),**region_kwargs[index])
+            prediction=crop(output.x,region.core_in_input).float()
+            alignment=None if repa is None else repa_core_loss(trainer,output,repa,region,plan,index)
+            if alignment is not None:
+                repa_total+=alignment.detach()
+                totals[0]+=float(trainer.repa_weight)*alignment.detach()
             expected=crop(target,region.core)
             if prediction.shape!=expected.shape:raise ValueError('Iris partition prediction disagrees with supervised core')
             retain=shared_graph and index+1<len(plan.regions)
             if seam is not None:
-                torch.autograd.backward(prediction,crop(seam.gradient,region.core),retain_graph=retain)
+                if alignment is None:
+                    torch.autograd.backward(prediction,crop(seam.gradient,region.core),retain_graph=retain)
+                else:
+                    extra=alignment*float(trainer.repa_weight)*backward_scale
+                    if getattr(trainer,'use_grad_scaler',False):extra=trainer.grad_scaler.scale(extra)
+                    torch.autograd.backward((prediction,extra),(crop(seam.gradient,region.core),None),retain_graph=retain)
+                    del extra
             else:
                 _,per_item,metrics=objective(trainer,prediction,expected,
                     None if null_canvas is None else crop(null_canvas,region.core),sigma.flatten(),
@@ -225,6 +239,7 @@ def backward_regions(trainer,ctx,*,plan,backward_scale):
                 for key in ("mix_weight","selected_fraction","effective_scale"):
                     if key in metrics:guidance_metrics[key]=metrics[key]
                 scaled=combined.mean()*fraction*backward_scale
+                if alignment is not None:scaled=scaled+alignment*float(trainer.repa_weight)*backward_scale
                 if getattr(trainer,'use_grad_scaler',False):trainer.grad_scaler.scale(scaled).backward(retain_graph=retain)
                 else:scaled.backward(retain_graph=retain)
                 totals+=fraction*torch.stack((combined.mean().detach(),per_item.mean().detach(),recon.mean().detach()))
@@ -232,7 +247,8 @@ def backward_regions(trainer,ctx,*,plan,backward_scale):
             if stitched is not None:
                 box=region.core;stitched[...,p*box.top:p*box.bottom,p*box.left:p*box.right]=prediction.detach().cpu()
             if seam is None:del per_item,recon,recovered,combined,scaled
-            del prediction
+            del prediction,output,alignment
+    if repa is not None:record_repa(trainer,repa_total)
     if declaration is not None:
         if null_canvas is not None:
             guidance_metrics["null_clean_rms"]=(sigma*(target-null_canvas)).square().flatten(1).mean(1).sqrt().detach()

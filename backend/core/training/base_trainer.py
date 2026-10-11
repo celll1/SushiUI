@@ -22627,7 +22627,8 @@ class BaseTrainer(ABC):
         for name, pair in events.items():
             start, end = pair
             end.synchronize()
-            values[name] = float(start.elapsed_time(end)) / 1000.0
+            key = "projector" if name.startswith("projector_region_") else name
+            values[key] = values.get(key, 0.0) + float(start.elapsed_time(end)) / 1000.0
         values["peak_allocated_gb"] = float(
             torch.cuda.max_memory_allocated(self.device)
         ) / (1024.0 ** 3)

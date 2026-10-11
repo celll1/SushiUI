@@ -277,7 +277,7 @@ def test_public_api_yaml_runner_contract_and_restore(tmp_path,monkeypatch,method
 @pytest.mark.parametrize('setting,value',[('dit_partition_training_enabled','wrong'),
     ('dit_partition_halo_tokens',1),('dit_partition_split_ratio_min',float('nan')),
     ('dit_partition_fixed_count',3),('dit_partition_gradient_checkpointing_blocks',99),
-    ('dit_partition_global_rank',513),('repa_enable',True)])
+    ('dit_partition_global_rank',513)])
 def test_public_or_raw_bad_partition_options_refuse_before_weights(tmp_path,monkeypatch,setting,value):
     from core.training.lora_trainer import LoRATrainer
     initial,_,root=setup(tmp_path,monkeypatch,'pre_encoded_cache');initial.cleanup()

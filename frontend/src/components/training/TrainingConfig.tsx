@@ -3178,6 +3178,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               {isIris3BModel && (params.repa_enable ?? schemaTrainingDefaults?.repa_enable) && (
                 <p className="text-xs text-blue-300">
                   Iris aligns native RGB patch features to a frozen teacher. Latent stems are unavailable.
+                  Region mode aligns core tokens to one full-image teacher target, without counting halo tokens twice.
                   An unreadable, nonfinite or incompatible saved projector stops restoration. Profiling uses CUDA timers.
                 </p>
               )}
@@ -3193,6 +3194,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 />
                 <p className="mt-1 text-xs text-gray-500">
                   Direct timing for an on/off diagnostic; no database timestamps.
+                  {isIris3BModel && " Region REPA sums projector time across cores and runs the teacher once per full-canvas training pair."}
                 </p>
               </div>
               {(params.repa_enable ?? schemaTrainingDefaults?.repa_enable) && (
@@ -7078,7 +7080,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <p className="text-xs text-gray-500">
                   Shares full-image noise and timesteps; each pixel contributes once through its core.
                   Local attention changes the training objective. CUDA memory, speed and quality remain unmeasured.
-                  Requires conventional backward. Block swap and REPA are pending. Native TREAD caches one local token set per region for Control and auxiliary replay; active routed spans are excluded from stochastic depth. Native folded BlockSkip supports Full/LoRA and Standard/LLLite Control, including auxiliary replay; residual/hybrid folded combinations remain refused. Native RGB crop loss chooses one full-image crop with the selected metric and SNR band; it uses a second forward pass per region shared with seam and regularization replay. SNR/Energy regularization preserves full-image statistics with a second forward pass per region. Native stochastic depth shares one mask across all regions and Control branches, including seam replay.
+                  Requires conventional backward. Block swap is pending. REPA uses one full-image teacher grid and area-weighted core alignment on native/residual/hybrid Full/LoRA and Standard/LLLite Control; taps must satisfy routing, folding and dropout constraints. Native TREAD caches one local token set per region for Control and auxiliary replay; active routed spans are excluded from stochastic depth. Native folded BlockSkip supports Full/LoRA and Standard/LLLite Control, including auxiliary replay; residual/hybrid folded combinations remain refused. Native RGB crop loss chooses one full-image crop with the selected metric and SNR band; it uses a second forward pass per region shared with seam and regularization replay. SNR/Energy regularization preserves full-image statistics with a second forward pass per region. Native stochastic depth shares one mask across all regions and Control branches, including seam replay.
                   Standard and LLLite Control support aligned conditions and full-image outpaint loss normalization.
                   Outpaint seam-gradient loss includes region boundaries. Nonzero seam weights add a second forward pass per region.
                 </p>

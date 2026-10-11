@@ -21,6 +21,7 @@ The plan is [IRIS_3B_IMPLEMENTATION_PLAN.md](IRIS_3B_IMPLEMENTATION_PLAN.md).
 | Saved summary inspection / settings | Header-only floating/packed single/sharded inspection; saved dimensions shown in editor, explicit setting action and mismatch notice; API CPU and frontend static review | [Inspection CPU](../audits/IRIS_3B_GLOBAL_INSPECTION_CPU_AUDIT_2026_10.md); owner build/type-check/browser pending |
 | Control inherited topology / editor | Public explicit residual/hybrid inheritance, shared inspector/preview/retry, method-scoped save validation, frozen base update/save/latest continuation | [Public topology CPU](../audits/IRIS_3B_CONTROL_PUBLIC_TOPOLOGY_CPU_AUDIT_2026_10.md); owner build/type-check/browser and GPU pending |
 | Control saved-summary settings | Header inspection/retry and explicit frozen-base reuse preserve region/DiT settings; public runner records the Control method before region preflight | [Control settings CPU](../audits/IRIS_3B_CONTROL_GLOBAL_SETTINGS_CPU_AUDIT_2026_10.md); owner build/type-check/browser and GPU pending |
+| Region REPA | One full-image teacher grid and area-weighted core alignment; native/residual/hybrid Full/LoRA and Standard/LLLite Control, projector ownership/save/latest CPU subsets | [Region REPA CPU](../audits/IRIS_3B_PARTITION_REPA_CPU_AUDIT_2026_10.md); official GPU / owner UI and broader compositions pending |
 | Native region TREAD | One cached local route per region shared with Control and auxiliary replay; routed-span dropout exclusion, mixed/no-op region handling and actual continuation CPU subsets | [Region TREAD CPU](../audits/IRIS_3B_PARTITION_TREAD_CPU_AUDIT_2026_10.md); official GPU / owner UI pending |
 | Native region folded BlockSkip | Folded trunk and Control branch execution through core loss and auxiliary replay; front/back/both-edge gradient and actual continuation CPU subsets | [Region BlockSkip CPU](../audits/IRIS_3B_PARTITION_BLOCKSKIP_CPU_AUDIT_2026_10.md); official GPU / owner UI pending |
 | Native region stochastic depth | One full-canvas mask shared across regions and Control/seam replay; native Full/LoRA, global-summary updates and Standard/LLLite lifecycles; residual/hybrid remain refused | [Region stochastic-depth CPU](../audits/IRIS_3B_PARTITION_STOCHASTIC_DEPTH_CPU_AUDIT_2026_10.md); official GPU / owner UI pending |
@@ -6761,3 +6762,17 @@ base identity are verified. See [packed summary receipt](../audits/IRIS_3B_GLOBA
 Official GPU, BF16 packed compute, public workers, reference/swap compositions and
 owner UI/build remain pending; earlier packed-composition CPU pending notes are
 superseded only for this matrix.
+
+
+## Region REPA follow-up (2026-10-12)
+
+One whole-image teacher target is reused across core-only student alignments;
+area weighting excludes duplicate halo supervision. Residual/hybrid taps restore
+the complete local image grid. Auxiliary RGB derivative replay and projector
+alignment share one backward call with the existing scaler/MNT/GAS contract.
+Projector groups, sidecars and optimizer restoration use the shared subsystem.
+Region timing sums projector event pairs into the existing metric. See the
+[CPU receipt](../audits/IRIS_3B_PARTITION_REPA_CPU_AUDIT_2026_10.md) for gradient,
+actual lifecycle and public-contract scopes. This supersedes earlier region
+REPA refusal notes. Region Block Swap/fused backward, broader reference/global/
+routing/outpaint compositions, official GPU and owner frontend remain pending.

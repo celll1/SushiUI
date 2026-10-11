@@ -1145,51 +1145,52 @@ def take_repa_tap(trainer) -> Optional[torch.Tensor]:
     return out
 
 
-def apply_repa_loss(trainer, loss, image_tokens, repa_pixels, gh: int, gw: int):
-    """Add the alignment term for ``image_tokens`` [B, gh*gw, hidden] to ``loss``.
+def repa_profile_pair(trainer, name):
+    events = getattr(trainer, "_repa_profile_events", None)
+    if events is None:
+        return None
+    start = torch.cuda.Event(enable_timing=True)
+    end = torch.cuda.Event(enable_timing=True)
+    start.record(torch.cuda.current_stream(trainer.device))
+    events[name] = (start, end)
+    return end
 
-    The token grid (gh, gw) is the ARCHITECTURE's to compute — pixel-space,
-    latent-space and packed-sequence architectures each derive it differently —
-    as is any slicing that reduces the tap to image tokens.
-    """
-    profile_events = getattr(trainer, "_repa_profile_events", None)
 
-    def _event_pair(name: str):
-        if profile_events is None:
-            return None
-        start = torch.cuda.Event(enable_timing=True)
-        end = torch.cuda.Event(enable_timing=True)
-        start.record(torch.cuda.current_stream(trainer.device))
-        profile_events[name] = (start, end)
-        return end
-
-    h2d_end = _event_pair("h2d")
-    teacher_pixels = repa_pixels.to(
-        device=trainer.device, dtype=trainer.training_dtype, non_blocking=True)
+def prepare_repa_targets(trainer, repa_pixels, gh: int, gw: int):
+    h2d_end = repa_profile_pair(trainer, "h2d")
+    teacher_pixels = repa_pixels.to(device=trainer.device, dtype=trainer.training_dtype, non_blocking=True)
     if h2d_end is not None:
         h2d_end.record(torch.cuda.current_stream(trainer.device))
-
-    teacher_end = _event_pair("teacher_forward")
+    teacher_end = repa_profile_pair(trainer, "teacher_forward")
     if getattr(trainer, "repa_target_source", "pixel") == "latent_stem":
         from core.training.repa_latent_stem import encode_latent_targets
-        targets = encode_latent_targets(
-            trainer.repa_encoder, trainer.repa_latent_stem,
-            teacher_pixels, gh, gw)
+        targets = encode_latent_targets(trainer.repa_encoder, trainer.repa_latent_stem, teacher_pixels, gh, gw)
     else:
-        targets = encode_repa_targets(
-            trainer.repa_encoder, teacher_pixels, gh, gw, trainer.repa_size)
+        targets = encode_repa_targets(trainer.repa_encoder, teacher_pixels, gh, gw, trainer.repa_size)
     if teacher_end is not None:
         teacher_end.record(torch.cuda.current_stream(trainer.device))
+    return targets
 
-    projector_end = _event_pair("projector")
-    rloss = repa_loss(image_tokens, targets, trainer.repa_projector)
+
+def project_repa_alignment(trainer, image_tokens, targets, *, profile_name="projector"):
+    projector_end = repa_profile_pair(trainer, profile_name)
+    result = repa_loss(image_tokens, targets, trainer.repa_projector)
     if projector_end is not None:
         projector_end.record(torch.cuda.current_stream(trainer.device))
-    loss = loss + trainer.repa_weight * rloss
+    return result
+
+
+def record_repa_alignment(trainer, rloss):
     defer_metric = getattr(trainer, "_defer_repa_loss_metric", None)
     if defer_metric is not None:
         defer_metric(rloss)
     else:
         trainer.log_extra_metric("repa_loss", float(rloss.detach().item()))
-    del targets
-    return loss
+
+
+def apply_repa_loss(trainer, loss, image_tokens, repa_pixels, gh: int, gw: int):
+    """Align row-major image tokens with the architecture's (gh, gw) grid."""
+    targets = prepare_repa_targets(trainer, repa_pixels, gh, gw)
+    rloss = project_repa_alignment(trainer, image_tokens, targets)
+    record_repa_alignment(trainer, rloss)
+    return loss + trainer.repa_weight * rloss

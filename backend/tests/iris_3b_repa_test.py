@@ -92,7 +92,7 @@ def test_restored_tap_loss_and_all_gradients_match_block_output_oracle(hybrid,de
 @pytest.mark.parametrize("method,hybrid", [("full",False),("lora",False),("full",True)])
 @pytest.mark.parametrize("depth", [0,1,3])
 @pytest.mark.parametrize("resume", ["path","latest"])
-def test_shared_train_projector_group_sidecar_and_optimizer_resume(tmp_path,monkeypatch,method,hybrid,depth,resume):
+def test_shared_train_projector_group_sidecar_and_optimizer_resume(tmp_path,monkeypatch,method,hybrid,depth,resume,partition_options=None):
     from iris_3b_full_trainer_test import setup
     from core.training.full_parameter_trainer import FullParameterTrainer
     from core.training.lora_trainer import LoRATrainer
@@ -114,6 +114,7 @@ def test_shared_train_projector_group_sidecar_and_optimizer_resume(tmp_path,monk
             dit_rewiring_mode="configure",dit_rewiring_spec=spec,repa_enable=True,
             repa_encoder_source="siglip2",repa_siglip2_repo="tiny-test",repa_align_depth=depth,
             repa_encoder_resolution=16,repa_weight=.6,repa_proj_lr_factor=2.,lr_warmup_steps=0))
+    options['train_config'].update(partition_options or {})
     owner=kind(**options)
     def train(trainer,steps):
         trainer.train([data],num_epochs=steps,total_steps=steps,batch_size=1,

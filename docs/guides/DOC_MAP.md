@@ -233,3 +233,5 @@ and must not be referenced as current contracts.
 - [Iris full-image region regularization](../audits/IRIS_3B_PARTITION_REGULARIZATION_CPU_AUDIT_2026_10.md) — original SNR/Energy statistics, sequential replay and actual continuation.
 
 - [Iris full-image region RGB crop loss](../audits/IRIS_3B_PARTITION_CROP_LOSS_CPU_AUDIT_2026_10.md) — four metrics, global crop/SNR gate, replay RNG and actual continuation.
+
+- [Iris region REPA](../audits/IRIS_3B_PARTITION_REPA_CPU_AUDIT_2026_10.md) — one full-image teacher grid, core alignment, scaler gradients and projector continuation.

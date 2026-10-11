@@ -81,8 +81,33 @@ test('all image panels expose the native lifetime notice without mixed-INT8 clai
     const ast = ts.createSourceFile(panel + '.tsx', file, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
     assert.equal(ast.parseDiagnostics.length, 0, panel);
     assert.match(file, /<IrisRuntimeQuantizationNotice/);
+    assert.match(file, /<IrisTextEncoderQuantizationSelect/);
+    assert.match(file, /textValue=\{params.text_encoder_quantization \?\? null\}/);
     assert.match(file, /type !== "iris_3b" && params.unet_quantization === "int8"/);
     assert.match(file, /type !== "iris_3b" && params.unet_quantization &&/);
     assert.match(file, /unetQuantizationOptions\(archCapabilities/);
+  }
+});
+
+test('Iris text FP8 selector uses served capabilities and serializes None', () => {
+  const selector = load('../src/components/generation/IrisTextEncoderQuantizationSelect.tsx', {
+    '../common/Select': { default: Select },
+    '../../utils/archConstraints': helpers,
+    'react/jsx-runtime': { jsx(type, props) { return { type, props }; }, jsxs(type, props) { return { type, props }; } },
+  }).default;
+  const changes = [];
+  const tree = selector({ arch: 'iris_3b', capabilities: caps, value: 'fp8_e5m2', onChange(v) { changes.push(v); } });
+  assert.equal(tree.props.value, 'fp8_e5m2');
+  assert.equal(JSON.stringify(tree.props.options.map(o => o.value)), JSON.stringify(['none','fp8_e4m3fn','fp8_e5m2']));
+  for (const value of ['fp8_e4m3fn','fp8_e5m2','none']) tree.props.onChange({ target: { value } });
+  assert.equal(JSON.stringify(changes),JSON.stringify(['fp8_e4m3fn','fp8_e5m2',null]));
+  assert.equal(selector({arch:'iris_3b',capabilities:null,onChange(){}}),null);
+  assert.equal(selector({arch:'anima',capabilities:caps,onChange(){}}),null);
+  const notice = load('../src/components/generation/IrisRuntimeQuantizationNotice.tsx', {
+    'react/jsx-runtime': { jsx(type, props) { return { type, props }; }, jsxs(type, props) { return { type, props }; } },
+  }).default;
+  for (const value of ['fp8_e4m3fn','fp8_e5m2']) {
+    assert.match(text(notice({arch:'iris_3b',textValue:value})),/Qwen3-VL text encoder FP8/);
+    assert.match(text(notice({arch:'iris_3b',textValue:value})),/weight-only dequantized/);
   }
 });

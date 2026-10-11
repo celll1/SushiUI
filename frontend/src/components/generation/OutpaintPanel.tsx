@@ -29,6 +29,7 @@ import OutpaintPlacementCanvas, { OutpaintPlacementParams } from "./OutpaintPlac
 import OutpaintTimeline from "./OutpaintTimeline";
 import QuantizedGemmSelect from "./QuantizedGemmSelect";
 import IrisRuntimeQuantizationNotice from "./IrisRuntimeQuantizationNotice";
+import IrisTextEncoderQuantizationSelect from "./IrisTextEncoderQuantizationSelect";
 import MiniMaxH3ReferenceSelector from "../common/MiniMaxH3ReferenceSelector";
 import H3PromptAssist from "../common/H3PromptAssist";
 import Qwen21PromptUpsample from "../common/Qwen21PromptUpsample";
@@ -4133,9 +4134,16 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                   </>
                 )}
 
+                <IrisTextEncoderQuantizationSelect
+                  arch={currentModelInfo?.model_info?.type as string | undefined}
+                  capabilities={archCapabilities}
+                  value={params.text_encoder_quantization ?? null}
+                  onChange={value => setParams({...params, text_encoder_quantization: value})}
+                />
                 <IrisRuntimeQuantizationNotice
                   arch={currentModelInfo?.model_info?.type as string | undefined}
                   value={params.unet_quantization ?? null}
+                  textValue={params.text_encoder_quantization ?? null}
                 />
                 <QuantizedGemmSelect
                   arch={currentModelInfo?.model_info?.type as string | undefined}

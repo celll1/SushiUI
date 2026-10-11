@@ -45,6 +45,7 @@ import ResizableColumns, {
 import LoopGenerationPanel, { LoopGenerationConfig } from "./LoopGenerationPanel";
 import QuantizedGemmSelect from "./QuantizedGemmSelect";
 import IrisRuntimeQuantizationNotice from "./IrisRuntimeQuantizationNotice";
+import IrisTextEncoderQuantizationSelect from "./IrisTextEncoderQuantizationSelect";
 import {
   MASK_OVERLAY_ALPHA,
   MASK_OVERLAY_CSS_MIX_BLEND_MODE,
@@ -4734,9 +4735,16 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
           </>
         )}
 
+        <IrisTextEncoderQuantizationSelect
+          arch={currentModelInfo?.model_info?.type as string | undefined}
+          capabilities={archCapabilities}
+          value={params.text_encoder_quantization ?? null}
+          onChange={value => setParams({...params, text_encoder_quantization: value})}
+        />
         <IrisRuntimeQuantizationNotice
           arch={currentModelInfo?.model_info?.type as string | undefined}
           value={params.unet_quantization ?? null}
+          textValue={params.text_encoder_quantization ?? null}
         />
         <QuantizedGemmSelect
           arch={currentModelInfo?.model_info?.type as string | undefined}

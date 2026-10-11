@@ -51,6 +51,7 @@ import ResizableColumns, {
 import LoopGenerationPanel, { LoopGenerationConfig } from "./LoopGenerationPanel";
 import QuantizedGemmSelect from "./QuantizedGemmSelect";
 import IrisRuntimeQuantizationNotice from "./IrisRuntimeQuantizationNotice";
+import IrisTextEncoderQuantizationSelect from "./IrisTextEncoderQuantizationSelect";
 import Yue2AudioControls from "./Yue2AudioControls";
 import VideoFrameCountSlider from "../common/VideoFrameCountSlider";
 import VideoChainConfirmDialog, { VideoChainPlanInput } from "../common/VideoChainConfirmDialog";
@@ -3195,9 +3196,16 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
           </>
         )}
 
+        <IrisTextEncoderQuantizationSelect
+          arch={currentModelInfo?.model_info?.type as string | undefined}
+          capabilities={archCapabilities}
+          value={params.text_encoder_quantization ?? null}
+          onChange={value => setParams({...params, text_encoder_quantization: value})}
+        />
         <IrisRuntimeQuantizationNotice
           arch={currentModelInfo?.model_info?.type as string | undefined}
           value={params.unet_quantization ?? null}
+          textValue={params.text_encoder_quantization ?? null}
         />
         <QuantizedGemmSelect
           arch={currentModelInfo?.model_info?.type as string | undefined}

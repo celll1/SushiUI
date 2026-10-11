@@ -100,13 +100,14 @@ def prepare_packed(model,state,dtype):
     return model.state_dict()
 
 
-def convert_model(model,format,*,progress_callback=None):
+def convert_model(model,format,*,progress_callback=None,component="transformer"):
     from core.models.common.convrot_export import rotate_and_quantize,convrot_marker_fields
     from core.models.common.quantized_checkpoint_guard import encode_comfy_quant_marker
     from core.models.common.convrot_int8_linear import ConvRotInt8Linear
     from core.models.ideogram4.vendor.int8_linear import Int8Linear,quantize_weight_to_int8
     from core.models.ideogram4.vendor.fp8_linear import Fp8Linear,quantize_weight_to_fp8
     from core.adapters import is_adapter_covered
+    if component not in ("transformer","text_encoder"):raise ValueError("Unknown Iris conversion component")
     if format not in ("int8","int8_convrot","fp8","fp8_e5m2"):raise ValueError(f"Unsupported Iris quantization: {format}")
     if any(is_adapter_covered(module) for module in model.modules()):
         raise ValueError("Quantize Iris before installing adapters")
@@ -170,16 +171,17 @@ def convert_model(model,format,*,progress_callback=None):
         aliases=[(module,module._core) for module in model.modules() if hasattr(module,"_core")]
         owners=[(model.get_submodule(path.rpartition(".")[0]),path.rpartition(".")[2],original)
                 for path,original,_ in planned]
-        embedder=model.t_embedder
-        previous_forward=embedder.__dict__.get("forward")
+        embedder=model.t_embedder if component=="transformer" else None
+        previous_forward=embedder.__dict__.get("forward") if embedder is not None else None
         try:
             for path,_,replacement in planned:replace_linear(model,path,replacement)
-            install_packed_runtime(model,dtype)
+            if embedder is not None:install_packed_runtime(model,dtype)
         except BaseException:
             for parent,attribute,original in owners:setattr(parent,attribute,original)
             for module,core in aliases:module._core=core
-            if previous_forward is None:embedder.__dict__.pop("forward",None)
-            else:embedder.forward=previous_forward
+            if embedder is not None:
+                if previous_forward is None:embedder.__dict__.pop("forward",None)
+                else:embedder.forward=previous_forward
             raise
     return {"format":format,"converted":len(audit),"layers":audit}
 

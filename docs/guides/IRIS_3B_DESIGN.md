@@ -125,7 +125,7 @@ source and writes a SHA256/per-layer error audit. ConvRot rotates in FP32 using
 Comfy-Kitchen, then stores eligible K-multiple-of-256 weights as INT8. Other
 weights stay floating; repacking an already packed model is refused. Native
 runtime INT8/E4M3/E5M2 is now public with atomic publication (see the runtime
-quantization audit below). Text-encoder runtime conversion and the UI export
+quantization audit below). Qwen3-VL runtime E4M3/E5M2 conversion is also connected (see text runtime audit). The UI export
 job remain pending.
 
 The official T2I derivative is installed at
@@ -737,7 +737,7 @@ reviews, one unused-key notice, 317 pending individual reviews).
 | RGB crop auxiliary loss | L1/MSE/YCbCr-DC/LPIPS, native full/LoRA and L1/MSE/DC hybrid updates/relocated continuation CPU verified; no VAE, crop measured in pixels | Official-weight GPU quality/performance, lower precision, hybrid LPIPS trainer and owner UI/build |
 | Resolution curriculum / crop / ordinary bucketing | Native full/LoRA RGB input, phase caches and mid-epoch/boundary continuation CPU verified | Batch>1, multiple-base curriculum, priority/concept/hybrid combinations and actual-weight GPU |
 | Shared attention | Native/Flash/Sage/TQ conduit wiring, mask/GQA/mode policy and full/LoRA replay CPU verified | External GPU kernels and owner build |
-| INT8 ConvRot / INT8 / FP8 | CPU packed artifacts and actual-weight ConvRot basic GPU txt2img; public GEMM/UI/active-policy metadata; native runtime INT8/E4M3/E5M2 with atomic failure/cancel rollback, repeat generation, export/restore and residual/hybrid CPU acceptance (see runtime quantization audit) | Official-weight runtime memory/quality/CUDA acceptance, text-encoder conversion, UI export job and optimized training |
+| INT8 ConvRot / INT8 / FP8 | CPU packed artifacts and actual-weight ConvRot basic GPU txt2img; public GEMM/UI/active-policy metadata; native runtime INT8/E4M3/E5M2 with atomic failure/cancel rollback, repeat generation, export/restore and residual/hybrid CPU acceptance (see runtime quantization audit) | Official-weight DiT/text runtime memory/quality/CUDA acceptance, UI export job and optimized training |
 | Depth / restoration | Public dedicated API, shared queue panel and gallery/raw-depth download; CPU ASGI plus official-weight native GPU depth / 9-tile restoration verified | Owner UI/build, live lifecycle/resource acceptance and broader quality / downstream training |
 | Iris U-net/hybrid | Public residual/hybrid full/LoRA; native RGB teacher fitting/rollback, public initialization job/publication, lineage, streams, gradients, packed artifacts, train/resume and generation CPU verified | Block swap/partition integration and actual-weight GPU acceptance |
 | Iris guidance-target training | All ten shared guidance/null-sigma options wired through Full/LoRA, ordinary/partition paths and schema-backed UI; native sigma, fresh detached text-prefix teacher, global RGB cap, CPU gradients/continuation verified | Official weights/CUDA quality and performance, live REST/browser, owner build/type-check and wider auxiliary/swap/fused combinations |
@@ -5891,3 +5891,25 @@ lifetime notice; shared mixed-INT8 and FP8-speed claims are suppressed for Iris.
 The common GEMM selector remains a separate execution choice. See
 `../audits/IRIS_3B_RUNTIME_QUANTIZATION_CPU_AUDIT_2026_10.md` for image-operation,
 U-net/hybrid, artifact, failure, frontend and remaining GPU acceptance scope.
+
+
+## Qwen3-VL generation runtime FP8 — 2026-10-11
+
+`text_encoder_quantization` accepts `fp8_e4m3fn` and `fp8_e5m2` for
+eligible Qwen3-VL decoder Linears. The same staged native converter preserves
+floating embeddings and norms. Decoder conversion does not install Iris
+DiT timestep handling. Its FP8 operations are pinned to weight-only
+dequantization independently of the transformer GEMM selector.
+
+The decoder retains its format until reload. None retains it with a warning;
+a different format requires original-weight reload. Prompt-cache identity
+includes decoder format; live text adapters bypass the cache as before.
+Conversion occurs before adapter installation. All four image panels expose a
+capability-driven decoder selector and persistent-format advice.
+
+See `../audits/IRIS_3B_TEXT_RUNTIME_QUANTIZATION_CPU_AUDIT_2026_10.md`
+for actual local Qwen conditioning, image operations, LoRA teardown, failure
+rollback and remaining official-weight CUDA acceptance. Conversion is atomic
+per component; simultaneous DiT and decoder conversion is not a two-component
+transaction. A successfully packed decoder remains packed if later DiT
+conversion or sampling fails.

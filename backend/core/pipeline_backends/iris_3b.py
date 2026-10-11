@@ -41,9 +41,6 @@ class Iris3BMixin:
                     "fbcache_enable", "use_torch_compile", "input_latent_id", "vae_tiling"):
             if params.get(key):
                 raise ValueError(f"Iris-3B {key} integration is pending")
-        for key in ("text_encoder_quantization",):
-            if params.get(key) not in (None, "", "none"):
-                raise ValueError(f"Iris-3B {key} integration is pending")
         if params.get("text_encoder_path"):
             from pathlib import Path
             from core.models.iris_3b.encoder_override import inspect_encoder
@@ -55,6 +52,7 @@ class Iris3BMixin:
         resolved=image_defaults_for_arch("iris_3b") | params
         from core.models.iris_3b.generation_quantization import runtime_selection
         resolved["unet_quantization"]=runtime_selection(resolved["unet_quantization"])
+        resolved["text_encoder_quantization"]=runtime_selection(resolved["text_encoder_quantization"],component="text_encoder")
         from core.models.iris_3b.sampling_schedule import validate_schedule
         validate_schedule(resolved["schedule_type"])
         resolve_guidance(resolved)
@@ -99,6 +97,15 @@ class Iris3BMixin:
         prepared_input=pixels_to_image(source) if source is not None else None
         known_mask=Image.fromarray(((1-mask[0,0])*255).round().to('cpu',torch.uint8).numpy()) if mask is not None else None
         controls=request_controls(params,input_image=prepared_input,known_mask=known_mask)
+        from core.models.iris_3b.generation_quantization import apply_runtime
+        from api.generation_status import add_warning
+        decoder=getattr(encoder,"decoder",None)
+        if decoder is not None:
+            apply_runtime(decoder,params["text_encoder_quantization"],component="text_encoder",
+                cancelled=lambda:self.cancel_requested, warn=lambda message,code:add_warning(message,code=code),
+                progress_callback=progress_callback)
+        elif params["text_encoder_quantization"] is not None:
+            raise ValueError("Iris text encoder quantization requires the loaded Qwen3-VL decoder")
         self._iris_3b_runtime_int8(params,progress_callback=progress_callback)
         try:
             te_device = 'cpu' if params['cpu_text_encoding'] else self.device

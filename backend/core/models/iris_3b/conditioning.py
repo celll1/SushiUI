@@ -17,6 +17,7 @@ def encode_conditioning(encoder, cfg, params, guidance, device, model_key=None, 
     key = conditioning_cache_key(
         "iris_3b", model_key, cache_identity, getattr(encoder, "tokenizer", None), device, cfg.dtype,
         cfg.pretrained, cfg.dim, cfg.max_length, tuple(cfg.hidden_layers),
+        getattr(getattr(encoder,"decoder",None),"_iris_runtime_quantization",{}).get("selection"),
         cfg.attn_implementation, cfg.on_caption_overflow,
         _template_ids(encoder, "_prefix_ids"), _template_ids(encoder, "_suffix_ids"),
         getattr(encoder, "_pad_id", None), params["prompt"], negative, nag,

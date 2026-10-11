@@ -48,6 +48,7 @@ import { imageDefaultsArchKey } from "@/utils/archConstraints";
 import LoopGenerationPanel, { LoopGenerationConfig } from "./LoopGenerationPanel";
 import QuantizedGemmSelect from "./QuantizedGemmSelect";
 import IrisRuntimeQuantizationNotice from "./IrisRuntimeQuantizationNotice";
+import IrisTextEncoderQuantizationSelect from "./IrisTextEncoderQuantizationSelect";
 import MiniMaxH3KeyframeTimeline from "../common/MiniMaxH3KeyframeTimeline";
 import MiniMaxH3ReferenceSelector, { EMPTY_MINIMAX_H3_REFERENCES, countMiniMaxH3References, MAX_VIDEOS, MAX_TOTAL } from "../common/MiniMaxH3ReferenceSelector";
 import VideoFrameCountSlider from "../common/VideoFrameCountSlider";
@@ -3880,9 +3881,16 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
           </>
         )}
 
+        <IrisTextEncoderQuantizationSelect
+          arch={currentModelInfo?.model_info?.type as string | undefined}
+          capabilities={archCapabilities}
+          value={params.text_encoder_quantization ?? null}
+          onChange={value => setParams({...params, text_encoder_quantization: value})}
+        />
         <IrisRuntimeQuantizationNotice
           arch={currentModelInfo?.model_info?.type as string | undefined}
           value={params.unet_quantization ?? null}
+          textValue={params.text_encoder_quantization ?? null}
         />
         <QuantizedGemmSelect
           arch={currentModelInfo?.model_info?.type as string | undefined}

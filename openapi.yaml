@@ -765,6 +765,7 @@ paths:
                 supported_values:
                   iris_3b:
                     unet_quantization: [int8, fp8_e4m3fn, fp8_e5m2]
+                    text_encoder_quantization: [fp8_e4m3fn, fp8_e5m2]
                   krea2:
                     unet_quantization: [int8]
                 feature_params:
@@ -14338,6 +14339,7 @@ components:
           example:
             iris_3b:
               unet_quantization: [int8, fp8_e4m3fn, fp8_e5m2]
+              text_encoder_quantization: [fp8_e4m3fn, fp8_e5m2]
             krea2:
               unet_quantization: [int8]
         feature_params:
@@ -15805,8 +15807,9 @@ components:
             checkpoints retain their stored format and report
             `quantization_superseded`. Cancellation, invalid weights and failed
             publication preserve the original model and its shared aliases.
-            Iris converts before request adapters are installed; text encoder
-            runtime conversion remains unsupported. The shared-converter
+            Iris converts before request adapters are installed. Text encoder FP8
+            conversion has the same persistent lifetime and uses dequantized
+            operations independently of transformer GEMM selection. The shared-converter
             partial-conversion/resume behavior below does not apply to Iris.
 
             On any OTHER architecture `int8` is refused up front with
@@ -15836,7 +15839,16 @@ components:
         text_encoder_quantization:
           type: string
           nullable: true
-          description: "Text encoder quantization mode. None = full precision."
+          description: |
+            Text encoder quantization mode. Iris-3B supports fp8_e4m3fn and
+            fp8_e5m2 for eligible Qwen3-VL decoder Linears, with floating
+            embeddings and norms. Conversion occurs once on CPU before request
+            adapters and invalidates the prior prompt-cache identity. FP8 is
+            weight-only with dequantized operations, independently of the
+            transformer quantized_gemm_mode. None retains an already-converted
+            decoder and warns runtime_quantization_persistent. Reload original
+            weights before changing format or restoring original precision.
+            On Iris, cancellation or failed publication preserves the decoder.
         quantized_gemm_mode:
           type: string
           nullable: true
@@ -21029,7 +21041,7 @@ components:
           example: zero_token_tail_v1
 
     LoadedModelInfo:
-      description: Loaded image/video/audio model facts; Iris-3B uses type iris_3b and native RGB pixel-space generation with no VAE. Iris shared full_finetune and LoRA/LoHa/LoKr/dense DoRA training are registered; native frozen-base Standard/LLLite training has bounded CPU runner/update/resume receipts for paired RGB and RGB/RGBA outpaint, with required settings in schema/arch-capabilities. Independent Standard DiT copy/random branches are connected; canonical training preprocessors and both cache modes are connected. Native and exported floating weights plus validated INT8/INT8 ConvRot/FP8 files load through the same model path; native DiT runtime INT8/E4M3/E5M2 is applied once per model load with atomic publication; unfinished text-encoder quantization and training controls are reported through schema/arch-capabilities.
+      description: Loaded image/video/audio model facts; Iris-3B uses type iris_3b and native RGB pixel-space generation with no VAE. Iris shared full_finetune and LoRA/LoHa/LoKr/dense DoRA training are registered; native frozen-base Standard/LLLite training has bounded CPU runner/update/resume receipts for paired RGB and RGB/RGBA outpaint, with required settings in schema/arch-capabilities. Independent Standard DiT copy/random branches are connected; canonical training preprocessors and both cache modes are connected. Native and exported floating weights plus validated INT8/INT8 ConvRot/FP8 files load through the same model path; native DiT runtime INT8/E4M3/E5M2 is applied once per model load with atomic publication; unfinished generation and training controls are reported through schema/arch-capabilities.
       type: object
       additionalProperties: true
       properties:

@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { X, Save, FolderOpen, Trash2 } from "lucide-react";
 import { getDiTRewiringSchema, createTrainingRun, updateTrainingRun, listDatasets, Dataset, TrainingRun, getModels, DatasetConfigItem, SenseNovaTaskView, getRandomCaption, getSamplers, getScheduleTypes, listTrainingPresets, createTrainingPreset, deleteTrainingPreset, TrainingPreset, getTrainingRunParams, updateTrainingConfig, getControlNets, getAvailablePreprocessors, SamplePrompt, TrainingRunCreateRequest, listTrainingRuns, trainingMethodUnsupportedReason, trainingFeatureUnsupportedReason, trainingRequiredValues, TrainingRequiredValue, trainingFeatureAdvisory, TrainingFeatureAdvisory, archDisplayName, cfgUncondDropDefault, trainingSampleParameterSupported, trainingSampleNote, trainableAdapterAlgorithms, adapterTrainingRefusalReason, weightDecomposeTrainable, decomposedAdapterFamily, getLrSchedulePreview, LrSchedulePreview, getDatasetLatentCache, LatentCacheStatus } from "@/utils/api";
 import { useStartup } from "@/contexts/StartupContext";
-import { fetchTrainingDefaults } from "@/utils/api";
+import { fetchTrainingDefaults, inspectDiTRewiring } from "@/utils/api";
 import { saveTempImage, loadTempImage, deleteTempImageRef } from "@/utils/tempImageStorage";
 import TextareaWithTagSuggestions from "../common/TextareaWithTagSuggestions";
 import NumberInput from "../common/NumberInput";
@@ -87,7 +87,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const rescanBeforeTraining = params.rescan_before_training ?? schemaTrainingDefaults?.rescan_before_training;
   const [rewiringArchitectures, setRewiringArchitectures] = useState<string[]>([]);
   const [validatedRewiring, setValidatedRewiring] = useState<{ modelPath: string; input: DiTRewiringSpec | null | undefined } | null>(null);
-  const [rewiringInspection, setRewiringInspection] = useState<{ modelPath: string; info: DiTRewiringModelInfo } | null>(null);
+  const [rewiringInspection, setRewiringInspection] = useState<{ modelPath: string; method: string; info: DiTRewiringModelInfo } | null>(null);
+  const [controlSummaryInspection, setControlSummaryInspection] = useState<{ modelPath: string; status: "loading" | "ready" | "error"; error?: string } | null>(null);
+  const [controlSummaryRevision, setControlSummaryRevision] = useState(0);
   useEffect(() => {
     let cancelled = false;
     getDiTRewiringSchema().then(value => {
@@ -868,10 +870,28 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   // resolved rather than presented as an absolute pin.
   const baseModelArch = getModelArchitecture(baseModelPath) ?? "";
   const onRewiringInspected = useCallback((info: DiTRewiringModelInfo | null) => {
-    setRewiringInspection(info ? { modelPath: baseModelPath, info } : null);
-  }, [baseModelPath]);
+    setRewiringInspection(info ? { modelPath: baseModelPath, method: trainingMethod, info } : null);
+  }, [baseModelPath, trainingMethod]);
+  useEffect(() => {
+    if (baseModelArch !== "iris_3b" || trainingMethod !== "controlnet") return;
+    let cancelled = false;
+    setRewiringInspection(null);
+    setControlSummaryInspection({ modelPath: baseModelPath, status: "loading" });
+    inspectDiTRewiring(baseModelPath).then(info => {
+      if (cancelled) return;
+      setRewiringInspection({ modelPath: baseModelPath, method: trainingMethod, info });
+      setControlSummaryInspection({ modelPath: baseModelPath, status: "ready" });
+    }).catch(error => {
+      if (cancelled) return;
+      const detail = error?.response?.data?.detail;
+      setControlSummaryInspection({ modelPath: baseModelPath, status: "error",
+        error: typeof detail === "string" ? detail : error instanceof Error ? error.message : "Summary inspection failed" });
+    });
+    return () => { cancelled = true; };
+  }, [baseModelArch, baseModelPath, trainingMethod, controlSummaryRevision]);
   const savedIrisSummary = baseModelArch === "iris_3b" && rewiringInspection?.modelPath === baseModelPath
-    && ["lora", "full_finetune"].includes(trainingMethod)
+    && rewiringInspection.method === trainingMethod && rewiringInspection.info.architecture === "iris_3b"
+    && ["lora", "full_finetune", "controlnet"].includes(trainingMethod)
     ? rewiringInspection.info.iris_partition_global : null;
   const onRewiringValidated = useCallback((value: DiTRewiringSpec | null) => {
     setValidatedRewiring(value ? { modelPath: baseModelPath, input: params.dit_rewiring_spec } : null);
@@ -7020,22 +7040,38 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
             {isIris3BModel && schemaTrainingDefaults && (
               <div className="pt-2 border-t border-gray-700 space-y-2">
+                {trainingMethod === "controlnet" && controlSummaryInspection?.modelPath === baseModelPath && <>
+                  {controlSummaryInspection.status === "loading" && <p className="text-xs text-gray-400">Reading saved summary headers…</p>}
+                  {controlSummaryInspection.status === "error" && <div className="text-xs text-amber-400" role="alert">
+                    <p>{controlSummaryInspection.error}</p>
+                    <button type="button" disabled={loading} className="px-2 py-1 bg-gray-700 rounded"
+                      onClick={() => setControlSummaryRevision(value => value + 1)}>Retry summary inspection</button>
+                  </div>}
+                  {controlSummaryInspection.status === "ready" && !savedIrisSummary && <p className="text-xs text-gray-400">
+                    This model has no saved RGB summaries. Control cannot introduce new summaries; disable summary reuse.
+                  </p>}
+                </>}
                 {savedIrisSummary && <div className="space-y-1 text-xs text-gray-400">
-                  <p>Saved summaries require rank {savedIrisSummary.metadata.rank} and {savedIrisSummary.metadata.summary_tokens} tokens when trained.</p>
+                  <p>Saved summaries require rank {savedIrisSummary.metadata.rank} and {savedIrisSummary.metadata.summary_tokens} tokens.</p>
                   {((params.dit_partition_global_rank ?? schemaTrainingDefaults.dit_partition_global_rank) !== savedIrisSummary.metadata.rank
                     || (params.dit_partition_global_tokens ?? schemaTrainingDefaults.dit_partition_global_tokens) !== savedIrisSummary.metadata.summary_tokens)
                     && <p className="text-amber-400">Current summary dimensions differ from this checkpoint.</p>}
                   <button type="button" disabled={loading} className="px-2 py-1 bg-gray-700 rounded"
                     onClick={() => setParams(prev => {
-                      const next = { ...prev, dit_partition_training_enabled: true, dit_partition_global_adapter_enabled: true,
+                      const next = { ...prev, dit_partition_global_adapter_enabled: true,
                         dit_partition_global_rank: savedIrisSummary.metadata.rank, dit_partition_global_tokens: savedIrisSummary.metadata.summary_tokens };
-                      delete next.qwen_partition_training_enabled;
+                      if (trainingMethod !== "controlnet") {
+                        next.dit_partition_training_enabled = true;
+                        delete next.qwen_partition_training_enabled;
+                      }
                       delete next.qwen_partition_global_adapter_enabled;
                       delete next.qwen_partition_global_rank;
                       delete next.qwen_partition_global_tokens;
                       return next;
                     })}>Use saved summary settings</button>
-                  <p>Enables region and summary training. DiT training must also be enabled.</p>
+                  <p>{trainingMethod === "controlnet"
+                    ? "Reuses frozen summary weights. Region and DiT training settings are preserved."
+                    : "Enables region and summary training. DiT training must also be enabled."}</p>
                 </div>}
                 <label className="flex items-center gap-2 text-xs text-gray-300">
                   <input type="checkbox" disabled={loading}
@@ -7051,10 +7087,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   Outpaint seam-gradient loss includes region boundaries. Nonzero seam weights add a second forward pass per region.
                 </p>
                 <label className="flex items-center gap-2 text-xs text-gray-300">
-                  <input type="checkbox" disabled={loading}
+                  <input type="checkbox" disabled={loading || (trainingMethod === "controlnet" && !savedIrisSummary
+                    && !(params.dit_partition_global_adapter_enabled ?? schemaTrainingDefaults.dit_partition_global_adapter_enabled))}
                     checked={params.dit_partition_global_adapter_enabled ?? schemaTrainingDefaults.dit_partition_global_adapter_enabled}
                     onChange={(e) => updateParam("dit_partition_global_adapter_enabled", e.target.checked)} />
-                  Train full-image RGB summaries
+                  {trainingMethod === "controlnet" ? "Reuse frozen RGB summaries from checkpoint" : "Train full-image RGB summaries"}
                 </label>
                 {(params.dit_partition_global_adapter_enabled ?? schemaTrainingDefaults.dit_partition_global_adapter_enabled) && <>
                   <div className="grid grid-cols-2 gap-2">
@@ -7063,20 +7100,23 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       ["dit_partition_global_tokens", "Summary tokens", 256],
                     ] as const).map(([key, label, maximum]) => (
                       <label key={key} className="text-xs text-gray-400">{label}
-                        <input type="number" min={1} max={maximum} step={1} disabled={loading}
+                        <input type="number" min={1} max={maximum} step={1} disabled={loading || (trainingMethod === "controlnet" && !!savedIrisSummary)}
                           value={params[key] ?? schemaTrainingDefaults[key] ?? ""}
                           onChange={(e) => updateParam(key, e.target.value === "" ? schemaTrainingDefaults[key] : Number(e.target.value))}
                           className="block w-full bg-gray-800 text-gray-200" />
                       </label>
                     ))}
                   </div>
-                  <p className="text-xs text-gray-500">
+                  {trainingMethod === "controlnet" ? <p className="text-xs text-gray-500">
+                    Control retains the checkpoint's existing summaries frozen. Use its saved dimensions;
+                    Control cannot create or resize summaries. Full-frame and region training both support reuse.
+                  </p> : <p className="text-xs text-gray-500">
                     Full saves the complete summary module; LoRA includes its full weights alongside low-rank branches.
                     Generation restores the module. Resume requires the same rank and token count.
                     Hybrid structural payloads still require strength 1 and a full generation step range.
                     LoRA on a Full checkpoint keeps its existing summaries frozen and trains an additional summary branch. Use matching summary dimensions and retain the same base for resume and generation.
-                  </p>
-                  {(!(params.dit_partition_training_enabled ?? schemaTrainingDefaults.dit_partition_training_enabled)
+                  </p>}
+                  {trainingMethod !== "controlnet" && (!(params.dit_partition_training_enabled ?? schemaTrainingDefaults.dit_partition_training_enabled)
                     || !trainUnet || !["full_finetune", "lora"].includes(trainingMethod)) && <p className="text-xs text-amber-400">
                     Enable region training and DiT training with Full or LoRA, or disable summaries before submitting.
                   </p>}

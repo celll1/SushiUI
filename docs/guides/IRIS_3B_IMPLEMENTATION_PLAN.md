@@ -745,3 +745,10 @@ in the [crop receipt](../audits/IRIS_3B_PARTITION_CROP_LOSS_CPU_AUDIT_2026_10.md
 API/OpenAPI and both frontend panels are synchronized. This supersedes earlier
 region crop pending notes; other refused combinations, official GPU and owner
 frontend acceptance remain pending.
+
+### Control saved-summary settings (2026-10-12)
+
+Control now inspects saved RGB summaries and explicitly applies their dimensions
+while preserving region/DiT ownership settings. The resolved Control method is
+recorded before Iris checkpoint preflight, correcting public region admission.
+See [Control settings CPU](../audits/IRIS_3B_CONTROL_GLOBAL_SETTINGS_CPU_AUDIT_2026_10.md). Official GPU and owner frontend acceptance remain pending.

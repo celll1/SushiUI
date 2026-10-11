@@ -1719,9 +1719,10 @@ def _prepare_training_process_config(
         validate_training_options(train_config, method=network_type)
     if ModelLoader.detect_model_type(base_model_path) == "iris_3b":
         from core.models.iris_3b.training_contract import validate_training_options
+        train_config["training_method"] = network_type
         for key in _TRAINING_SCOPE_FLAGS:
             _normalize_scope_flag(train_config, key, key == "train_unet")
-        validate_training_options(dict(train_config, training_method=network_type))
+        validate_training_options(train_config)
         if network_type == "controlnet":
             from core.training.iris_3b_control_trainer import validate_control_configuration
             control = network_config.get("controlnet") or {}

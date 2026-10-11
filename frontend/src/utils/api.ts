@@ -948,11 +948,8 @@ export interface GenerationParams {
   // Keep model components GPU-resident between back-to-back generations
   // (queue sets this automatically based on whether a next item is queued)
   keep_models_hot?: boolean;
-  // Loop-generation decode mode (heavy-decoder aware, e.g. PiD): "full" decodes
-  // with the active/overridden VAE as usual; "cheap" decodes with the
-  // standard/embedded VAE (bypassing a PiD override); "none" skips decode
-  // entirely and returns a cached latent_id instead of an image (img2img only;
-  // inpaint rejects "none"). Default "full" (current/legacy behavior).
+  // None returns a cached VAE latent (SD) or floating RGB (Iris).
+  // Iris full/cheap both publish RGB images; inpaint rejects none.
   loop_decode?: "full" | "cheap" | "none";
   // Save the decoded image to disk (so it can still be chained/downloaded)
   // but skip the gallery DB record/thumbnail. Orthogonal to loop_decode.
@@ -966,7 +963,7 @@ export interface Img2ImgParams extends GenerationParams {
   resampling_method?: string;
   // VAE encode/decode round-trip color-bias correction (img2img/inpaint only)
   vae_drift_correction?: boolean;
-  // Start from a server-cached latent (loop_decode="none" from a previous
+  // Start from a server-cached latent/RGB (loop_decode="none" from a previous
   // step) instead of an uploaded image. Mutually exclusive with the `image`
   // argument passed to generateImg2Img — exactly one must be provided.
   input_latent_id?: string | null;

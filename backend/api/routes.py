@@ -1722,17 +1722,18 @@ async def generate_txt2img(
                 generation_type="txt2img", generation_id=_gen_id,
                 lora_configs=lora_configs, skip_gallery=skip_gallery)
 
-        # loop_decode="none": no VAE/PiD decode happened -- `image` is the raw
-        # pre-unscale final latent tensor instead of a PIL.Image. Cache it and
-        # return a latent_id for the next loop step's input_latent_id, skipping
-        # save/thumbnail/gallery entirely (there is no image to save).
+        # Cache SD latents or Iris floating RGB without image/gallery publication.
         if not isinstance(image, Image.Image):
             from core.inference.latent_cache import store_latent
-            latent_id = store_latent(image, meta={
-                "width": params.get("width"),
-                "height": params.get("height"),
-                "seed": actual_seed,
-            })
+            if _current_arch=="iris_3b":
+                from core.models.iris_3b.loop_pixels import store_pixels
+                latent_id=store_pixels(image,seed=actual_seed)
+            else:
+                latent_id = store_latent(image, meta={
+                    "width": params.get("width"),
+                    "height": params.get("height"),
+                    "seed": actual_seed,
+                })
             # The latent-only path returns before the fp8_gemm block below, so
             # report the resolved quantized-GEMM path here too — a loop step
             # that chains latents must still surface a degraded "w8a8" request.
@@ -2731,17 +2732,18 @@ async def generate_img2img(
                 lora_configs=lora_configs, skip_gallery=skip_gallery,
                 source_image=init_image if not input_latent_id else None)
 
-        # loop_decode="none": no VAE/PiD decode happened -- `result_image` is
-        # the raw pre-unscale final latent tensor instead of a PIL.Image. Cache
-        # it and return a latent_id for the next loop step's input_latent_id,
-        # skipping save/thumbnail/gallery entirely.
+        # Cache SD latents or Iris floating RGB without image/gallery publication.
         if not isinstance(result_image, Image.Image):
             from core.inference.latent_cache import store_latent
-            latent_id = store_latent(result_image, meta={
-                "width": params.get("width"),
-                "height": params.get("height"),
-                "seed": actual_seed,
-            })
+            if _current_arch=="iris_3b":
+                from core.models.iris_3b.loop_pixels import store_pixels
+                latent_id=store_pixels(result_image,seed=actual_seed)
+            else:
+                latent_id = store_latent(result_image, meta={
+                    "width": params.get("width"),
+                    "height": params.get("height"),
+                    "seed": actual_seed,
+                })
             # The latent-only path returns before the fp8_gemm block below, so
             # report the resolved quantized-GEMM path here too — a loop step
             # that chains latents must still surface a degraded "w8a8" request.

@@ -223,3 +223,15 @@ covers actual solvers, public routes, packed and residual/hybrid models, mixed
 Style/Control/NAG and frozen conductor. GPU/owner UI acceptance remains open;
 training reference/vision refusals remain unchanged. Full task completion is
 still pending; the latest implementation table is in IRIS_3B_DESIGN.md.
+
+
+### Native floating RGB loop update (2026-10-11)
+
+Iris Txt2Img/Img2Img now cache clean FP32 RGB for loop_decode none and Img2Img
+input-ID continuation, avoiding the 8-bit PNG round-trip. Typed metadata prevents
+VAE/RGB confusion, detached CPU copies own cache memory, and a shared 256 MiB byte
+LRU complements the existing entry bound. Public chaining and final-only gallery
+publication are CPU verified. Frontend labels and queued native source conditions
+are aligned; preceding-image Style reuse retains publication via lookahead.
+Official GPU, owner browser/build and loaded-patch-aware loop dimension controls
+remain open. Full task completion is not claimed by this slice.

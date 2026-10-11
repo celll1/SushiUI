@@ -12343,6 +12343,22 @@ paths:
 
 components:
   examples:
+    IrisRGBLoopStarter:
+      summary: "Cache an Iris float RGB result for the next Img2Img loop step"
+      value:
+        prompt: "a red fox"
+        width: 1024
+        height: 1024
+        loop_decode: "none"
+    IrisRGBLoopContinuation:
+      summary: "Continue from Iris cached RGB and publish the final image"
+      value:
+        prompt: "a red fox in fresh snow"
+        input_latent_id: "<latent_id from IrisRGBLoopStarter>"
+        width: 1024
+        height: 1024
+        denoising_strength: 0.5
+        loop_decode: "full"
     IrisReferenceGuide:
       summary: "Iris native RGB Reference Guide without a ControlNet artifact"
       value:
@@ -16447,8 +16463,10 @@ components:
           enum: [full, cheap, none]
           default: full
           description: |
-            Loop-generation decode mode (SD1.5/SDXL only in this phase; other
-            architectures accept the field but always behave as "full").
+            Loop-generation decode mode. SD1.5/SDXL cache VAE latents; Iris
+            Txt2Img/Img2Img cache clean floating RGB pixels. Other architectures
+            retain their existing full-decode behavior. Iris full/cheap both
+            convert RGB to an image; none skips that conversion and publication.
             `full` decodes with the active VAE (the PiD decoder if a PiD VAE
             override is applied) and saves + galleries as usual. `cheap`
             decodes with the real SDXL VAE embedded in a PiD override instead
@@ -19201,7 +19219,7 @@ components:
               type: string
               nullable: true
               description: |
-                Loop-generation latent passthrough (SD1.5/SDXL only). Opaque id
+                Loop-generation passthrough (SD1.5/SDXL VAE latents or Iris RGB). Opaque id
                 returned by a prior request's loop_decode="none" response.
                 When set, `image` is not read (may be omitted) -- denoising
                 starts directly from the cached latent instead of an
@@ -19209,7 +19227,10 @@ components:
                 doesn't match this request's width/height, it is resized
                 in latent space (using resampling_method) before denoising.
                 A missing/expired id (LRU-evicted or server restarted) returns
-                400 with a message asking the client to restart the loop.
+                400 with a message asking the client to restart the loop. Iris requires
+                an Iris RGB entry and returns HTTP422 iris_loop_invalid for missing,
+                foreign or malformed entries; it resizes floating RGB without an
+                8-bit round-trip. Cache capacity is bounded by entry count and bytes.
               example: "3f9a7c2e1b4d4a2c8e6f0a1b2c3d4e5f"
             denoising_strength:
               type: number
@@ -20405,7 +20426,7 @@ components:
           nullable: true
           description: |
             Present only when the request had loop_decode="none": an opaque id
-            for the cached final latent (no decode/save/gallery happened this
+            for the cached final latent, or floating RGB on Iris (no decode/save/gallery happened this
             request). Pass it as the next loop step's input_latent_id. Absent
             (or null) for a normal "full"/"cheap" decode response.
         filename:

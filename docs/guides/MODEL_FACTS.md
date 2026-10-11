@@ -3682,3 +3682,13 @@ have CPU ASGI/gallery evidence; frozen conductor and packed/residual/hybrid
 compositions have bounded CPU evidence. Physical GPU and owner UI/build remain
 pending. See IRIS_3B_DESIGN.md and the Reference Guide CPU audit; reference/vision
 training flags are not enabled by this generation feature.
+
+
+Iris Txt2Img/Img2Img support opaque cached `latent_id` responses for
+loop_decode=none, carrying typed clean float RGB rather than VAE latents.
+Img2Img input_latent_id preserves float precision or resizes in float RGB;
+full/cheap publish an RGB image. Cache is CPU/process-local, 32-entry/256 MiB LRU,
+with detached copies and RGB/VAE refusal. CPU actual API chains and native/
+residual/hybrid packed compositions are verified; owner UI/build, GPU acceptance
+and loaded-patch-aware loop dimension handling remain pending. See the RGB loop
+CPU audit and latest IRIS_3B_DESIGN.md table.

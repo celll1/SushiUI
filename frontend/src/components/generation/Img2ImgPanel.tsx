@@ -1,4 +1,5 @@
 "use client";
+import IrisPixelLoopNotice from "./IrisPixelLoopNotice";
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -63,7 +64,7 @@ import {
   segmentChainFirstFrames,
   chainSegmentProvenance,
 } from "@/utils/videoChain";
-import { migrateLoopGenerationConfig, computeLoopDecodeDirective } from "@/utils/loopGenerationInheritance";
+import { migrateLoopGenerationConfig, computeLoopDecodeDirective, prepareIrisLoopConditions } from "@/utils/loopGenerationInheritance";
 import { getSamplers, getScheduleTypes, Img2VidParams, Txt2VidParams, MiniMaxH3Keyframe, MiniMaxH3References, Ref2VidParams, OutpaintVideoParams, Aud2AudParams, aud2audMusic3RepaintModes, toBase64, LoRAConfig, ControlNetConfig, generateTIPOPrompt, cancelGeneration, unetQuantizationOptions, normalizeUnetQuantization, normalizeIrisGenerationSwap, transformerQuantizationLabel, archSupportsFeature, archDisplayName, normalizeVideoFrames, fitVideoCanvas, videoCanvasRule, videoCanvasAxisBounds, videoMinInferenceSteps, videoCanvasExceedsEnvelope, planVideoChain, snapUpValidVideoFrameCount, effectiveSegmentFrames, VideoChainManifest, VIDEO_BLOCK_SWAP_MAX } from "@/utils/api";
 import { useActiveTraining } from "@/hooks/useActiveTraining";
 import { useSmoothProgress } from "@/hooks/useSmoothProgress";
@@ -2790,14 +2791,15 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
 
     const loopGroupId = loopGenerationConfig.enabled ? `loop_${Date.now()}_${Math.random().toString(36).substr(2, 9)}` : undefined;
     const hasEnabledLoopSteps = loopGenerationConfig.enabled && loopGenerationConfig.steps.some(s => s.enabled);
-    // Main step decode directive: resizeMode is moot for the main step (it has
-    // none of its own) — passing "latent" correctly forces loop_decode="none"
-    // for decodeMode "final-only" when loop steps follow (img2img supports
-    // latent passthrough for its main step).
+    // Publish the prior image when an Iris style step reuses it.
+    const firstLoopStep = loopGenerationConfig.steps.find(step => step.enabled);
+    const firstConditions = firstLoopStep?.useMainControlNets ? (params.controlnets || []) : (firstLoopStep?.controlnets || []);
+    const firstNeedsImage = currentModelInfo?.model_info?.type === "iris_3b"
+      && prepareIrisLoopConditions("iris_3b", firstConditions).needsImage;
     const mainDecodeDirective = computeLoopDecodeDirective({
       decodeMode: loopGenerationConfig.decodeMode ?? "every",
       isFinalStep: !hasEnabledLoopSteps,
-      resizeMode: "latent",
+      resizeMode: firstNeedsImage ? "image" : "latent",
       supportsLatentPassthrough: true,
     });
 
@@ -3211,19 +3213,18 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
         }));
       }
 
-      // Force image resize mode if ControlNet is present
-      if (stepParams.controlnets.length > 0) {
-        stepParams.resize_mode = "image";
-      }
-
-      // Decode directive: computed AFTER the ControlNet resize_mode force above,
-      // since a ControlNet-conditioned step always needs a decoded image
-      // regardless of the user's selected upscale resize mode.
+      const preparedConditions = prepareIrisLoopConditions(currentModelInfo?.model_info?.type, stepParams.controlnets);
+      stepParams.controlnets = preparedConditions.conditions;
+      if (preparedConditions.needsImage) stepParams.resize_mode = "image";
+      const nextStep = enabledSteps[i + 1];
+      const nextConditions = nextStep?.useMainControlNets ? (mainParams.controlnets || []) : (nextStep?.controlnets || []);
+      const nextNeedsImage = currentModelInfo?.model_info?.type === "iris_3b"
+        && prepareIrisLoopConditions("iris_3b", nextConditions).needsImage;
       const isFinalStep = i === enabledSteps.length - 1;
       const decodeDirective = computeLoopDecodeDirective({
         decodeMode: loopGenerationConfig.decodeMode ?? "every",
         isFinalStep,
-        resizeMode: stepParams.resize_mode as "image" | "latent",
+        resizeMode: nextNeedsImage ? "image" : stepParams.resize_mode as "image" | "latent",
         supportsLatentPassthrough: true, // img2img loop steps support latent passthrough
       });
       stepParams.loop_decode = decodeDirective.loop_decode;
@@ -3268,7 +3269,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
     }
 
     console.log(`[Img2Img] Added ${enabledSteps.length} loop steps to queue with group ID: ${loopGroupId}`);
-  }, [loopGenerationConfig, addToQueue, refImages, useTrainingModel, activeTraining, savePreviewToGallery, freezeDispatchState]);
+  }, [loopGenerationConfig, addToQueue, refImages, useTrainingModel, activeTraining, savePreviewToGallery, freezeDispatchState, currentModelInfo]);
 
   // Dispatch now lives in GenerationQueueProcessor.tsx (always-mounted,
   // outlives this panel unmounting on tab switch). This panel only
@@ -5899,7 +5900,9 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
         )}
 
         {/* Loop Generation */}
+        <IrisPixelLoopNotice arch={currentModelInfo?.model_info?.type} />
         <LoopGenerationPanel
+          arch={currentModelInfo?.model_info?.type}
           config={loopGenerationConfig}
           onChange={setLoopGenerationConfig}
           mode="img2img"

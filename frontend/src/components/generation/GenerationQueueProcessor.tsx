@@ -258,12 +258,8 @@ export default function GenerationQueueProcessor() {
       getLoopGroupItems(groupId).find((queued) => queued.loopStepIndex === index)?.loopStepConfig;
 
     if (opts.latentPassthrough && isLatentOnlyResult(result)) {
-      // No decoded image for this step; chain the cached latent instead, and
-      // compound scale off THIS step's own target size (every step's initial
-      // size was computed from the main params at enqueue time, so without
-      // this a chain of scale steps would never compound). TIPO/ControlNet
-      // are skipped: both need a decoded image, and a ControlNet-conditioned
-      // step is forced to resize_mode "image" at enqueue, so never lands here.
+      // Iris source conditions already carry use_input_image for cached RGB.
+      // Compound scale from this request's dimensions, not the initial main size.
       updateQueueItemByLoop(groupId, nextIndex, {
         inputLatentId: result.latent_id,
         inputImage: undefined,

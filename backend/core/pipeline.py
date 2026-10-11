@@ -4361,7 +4361,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
         Returns:
             tuple: (image, actual_seed, actual_ancestral_seed). `image` is a raw
             torch.Tensor (the pre-unscale final latent) instead of a PIL.Image
-            when params["loop_decode"] == "none" (SD1.5/SDXL legacy path only,
+            when params["loop_decode"] == "none" (SD1.5/SDXL latent or Iris RGB,
             see custom_sampling_loop's Stage-3 site) -- callers must check
             isinstance(image, Image.Image) before treating it as a decoded image.
             Ming returns a request-owned MingGenerationOutput with all ordered
@@ -5084,7 +5084,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
         Returns:
             tuple: (image, actual_seed, actual_ancestral_seed). `image` is a raw
             torch.Tensor (pre-unscale final latent) instead of a PIL.Image when
-            params["loop_decode"] == "none" (SD1.5/SDXL legacy path only) --
+            params["loop_decode"] == "none" (SD1.5/SDXL latent or Iris RGB) --
             see generate_txt2img's docstring for the same contract.
         """
         self._validate_qwen_partition_arch(params)
@@ -5100,22 +5100,23 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
         self._flatten_in_loop_min_region = float(params.get("flatten_in_loop_min_region", 0.02) or 0.02)
         self._vae_drift_correction = bool(params.get("vae_drift_correction", False))
 
-        # Loop-generation latent passthrough (input_latent_id) is only wired
-        # into the legacy SD1.5/SDXL path below (custom_img2img_sampling_loop's
-        # init_latents_override). Refuse it up front for every other
-        # architecture rather than dispatching into a handler that expects a
-        # real PIL image and would fail deep inside with a confusing error.
+        if params.get("input_latent_id") and not self.is_iris_3b_model:
+            from core.inference.latent_cache import get_latent
+            cached=get_latent(params["input_latent_id"])
+            if cached is not None and cached[1].get("kind")=="iris_rgb_v1":
+                from api.error_handlers import ValidationError
+                raise ValidationError("Iris RGB loop input cannot be used as a VAE latent")
+        # Iris dispatch below owns its typed RGB cache input.
         if params.get("input_latent_id") and (
             self.is_zimage_model or self.is_flux2_model or self.is_anima_model
             or self.is_lens_model or self.is_ideogram4_model or self.is_minit2i_model
-            or self.is_iris_3b_model
             or self.is_krea2_model or self.is_ltx2_model or self.is_sensenova_model
             or self.is_qwen_image_21_model
             or self.is_sensenova_sdxl_chimera_model
         ):
             from api.error_handlers import ValidationError
             raise ValidationError(
-                "input_latent_id (loop latent passthrough) is only supported for SD1.5/SDXL models",
+                "input_latent_id (loop latent passthrough) is only supported for SD1.5/SDXL and Iris models",
                 detail="The currently loaded model architecture does not support latent-passthrough "
                        "img2img; upload an image instead, or use loop_decode='cheap' for lower-cost "
                        "intermediate loop steps.",

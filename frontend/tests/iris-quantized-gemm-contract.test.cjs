@@ -174,3 +174,56 @@ test('Iris Reference Guide uses served defaults, source reuse and common image t
   assert.doesNotMatch(file,/Reference Guide, independent Style Guidance/);
   assert.equal(ts.createSourceFile('ControlNetSelector.tsx',file,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX).parseDiagnostics.length,0);
 });
+
+
+test('Iris native RGB loop notice and existing passthrough transport reach both panels', () => {
+  const notice=load('../src/components/generation/IrisPixelLoopNotice.tsx', {
+    'react/jsx-runtime': { jsx(type,props){return {type,props};},jsxs(type,props){return {type,props};} },
+  }).default;
+  assert.match(text(notice({arch:'iris_3b'})),/full RGB precision/);
+  assert.match(text(notice({arch:'iris_3b'})),/Final step only with Resize Float RGB/);
+  assert.equal(notice({arch:'anima'}),null);
+  for (const panel of ['Txt2ImgPanel','Img2ImgPanel']) {
+    const file=fs.readFileSync(path.resolve(__dirname,`../src/components/generation/${panel}.tsx`),'utf8');
+    assert.match(file,/<IrisPixelLoopNotice arch=\{currentModelInfo\?\.model_info\?\.type\}/);
+    assert.match(file,/supportsLatentPassthrough: true/);
+    assert.equal(ts.createSourceFile(panel+'.tsx',file,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX).parseDiagnostics.length,0);
+  }
+  const loop=fs.readFileSync(path.resolve(__dirname,'../src/components/generation/LoopGenerationPanel.tsx'),'utf8');
+  assert.match(loop,/arch === "iris_3b" \? "Resize Float RGB"/);
+  assert.match(loop,/Save RGB at every step/);
+  assert.equal(ts.createSourceFile('LoopGenerationPanel.tsx',loop,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX).parseDiagnostics.length,0);
+  const api=fs.readFileSync(path.resolve(__dirname,'../src/utils/api.ts'),'utf8');
+  assert.match(api,/formData\.append\("input_latent_id", effectiveLatentId\)/);
+});
+
+
+test('Iris loop condition preparation preserves native source reuse and style-image fallback', () => {
+  const loop=load('../src/utils/loopGenerationInheritance.ts',{});
+  const controls=[{model_path:'control',useLoopImage:true,image_base64:'stale'},
+    {model_path:'guide',is_reference_guide:true,useLoopImage:true},
+    {model_path:'style',is_style_transfer:true,image_base64:'reference'}];
+  const original=JSON.stringify(controls);
+  const native=loop.prepareIrisLoopConditions('iris_3b',controls);
+  assert.equal(native.needsImage,false);
+  assert.equal(native.conditions[0].use_input_image,true);
+  assert.equal(native.conditions[0].image_base64,undefined);
+  assert.equal(native.conditions[1].use_input_image,true);
+  assert.equal(native.conditions[2].image_base64,'reference');
+  assert.equal(JSON.stringify(controls),original);
+  assert.equal(loop.prepareIrisLoopConditions('sdxl',controls).conditions,controls);
+  assert.equal(loop.prepareIrisLoopConditions('sdxl',controls).needsImage,true);
+  const style=loop.prepareIrisLoopConditions('iris_3b',[{is_style_transfer:true,useLoopImage:true}]);
+  assert.equal(style.needsImage,true);
+  for (const needsImage of [false,true]) {
+    const result=loop.computeLoopDecodeDirective({decodeMode:'final-only',isFinalStep:false,resizeMode:needsImage?'image':'latent',supportsLatentPassthrough:true});
+    assert.equal(result.loop_decode,needsImage?'cheap':'none');
+    assert.equal(result.skip_gallery,needsImage);
+  }
+  for (const panel of ['Txt2ImgPanel','Img2ImgPanel']) {
+    const file=fs.readFileSync(path.resolve(__dirname,`../src/components/generation/${panel}.tsx`),'utf8');
+    assert.match(file,/firstNeedsImage \? "image" : "latent"/);
+    assert.match(file,/nextNeedsImage \? "image" : stepParams\.resize_mode/);
+    assert.match(file,/stepParams\.controlnets = preparedConditions\.conditions/);
+  }
+});

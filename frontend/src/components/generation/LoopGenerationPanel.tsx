@@ -102,6 +102,7 @@ export interface LoopGenerationConfig {
 }
 
 interface LoopGenerationPanelProps {
+  arch?: string;
   config: LoopGenerationConfig;
   onChange: (config: LoopGenerationConfig) => void;
   mode: "txt2img" | "img2img" | "inpaint";
@@ -112,6 +113,7 @@ interface LoopGenerationPanelProps {
 }
 
 export default function LoopGenerationPanel({
+  arch,
   config,
   onChange,
   mode,
@@ -321,8 +323,8 @@ export default function LoopGenerationPanel({
           label="Decode Mode"
           options={[
             { value: "every", label: "Decode every step" },
-            { value: "final-cheap", label: "Final step full-decode, intermediates cheap VAE" },
-            { value: "final-only", label: "Final step only (latent passthrough; image-upscale steps fall back to cheap VAE)" },
+            { value: "final-cheap", label: arch === "iris_3b" ? "Save RGB at every step" : "Final step full-decode, intermediates cheap VAE" },
+            { value: "final-only", label: arch === "iris_3b" ? "Final step only (float RGB; image resize steps save without gallery)" : "Final step only (latent passthrough; image-upscale steps fall back to cheap VAE)" },
           ]}
           value={config.decodeMode ?? "every"}
           onChange={(e) => onChange({ ...config, decodeMode: e.target.value as "every" | "final-cheap" | "final-only" })}
@@ -498,7 +500,7 @@ export default function LoopGenerationPanel({
                     label="Resize Mode"
                     options={[
                       { value: "image", label: "Resize Image" },
-                      { value: "latent", label: "Resize Latent" },
+                      { value: "latent", label: arch === "iris_3b" ? "Resize Float RGB" : "Resize Latent" },
                     ]}
                     value={step.resizeMode}
                     onChange={(e) => updateStep(step.id, { resizeMode: e.target.value as "image" | "latent" })}

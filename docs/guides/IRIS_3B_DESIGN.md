@@ -6112,3 +6112,48 @@ Guide acceptance does not implement reference/vision training flags. Official
 GPU memory/quality/performance, scheduled text/Control decoder combinations and
 owner frontend build/browser remain pending. See
 `docs/audits/IRIS_3B_REFERENCE_GUIDE_CPU_AUDIT_2026_10.md`.
+
+
+## Native float RGB loop update (2026-10-11)
+
+Txt2Img/Img2Img now accept `loop_decode=none` and return the ordinary opaque
+`latent_id` response with a typed clean float RGB cache entry. Iris has no VAE
+latent: the ID is only transport compatibility. Img2Img `input_latent_id` reads
+Iris RGB directly; same-size hand-offs preserve exact float values. Resizing
+uses per-channel PIL float resampling and clamps to [-1,1], without 8-bit image
+conversion. Full/cheap both publish RGB images. Inpaint keeps its existing
+none/input-ID refusal, and Outpaint keeps image publication.
+
+The shared cache remains process-local and entry-LRU bounded (32 entries), now
+also limited to 256 MiB tensor bytes. A single oversized Iris none request is
+refused before encoding/model execution; byte pressure evicts oldest entries.
+Iris store/load own detached CPU FP32 copies. Missing/foreign/malformed Iris IDs
+return HTTP422 `iris_loop_invalid`; legacy VAE paths reject Iris RGB before
+creating/staging their img2img pipeline. RGB is a model-independent image-space
+input and is not tied to a particular Iris weight or adapter selection. Cache
+identity is not authorization and entries are not durable across restart/eviction.
+
+| Surface | Implementation | Evidence / remaining acceptance |
+|---|---|---|
+| Float RGB hand-off | Typed entry, exact same-size copy, no PNG round-trip | CPU precision/alias/RNG-free transport and strength-zero equality |
+| Resize / denoising | Float nearest/bilinear/bicubic/lanczos then native solver | Independent float resize oracle and actual Euler/Heun/DPM++ chains |
+| Public loop lifecycle | None → None → full PNG/gallery | Actual ASGI opaque IDs, no intermediate files/rows, final-only publication |
+| Invalid inputs / capacity | Foreign/missing/damaged IDs and oversize refused | CPU pre-model mutation checks and byte/count LRU ownership |
+| Packed / U-net variants | Same target RGB solver | Floating/INT8/ConvRot/E4M3/E5M2 × native/residual/hybrid CPU parity |
+| Style / Control / Guide / NAG / swap | Prepared cached RGB source, shared target paths | Actual public Guide/style/Standard/LLLite RGB/RGBA requests and real CPU frozen conductor |
+| Frontend | Native RGB labels, notice, control source mapping, style-input lookahead | Actual Node helper contracts and queue/API static review; owner build/browser pending |
+
+Iris queued native `useLoopImage` conditions map to backend `use_input_image`;
+ordinary Control/Guide and static style references can retain float chaining.
+Style Transfer that reuses the previous loop image still needs its decoded
+reference. Both the main step and preceding loop step retain image publication
+for that next-step requirement; intermediate image-resize steps likewise use
+shared cheap/skip-gallery behavior. Mask Control retains its explicit alpha/
+known-region contract; a cached RGB source does not invent a mask channel.
+
+Acceptance remains bounded to CPU/native API and static/Node frontend evidence.
+Official GPU/cache-transfer performance, actual browser loop acceptance,
+scheduled decoder/adapters and full-size memory remain pending. The shared loop
+size controls still round/compound independently of loaded Iris patch geometry;
+loaded-model geometry-aware loop dimension handling remains required work.
+See `docs/audits/IRIS_3B_RGB_LOOP_CPU_AUDIT_2026_10.md`.

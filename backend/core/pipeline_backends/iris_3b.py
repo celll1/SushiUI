@@ -37,7 +37,7 @@ class Iris3BMixin:
         if not self.iris_3b_components:
             raise RuntimeError("Iris-3B is not loaded")
         for key in ("vae_path",
-                    "use_torch_compile", "input_latent_id", "vae_tiling"):
+                    "use_torch_compile", "vae_tiling"):
             if params.get(key):
                 raise ValueError(f"Iris-3B {key} integration is pending")
         if params.get("text_encoder_path"):
@@ -49,6 +49,13 @@ class Iris3BMixin:
                 raise ValueError("Iris text encoder override must be applied before sampling")
         from core.models.iris_3b.attention import validate_selection
         resolved=image_defaults_for_arch("iris_3b") | params
+        if resolved["loop_decode"] not in ("full","cheap","none"):
+            raise ValueError("Iris loop_decode requires full, cheap or none")
+        if resolved["loop_decode"]=="none":
+            from core.inference.latent_cache import _MAX_BYTES
+            from core.models.iris_3b.loop_pixels import invalid
+            if int(resolved["width"])*int(resolved["height"])*3*4>_MAX_BYTES:
+                raise invalid("Iris RGB loop output exceeds the CPU cache byte limit")
         from core.models.iris_3b.generation_quantization import runtime_selection
         resolved["unet_quantization"]=runtime_selection(resolved["unet_quantization"])
         resolved["text_encoder_quantization"]=runtime_selection(resolved["text_encoder_quantization"],component="text_encoder")
@@ -78,7 +85,7 @@ class Iris3BMixin:
             warn=lambda message,code:add_warning(message,code=code),progress_callback=progress_callback)
 
     def _iris_3b_generate(self, params, source_image=None, mask_image=None,
-                          progress_callback=None, step_callback=None):
+                          progress_callback=None, step_callback=None, source_tensor=None):
         params = self._iris_3b_preflight(params)
         from core.models.iris_3b.control_generation import request_conditions,generation_controls
         guidance = resolve_guidance(params) | resolve_nag(params)
@@ -94,6 +101,13 @@ class Iris3BMixin:
         if seed < 0:
             seed = random.SystemRandom().randrange(2**32)
         source = mask = None
+        if source_tensor is not None:
+            if source_image is not None:raise ValueError("Iris requires exactly one image or cached RGB input")
+            source=source_tensor
+        if params.get("input_latent_id") and source_tensor is None:
+            raise ValueError("Iris loop input is only supported by Img2Img")
+        if mask_image is not None and params["loop_decode"]=="none":
+            raise ValueError("Iris inpaint requires image publication")
         if source_image is not None:
             source = source_pixels(source_image,width,height,params['resize_mode'],params['resampling_method'])
         if mask_image is not None:
@@ -176,7 +190,7 @@ class Iris3BMixin:
                 from api.generation_utils import extract_fp8_gemm_info
                 # Adapter teardown restores execution flags before the API records metadata.
                 components['_quantized_gemm_path']=extract_fp8_gemm_info(self)
-            return pixels_to_image(pixels), seed, 0
+            return (pixels if params["loop_decode"]=="none" else pixels_to_image(pixels)), seed, 0
         finally:
             encoder.to('cpu')
             model.to('cpu')
@@ -187,7 +201,14 @@ class Iris3BMixin:
         return self._iris_3b_generate(params,progress_callback=progress_callback,step_callback=step_callback)
 
     def _generate_img2img_iris_3b(self, params, init_image, progress_callback=None, step_callback=None):
-        return self._iris_3b_generate(params,source_image=init_image,
+        cached=None
+        if params.get("input_latent_id"):
+            from core.models.iris_3b.loop_pixels import load_pixels,invalid
+            if init_image is not None:raise invalid("Iris Img2Img requires exactly one image or cached RGB input")
+            resolved=self._iris_3b_preflight(params)
+            cached=load_pixels(params["input_latent_id"],width=resolved["width"],height=resolved["height"],
+                resampling_method=resolved["resampling_method"])
+        return self._iris_3b_generate(params,source_image=init_image,source_tensor=cached,
             progress_callback=progress_callback,step_callback=step_callback)
 
     def _generate_inpaint_iris_3b(self, params, init_image, mask_image, progress_callback=None, step_callback=None):

@@ -229,3 +229,15 @@ export function migrateLoopGenerationStep(
     use_main_nag: step.use_main_nag ?? legacy,
   };
 }
+
+
+export function prepareIrisLoopConditions<T extends {
+  is_style_transfer?: boolean; use_input_image?: boolean; useLoopImage?: boolean; image_base64?: string;
+}>(arch: string | undefined, conditions: T[]): { conditions: T[]; needsImage: boolean } {
+  if (arch !== "iris_3b") return { conditions, needsImage: conditions.length > 0 };
+  return {
+    conditions: conditions.map(cn => cn.useLoopImage && !cn.is_style_transfer
+      ? { ...cn, use_input_image: true, image_base64: undefined } : cn),
+    needsImage: conditions.some(cn => cn.is_style_transfer && cn.useLoopImage),
+  };
+}

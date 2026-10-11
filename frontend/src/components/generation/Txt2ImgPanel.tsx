@@ -1,4 +1,6 @@
 "use client";
+import OrderedSampleReferences from "../training/OrderedSampleReferences";
+import { useIrisGenerationReferences } from "./useIrisGenerationReferences";
 import IrisPixelLoopNotice from "./IrisPixelLoopNotice";
 
 import { useState, useEffect, useCallback, useRef } from "react";
@@ -757,6 +759,8 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
   const isQwenImage21Model = currentModelInfo?.model_info?.type === "qwen_image_21";
   const isMingImageModel = currentModelInfo?.model_info?.type === "ming_image_01";
   const maxRefImages = isSenseNovaModel ? 5 : 10;
+  const isIrisGeneration = currentModelInfo?.model_info?.type === "iris_3b";
+  const irisReferences = useIrisGenerationReferences("txt2img_iris_reference_images");
 
   const [loopGenerationConfig, setLoopGenerationConfig] = useState<LoopGenerationConfig>({
     enabled: false,
@@ -1851,6 +1855,12 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
     // 400 whose message is about the wrong thing. The cached flags remain the
     // render-time hint; only the dispatch decision is re-verified.
     const modality = await resolveModality();
+    const irisFiles = irisReferences.snapshot();
+    if (modality.modelInfo?.type === "iris_3b" && irisFiles === null) {
+      alert("Wait for Iris reference images to finish loading, or resolve the image error before generating.");
+      return;
+    }
+    const requestRefImages = modality.modelInfo?.type === "iris_3b" ? irisFiles ?? [] : refImages;
     if (modality.modelInfo?.type === "ming_image_01" && modality.modelInfo.profile === "layer_decompose" && !refImages.length) {
       alert("Ming Layer requires a reference image. Add one before generating.");
       return;
@@ -2219,7 +2229,7 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
         tipo_config: tipo_config,  // TIPO config will be sent to backend
         loop_decode: mainDecodeDirective.loop_decode,
         skip_gallery: mainDecodeDirective.skip_gallery,
-        ...(refImages.length > 0 ? { ref_images: refImages } : {}),
+        ...(modality.modelInfo?.type === "iris_3b" || requestRefImages.length > 0 ? { ref_images: requestRefImages } : {}),
       }),
       prompt: processedPrompt,
       loopGroupId,
@@ -2553,7 +2563,7 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
       stepParams.loras = step.useMainLoRAs ? (mainParams.loras || []) : [];
 
       if (step.useMainRefImages ?? true) {
-        stepParams.ref_images = refImages.length > 0 ? refImages : undefined;
+        stepParams.ref_images = mainParams.ref_images ?? (refImages.length > 0 ? refImages : undefined);
       }
 
       if (step.useMainControlNets) {
@@ -3744,6 +3754,19 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
             />
           </>
         )}
+
+        {isIrisGeneration && <Card title="Iris-3B Reference Images" collapsible defaultCollapsed={false}>
+          <OrderedSampleReferences paths={irisReferences.paths} disabled={isGenerating}
+            label="Reference images"
+            description="Images guide the prompt in the order shown. Large images may exceed the model's reference token budget."
+            onBusyChange={irisReferences.uploadBusy} onChange={irisReferences.change} />
+          {irisReferences.busy && <p className="text-xs text-gray-400">Preparing reference images…</p>}
+          {irisReferences.error && <div className="space-y-1">
+            <p className="text-xs text-red-400">{irisReferences.error}</p>
+            <button type="button" disabled={isGenerating || irisReferences.busy}
+              onClick={() => irisReferences.change([])} className="text-xs text-blue-400">Clear saved reference images</button>
+          </div>}
+        </Card>}
 
         {/* Native edit / reference-conditioning images. */}
         {(currentModelInfo?.model_info?.type === "flux2" || isSenseNovaModel || isQwenImage21Model || isMingImageModel || params.vision_encoder_path) && (

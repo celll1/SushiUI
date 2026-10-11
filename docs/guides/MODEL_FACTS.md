@@ -3723,3 +3723,14 @@ Txt2Img/Img2Img/Inpaint and override ownership have actual tiny-Qwen CPU evidenc
 See [the generation-loading audit](../audits/IRIS_3B_REFERENCE_GENERATION_LOADING_CPU_AUDIT_2026_10.md). This supersedes the earlier
 ordinary-loader refusal; public ordered image-prefix generation API/UI transport
 and official-weight GPU acceptance remain pending.
+
+### Public ordered image-prefix generation (2026-10-11)
+
+Existing ref_images multipart inputs now condition the positive Qwen prefix in
+Txt2Img/Img2Img/Inpaint/Outpaint. Native sources are promoted without replacing
+learned/runtime-packed decoder parameters; learned Vision bundles retain their
+recipe/budget. Negative CFG/NAG is text-only. All three image panels have ordered
+uploads, persistence and queue/loop File snapshots; owner UI/build is pending.
+See [the public reference generation audit](../audits/IRIS_3B_REFERENCE_GENERATION_API_CPU_AUDIT_2026_10.md) for the 134-case
+CPU receipt, temporary promotion RAM cost and remaining composition/GPU gates.
+Earlier public image-prefix generation transport refusals are superseded.

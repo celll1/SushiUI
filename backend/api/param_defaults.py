@@ -555,6 +555,7 @@ IMG2TXT_DEFAULTS: Dict[str, Any] = {
 
 GENERATION_DEFAULTS: Dict[str, Any] = {
     "controlnet_images": [],
+    "ref_images": [],
     # Core
     "negative_prompt": "",
     "steps": 20,

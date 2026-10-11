@@ -95,6 +95,14 @@ class Iris3BMixin:
     def _iris_3b_generate(self, params, source_image=None, mask_image=None,
                           progress_callback=None, step_callback=None, source_tensor=None):
         params = self._iris_3b_preflight(params)
+        from core.models.iris_3b.generation_references import ordered_images,ensure_reference_encoder
+        try:
+            prefix_images=ordered_images(params.get("ref_images"))
+            if prefix_images:
+                ensure_reference_encoder(self,cancelled=lambda:self.cancel_requested)
+        except ValueError as exc:
+            from api.error_handlers import APIError
+            raise APIError(str(exc),status_code=422,code="iris_reference_invalid") from exc
         from core.models.iris_3b.control_generation import request_conditions,generation_controls
         guidance = resolve_guidance(params) | resolve_nag(params)
         components = self.iris_3b_components
@@ -168,8 +176,14 @@ class Iris3BMixin:
                         staged = te_device != 'cpu' and self.device != 'cpu'
                         was_staged=placement.suspend() if staged else False
                         if staged:torch.cuda.empty_cache()
-                        result = encode_conditioning(encoder,cfg.text_encoder,params,guidance,te_device,
-                            getattr(self,"current_model",None),cache_enabled=not adapters.has_text_adapters)
+                        try:
+                            result = encode_conditioning(encoder,cfg.text_encoder,params,guidance,te_device,
+                                getattr(self,"current_model",None),cache_enabled=not adapters.has_text_adapters,
+                                reference_images=prefix_images or None,cancelled=lambda:self.cancel_requested)
+                        except ValueError as exc:
+                            if not prefix_images:raise
+                            from api.error_handlers import APIError
+                            raise APIError(str(exc),status_code=422,code="iris_reference_invalid") from exc
                         from core.models.iris_3b.vendor.text.base import TextEncoding
                         last_conditioning = tuple(None if value is None else TextEncoding(
                             value.embeddings.detach().to('cpu'),value.mask.detach().to('cpu')) for value in result)

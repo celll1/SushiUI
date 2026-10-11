@@ -26,6 +26,8 @@ function readImage(file: File): Promise<string> {
 }
 
 interface Props {
+  label?: string;
+  description?: string;
   paths?: string[] | null;
   disabled?: boolean;
   owner?: object;
@@ -33,7 +35,7 @@ interface Props {
   onChange: (paths: string[]) => void;
 }
 
-export default function OrderedSampleReferences({ paths, disabled, owner, onBusyChange, onChange }: Props) {
+export default function OrderedSampleReferences({ label, description, paths, disabled, owner, onBusyChange, onChange }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const mounted = useRef(true);
@@ -86,8 +88,8 @@ export default function OrderedSampleReferences({ paths, disabled, owner, onBusy
     onChange(next);
   };
   return <div className="space-y-2 rounded border border-gray-700 p-2">
-    <p className="text-xs text-gray-300">Preview reference images</p>
-    <p className="text-xs text-gray-500">Images are used in the order shown. Diagnostic GT is separate.</p>
+    <p className="text-xs text-gray-300">{label ?? "Preview reference images"}</p>
+    <p className="text-xs text-gray-500">{description ?? "Images are used in the order shown. Diagnostic GT is separate."}</p>
     {values.map((path, index) => <div key={index} className="flex items-center gap-2">
       <Thumbnail path={path} />
       <span className="min-w-0 flex-1 truncate text-xs text-gray-400">{index + 1}. {path.split(/[\\/]/).pop()}</span>

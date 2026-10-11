@@ -16455,10 +16455,12 @@ components:
           example: false
         ref_images:
           type: array
+          default: []
           items:
             type: string
             format: binary
-          description: "Reference images for FLUX.2 Image Edit or SigLIP2 vision encoder conditioning (multipart upload)"
+          example: []
+          description: "Ordered multipart reference images for native image editing or vision conditioning. Iris uses Qwen image-prefix conditioning; native and learned decoder checkpoints are promoted without replacing decoder weights, learned Vision bundles retain their immutable processor/token budget. Only the positive prompt receives images; negative CFG/NAG branches remain text-only."
         loop_decode:
           type: string
           enum: [full, cheap, none]

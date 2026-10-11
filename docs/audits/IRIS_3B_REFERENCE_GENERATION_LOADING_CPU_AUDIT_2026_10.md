@@ -1,5 +1,7 @@
 # Iris reference bundle generation loading CPU audit (2026-10-11)
 
+> The later [public API/UI audit](IRIS_3B_REFERENCE_GENERATION_API_CPU_AUDIT_2026_10.md) supersedes this receipt's image-prefix transport/native opt-in pending notes. Official GPU and owner UI acceptance remain open.
+
 Ordinary Iris load_components now selects the existing strict reference-capable
 loader when a Sushi bundle declares has_vision_encoder=true. Native and learned
 text-only checkpoints retain their native path. Single and sharded bundles

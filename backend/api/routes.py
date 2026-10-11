@@ -1362,7 +1362,7 @@ async def generate_txt2img(
     use_pinned_memory: bool = Form(GENERATION_DEFAULTS["use_pinned_memory"]),
     block_swap_h2d_only: bool = Form(GENERATION_DEFAULTS["block_swap_h2d_only"]),
     block_swap_ring_size: int = Form(GENERATION_DEFAULTS["block_swap_ring_size"]),
-    ref_images: List[UploadFile] = File(default=[]),  # FLUX.2 Image Edit / Vision Encoder reference images
+    ref_images: List[UploadFile] = File(default=GENERATION_DEFAULTS["ref_images"]),  # Ordered native/VE reference images
     vision_encoder_path: Optional[str] = Form(None),  # Path to SigLIP2 vision encoder safetensors
     vae_path: Optional[str] = Form(GENERATION_DEFAULTS["vae_path"]),  # Per-generation VAE override (dir or standalone VAE)
     text_encoder_path: Optional[str] = Form(GENERATION_DEFAULTS["text_encoder_path"]),  # Per-generation TE override (SD1.5/SDXL/Iris)
@@ -2386,7 +2386,7 @@ async def generate_img2img(
     input_latent_id: Optional[str] = Form(GENERATION_DEFAULTS["input_latent_id"]),  # Loop latent passthrough: start from a cached latent instead of `image`
     skip_gallery: bool = Form(GENERATION_DEFAULTS["skip_gallery"]),  # Save to disk but skip the gallery DB record/thumbnail
     image: Optional[UploadFile] = File(None),
-    ref_images: List[UploadFile] = File(default=[]),  # FLUX.2 Image Edit / Vision Encoder reference images
+    ref_images: List[UploadFile] = File(default=GENERATION_DEFAULTS["ref_images"]),  # Ordered native/VE reference images
     db: Session = Depends(get_gallery_db)
 ):
     """Generate image from image"""
@@ -7882,7 +7882,7 @@ async def generate_inpaint(
     skip_gallery: bool = Form(GENERATION_DEFAULTS["skip_gallery"]),  # Save to disk but skip the gallery DB record/thumbnail
     image: UploadFile = File(...),
     mask: UploadFile = File(...),
-    ref_images: List[UploadFile] = File(default=[]),  # FLUX.2 Image Edit / Vision Encoder reference images
+    ref_images: List[UploadFile] = File(default=GENERATION_DEFAULTS["ref_images"]),  # Ordered native/VE reference images
     db: Session = Depends(get_gallery_db)
 ):
     """Generate inpainted image"""
@@ -8553,7 +8553,7 @@ async def generate_outpaint(
     input_latent_id: Optional[str] = Form(OUTPAINT_DEFAULTS["input_latent_id"]),  # Reserved for schema parity -- unsupported for outpaint (see validation below)
     skip_gallery: bool = Form(OUTPAINT_DEFAULTS["skip_gallery"]),  # Save to disk but skip the gallery DB record/thumbnail
     image: UploadFile = File(...),
-    ref_images: List[UploadFile] = File(default=[]),  # FLUX.2 Image Edit / Vision Encoder reference images
+    ref_images: List[UploadFile] = File(default=GENERATION_DEFAULTS["ref_images"]),  # Ordered native/VE reference images
     db: Session = Depends(get_gallery_db)
 ):
     """Generate an outpainted image: place `image` inside a larger canvas and

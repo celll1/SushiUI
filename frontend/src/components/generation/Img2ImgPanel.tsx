@@ -1,4 +1,6 @@
 "use client";
+import OrderedSampleReferences from "../training/OrderedSampleReferences";
+import { useIrisGenerationReferences } from "./useIrisGenerationReferences";
 import IrisPixelLoopNotice from "./IrisPixelLoopNotice";
 
 import { useState, useEffect, useCallback, useRef } from "react";
@@ -87,6 +89,7 @@ interface Img2ImgParams {
   ming_image_01_partition?: import("@/utils/api").QwenPartitionConfig | null;
   qwen_image_21_partition?: import("@/utils/api").QwenPartitionConfig | null;
   qwen_image_21_kv_cache?: boolean;
+  ref_images?: File[];
   prompt: string;
   negative_prompt?: string;
   steps?: number;
@@ -921,6 +924,8 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
   const isMingImageModel = currentModelInfo?.model_info?.type === "ming_image_01";
   // Qwen accepts ten images total; Img2Img already consumes one primary image.
   const maxRefImages = isSenseNovaModel ? 5 : isQwenImage21Model ? 9 : 10;
+  const isIrisGeneration = currentModelInfo?.model_info?.type === "iris_3b";
+  const irisReferences = useIrisGenerationReferences("img2img_iris_reference_images");
 
   const [loopGenerationConfig, setLoopGenerationConfig] = useState<LoopGenerationConfig>({
     enabled: false,
@@ -2371,6 +2376,12 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
     // whose message is about the wrong thing. The cached flags remain the
     // render-time hint; only the dispatch decision is re-verified.
     const modality = await resolveModality();
+    const irisFiles = irisReferences.snapshot();
+    if (modality.modelInfo?.type === "iris_3b" && irisFiles === null) {
+      alert("Wait for Iris reference images to finish loading, or resolve the image error before generating.");
+      return;
+    }
+    const requestRefImages = modality.modelInfo?.type === "iris_3b" ? irisFiles ?? [] : refImages;
     const videoMode = modality.isVideo;
     const audioMode = modality.isAudio;
     // Same freshness rule as `modality` itself (comment above): the render-time
@@ -2813,7 +2824,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
         negative_prompt: processedNegativePrompt,
         loop_decode: mainDecodeDirective.loop_decode,
         skip_gallery: mainDecodeDirective.skip_gallery,
-        ...(refImages.length > 0 ? { ref_images: refImages } : {}),
+        ...(modality.modelInfo?.type === "iris_3b" || requestRefImages.length > 0 ? { ref_images: requestRefImages } : {}),
       }),
       inputImage: imageBase64,
       prompt: processedPrompt,
@@ -3211,7 +3222,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
       stepParams.loras = step.useMainLoRAs ? (mainParams.loras || []) : [];
 
       if (step.useMainRefImages ?? true) {
-        stepParams.ref_images = refImages.length > 0 ? refImages : undefined;
+        stepParams.ref_images = mainParams.ref_images ?? (refImages.length > 0 ? refImages : undefined);
       }
 
       if (step.useMainControlNets) {
@@ -4767,6 +4778,19 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
             </div>
           </Card>
         )}
+
+        {isIrisGeneration && <Card title="Iris-3B Reference Images" collapsible defaultCollapsed={false}>
+          <OrderedSampleReferences paths={irisReferences.paths} disabled={isGenerating}
+            label="Reference images"
+            description="Images guide the prompt in the order shown. Large images may exceed the model's reference token budget."
+            onBusyChange={irisReferences.uploadBusy} onChange={irisReferences.change} />
+          {irisReferences.busy && <p className="text-xs text-gray-400">Preparing reference images…</p>}
+          {irisReferences.error && <div className="space-y-1">
+            <p className="text-xs text-red-400">{irisReferences.error}</p>
+            <button type="button" disabled={isGenerating || irisReferences.busy}
+              onClick={() => irisReferences.change([])} className="text-xs text-blue-400">Clear saved reference images</button>
+          </div>}
+        </Card>}
 
         {/* Native edit / reference-conditioning images. */}
         {(currentModelInfo?.model_info?.type === "flux2" || isSenseNovaModel || isQwenImage21Model || isMingImageModel || params.vision_encoder_path) && (

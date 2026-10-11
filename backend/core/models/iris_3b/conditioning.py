@@ -12,13 +12,15 @@ def _template_ids(encoder, name):
 
 
 def encode_conditioning(encoder, cfg, params, guidance, device, model_key=None, *, cache_identity=None, cache_enabled=True,
-                        reference_image_paths=None, cancelled=None):
+                        reference_image_paths=None, reference_images=None, cancelled=None):
     def check_cancelled():
         if cancelled is not None and cancelled():
             from .runtime import IrisCancelled
             raise IrisCancelled('Iris generation conditioning cancelled')
     check_cancelled()
-    if reference_image_paths is not None:
+    if reference_image_paths is not None and reference_images is not None:
+        raise ValueError("Iris conditioning requires paths or images, not both")
+    if reference_image_paths is not None or reference_images is not None:
         cache_enabled = False
     negative = params["negative_prompt"] if requires_negative(float(params["cfg_scale"]), guidance) else None
     nag = (guidance["nag_negative_prompt"] or params["negative_prompt"]) if nag_enabled(guidance) else None
@@ -35,7 +37,11 @@ def encode_conditioning(encoder, cfg, params, guidance, device, model_key=None, 
         return tuple(None if value is None else TextEncoding(*value) for value in cached)
     try:
         encoder.to(device)
-        if reference_image_paths is None:
+        if reference_images is not None:
+            from .generation_references import owned_rgb
+            with owned_rgb(reference_images,cancelled=cancelled) as images:
+                positive = encoder.encode([params["prompt"]],[images],cancelled=cancelled)
+        elif reference_image_paths is None:
             positive = encoder.encode([params["prompt"]])
         else:
             from .training_references import load_rows

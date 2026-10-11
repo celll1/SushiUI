@@ -1,4 +1,6 @@
 "use client";
+import OrderedSampleReferences from "../training/OrderedSampleReferences";
+import { useIrisGenerationReferences } from "./useIrisGenerationReferences";
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -116,6 +118,7 @@ interface InpaintParams {
   ming_image_01_partition?: import("@/utils/api").QwenPartitionConfig | null;
   qwen_image_21_partition?: import("@/utils/api").QwenPartitionConfig | null;
   qwen_image_21_kv_cache?: boolean;
+  ref_images?: File[];
   prompt: string;
   negative_prompt?: string;
   steps?: number;
@@ -1220,6 +1223,8 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
   // FLUX.2 has no backend-enforced cap; 10 is this UI's own upload-grid limit.
   const isSenseNovaModel = currentModelInfo?.model_info?.type === "sensenova";
   const maxRefImages = isSenseNovaModel ? 5 : 10;
+  const isIrisGeneration = currentModelInfo?.model_info?.type === "iris_3b";
+  const irisReferences = useIrisGenerationReferences("inpaint_iris_reference_images");
 
   const [loopGenerationConfig, setLoopGenerationConfig] = useState<LoopGenerationConfig>({
     enabled: false,
@@ -3270,6 +3275,12 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
     // tab), and routing an image request at a video model costs a 400 about the
     // wrong thing. The cached flag stays the render-time hint.
     const modality = await resolveModality();
+    const irisFiles = irisReferences.snapshot();
+    if (modality.modelInfo?.type === "iris_3b" && irisFiles === null) {
+      alert("Wait for Iris reference images to finish loading, or resolve the image error before generating.");
+      return;
+    }
+    const requestRefImages = modality.modelInfo?.type === "iris_3b" ? irisFiles ?? [] : refImages;
     if (modality.modelInfo?.type === "ming_image_01" && modality.modelInfo.profile === "layer_decompose") {
       alert("Ming Layer supports txt2img with references and img2img. Load the Design checkpoint for inpaint.");
       return;
@@ -3584,7 +3595,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
         negative_prompt: processedNegativePrompt,
         loop_decode: mainDecodeDirective.loop_decode,
         skip_gallery: mainDecodeDirective.skip_gallery,
-        ...(refImages.length > 0 ? { ref_images: refImages } : {}),
+        ...(modality.modelInfo?.type === "iris_3b" || requestRefImages.length > 0 ? { ref_images: requestRefImages } : {}),
       }),
       inputImage: inputImagePreview,
       maskImage: maskImage,
@@ -3840,7 +3851,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
       stepParams.loras = step.useMainLoRAs ? (mainParams.loras || []) : [];
 
       if (step.useMainRefImages ?? true) {
-        stepParams.ref_images = refImages.length > 0 ? refImages : undefined;
+        stepParams.ref_images = mainParams.ref_images ?? (refImages.length > 0 ? refImages : undefined);
       }
 
       if (step.useMainControlNets) {
@@ -5634,6 +5645,19 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
         </Card>
         )}
 
+
+        {isIrisGeneration && <Card title="Iris-3B Reference Images" collapsible defaultCollapsed={false}>
+          <OrderedSampleReferences paths={irisReferences.paths} disabled={isGenerating}
+            label="Reference images"
+            description="Images guide the prompt in the order shown. Large images may exceed the model's reference token budget."
+            onBusyChange={irisReferences.uploadBusy} onChange={irisReferences.change} />
+          {irisReferences.busy && <p className="text-xs text-gray-400">Preparing reference images…</p>}
+          {irisReferences.error && <div className="space-y-1">
+            <p className="text-xs text-red-400">{irisReferences.error}</p>
+            <button type="button" disabled={isGenerating || irisReferences.busy}
+              onClick={() => irisReferences.change([])} className="text-xs text-blue-400">Clear saved reference images</button>
+          </div>}
+        </Card>}
 
         {/* FLUX.2 Image Edit / SenseNova U1.5 / Vision Encoder: Reference Images */}
         {!isVideo && (currentModelInfo?.model_info?.type === "flux2" || isSenseNovaModel || params.vision_encoder_path) && (

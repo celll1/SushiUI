@@ -3613,3 +3613,14 @@ precedes the common TE LR and preserves explicit0. ReLoRA/Control TE adapters
 and vision/reference training remain refused; official 4B GPU acceptance and
 owner UI/build are pending. See the latest TE sections in
 [IRIS_3B_DESIGN.md](IRIS_3B_DESIGN.md).
+
+
+### Iris ReLoRA effective-weight EMA foundation
+
+Public ReLoRA remains refused. Its CPU foundation now averages the FP32 dense
+`base + LoRA delta` weights across merge/reinit, with ordinary EMA for auxiliary
+structural/REPA parameters. EMA companions carry the averaged base and zero-delta
+adapters; full shadow/RNG/optimizer continuation and dense decoder exports are
+verified on tiny models. Shadow storage costs four bytes per averaged parameter,
+and EMA checkpoints/rollback require additional disk. CUDA/fused/offload and
+official-weight acceptance remain pending. See [IRIS_3B_DESIGN.md](IRIS_3B_DESIGN.md).

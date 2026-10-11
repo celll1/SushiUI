@@ -5480,6 +5480,12 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 as a separate, loadable checkpoint alongside each normal checkpoint
                 (run name suffix &quot;_ema&quot;).
               </p>
+              {isIris3BModel && trainingMethod === "relora" && useEma && (
+                <p className="text-xs text-amber-400">
+                  Iris ReLoRA EMA keeps dense FP32 weights, including enabled text-encoder targets.
+                  Allow extra RAM/VRAM at 4 bytes per averaged parameter and larger checkpoints.
+                </p>
+              )}
               {useEma && emaDecay !== undefined && emaUpdateEvery !== undefined && emaDevice !== undefined && (
                 <div className="grid grid-cols-3 gap-3">
                   <div>

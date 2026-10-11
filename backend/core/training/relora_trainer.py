@@ -372,9 +372,13 @@ class ReLoRATrainer(LoRATrainer):
         estimate = super()._estimate_checkpoint_set_bytes(parts)
         if not getattr(self, "is_iris_3b", False) or parts:
             return estimate
-        from core.models.iris_3b.relora_artifacts import native_base
+        from core.models.iris_3b.relora_artifacts import native_base,bundled_decoder
         with native_base(self.transformer) as model:
             base_bytes = sum(value.numel() * value.element_size() for value in model.state_dict().values())
+        decoder=bundled_decoder(self)
+        if decoder is not None:
+            with native_base(decoder) as model:
+                base_bytes+=sum(value.numel()*value.element_size() for value in model.state_dict().values())
         copies = 2 if getattr(self, "use_ema", False) else 1
         extra = 0
         if copies == 2:
@@ -464,6 +468,25 @@ class ReLoRATrainer(LoRATrainer):
               f"(global step {global_step}): {result}")
 
 
+    def _setup_ema(self):
+        super()._setup_ema()
+        if getattr(self,"is_iris_3b",False) and self.use_ema:
+            from core.models.iris_3b.relora_ema import setup
+            setup(self)
+
+    def _update_ema(self):
+        if getattr(self,"is_iris_3b",False) and getattr(self,"use_ema",False):
+            from core.models.iris_3b.relora_ema import update
+            return update(self)
+        return super()._update_ema()
+
+    def _save_ema_checkpoint(self, step: int, epoch: int):
+        if getattr(self,"is_iris_3b",False) and getattr(self,"use_ema",False):
+            from core.models.iris_3b.relora_ema import zero_adapter_ups
+            with zero_adapter_ups(self):
+                return super()._save_ema_checkpoint(step,epoch)
+        return super()._save_ema_checkpoint(step,epoch)
+
     def load_training_state(self, step: int) -> Optional[dict]:
         from core.models.iris_3b.relora_artifacts import resume_identity
         with resume_identity(self, step):
@@ -477,6 +500,10 @@ class ReLoRATrainer(LoRATrainer):
     def load_ema_state(self, step: int) -> bool:
         from core.models.iris_3b.relora_artifacts import resume_identity
         with resume_identity(self, step):
+            if getattr(self,"is_iris_3b",False) and getattr(self,"use_ema",False):
+                from core.models.iris_3b.relora_ema import restore
+                path=self.output_dir/f"{self.run_name}_step_{step:06d}_ema_state.pt"
+                return restore(self,path,step)
             return super().load_ema_state(step)
 
     def save_training_state(self, step: int, epoch: int, batch_idx: int, multi_noise_timesteps: int = 1):

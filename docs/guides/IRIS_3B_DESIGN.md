@@ -5536,3 +5536,54 @@ option generator/check agree. Frontend static review confirms method refusal
 still comes from served capabilities; owner build/type-check remains pending.
 Main remains7d24f293; observed GPU usage was20074MiB/100%, so no GPU acceptance
 was attempted. No server lifecycle command was issued.
+
+
+## ReLoRA effective-weight EMA
+
+The previous factor-only EMA changed its prediction during a merge/reinit with
+no intervening optimizer update: the tiny CPU reproducer differed by0.10538.
+Iris ReLoRA now maintains an FP32 shadow of every adapted effective linear weight
+`W_base + scale * B @ A`. At each applied EMA cadence the shadow follows
+`S = decay**k * S + (1-decay**k) * W_effective`, where k is ema_update_every.
+Merge/reinit leaves S unchanged. Other trainable structural/REPA parameters retain
+ordinary parameter EMA. Native LoRA/Full and non-Iris ReLoRA behavior is unchanged.
+
+EMA export temporarily installs the dense shadow into the original weights and
+zeros the adapter up factors. The native companion therefore carries the EMA
+model itself, with an ordinary zero-delta adapter artifact for the established
+loader/session contract. Disk-backed stashes restore DiT and decoder live weights
+on write failure. Shadow resume requires complete names, shapes, FP32 finite
+values and a valid update counter; old factor-only states are refused explicitly.
+The decoder-bundling decision is shared by export and initial capacity estimation,
+so a TE companion is counted for both live and EMA base copies.
+
+This costs four bytes per adapted dense weight plus auxiliary trainable parameters
+in the selected EMA shadow storage. EMA state files also contain those dense
+weights; exports need rollback disk space and CPU EMA requires dense transfers.
+Startup reports exact shadow GiB. Official-weight memory, transfer latency,
+CUDA/offload/fused combinations and public ReLoRA acceptance remain pending.
+The trainer retains its state after the shared train-end cleanup so callers can
+inspect outputs or continue training, as the existing trainer contract requires.
+
+`iris_3b_relora_ema_test.py` verifies the independent EMA recurrence, cadence1/2,
+merge prediction invariance, native/hybrid, DiT+TE and TE-only, hybrid REPA,
+loadable EMA companion conditioning/DiT prediction, full optimizer/live/EMA/RNG
+continuation, seven malformed/old state refusals, export failure restoration
+for both components and TE-aware first-save capacity. All9 new CPU cases and
+33 related bundle/retention/text artifact/ordinary EMA cases pass. Receipt:
+TEMP/iris-relora-ema-complete.txt. Four changed backend files compile and the
+normal API-root plus three production modules import with CUDA uninitialized.
+The integration goal remains active.
+
+Final verification:113 unique CPU cases pass (42 EMA/bundle/retention/artifact
+cases,70 shared-LR/no-EMA ReLoRA continuation cases and1 served frontend contract
+case). The9 EMA cases pass again after the transfer policy is finalized, with
+CPU shadow reads using completed transfers; the hybrid EMA REPA sidecar is also
+verified against exact projector shadow values. All6 served frontend method/
+restore cases pass. Receipts: TEMP/iris-relora-ema-resume-regression.txt,
+iris-relora-ema-transfer-final.txt, iris-relora-ema-repa-export.txt and
+iris-relora-ema-frontend.txt. UI static review confirms the new dense EMA memory
+notice is limited to Iris+ReLoRA+EMA; schema defaults, method refusal and outgoing
+parameters remain unchanged. Owner build/type-check are pending. The385-option
+generator/check agree. Main remains7d24f293; latest observed GPU usage3558MiB/13%
+was active, so no GPU acceptance was attempted.

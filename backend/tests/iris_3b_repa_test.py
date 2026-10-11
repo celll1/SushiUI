@@ -116,11 +116,19 @@ def test_shared_train_projector_group_sidecar_and_optimizer_resume(tmp_path,monk
             repa_encoder_resolution=16,repa_weight=.6,repa_proj_lr_factor=2.,lr_warmup_steps=0))
     options['train_config'].update(partition_options or {})
     owner=kind(**options)
+    from iris_3b_partition_crop_loss_test import spy_actual_crop
+    from iris_3b_partition_regularization_test import spy_regularizers
+    crop_calls=spy_actual_crop(monkeypatch) if owner.config.get('crop_decode_loss_enable') else None
+    regularizer_calls=spy_regularizers(monkeypatch,(32,32)) if owner.config.get('regularization_type')=='both' else None
     def train(trainer,steps):
+        from core.training.losses.regularization import setup_regularization_losses
+        from core.models.iris_3b.training_contract import CROP_LOSS_KEYS
+        setup_regularization_losses(trainer,trainer.config)
+        crop={key:trainer.config[key] for key in CROP_LOSS_KEYS if key in trainer.config}
         trainer.train([data],num_epochs=steps,total_steps=steps,batch_size=1,
             resume_from_checkpoint=trainer.resume_from_checkpoint,optimizer_type="adamw",lr_scheduler_type="constant",
             save_every_n_steps=1,sample_every_n_steps=0,enable_bucketing=False,base_resolutions=[32],
-            text_encoding_mode="pre_encoded_cache",latent_encoding_mode="onthefly_gpu")
+            text_encoding_mode="pre_encoded_cache",latent_encoding_mode="onthefly_gpu",**crop)
     before=deepcopy(owner.repa_projector.state_dict())
     try:
         train(owner,1)
@@ -147,6 +155,11 @@ def test_shared_train_projector_group_sidecar_and_optimizer_resume(tmp_path,monk
             train(resumed,2)
             assert loaded==[True]
             assert (resumed.output_dir/"repa_step_000002.safetensors").is_file()
+            if crop_calls is not None:assert crop_calls and any(value>0 for value in crop_calls)
+            if regularizer_calls is not None:
+                assert all(values for values in regularizer_calls.values())
+                for name,values in regularizer_calls.items():
+                    if owner.config.get(name+'_penalty_mode')=='abs':assert any(value>0 for value in values)
         finally:
             resumed.cleanup()
     finally:

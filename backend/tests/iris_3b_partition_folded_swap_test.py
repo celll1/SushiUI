@@ -114,6 +114,9 @@ def test_actual_folded_repa_projector_latest_swap(tmp_path,monkeypatch,method):
     active=emulate_cuda_contract(monkeypatch);actual_constructor(monkeypatch,method)
     options=dict(blocks_to_swap=1,block_swap_h2d_only=False,dit_partition_training_enabled=True,
         dit_partition_mode='fixed',dit_partition_fixed_count=4,dit_partition_halo_tokens=2,
+        regularization_type='both',snr_penalty_mode='abs',energy_penalty_mode='abs',
+        crop_decode_loss_enable=True,crop_decode_loss_weight=.2,crop_decode_loss_metric='mse',
+        crop_decode_loss_out_cells=8,crop_decode_loss_snr_range='',
         blockskip_enable=True,blockskip_front=1,blockskip_back=0,dit_rewiring_mode='inherit',dit_rewiring_spec=None)
     actual(tmp_path,monkeypatch,method,False,3,'latest',partition_options=options)
     assert active and all(conductor.engine.stats().d2h_bytes>0 for conductor in active)

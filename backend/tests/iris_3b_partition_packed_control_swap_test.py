@@ -41,10 +41,6 @@ def observe(monkeypatch,format):
         def run(*args,**kwargs):
             frozen={key:bytes_of(value) for key,value in owner.transformer.state_dict().items()}
             before=deepcopy(owner.controlnet.state_dict())
-            from core.training.losses.regularization import setup_regularization_losses
-            from core.models.iris_3b.training_contract import CROP_LOSS_KEYS
-            setup_regularization_losses(owner,owner.config)
-            kwargs.update({key:owner.config[key] for key in CROP_LOSS_KEYS if key in owner.config})
             result=train(*args,**kwargs)
             for key,value in owner.transformer.state_dict().items():assert torch.equal(bytes_of(value),frozen[key]),key
             assert any(not torch.equal(value,owner.controlnet.state_dict()[key]) for key,value in before.items())

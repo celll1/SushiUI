@@ -86,3 +86,14 @@ prior broad Full body-gradient comparison claims are superseded by the
 explicitly unfrozen rerun in [region Block Swap audit](IRIS_3B_PARTITION_BLOCK_SWAP_CPU_AUDIT_2026_10.md).
 That audit also supersedes region Block Swap refusal for its native/residual
 conventional-optimizer scope; hybrid and fused ownership remain refused.
+
+## Common actual-helper auxiliary correction
+
+The shared Full/LoRA projector helper initially forwarded crop/regularization
+settings only into the constructor. Its update/sidecar/resume observations remain
+valid; active auxiliary execution in that helper was not established. Corrected
+runner-equivalent loss initialization and crop forwarding, plus direct loss-call
+spies, are recorded in [common REPA auxiliary audit](IRIS_3B_COMMON_REPA_AUXILIARY_CPU_AUDIT_2026_10.md).
+The public Control helper now verifies enabled crop/SNR/Energy as well.
+Independent gradient oracles and the separate actual MNT/GAS helper retain
+their original scope.

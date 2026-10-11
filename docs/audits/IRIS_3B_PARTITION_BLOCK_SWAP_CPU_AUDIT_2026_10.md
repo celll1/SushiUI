@@ -84,3 +84,11 @@ The subsequent [native folded-region swap audit](IRIS_3B_PARTITION_FOLDED_BLOCK_
 supersedes the earlier folded BlockSkip + Block Swap refusal for Iris native
 region training with conventional host-gradient accumulation. Existing GPU,
 foreign/non-region, residual/hybrid and extended-composition boundaries remain.
+
+## Projector-helper auxiliary scope correction
+
+The common actual Full/LoRA projector driver used constructor crop/regularization
+settings without activating them in its direct train call. That driver required
+correction; separate MNT/GAS continuation and independent gradient oracles were
+not affected. Current explicit runner-equivalent loss setup/forwarding and
+whole-canvas loss-call evidence are in [common REPA auxiliary audit](IRIS_3B_COMMON_REPA_AUXILIARY_CPU_AUDIT_2026_10.md).

@@ -863,3 +863,13 @@ Control/projector, optimizer/scheduler and Python/PyTorch RNG match within the
 stated CPU scope. Older optimizer sidecars are explicitly retained.
 See [Control continuation audit](../audits/IRIS_3B_PARTITION_CONTROL_SWAP_CONTINUATION_CPU_AUDIT_2026_10.md).
 Physical CUDA, broader compositions/full workers and owner UI remain open.
+
+## Common REPA auxiliary acceptance correction (2026-10-12)
+
+Full/LoRA actual-projector helpers now initialize configured regularizers and
+forward crop arguments to train. Public Standard/LLLite region helpers verify
+positive crop/SNR/Energy execution, including native/residual/hybrid and scoped
+swap/folding. Earlier constructor-only auxiliary claims are corrected;
+production runner already had the wiring.
+See [common REPA auxiliary audit](../audits/IRIS_3B_COMMON_REPA_AUXILIARY_CPU_AUDIT_2026_10.md).
+Physical CUDA, broader compositions/full workers and owner UI remain open.

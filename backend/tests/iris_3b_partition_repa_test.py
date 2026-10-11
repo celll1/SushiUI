@@ -146,7 +146,18 @@ def test_actual_public_control_region_projector_resume(tmp_path,monkeypatch,kind
     settings=dict(repa_enable=True,repa_encoder_source='siglip2',repa_siglip2_repo='tiny-test',
         repa_align_depth=0,repa_encoder_resolution=16,repa_weight=.6,repa_proj_lr_factor=2.,
         dit_partition_training_enabled=True,dit_partition_mode='fixed',dit_partition_fixed_count=4,
-        dit_partition_halo_tokens=2)
+        dit_partition_halo_tokens=2,regularization_type='both',snr_penalty_mode='abs',energy_penalty_mode='abs',
+        crop_decode_loss_enable=True,crop_decode_loss_weight=.2,crop_decode_loss_metric='mse',
+        crop_decode_loss_out_cells=8,crop_decode_loss_snr_range='')
+    from iris_3b_partition_crop_loss_test import spy_actual_crop
+    from iris_3b_partition_regularization_test import spy_regularizers
+    crop_calls=spy_actual_crop(monkeypatch);regularizer_calls=spy_regularizers(monkeypatch,(32,32))
+    def run(trainer,steps):
+        from core.training.losses.regularization import setup_regularization_losses
+        from core.models.iris_3b.training_contract import CROP_LOSS_KEYS
+        setup_regularization_losses(trainer,trainer.config)
+        crop={key:trainer.config[key] for key in CROP_LOSS_KEYS if key in trainer.config}
+        trainer.train([data],total_steps=steps,**options,**crop)
     process,train,network=prepare(root,output,'preprocessor','cpu_prefetch',control_type=kind,**settings)
     owner,_=runner_constructor(process,train,network,root,output)
     data.items[0]['reference_images']=[data.items[0]['image_path']]
@@ -155,7 +166,7 @@ def test_actual_public_control_region_projector_resume(tmp_path,monkeypatch,kind
         text_encoding_mode='cpu_prefetch',latent_encoding_mode='onthefly_gpu')
     before=deepcopy(owner.repa_projector.state_dict())
     try:
-        owner.train([data],total_steps=2,**options)
+        run(owner,2)
         saved=deepcopy(owner.repa_projector.state_dict())
         saved_optimizer=deepcopy(owner.optimizer.state_dict())
         assert any(not torch.equal(before[key],value) for key,value in saved.items())
@@ -176,9 +187,11 @@ def test_actual_public_control_region_projector_resume(tmp_path,monkeypatch,kind
         monkeypatch.setattr(resumed,'load_optimizer_state',load)
         try:
             assert all(torch.equal(value,resumed.repa_projector.state_dict()[key]) for key,value in saved.items())
-            resumed.train([data],total_steps=4,**options)
+            run(resumed,4)
             assert loaded==[True]
             assert resumed._is_complete_controlnet_checkpoint(output/'public_step_000004.safetensors')
+            assert crop_calls and any(value>0 for value in crop_calls)
+            assert all(values and any(value>0 for value in values) for values in regularizer_calls.values())
         finally:resumed.cleanup()
     finally:owner.cleanup()
 

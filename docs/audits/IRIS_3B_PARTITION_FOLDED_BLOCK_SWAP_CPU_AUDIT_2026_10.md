@@ -87,3 +87,12 @@ These are tiny FP32/synthetic teacher fixtures and CPU transfer emulation.
 Official-weight CUDA/BF16/packed, reference, broader outpaint/summary/REPA
 compositions and live worker/UI acceptance remain open. CPU evidence does not
 accept the physical CUDA implementation or every exposed optimizer.
+
+## Subsequent actual REPA auxiliary acceptance
+
+The native Full/LoRA folded+swap projector continuation cases now explicitly
+enable crop MSE and both absolute-mode regularizers and observe positive
+whole-canvas losses through the corrected common driver. Projector ownership,
+sidecar/latest and optimizer-load assertions remain. This is a two-case CPU
+MNT1/GAS1 composition, separate from the earlier gradient and MNT/GAS receipts.
+See [common REPA auxiliary audit](IRIS_3B_COMMON_REPA_AUXILIARY_CPU_AUDIT_2026_10.md).

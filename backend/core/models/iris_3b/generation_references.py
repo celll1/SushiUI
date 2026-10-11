@@ -63,3 +63,41 @@ def ensure_reference_encoder(owner,*,max_reference_tokens=None,cancelled=None):
     components['config'].text_encoder=replacement.cfg
     components['reference_recipe']=recipe
     return replacement
+
+
+@contextmanager
+def request_vision_source(owner, path, *, max_reference_tokens=None, cancelled=None):
+    if path is None or path == '':
+        yield
+        return
+    components = owner.iris_3b_components
+    saved = {key: components[key] for key in ('text_encoder', 'tokenizer')}
+    cfg = components['config']
+    original_cfg = cfg.text_encoder
+    missing = object()
+    recipe = components.get('reference_recipe', missing)
+    try:
+        try:
+            if not isinstance(path, str):
+                raise ValueError('Iris vision_encoder_path requires a string or null')
+            from .encoder_override import inspect_encoder
+            inspect_encoder(path, original_cfg)
+            from .reference_loading import select_training_vision
+            source = ensure_reference_encoder(owner, max_reference_tokens=max_reference_tokens, cancelled=cancelled)
+            selected = select_training_vision(source, path, cancelled=cancelled)
+            check_cancelled(cancelled)
+            components['text_encoder'] = selected
+            components['tokenizer'] = selected.tokenizer
+            cfg.text_encoder = selected.cfg
+            components['reference_recipe'] = selected.conditioning_recipe()
+        except ValueError as exc:
+            from api.error_handlers import APIError
+            raise APIError(str(exc), status_code=422, code="iris_reference_invalid") from exc
+        yield
+    finally:
+        components.update(saved)
+        cfg.text_encoder = original_cfg
+        if recipe is missing:
+            components.pop('reference_recipe', None)
+        else:
+            components['reference_recipe'] = recipe

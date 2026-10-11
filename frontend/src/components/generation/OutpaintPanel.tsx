@@ -17,6 +17,8 @@ import Button from "../common/Button";
 import Slider from "../common/Slider";
 import Select from "../common/Select";
 import ModelLoadSection from "../common/ModelLoadSection";
+import OrderedSampleReferences from "../training/OrderedSampleReferences";
+import { useIrisGenerationReferences } from "./useIrisGenerationReferences";
 import LoRASelector from "../common/LoRASelector";
 import ControlNetSelector from "../common/ControlNetSelector";
 import GenerationQueue from "../common/GenerationQueue";
@@ -625,6 +627,8 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
   const [isMounted, setIsMounted] = useState(false);
   const [isInitialLoad, setIsInitialLoad] = useState(true);
   const currentModelInfo = modelInfo ? { loaded: true, model_info: modelInfo } : null;
+  const isIrisGeneration = currentModelInfo?.model_info?.type === "iris_3b";
+  const irisReferences = useIrisGenerationReferences("outpaint_iris_reference_images");
   useEffect(() => {
     setParams((prev) => {
       const next = normalizeIrisGenerationSwap(currentModelInfo?.model_info?.type,
@@ -1982,6 +1986,11 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
     // whose message is about the wrong thing. The cached flags remain the
     // render-time hint; only the dispatch decision is re-verified.
     const modality = await resolveModality();
+    const irisFiles = irisReferences.snapshot();
+    if (modality.modelInfo?.type === "iris_3b" && irisFiles === null) {
+      alert("Wait for Iris reference images to finish loading, or resolve the image error before generating.");
+      return;
+    }
     if (modality.modelInfo?.type === "ming_image_01" && modality.modelInfo.profile === "layer_decompose") {
       alert("Ming Layer supports txt2img with references and img2img. Load the Design checkpoint for outpaint.");
       return;
@@ -2208,6 +2217,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
       panel: "outpaint",
       params: {
         ...params,
+        ...(modality.modelInfo?.type === "iris_3b" ? { ref_images: irisFiles ?? [] } : {}),
         prompt: processedPrompt,
         negative_prompt: processedNegativePrompt,
         // Frozen at enqueue: the dispatcher has no view of this panel's UI state.
@@ -3241,6 +3251,19 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
           onPidFastLargeDecodeChange={(value) => setParams({ ...params, pid_fast_large_decode: value })}
           storageKeyPrefix="outpaint"
         />
+
+        {isIrisGeneration && <Card title="Iris-3B Reference Images" collapsible defaultCollapsed={false}>
+          <OrderedSampleReferences paths={irisReferences.paths} disabled={isGenerating}
+            label="Reference images"
+            description="Images guide the prompt in the order shown. Large images may exceed the model's reference token budget."
+            onBusyChange={irisReferences.uploadBusy} onChange={irisReferences.change} />
+          {irisReferences.busy && <p className="text-xs text-gray-400">Preparing reference images…</p>}
+          {irisReferences.error && <div className="space-y-1">
+            <p className="text-xs text-red-400">{irisReferences.error}</p>
+            <button type="button" disabled={isGenerating || irisReferences.busy}
+              onClick={() => irisReferences.change([])} className="text-xs text-blue-400">Clear saved reference images</button>
+          </div>}
+        </Card>}
 
         <GenerationLeadGrid
           prompt={promptPanel}

@@ -4793,7 +4793,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
         </Card>}
 
         {/* Native edit / reference-conditioning images. */}
-        {(currentModelInfo?.model_info?.type === "flux2" || isSenseNovaModel || isQwenImage21Model || isMingImageModel || params.vision_encoder_path) && (
+        {!isIrisGeneration && (currentModelInfo?.model_info?.type === "flux2" || isSenseNovaModel || isQwenImage21Model || isMingImageModel || params.vision_encoder_path) && (
           <Card
             title={
               currentModelInfo?.model_info?.type === "flux2"

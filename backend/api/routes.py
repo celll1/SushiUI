@@ -1363,7 +1363,7 @@ async def generate_txt2img(
     block_swap_h2d_only: bool = Form(GENERATION_DEFAULTS["block_swap_h2d_only"]),
     block_swap_ring_size: int = Form(GENERATION_DEFAULTS["block_swap_ring_size"]),
     ref_images: List[UploadFile] = File(default=GENERATION_DEFAULTS["ref_images"]),  # Ordered native/VE reference images
-    vision_encoder_path: Optional[str] = Form(None),  # Path to SigLIP2 vision encoder safetensors
+    vision_encoder_path: Optional[str] = Form(GENERATION_DEFAULTS["vision_encoder_path"], description="SD/SDXL: SigLIP2 weights. Iris: compatible local Qwen3-VL directory supplying Vision weights only, retaining the loaded decoder and tokenizer. Iris selection applies to one request and is restored on success, failure or cancellation."),
     vae_path: Optional[str] = Form(GENERATION_DEFAULTS["vae_path"]),  # Per-generation VAE override (dir or standalone VAE)
     text_encoder_path: Optional[str] = Form(GENERATION_DEFAULTS["text_encoder_path"]),  # Per-generation TE override (SD1.5/SDXL/Iris)
     pid_sr_output: str = Form(GENERATION_DEFAULTS["pid_sr_output"]),  # PiD decoder only: "4x" | "original"
@@ -1501,7 +1501,7 @@ async def generate_txt2img(
         # Load / reuse Vision Encoder if path provided (SD/SDXL only; FLUX.2 uses its own path)
         is_flux2 = pipeline_manager.current_model_info and \
                    pipeline_manager.current_model_info.get("type") == "flux2"
-        if vision_encoder_path and not is_flux2:
+        if vision_encoder_path and not is_flux2 and (pipeline_manager.current_model_info or {}).get('type') != 'iris_3b':
             pipeline_manager.load_vision_encoder(vision_encoder_path)
         elif not vision_encoder_path and not is_flux2:
             # No VE path supplied — keep existing VE if already loaded (allows sticky sessions)
@@ -1595,6 +1595,7 @@ async def generate_txt2img(
             "ref_images": ref_image_list,  # FLUX.2 Image Edit reference images
             "vae_path": vae_path,
             "text_encoder_path": text_encoder_path,
+            "vision_encoder_path": vision_encoder_path,
             "pid_sr_output": pid_sr_output,
             "pid_use_gemma": pid_use_gemma,
             "pid_low_vram": pid_low_vram,
@@ -2370,7 +2371,7 @@ async def generate_img2img(
     tipo_config: str = Form("{}"),  # JSON string of TIPO config
     preview_predicted_x0: bool = Form(False),  # Show predicted x0 in preview instead of current latent
     preview_decoder: str = Form("matrix"),  # Live-preview decoder for FLUX.2-VAE models: "matrix" | "taef2"
-    vision_encoder_path: Optional[str] = Form(None),  # Path to SigLIP2 vision encoder safetensors
+    vision_encoder_path: Optional[str] = Form(GENERATION_DEFAULTS["vision_encoder_path"], description="SD/SDXL: SigLIP2 weights. Iris: compatible local Qwen3-VL directory supplying Vision weights only, retaining the loaded decoder and tokenizer. Iris selection applies to one request and is restored on success, failure or cancellation."),
     vae_path: Optional[str] = Form(GENERATION_DEFAULTS["vae_path"]),  # Per-generation VAE override (dir or standalone VAE)
     text_encoder_path: Optional[str] = Form(GENERATION_DEFAULTS["text_encoder_path"]),  # Per-generation TE override (SD1.5/SDXL/Iris)
     pid_sr_output: str = Form(GENERATION_DEFAULTS["pid_sr_output"]),  # PiD decoder only: "4x" | "original"
@@ -2525,7 +2526,7 @@ async def generate_img2img(
             print(f"[FLUX.2 Image Edit] Loaded {len(ref_image_list)} reference image(s)")
         # Load Vision Encoder if requested (non-FLUX.2 only)
         is_flux2 = pipeline_manager.current_model_info and pipeline_manager.current_model_info.get("type") == "flux2"
-        if vision_encoder_path and not is_flux2:
+        if vision_encoder_path and not is_flux2 and (pipeline_manager.current_model_info or {}).get('type') != 'iris_3b':
             pipeline_manager.load_vision_encoder(vision_encoder_path)
 
         _override_meta = apply_overrides(
@@ -2539,6 +2540,7 @@ async def generate_img2img(
             "prompt": prompt,
             "vae_path": vae_path,
             "text_encoder_path": text_encoder_path,
+            "vision_encoder_path": vision_encoder_path,
             "pid_sr_output": pid_sr_output,
             "pid_use_gemma": pid_use_gemma,
             "pid_low_vram": pid_low_vram,
@@ -7865,7 +7867,7 @@ async def generate_inpaint(
     tipo_config: str = Form("{}"),  # JSON string of TIPO config
     preview_predicted_x0: bool = Form(False),  # Show predicted x0 in preview instead of current latent
     preview_decoder: str = Form("matrix"),  # Live-preview decoder for FLUX.2-VAE models: "matrix" | "taef2"
-    vision_encoder_path: Optional[str] = Form(None),  # Path to SigLIP2 vision encoder safetensors
+    vision_encoder_path: Optional[str] = Form(GENERATION_DEFAULTS["vision_encoder_path"], description="SD/SDXL: SigLIP2 weights. Iris: compatible local Qwen3-VL directory supplying Vision weights only, retaining the loaded decoder and tokenizer. Iris selection applies to one request and is restored on success, failure or cancellation."),
     vae_path: Optional[str] = Form(GENERATION_DEFAULTS["vae_path"]),  # Per-generation VAE override (dir or standalone VAE)
     text_encoder_path: Optional[str] = Form(GENERATION_DEFAULTS["text_encoder_path"]),  # Per-generation TE override (SD1.5/SDXL/Iris)
     pid_sr_output: str = Form(GENERATION_DEFAULTS["pid_sr_output"]),  # PiD decoder only: "4x" | "original"
@@ -8033,7 +8035,7 @@ async def generate_inpaint(
             print(f"[FLUX.2 Image Edit] Loaded {len(ref_image_list)} reference image(s)")
         # Load Vision Encoder if requested (non-FLUX.2 only)
         is_flux2 = pipeline_manager.current_model_info and pipeline_manager.current_model_info.get("type") == "flux2"
-        if vision_encoder_path and not is_flux2:
+        if vision_encoder_path and not is_flux2 and (pipeline_manager.current_model_info or {}).get('type') != 'iris_3b':
             pipeline_manager.load_vision_encoder(vision_encoder_path)
 
         _override_meta = apply_overrides(
@@ -8047,6 +8049,7 @@ async def generate_inpaint(
             "prompt": prompt,
             "vae_path": vae_path,
             "text_encoder_path": text_encoder_path,
+            "vision_encoder_path": vision_encoder_path,
             "pid_sr_output": pid_sr_output,
             "pid_use_gemma": pid_use_gemma,
             "pid_low_vram": pid_low_vram,
@@ -8537,7 +8540,7 @@ async def generate_outpaint(
     tipo_config: str = Form("{}"),  # JSON string of TIPO config
     preview_predicted_x0: bool = Form(OUTPAINT_DEFAULTS["preview_predicted_x0"]),  # Show predicted x0 in preview instead of current latent
     preview_decoder: str = Form("matrix"),  # Live-preview decoder for FLUX.2-VAE models: "matrix" | "taef2"
-    vision_encoder_path: Optional[str] = Form(OUTPAINT_DEFAULTS["vision_encoder_path"]),  # Path to SigLIP2 vision encoder safetensors
+    vision_encoder_path: Optional[str] = Form(OUTPAINT_DEFAULTS["vision_encoder_path"], description="SD/SDXL: SigLIP2 weights. Iris: compatible local Qwen3-VL directory supplying Vision weights only, retaining the loaded decoder and tokenizer. Iris selection applies to one request and is restored on success, failure or cancellation."),
     vae_path: Optional[str] = Form(OUTPAINT_DEFAULTS["vae_path"]),  # Per-generation VAE override (dir or standalone VAE)
     text_encoder_path: Optional[str] = Form(OUTPAINT_DEFAULTS["text_encoder_path"]),  # Per-generation TE override (SD1.5/SDXL/Iris)
     pid_sr_output: str = Form(OUTPAINT_DEFAULTS["pid_sr_output"]),  # PiD decoder only: "4x" | "original"
@@ -8723,7 +8726,7 @@ async def generate_outpaint(
 
         # Load Vision Encoder if requested (non-FLUX.2 only)
         is_flux2 = pipeline_manager.current_model_info and pipeline_manager.current_model_info.get("type") == "flux2"
-        if vision_encoder_path and not is_flux2:
+        if vision_encoder_path and not is_flux2 and (pipeline_manager.current_model_info or {}).get('type') != 'iris_3b':
             pipeline_manager.load_vision_encoder(vision_encoder_path)
 
         _override_meta = apply_overrides(
@@ -8737,6 +8740,7 @@ async def generate_outpaint(
             "prompt": prompt,
             "vae_path": vae_path,
             "text_encoder_path": text_encoder_path,
+            "vision_encoder_path": vision_encoder_path,
             "pid_sr_output": pid_sr_output,
             "pid_use_gemma": pid_use_gemma,
             "pid_low_vram": pid_low_vram,

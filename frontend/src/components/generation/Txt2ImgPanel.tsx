@@ -3769,7 +3769,7 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
         </Card>}
 
         {/* Native edit / reference-conditioning images. */}
-        {(currentModelInfo?.model_info?.type === "flux2" || isSenseNovaModel || isQwenImage21Model || isMingImageModel || params.vision_encoder_path) && (
+        {!isIrisGeneration && (currentModelInfo?.model_info?.type === "flux2" || isSenseNovaModel || isQwenImage21Model || isMingImageModel || params.vision_encoder_path) && (
           <Card
             key={isQwenImage21Model ? "qwen-reference-images" : "reference-images"}
             title={

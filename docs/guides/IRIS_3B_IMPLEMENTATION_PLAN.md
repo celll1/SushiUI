@@ -621,5 +621,7 @@ tokenizer and conditioning recipe are retained. Shared training/save/latest,
 Full learned-Vision reload, frozen-weight resume guards and request/YAML/edit
 have bounded CPU receipts. Frontend source input/defaults/submission is wired.
 See [source receipt](../audits/IRIS_3B_TRAINING_VISION_SOURCE_CPU_AUDIT_2026_10.md).
-Public generation source selection, real worker/GPU and owner UI remain pending;
-adapter generation currently requires a base bundle with the selected Vision.
+Public generation now accepts the same Vision directory per request and restores
+the loaded source on success, failure or cancellation. Adapter identity is checked.
+See [generation source receipt](../audits/IRIS_3B_GENERATION_VISION_SOURCE_CPU_AUDIT_2026_10.md).
+Real worker source selection, official GPU/compositions and owner UI remain pending.

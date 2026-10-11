@@ -42,7 +42,7 @@ def bundle_budget(metadata, requested):
     return stored
 
 
-def select_training_vision(encoder, path):
+def select_training_vision(encoder, path, *, cancelled=None):
     if path is not None and not isinstance(path, str):
         raise ValueError('Iris vision_encoder_path requires a string or null')
     if isinstance(path, str) and path and not path.strip():
@@ -55,9 +55,9 @@ def select_training_vision(encoder, path):
         raise ValueError('Iris Vision selection requires reference conditioning')
     expected = validate_recipe(encoder.conditioning_recipe())
     replacement = IrisReferenceTextEncoder.from_native(encoder,
-        max_reference_tokens=encoder.max_reference_tokens, vision_source=path)
+        max_reference_tokens=encoder.max_reference_tokens, vision_source=path, cancelled=cancelled)
     if validate_recipe(replacement.conditioning_recipe()) != expected:
-        raise ValueError('Iris training Vision source must preserve the conditioning recipe')
+        raise ValueError('Iris Vision source must preserve the conditioning recipe')
     replacement._iris_training_vision_source = replacement.cfg.pretrained
     replacement.cfg = encoder.cfg
     return replacement

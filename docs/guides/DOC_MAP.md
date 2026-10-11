@@ -206,4 +206,5 @@ and must not be referenced as current contracts.
 
 - [Iris all-method reference-routing worker CPU acceptance](../audits/IRIS_3B_GRADIENT_ROUTING_ALL_WORKER_CPU_AUDIT_2026_10.md) — Full/LoRA/ReLoRA/Control worker gradients, public lifecycle and ReLoRA runner entry fix.
 
-- [Iris separate training Vision source CPU acceptance](../audits/IRIS_3B_TRAINING_VISION_SOURCE_CPU_AUDIT_2026_10.md) — selective ownership, public training path and pending generation selection.
+- [Iris separate training Vision source CPU acceptance](../audits/IRIS_3B_TRAINING_VISION_SOURCE_CPU_AUDIT_2026_10.md) — selective ownership and public training path.
+- [Iris generation Vision source CPU acceptance](../audits/IRIS_3B_GENERATION_VISION_SOURCE_CPU_AUDIT_2026_10.md) — request ownership/rollback, all four image operations, adapter identity and ordered Outpaint references.

@@ -94,6 +94,27 @@ class Iris3BMixin:
 
     def _iris_3b_generate(self, params, source_image=None, mask_image=None,
                           progress_callback=None, step_callback=None, source_tensor=None):
+        if params.get('vision_encoder_path') in (None, ''):
+            return self._iris_3b_generate_selected(params, source_image, mask_image,
+                progress_callback, step_callback, source_tensor)
+        params = self._iris_3b_preflight(params)
+        from core.models.iris_3b.generation_references import request_vision_source
+        from core.models.iris_3b.reference_adapters import generation_budget
+        from core.extensions.lora_manager import lora_manager
+        from core.extensions.controlnet_manager import controlnet_manager
+        try:
+            budget = generation_budget(params.get('loras'), resolve_path=lora_manager._resolve_lora_path,
+                controls=params.get('controlnets'), resolve_control_path=controlnet_manager._resolve_controlnet_path)
+        except ValueError as exc:
+            from api.error_handlers import APIError
+            raise APIError(str(exc),status_code=422,code="iris_reference_invalid") from exc
+        with request_vision_source(self, params['vision_encoder_path'], max_reference_tokens=budget,
+                cancelled=lambda:self.cancel_requested):
+            return self._iris_3b_generate_selected(params, source_image, mask_image,
+                progress_callback, step_callback, source_tensor)
+
+    def _iris_3b_generate_selected(self, params, source_image=None, mask_image=None,
+                          progress_callback=None, step_callback=None, source_tensor=None):
         params = self._iris_3b_preflight(params)
         from core.models.iris_3b.generation_references import ordered_images,ensure_reference_encoder
         try:

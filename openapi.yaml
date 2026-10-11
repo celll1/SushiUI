@@ -16365,8 +16365,9 @@ components:
         vision_encoder_path:
           type: string
           nullable: true
-          description: "Path to SigLIP2 vision encoder safetensors file. When set, reference images are encoded via SigLIP2 and concatenated to text embeddings."
-          example: "models/siglip2_base_vision_encoder.safetensors"
+          default: null
+          description: "SD/SDXL: SigLIP2 weights. Iris: compatible local Qwen3-VL directory supplying Vision weights only, retaining the loaded decoder and tokenizer. Iris selection applies to one request and is restored on success, failure or cancellation."
+          example: "models/qwen3-vl-compatible"
         vae_path:
           type: string
           nullable: true

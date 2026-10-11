@@ -863,7 +863,7 @@ export interface GenerationParams {
   block_swap_ring_size?: number;
   // FLUX.2 Image Edit (reference images for sequence conditioning)
   ref_images?: File[];
-  // SigLIP2 Vision Encoder path (SDXL/SD1.5 reference image conditioning)
+  // Vision source: SigLIP2 for SD/SDXL; request-scoped Qwen3-VL directory for Iris.
   vision_encoder_path?: string | null;
   // VAE override: path to a standalone VAE to swap in for this generation
   // (empty/null = use the loaded model's VAE).

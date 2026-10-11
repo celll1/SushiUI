@@ -5660,7 +5660,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
         </Card>}
 
         {/* FLUX.2 Image Edit / SenseNova U1.5 / Vision Encoder: Reference Images */}
-        {!isVideo && (currentModelInfo?.model_info?.type === "flux2" || isSenseNovaModel || params.vision_encoder_path) && (
+        {!isIrisGeneration && !isVideo && (currentModelInfo?.model_info?.type === "flux2" || isSenseNovaModel || params.vision_encoder_path) && (
           <Card
             title={
               currentModelInfo?.model_info?.type === "flux2"

@@ -11,11 +11,12 @@ from core.models.iris_3b.loader import load_model, save_model
 from core.models.iris_3b.vendor.models import IrisDiT
 from core.training.full_parameter_trainer import FullParameterTrainer
 from core.training.lora_trainer import LoRATrainer
+from core.training.relora_trainer import ReLoRATrainer
 from core.training.iris_3b_control_trainer import Iris3BControlTrainer
 from core.training.ops import iris_3b_ops
 
 
-@pytest.mark.parametrize('method', ['full', 'lora', 'standard', 'lllite'])
+@pytest.mark.parametrize('method', ['full', 'lora', 'relora', 'standard', 'lllite'])
 @pytest.mark.parametrize('step_based', [False, True])
 @pytest.mark.parametrize('resolution_mode,cut', [('max',4),('max',6),('max',10),('random',10)])
 def test_priority_curriculum_targets_phase_inputs_and_resume(tmp_path, monkeypatch, method, step_based, resolution_mode, cut):
@@ -57,11 +58,13 @@ def test_priority_curriculum_targets_phase_inputs_and_resume(tmp_path, monkeypat
     config = dict(seed=23, res_curriculum_enable=True, res_curriculum_warmup_steps=5,
                   res_curriculum_warmup_scale=.5, text_encoding_mode='cpu_prefetch')
     control = method in ('standard', 'lllite')
-    cls = Iris3BControlTrainer if control else (FullParameterTrainer if method=='full' else LoRATrainer)
+    cls = Iris3BControlTrainer if control else (FullParameterTrainer if method=='full' else (ReLoRATrainer if method=='relora' else LoRATrainer))
     kwargs = dict(model_path=str(root), output_dir=str(tmp_path/'priority_curriculum'), device='cpu',
         weight_dtype='fp32', training_dtype='fp32', vae_dtype='fp32', mixed_precision=False,
         attention_backend='native', train_config=config)
-    if method=='lora':kwargs.update(lora_rank=4, lora_alpha=6)
+    if method in ('lora','relora'):kwargs.update(lora_rank=4, lora_alpha=6)
+    if method=='relora':
+        kwargs.update(relora_merge_every=4, relora_merge_unit='steps', restart_warmup_steps=2, optimizer_reset_strategy='full_reset')
     if control:
         kwargs.update(controlnet_type=method, init_from_unet=True,
             lllite_conditioning_channels=5, lllite_rank=3, conditioning_mode='outpaint')
@@ -108,7 +111,7 @@ def test_priority_curriculum_targets_phase_inputs_and_resume(tmp_path, monkeypat
         state = json.loads(checkpoint.with_name(checkpoint.stem+'_state.json').read_text(encoding='utf-8'))
         assert state['batches_per_epoch']==phase_counts[0 if state['epoch']==0 else 1]
         trained = trainer.controlnet if control else trainer.transformer
-        weights = deepcopy(trained.state_dict()) if control or method=='full' else None
+        weights = deepcopy(trained.state_dict()) if control or method in ('full','relora') else None
         if control:
             assert any(not torch.equal(v, trained.state_dict()[k]) for k,v in branch_before.items())
             for key,value in frozen.items():assert torch.equal(trainer.transformer.state_dict()[key], value)
@@ -121,6 +124,11 @@ def test_priority_curriculum_targets_phase_inputs_and_resume(tmp_path, monkeypat
             assert phases[id(resumed)]==phases[id(trainer)][cut:]
             for value, expected in zip(suffix, inputs[cut:]):
                 torch.testing.assert_close(value, expected, rtol=0, atol=0)
+            if method=='relora':
+                assert trainer.merge_count>0 and resumed.merge_count==trainer.merge_count
+                for name,layer in trainer.lora_layers.items():
+                    for key,value in layer.state_dict().items():
+                        torch.testing.assert_close(resumed.lora_layers[name].state_dict()[key], value, rtol=0, atol=3e-8)
             if weights is not None:
                 for key, value in weights.items():
                     torch.testing.assert_close((resumed.controlnet if control else resumed.transformer).state_dict()[key], value, rtol=0, atol=3e-8)

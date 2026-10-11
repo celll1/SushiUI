@@ -554,3 +554,11 @@ condition oracles, frozen-base checks and Control weight continuation comparison
 See [the implementation table](../audits/IRIS_3B_PRIORITY_CONTROL_TRANSFORMS_CPU_AUDIT_2026_10.md).
 This supersedes the native in-process Control transform acceptance gap; real
 workers, decoder/reference/Vision combinations, ReLoRA, GPU and owner UI remain.
+
+### ReLoRA priority crop/curriculum continuation (2026-10-11)
+
+Native ReLoRA step-unit merging now has 12 CPU continuation cases for priority
+crop/bucket and resolution curriculum. Exact RGB suffixes, phase/merge counts,
+merged base and adapter states match continuous training. ReLoRA frontend
+fallbacks now read startup API defaults. See
+[receipt](../audits/IRIS_3B_PRIORITY_RELORA_CPU_AUDIT_2026_10.md) for scope and remaining worker/GPU/UI gates.

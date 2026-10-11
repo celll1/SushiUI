@@ -217,12 +217,12 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const outpaintSeamGradLambda = params.outpaint_seam_grad_lambda ?? 0.0;
   const outpaintLossNormalize = params.outpaint_loss_normalize ?? false;
 
-  // ReLoRA parameters (Phase 3d: migrated to params)
-  const reloraMergeEvery = params.relora_merge_every ?? 500;
-  const reloraMergeUnit = params.relora_merge_unit ?? "steps";
-  const restartWarmupSteps = params.restart_warmup_steps ?? 100;
-  const optimizerResetStrategy = params.optimizer_reset_strategy ?? "full_reset";
-  const optimizerPruningRatio = params.optimizer_pruning_ratio ?? 0.9;
+  // ReLoRA parameters
+  const reloraMergeEvery = params.relora_merge_every ?? schemaTrainingDefaults?.relora_merge_every;
+  const reloraMergeUnit = params.relora_merge_unit ?? schemaTrainingDefaults?.relora_merge_unit;
+  const restartWarmupSteps = params.restart_warmup_steps ?? schemaTrainingDefaults?.restart_warmup_steps;
+  const optimizerResetStrategy = params.optimizer_reset_strategy ?? schemaTrainingDefaults?.optimizer_reset_strategy;
+  const optimizerPruningRatio = params.optimizer_pruning_ratio ?? schemaTrainingDefaults?.optimizer_pruning_ratio;
 
   // Training parameters (Phase 3b: migrated to params)
   const [useEpochs, setUseEpochs] = useState(false);
@@ -3431,9 +3431,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <label className="block text-xs text-gray-400 mb-1">Merge Interval</label>
                 <input
                   type="number"
-                  value={reloraMergeEvery}
+                  value={reloraMergeEvery ?? ""}
                   onChange={(e) => updateParam("relora_merge_every", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))}
-                  onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("relora_merge_every", 500); }}
+                  onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("relora_merge_every", schemaTrainingDefaults?.relora_merge_every); }}
                   min="1"
                   className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
                 />
@@ -3442,7 +3442,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <div>
                 <label className="block text-xs text-gray-400 mb-1">Merge Unit</label>
                 <select
-                  value={reloraMergeUnit}
+                  value={reloraMergeUnit ?? ""}
                   onChange={(e) => updateParam("relora_merge_unit", e.target.value as "steps" | "epochs")}
                   className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
                 >
@@ -3456,9 +3456,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <label className="block text-xs text-gray-400 mb-1">Restart Warmup Steps</label>
               <input
                 type="number"
-                value={restartWarmupSteps}
+                value={restartWarmupSteps ?? ""}
                 onChange={(e) => updateParam("restart_warmup_steps", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))}
-                onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("restart_warmup_steps", 100); }}
+                onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("restart_warmup_steps", schemaTrainingDefaults?.restart_warmup_steps); }}
                 min="0"
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               />
@@ -3468,7 +3468,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             <div>
               <label className="block text-xs text-gray-400 mb-1">Optimizer Reset Strategy</label>
               <select
-                value={optimizerResetStrategy}
+                value={optimizerResetStrategy ?? ""}
                 onChange={(e) => updateParam("optimizer_reset_strategy", e.target.value as "full_reset" | "magnitude_pruning" | "random_pruning")}
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               >
@@ -3478,17 +3478,17 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               </select>
             </div>
 
-            {optimizerResetStrategy !== "full_reset" && (
+            {optimizerResetStrategy && optimizerResetStrategy !== "full_reset" && (
               <div>
                 <label className="block text-xs text-gray-400 mb-1">
-                  Pruning Ratio: {optimizerPruningRatio.toFixed(2)}
+                  Pruning Ratio: {optimizerPruningRatio?.toFixed(2) ?? ""}
                 </label>
                 <input
                   type="range"
                   min="0"
                   max="1"
                   step="0.05"
-                  value={optimizerPruningRatio}
+                  value={optimizerPruningRatio ?? ""}
                   onChange={(e) => updateParam("optimizer_pruning_ratio", parseFloat(e.target.value))}
                   className="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer"
                 />

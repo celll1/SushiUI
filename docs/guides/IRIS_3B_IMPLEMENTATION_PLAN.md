@@ -187,3 +187,12 @@ request cleanup, and all four frontend panels. Loaded-model metadata supplies
 the exact slider maximum and clamps persisted settings. CPU transport acceptance
 is recorded in the generation-swap audit; official-weight CUDA/encoder/Control
 combinations and owner frontend build/browser acceptance remain open.
+
+### Reference style foundation update (2026-10-11)
+
+Main-stream Q/K/V capture/injection now has an Iris-specific interwoven RoPE
+curve and explicit conditional-batch ownership, with GQA and native/residual/
+hybrid CPU evidence. Public style transfer remains pending until pixel-reference
+preparation, per-evaluation capture (including Heun), actual CFG/NAG/control/
+forecast ownership, request cleanup and frontend/API contracts are connected.
+The attention foundation is a partial implementation, not public acceptance.

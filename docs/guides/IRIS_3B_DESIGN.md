@@ -5992,3 +5992,33 @@ Loaded model info publishes `generation_block_swap_max`; OpenAPI and frontend
 ModelInfo agree. Other architectures retain their existing slider bounds.
 This does not change mutable training swap restrictions or grant CUDA acceptance
 from a CPU oracle. See `docs/audits/IRIS_3B_GENERATION_SWAP_CPU_AUDIT_2026_10.md`.
+
+## Reference style attention foundation (2026-10-11)
+
+`style_attention.py` connects main-stream post-norm/post-RoPE Q/K/V capture and
+injection through the existing Iris attention conduit. Iris alternates complete
+x/y complex pairs at each frequency; its frequency curve therefore repeats each
+scale four times, rather than concatenating separate axis chunks. GQA retains
+native Q and KV head counts. Capture excludes text and the pixel head.
+
+Conditional batch ownership is explicit. Styled and unstyled batch slices use
+separate attention calls, preserving unstyled attention without adding masked
+reference columns. Shared style operators provide Q/K AdaIN, value conditioning,
+ordered references and stack/common-concept combination. Zero strength bypasses
+capture/injection and uses one unchanged dispatch. Scoped hooks and attributes
+restore after exceptions; inference-only ownership prevents training capture.
+
+| Requirement | Current implementation | Evidence / remaining work |
+|---|---|---|
+| Interwoven x/y frequency scaling | Architecture-specific config method | CPU analytic curve oracle |
+| Main Q/K/V capture, GQA | Native main attention scope | Actual native capture, image-only stored geometry |
+| Conditional-only injection | Separate batch dispatch | Actual native/residual/hybrid output effect and exact unstyled batch output |
+| Multi-reference style operators | Shared stack/common-concept operators | CPU GQA kernel cases, mask and value checks |
+| Public image preparation and step executor | Pending | No public style support claim |
+| Style generation API and frontend visibility | Pending | Existing Iris style-transfer refusal remains |
+| LoRA/Control/NAG/caching/swap combinations, GPU quality/cost | Pending | Ordinary attention/NAG/swap regressions do not accept active style combinations |
+
+Nonzero reference RoPE offsets, separate style guidance and reserved frame RoPE
+pairs are explicitly refused by this foundation. Step gating and late release
+still require the executor; validating their config does not implement them.
+See `docs/audits/IRIS_3B_STYLE_ATTENTION_CPU_AUDIT_2026_10.md`.

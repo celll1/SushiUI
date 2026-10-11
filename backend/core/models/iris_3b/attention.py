@@ -65,8 +65,13 @@ def install_attention(model,backend,*,nag=None,query_chunk_tokens=None):
                     dtype=torch.get_autocast_dtype(q.device.type)
                     q,k,v=(t.to(dtype=dtype) for t in (q,k,v))
             mode=AttentionMode.TRAINING if torch.is_grad_enabled() else AttentionMode.INFERENCE
-            out=full_kv_attention(q,k,v,backend=selected,attn_mask=attn_mask,
-                enable_gqa=enable_gqa,mode=mode,query_chunk_tokens=query_chunk_tokens)
+            if getattr(_module,"_iris_style_info",None) is not None:
+                from .style_attention import dispatch_style
+                out=dispatch_style(_module,full_kv_attention,q,k,v,backend=selected,attn_mask=attn_mask,
+                    enable_gqa=enable_gqa,mode=mode,query_chunk_tokens=query_chunk_tokens)
+            else:
+                out=full_kv_attention(q,k,v,backend=selected,attn_mask=attn_mask,
+                    enable_gqa=enable_gqa,mode=mode,query_chunk_tokens=query_chunk_tokens)
             if nag is not None and isinstance(_module,(JointAttention,SingleStreamBlock)):
                 from .nag import guide_attention
                 out=guide_attention(out,nag)

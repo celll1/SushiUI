@@ -241,3 +241,5 @@ and must not be referenced as current contracts.
 - [Iris fixed main U-Net merge](../audits/IRIS_3B_MAIN_UNET_MERGE_CPU_AUDIT_2026_10.md) — reconciled fusion/multigrid/offload, full-rank region REPA and projector continuation.
 
 - [Iris packed region Block Swap](../audits/IRIS_3B_PARTITION_PACKED_BLOCK_SWAP_CPU_AUDIT_2026_10.md) — four packed formats, frozen bytes, Full materialization, actual continuation and generation rollback CPU subsets.
+
+- [Iris packed Control region Block Swap](../audits/IRIS_3B_PARTITION_PACKED_CONTROL_BLOCK_SWAP_CPU_AUDIT_2026_10.md) — packed Standard/LLLite, projector/optimizer restoration, generation and H2D-only UI recovery.

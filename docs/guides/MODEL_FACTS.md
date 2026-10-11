@@ -4059,3 +4059,13 @@ LoRA retains frozen bytes. Native runtime FP8 conversion, MNT2/GAS2 save2→4,
 checkpoint generation and exact adapter restoration on success/exception are
 verified. See [packed swap audit](../audits/IRIS_3B_PARTITION_PACKED_BLOCK_SWAP_CPU_AUDIT_2026_10.md).
 Physical CUDA, Control/reference/summary compositions and owner UI remain open.
+
+## Packed Control region swap and UI recovery (2026-10-12)
+
+Standard/LLLite now have four-format packed native/residual and native folded
+CPU save/latest and generation evidence with REPA, crop and regularization.
+Frozen base bytes remain unchanged; Standard writes back its trainable branch
+and LLLite correctly has no base D2H writes. Iris UI explains region constraints
+and offers explicit schema-default recovery for a carried H2D-only=true flag.
+See [packed Control swap audit](../audits/IRIS_3B_PARTITION_PACKED_CONTROL_BLOCK_SWAP_CPU_AUDIT_2026_10.md).
+Physical CUDA, broader compositions, full workers and owner UI remain open.

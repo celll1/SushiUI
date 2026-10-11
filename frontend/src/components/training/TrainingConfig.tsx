@@ -6808,6 +6808,28 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <p className="text-xs text-gray-500 mt-1">
                 Number of transformer blocks to swap between GPU and CPU during training. Higher values reduce resident weight memory but may slow training. Default: 0 (disabled).{senseNovaBlockSwap ? " SenseNova accepts 1-41 of its 42 layers and requires gradient checkpointing." : ""}
               </p>
+              {isIris3BModel && blocksToSwap > 0 && (
+                <p className="text-xs text-gray-500 mt-1">
+                  Iris region Block Swap requires native or residual topology, CUDA, gradient checkpointing,
+                  mutable transfers and a conventional CPU-capable optimizer with zero groups.
+                  Region gradients use additional host RAM and blocking copies.
+                  Packed LoRA and Control keep the frozen base packed; Full requires explicit dequantization
+                  and trains floating weights. Native Folded BlockSkip is supported.
+                  Physical CUDA memory and speed for these combinations remain unverified.
+                </p>
+              )}
+              {isIris3BModel && blocksToSwap > 0 && !!params.block_swap_h2d_only && (
+                <p className="text-xs text-amber-400">
+                  Iris Block Swap requires mutable transfers. This recipe has H2D-only mode enabled.
+                  <button id="iris-block-swap-h2d-reset" type="button" className="underline ml-1"
+                    disabled={!schemaTrainingDefaults || loading}
+                    onClick={() => {
+                      if (schemaTrainingDefaults && !loading) {
+                        updateParam("block_swap_h2d_only", schemaTrainingDefaults.block_swap_h2d_only);
+                      }
+                    }}>Reset to the schema default</button>.
+                </p>
+              )}
               {blocksToSwap > 0 && (
                 <p className="text-xs text-blue-400 mt-1">
                   Approximate transformer-layer share streamed: ~{Math.min(100, Math.round((blocksToSwap / blockSwapLayerCount) * 100))}%

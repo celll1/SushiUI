@@ -29467,7 +29467,9 @@ components:
             Number of warmup steps at the scaled resolution. Rounds UP to the end
             of the epoch that contains it (the resolution switch happens at an
             epoch boundary so per-epoch batch planning stays intact). 0 = no
-            warmup (feature inert even if enabled).
+            warmup (feature inert even if enabled). Iris priority warmup rounding
+            includes repeated batches and multi_noise_timesteps passes; warmup
+            and normal resolution partitions may have different batch counts.
         res_curriculum_warmup_scale:
           type: 'number'
           default: 0.5

@@ -3820,3 +3820,14 @@ after small tails. Full/LoRA and variable-count batch2 CPU receipts are in
 Resolution curriculum priority, other methods' crop/epoch workers, GPU and
 owner frontend gates remain pending. This supersedes the ordinary bucket/crop
 priority accounting gap, not the broader composition gates.
+
+
+### Priority resolution curriculum plans (2026-10-11)
+
+Iris priority now counts repeated buckets in warmup and normal resolution phases,
+rounds warmup against its repeated MNT plan, and initializes accurate epoch/step
+targets. Path-seeded selection matches phase re-bucketing and saved-epoch counts
+avoid false structure-change resumes. Native Full/LoRA max/random and checkpoint
+suffix receipts are in [the implementation table](../audits/IRIS_3B_PRIORITY_CURRICULUM_CPU_AUDIT_2026_10.md).
+This supersedes that fixed-dataset accounting gap. Control/ReLoRA workers,
+reference/Vision/hybrid, changed recipes, GPU and owner frontend gates remain.

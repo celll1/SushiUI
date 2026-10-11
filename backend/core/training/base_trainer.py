@@ -4010,6 +4010,10 @@ class BaseTrainer(ABC):
                 ow, oh = item.get("width", 1024), item.get("height", 1024)
             reference_images = item.get("reference_images", [])
             has_reference = len(reference_images) > 0
+            forced_bucket = None
+            if getattr(self, "is_iris_3b", False) and getattr(self, "_iris_priority_config", None) is not None:
+                from core.training.priority_training import select_priority_bucket
+                forced_bucket = select_priority_bucket(bucket_manager, item["image_path"], ow, oh)
             _, image_info = bucket_manager.assign_image_to_bucket(
                 image_path=item["image_path"],
                 width=ow, height=oh,
@@ -4018,6 +4022,7 @@ class BaseTrainer(ABC):
                 has_reference=has_reference,
                 reference_images=reference_images if reference_images else None,
                 item_metadata=self._sensenova_bucket_metadata(item),
+                forced_bucket=forced_bucket,
             )
             if item.get("_ve_reconstruction_mode"):
                 image_info["_ve_reconstruction_mode"] = True
@@ -4040,6 +4045,12 @@ class BaseTrainer(ABC):
             multi_resolution_mode=live_manager.multi_resolution_mode,
             separate_by_reference=live_manager.separate_by_reference,
         )
+        priority_config = getattr(self, "_iris_priority_config", None)
+        if getattr(self, "is_iris_3b", False) and priority_config is not None:
+            from core.training.priority_training import build_bucketed_priority_epoch
+            prepared = self._prepare_iris_priority_items(all_items, tmp, 0)
+            return len(build_bucketed_priority_epoch(
+                prepared, priority_config, batch_size, tmp, shuffle=False))
         _rng = _random.Random(0)  # isolated: never touches the global shuffle RNG
         counts = {}
         for item, dataset in all_items:
@@ -4248,8 +4259,7 @@ class BaseTrainer(ABC):
             validation_cache_path=None if output_dir is None else Path(output_dir)/".dataset_cache"/"ming_preflight_sizes_v1.json")
 
     def _prepare_iris_priority_items(self, pairs, bucket_manager, epoch):
-        import random
-        import zlib
+        from core.training.priority_training import select_priority_bucket
         prepared = []
         for item, dataset in pairs:
             copy = dict(item)
@@ -4260,8 +4270,7 @@ class BaseTrainer(ABC):
                 width, height = spec.bucket_w, spec.bucket_h
                 copy["_crop_spec"] = spec
             else:
-                bucket = bucket_manager.select_bucket(
-                    ow, oh, rng=random.Random(zlib.crc32(item["image_path"].encode())))
+                bucket = select_priority_bucket(bucket_manager, item["image_path"], ow, oh)
                 width, height = bucket.width, bucket.height
             if (width, height) in self._unfittable_buckets:
                 continue
@@ -16709,10 +16718,7 @@ class BaseTrainer(ABC):
         # (batches are planned per epoch; a mid-epoch resolution swap would strand the
         # remaining batches at the wrong dims). This keeps per-epoch batch planning intact.
         #
-        # Accounting: the aspect-ratio bucket PARTITION is scale-invariant (scaling a base
-        # resolution changes each bucket's pixel dims but not which items share a bucket),
-        # so steps_per_epoch is identical in both phases and total_steps / per-epoch offsets
-        # are unaffected. (Step-based runs skip the per-epoch recalc entirely.)
+        # Scaling can change bucket partitions; Iris phase counts include priority repeats.
         _rc_normal_res = sorted(base_resolutions) if base_resolutions else [1024]
         self._rc_active = False
         self._rc_normal_res = _rc_normal_res
@@ -16807,8 +16813,9 @@ class BaseTrainer(ABC):
 
         _iris_priority_counts = None
         _iris_priority_setup_buckets = {}
+        self._iris_priority_config = None
         if (self.is_iris_3b and priority_training and bucket_manager is not None
-                and not concept_config and not self._rc_active):
+                and not concept_config):
             from core.training.priority_training import (
                 PriorityTrainingConfig, build_bucketed_priority_epoch,
             )
@@ -16823,21 +16830,50 @@ class BaseTrainer(ABC):
                 print(f"{self.log_prefix} WARNING: Cannot preview priority batches: {exc}")
                 _iris_priority_config = PriorityTrainingConfig()
             if _iris_priority_config.entries:
+                self._iris_priority_config = _iris_priority_config
                 _priority_pairs = [(item, ds) for ds in datasets for item in ds.items]
                 _iris_priority_counts = []
-                for _priority_epoch in range(num_epochs if self.crop_planner is not None else 1):
-                    _prepared_priority = self._prepare_iris_priority_items(
-                        _priority_pairs, bucket_manager, _priority_epoch)
-                    _iris_priority_counts.append(len(build_bucketed_priority_epoch(
-                        _prepared_priority, _iris_priority_config, batch_size,
-                        bucket_manager, shuffle=False)))
-                    if self.crop_planner is None:
-                        from core.training.bucketing import BucketResolution
-                        _iris_priority_setup_buckets = {
-                            (str(ds.unique_id), item["image_path"]):
-                                BucketResolution(item["width"], item["height"])
-                            for item, ds in _prepared_priority
-                        }
+                if self._rc_active:
+                    from core.training.bucketing import BucketManager
+                    _phase_counts = {}
+                    for _phase, _resolutions in [("warmup", self._rc_warmup_res), ("normal", self._rc_normal_res)]:
+                        _phase_manager = BucketManager(
+                            base_resolutions=_resolutions, divisibility=bucket_manager.divisibility,
+                            strategy=bucket_manager.strategy,
+                            multi_resolution_mode=bucket_manager.multi_resolution_mode,
+                            separate_by_reference=bucket_manager.separate_by_reference)
+                        _prepared_priority = self._prepare_iris_priority_items(
+                            _priority_pairs, _phase_manager, 0)
+                        _phase_counts[_phase] = len(build_bucketed_priority_epoch(
+                            _prepared_priority, _iris_priority_config, batch_size,
+                            _phase_manager, shuffle=False))
+                        if _phase == "warmup":
+                            _setup_priority = _prepared_priority
+                    _warm_steps = _phase_counts["warmup"] * multi_noise_timesteps
+                    if _warm_steps <= 0:
+                        raise ValueError("Iris priority curriculum has no trainable warmup batches")
+                    self._rc_switch_epoch = min(num_epochs, (_rc_warmup_steps + _warm_steps - 1) // _warm_steps)
+                    _iris_priority_counts = [
+                        _phase_counts["warmup" if e < self._rc_switch_epoch else "normal"]
+                        for e in range(num_epochs)
+                    ]
+                    print(f"{self.log_prefix} [PriorityTraining] Curriculum counts: {_phase_counts}, "
+                          f"switch_epoch={self._rc_switch_epoch}")
+                else:
+                    for _priority_epoch in range(num_epochs if self.crop_planner is not None else 1):
+                        _prepared_priority = self._prepare_iris_priority_items(
+                            _priority_pairs, bucket_manager, _priority_epoch)
+                        _iris_priority_counts.append(len(build_bucketed_priority_epoch(
+                            _prepared_priority, _iris_priority_config, batch_size,
+                            bucket_manager, shuffle=False)))
+                    _setup_priority = _prepared_priority
+                if self.crop_planner is None:
+                    from core.training.bucketing import BucketResolution
+                    _iris_priority_setup_buckets = {
+                        (str(ds.unique_id), item["image_path"]):
+                            BucketResolution(item["width"], item["height"])
+                        for item, ds in _setup_priority
+                    }
                 batches_per_epoch = _iris_priority_counts[0]
                 self._batches_per_epoch = batches_per_epoch
                 steps_per_epoch = batches_per_epoch * multi_noise_timesteps
@@ -16848,6 +16884,8 @@ class BaseTrainer(ABC):
                     actual_total_steps = total_steps
                 elif self.crop_planner is not None:
                     actual_total_steps = self._crop_step_offsets[-1]
+                elif self._rc_active:
+                    actual_total_steps = sum(_iris_priority_counts) * multi_noise_timesteps
                 else:
                     actual_total_steps = steps_per_epoch * num_epochs
                 print(f"{self.log_prefix} [PriorityTraining] Planned batch counts: {_iris_priority_counts[:8]}")
@@ -17485,7 +17523,7 @@ class BaseTrainer(ABC):
                     raise ValueError("Cannot strictly resume: batch settings or dataset manifest changed")
             saved_fp = resume_training_state.get('dataset_fingerprint')
             fp_changed = self._check_dataset_fingerprint_changed(saved_fp, self._dataset_fingerprint)
-            if _iris_priority_counts is not None and self.crop_planner is not None:
+            if _iris_priority_counts is not None and (self.crop_planner is not None or self._rc_active):
                 batches_per_epoch = _iris_priority_counts[min(start_epoch, len(_iris_priority_counts) - 1)]
                 self._batches_per_epoch = batches_per_epoch
                 steps_per_epoch = batches_per_epoch * multi_noise_timesteps

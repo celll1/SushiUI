@@ -241,3 +241,10 @@ def build_bucketed_priority_epoch(all_items, config, batch_size, bucket_manager,
         import random
         random.shuffle(normal_batches)
     return priority_batches * config.multiplier + normal_batches
+
+
+def select_priority_bucket(manager, image_path, width, height):
+    """Keep preview and resolution-phase assignment off the shuffle RNG stream."""
+    import random
+    import zlib
+    return manager.select_bucket(width, height, rng=random.Random(zlib.crc32(image_path.encode())))

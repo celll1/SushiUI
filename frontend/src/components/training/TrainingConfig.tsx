@@ -9557,6 +9557,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <p className="text-xs text-gray-500">
                   Starts below the selected base resolutions, then switches to them at an
                   epoch boundary. This reduces early-step attention cost.
+                  {isIris3BModel && priorityEnabled && " Iris counts priority repeats and MNT passes when rounding warmup to whole epochs."}
                   {params.enable_bucketing && (isSDXLModel(baseModelPath) || isIris3BModel) && params.crop_augment_enable && " Epoch-dynamic crop augmentation takes precedence; warmup is inactive while crop augmentation is enabled."}
                 </p>
                 {(params.res_curriculum_enable ?? schemaTrainingDefaults?.res_curriculum_enable) && (

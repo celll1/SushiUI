@@ -71,3 +71,7 @@ owner frontend acceptance remain separate gates. New ordinary path-seeded
 multi-resolution selection is deterministic; older Iris priority checkpoints
 that recorded the physical-item count may trigger the existing structure-change
 restart policy when reopened with corrected counts.
+
+The fixed-dataset native Full/LoRA priority curriculum accounting gap above is
+superseded by [the curriculum receipt](IRIS_3B_PRIORITY_CURRICULUM_CPU_AUDIT_2026_10.md);
+other composition gates remain.

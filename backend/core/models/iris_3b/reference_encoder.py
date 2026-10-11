@@ -49,7 +49,7 @@ class IrisReferenceTextEncoder(IrisTextEncoder):
             raise ValueError('Iris reference token budget exceeds Qwen context capacity')
 
     @classmethod
-    def from_native(cls,source,*,max_reference_tokens,cancelled=None,vision_source=None):
+    def from_native(cls,source,*,max_reference_tokens,cancelled=None,vision_source=None,preserve_vision_weights=False):
         from .generation_references import check_cancelled
         from .reference_loading import preflight_source
         from .text_artifacts import decoder_config
@@ -66,13 +66,16 @@ class IrisReferenceTextEncoder(IrisTextEncoder):
         local._attn_implementation=cfg.attn_implementation
         with torch.random.fork_rng(devices=[]):
             with torch.device('meta'):parent=Qwen3VLModel(local)
-            with torch.device('cpu'):
-                vision=Qwen3VLVisionModel(local.vision_config)
-            transient=[(module,key,value) for module in vision.modules() for key,value in module._buffers.items()
-                       if key in module._non_persistent_buffers_set]
-            vision.to(dtype=getattr(torch,cfg.dtype))
-            # HF keeps nonpersistent rotary buffers in their constructor precision.
-            for module,key,value in transient:module._buffers[key]=value
+            if preserve_vision_weights:
+                vision=source.vision
+            else:
+                with torch.device('cpu'):
+                    vision=Qwen3VLVisionModel(local.vision_config)
+                transient=[(module,key,value) for module in vision.modules() for key,value in module._buffers.items()
+                           if key in module._non_persistent_buffers_set]
+                vision.to(dtype=getattr(torch,cfg.dtype))
+                # HF keeps nonpersistent rotary buffers in their constructor precision.
+                for module,key,value in transient:module._buffers[key]=value
         result=cls.__new__(cls)
         result.__dict__.update(source.__dict__)
         result.cfg=cfg
@@ -84,7 +87,8 @@ class IrisReferenceTextEncoder(IrisTextEncoder):
         result.reference_model=parent
         result._iris_native_reference_source=True
         result._validate_processor()
-        load_vision(vision,cfg.pretrained,cancelled=cancelled)
+        if not preserve_vision_weights:
+            load_vision(vision,cfg.pretrained,cancelled=cancelled)
         check_cancelled(cancelled)
         return result
 

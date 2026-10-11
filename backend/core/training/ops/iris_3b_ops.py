@@ -56,6 +56,8 @@ def load_components(trainer, *, resuming=False):
             'vision_encoder_path', TRAINING_DEFAULTS['vision_encoder_path'])
         reference_options['max_reference_tokens'] = trainer.config.get(
             'iris_reference_max_tokens', TRAINING_DEFAULTS['iris_reference_max_tokens'])
+        reference_options['preserve_checkpoint_vision'] = resuming and trainer.config.get(
+            'train_vision_encoder', TRAINING_DEFAULTS['train_vision_encoder'])
 
     from core.models.iris_3b.attention import validate_selection
     validate_selection(trainer.attention_backend)

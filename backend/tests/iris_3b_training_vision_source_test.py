@@ -190,3 +190,33 @@ def test_runtime_source_change_refuses_before_updates(reference_package,tmp_path
             train(owner,data,2,vision_encoder_path=str(other))
         for key,value in before.items():assert torch.equal(value,owner.iris_3b_encoder.reference_model.state_dict()[key])
     finally:owner.cleanup()
+
+
+def test_preserve_checkpoint_vision_validates_source_without_weight_reload(tmp_path,monkeypatch):
+    owner,path,_=alternate(tmp_path)
+    with torch.no_grad():
+        for value in owner.vision.parameters():value.add_(.007)
+    before=deepcopy(owner.vision.state_dict())
+    monkeypatch.setattr('core.models.iris_3b.reference_source.load_vision',
+        lambda *a,**kw:pytest.fail('Resume reloaded source Vision weights'))
+    selected=select_training_vision(owner,str(path),preserve_vision_weights=True)
+    assert selected.vision is owner.vision and selected.decoder is owner.decoder
+    assert selected.tokenizer is owner.tokenizer and selected.cfg is owner.cfg
+    for name,value in before.items():assert torch.equal(value,selected.vision.state_dict()[name])
+    from transformers import AutoProcessor
+    processor=AutoProcessor.from_pretrained(path,local_files_only=True)
+    processor.image_processor.do_rescale=not processor.image_processor.do_rescale
+    processor.save_pretrained(path)
+    with pytest.raises(ValueError,match='preserve the conditioning recipe'):
+        select_training_vision(owner,str(path),preserve_vision_weights=True)
+    for name,value in before.items():assert torch.equal(value,owner.vision.state_dict()[name])
+
+
+def test_dense_vision_resume_refuses_missing_bundle_before_component_load(tmp_path,monkeypatch):
+    from core.models.iris_3b.loader import save_model,load_reference_training_components
+    model,cfg,_=fixture(tmp_path)
+    base=save_model(model,cfg,tmp_path/'native.safetensors')
+    monkeypatch.setattr('core.models.iris_3b.loader.load_reference_components',
+        lambda *a,**kw:pytest.fail('Incomplete Vision resume reached component loading'))
+    with pytest.raises(ValueError,match='complete Vision checkpoint'):
+        load_reference_training_components(base,preserve_checkpoint_vision=True)

@@ -3906,4 +3906,7 @@ See [generation source receipt](../audits/IRIS_3B_GENERATION_VISION_SOURCE_CPU_A
 Real frozen-Vision source workers now pass Full/LoRA/ReLoRA/Standard/LLLite
 public stop/latest acceptance (5 CPU cases, 15 worker launches). See
 [worker source receipt](../audits/IRIS_3B_TRAINING_VISION_SOURCE_WORKER_CPU_AUDIT_2026_10.md).
-Dense Vision workers, official GPU/compositions and owner UI remain pending.
+Mixed Full dense Vision now passes public worker stop/latest, learned-Vision
+restoration/generation and ve parameter tracking after fixing source reset on
+resume. See [dense worker receipt](../audits/IRIS_3B_DENSE_VISION_RESUME_WORKER_CPU_AUDIT_2026_10.md).
+Broader worker scopes, official GPU/compositions and owner UI remain pending.

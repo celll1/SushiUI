@@ -54,8 +54,14 @@ def cpu_factory(**kwargs):
         encoder = trainer.iris_3b_encoder
         assert encoder._iris_training_vision_source == str(Path(selected_source).resolve())
         weights = load_file(str(Path(selected_source)/'model.safetensors'))
-        for name, value in encoder.vision.state_dict().items():
-            assert torch.equal(value, weights['model.visual.'+name]), name
+        if os.environ.get('IRIS_WORKER_DENSE_VISION') == '1' and os.environ.get('IRIS_WORKER_FIRST_START') != '1':
+            step=int(os.environ['IRIS_WORKER_RESUME_STEP'])
+            expected=load_file(str(trainer.output_dir/f'{trainer.run_name}_step_{step:06d}.safetensors'))
+            for name,value in encoder.vision.state_dict().items():
+                assert torch.equal(value,expected['vision_encoder.'+name]),name
+        else:
+            for name, value in encoder.vision.state_dict().items():
+                assert torch.equal(value, weights['model.visual.'+name]), name
         if os.environ.get('IRIS_WORKER_FIRST_START') == '1':
             original = load_file(str(Path(encoder.cfg.pretrained)/'model.safetensors'))
             value = encoder.decoder.embed_tokens.weight.detach()
@@ -88,10 +94,13 @@ training_pixels=[]
 training_shapes=[]
 training_phases=[]
 crop_windows=[]
+vision_step_start=[]
 if os.environ.get('IRIS_WORKER_OPTIONS')=='1':
     from core.training.ops import iris_3b_ops
     original_step=iris_3b_ops.train_step
     def tracked_step(trainer,ctx):
+        if os.environ.get('IRIS_WORKER_DENSE_VISION') == '1' and not vision_step_start:
+            vision_step_start.append({name:value.detach().clone() for name,value in trainer.iris_3b_vision.state_dict().items()})
         training_pixels.append(round(float(ctx.latents[0,0,0,0].detach().cpu()+1)*127.5))
         if os.environ.get('IRIS_WORKER_TRANSFORM'):
             training_shapes.append(list(ctx.latents.shape))
@@ -157,6 +166,12 @@ finally:
             assert not reference_training_calls,'Normal-only suffix unexpectedly encoded dataset references'
     for vision,before,calls in reference_states:
         if expected_references:assert calls,'Real worker never encoded reference images'
-        assert all(not p.requires_grad and p.grad is None for p in vision.parameters())
-        for name,value in before.items():assert torch.equal(value,vision.state_dict()[name]),name
+        if os.environ.get('IRIS_WORKER_DENSE_VISION') == '1':
+            assert all(p.requires_grad for p in vision.parameters())
+            assert vision_step_start
+            changed=any(not torch.equal(value,vision.state_dict()[name]) for name,value in vision_step_start[0].items())
+            assert changed is expected_references
+        else:
+            assert all(not p.requires_grad and p.grad is None for p in vision.parameters())
+            for name,value in before.items():assert torch.equal(value,vision.state_dict()[name]),name
     assert not torch.cuda.is_initialized()

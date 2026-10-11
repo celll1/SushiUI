@@ -9,7 +9,7 @@ The plan is [IRIS_3B_IMPLEMENTATION_PLAN.md](IRIS_3B_IMPLEMENTATION_PLAN.md).
 |---|---|---|
 | Basic generation | Native RGB and INT8 ConvRot, explicit sampler/CFG, image operations | [Official-weight GPU generation](../audits/IRIS_3B_GPU_GENERATION_2026_10.md) |
 | Basic training | Full and LoRA shared-trainer paths with bounded official-weight runs | [Full GPU](../audits/IRIS_3B_GPU_FULL_2026_10.md), [LoRA GPU](../audits/IRIS_3B_GPU_LORA_2026_10.md) |
-| Reference Full | Qwen image prefixes and optional dense Vision/decoder updates | [Public Full CPU](../audits/IRIS_3B_PUBLIC_REFERENCE_FULL_CPU_AUDIT_2026_10.md) |
+| Reference Full | Qwen image prefixes and optional dense Vision/decoder updates; mixed worker latest preserves learned Vision and ve metrics | [Public Full CPU](../audits/IRIS_3B_PUBLIC_REFERENCE_FULL_CPU_AUDIT_2026_10.md), [dense worker CPU](../audits/IRIS_3B_DENSE_VISION_RESUME_WORKER_CPU_AUDIT_2026_10.md) |
 | Reference LoRA | Frozen Vision; transformer, decoder or mixed adapter updates | [Public LoRA CPU](../audits/IRIS_3B_PUBLIC_REFERENCE_LORA_CPU_AUDIT_2026_10.md) |
 | Reference ReLoRA | Floating bases, frozen Vision; complete merged/EMA conditioner companions | [Public ReLoRA CPU](../audits/IRIS_3B_PUBLIC_REFERENCE_RELORA_CPU_AUDIT_2026_10.md) |
 | Reference Control | Standard/LLLite, frozen Vision/RGB base, optional dense decoder; complete v4 continuation | [Public Control CPU](../audits/IRIS_3B_PUBLIC_REFERENCE_CONTROL_CPU_AUDIT_2026_10.md) |
@@ -18,8 +18,8 @@ The plan is [IRIS_3B_IMPLEMENTATION_PLAN.md](IRIS_3B_IMPLEMENTATION_PLAN.md).
 | Training options | 387 central-default fields individually evaluated with evidence and refusal scope | [Option census](IRIS_3B_TRAINING_OPTION_CENSUS.md), [machine-readable review](IRIS_3B_TRAINING_OPTION_REVIEW.json) |
 | Frontend | Types, capabilities/defaults, generation panels and ordered reference transport statically reviewed | Owner build/type-check/browser acceptance pending |
 
-Dense Vision remains Full-only. Complete content/window receipts, dense Vision
-workers, broad official-weight reference/GPU compositions and
+Dense Vision remains Full-only. Complete content/window receipts, broad worker
+scopes, official-weight reference/GPU compositions and
 owner UI acceptance remain open. U-Net/global-summary integration and individual
 controls have their scoped receipts in the sections below; their presence does
 not imply that every option combination has been accepted.
@@ -6674,4 +6674,7 @@ See [generation source receipt](../audits/IRIS_3B_GENERATION_VISION_SOURCE_CPU_A
 Real frozen-Vision source workers now pass Full/LoRA/ReLoRA/Standard/LLLite
 public stop/latest acceptance (5 CPU cases, 15 worker launches). See
 [worker source receipt](../audits/IRIS_3B_TRAINING_VISION_SOURCE_WORKER_CPU_AUDIT_2026_10.md).
-Dense Vision workers, official GPU/compositions and owner UI remain pending.
+Mixed Full dense Vision now passes public worker stop/latest, learned-Vision
+restoration/generation and ve parameter tracking after fixing source reset on
+resume. See [dense worker receipt](../audits/IRIS_3B_DENSE_VISION_RESUME_WORKER_CPU_AUDIT_2026_10.md).
+Broader worker scopes, official GPU/compositions and owner UI remain pending.

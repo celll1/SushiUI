@@ -282,7 +282,8 @@ def load_reference_components(path, *, dtype=torch.bfloat16, text_encoder_path=N
 
 def load_reference_training_components(path, *, dtype=torch.bfloat16, text_encoder_path=None,
                                        text_encoder_base_path=None, max_reference_tokens=None,
-                                       vision_encoder_path=TRAINING_DEFAULTS['vision_encoder_path']):
+                                       vision_encoder_path=TRAINING_DEFAULTS['vision_encoder_path'],
+                                       preserve_checkpoint_vision=False):
     from core.models.common.single_file_format import read_metadata
     from .reference_loading import validate_budget, preflight_source, select_training_vision
     from .reference_artifacts import read_reference_artifact
@@ -291,10 +292,13 @@ def load_reference_training_components(path, *, dtype=torch.bfloat16, text_encod
     validate_budget(max_reference_tokens)
     cfg, weights, prefixed = inspect_package(path)
     metadata = read_metadata(str(weights)) if prefixed else {}
+    if preserve_checkpoint_vision and metadata.get('has_vision_encoder') != 'true':
+        raise ValueError('Iris dense Vision resume requires a complete Vision checkpoint')
     if metadata.get('has_vision_encoder') == 'true':
         components = load_reference_components(path, dtype=dtype, text_encoder_path=text_encoder_path,
             text_encoder_base_path=text_encoder_base_path, max_reference_tokens=max_reference_tokens)
-        components['text_encoder'] = select_training_vision(components['text_encoder'], vision_encoder_path)
+        components['text_encoder'] = select_training_vision(components['text_encoder'], vision_encoder_path,
+            preserve_vision_weights=preserve_checkpoint_vision)
         return components
     if prefixed:
         read_reference_artifact(weights)

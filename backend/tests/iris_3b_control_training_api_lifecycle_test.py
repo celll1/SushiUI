@@ -16,7 +16,7 @@ from iris_3b_control_worker_test import setup_worker
 @pytest.mark.parametrize("kind", ["standard", "lllite"])
 @pytest.mark.parametrize("te", [False, True])
 @pytest.mark.parametrize("reference", [False, True])
-def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te, reference, transform=None, routing=False, method="controlnet", vision_source=False):
+def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te, reference, transform=None, routing=False, method="controlnet", vision_source=False, dense_vision=False):
     from api import routes
     from api.error_handlers import register_error_handlers
     import database
@@ -78,6 +78,7 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
                  IRIS_WORKER_REFERENCE="1" if reference else "0",IRIS_WORKER_OPTIONS="1",
                  IRIS_WORKER_METHOD=method, IRIS_WORKER_TRANSFORM=transform or "", IRIS_WORKER_ROUTING="1" if routing else "0",
                  IRIS_WORKER_VISION_SOURCE=str(source_path) if source_path else "", IRIS_WORKER_FIRST_START="1" if not spawned else "0",
+                 IRIS_WORKER_DENSE_VISION="1" if dense_vision else "0", IRIS_WORKER_RESUME_STEP=str(2 if len(spawned)==1 else 4),
                  IRIS_WORKER_REFERENCE_EXPECTED="0" if pause["step"]==0 and len(spawned)==2 else "1")
         for name in ["CACHE_DIR","OUTPUTS_DIR","THUMBNAILS_DIR","TRAINING_DIR"]:
             env[name]=str(root/name.lower())
@@ -118,6 +119,8 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
                 reference_image_paths=[str(root/'reference_1.png'),str(root/'reference_0.png')])])
     if source_path:
         payload["vision_encoder_path"] = str(source_path)
+    if dense_vision:
+        payload.update(train_vision_encoder=True,vision_encoder_lr=.003,gradient_checkpointing=True)
     if routing:
         payload.update(gradient_routing_ve=True,cfg_uncond_drop_rate=0.)
     if method!="controlnet":
@@ -195,7 +198,9 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
                 assert any(window[2]<128 or window[3]<128 for window in receipt['crop_windows'])
             if routing:assert receipt['routing'] and not receipt['decoder_unchanged']
             assert receipt['tracking_interval']==2
-            assert set(receipt['tracking_components'])==({('controlnet' if method=='controlnet' else 'unet'),'te1'} if te else {'controlnet'})
+            expected_components = {('controlnet' if method=='controlnet' else 'unet'),'te1'} if te else {'controlnet'}
+            if dense_vision:expected_components.add('ve')
+            assert set(receipt['tracking_components'])==expected_components
             state=await client.get(prefix)
             assert state.json()["status"]=="completed" and state.json()["current_step"]==final_total
             assert state.json()["resumed_from_step"]==4 and state.json()["last_resumed_at"]
@@ -217,12 +222,45 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
                 assert values['extra_metric_defs'][key]['family']=='param_change'
                 assert values['extra_metric_defs'][key]['scale_group']==group
             assert bool(values['param_update_norm_te1']) is te
+            if dense_vision:
+                points=values['param_update_norm_ve']
+                assert [point['step'] for point in points]==[2,4,6]
+                assert all(point['value']>0 for point in points[:2]) and points[-1]['value']==0.
+                drift=values['param_cumulative_drift_ve']
+                assert [point['step'] for point in drift]==[2,4,6]
+                assert all(point['value']>0 for point in drift[:2]) and drift[-1]['value']==0.
             if routing:
                 points=values['param_update_norm_te1']
                 assert [point['step'] for point in points]==[2,4,6]
                 assert [point['value'] for point in points[:2]]==[0.,0.] and points[-1]['value']>0
             final_checkpoint=output/f"api_control_step_{final_total:06d}.safetensors"
             assert final_checkpoint.is_file()
+            if dense_vision:
+                from safetensors.torch import load_file
+                from core.models.iris_3b.loader import load_reference_components
+                previous=load_file(str(output/'api_control_step_000004.safetensors'))
+                components=load_reference_components(final_checkpoint,dtype=torch.float32)
+                restored=components['text_encoder']
+                selected=load_file(str(source_path/'model.safetensors'))
+                for name,value in restored.vision.state_dict().items():
+                    assert torch.equal(value,previous['vision_encoder.'+name])
+                assert any(not torch.equal(value,selected['model.visual.'+name])
+                    for name,value in restored.vision.state_dict().items())
+                from iris_3b_encoder_override_test import owner
+                from iris_3b_generation_test import request
+                from PIL import Image
+                generation=owner();generation.iris_3b_components=components
+                calls=[]
+                hook=restored.vision.register_forward_hook(lambda *args:calls.append(True))
+                try:
+                    with Image.open(root/'reference_1.png') as first_image, Image.open(root/'reference_0.png') as second_image:
+                        result=generation._generate_txt2img_iris_3b(request() | dict(width=32,height=32,steps=2,
+                            ref_images=[first_image,second_image]))
+                    assert result[0].size==(32,32) and calls
+                    result[0].close()
+                finally:hook.remove()
+
+
             if reference and method=='controlnet':
                 import json
                 from safetensors import safe_open
@@ -306,3 +344,8 @@ def test_public_reference_routing_denoiser_stop_resume_worker(tmp_path,monkeypat
 def test_public_selected_vision_stop_resume_worker(tmp_path,monkeypatch,method,kind):
     test_public_create_start_stop_resume_manager(tmp_path,monkeypatch,kind,True,True,
         routing=True,method=method,vision_source=True)
+
+
+def test_public_dense_selected_vision_stop_resume_worker(tmp_path,monkeypatch):
+    test_public_create_start_stop_resume_manager(tmp_path,monkeypatch,'standard',True,True,
+        routing=True,method='full_finetune',vision_source=True,dense_vision=True)

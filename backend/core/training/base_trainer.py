@@ -17773,6 +17773,8 @@ class BaseTrainer(ABC):
             if (getattr(self, '_train_vision_encoder', False)
                     and getattr(self, 'vision_encoder', None) is not None):
                 tracked_components['ve'] = self.vision_encoder
+            if self.is_iris_3b and train_vision_encoder:
+                tracked_components['ve'] = self.iris_3b_vision
             if self.is_iris_3b and getattr(self, 'controlnet', None) is not None:
                 tracked_components.pop('unet', None)
                 tracked_components['controlnet'] = self.controlnet

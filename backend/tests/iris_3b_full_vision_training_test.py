@@ -206,3 +206,25 @@ def test_preview_cancel_restores_independent_vision_decoder_parent_modes(referen
         assert all(not p.requires_grad for p in encoder.decoder.parameters())
         assert all(p.device.type == 'cpu' for p in encoder.reference_model.parameters())
     finally: owner.cleanup()
+
+
+@pytest.mark.parametrize('rate',[.003,0.])
+def test_vision_only_parameter_tracking_records_real_updates(reference_package,tmp_path,monkeypatch,rate):
+    from core.training.parameter_change_tracker import ParameterChangeTracker
+    root,data=reference_package
+    owner=construct(root,tmp_path/'tracking',rate=rate)
+    records=[];compute=ParameterChangeTracker.compute
+    def observe(tracker,step):
+        result=compute(tracker,step)
+        if result is not None:records.append((step,result))
+        return result
+    monkeypatch.setattr(ParameterChangeTracker,'compute',observe)
+    try:
+        train(owner,data,2,param_tracking=True,param_tracking_interval=1)
+        assert owner._param_tracker.components['ve'] is owner.iris_3b_vision
+        assert [step for step,_ in records]==[1,2]
+        for _,metrics in records:
+            assert (metrics['update_norm']['ve']>0)==bool(rate)
+            assert (metrics['cumulative_drift']['ve']>0)==bool(rate)
+            assert metrics['update_norm']['unet']==metrics['update_norm']['te1']==0.
+    finally:owner.cleanup()

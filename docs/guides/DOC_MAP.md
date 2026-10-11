@@ -215,3 +215,5 @@ and must not be referenced as current contracts.
 - [Iris Vision source-change worker CPU acceptance](../audits/IRIS_3B_VISION_SOURCE_CHANGE_WORKER_CPU_AUDIT_2026_10.md) — Full checkpoint ownership, frozen adapter/Control refusals and API/UI diagnostics.
 
 - [Iris frozen Vision recovery worker CPU acceptance](../audits/IRIS_3B_VISION_SOURCE_RECOVERY_WORKER_CPU_AUDIT_2026_10.md) — same-run source restoration, retry/stop/latest completion and cleared diagnostics.
+
+- [Iris BF16 reference Full CPU acceptance](../audits/IRIS_3B_BF16_REFERENCE_CPU_AUDIT_2026_10.md) — six ownership/autocast cases, exact CPU continuation and learned-bundle generation.

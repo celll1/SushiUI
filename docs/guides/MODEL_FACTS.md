@@ -3946,3 +3946,13 @@ remain intact and loss steps stay contiguous. Four CPU cases pass (16 worker
 launches). See [recovery receipt](../audits/IRIS_3B_VISION_SOURCE_RECOVERY_WORKER_CPU_AUDIT_2026_10.md).
 This closes the earlier source restore-and-retry CPU gap for these fixtures;
 official GPU, broader combinations and owner UI/build remain pending.
+
+
+### BF16 reference Full CPU acceptance (2026-10-12)
+
+Six actual trainer cases cover Vision-only, Vision+decoder and mixed DiT/decoder/
+Vision scopes, with BF16 weights/training/export and autocast off/on. Exact CPU
+checkpoint/optimizer/EMA/RNG continuation and learned-reference generation pass.
+See [BF16 receipt](../audits/IRIS_3B_BF16_REFERENCE_CPU_AUDIT_2026_10.md).
+Owner run176 was active; official CUDA, public BF16 workers, broader compositions
+and owner UI/build remain pending.

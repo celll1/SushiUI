@@ -10,6 +10,7 @@ The plan is [IRIS_3B_IMPLEMENTATION_PLAN.md](IRIS_3B_IMPLEMENTATION_PLAN.md).
 | Basic generation | Native RGB and INT8 ConvRot, explicit sampler/CFG, image operations | [Official-weight GPU generation](../audits/IRIS_3B_GPU_GENERATION_2026_10.md) |
 | Basic training | Full and LoRA shared-trainer paths with bounded official-weight runs | [Full GPU](../audits/IRIS_3B_GPU_FULL_2026_10.md), [LoRA GPU](../audits/IRIS_3B_GPU_LORA_2026_10.md) |
 | Reference Full | Qwen image prefixes and optional dense Vision/decoder updates; Vision-only and mixed workers retain learned Vision and ve metrics | [Public Full CPU](../audits/IRIS_3B_PUBLIC_REFERENCE_FULL_CPU_AUDIT_2026_10.md), [dense worker CPU](../audits/IRIS_3B_DENSE_VISION_RESUME_WORKER_CPU_AUDIT_2026_10.md), [Vision-only worker CPU](../audits/IRIS_3B_VISION_ONLY_PUBLIC_WORKER_CPU_AUDIT_2026_10.md) |
+| BF16 reference Full | Vision-only, Vision+decoder and mixed DiT+Vision+decoder; autocast off/on, exact CPU optimizer/EMA/latest continuation and learned-bundle generation | [BF16 reference CPU](../audits/IRIS_3B_BF16_REFERENCE_CPU_AUDIT_2026_10.md) |
 | Reference LoRA | Frozen Vision; transformer, decoder or mixed adapter updates | [Public LoRA CPU](../audits/IRIS_3B_PUBLIC_REFERENCE_LORA_CPU_AUDIT_2026_10.md) |
 | Reference ReLoRA | Floating bases, frozen Vision; complete merged/EMA conditioner companions | [Public ReLoRA CPU](../audits/IRIS_3B_PUBLIC_REFERENCE_RELORA_CPU_AUDIT_2026_10.md) |
 | Reference Control | Standard/LLLite, frozen Vision/RGB base, optional dense decoder; complete v4 continuation | [Public Control CPU](../audits/IRIS_3B_PUBLIC_REFERENCE_CONTROL_CPU_AUDIT_2026_10.md) |
@@ -6716,3 +6717,13 @@ remain intact and loss steps stay contiguous. Four CPU cases pass (16 worker
 launches). See [recovery receipt](../audits/IRIS_3B_VISION_SOURCE_RECOVERY_WORKER_CPU_AUDIT_2026_10.md).
 This closes the earlier source restore-and-retry CPU gap for these fixtures;
 official GPU, broader combinations and owner UI/build remain pending.
+
+
+### BF16 reference Full CPU acceptance (2026-10-12)
+
+Six actual trainer cases cover Vision-only, Vision+decoder and mixed DiT/decoder/
+Vision scopes, with BF16 weights/training/export and autocast off/on. Exact CPU
+checkpoint/optimizer/EMA/RNG continuation and learned-reference generation pass.
+See [BF16 receipt](../audits/IRIS_3B_BF16_REFERENCE_CPU_AUDIT_2026_10.md).
+Owner run176 was active; official CUDA, public BF16 workers, broader compositions
+and owner UI/build remain pending.

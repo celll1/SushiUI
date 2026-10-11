@@ -99,11 +99,18 @@ class Iris3BControlTrainer(ControlNetTrainer):
         return conductors
 
     def _freeze_base_models(self):
+        train_te=self.train_text_encoder
         super()._freeze_base_models()
         self.transformer.requires_grad_(False).eval()
         # Frozen bases still build a backward graph for native control gradients.
         self.transformer._iris_control_checkpoint_replay = self.gradient_checkpointing
-        self.train_unet = self.train_text_encoder = self.train_image_encoder = False
+        self.train_unet=self.train_image_encoder=False
+        self.train_text_encoder=train_te
+        if train_te:
+            from .adapters.base_adapter import reject_quantized_base
+            reject_quantized_base(self.text_encoder,model_label='Iris Control Qwen3-VL decoder')
+            self.text_encoder.requires_grad_(True).train()
+            if self.gradient_checkpointing:self.text_encoder.gradient_checkpointing_enable()
 
     def _create_adapter(self):
         if not self.is_iris_3b:
@@ -130,6 +137,27 @@ class Iris3BControlTrainer(ControlNetTrainer):
     def save_checkpoint(self, step, epoch):
         path = self.output_dir / f"{self.run_name}_step_{step:06d}.safetensors"
         self.adapter.save_checkpoint(self.controlnet, step, epoch, path)
+
+    def _estimate_checkpoint_set_bytes(self,parts):
+        """Include frozen bundled components in the first-save budget."""
+        measured=max((weights for weights,_ in parts),default=0)+max((state for _,state in parts),default=0)
+        if measured:return measured
+        from .base_trainer import all_optimizers
+        from .checkpoint_space import estimate_set_bytes
+        parameters={id(p):p for optimizer in all_optimizers(self)
+                    for group in optimizer.param_groups for p in group['params']}
+        state_bytes=estimate_set_bytes(sum(p.numel() for p in parameters.values()),0,self.config.get('optimizer'))
+        weights=sum(value.numel()*value.element_size() for value in self.controlnet.state_dict().values())
+        owned={id(p) for p in self.controlnet.parameters()}
+        encoder=self.iris_3b_encoder
+        if self.train_text_encoder or getattr(encoder,'_iris_decoder_checkpoint_identity',None):
+            weights+=sum(value.numel()*value.element_size() for value in encoder.decoder.state_dict().values())
+            owned.update(id(p) for p in encoder.decoder.parameters())
+        weights+=sum(p.numel()*p.element_size() for key,p in parameters.items() if key not in owned)
+        total=weights+state_bytes+1024**2
+        if self.use_ema:
+            total+=weights+sum(value.numel()*value.element_size() for value in self.ema_shadow.values())
+        return total
 
     def _is_complete_controlnet_checkpoint(self, path):
         from core.models.iris_3b.control_artifacts import _read

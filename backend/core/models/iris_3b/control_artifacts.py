@@ -212,15 +212,26 @@ def load_control(path, model, *, device, dtype, dimensions=None):
     return network,spec
 
 
-def restore_control(network, model, path):
+def restore_control(network, model, path, *, text_encoder=None, require_text_decoder=False):
     validate_base(network,model)
     template,state,spec = _read(path,model,network.control_dimensions)
     expected = network.state_dict()
     _finite_state(state,expected)
     converted = {name:value.to(device=expected[name].device,dtype=expected[name].dtype) for name,value in state.items()}
     _finite_state(converted,expected)
-    network.load_state_dict(converted,strict=True)
     artifact=getattr(template,'_iris_text_decoder_artifact',None)
+    if require_text_decoder and text_encoder is None:
+        raise ValueError('Iris Control TE resume requires a matching text encoder')
+    if require_text_decoder and artifact is None:
+        raise ValueError('Iris Control TE resume requires its bundled trained decoder')
+    prepared=None
+    if text_encoder is not None and artifact is not None:
+        from .text_artifacts import prepare_component
+        prepared=prepare_component(text_encoder,artifact)
+    network.load_state_dict(converted,strict=True)
+    if prepared is not None:
+        text_encoder.decoder.load_state_dict(prepared[0],strict=True)
+        text_encoder._iris_decoder_checkpoint_identity=prepared[1]
     if artifact is None:
         network.__dict__.pop('_iris_text_decoder_artifact',None)
     else:

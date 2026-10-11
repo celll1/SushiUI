@@ -97,7 +97,8 @@ def validate_component_headers(handle):
     return config
 
 
-def restore_component(encoder, artifact):
+def prepare_component(encoder, artifact):
+    """Validate and convert before modifying any decoder tensors."""
     state, config = artifact
     if decoder_config(encoder.decoder.config) != config:
         raise ValueError("Iris bundled text encoder configuration disagrees with local decoder")
@@ -118,8 +119,13 @@ def restore_component(encoder, artifact):
         digest.update(key.encode())
         digest.update(str((tuple(tensor.shape), tensor.dtype)).encode())
         digest.update(memoryview(tensor.view(torch.uint8).numpy()))
+    return restored,digest.hexdigest()
+
+
+def restore_component(encoder, artifact):
+    restored,identity=prepare_component(encoder,artifact)
     encoder.decoder.load_state_dict(restored, strict=True)
-    encoder._iris_decoder_checkpoint_identity = digest.hexdigest()
+    encoder._iris_decoder_checkpoint_identity=identity
 
 
 def read_decoder_artifact(path):

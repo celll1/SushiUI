@@ -9740,7 +9740,7 @@ class BaseTrainer(ABC):
         """
         if not getattr(self, "use_ema", False):
             return False
-        ema_state_file = self.output_dir / f"{self.run_name}_step_{step:06d}_ema_state.pt"
+        ema_state_file = self._resume_sidecar_path(step, "_ema_state.pt")
         if not ema_state_file.exists():
             print(f"{self.log_prefix} No saved EMA state found at step {step}; "
                   f"re-initializing EMA shadow from current weights")

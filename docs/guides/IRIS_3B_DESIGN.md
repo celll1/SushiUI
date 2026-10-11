@@ -5702,3 +5702,68 @@ classification counts are unchanged. Main remains7d24f293. Latest GPU observatio
 4625MiB/7% was active; no GPU acceptance or server lifecycle action occurred.
 Frontend static review passed for the new model-detail information; owner
 build/type-check remain pending. The full integration goal remains active.
+
+
+### Native Control shared-trainer decoder foundation
+
+The Iris Control freeze hook now preserves the TE selection resolved by its
+loader. It freezes the base DiT/vision components and enables only the selected
+floating Qwen decoder (including decoder gradient checkpointing). The native
+Control optimizer has disjoint Control and `text_encoder_1` groups; decoder LR
+uses the existing TE1 > common TE > run LR resolver. This path remains behind
+public Control TE component/capability refusals, bypassed only inside the CPU
+integration fixture until the remaining run contract is complete.
+
+Control saves bundle the decoder when trained or when a learned frozen decoder
+was retained. Pretrained combined controls restore their decoder before a new
+run; freezing it keeps the learned conditioning intact and writes it back in
+subsequent saves. Resume requires a bundled decoder when TE is selected.
+`prepare_component` stages decoder validation and dtype/device conversion so
+configuration disagreement and FP16 overflow fail before either live Control
+or live decoder tensors change. The Control conversion is also validated first.
+This establishes validation-before-mutation, not a claim of rollback after a
+fatal runtime/device-copy failure.
+
+The first-save capacity estimate uses actual native Control/bundled decoder
+state sizes, optimizer-owned auxiliary weights, optimizer state estimate and
+metadata margin. It counts learned frozen decoders too, and additionally budgets
+EMA companion weights and FP32 shadow state. Measured prior weight/state maxima
+remain authoritative once available. The estimate is a conservative first-save
+fallback rather than a serialized-size oracle for every optimizer.
+
+Ordinary shared EMA previously read only the new output directory when an Iris
+checkpoint was explicitly resumed elsewhere. It now uses the existing Iris
+sidecar resolver, matching model/training-state/optimizer source ownership.
+Non-Iris path behavior remains unchanged. Standalone EMA test stubs bind the
+actual resolver while preserving their cadence/invalid-counter assertions.
+
+`iris_3b_control_text_training_test.py` drives the real shared trainer with local
+Qwen weights: Standard/LLLite, all4 requested text modes forced live when TE is
+trainable, TE1 LR precedence, MNT1/2 and GAS1/2, frozen DiT, real Control/TE
+updates, previews, complete step2 weights/state/optimizer companions, continuation
+to step4 in another output directory, EMA shadow/counter/companion decoder and
+optimizer/model/RNG/scheduler comparison. It verifies initial capacity against
+actual saved step2 files. Two further cases start from a combined pretrained
+Control with frozen TE and retain that decoder through cached text training and
+subsequent exports. Four rejection cases verify both components remain unchanged
+for decoder configuration disagreement, conversion overflow, absent component
+and absent matching encoder.
+
+Public Control TE still needs conditioning-policy/tokenizer identity binding,
+complete-bundle `latest` selection and per-run ownership/refusal contracts before
+its gate is lifted. Fused/offload/extended-option and official4B decoder GPU
+acceptance remain pending. No API/default/frontend training availability changed
+in this phase; the previous info UI remains available for combined artifacts.
+
+
+Final receipt: TEMP/iris-control-te-verified.txt,254 CPU cases passed/1 CUDA-only
+stash case skipped. This includes14 new shared Control TE lifecycle/retention/
+staging cases,79 existing control-artifact cases,31 combined-artifact/generation
+cases and ordinary/ReLoRA EMA, capacity, decoder artifact and existing Control
+trainer regressions. Five changed production modules and two test files compile;
+API-root and all changed production modules import with CUDA uninitialized.
+The385-option generator/check agree and classification counts are unchanged.
+Main remains7d24f293; observed GPU usage4642MiB/48% was active, so no GPU acceptance
+was attempted. Public training/API/default/UI method availability is unchanged;
+Control TE still requires the remaining contracts above before release. The
+full integration goal remains active.

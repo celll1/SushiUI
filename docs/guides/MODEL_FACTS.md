@@ -3642,3 +3642,13 @@ The info API/detail UI reports this component. Actual joint tiny Control+Qwen
 updates, generation and next-step restoration are verified at the artifact
 boundary. Public Control TE shared-trainer support remains pending; see
 `iris_3b_control_text_artifacts_test.py` and the Iris design audit.
+
+
+Iris Control's internal shared-trainer TE foundation now has disjoint decoder
+ownership/LR, floating decoder checkpointing, dense save/validated resume,
+learned frozen pretrained decoder retention, first-save/EMA budgeting and actual
+local Qwen update/preview/step2-to4 continuation evidence. Explicit Iris resume
+now reads ordinary EMA sidecars from the source checkpoint. Public Control TE
+remains refused pending conditioning identity and complete-bundle latest/run
+contracts; GPU acceptance is pending. See the Iris design audit and
+`iris_3b_control_text_training_test.py`.

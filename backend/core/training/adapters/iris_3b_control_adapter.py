@@ -34,6 +34,10 @@ class Iris3BControlAdapter(BaseControlNetAdapter):
             control=IrisStandardControl(model,**dimensions,init_from_base=init_from_unet).to(device=device,dtype=dtype)
         else:
             control=IrisLLLiteControl(model,**dimensions).to(device=device,dtype=dtype)
+        artifact=getattr(control,'_iris_text_decoder_artifact',None)
+        if artifact is not None:
+            from core.models.iris_3b.text_artifacts import restore_component
+            restore_component(self.trainer.iris_3b_encoder,artifact)
         control.train().requires_grad_(True)
         if isinstance(control,IrisStandardControl):
             control.branch.final_layer.requires_grad_(False)
@@ -64,13 +68,29 @@ class Iris3BControlAdapter(BaseControlNetAdapter):
         rate=self.trainer.unet_lr
         if isinstance(rate,bool) or not isinstance(rate,(int,float)) or not math.isfinite(rate) or rate<=0:
             raise ValueError("Iris control learning rate must be a finite positive number")
-        return [dict(params=params,lr=rate,name="controlnet",component="controlnet")]
+        groups=[dict(params=params,lr=rate,name="controlnet",component="controlnet")]
+        if getattr(self.trainer,"train_text_encoder",TRAINING_DEFAULTS["train_text_encoder"]):
+            from .base_adapter import resolve_component_lr,reject_quantized_base
+            reject_quantized_base(self.trainer.text_encoder,model_label='Iris Control Qwen3-VL decoder')
+            text=[p for p in self.trainer.text_encoder.parameters() if p.requires_grad]
+            owned_ids=base_ids|{id(parameter) for parameter in params}
+            if not text or any(id(p) in owned_ids for p in text):
+                raise ValueError('Iris Control decoder optimizer ownership disagrees')
+            groups.append(dict(params=text,
+                lr=resolve_component_lr(self.trainer,'text_encoder_1_lr','text_encoder_lr',label='Iris Control decoder'),
+                name='text_encoder_1',component='text_encoder_1'))
+        return groups
 
     def save_checkpoint(self,controlnet,step,epoch,output_path):
-        return save_control(controlnet,self.trainer.transformer,output_path,step=step,epoch=epoch)
+        encoder=getattr(self.trainer,"iris_3b_encoder",None)
+        bundled=getattr(self.trainer,"train_text_encoder",TRAINING_DEFAULTS["train_text_encoder"]) or bool(getattr(encoder,'_iris_decoder_checkpoint_identity',None))
+        from core.models.iris_3b.text_artifacts import decoder_artifact
+        return save_control(controlnet,self.trainer.transformer,output_path,step=step,epoch=epoch,
+                            text_decoder=decoder_artifact(encoder.decoder) if bundled else None)
 
     def load_checkpoint(self,controlnet,checkpoint_path):
-        self.checkpoint_metadata=restore_control(controlnet,self.trainer.transformer,checkpoint_path)
+        self.checkpoint_metadata=restore_control(controlnet,self.trainer.transformer,checkpoint_path,
+            text_encoder=getattr(self.trainer,"iris_3b_encoder",None),require_text_decoder=getattr(self.trainer,"train_text_encoder",TRAINING_DEFAULTS["train_text_encoder"]))
         return self.checkpoint_metadata["step"]
 
     def make_context(self,controlnet,condition_images):

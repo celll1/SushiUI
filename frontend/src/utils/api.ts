@@ -10065,7 +10065,16 @@ export const startHybridInitialization = async (request: HybridInitializationReq
   (await api.post("/models/rewiring/initialize", request)).data;
 export const cancelHybridInitialization = async (jobId: string): Promise<HybridInitializationJob> =>
   (await api.delete(`/models/rewiring/initialize/${encodeURIComponent(jobId)}`)).data;
+export interface IrisGlobalSummaryInfo {
+  parameters: number; storage_bytes: number; loaded_in_model: false; packed_output: boolean;
+  metadata: {
+    schema_version: 1; algorithm: "iris_rgb_partition_global"; channels: 3;
+    patch_size: number; hidden_dim: number; rank: number; summary_tokens: number;
+    injection: "main_patch_embedding"; coordinate_axes: ["height", "width"];
+  };
+}
 export interface DiTRewiringModelInfo {
+  iris_partition_global?: IrisGlobalSummaryInfo | null;
   initialization?: HybridInitializationRecord | null;
   hybrid_default_spec?: HybridDiTRewiringSpec | null;
   ming_partition_global?: MingGlobalSummaryInfo | null;

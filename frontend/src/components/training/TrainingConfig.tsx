@@ -15,7 +15,7 @@ import QwenTrainingObjective from "./QwenTrainingObjective";
 import MingConditionerTraining from "./MingConditionerTraining";
 import AdapterOptionsEditor from "./AdapterOptionsEditor";
 import DiTRewiringEditor from "./DiTRewiringEditor";
-import type { DiTRewiringSpec } from "@/utils/api";
+import type { DiTRewiringSpec, DiTRewiringModelInfo } from "@/utils/api";
 import GpuSelect from "./GpuSelect";
 import VaeSwapSourceSelector from "./VaeSwapSourceSelector";
 import DanbooruAugmentationSection from "./DanbooruAugmentationSection";
@@ -87,6 +87,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const rescanBeforeTraining = params.rescan_before_training ?? schemaTrainingDefaults?.rescan_before_training;
   const [rewiringArchitectures, setRewiringArchitectures] = useState<string[]>([]);
   const [validatedRewiring, setValidatedRewiring] = useState<{ modelPath: string; input: DiTRewiringSpec | null | undefined } | null>(null);
+  const [rewiringInspection, setRewiringInspection] = useState<{ modelPath: string; info: DiTRewiringModelInfo } | null>(null);
   useEffect(() => {
     let cancelled = false;
     getDiTRewiringSchema().then(value => {
@@ -866,6 +867,12 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   // and from the run's own lift params, so a CONDITIONAL entry (`unless`) is
   // resolved rather than presented as an absolute pin.
   const baseModelArch = getModelArchitecture(baseModelPath) ?? "";
+  const onRewiringInspected = useCallback((info: DiTRewiringModelInfo | null) => {
+    setRewiringInspection(info ? { modelPath: baseModelPath, info } : null);
+  }, [baseModelPath]);
+  const savedIrisSummary = baseModelArch === "iris_3b" && rewiringInspection?.modelPath === baseModelPath
+    && ["lora", "full_finetune"].includes(trainingMethod)
+    ? rewiringInspection.info.iris_partition_global : null;
   const onRewiringValidated = useCallback((value: DiTRewiringSpec | null) => {
     setValidatedRewiring(value ? { modelPath: baseModelPath, input: params.dit_rewiring_spec } : null);
   }, [baseModelPath, params.dit_rewiring_spec]);
@@ -6858,6 +6865,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <DiTRewiringEditor modelPath={baseModelPath} resolution={Math.max(...baseResolutions)}
                 mode={params.dit_rewiring_mode} spec={params.dit_rewiring_spec}
                 onValidated={onRewiringValidated}
+                onInspected={onRewiringInspected}
                 onInitialized={async (path) => {
                   const response = await getModels(true);
                   const models: ModelInfo[] = response.models ?? [];
@@ -7012,6 +7020,23 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
             {isIris3BModel && schemaTrainingDefaults && (
               <div className="pt-2 border-t border-gray-700 space-y-2">
+                {savedIrisSummary && <div className="space-y-1 text-xs text-gray-400">
+                  <p>Saved summaries require rank {savedIrisSummary.metadata.rank} and {savedIrisSummary.metadata.summary_tokens} tokens when trained.</p>
+                  {((params.dit_partition_global_rank ?? schemaTrainingDefaults.dit_partition_global_rank) !== savedIrisSummary.metadata.rank
+                    || (params.dit_partition_global_tokens ?? schemaTrainingDefaults.dit_partition_global_tokens) !== savedIrisSummary.metadata.summary_tokens)
+                    && <p className="text-amber-400">Current summary dimensions differ from this checkpoint.</p>}
+                  <button type="button" disabled={loading} className="px-2 py-1 bg-gray-700 rounded"
+                    onClick={() => setParams(prev => {
+                      const next = { ...prev, dit_partition_training_enabled: true, dit_partition_global_adapter_enabled: true,
+                        dit_partition_global_rank: savedIrisSummary.metadata.rank, dit_partition_global_tokens: savedIrisSummary.metadata.summary_tokens };
+                      delete next.qwen_partition_training_enabled;
+                      delete next.qwen_partition_global_adapter_enabled;
+                      delete next.qwen_partition_global_rank;
+                      delete next.qwen_partition_global_tokens;
+                      return next;
+                    })}>Use saved summary settings</button>
+                  <p>Enables region and summary training. DiT training must also be enabled.</p>
+                </div>}
                 <label className="flex items-center gap-2 text-xs text-gray-300">
                   <input type="checkbox" disabled={loading}
                     checked={params.dit_partition_training_enabled ?? schemaTrainingDefaults.dit_partition_training_enabled}

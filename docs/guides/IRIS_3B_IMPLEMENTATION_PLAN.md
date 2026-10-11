@@ -701,3 +701,13 @@ base identity are verified. See [packed summary receipt](../audits/IRIS_3B_GLOBA
 Official GPU, BF16 packed compute, public workers, reference/swap compositions and
 owner UI/build remain pending; earlier packed-composition CPU pending notes are
 superseded only for this matrix.
+
+### Saved-summary inspection and settings (2026-10-12)
+
+The rewiring inspection endpoint now reports saved Iris summary dimensions and
+storage from headers, including floating/packed single/sharded checkpoints.
+The editor displays them; the training panel offers an explicit setting action
+and dimension mismatch notice. New CPU inspection tests: 25 pass; existing
+inspection/packed-summary regression tests: 32 pass. Frontend syntax/static review
+passes; owner build/type-check/browser remain pending. See
+[inspection receipt](../audits/IRIS_3B_GLOBAL_INSPECTION_CPU_AUDIT_2026_10.md).

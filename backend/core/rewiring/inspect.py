@@ -383,6 +383,7 @@ def _inspect_ming(path):
 
 def _inspect_iris(path):
     from core.models.iris_3b.loader import inspect_package
+    from core.models.iris_3b.partition_global import inspect_saved
     from core.models.iris_3b import residual_unet as adapter
     from api.param_defaults import DIT_REWIRING_REGION_DEFAULTS
     from core.rewiring.hybrid_spec import default_hybrid_spec
@@ -397,7 +398,7 @@ def _inspect_iris(path):
         down_factor=DIT_REWIRING_REGION_DEFAULTS['down_factor'],**OPERATORS)],config)
     default=adapter.default_topology(config)
     from .parameters import parameter_counts
-    return dict(initialization=initialization,parameter_counts=parameter_counts('iris_3b',config),architecture='iris_3b',streams=streams,base_config_sha256=digest(config),
+    return dict(initialization=initialization,iris_partition_global=inspect_saved(weights,cfg,prefixed=prefixed),parameter_counts=parameter_counts('iris_3b',config),architecture='iris_3b',streams=streams,base_config_sha256=digest(config),
         block_layout_sha256=digest(sorted(streams,key=lambda value:value['name'])),
         topology=topology,topology_sha256=None if topology is None else digest(topology),
         default_spec=default,initial_spec=initial,

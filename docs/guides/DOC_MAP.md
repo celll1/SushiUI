@@ -221,3 +221,5 @@ and must not be referenced as current contracts.
 - [Iris additive summaries on saved Full bases](../audits/IRIS_3B_GLOBAL_ADDITIVE_BASE_CPU_AUDIT_2026_10.md) — frozen original plus trainable payload, base identity, six families and native/residual/hybrid continuation.
 
 - [Iris packed saved-summary base CPU acceptance](../audits/IRIS_3B_GLOBAL_PACKED_BASE_CPU_AUDIT_2026_10.md) — four formats, floating additive payloads, native/residual/hybrid continuation and FP8 companions.
+
+- [Iris saved-summary header inspection](../audits/IRIS_3B_GLOBAL_INSPECTION_CPU_AUDIT_2026_10.md) — API inspection, saved dimension action and frontend static review.

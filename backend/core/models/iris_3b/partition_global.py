@@ -11,6 +11,90 @@ DELTA_NAME = "_iris_partition_global_delta"
 BASE_KEY = "sushi.iris.partition_global_base"
 
 
+def inspect_saved(weights, cfg, *, prefixed):
+    """Inspect summary geometry and storage without reading tensor payloads."""
+    from math import prod
+    from pathlib import Path
+    from types import SimpleNamespace
+    from safetensors import safe_open
+    from core.models.common.single_file_format import read_metadata, is_index_path
+    path = Path(weights)
+    if not path.exists() and not is_index_path(str(path)):
+        path = Path(str(path) + '.index.json')
+    raw = read_metadata(str(path)).get(METADATA_KEY)
+    prefix = ('transformer.' if prefixed else '') + NAME + '.'
+    if is_index_path(str(path)):
+        mapping = json.loads(path.read_text(encoding='utf-8')).get('weight_map')
+        if not isinstance(mapping, dict) or not mapping:
+            raise ValueError('Iris checkpoint requires a nonempty weight map')
+        files = {}
+        for key, filename in mapping.items():
+            if not isinstance(key, str) or not isinstance(filename, str):
+                raise ValueError('Invalid Iris checkpoint weight map')
+            shard = (path.parent / filename).resolve()
+            if shard.parent != path.parent.resolve() or not filename.endswith('.safetensors'):
+                raise ValueError('Iris checkpoint shard must be in its index directory')
+            files.setdefault(shard, set()).add(key)
+    else:
+        files = {path: None}
+    headers = {}
+    sizes = {'F64': 8, 'F32': 4, 'F16': 2, 'BF16': 2, 'I8': 1,
+             'U8': 1, 'F8_E4M3': 1, 'F8_E5M2': 1}
+    for shard, declared in files.items():
+        with safe_open(str(shard), framework='pt', device='cpu') as handle:
+            if (handle.metadata() or {}).get(METADATA_KEY) != raw:
+                raise ValueError('Iris index and shard summary declarations disagree')
+            keys = set(handle.keys())
+            if declared is not None and not declared.issubset(keys):
+                raise ValueError('Iris checkpoint shard is missing declared tensors')
+            selected = {key for key in keys if key.startswith(prefix)}
+            if declared is not None and not selected.issubset(declared):
+                raise ValueError('Iris summary tensors are absent from the shard index')
+            for key in selected:
+                name = key.removeprefix(prefix)
+                if name in headers:
+                    raise ValueError('Duplicate Iris summary tensor')
+                tensor = handle.get_slice(key)
+                headers[name] = (tuple(tensor.get_shape()), tensor.get_dtype())
+    if raw is None:
+        if headers:
+            raise ValueError('Iris summary tensors require a declaration')
+        return None
+    with torch.device('meta'):
+        module = create(SimpleNamespace(cfg=cfg.model), json.loads(raw), dtype=torch.float32)
+    if module is None:
+        raise ValueError('Iris summary declaration requires an object')
+    expected = {key: tuple(value.shape) for key, value in module.state_dict().items()}
+    allowed = set(expected)
+    floating = {'F64', 'F32', 'F16', 'BF16'}
+    packed = {'I8', 'F8_E4M3', 'F8_E5M2'}
+    for key, shape in expected.items():
+        header = headers.get(key)
+        if header is None or header[0] != shape:
+            raise ValueError(f'Iris summary tensor geometry mismatch: {key}')
+        dtype = header[1]
+        if dtype in packed and key.endswith('.weight'):
+            stem = key.removesuffix('.weight')
+            marker = headers.get(stem + '.comfy_quant')
+            scale = headers.get(stem + '.weight_scale')
+            scale_shapes = {(shape[0],)}
+            if marker is not None:
+                if dtype != 'I8' or marker[1] != 'U8' or len(marker[0]) != 1 or not 0 < marker[0][0] <= 4096:
+                    raise ValueError('Invalid Iris summary quantization marker header')
+                scale_shapes.add((shape[0], 1))
+                allowed.add(stem + '.comfy_quant')
+            if scale is None or scale[0] not in scale_shapes or scale[1] != 'F32':
+                raise ValueError('Iris packed summary requires per-row FP32 scales')
+            allowed.add(stem + '.weight_scale')
+        elif dtype not in floating:
+            raise ValueError(f'Invalid Iris summary tensor dtype: {key}')
+    if set(headers) != allowed:
+        raise ValueError('Iris summary contains unexpected tensors')
+    return dict(metadata=module.metadata(), parameters=sum(p.numel() for p in module.parameters()),
+                storage_bytes=sum(prod(shape) * sizes[dtype] for shape, dtype in headers.values()),
+                loaded_in_model=False, packed_output=headers['out.weight'][1] in packed)
+
+
 class IrisPartitionGlobalAdapter(nn.Module):
     def __init__(self, patch_size, hidden_dim, *, rank, summary_tokens, dtype=torch.float32):
         super().__init__()

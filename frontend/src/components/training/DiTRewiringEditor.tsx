@@ -15,13 +15,14 @@ interface Props {
   onChange: (mode: "inherit" | "configure", spec: DiTRewiringSpec | null) => void;
   onValidated?: (spec: DiTRewiringSpec | null) => void;
   onInitialized?: (path: string) => void | Promise<void>;
+  onInspected?: (info: DiTRewiringModelInfo | null) => void;
 }
 const message = (error: unknown): string => {
   const detail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
   return typeof detail === "string" ? detail : error instanceof Error ? error.message : "Topology validation failed";
 };
 
-export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, onChange, onValidated, onInitialized }: Props) {
+export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, onChange, onValidated, onInitialized, onInspected }: Props) {
   const [info, setInfo] = useState<DiTRewiringModelInfo | null>(null);
   const [plan, setPlan] = useState<DiTRewiringPlan | null>(null);
   const [validatedSpec, setValidatedSpec] = useState<DiTRewiringSpec | null>(null);
@@ -43,13 +44,14 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, o
   useEffect(() => {
     let cancelled = false;
     onValidated?.(null);
+    onInspected?.(null);
     setInfo(null); setPlan(null); setValidatedSpec(null); setSelected(""); setSelectedStream(""); setFrames(null); setError(null); setPending(true);
     inspectDiTRewiring(modelPath).then(value => {
-      if (!cancelled) { setInfo(value); setFrames(value.temporal_geometry?.preview_frames ?? null); }
+      if (!cancelled) { setInfo(value); onInspected?.(value); setFrames(value.temporal_geometry?.preview_frames ?? null); }
     }).catch(err => { if (!cancelled) setError(message(err)); })
       .finally(() => { if (!cancelled) setPending(false); });
     return () => { cancelled = true; };
-  }, [modelPath, onValidated]);
+  }, [modelPath, onValidated, onInspected]);
   const configuring = mode === "configure";
   const current = configuring ? (spec ?? info?.default_spec ?? null) : (spec ?? info?.topology ?? null);
   const editable = configuring && current?.method !== "hybrid_unet_ssdit";
@@ -207,6 +209,13 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, o
         }}>Start custom layout</button>}
     </div>
     <MingGlobalSummary info={info?.ming_partition_global} />
+    {info?.iris_partition_global && <p className="text-xs text-gray-400">
+      Saved Iris RGB summaries: rank {info.iris_partition_global.metadata.rank}, tokens {info.iris_partition_global.metadata.summary_tokens};
+      {" "}{info.iris_partition_global.parameters.toLocaleString()} logical parameters,
+      {" "}{info.iris_partition_global.storage_bytes.toLocaleString()} saved bytes.
+      {info.iris_partition_global.packed_output ? " Packed output projection." : " Floating output projection."}
+      {" "}Header inspection does not load or validate tensor values.
+    </p>}
     {onInitialized && info && !info.topology &&
       <HybridInitializationPanel key={modelPath} modelPath={modelPath} architecture={info.architecture}
         spec={!pending && !error && !hybridEditing && validatedSpec?.method === "hybrid_unet_ssdit" ? validatedSpec : null}

@@ -60,6 +60,8 @@ class Iris3BControlTrainer(ControlNetTrainer):
         if ModelLoader.detect_model_type(kwargs.get("model_path")) != "iris_3b":
             raise ValueError("Iris control trainer requires an Iris base package")
         config = dict(kwargs.get("train_config") or {})
+        for key in ("text_encoder_lr", "text_encoder_1_lr"):
+            if key not in kwargs and key in config:kwargs[key]=config[key]
         checked = dict(config)
         for key in ("blocks_to_swap", "num_optimizer_groups", "tread_enable", "blockskip_enable",
                     "dit_partition_training_enabled", "qwen_partition_training_enabled"):

@@ -14,20 +14,29 @@ vm.runInNewContext(ts.transpileModule(helper, { compilerOptions: { module: ts.Mo
 const text = fs.readFileSync(path.resolve(__dirname, '../src/components/training/TrainingConfig.tsx'), 'utf8');
 const source = ts.createSourceFile('TrainingConfig.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const reason = method => exportsObject.trainingFeatureUnsupportedReason(caps, 'iris_3b', 'text_encoder_training', method);
-let outgoing, adjustment, encoderDefault;
+let outgoing, adjustment, encoderDefault, denoiserCheck, denoiserDisabled;
 function walk(node) {
   if (ts.isVariableDeclaration(node) && node.name.getText(source) === 'trainTextEncoder') encoderDefault = node.initializer.getText(source);
   if (ts.isPropertyAssignment(node) && node.name.getText(source) === 'train_text_encoder'
       && node.initializer.getText(source).includes('textEncoderTrainingUnsupported')) outgoing = node.initializer.getText(source);
   if (ts.isIfStatement(node) && node.expression.getText(source) === 'textEncoderTrainingUnsupported && params.train_text_encoder') adjustment = node.getText(source);
+  if (ts.isJsxSelfClosingElement(node)) {
+    const attrs = node.attributes.properties;
+    const id = attrs.find(attr => ts.isJsxAttribute(attr) && attr.name.text === 'id');
+    if (id?.initializer?.getText(source) === '"train-unet"') {
+      denoiserCheck = attrs.find(attr => attr.name?.text === 'checked').initializer.expression.getText(source);
+      denoiserDisabled = attrs.find(attr => attr.name?.text === 'disabled').initializer.expression.getText(source);
+    }
+  }
   ts.forEachChild(node, walk);
 }
 walk(source);
 
-test('served method capabilities expose Full and LoRA and refuse remaining TE methods', () => {
+test('served capabilities expose Full, LoRA and Control and refuse ReLoRA', () => {
   assert.equal(reason('full_finetune'), undefined);
   assert.equal(reason('lora'), undefined);
-  for (const method of ['relora', 'controlnet']) assert.match(reason(method), /full_finetune/);
+  assert.equal(reason('controlnet'), undefined);
+  assert.match(reason('relora'), /full_finetune/);
 });
 
 test('Full advisory explains live encoding and companion assets', () => {
@@ -42,6 +51,7 @@ test('actual outgoing property preserves restored Full/LoRA choices and refuses 
   const evaluate = new Function('textEncoderTrainingUnsupported', 'params', `return (${outgoing});`);
   for (const value of [false, true]) assert.equal(evaluate(reason('full_finetune'), {train_text_encoder:value}), value);
   assert.equal(evaluate(reason('lora'), {train_text_encoder:true}), true);
+  assert.equal(evaluate(reason('controlnet'), {train_text_encoder:true}), true);
   assert.equal(evaluate(reason('relora'), {train_text_encoder:true}), false);
 });
 
@@ -54,6 +64,8 @@ test('actual method-switch effect preserves Full/LoRA and clears unsupported TE 
   apply(reason('lora'), {train_text_encoder:true}, (...pair) => updates.push(pair));
   assert.deepEqual(updates, []);
   apply(reason('controlnet'), {train_text_encoder:true}, (...pair) => updates.push(pair));
+  assert.deepEqual(updates, []);
+  apply(reason('relora'), {train_text_encoder:true}, (...pair) => updates.push(pair));
   assert.deepEqual(updates, [['train_text_encoder', false]]);
 });
 
@@ -61,6 +73,13 @@ test('TSX syntax and visible decoder-only guidance stay connected to live TE cho
   assert.deepEqual(source.parseDiagnostics, []);
   assert.match(text, /isIris3BModel && \(trainingMethod === "full_finetune" \|\| trainingMethod === "lora"\) && trainTextEncoder/);
   assert.match(text, /Encoding runs live each step/);
+  assert.match(text, /isIris3BModel && trainingMethod === "controlnet" && trainTextEncoder/);
+  assert.match(text, /Control and the language decoder train together/);
+  assert.equal(new Function('trainUnet','isIris3BModel','trainingMethod',`return (${denoiserCheck});`)(true,true,'controlnet'),false);
+  assert.equal(new Function('requiredValue','isIris3BModel','trainingMethod',`return (${denoiserDisabled});`)(()=>undefined,true,'controlnet'),true);
+  assert.match(text, /trainUnet \|\| \(isIris3BModel && trainingMethod === "controlnet"\)/);
+  assert.match(text, /\? "Control LR" : "Denoiser LR"/);
+  assert.match(exportsObject.trainingFeatureAdvisory(caps, 'iris_3b', 'text_encoder_training', 'controlnet').reason, /RGB transformer frozen/);
   assert.match(text, /keep the local tokenizer\/config package/);
   assert.match(text, /checked=\{trainTextEncoder && !textEncoderTrainingUnsupported\}/);
   assert.match(text, /onChange=\{\(e\) => updateParam\("train_text_encoder", e.target.checked\)\}/);

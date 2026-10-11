@@ -11,7 +11,8 @@ torch.cuda._lazy_init=lambda *a,**k:None
 torch._C._cuda_init=lambda *a,**k:None
 from iris_3b_full_trainer_test import Encoder
 from core.models.iris_3b import text_encoder
-text_encoder.IrisTextEncoder=lambda cfg,**kwargs:Encoder(cfg)
+if os.environ.get("IRIS_WORKER_REAL_TEXT_ENCODER")!="1":
+    text_encoder.IrisTextEncoder=lambda cfg,**kwargs:Encoder(cfg)
 from core.training import train_runner
 factory=train_runner.create_controlnet_trainer
 created=[]

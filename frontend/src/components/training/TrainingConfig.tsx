@@ -3485,7 +3485,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
         {trainingMethod === "controlnet" && (
           <div className="break-inside-avoid bg-gray-800/50 rounded-lg p-3 space-y-3">
             <h3 className="text-sm font-semibold">ControlNet Settings</h3>
-            {isIris3BModel && <p className="text-xs text-yellow-300">Iris LLLite freezes the base and text encoder. CPU update, resume and preview checks pass; official-weight GPU and owner UI acceptance are pending. Init from UNet does not copy weights into LLLite.</p>}
+            {isIris3BModel && <p className="text-xs text-yellow-300">Iris LLLite freezes the RGB transformer; the text decoder can also be trained. CPU update, resume and preview checks pass; official-weight GPU and owner UI acceptance are pending. Init from UNet does not copy weights into LLLite.</p>}
 
             <div>
               <label className="block text-xs text-gray-400 mb-1">ControlNet Type</label>
@@ -3769,7 +3769,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
             {/* Condition image for sample generation is now configured per-prompt in the Sample Generation section */}
 
-            <p className="text-xs text-gray-500">{isIris3BModel ? "Iris Control training freezes the RGB transformer and text decoder. Only native Control weights are trained." : "ControlNet training freezes UNet/VAE/Text Encoder. Only the ControlNet module is trained."}</p>
+            <p className="text-xs text-gray-500">{isIris3BModel ? "Iris Control training freezes the RGB transformer. Enable Train Text Encoder to also train and bundle its language decoder; retain matching local tokenizer/config assets." : "ControlNet training freezes UNet/VAE/Text Encoder. Only the ControlNet module is trained."}</p>
           </div>
         )}
 
@@ -4940,9 +4940,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <input
                   type="checkbox"
                   id="train-unet"
-                  checked={trainUnet}
+                  checked={trainUnet && !(isIris3BModel && trainingMethod === "controlnet")}
                   onChange={(e) => updateParam("train_unet", e.target.checked)}
-                  disabled={!!requiredValue("train_unet")}
+                  disabled={!!requiredValue("train_unet") || (isIris3BModel && trainingMethod === "controlnet")}
                   className="w-4 h-4 disabled:opacity-50 disabled:cursor-not-allowed"
                 />
                 <label htmlFor="train-unet" className="text-xs text-gray-300 cursor-pointer">
@@ -4972,6 +4972,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 {!textEncoderTrainingUnsupported && textEncoderTrainingAdvisory && (
                   <p className="text-xs text-amber-400 mt-1">{textEncoderTrainingAdvisory.reason}</p>
                 )}
+                {isIris3BModel && trainingMethod === "controlnet" && trainTextEncoder && (
+                  <p className="text-xs text-gray-400 mt-1">Control and the language decoder train together. Encoding runs live each step. Checkpoints bundle both components; resume requires their complete checkpoint set and matching local tokenizer/config assets.</p>
+                )}
                 {isIris3BModel && (trainingMethod === "full_finetune" || trainingMethod === "lora") && trainTextEncoder && (
                   <p className="text-xs text-gray-400 mt-1">Disable denoiser and bridge training for decoder-only training. Encoding runs live each step. {trainingMethod === "full_finetune" ? "Checkpoints include decoder weights;" : "LoRA checkpoints include decoder attention/MLP adapters;"} keep the local tokenizer/config package.</p>
                 )}
@@ -4987,10 +4990,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             )}
 
             {/* U-Net Learning Rate */}
-            {trainUnet && (
+            {(trainUnet || (isIris3BModel && trainingMethod === "controlnet")) && (
               <div className="mb-3">
                 <label className="block text-xs text-gray-400 mb-1">
-                  Denoiser LR <span className="text-xs text-gray-500">(empty = use base LR)</span>
+                  {isIris3BModel && trainingMethod === "controlnet" ? "Control LR" : "Denoiser LR"} <span className="text-xs text-gray-500">(empty = use base LR)</span>
                 </label>
                 <input
                   type="text"

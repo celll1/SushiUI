@@ -4,7 +4,7 @@ import pytest
 import torch
 from iris_3b_full_trainer_test import cpu_threads
 from iris_3b_full_text_training_test import setup
-from iris_3b_control_text_training_test import experimental_te,close
+from iris_3b_control_text_training_test import public_control_te,close
 from iris_3b_repa_test import Teacher
 from core.training.iris_3b_control_trainer import Iris3BControlTrainer
 from core.training.repa import repa_sidecar_path
@@ -13,7 +13,7 @@ from core.models.iris_3b.control_bundle import validate_bundle
 
 @pytest.mark.parametrize('kind',['lllite','standard'])
 @pytest.mark.parametrize('te',[False,True])
-def test_actual_control_repa_updates_save_resume_and_ema(tmp_path,monkeypatch,experimental_te,kind,te):
+def test_actual_control_repa_updates_save_resume_and_ema(tmp_path,monkeypatch,public_control_te,kind,te):
     from core.training import repa
     monkeypatch.setattr(repa,'assert_repa_teacher_fixed_resolution',lambda *a,**k:16)
     monkeypatch.setattr(repa,'load_repa_encoder',lambda *a,**k:(Teacher(),3,16))

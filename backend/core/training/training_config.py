@@ -1302,9 +1302,8 @@ class TrainingConfigGenerator:
     ) -> str:
         """Generate ControlNet training configuration YAML.
 
-        ControlNet does NOT train UNet/TE (hardcoded). It uses unet_lr as the
-        ControlNet LR. No block swap, vision encoder, param tracking, reference
-        images, priority training, image_encoder_lr, or split TE LRs.
+        ControlNet freezes the denoiser; Iris optionally trains its dense text
+        decoder. The Control branch uses unet_lr; Iris preserves decoder LRs.
 
         ControlNet-specific params (in p):
         - controlnet_type: "standard" or "lllite"
@@ -1386,7 +1385,7 @@ class TrainingConfigGenerator:
                             total_steps=total_steps,
                             epochs=epochs,
                             train_unet=False,
-                            train_text_encoder=False,
+                            train_text_encoder=p.get("train_text_encoder", TRAINING_DEFAULTS["train_text_encoder"]) if arch == "iris_3b" else False,
                             train_image_encoder=False,
                             component_lr_always_emit=False,
                             bucketing_always_emit=arch == "iris_3b",
@@ -1396,7 +1395,7 @@ class TrainingConfigGenerator:
                             include_reference_images=False,
                             include_priority_training=arch == "iris_3b",
                             include_image_encoder_lr=False,
-                            include_te_split_lrs=False,
+                            include_te_split_lrs=arch == "iris_3b",
                             arch=arch,
                         ),
                         "model": {

@@ -19,9 +19,15 @@ from iris_3b_native_test import fixture_model
 from iris_3b_full_trainer_test import cpu_threads
 
 
-def setup_worker(root,kind,mode):
-    root.mkdir();(root/"text_encoder").mkdir();(root/"text_encoder"/"config.json").write_text("{}")
-    model,cfg,*_=fixture_model();base=save_model(model,cfg,root/"base.safetensors")
+def setup_worker(root,kind,mode,real_text_encoder=False):
+    root.mkdir()
+    if real_text_encoder:
+        from iris_3b_text_artifacts_test import fixture
+        model,cfg,_=fixture(root)
+    else:
+        (root/"text_encoder").mkdir();(root/"text_encoder"/"config.json").write_text("{}")
+        model,cfg,*_=fixture_model()
+    base=save_model(model,cfg,root/"base.safetensors")
     data=root/"dataset";data.mkdir()
     Image.new("RGB",(32,32),(100,80,60)).save(data/"image.png")
     (data/"image.txt").write_text("red fox",encoding="utf-8")

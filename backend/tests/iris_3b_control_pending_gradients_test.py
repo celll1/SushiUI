@@ -5,13 +5,13 @@ import pytest
 import torch
 from iris_3b_full_trainer_test import cpu_threads
 from iris_3b_full_text_training_test import setup
-from iris_3b_control_text_training_test import experimental_te,make,close
+from iris_3b_control_text_training_test import public_control_te,make,close
 from core.models.iris_3b.control_bundle import validate_bundle,bundle_path
 
 
 @pytest.mark.parametrize('kind',['lllite','standard'])
 @pytest.mark.parametrize('ema',[False,True])
-def test_actual_control_te_pending_gradients_resume_matches_continuous(tmp_path,monkeypatch,experimental_te,kind,ema):
+def test_actual_control_te_pending_gradients_resume_matches_continuous(tmp_path,monkeypatch,public_control_te,kind,ema):
     root,data=setup(tmp_path,monkeypatch)
     for item in data.items:item['reference_images']=[item['image_path']]
     concept=dict(enabled=True,min_items_per_concept=1,focus_batches=2,local_swap_window=0,

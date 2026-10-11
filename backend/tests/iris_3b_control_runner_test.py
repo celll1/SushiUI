@@ -146,12 +146,12 @@ def test_request_yaml_runner_native_updates_and_resume(tmp_path,monkeypatch,mode
     (dict(blocks_to_swap=-1),"nonnegative"),(dict(num_optimizer_groups=-1),"nonnegative"),
     (dict(lllite_rank=0),"positive integer"),(dict(lllite_conditioning_channels=True),"positive integer"),
     (dict(condition_cache_mode="broken"),"condition_cache_mode"),
-    (dict(condition_preprocessors=["unknown"]),"canonical processor names"),(dict(torch_compile="default"),"torch.compile")])
+    (dict(condition_preprocessors=["unknown"]),"canonical processor names"),(dict(torch_compile="broken"),"torch_compile")])
 def test_yaml_preflight_refuses_before_loading(tmp_path,monkeypatch,patch,message):
     donor,_,root=setup(tmp_path,monkeypatch,"cpu_prefetch");donor.cleanup()
     import core.models.iris_3b.loader as loader
     monkeypatch.setattr(loader,"load_model",lambda *a,**k:pytest.fail("preflight loaded model"))
-    req=TrainingRunCreateRequest(training_method="controlnet",base_model_path=str(root),controlnet_type="lllite",total_steps=2,**{k:v for k,v in patch.items() if k!="controlnet_type"})
+    req=TrainingRunCreateRequest(training_method="controlnet",base_model_path=str(root),controlnet_type="lllite",total_steps=2,**{k:v for k,v in patch.items() if k not in ("controlnet_type","torch_compile")})
     payload=req.model_dump()|patch
     config=yaml.safe_load(TrainingConfigGenerator.generate_controlnet_config(payload,run_name="bad",base_model_path=str(root),output_dir=str(tmp_path/"bad")))
     if "condition_cache_mode" in patch:
@@ -222,3 +222,15 @@ def test_public_standard_checkpoint_prefix_offload_and_query_chunks(tmp_path,mon
 @pytest.mark.parametrize("format",["int8","int8_convrot","fp8","fp8_e5m2"])
 def test_public_standard_packed_base_updates_artifact_and_resume(tmp_path,monkeypatch,format):
     test_request_yaml_runner_native_updates_and_resume(tmp_path,monkeypatch,"preprocessor","cpu_prefetch","standard",True,packed_format=format)
+
+
+def test_yaml_preflight_accepts_native_control_compile_without_loading(tmp_path,monkeypatch):
+    donor,_,root=setup(tmp_path,monkeypatch,"cpu_prefetch");donor.cleanup()
+    import core.models.iris_3b.loader as loader
+    monkeypatch.setattr(loader,"load_model",lambda *a,**k:pytest.fail("preflight loaded model"))
+    request=TrainingRunCreateRequest(training_method="controlnet",base_model_path=str(root),
+        controlnet_type="lllite",total_steps=2,torch_compile="default")
+    rendered=TrainingConfigGenerator.generate_controlnet_config(request.model_dump(),run_name="compiled",
+        base_model_path=str(root),output_dir=str(tmp_path/"compiled"))
+    _,train,_,method=_prepare_training_process_config(yaml.safe_load(rendered),str(root))
+    assert method=="controlnet" and train["torch_compile"]=="default"

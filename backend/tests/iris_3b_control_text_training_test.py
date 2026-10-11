@@ -12,15 +12,11 @@ from core.models.iris_3b.conditioning_contract import conditioning_contract
 
 
 @pytest.fixture
-def experimental_te(monkeypatch):
-    from api.arch_capabilities import TRAINING_FEATURE_UNSUPPORTED
-    from core.models.iris_3b import training_contract
-    monkeypatch.setitem(TRAINING_FEATURE_UNSUPPORTED['iris_3b']['text_encoder_training'],'methods',['relora'])
-    original=training_contract.validate_training_components
-    def validate(options):
-        if options.get('training_method')=='controlnet':options=dict(options,training_method='full_finetune')
-        return original(options)
-    monkeypatch.setattr(training_contract,'validate_training_components',validate)
+def public_control_te():
+    from api.arch_capabilities import training_feature_unsupported_reason
+    from core.models.iris_3b.training_contract import validate_training_components
+    assert training_feature_unsupported_reason('iris_3b','text_encoder_training','controlnet') is None
+    validate_training_components(dict(training_method='controlnet',train_text_encoder=True))
 
 
 def make(root,output,kind,mode,resume=None):
@@ -55,7 +51,7 @@ def close(actual,expected):
 
 @pytest.mark.parametrize('kind',['lllite','standard'])
 @pytest.mark.parametrize('mode,mnt,gas',[('pre_encoded_cache',1,1),('cpu_prefetch',2,2),('swap_onthefly',1,1),('onthefly_gpu',1,1)])
-def test_shared_control_decoder_updates_preview_and_resume(tmp_path,monkeypatch,experimental_te,kind,mode,mnt,gas):
+def test_shared_control_decoder_updates_preview_and_resume(tmp_path,monkeypatch,public_control_te,kind,mode,mnt,gas):
     root,data=setup(tmp_path,monkeypatch)
     for item in data.items:item['reference_images']=[item['image_path']]
     owner=make(root,tmp_path/'control/run',kind,mode);resumed=None
@@ -117,7 +113,7 @@ def test_shared_control_decoder_updates_preview_and_resume(tmp_path,monkeypatch,
 
 
 @pytest.mark.parametrize('kind',['lllite','standard'])
-def test_pretrained_control_retains_frozen_learned_decoder(tmp_path,monkeypatch,experimental_te,kind):
+def test_pretrained_control_retains_frozen_learned_decoder(tmp_path,monkeypatch,public_control_te,kind):
     root,data=setup(tmp_path,monkeypatch)
     for item in data.items:item['reference_images']=[item['image_path']]
     source=make(root,tmp_path/'source/run',kind,'onthefly_gpu');target=None

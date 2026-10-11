@@ -14,7 +14,8 @@ from iris_3b_control_worker_test import setup_worker
 
 
 @pytest.mark.parametrize("kind", ["standard", "lllite"])
-def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind):
+@pytest.mark.parametrize("te", [False, True])
+def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te):
     from api import routes
     from api.error_handlers import register_error_handlers
     import database
@@ -22,7 +23,7 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind):
     from core.model_state_coordinator import ModelStateCoordinator
     from core.pipeline import pipeline_manager
     root=tmp_path/"worker"
-    base,dataset_id,_=setup_worker(root,kind,"outpaint")
+    base,dataset_id,_=setup_worker(root,kind,"outpaint",real_text_encoder=te)
     engines={name:create_engine(f"sqlite:///{root/name}.db") for name in ["training","datasets"]}
     sessions={name:sessionmaker(bind=engine) for name,engine in engines.items()}
     monkeypatch.setattr(database,"TrainingSessionLocal",sessions["training"])
@@ -43,7 +44,7 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind):
     async def spawn(*cmd,**kwargs):
         assert Path(cmd[1]).name=="train_runner.py"
         env=dict(kwargs["env"],ROOT_DIR=str(root),IRIS_WORKER_STOP_AFTER_STEP="0",
-                 IRIS_WORKER_PAUSE_AFTER_STEP=str(pause["step"]))
+                 IRIS_WORKER_PAUSE_AFTER_STEP=str(pause["step"]),IRIS_WORKER_REAL_TEXT_ENCODER="1" if te else "0")
         for name in ["CACHE_DIR","OUTPUTS_DIR","THUMBNAILS_DIR","TRAINING_DIR"]:
             env[name]=str(root/name.lower())
         kwargs["env"]=env
@@ -62,7 +63,7 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind):
     payload=dict(run_name="api_control",training_method="controlnet",base_model_path=str(base),
         controlnet_type=kind,controlnet_init_from_unet=True,lllite_conditioning_channels=5,lllite_rank=3,
         conditioning_mode="outpaint",bucket_strategy="resize",base_resolutions=[32],seed=17,
-        train_text_encoder=False,weight_dtype="fp32",training_dtype="fp32",output_dtype="fp32",
+        train_text_encoder=te,text_encoder_lr=.0002,text_encoder_1_lr=.0003,weight_dtype="fp32",training_dtype="fp32",output_dtype="fp32",
         mixed_precision=False,optimizer="adamw",attention_backend="native",attention_impl="conduit",
         text_encoding_mode="cpu_prefetch",latent_encoding_mode="swap_onthefly",total_steps=2,
         multi_noise_timesteps=2,gradient_accumulation_steps=2,save_every_n_steps=1,
@@ -124,7 +125,15 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind):
             assert metrics.status_code==200
             assert [row["step"] for row in metrics.json()["loss"]]==[1,2,3,4,5,6]
             assert samples.status_code==200 and samples.json()["samples"]
-            assert (output/"api_control_step_000006.safetensors").is_file()
+            final_checkpoint=output/"api_control_step_000006.safetensors"
+            assert final_checkpoint.is_file()
+            if te:
+                from safetensors import safe_open
+                from core.models.iris_3b.control_artifacts import inspect_control
+                assert inspect_control(final_checkpoint,include_components=True)['has_text_encoder']
+                assert (output/"api_control_step_000006_control_bundle.json").is_file()
+                with safe_open(str(final_checkpoint),framework='pt',device='cpu') as handle:
+                    assert any(name.startswith('text_encoder.') for name in handle.keys())
     async def run():
         try:await scenario()
         finally:

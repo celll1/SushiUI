@@ -7,7 +7,7 @@ import pytest
 import torch
 from iris_3b_full_trainer_test import cpu_threads
 from iris_3b_full_text_training_test import setup
-from iris_3b_control_text_training_test import experimental_te,make,run,close
+from iris_3b_control_text_training_test import public_control_te,make,run,close
 from core.models.iris_3b.control_bundle import bundle_path,validate_bundle
 from core.training.base_trainer import _checkpoint_member_files
 
@@ -28,7 +28,7 @@ def snapshot(owner):
 
 @pytest.mark.parametrize('kind',['lllite','standard'])
 @pytest.mark.parametrize('ema',[False,True])
-def test_all_members_missing_or_tampered_fallback_and_explicit_refusal(tmp_path,monkeypatch,experimental_te,kind,ema):
+def test_all_members_missing_or_tampered_fallback_and_explicit_refusal(tmp_path,monkeypatch,public_control_te,kind,ema):
     root,data,owner=source(tmp_path,monkeypatch,kind,ema)
     try:
         latest=owner.output_dir/'run_step_000004.safetensors';earlier=owner.output_dir/'run_step_000002.safetensors'
@@ -72,7 +72,7 @@ def test_all_members_missing_or_tampered_fallback_and_explicit_refusal(tmp_path,
 
 
 @pytest.mark.parametrize('kind',['lllite','standard'])
-def test_sidecar_semantics_rechecked_after_matching_digest_and_no_rng_changes(tmp_path,monkeypatch,experimental_te,kind):
+def test_sidecar_semantics_rechecked_after_matching_digest_and_no_rng_changes(tmp_path,monkeypatch,public_control_te,kind):
     root,data,owner=source(tmp_path,monkeypatch,kind,True)
     try:
         latest=owner.output_dir/'run_step_000004.safetensors';earlier=owner.output_dir/'run_step_000002.safetensors'
@@ -118,7 +118,7 @@ def test_sidecar_semantics_rechecked_after_matching_digest_and_no_rng_changes(tm
     finally:owner.cleanup()
 
 
-def test_manifest_schema_refusals_and_failed_publication_has_no_receipt(tmp_path,monkeypatch,experimental_te):
+def test_manifest_schema_refusals_and_failed_publication_has_no_receipt(tmp_path,monkeypatch,public_control_te):
     root,data,owner=source(tmp_path,monkeypatch,'lllite',False)
     try:
         path=owner.output_dir/'run_step_000004.safetensors';receipt=bundle_path(path)

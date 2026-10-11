@@ -3609,7 +3609,7 @@ preview/save/latest continuation and live CFG/guidance null states have actual
 tiny-Qwen CPU receipts. Trainable text modes execute live each step. Tokenizer
 and architecture assets remain local companions. Six TE adapter families have
 actual tiny-Qwen shared-trainer save/generation/latest receipts. TE1-specific LR
-precedes the common TE LR and preserves explicit0. ReLoRA/Control TE adapters
+precedes the common TE LR and preserves explicit0. ReLoRA TE adapters
 and vision/reference training remain refused; official 4B GPU acceptance and
 owner UI/build are pending. See the latest TE sections in
 [IRIS_3B_DESIGN.md](IRIS_3B_DESIGN.md).
@@ -3644,13 +3644,14 @@ boundary. Public Control TE shared-trainer support remains pending; see
 `iris_3b_control_text_artifacts_test.py` and the Iris design audit.
 
 
-Iris Control's internal shared-trainer TE foundation now has disjoint decoder
+Iris Control's public shared-trainer TE path has disjoint decoder
 ownership/LR, floating decoder checkpointing, dense save/validated resume,
 learned frozen pretrained decoder retention, first-save/EMA budgeting and actual
 local Qwen update/preview/step2-to4 continuation evidence. Explicit Iris resume
-now reads ordinary EMA sidecars from the source checkpoint. Public Control TE
-remains refused pending conditioning identity and complete-bundle latest/run
-contracts; GPU acceptance is pending. See the Iris design audit and
+now reads ordinary EMA sidecars from the source checkpoint. Public request/YAML
+and actual runner construction preserve the TE flag and TE1 LR. Conditioning
+identity and complete-bundle latest/run contracts are enforced; GPU acceptance
+is pending. See the Iris design audit and
 `iris_3b_control_text_training_test.py`.
 
 
@@ -3660,4 +3661,6 @@ Iris Control selected-TE continuation now requires a durable SHA-256 completion 
 
 Iris Control TE pending gradients: receipt v2 now hashes and validates the optional occurrence gradient/scaler sidecar, while v1 remains compatible without it. Real tiny-Qwen Standard/LLLite exposure2 + GAS3 + MNT2 step2-to8 CPU continuation includes EMA on/off and input/final RNG parity. Iris checkpoints record the outer RNG of occurrence scopes; explicit gradient restore binds to the source directory. Shared CPU GradScaler next-update and refusal/cleanup evidence is in `backend/tests/occurrence_checkpoint_validation_test.py`. Public Control TE, auxiliary optimizer artifacts, full extended-option acceptance and physical/official GPU acceptance remain pending.
 
-Iris native Control REPA: projector now has its shared owned optimizer group/LR, atomic step/epoch-bound sidecar, pre-component-mutation validation and actual resume restoration. Selected-TE receipt v3 includes ordinary/EMA projector files and projector optimizer/shadow ownership; v1/v2 non-REPA compatibility remains. Checkpoint sizing/pruning and DB primary-entry selection account for the auxiliary file. CPU evidence: `backend/tests/iris_3b_control_repa_training_test.py` (tiny teacher, actual local Qwen, Standard/LLLite, TE on/off, MNT2/GAS2 continuation). Official teacher/GPU and remaining per-run/extended-option combinations remain pending; public Control TE is still gated.
+Iris native Control REPA: projector now has its shared owned optimizer group/LR, atomic step/epoch-bound sidecar, pre-component-mutation validation and actual resume restoration. Selected-TE receipt v3 includes ordinary/EMA projector files and projector optimizer/shadow ownership; v1/v2 non-REPA compatibility remains. Checkpoint sizing/pruning and DB primary-entry selection account for the auxiliary file. CPU evidence: `backend/tests/iris_3b_control_repa_training_test.py` (tiny teacher, actual local Qwen, Standard/LLLite, TE on/off, MNT2/GAS2 continuation). Official teacher/GPU and remaining per-run/extended-option combinations remain pending; public Control TE is enabled with the receipt/conditioning contract described below.
+
+Iris native Standard/LLLite Control now exposes optional dense Qwen decoder training through the public API/YAML/UI. The generator no longer silently forces the selected flag off and preserves TE1-specific LR; the Iris trainer resolves those generated rates before constructing owned groups. Tiny real Qwen public-runner update/preview/optimizer/EMA/RNG continuation and isolated API create/start/stop/latest-resume lifecycles are covered by `iris_3b_control_public_text_training_test.py` and `iris_3b_control_training_api_lifecycle_test.py`. The transformer remains frozen; local tokenizer/config identity and complete continuation receipts remain required. Official 4B GPU and owner frontend build/type-check are pending.

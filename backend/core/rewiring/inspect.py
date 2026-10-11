@@ -395,14 +395,16 @@ def _inspect_iris(path):
     topology,initialization=read_artifact_declarations(weights)
     if topology is not None:topology=adapter.validate_topology_identity(topology,config)
     edges=DIT_REWIRING_REGION_DEFAULTS['edge_blocks']
-    initial=build_spec('iris_3b',streams,[dict(id='r0',stream='main',parent=None,
-        start_block=edges,end_block=config['depth']-edges,
-        down_factor=DIT_REWIRING_REGION_DEFAULTS['down_factor'],**OPERATORS)],config)
+    initial=None
+    if all(3<=stream['block_count']<=4096 for stream in streams):
+        initial=build_spec('iris_3b',streams,[dict(id='r0',stream='main',parent=None,
+            start_block=edges,end_block=config['depth']-edges,
+            down_factor=DIT_REWIRING_REGION_DEFAULTS['down_factor'],**OPERATORS)],config)
     default=adapter.default_topology(config)
     from .parameters import parameter_counts
     return dict(initialization=initialization,iris_partition_global=inspect_saved(weights,cfg,prefixed=prefixed),parameter_counts=parameter_counts('iris_3b',config),architecture='iris_3b',streams=streams,base_config_sha256=digest(config),
         block_layout_sha256=digest(sorted(streams,key=lambda value:value['name'])),
         topology=topology,topology_sha256=None if topology is None else digest(topology),
         default_spec=default,initial_spec=initial,
-        hybrid_default_spec=default_hybrid_spec(default or initial,adapter.stream_widths(config)),
+        hybrid_default_spec=default_hybrid_spec(default or initial,adapter.stream_widths(config)) if default or initial else None,
         latent_scale_factor=config['patch_size'],pixel_alignment=config['patch_size'])

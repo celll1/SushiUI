@@ -4076,7 +4076,15 @@ paths:
                 required: [architecture, streams, base_config_sha256, block_layout_sha256, topology, default_spec, initial_spec, latent_scale_factor, pixel_alignment]
                 properties:
                   architecture: {type: string}
-                  streams: {type: array, items: {type: object}}
+                  streams:
+                    type: array
+                    description: Physical model streams; these may be smaller than the minimum required for configurable U-Net topology.
+                    items:
+                      type: object
+                      required: [name, block_count]
+                      properties:
+                        name: {type: string}
+                        block_count: {type: integer, minimum: 1}
                   hybrid_default_spec:
                     allOf: [{$ref: '#/components/schemas/DiTRewiringSpec'}]
                     nullable: true
@@ -4108,7 +4116,8 @@ paths:
                     nullable: true
                   initial_spec:
                     allOf: [{$ref: '#/components/schemas/DiTRewiringSpec'}]
-                    description: Explicit single-region starting topology for custom layouts; selecting configure without a spec still uses default_spec.
+                    nullable: true
+                    description: Explicit single-region starting topology for custom layouts; selecting configure without a spec still uses default_spec. Null for valid Iris native layouts whose streams cannot satisfy configurable U-Net block-count bounds; model inspection and native generation/training remain available.
                   ming_partition_global:
                     $ref: '#/components/schemas/MingGlobalSummaryInfo'
                   iris_partition_global:

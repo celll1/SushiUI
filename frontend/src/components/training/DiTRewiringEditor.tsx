@@ -69,6 +69,9 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, o
       setPlan(null); return;
     }
     if (hybridEditing) return;
+    if (configuring && !current && !info.initial_spec) {
+      setPlan(null); setError("This model has no configurable U-Net template. Use Inherit checkpoint for native training."); return;
+    }
     if (!current) { setPlan(null); setError(null); return; }
     if ((current.base_config_sha256 !== info.base_config_sha256 && current.base_config_sha256 !== info.topology?.base_config_sha256) || current.block_layout_sha256 !== info.block_layout_sha256) {
       setError("This topology belongs to a different model configuration. Select the model preset to start a new topology.");
@@ -122,7 +125,7 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, o
     setSelectedStream(chosen.stream); setSelected(id);
   };
   const customLayout = (): DiTRewiringSpec | null => {
-    if (!info || !stream) return null;
+    if (!info?.initial_spec || !stream) return null;
     const template = info.initial_spec.regions[0];
     return { ...info.initial_spec, regions: [{ ...template, stream: stream.name, parent: null,
       start_block: template.start_block, end_block: stream.block_count - template.start_block }] };
@@ -139,7 +142,7 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, o
     onChange("configure", { ...current, regions: current.regions.map(r => r.id === id ? { ...r, ...patch } : r) });
   };
   const freeInterval = (parent: string | null): [number, number] | null => {
-    if (!current || !info || current.regions.length >= 64) return null;
+    if (!current || !info?.initial_spec || current.regions.length >= 64) return null;
     const template = info.initial_spec.regions[0];
     const owner = parent ? current.regions.find(r => r.id === parent) : null;
     const streamName = owner?.stream ?? stream?.name;
@@ -156,7 +159,7 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, o
     return cursor < end ? [cursor, end] : null;
   };
   const addRegion = (parent: string | null) => {
-    if (!info || !stream || !editable) return;
+    if (!info?.initial_spec || !stream || !editable) return;
     if (!current) {
       const layout = customLayout();
       if (layout) { onChange("configure", layout); setSelected(layout.regions[0].id); }
@@ -187,13 +190,16 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, o
       both use the image patch grid, keeping each patch&apos;s pixels together.
       {" "}Standard and LLLite Control also support these structures while keeping the RGB base frozen.
     </p>}
+    {info && !info.initial_spec && <p className="text-gray-400">
+      Native model inspection is available. Configurable U-Net layouts require 3–4096 blocks in every stream.
+    </p>}
     <div className="flex flex-wrap items-center gap-3">
       <select aria-label="Topology source" value={mode ?? ""} disabled={!info}
         className="rounded bg-gray-800 p-2" onChange={e => onChange(e.target.value as "inherit" | "configure",
           e.target.value === "configure" ? (spec ?? info?.default_spec ?? null) : null)}>
         {mode === undefined && <option value="">Loading training defaults…</option>}
         <option value="inherit">Inherit checkpoint</option>
-        {!inheritOnly && <option value="configure">Configure a new U-Net</option>}
+        {!inheritOnly && <option value="configure" disabled={!info?.initial_spec}>Configure a new U-Net</option>}
         {inheritOnly && mode === "configure" && <option value="configure" disabled>Configured draft requires a Full base</option>}
       </select>
       {inheritOnly && <button type="button" disabled={!info || pending}
@@ -217,10 +223,10 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, o
         </select>
       </label>}
       {editable && info && <button type="button" className="rounded bg-gray-700 px-3 py-2"
-        disabled={!!current && !freeInterval(null)} onClick={() => addRegion(null)}>
+        disabled={!info.initial_spec || (!!current && !freeInterval(null))} onClick={() => addRegion(null)}>
         {current ? "Add independent region" : "Create first region"}</button>}
       {editable && info && current && <button type="button" className="rounded bg-gray-700 px-3 py-2"
-        title="Replace the topology with one editable region in the selected stream" onClick={() => {
+        disabled={!info.initial_spec} title="Replace the topology with one editable region in the selected stream" onClick={() => {
           const layout = customLayout();
           if (layout) { onChange("configure", layout); setSelected(layout.regions[0].id); }
         }}>Start custom layout</button>}

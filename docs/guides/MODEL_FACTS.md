@@ -4132,3 +4132,14 @@ Python tests and16 served-default frontend cases pass.
 See [resident optimizer UI audit](../audits/IRIS_3B_RESIDENT_REGION_OPTIMIZER_UI_AUDIT_2026_10.md).
 Owner UI/build and physical GPU optimizer acceptance remain pending; owner
 main GPU training is active. No production optimizer/default changes are made.
+
+## Short native model inspection (2026-10-12)
+
+Valid short native layouts now return physical inspection metadata without
+requiring a configurable U-Net. initial_spec/hybrid_default_spec are null
+when streams cannot satisfy existing topology bounds. OpenAPI/type parity and
+editor null guards preserve native inspection and restored recipes. Depth1/2/3
+with pixel on/off, actual header responses and TSX logic pass58 regressions.
+See [small inspection audit](../audits/IRIS_3B_SMALL_NATIVE_INSPECTION_CPU_AUDIT_2026_10.md).
+Owner UI/build and broader runtime/GPU acceptance remain open; topology minimum
+and protected boundaries are unchanged.

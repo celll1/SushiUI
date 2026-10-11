@@ -1,5 +1,8 @@
 # Iris shared training reference CPU foundation (2026-10-11)
 
+Later dense Full Vision ownership is recorded in [the Full Vision audit](IRIS_3B_FULL_VISION_CPU_AUDIT_2026_10.md).
+Public admission and complete semantic receipts remain pending.
+
 ## Current boundary
 
 Ordered reference paths now reach Iris conditioning through the actual shared

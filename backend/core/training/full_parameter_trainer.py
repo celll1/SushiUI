@@ -285,6 +285,12 @@ class FullParameterTrainer(BaseTrainer):
         """
         return self.adapter.setup_trainable_parameters()
 
+    def _estimate_checkpoint_set_bytes(self, parts):
+        if getattr(self, 'is_iris_3b', False):
+            from core.models.iris_3b.full_vision_training import estimate_checkpoint_bytes
+            return estimate_checkpoint_bytes(self, parts)
+        return super()._estimate_checkpoint_set_bytes(parts)
+
     def save_checkpoint(self, step: int, epoch: int):
         """
         Save full parameter checkpoint.

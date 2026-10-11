@@ -941,23 +941,23 @@
   },
   "train_vision_encoder": {
     "status": "CPU 拒否検証（未実装）",
-    "evidence": "backend/tests/iris_3b_training_references_test.py",
-    "scope": "公開 API/constructor Full・LoRA・ReLoRA・Control の active 指定は未配線として拒否。実 local image-prefix encoder、dense Vision+decoder/recipe bundle に加え、shared caption/Full/MNT の参照 path・null・live conditioning を実装。順序付き mixed rows、CFG null で画像を読まない動作、画像の所有/閉鎖、decoder/Vision 4 勾配組合せを実 RGB loss で確認。実 Full loop は完成 encoder を注入した内部 fixture で MNT1/2、凍結/学習 decoder、4 text mode の live 解決と完全 weight 保存を確認。公開 constructor/runner の選択、Vision optimizer/LR、完全 continuation/EMA/receipt、generation/API/UI、公式 weight GPU は未受入。docs/audits/IRIS_3B_TRAINING_REFERENCE_CPU_AUDIT_2026_10.md。勾配の接続は確認済みだが公開 Vision 学習 group は未配線。train_image_encoder を patch embedder に読み替えない。"
+    "evidence": "backend/tests/iris_3b_full_vision_training_test.py",
+    "scope": "公開 API/constructor Full・LoRA・ReLoRA・Control の active 指定は依然拒否。実 image-prefix encoder、Vision+decoder/recipe bundle、shared caption/MNT の参照 path/null に加え、内部 Full の dense Vision 独立 optimizer/LR/metric と EMA・保留勾配名・完全保存容量を実装。admission/loader 選択のみ test fixture で橋渡しし、実 shared loop の Vision-only/decoder/DiT 併用、MNT1/2・GAS1/2、latest weights/optimizer moments/EMA/RNG、別 run への保留勾配復元を CPU 検証。公開選択・source/budget・完全 semantic receipt・参照 preview/generation/UI、他 method Vision、公式 weight GPU は未受入。docs/audits/IRIS_3B_FULL_VISION_CPU_AUDIT_2026_10.md。内部 Full group は実装済みだが公開 flag 対応宣言ではない。Vision-only の参照なし/CFG null detached update は flow noise 前に拒否。train_image_encoder を patch embedder に読み替えない。"
   },
   "use_reference_images": {
     "status": "CPU 拒否検証（未実装）",
-    "evidence": "backend/tests/iris_3b_training_references_test.py",
-    "scope": "公開 API/constructor Full・LoRA・ReLoRA・Control の active 指定は未配線として拒否。実 local image-prefix encoder、dense Vision+decoder/recipe bundle に加え、shared caption/Full/MNT の参照 path・null・live conditioning を実装。順序付き mixed rows、CFG null で画像を読まない動作、画像の所有/閉鎖、decoder/Vision 4 勾配組合せを実 RGB loss で確認。実 Full loop は完成 encoder を注入した内部 fixture で MNT1/2、凍結/学習 decoder、4 text mode の live 解決と完全 weight 保存を確認。公開 constructor/runner の選択、Vision optimizer/LR、完全 continuation/EMA/receipt、generation/API/UI、公式 weight GPU は未受入。docs/audits/IRIS_3B_TRAINING_REFERENCE_CPU_AUDIT_2026_10.md。診断 reference_image_path は条件付けとは別。"
+    "evidence": "backend/tests/iris_3b_full_vision_training_test.py",
+    "scope": "公開 API/constructor Full・LoRA・ReLoRA・Control の active 指定は依然拒否。実 image-prefix encoder、Vision+decoder/recipe bundle、shared caption/MNT の参照 path/null に加え、内部 Full の dense Vision 独立 optimizer/LR/metric と EMA・保留勾配名・完全保存容量を実装。admission/loader 選択のみ test fixture で橋渡しし、実 shared loop の Vision-only/decoder/DiT 併用、MNT1/2・GAS1/2、latest weights/optimizer moments/EMA/RNG、別 run への保留勾配復元を CPU 検証。公開選択・source/budget・完全 semantic receipt・参照 preview/generation/UI、他 method Vision、公式 weight GPU は未受入。docs/audits/IRIS_3B_FULL_VISION_CPU_AUDIT_2026_10.md。内部共有条件付けは実装済み。診断 reference_image_path は条件付けとは別。"
   },
   "gradient_routing_ve": {
     "status": "CPU 拒否検証（未実装）",
-    "evidence": "backend/tests/iris_3b_training_references_test.py",
-    "scope": "公開 API/constructor Full・LoRA・ReLoRA・Control の active 指定は未配線として拒否。実 local image-prefix encoder、dense Vision+decoder/recipe bundle に加え、shared caption/Full/MNT の参照 path・null・live conditioning を実装。順序付き mixed rows、CFG null で画像を読まない動作、画像の所有/閉鎖、decoder/Vision 4 勾配組合せを実 RGB loss で確認。実 Full loop は完成 encoder を注入した内部 fixture で MNT1/2、凍結/学習 decoder、4 text mode の live 解決と完全 weight 保存を確認。公開 constructor/runner の選択、Vision optimizer/LR、完全 continuation/EMA/receipt、generation/API/UI、公式 weight GPU は未受入。docs/audits/IRIS_3B_TRAINING_REFERENCE_CPU_AUDIT_2026_10.md。decoder/Vision の勾配接続を確認したが、この option の routing 制御は未実装。"
+    "evidence": "backend/tests/iris_3b_full_vision_training_test.py",
+    "scope": "公開 API/constructor Full・LoRA・ReLoRA・Control の active 指定は依然拒否。実 image-prefix encoder、Vision+decoder/recipe bundle、shared caption/MNT の参照 path/null に加え、内部 Full の dense Vision 独立 optimizer/LR/metric と EMA・保留勾配名・完全保存容量を実装。admission/loader 選択のみ test fixture で橋渡しし、実 shared loop の Vision-only/decoder/DiT 併用、MNT1/2・GAS1/2、latest weights/optimizer moments/EMA/RNG、別 run への保留勾配復元を CPU 検証。公開選択・source/budget・完全 semantic receipt・参照 preview/generation/UI、他 method Vision、公式 weight GPU は未受入。docs/audits/IRIS_3B_FULL_VISION_CPU_AUDIT_2026_10.md。この flag の routing 制御は未実装。"
   },
   "vision_encoder_path": {
     "status": "CPU 拒否検証（未実装）",
-    "evidence": "backend/tests/iris_3b_training_references_test.py",
-    "scope": "公開 API/constructor Full・LoRA・ReLoRA・Control の active 指定は未配線として拒否。実 local image-prefix encoder、dense Vision+decoder/recipe bundle に加え、shared caption/Full/MNT の参照 path・null・live conditioning を実装。順序付き mixed rows、CFG null で画像を読まない動作、画像の所有/閉鎖、decoder/Vision 4 勾配組合せを実 RGB loss で確認。実 Full loop は完成 encoder を注入した内部 fixture で MNT1/2、凍結/学習 decoder、4 text mode の live 解決と完全 weight 保存を確認。公開 constructor/runner の選択、Vision optimizer/LR、完全 continuation/EMA/receipt、generation/API/UI、公式 weight GPU は未受入。docs/audits/IRIS_3B_TRAINING_REFERENCE_CPU_AUDIT_2026_10.md。private bundle は同じ Qwen source の compatible local assets/weights が必要。任意 Vision override の公開 path は未配線。"
+    "evidence": "backend/tests/iris_3b_full_vision_training_test.py",
+    "scope": "公開 API/constructor Full・LoRA・ReLoRA・Control の active 指定は依然拒否。実 image-prefix encoder、Vision+decoder/recipe bundle、shared caption/MNT の参照 path/null に加え、内部 Full の dense Vision 独立 optimizer/LR/metric と EMA・保留勾配名・完全保存容量を実装。admission/loader 選択のみ test fixture で橋渡しし、実 shared loop の Vision-only/decoder/DiT 併用、MNT1/2・GAS1/2、latest weights/optimizer moments/EMA/RNG、別 run への保留勾配復元を CPU 検証。公開選択・source/budget・完全 semantic receipt・参照 preview/generation/UI、他 method Vision、公式 weight GPU は未受入。docs/audits/IRIS_3B_FULL_VISION_CPU_AUDIT_2026_10.md。同じ Qwen source の compatible local assets/weights が必要。公開外部 Vision path 選択は未配線。"
   },
   "train_adapter": {
     "status": "CPU 一部検証",
@@ -1590,9 +1590,9 @@
     "scope": "現行 Iris に 独立 Image Encoder の optimizer component は未配線なので dormant。Qwen 言語 decoder は train_text_encoder で公開学習でき、text_encoder_lr/text_encoder_1_lr を消費する。旧 noncomponents CPU 検証は train_text_encoder=false の baseline に限定：設定 LR を保持した Full/LoRA 学習・保存・再開で未所有 component の更新を起こさない。Vision/reference 拡張は実現可能性 audit を参照し、公開実装済みとは扱わない。"
   },
   "vision_encoder_lr": {
-    "status": "他architecture専用（静的評価）",
-    "evidence": "backend/tests/iris_3b_noncomponents_test.py",
-    "scope": "現行 Iris に Vision tower の optimizer component は未配線なので dormant。Qwen 言語 decoder は train_text_encoder で公開学習でき、text_encoder_lr/text_encoder_1_lr を消費する。旧 noncomponents CPU 検証は train_text_encoder=false の baseline に限定：設定 LR を保持した Full/LoRA 学習・保存・再開で未所有 component の更新を起こさない。Vision/reference 拡張は実現可能性 audit を参照し、公開実装済みとは扱わない。"
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_full_vision_training_test.py",
+    "scope": "公開 Iris の Vision flag は依然拒否され、native Full/LoRA の Vision LR 単独指定は dormant。内部 reference-capable Full では実 dense Vision group に .0003、global .0002 fallback、明示0、共有 train 呼出しのLR優先を確認。不正active値をoptimizer前に拒否。admission/選択だけfixtureで橋渡しした bounded CPU evidenceであり公開/API/UI/他method/GPUの受入ではない。docs/audits/IRIS_3B_FULL_VISION_CPU_AUDIT_2026_10.md。"
   },
   "minit2i_label_drop_rate": {
     "status": "他architecture専用（静的評価）",

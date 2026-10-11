@@ -16184,7 +16184,13 @@ class BaseTrainer(ABC):
                 "vision_encoder_path is supported only for SD1.5/SDXL training; "
                 f"selected architecture is {_arch_name or 'unknown'}"
             )
-        if train_vision_encoder and not vision_encoder_path:
+        if self.is_iris_3b and train_vision_encoder:
+            vision = getattr(self, 'iris_3b_vision', None)
+            if vision is None or not any(p.requires_grad for p in vision.parameters()):
+                raise ValueError("Iris Vision training was not selected during model preparation")
+            if vision_encoder_lr is not None:
+                self.config['vision_encoder_lr'] = vision_encoder_lr
+        elif train_vision_encoder and not vision_encoder_path:
             raise ValueError("train_vision_encoder=True requires vision_encoder_path")
         if _sd_ve_arch and vision_encoder_path and not use_reference_images:
             print(

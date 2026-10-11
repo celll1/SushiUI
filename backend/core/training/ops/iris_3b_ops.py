@@ -227,6 +227,8 @@ def prepare_training_pair(trainer, images, times):
 
 
 def train_step(trainer, ctx):
+    from core.models.iris_3b.full_vision_training import validate_conditioning
+    validate_conditioning(trainer, ctx.text_embeddings)
     cfg = trainer.iris_3b_config
     images = ctx.latents.to(device=trainer.device, dtype=trainer.training_dtype)
     _validate_pixels(trainer, images)
@@ -312,8 +314,13 @@ def generate_sample(trainer, ctx):
     encoder_device = next(encoder.decoder.parameters()).device
     was_training = model.training
     encoder_training = encoder.decoder.training
+    reference_model = getattr(encoder, 'reference_model', None)
+    reference_training = reference_model.training if reference_model is not None else None
+    vision_training = encoder.vision.training if reference_model is not None else None
     model_device = next(model.parameters()).device
     try:
+        if reference_model is not None:
+            reference_model.eval()
         encoder.decoder.eval()
         encoder.to("cpu" if getattr(trainer, "_text_encoding_mode", None) == "cpu_prefetch" else trainer.device)
         positive = encoder.encode([ctx.prompt])
@@ -341,6 +348,9 @@ def generate_sample(trainer, ctx):
         return pixels_to_image(output)
     finally:
         encoder.to(encoder_device)
+        if reference_model is not None:
+            reference_model.train(reference_training)
+            encoder.vision.train(vision_training)
         encoder.decoder.train(encoder_training)
         _sample_model_to(trainer,model,model_device)
         model.train(was_training)

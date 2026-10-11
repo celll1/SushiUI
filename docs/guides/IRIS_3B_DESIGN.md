@@ -6284,3 +6284,26 @@ recorded, not claimed passing. Isolated native Full/LoRA regression passed12
 cases in19.53 seconds. Changed files compiled and production imports kept CUDA
 uninitialized. The385-option census remains synchronized; public reference
 admission, complete continuation and owner frontend/GPU acceptance remain open.
+
+
+### Dense Full Vision ownership update (2026-10-11)
+
+Reference-capable Full preparation now owns dense Vision separately from decoder
+and DiT, including its optimizer/LR group, metric bucket, named EMA/pending
+parameters and complete save-capacity budget. Actual tiny-Qwen shared-loop
+Vision-only/joint updates, EMA bundles, latest optimizer/RNG continuation,
+external pending gradients and preview cleanup have bounded CPU evidence.
+Public admission/selection is substituted only in the test fixture and remains
+required in production. See
+[the Full Vision audit](../audits/IRIS_3B_FULL_VISION_CPU_AUDIT_2026_10.md).
+Next implement public Full constructor/runner selection, reference source/budget
+and complete semantic receipt refusals, then preview/generation/API/frontend;
+LoRA/ReLoRA/Control and official-weight GPU compositions remain in scope.
+
+Final Full Vision receipt:192 CPU cases passed in145.17 seconds, including real
+private latest optimizer-moment/EMA/RNG continuity and native Full/LoRA/ReLoRA/
+Control regressions. Changed backend/test files compiled and real imports left
+CUDA uninitialized. The385-option census is synchronized:282 CPU partial,5 GPU
+partial,3 shared notifications,86 foreign,1 nonapplicable and8 public refusals.
+Public admission, complete semantic receipts, image-conditioned preview and
+generation/frontend plus physical GPU/owner acceptance remain required.

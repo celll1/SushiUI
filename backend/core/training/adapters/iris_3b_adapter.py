@@ -42,6 +42,13 @@ class Iris3BFullParameterAdapter(BaseFullParameterAdapter):
         trainer.text_encoder.requires_grad_(train_te).train(train_te)
         if train_te and trainer.gradient_checkpointing:
             trainer.text_encoder.gradient_checkpointing_enable()
+        from core.models.iris_3b.full_vision_training import prepare
+        prepare(trainer)
+
+    def grad_norm_components(self):
+        from .base_adapter import LORA_COMPONENT_VISION_ENCODER
+        vision = getattr(self.trainer, 'iris_3b_vision', None)
+        return {} if vision is None else {id(p): LORA_COMPONENT_VISION_ENCODER for p in vision.parameters()}
 
     def arch_param_groups(self):
         owner = self.trainer
@@ -62,6 +69,10 @@ class Iris3BFullParameterAdapter(BaseFullParameterAdapter):
             groups.append({"params": text_params,
                 "lr": resolve_component_lr(owner, "text_encoder_1_lr", "text_encoder_lr", label="Iris Qwen3-VL decoder"),
                 "name": "text_encoder_1", "component": "text_encoder_1"})
+        from core.models.iris_3b.full_vision_training import parameter_group
+        vision_group = parameter_group(owner)
+        if vision_group is not None:
+            groups.append(vision_group)
         if not groups:
             raise ValueError("Iris full training has no selected parameters")
         return groups

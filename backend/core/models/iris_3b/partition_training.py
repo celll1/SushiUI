@@ -41,7 +41,7 @@ def validate_options(options):
         if options.get('training_method') not in (None,'full','full_finetune','lora'):
             raise ValueError('Iris global summaries require Full or LoRA training')
     if not config_value(options,'training_enabled'):return
-    for key in ('repa_enable','tread_enable','blockskip_enable','blocks_to_swap'):
+    for key in ('repa_enable','tread_enable','blocks_to_swap'):
         if options.get(key,TRAINING_DEFAULTS[key]):raise ValueError(f'Iris partition training with {key} is pending')
     from .training_contract import validate_stochastic_depth
     validate_stochastic_depth(options)
@@ -125,6 +125,11 @@ def backward_regions(trainer,ctx,*,plan,backward_scale):
     precision=lambda:torch.autocast(device_type=torch.device(trainer.device).type,dtype=trainer.training_dtype) if trainer.mixed_precision else nullcontext()
     guidance_metrics={}
     skip_kwargs={}
+    if getattr(trainer,'blockskip_config',None):
+        from .blockskip import validate
+        folded=dict(trainer.config,blockskip_enable=True)
+        validate(folded,len(trainer.transformer.blocks))
+        skip_kwargs['blockskip_config']=folded
     skip_config=getattr(trainer,'block_skip_config',None)
     if skip_config:
         from core.training.block_dropout import compute_skip_mask

@@ -222,7 +222,7 @@ def test_eval_no_grad_and_zero_span_keep_exact_output_without_folded_replay(monk
             assert bool(calls)==(grad and training)
 
 
-@pytest.mark.parametrize('bad',['span','integer','tread','stochastic','swap','region','configured','inherited'])
+@pytest.mark.parametrize('bad',['span','integer','tread','stochastic','swap','configured','inherited'])
 def test_folded_control_preload_gates(tmp_path,monkeypatch,bad):
     from core.models.iris_3b import loader
     donor,_,root=setup(tmp_path,monkeypatch,'cpu_prefetch');donor.cleanup()
@@ -232,7 +232,6 @@ def test_folded_control_preload_gates(tmp_path,monkeypatch,bad):
     if bad=='tread':config['tread_enable']=True
     if bad=='stochastic':config['block_skip_rate']=.2
     if bad=='swap':config['blocks_to_swap']=1
-    if bad=='region':config['dit_partition_training_enabled']=True
     if bad=='configured':config['dit_rewiring_mode']='configure'
     if bad=='inherited':
         from iris_3b_rewiring_test import fixture

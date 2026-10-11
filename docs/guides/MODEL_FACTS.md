@@ -3594,6 +3594,13 @@ transfer and official-weight Control acceptance remain pending.
 See iris_3b_control_memory_test.py and the latest control design.
 
 
+Native Iris folded BlockSkip now supports sequential RGB region Full/LoRA and
+Standard/LLLite Control, including crop/SNR-Energy/seam canvas replay and global
+summary updates. Core/condition/bridge gradient comparisons, front/back/both-edge
+folding and actual sample/save/latest CPU subsets are recorded in
+`IRIS_3B_PARTITION_BLOCKSKIP_CPU_AUDIT_2026_10.md`. Region REPA/TREAD/Block Swap and
+folded residual/hybrid remain refused; official GPU and owner UI remain pending.
+
 Native Iris Standard/LLLite Control region training is CPU verified for aligned
 full-canvas conditions, weighted/normalized outpaint maps, 2/4 regions and actual
 update/sample/save/resume. Partition outpaint seam-gradient loss now includes cross-region boundary pairs;

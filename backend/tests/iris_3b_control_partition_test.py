@@ -33,7 +33,10 @@ def test_control_region_gradients_match_independent_stitched_objective(kind,coun
     owner.config=dict(training_method="controlnet",dit_partition_training_enabled=True,dit_partition_mode="fixed",
         dit_partition_fixed_count=count,dit_partition_halo_tokens=2,
         dit_partition_gradient_checkpointing_blocks=1 if checkpointing else 0)
-    if skip_kwargs:
+    if skip_kwargs and 'blockskip_config' in skip_kwargs:
+        owner.blockskip_config=skip_kwargs['blockskip_config']
+        owner.config.update(owner.blockskip_config)
+    if skip_kwargs and 'block_skip_config' in skip_kwargs:
         owner.block_skip_config=skip_kwargs['block_skip_config']
         owner.config.update(block_skip_rate=owner.block_skip_config['skip_rate'],
             block_skip_protect_start=owner.block_skip_config['protect_start'],

@@ -760,3 +760,11 @@ and header retry with Full/LoRA. Matching explicit topology assertions can be
 saved and restored through the public path; validation is model/method scoped.
 Control configure is refused consistently: save a new Full base before learning
 Control on that structure. See [public topology CPU](../audits/IRIS_3B_CONTROL_PUBLIC_TOPOLOGY_CPU_AUDIT_2026_10.md). Official GPU and owner frontend acceptance remain pending.
+
+### Native region folded BlockSkip (2026-10-12)
+
+Native Full/LoRA and Standard/LLLite now carry resolved folded configuration
+through each region and full-canvas auxiliary preparation/replay. Scope includes
+core gradient oracles, crop/regularization/seam, actual continuation and API aliases.
+See [region BlockSkip CPU](../audits/IRIS_3B_PARTITION_BLOCKSKIP_CPU_AUDIT_2026_10.md). This supersedes earlier native region BlockSkip refusal notes; remaining region
+REPA/TREAD/Block Swap, residual/hybrid folding, GPU and owner UI remain pending.

@@ -28271,7 +28271,9 @@ components:
             outpaint seam-gradient loss includes region boundaries. Nonzero seam
             weights add a second forward pass per region. SNR/Energy regularization uses full-canvas statistics and a second forward pass per region. Native RGB crop loss chooses one full-image crop with the existing metric and SNR band. Both auxiliary paths share a second forward pass per region. Native stochastic depth shares one mask across regions and Control branches, including seam replay. Sampling remains full-frame.
             Local attention changes the objective relative to full-frame attention. Iris
-            fused backward, block swap, REPA, TREAD and folded BlockSkip combinations remain pending
+            native folded BlockSkip supports Full/LoRA and Standard/LLLite Control,
+            including full-canvas auxiliary replay; residual/hybrid folded combinations remain refused.
+            Iris fused backward, block swap, REPA and TREAD combinations remain pending
             and are refused.
         dit_partition_mode:
           type: string

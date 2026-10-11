@@ -14,7 +14,7 @@ from core.training.arch.base_arch import TrainStepContext
 @pytest.mark.parametrize('count',[2,4])
 @pytest.mark.parametrize('halo',[0,2])
 @pytest.mark.parametrize('weight',[0.,.35,1.])
-def test_core_weighted_loss_all_parameter_and_bridge_gradients(count,halo,weight,monkeypatch,skip_kwargs=None):
+def test_core_weighted_loss_all_parameter_and_bridge_gradients(count,halo,weight,monkeypatch,skip_kwargs=None,regularization_options=None):
     owner,ctx,_,_=fixture()
     owner.config=dict(dit_partition_training_enabled=True,dit_partition_mode='fixed',
         dit_partition_fixed_count=count,dit_partition_halo_tokens=halo,dit_partition_profile=True,
@@ -25,6 +25,10 @@ def test_core_weighted_loss_all_parameter_and_bridge_gradients(count,halo,weight
             block_skip_protect_start=owner.block_skip_config['protect_start'],
             block_skip_protect_end=owner.block_skip_config['protect_end'])
     owner.transformer._training_gradient_checkpointing_blocks=1
+    if regularization_options:
+        from core.training.losses.regularization import setup_regularization_losses
+        owner.config.update(regularization_options);owner.log_prefix='[Oracle]'
+        setup_regularization_losses(owner,owner.config)
     owner.reconstruction_loss_weight=weight
     owner.mixed_precision=False;owner.use_grad_scaler=False;owner._collect_concept_sample_loss=True
     ctx.latents=torch.randn(2,3,16,24).clamp(-1,1)
@@ -43,11 +47,14 @@ def test_core_weighted_loss_all_parameter_and_bridge_gradients(count,halo,weight
     totals=torch.zeros(3);pred_items=torch.zeros(2);combined_items=torch.zeros(2);objective=0.
     p=owner.iris_3b_config.model.patch_size
     crop=lambda value,box:value[...,p*box.top:p*box.bottom,p*box.left:p*box.right]
+    stitched=torch.zeros_like(ctx.latents) if regularization_options else None
     for region in plan.regions:
         output=reference(crop(noisy,region.input),time,other_text,y_mask=ctx.attention_mask,
             partition_input=IrisPartitionInput(plan.full_height,plan.full_width,region.input,noisy),
             **(skip_kwargs or {})).x
         prediction=crop(output,region.core_in_input)
+        if stitched is not None:
+            box=region.core;stitched[...,p*box.top:p*box.bottom,p*box.left:p*box.right]=prediction
         error=(prediction-crop(target,region.core)).square().mean((1,2,3))
         x0=crop(noisy,region.core)-sigma*prediction
         reconstruction=(x0-crop(ctx.latents,region.core)).square().mean((1,2,3))
@@ -55,6 +62,11 @@ def test_core_weighted_loss_all_parameter_and_bridge_gradients(count,halo,weight
         totals+=fraction*torch.stack((combined.mean(),error.mean(),reconstruction.mean())).detach()
         pred_items+=fraction*error.detach();combined_items+=fraction*combined.detach()
         objective=objective+fraction*combined.mean()
+    if stitched is not None:
+        for loss in (owner.snr_regularization_loss,owner.energy_regularization_loss):
+            if loss is not None:
+                aux=loss(noisy-sigma*stitched,ctx.latents,sigma.flatten())
+                objective=objective+aux;totals[0]+=aux.detach()
     scale=.37/2
     (objective*scale).backward()
     result=backward_regions(owner,ctx,plan=plan,backward_scale=scale)
@@ -102,6 +114,9 @@ def test_real_iris_partition_updates_checkpoint_and_optimizer_resume(tmp_path,mo
     if extra_options and extra_options.get('block_skip_rate'):
         assert owner.block_skip_config['skip_rate']==min(extra_options['block_skip_rate'],.35)
     def run(trainer,steps):
+        if (extra_options or {}).get('regularization_type'):
+            from core.training.losses.regularization import setup_regularization_losses
+            setup_regularization_losses(trainer,trainer.config)
         trainer.train([data],num_epochs=steps,total_steps=steps,batch_size=1,optimizer_type='adamw',
             multi_noise_timesteps=2,gradient_accumulation_steps=2,save_every_n_steps=2,sample_every_n_steps=0,
             enable_bucketing=False,base_resolutions=[32],text_encoding_mode='pre_encoded_cache',latent_encoding_mode='onthefly_gpu')

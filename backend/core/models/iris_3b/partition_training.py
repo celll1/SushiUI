@@ -45,8 +45,9 @@ def validate_options(options):
         if options.get(key,TRAINING_DEFAULTS[key]):raise ValueError(f'Iris partition training with {key} is pending')
     from .training_contract import validate_stochastic_depth
     validate_stochastic_depth(options)
-    if options.get('regularization_type',TRAINING_DEFAULTS['regularization_type']) not in (None,'none'):
-        raise ValueError('Iris partition regularization is pending')
+    mode=options.get('regularization_type',TRAINING_DEFAULTS['regularization_type'])
+    if mode is not None and str(mode).strip().lower() not in ('none','snr','energy','both'):
+        raise ValueError(f'Unknown regularization_type: {mode}')
 
 
 def region_count(trainer,clean):
@@ -94,8 +95,8 @@ def checkpoint_scope(model,options):
 def backward_regions(trainer,ctx,*,plan,backward_scale):
     validate_options(trainer.config)
     if not math.isfinite(backward_scale) or backward_scale<0:raise ValueError('Iris partition backward scale requires a finite nonnegative value')
-    if any(getattr(trainer,name,None) is not None for name in ('snr_regularization_loss','energy_regularization_loss')):
-        raise ValueError('Iris partition regularization is pending')
+    regularizers=tuple(loss for name in ('snr_regularization_loss','energy_regularization_loss')
+                      if (loss:=getattr(trainer,name,None)) is not None)
     from core.training.ops.iris_3b_ops import prepare_training_pair,_validate_pixels
     clean=ctx.latents.to(device=trainer.device,dtype=trainer.training_dtype);_validate_pixels(trainer,clean)
     from .control_training import control_context,loss_reduction
@@ -154,7 +155,7 @@ def backward_regions(trainer,ctx,*,plan,backward_scale):
                 distance=(sigma*(target-null_canvas)).square().flatten(1).mean(1)
                 effective=_capped_guidance_scale(sigma.flatten(),declaration,distance,cap)
         seam=None
-        if reducer is not None and reducer.seam_lambda:
+        if regularizers or (reducer is not None and reducer.seam_lambda):
             from .partition_seam import prepare
             from core.training.compile_rng import restore
             seam=prepare(trainer,plan=plan,clean=clean,noisy=noisy,model_time=model_time,

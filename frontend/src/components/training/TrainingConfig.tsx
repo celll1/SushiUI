@@ -7047,7 +7047,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   Shares full-image noise and timesteps; each pixel contributes once through its core.
                   Local attention changes the training objective. CUDA memory, speed and quality remain unmeasured.
                   Requires conventional backward. Block swap, REPA, TREAD, folded BlockSkip,
-                  crop decode loss and extra regularization are pending. Native stochastic depth shares one mask across all regions and Control branches, including seam replay.
+                  crop decode loss are pending. SNR/Energy regularization preserves full-image statistics with a second forward pass per region. Native stochastic depth shares one mask across all regions and Control branches, including seam replay.
                   Standard and LLLite Control support aligned conditions and full-image outpaint loss normalization.
                   Outpaint seam-gradient loss includes region boundaries. Nonzero seam weights add a second forward pass per region.
                 </p>

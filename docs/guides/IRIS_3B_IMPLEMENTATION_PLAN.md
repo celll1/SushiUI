@@ -722,3 +722,14 @@ global-summary updates, public configuration restoration and actual continuation
 are included. Residual/hybrid and the other refused region combinations remain
 pending, as do official GPU and owner frontend acceptance. See
 [region dropout receipt](../audits/IRIS_3B_PARTITION_STOCHASTIC_DEPTH_CPU_AUDIT_2026_10.md).
+
+### Full-image region regularization (2026-10-12)
+
+SNR/Energy/both now use the original full-image statistic losses on reconstructed
+RGB, reusing full-canvas derivative and sequential region replay. A second pass
+per region is required, shared with seam replay when both are active. CPU oracles
+and actual native/residual/hybrid Full/LoRA, Standard/LLLite, dropout/global-summary
+subsets are recorded in the [regularization receipt](../audits/IRIS_3B_PARTITION_REGULARIZATION_CPU_AUDIT_2026_10.md).
+API/OpenAPI/frontend help is synchronized. This supersedes earlier region
+regularization pending notes; the remaining refused region combinations and
+official GPU/owner frontend acceptance remain pending.

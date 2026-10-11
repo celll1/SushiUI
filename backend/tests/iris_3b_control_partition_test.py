@@ -22,7 +22,7 @@ from core.training.ops.iris_3b_ops import prepare_training_pair
 @pytest.mark.parametrize("normalize",[False,True])
 @pytest.mark.parametrize("checkpointing",[False,True])
 @pytest.mark.parametrize("seam_lambda",[0.,.3])
-def test_control_region_gradients_match_independent_stitched_objective(kind,count,normalize,checkpointing,seam_lambda,replay_probe=False,fail_replay=False,base_format=None,skip_kwargs=None):
+def test_control_region_gradients_match_independent_stitched_objective(kind,count,normalize,checkpointing,seam_lambda,replay_probe=False,fail_replay=False,base_format=None,skip_kwargs=None,regularization_options=None):
     owner,ctx,_,_=fixture()
     if base_format:
         from core.models.iris_3b.quantization import convert_model
@@ -39,6 +39,10 @@ def test_control_region_gradients_match_independent_stitched_objective(kind,coun
             block_skip_protect_start=owner.block_skip_config['protect_start'],
             block_skip_protect_end=owner.block_skip_config['protect_end'])
     owner.outpaint_loss_normalize=normalize;owner.outpaint_seam_grad_lambda=seam_lambda
+    if regularization_options:
+        from core.training.losses.regularization import setup_regularization_losses
+        owner.config.update(regularization_options);owner.log_prefix='[Oracle]'
+        setup_regularization_losses(owner,owner.config)
     owner.use_grad_scaler=False;owner.reconstruction_loss_weight=.35
     owner._collect_concept_sample_loss=True
     if kind=="standard":
@@ -96,8 +100,11 @@ def test_control_region_gradients_match_independent_stitched_objective(kind,coun
     pred=RGBControlReduction(owner,weights,ctx.latents)(stitched,target)
     recon=(noisy-sigma*stitched-ctx.latents).square().mean((1,2,3))
     combined=.65*pred+.35*recon
+    total=combined.mean()
+    for loss in (getattr(owner,'snr_regularization_loss',None),getattr(owner,'energy_regularization_loss',None)):
+        if loss is not None:total=total+loss(noisy-sigma*stitched,ctx.latents,sigma.flatten())
     scale=.37
-    (combined.mean()*scale*(16 if replay_probe else 1)).backward()
+    (total*scale*(16 if replay_probe else 1)).backward()
     rng_final=torch.random.get_rng_state()
     if replay_probe:
         image_grad=ctx.latents.grad.clone();ctx.latents.grad=None
@@ -120,7 +127,7 @@ def test_control_region_gradients_match_independent_stitched_objective(kind,coun
         torch.testing.assert_close(ctx.latents.grad,image_grad,rtol=1e-4,atol=1e-7)
     assert getattr(owner.transformer,"_training_gradient_checkpointing_blocks",None)==base_policy
     assert getattr(getattr(network,"branch",None),"_training_gradient_checkpointing_blocks",None)==branch_policy
-    torch.testing.assert_close(torch.tensor(result),torch.stack((combined.mean(),pred.mean(),recon.mean())).detach(),rtol=1e-5,atol=1e-7)
+    torch.testing.assert_close(torch.tensor(result),torch.stack((total,pred.mean(),recon.mean())).detach(),rtol=1e-5,atol=1e-7)
     torch.testing.assert_close(ctx.text_embeddings.grad,text.grad,rtol=1e-4,atol=1e-7)
     for (name,a),(other,b) in zip(network.named_parameters(),ref_control.named_parameters()):
         assert name==other and (a.grad is None)==(b.grad is None),name
@@ -144,7 +151,12 @@ def test_actual_partition_control_update_sample_save_and_resume(tmp_path,monkeyp
     config.update(extra_options or {})
     if guided:config.update(qwen_guidance_loss_weight=.5,qwen_guidance_loss_mix_mode="blend",
         qwen_guidance_loss_scale=2.,qwen_guidance_loss_extrapolation_max_rms=.1)
-    def trainer(resume=None):return make(root,tmp_path/"control/run",mode,resume,controlnet_type=kind,train_config=config,outpaint_seam_grad_lambda=.2)
+    def trainer(resume=None):
+        result=make(root,tmp_path/"control/run",mode,resume,controlnet_type=kind,train_config=config,outpaint_seam_grad_lambda=.2)
+        if (extra_options or {}).get('regularization_type'):
+            from core.training.losses.regularization import setup_regularization_losses
+            setup_regularization_losses(result,result.config)
+        return result
     options=dict(num_epochs=3,batch_size=1,multi_noise_timesteps=2,gradient_accumulation_steps=2,
         save_every_n_steps=1,sample_every_n_steps=1,sample_prompts=[{"positive":"fox"}],
         sample_width=32,sample_height=32,sample_steps=2,sample_sampler="euler",enable_bucketing=False,

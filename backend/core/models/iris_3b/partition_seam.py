@@ -1,4 +1,4 @@
-"""Full RGB seam derivatives with one region graph resident at a time."""
+"""Full-canvas seam and regularization derivatives with one resident region graph."""
 from dataclasses import dataclass
 import torch
 from core.training.compile_rng import capture
@@ -40,12 +40,18 @@ def prepare(trainer,*,plan,clean,noisy,model_time,embeddings,mask,summary_pixels
     canvas.requires_grad_()
     _,per_item,metrics=objective(trainer,canvas,target,null_canvas,sigma.flatten(),
         declaration,mix,selected,effective_scale_override=effective,loss_reducer=reducer)
-    recon=(noisy.float()-sigma*canvas-clean.float()).square().mean((1,2,3))
+    recovered=noisy.float()-sigma*canvas
+    recon=(recovered-clean.float()).square().mean((1,2,3))
     combined=(1-weight)*per_item+weight*recon
-    scaled=combined.mean()*backward_scale
+    total=combined.mean()
+    for name in ('snr_regularization_loss','energy_regularization_loss'):
+        regularizer=getattr(trainer,name,None)
+        if regularizer is not None:
+            total=total+regularizer(recovered,clean.float(),sigma.flatten())
+    scaled=total*backward_scale
     if getattr(trainer,"use_grad_scaler",False):scaled=trainer.grad_scaler.scale(scaled)
     scaled.backward(retain_graph=shared_graph)
     # The RGB leaf collects already-scaled derivatives; replay must not scale again.
     gradient=canvas.grad.detach()
-    totals=torch.stack((combined.mean(),per_item.mean(),recon.mean())).detach()
+    totals=torch.stack((total,per_item.mean(),recon.mean())).detach()
     return SeamBackward(gradient,states,final_rng,totals,per_item.detach(),combined.detach(),metrics)

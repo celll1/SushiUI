@@ -797,3 +797,15 @@ multi-grid recipes/provenance; `1e85d2e7` wires those recipes for Anima/Ming/Qwe
 commits are `bede3ecd`, `cb1b4ad4`, `a45853c1`, `a1a14f9c`. These need a separate
 integration/compatibility pass for Iris, including parameter/optimizer/artifact
 ownership and region REPA tap restoration. No main work or commit was changed.
+
+
+### Fixed current-main U-Net integration (2026-10-12)
+
+The previously identified newer main work is now merged at `7d24f293` into Iris
+parent `4ad50846`. Overlapping fusion, multigrid/defaults, CPU offload, source/
+export and editor paths preserve both owners' contracts. The measured Anima
+candidate remains opt-in and absent for Iris. Full-rank region REPA and actual
+four-method projector continuation have additional CPU evidence. See
+[main merge CPU](../audits/IRIS_3B_MAIN_UNET_MERGE_CPU_AUDIT_2026_10.md).
+The main checkout remains unchanged. Official GPU, extended compositions,
+public worker/live network and owner frontend gates remain pending.

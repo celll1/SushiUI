@@ -1,12 +1,103 @@
 # Hybrid U-Net ssDiT foundation
 
-Status: experimental native Anima/Ming/Qwen 2.1 integration; CPU contracts and
-actual Anima full-training/save/resume/generation verified. Quality acceptance is pending.
+Status: experimental native Anima/Ming/Qwen 2.1 integration. The fixed-width
+implementation, bounded functional verification, Anima compute matrix and
+training-trend assessment are complete. Actual Anima Full FT and all three
+official-weight LoRA save/resume/generation paths are verified within their
+recorded scopes. Owner UI/build review and long-training quality are unverified.
 The owner permits incompatibility with the previous residual U-Net system.
 Existing runs are not silently converted. This guide records only implemented
 behavior; the broader implementation proposal remains under `local/strategy/`.
-The requirement/evidence audit and remaining acceptance work are recorded in
+The requirement/evidence audit and remaining owner evaluation are recorded in
 `docs/audits/HYBRID_UNET_SSDIT_PLAN_AUDIT.md`.
+
+## Use from Training
+
+1. Select a native Anima, Ming or Qwen2.1 base checkpoint. In the topology
+   editor choose **Configure a new U-Net**, then **New hybrid U-Net preset**.
+   Edit boundaries, local refiners, compressed skips and their storage in the
+   graph/module controls. The standard preset uses rank64 branches and no
+   full-rank boundary fusion. For matching Anima28-block/2048-width/patch2
+   checkpoints, **Anima 16/8/4 + full-width fusion** selects the distinct measured
+   candidate:64-rank spatial branches,256-rank skips and full-width fusion.
+   Its geometry matches the recorded matrix; it does not load fitted weights or
+   silently change the default. Teacher fitting remains a separate step.
+2. For teacher initialization, first load that native model in Generate with
+   adapters and VAE swap disabled. In Training open **Initialize hybrid modules
+   with the native teacher**, select calibration data and a new output name,
+   then review fitting settings. Extra initialization resolutions and per-phase
+   skip learning-rate multipliers are optional. This writes a new artifact;
+   it does not overwrite the selected base or an existing run.
+3. After the job completes, choose **Use initialized checkpoint in this training
+   config**. The UI refreshes the model list, selects the new artifact and sets
+   topology mode to **Inherit checkpoint**. It explicitly clears the old resume
+   selection because this is a different model; it does not migrate optimizer
+   state from the previous run. If the artifact is missing from the model index,
+   selection reports an error instead of silently keeping another model.
+4. Configure Full FT or LoRA and any VAE swap for the new run. VAE calibration
+   is separate from native-teacher structural initialization. LoRA artifacts
+   include complete structural weights. A resumed initialized checkpoint uses
+   its saved modules and lineage instead of repeating teacher initialization.
+5. Generate from the saved checkpoint or adapter artifact using its inherited
+   topology and declared codec. Confirm the graph, native/shared versus added
+   parameter counts and calibration metadata correspond to that artifact.
+
+Edit config refreshes the model index, including checkpoints added outside the
+UI. Windows path spelling differences do not hide architecture controls, and
+the current selection remains visible through architecture filters. An absent
+model retains its saved path with an explicit index warning. Selecting a newly
+initialized artifact also refreshes the index before changing the config.
+
+The native-moment codec fitting comparison described later is experimental and
+is not a calibration option in these controls. Current matched training probes
+show prompt-dependent tendencies; their results do not guarantee the standard
+zero-branch preset's initial appearance or long-run quality. Owner interactive
+review should cover topology editing, initializer cancellation/error handling,
+artifact selection and save/load/resume; build/type checks remain owner-run.
+
+### Run175 initial native / codec / combined comparison
+
+The owner's A/B/C request uses the exact run175 eight-update teacher-initialized
+16/8/4 full-rank structure, not the trained body used in the compute matrix.
+Two newly generated general prompts (clothed adult woman and fox holding
+apple/book) share1024px,28 steps,CFG4 and seed63. Native Anima is coherent;
+Qwen64ch VAE-only preserves coarse subjects with fragmented detail, stronger
+green saturation and repeated grid texture. Adding the eight-update hybrid
+largely removes recognizable subjects, leaving pale blurred color fields in
+both examples. This bounded structural initialization is insufficient to
+preserve their coarse initial appearance. Long-training recovery remains
+unproven; these results do not establish that recovery is impossible.
+
+Calibration uses the production paired-spatial classes, Gaussian noise policy
+and32 general images at target256/native128 pixels, FP32 VAE encoding/decoding
+and BF16 DiT sampling. The cohort differs from the full owner dataset. This is
+full-frame generation without partition/global adapters, with no training or
+owner-config changes. No images, captions or tensors are checked in. Evidence:
+`<PRIVATE_EVIDENCE>/anima_owner175_initial_abc_2026-10.json`.
+
+A complete API/trainer lifecycle also verifies the public full-rank boundary
+configuration with bundled Qwen64ch/16x VAE, partition/global adapter,
+activation dispatch and CPU EMA. A temporary eight-general-image run completes
+two updates and resumes its saved step2 to3:643 named optimizer entries restore
+with none fresh,643/643 EMA shadows restore, all optimizer counters reach3 and
+the67 structural tensor shapes match regular/EMA saves. Periodic512px PNG
+integrity and nine decoded debug images are verified; VAE-only debug allocation
+is0.66 GiB. The owned run/dataset and generated training output are removed.
+This is bounded functional verification, not convergence or sample quality.
+See `<PRIVATE_EVIDENCE>/hybrid_fullrank_combined_lifecycle_2026-10.json`.
+
+Candidate definitions live in `api/param_defaults.py`; inspect returns them as
+optional `hybrid_candidates`. The opt-in button is available only while
+configuring a new topology, resets parent validation, and uses the existing
+canonical validation/build and module-editor paths. CPU checks match the
+recorded graph exactly, verify67 module tensors/35,629,056 added parameters,
+metadata round-trip, source immutability and unmeasured-layout refusal.53
+related CPU cases pass with CUDA uninitialized. After API restart, native Anima
+inspection/validation/build verifies16/8/4 and unchanged standard fusion; Qwen
+receives no Anima candidate. Frontend types, pending/error states, draft revisions
+and inherited-mode behavior were statically reviewed; owner build/interactive
+confirmation remains separate. Evidence:
+`<PRIVATE_EVIDENCE>/hybrid_measured_candidate_api_2026-10.json`.
 
 ## Graph and modules
 
@@ -26,6 +117,27 @@ on the same region grid. Prefix tokens are excluded from all spatial modules.
 stable IDs inside down/up/local/skip ModuleDicts. Skip activations are compressed
 to the declared rank and owned by one forward execution, without detaching the
 encoder graph or retaining activations in module state across calls.
+
+`core/experiments/full_width_skip.py` is a private comparison control: it keeps
+the existing compressed branch and additionally retains every source channel,
+restored through a zero-initialized depthwise3x3 convolution. It adds9D weights
+per edge without D-by-D mixing. Twelve CPU cases cover exact initial preservation,
+all-channel information, gradients through resident/CPU/recomputed skips and
+checkpointing, dtype moves and failure cleanup. Its concatenated capture includes
+rank+D channels, which the public rank-only preview does not account for. Do not
+export its temporary wrapper state as a public topology checkpoint or imply that
+this experiment is selectable through the UI. GPU quality acceptance is separate.
+
+The runtime also permits an internal `boundary_fusion` callback after learned
+up correction and before restoring encoder tokens; absent callbacks preserve
+the original path. Callback output must match the restored BCHW grid.
+`core/experiments/boundary_detail.py` privately adds zero-initialized per-channel
+gains on saved features minus bilinearly interpolated low-input features. This
+is a retained-detail control, not a strict high-pass filter: low input includes
+the learned down branch. Fifteen CPU cases cover identity, paired-input
+gradients, nested/grouped grids, skip storage, checkpointing, dtype moves and
+setup/runtime failure cleanup. These gains have no public topology declaration
+or payload lineage; do not export the temporary module tree as a public artifact.
 
 Learned convolutions and both skip projections use non-reentrant checkpointing
 when native checkpointing is enabled. Checkpoint calls wrap only pure tensor
@@ -967,6 +1079,296 @@ quality accepted. Next isolate latent IO/bridge adaptation and trajectory
 consistency while retaining the reduced target token grid.
 Evidence: `<PRIVATE_EVIDENCE>/hybrid_anima_codec_diagnostic_2026-10.json`.
 
+## Restricted latent-boundary adaptation
+
+A following 200-update probe trained only `x_embedder.proj.1`,
+`final_layer.linear` and the input/output calibration projections: 1,130,624
+parameters, LR 1e-4, BF16 AdamW8bit with stochastic rounding. Native DiT,
+3300-update hybrid structural parameters, caption bridge, TE and VAE stayed
+frozen. Hashes of all frozen parameters matched exactly before and after.
+The same 28 general images and four retained adaptation-held-out images were
+used. Updates took 54.063 seconds with 4.085 GiB peak allocated, excluding
+encoding, hashing and sample generation. Four finite fixed-prompt outputs were
+produced. Three inspected outputs still contain strong block texture and
+distorted figures; reliable quality recovery is not established.
+
+Both scope and LR differ from the earlier full-parameter probe. Item/null draws
+follow the same independent seed, but stochastic rounding consumes global Torch
+RNG, so subsequent noise/timestep draws differ between scopes. Equal update
+counts are not equal GPU time. This probe supports the feasibility of inexpensive
+boundary adaptation, not its quality acceptance, and does not justify promoting
+the recipe into the production initializer. Native-codec hybrid quality and
+equal-time structural comparison remain separate requirements; a failed combined
+codec probe alone does not settle the architecture comparison.
+Evidence: `<PRIVATE_EVIDENCE>/hybrid_anima_io_adaptation_2026-10.json`.
+
+## Equal post-initialization update budget
+
+At 512px, native 16ch/8x VAE, batch 1, BF16 AdamW8bit SR, LR 5e-6 and native
+24-block checkpointing, each arm received 120 seconds measured by CUDA events
+around forward/backward/optimizer. Shared cached general exposures and dedicated
+input RNG verify identical item/null/sigma selection for the common 216 updates.
+Warm-up is included; encoding, artifact publication and generation are excluded.
+
+| Arm | Updates | CUDA seconds | Median update ms | Peak allocated GiB |
+|---|---:|---:|---:|---:|
+| Native | 263 | 120.379 | 431.311 | 11.590 |
+| Legacy residual U-Net | 277 | 120.399 | 414.810 | 11.580 |
+| Initialized hybrid | 216 | 120.105 | 540.576 | 11.604 |
+
+This is not an equal-total-GPU-time comparison: hybrid reused the 3300-update
+teacher fit, whose recorded learning and trajectory-collection wall time totals
+1046.156 seconds, before encoding/setup. Native and legacy had no such fit.
+Initial update overhead contributes to the budget, but hybrid's median is also
+slower at this small shape. Do not generalize the previously measured 1024px /
+larger-batch speedup to 512px batch 1.
+
+Twelve fixed-seed outputs were generated (two prompts, CFG1/4 per arm); eight
+existing native/initialized-hybrid controls were reused. All six CFG4 outputs
+were inspected. Native retains coherent figures and the two-person composition.
+Legacy retains figures with substantial distortion. Hybrid preserves a selected
+single face/body, with cleaner selected lines than legacy, but the two-person
+composition and bodies still fail. No consistent quality advantage is established,
+and no production default is promoted. The next initialization experiment should
+predict the native teacher on states reached by the student, rather than only
+native-teacher or data-noising trajectories.
+Evidence: `<PRIVATE_EVIDENCE>/hybrid_anima_equal_time_2026-10.json`.
+
+## Student-state trajectory fitting probe
+
+Three further rounds each sampled eight student rollouts (28 steps, CFG4),
+captured 448 conditional/unconditional states and queried the frozen native DiT
+on those exact states. Each round then fitted only the 65 structural parameters
+for 100 updates at LR 3e-4, AdamW8bit SR, refreshing the student-state pool for
+the next round. Original DiT and caption-bridge parameter hashes matched exactly
+before and after. This general-caption-only probe opened no source image pixels.
+Collection took 209.595 seconds and fitting took 78.296 seconds, excluding encoding,
+hashing and final generation. Optimizer counters all reached 300.
+
+Four fixed-seed outputs were generated and the CFG4 pair was reviewed against
+the existing 3300-update controls. Figures still appear, but composition/body
+distortion persists and diffuse/fractured texture increases. Finite teacher-loss
+values do not establish improvement: this recipe is not accepted and is not
+added to the public initializer or its defaults. The next controlled experiment
+should vary high-resolution stage allocation before adding more fitting recipes.
+Evidence: `<PRIVATE_EVIDENCE>/hybrid_anima_student_trajectory_2026-10.json`.
+
+## Higher-resolution layer allocation
+
+A one-factor private candidate moved Anima's outer region from blocks [4,24)
+to [6,22), keeping the inner [12,16) region. Full/half/quarter-resolution block
+counts changed from 8/16/4 to 12/12/4. Module IDs, widths, ranks, kernels,
+refiner positions and skip connections stayed fixed. The module layout and tensor
+shapes are identical, but execution placement differs: both arms explicitly
+received the same retained 3300-update weights, followed by 200 identical
+data-noising teacher exposures at LR 1e-4. This is a declared private transfer,
+not an implicit owner-checkpoint change or a fresh per-layout initializer test.
+
+Frozen native parameter hashes match before/after for both arms. Fitting took
+68.000 / 75.734 seconds and peaked at 4.440 / 4.461 GiB, respectively; these
+figures include teacher prediction and structural-only fitting, not full FT.
+Eight fixed-seed outputs were generated. The reviewed CFG4 higher-resolution
+candidate retains more coherent two-figure/body placement than the fitted
+original-layout arm, and some cleaner single-figure outlines. Anatomy/pose
+distortion and spurious lettering remain. The inspected higher-resolution CFG1
+two-person scene still fragments. This is a positive selected CFG4 trend, not
+production acceptance or evidence of a general advantage. Keep the current
+default unchanged while examining this allocation tradeoff.
+Evidence: `<PRIVATE_EVIDENCE>/hybrid_anima_highres_allocation_2026-10.json`.
+
+### Sixteen full-resolution blocks
+
+A further private placement moved the outer region to [8,20), retaining the
+inner [12,16) region: 16/8/4 full/half/quarter-resolution blocks. It reused the
+same 3300-update structural weights and matched all 200 subsequent teacher
+exposures to the 12/12/4 arm; frozen native parameter hashes remain exact.
+The existing 12/12/4 outputs were reused without retraining. Fitting took
+68.953 seconds with 4.476 GiB peak allocated VRAM. Separate-run fitting timings
+do not establish a throughput ranking, and this placement has not been measured
+in the earlier 1024px compute matrix.
+
+In the reviewed CFG4 pair, the two-figure scene has clearer body placement and
+the single figure has a clearer face/outline than the 12/12/4 comparator.
+Anatomy/pose distortion and spurious lettering remain; the inspected CFG1
+two-person scene is heavily fragmented. This supports a stage-allocation effect,
+not broad quality acceptance. The default and owner runs remain unchanged.
+Further work should separate guided-field error from resolution allocation
+before spending more updates on the same teacher-fitting objective.
+Evidence: `<PRIVATE_EVIDENCE>/hybrid_anima_highres16_2026-10.json`.
+
+### Conditional/null field diagnostic
+
+A no-fit probe compared the retained 12/12/4 and 16/8/4 candidates with the
+same native teacher on four held-out general images, five noise levels and
+fixed noise. Both arms retained exact frozen parameter hashes. At sigma about
+0.1, mean conditional relative MSE decreases from 5.51% to 4.20%, and CFG4
+relative MSE from 6.96% to 5.88%. At sigma about 0.9, CFG4 relative MSE instead
+increases from 5.31% to 7.34%. These are mean per-image field-energy ratios,
+not image quality scores or free-running trajectory measurements.
+
+Null prediction error is not uniquely dominant. Conditional/null difference
+error remains and is amplified by guidance, while low-noise errors share a
+substantial component. The recorded CFG error obeys its expected algebraic
+identity; this is not evidence of a CFG implementation bug. A controlled paired
+conditional/null anchor versus guided-field fitting comparison is the next
+candidate experiment. No public objective or default has changed.
+Evidence: `<PRIVATE_EVIDENCE>/hybrid_anima_guidance_diagnostic_2026-10.json`.
+
+### Paired conditional/null fitting
+
+Two private 200-update arms started from the identical retained high16 state.
+Both predicted conditional and null fields on each identical noisy exposure;
+one minimized their mean MSE, and the other added half the CFG4-field MSE
+divided by 25. Native parameters remained exact and all 65 optimizer counters
+reached 200. Held-out field errors decreased in both arms. The added guided
+term lowered selected low/mid-noise guided errors slightly but did not improve
+the high-noise case or show a clear visual advantage in the inspected CFG4 pair.
+Do not add this term to public initialization defaults on this evidence.
+
+Both retain two-figure outlines and a single figure/face at CFG4, with remaining
+anatomy/pose distortion and spurious lettering. The paired-anchor outputs are a
+candidate coarse-structure-preserving starting point for owner evaluation, not
+an exact native-output reproduction. Their improvement over the previous state
+also includes 200 additional updates; this probe does not isolate pairing against
+an ordinary single-condition continuation arm. Fit wall times were 204.968 and
+128.703 seconds, with peaks 4.953/4.955 GiB. Unequal separate-run wall times do
+not establish an objective-specific speed advantage.
+
+Review of the reused native p28 CFG1 control shows split/collage-like composition
+already without rewiring. Earlier CFG1 fragmentation observations are valid
+descriptions of those hybrid images, but cannot all be attributed to U-Net
+conversion. The native p29 CFG1 control is coherent: this is prompt-specific.
+Future acceptance should compare each candidate against its actual native
+control, prioritizing usable coarse structure for subsequent training.
+Evidence: `<PRIVATE_EVIDENCE>/hybrid_anima_guided_fit_2026-10.json`.
+
+`core/experiments/conditioning_alignment.py` supplies a private conditional-minus-
+null alignment control. It normalizes each example's difference error by teacher
+difference energy, with an explicit floor relative to the mean teacher field
+energy. A paired field anchor separately constrains their common component.
+Teacher tensors are detached; both student branches retain gradients. Six CPU
+cases cover the analytic error, common-offset invariance of the contrast term,
+independent example normalization, BF16 accumulation, zero differences and bad
+contracts. This objective has no public initializer recipe or artifact lineage;
+it is not an API/UI default or a quality claim.
+
+### Compute matrix for the high16 candidate
+
+The retained paired-anchor high16 candidate was remeasured at 1024px, BF16,
+AdamW8bit SR, Flash attention and 24 native checkpoint blocks. Each arm used
+a fresh worker/model/optimizer, one warmup and five timed updates per batch.
+The four arms all ran again; old baseline timings were not substituted. Entries
+below are median seconds/update / peak allocated GiB.
+
+| Configuration | Batch 1 | Batch 2 | Batch 4 |
+|---|---:|---:|---:|
+| Native Anima | 1.187 / 12.09 | 2.281 / 14.37 | 4.765 / 20.84 |
+| High16 hybrid | 0.828 / 12.14 | 1.546 / 14.49 | 3.094 / 21.06 |
+| Qwen codec swap | 0.516 / 11.59 | 0.578 / 11.73 | 1.109 / 12.11 |
+| High16 hybrid + swap | 0.531 / 11.61 | 0.578 / 11.77 | 0.781 / 12.16 |
+
+High16 alone is about 1.43–1.54 times as fast as native, but does not reduce
+Full FT peak allocated VRAM here. Combined batch 4 is 6.10 times as fast as
+native and 1.42 times as fast as swap alone, with 41.7% less allocated VRAM
+than native. At batch 1 combined is slightly slower than swap; batch 2 median
+times are equal. Five short measurements do not establish small differences.
+Preserving more full-resolution blocks costs speed relative to the previous
+8/16/4 hybrid; do not reuse its larger speedup for this quality candidate.
+
+The report retains forward/backward/optimizer CUDA timings, all measurements,
+reserved VRAM, process RSS and input/bridge/module hashes. This uses synthetic
+exposures and the production calibrated bridge, not a newly accepted combined
+generation checkpoint. VAE/TE encoding, IO and global/partition/EMA overhead
+are excluded. Formal publication and combined-codec quality remain separate.
+Evidence: `<PRIVATE_EVIDENCE>/hybrid_anima_candidate_matrix_2026-10.json`.
+
+### High16 combined-codec generation
+
+Four new outputs combined the retained 3700-update paired-anchor high16 state
+with the existing production Gaussian-policy Qwen codec calibration. Native,
+native-codec candidate and swap-only controls were reused with verified hashes.
+No additional training, owner-run change or calibration-image processing occurred.
+The reviewed CFG4 pair still loses composition: p28 retains only a partial,
+enlarged figure and p29 an enlarged distorted head/body, both with strong block
+texture. The reviewed swap-only controls also have severe texture/composition
+loss. Increasing high-resolution blocks does not resolve this codec transition.
+
+Keep the native-codec outline-preserving candidate separate from the unaccepted
+combined initialization. The combined compute benefit is measured, but it does
+not prove an adequate coarse-structure starting point. The earlier reconstruction
+diagnostic establishes losses before DiT processing; neither record assigns all
+remaining failure to one subsystem. Do not extend structural-only fitting to
+address codec loss without a separate codec/IO initialization intervention.
+Evidence: `<PRIVATE_EVIDENCE>/hybrid_anima_candidate_combined_quality_2026-10.json`.
+
+### Equal initialization-plus-training compute budget
+
+A fresh 16/8/4 hybrid used no retained module weights. Its declaration alone
+was reused; new modules were seeded at installation. Native and legacy/high16
+each spent the full 240-second CUDA-event budget on Full FT. Hybrid spent
+120.055 seconds on 297 structural-only native-teacher updates (LR 1e-3), then
+120.398 seconds on 211 Full FT updates (LR 5e-6). Native parameters stayed
+exact during initialization and all 65 structural optimizer counters advanced.
+All arms used native codec, 512px batch 1, BF16, AdamW8bit SR, 24 native
+checkpoint blocks, the same 28 general training images and four held-out images.
+
+| Arm | Initializer updates | Full FT updates | Total compute seconds | Full FT peak allocated GiB |
+|---|---:|---:|---:|---:|
+| Native | 0 | 480 | 240.456 | 11.590 |
+| Legacy 16/8/4 | 0 | 459 | 240.479 | 11.578 |
+| Fresh hybrid 16/8/4 | 297 | 211 | 240.453 | 11.611 |
+
+All 211 common Full FT exposures match item/dropout/sigma; separate RNGs prevent
+optimizer stochastic rounding from changing inputs. Initializer peak was
+4.477 GiB. Total here counts teacher/model forward, backward and optimizer CUDA
+events, including cold updates; shared preprocessing, input transfers, hashing
+and evaluation are excluded. It is not total end-to-end GPU occupancy.
+
+The reviewed native CFG4 pair preserves clear figures. Legacy preserves the
+single figure but distorts the two-person composition. Fresh hybrid starts
+with coarse silhouettes, pale/glowing detail and facial distortion; subsequent
+Full FT improves the single face/outline, while two-person scene division,
+grid-like artifacts and lettering remain. This proves a bounded short-training
+improvement, not consistent superiority over legacy. It closes the budget-controlled
+comparison requirement at this scope without selecting a default. The retained
+3700-update candidate uses a different, longer recipe and is not substituted
+for this fresh experiment. No large Full checkpoint was written.
+Evidence: `<PRIVATE_EVIDENCE>/hybrid_anima_equal_total_2026-10.json`.
+
+### Ming LoRA preview precision
+
+The INT8 ConvRot Ming GPU LoRA probe exposed a preview failure before its first
+update: BF16 activations reached FP32 LoRA masters without autocast. The common
+adapter reference algebra intentionally relies on caller-owned autocast; Qwen's
+trainer preview already provides it. Ming now applies the trainer's precision
+context only around each DiT prediction through its sampling bridge, preserving
+conditioner/VAE precision and FP32 adapter storage. No adapter algebra or API
+default changed. A native CPU BF16/FP32-LoRA preview regression checks the
+prediction context, unchanged weights, separate encoder/decoder contexts and
+context restoration; training-preview tests pass. The subsequent real INT8
+ConvRot retry completed two updates and resumed step 2 to step 3. All 72
+structural payload tensors match the factory, and all 344 optimizer states,
+including 72 structural entries, were restored with none fresh and counters 3.
+Saved-payload API generation at four steps succeeded without warnings. The owner
+Ming Layer model was restored and only the owned smoke run was removed from DB
+and disk; logs/sample hashes remain. This is INT8-base functionality acceptance,
+not BF16-base or quality-recovery acceptance. Qwen GPU LoRA remains separate.
+Evidence: `<PRIVATE_EVIDENCE>/hybrid_ming_lora_gpu_2026-10.json`.
+
+### Qwen INT8 LoRA GPU restoration
+
+The Qwen 2.1 INT8 ConvRot native-codec probe completes two rank-eight FP32-LoRA
+updates, periodic previews and latest-checkpoint continuation to step three.
+The saved complete payload matches all 72 structural factory tensors and shapes;
+all values are finite. All 328 named optimizer entries, including 72 structural
+entries, restore with zero fresh entries and counters three. Loading the saved
+LoRA onto the native package through the generation API succeeds at 512px/four
+steps without warnings (private verification case). The owner Ming Layer model is restored
+and the owned smoke run is removed from DB and disk after retaining evidence.
+This verifies INT8-base functionality, not unquantized BF16, teacher-initialized
+quality, VAE-swap or partition/global-summary GPU acceptance.
+Evidence: `<PRIVATE_EVIDENCE>/hybrid_qwen_lora_gpu_2026-10.json`.
+
 ## Mutable Block Swap integration
 
 The common sequential and branch-qualified conductors retain the original
@@ -999,3 +1401,1048 @@ and two slots (28 native blocks checkpointed), reaching step 4 with all 636
 optimizer counters advanced, including 160 tail entries. Resume consumed the
 regular step-2 and step-3 checkpoints.
 Records are in `<PRIVATE_EVIDENCE>/hybrid_anima_blockswap_2026-10.json`.
+
+## Output-only codec cycle calibration probe
+
+A bounded output-only refit uses the existing calibrated input bridge's actual
+first-16-channel clean state, rather than native-codec targets, to fit a new 3x3
+16-to-64 output projection on 28 general images. Four images are excluded from
+this refit; their absence from the older retained calibration is not established.
+Token geometry and the input bridge are unchanged. Mean held reconstruction MSE
+changes from 0.615642 to 0.611011, with one of four cases worsening. The inspected
+single-figure face/outline improves, while the two-figure scene has stronger edge
+artifacts; block texture persists. This is clean codec reconstruction only, not
+DiT/noise-field or free-running generation acceptance. It does not justify a
+production/default change. The owned worker exited and no API model/run changed.
+Evidence: `<PRIVATE_EVIDENCE>/hybrid_codec_cycle_probe_2026-10.json`.
+
+## Reduced-grid packed codec IO experiment
+
+A new codec-only probe packs each native 16-channel 2x2 cell into 64 channels
+on the replacement codec's 32x32 grid at 512px. Both directions use 3x3 paired
+calibration. An additional output refit reconstructs target clean latents from
+the actual incoming projection. All new fits use the same 28 general images,
+with four excluded evaluation images. Mean target-latent reconstruction MSE is
+0.637771 for the freshly matched pooled-16 cycle, 0.516950 for packed-64 cycle
+(18.94% lower), and 0.615642 for the older retained production-geometry control.
+The improvement is not attributed to packing alone versus the older differently
+fitted control. Pair-only packed fitting gives 0.597980, while direct native
+packed-to-target fitting gives 0.659110. The inspected face/outline is more
+detailed but strong block/edge artifacts remain. These are codec reconstructions,
+not denoising or free-running generation. No default is promoted.
+
+`core/experiments/anima_packed_io.py` provides an explicit coefficient prototype
+for native 2x2 Anima IO: average four native input-patch embeddings into one
+reduced-grid token, and repeat the native output patch over four coarse cells.
+It respects distinct input channel-major and output patch-major orders. Synthetic
+FP64 testing, including nonzero patch-constant padding, gives input maximum error
+1.78e-14 and exact output agreement. Token count is 24 versus native 96 in that
+case, with 64 channels and unchanged patch size two. This is linear-boundary
+acceptance only: body/RoPE behavior, calibrated noise covariance and generated
+quality are unverified. Nonconstant padding/partition semantics are not accepted.
+The prototype is not installed into existing runs or checkpoints. Its next gate
+is an isolated DiT/noise-field comparison with explicit codec and IO state,
+followed by held general generation before any runtime/schema/default change.
+Evidence: `<PRIVATE_EVIDENCE>/hybrid_codec_packed_probe_2026-10.json`.
+
+### Packed IO generation and head-noise check
+
+A real official Anima probe installs the packed IO coefficient transfer with the
+retained high16 structural candidate and native-paired/cycle codec output fits.
+It generates at 512px/28 steps/CFG4/seed63 for two general prompts, with and without
+hybrid topology. Original per-cell noise complements give near-solid purple
+outputs, including swap-only; the clean cycle fit is not the sole cause. Packed
+input averaging reduces native patch-feature noise covariance to one quarter;
+a gain of two restores its covariance algebraically (synthetic FP64 maximum
+error 1.71e-13). It does not by itself restore generated quality.
+
+The initial repeated output head predicts a 2x2 average/repeat noise projection,
+not independently whitened noise at every coarse cell. Correcting that snapshot
+reduces a zero-clean synthetic oracle's mean velocity error from 2.97335 to
+8.72e-16. `packed_head_noise` records this experimental boundary projection;
+three regression tests cover the IO orders, nonzero patch-constant padding,
+covariance, head/noise agreement and invalid geometry. The corrected native-paired
+four-image generation clears the purple collapse, but strong stripes/blocks
+remain, two-person composition fails and one-person faces are fragmentary or
+exaggerated. This does not meet the coarse initialization gate. No production
+noise contract/default is changed; the prototype is not published as a checkpoint.
+No new DiT fitting occurred. Further work must initialize IO/fields coherently
+before claiming a useful packed-codec candidate.
+Evidence: `<PRIVATE_EVIDENCE>/hybrid_anima_packed_generation_2026-10.json`.
+
+### Packed IO-only initialization learning
+
+A bounded 200-update probe trains only the FP32 Anima input/output projections
+and two codec bridges (six tensors, 1,130,624 parameters), starting from the
+head-aware noise snapshot and native-paired output calibration. Native body,
+caption bridge and retained 3700-update high16 structural modules stay fixed;
+their before/after parameter hashes match exactly. Twenty-eight general images
+train, with indices 28–31 excluded from this adaptation. Fixed captions, independent
+noise, uniform sigma 0.01–0.99 and 0.1 null conditioning are used. AdamW8bit at
+LR 1e-4 completes all six optimizer counters to 200; tensors and losses are finite.
+Training takes 64.672 seconds and peaks at 4.095 GiB allocated. This excludes
+setup, codec/TE encoding, hashing and evaluation, and is not a Full FT memory claim.
+
+Two new held-prompt CFG4/seed63/28-step outputs reuse the preceding four-image
+control by hash. The earlier exaggerated eyes diminish and some figure outlines
+change, but strong block texture and failed two-person composition persist.
+There is no consistent quality advantage or coarse-initialization acceptance.
+The private six-tensor payload is retained for further experiments, not published
+as a production artifact or made a default. No owner run or loaded model changes.
+The first trial used the frame wrapper for RGB training input and failed before
+updates; the corrected trial uses the image wrapper.
+Evidence: `<PRIVATE_EVIDENCE>/hybrid_anima_packed_io_fit_2026-10.json`.
+
+### Matched packed IO versus IO/structural adaptation
+
+A second bounded probe starts both arms from the same saved IO200 and structural
+3700 states. Both keep native body parameters fixed and use FP32 IO/bridge and
+structural storage with BF16 body/compute. Two hundred exposures match exactly
+by item, null draw, sigma and noise SHA-256. Fresh AdamW8bit states at LR 1e-4
+train either six IO/bridge tensors (1,130,624 parameters) or those plus all 65
+structural tensors (6,088,832 parameters). All optimizer counters reach 200 and
+both frozen-body hashes match the shared start. IO-only takes 64.562 seconds and
+4.104 GiB allocated; joint adaptation takes 81.344 seconds and 4.124 GiB.
+This is matched-exposure comparison, not equal-total-compute or optimizer resume. A separate IRIS generation worker was present during
+this probe, so wall times are not isolated throughput measurements. Allocated
+VRAM is the probe worker allocation, not whole-device usage.
+
+Last-50 matched training mean losses are 1.85723 and 1.52018 respectively; they
+are not held-out field scores. Four new held-prompt outputs at the same seed/CFG
+show smoother regions with joint adaptation, but two-person composition fails
+and severe block artifacts remain. This limited change does not justify default
+promotion. Further work must test a concrete geometry/field hypothesis rather
+than assuming that more of the same short fitting will fix the initialization.
+Evidence: `<PRIVATE_EVIDENCE>/hybrid_anima_packed_joint_fit_2026-10.json`.
+
+## Source-span RoPE retrofit experiment
+
+Current Anima full-frame coarse execution regenerates native unit-grid angles
+at each depth. A private alternative averages native linear angles over declared
+source-grid cells, retaining their physical span and cell centers without pooling
+sine/cosine. `core/experiments/anima_source_span.py` accepts only single-frame,
+full-canvas divisible grids; it does not mutate position buffers. Three CPU tests
+verify native layout, cell centers, identity, unchanged buffers and rejection.
+The real-import test leaves CUDA uninitialized while a separate IRIS job runs.
+
+Four new 512px/28-step/CFG4/seed63 general-prompt images use source grid32x32
+with native codec or packed64 codec and the retained unit-grid-fitted structural
+candidate. Existing controls are reused by hash; no fitting occurs. Native
+outputs worsen: two-person composition splits/fails and one-person facial
+structure degrades. Packed outputs retain stripes/blocks and fail figures.
+Thus source-span coordinates are not retrofitted or promoted. This experiment
+does not reject a freshly source-span-fitted model or establish universally
+optimal coordinates. Any future position-policy adoption needs explicit
+artifact identity and matched fresh initialization, not silent existing-run edits.
+Concurrent IRIS generation means no isolated timing claim is made.
+Evidence: `<PRIVATE_EVIDENCE>/hybrid_anima_source_span_2026-10.json`.
+
+## Fresh source-span initialization comparison
+
+The retrofit confound is now separated with two fresh native-codec Anima arms.
+Both start from identical new 16/8/4 structural modules and the same frozen
+native body; no retained correction weights are loaded. Each receives exactly
+300 teacher-fitting updates on 28 general images, AdamW8bit/SR at LR0.001,
+uniform sigma0.01..0.99 and null probability0.1. All image choices, null decisions,
+sigma values and noise hashes match. Initial module hashes and native body hashes
+match across arms, and the body remains unchanged. All 65 optimizer entries
+reach step300. Source-span retains source grid32x32 and is identity for the
+native teacher's full grid; its coarse angles are cell-center averages.
+
+Four new held 512px/28-step/CFG4/seed63 images exclude these prompts from fitting.
+Unit-grid yields two separate back-facing figures and a coherent single girl's
+outline, with floating hand-like and distorted-eye details still present.
+Fresh source-span fitting produces overlapping contours, smeared regions and
+worse facial/composition structure in both prompts. Last50 mean training loss is
+0.04618 for unit-grid and 0.05246 for source-span; these are training observations,
+not held quality scores. Model-update CUDA times are127.58s/120.17s and own peak
+allocation4.476/4.479GiB, excluding encoding, hashing and generation; a single
+ordered quality comparison does not establish a throughput advantage.
+
+Source-span32 is therefore not selected as the default by this bounded test.
+This also rejects attributing the earlier retrofit failure solely to lack of
+matching initialization. It does not prove that a longer fit, another geometry
+or another coordinate policy cannot work. Unit-grid's remaining defects and the
+combined-codec quality gate remain unresolved. No owner artifact, public policy
+or runtime default changes. Images and private module weights remain local;
+tracked evidence contains hashes, metadata and observations only.
+Evidence: `<PRIVATE_EVIDENCE>/hybrid_anima_source_span_fit_2026-10.json`.
+
+## Wider compressed-skip control
+
+Seven skip ranks increase from64 to256 while the native-codec 16/8/4 layout,
+boundary/local branches and 300 teacher-fit exposures stay fixed. Unchanged
+module weights are copied at native BF16 precision; each capture retains its
+original64 rows and all restore projections start at zero. The existing rank64
+control is reused by hash. Item/null/sigma/noise records match all300 updates,
+the frozen native body matches exactly, and the first exposure loss is exactly
+equal. Posterior samples are recreated by the same seeded preprocessing code;
+the earlier control did not retain per-image latent hashes, so their equality
+is not independently proved for every exposure. Encoded inputs are now retained
+locally for subsequent controlled comparisons.
+
+At unchanged AdamW8bit/SR LR0.001, all65 optimizer entries reach300 with finite
+gradients. Structural parameters increase from4,958,208 to10,463,232; own peak
+allocation rises from4.476 to4.501GiB. Last50 training loss increases from0.04618
+to0.08177 and both new held CFG4 images lose coherent faces/composition with
+strong blocks and fragments. This rejects rank256 at the unchanged fitting LR,
+not its capacity under other optimization conditions. Error increases immediately
+after the initially identical prediction, so test a lower skip-only LR before
+concluding that compressed-skip capacity cannot help. A separate IRIS GPU worker
+is active; wall times do not establish isolated throughput ranking. No runtime
+default or owner artifact changes. Evidence contains no images or tensor payloads:
+`<PRIVATE_EVIDENCE>/hybrid_anima_wide_skip_fit_2026-10.json`.
+
+### Skip-only learning-rate control
+
+A fresh rank256 arm lowers only skip LR from0.001 to0.00025 while the other
+branches stay at0.001. Initial module/body hashes match the previous rank256
+arm, encoded CPU latents and conditioning are reused from the same hashed file,
+and all300 exposure/noise records and the first loss match. The frozen native
+body remains exact; optimizer groups own all65 tensors once and reach300.
+This removes the prior comparison's unrecorded posterior-sample confound when
+comparing the two rank256 arms. Against the older rank64 arm that limitation
+remains; it is not retroactively erased.
+
+Two new held CFG4 images recover much of the severe wide-skip collapse: the
+single girl's face and outline are coherent, while the two-person image retains
+overlapping heads/figures and fragmented anatomy. Relative to rank64 the result
+is mixed, not a consistent quality advantage. This establishes optimization
+sensitivity rather than proving a larger skip is intrinsically harmful or that
+rank256 should be the default. At the time of this probe public initialization
+enforced uniform phase rates. Its private module weights still have no public
+initializer lineage and must not be relabeled as a public initialized artifact.
+The subsequent explicit rate control below permits new, recorded initialization;
+default adoption still needs further quality evidence.
+No runtime defaults or owner artifacts change. Evidence:
+`<PRIVATE_EVIDENCE>/hybrid_anima_wide_skip_lr_fit_2026-10.json`.
+
+### Recorded skip-rate initialization option
+
+Each API initialization phase accepts `skip_learning_rate_multiplier` in(0,1],
+default1 from `api/param_defaults.py`. For example a phase with learning_rate0.001
+and multiplier0.25 fits compressed-skip capture/restore weights at0.00025 while
+down/up/local weights stay at0.001. It changes initialization only, not subsequent
+training rates. Anima, Ming and Qwen pass the setting through the shared fitting
+transaction. Reduced rates require skip modules; invalid/nonfinite/boolean values,
+effective-rate underflow and optimizer group overrides are rejected. Parameters
+must still have exactly one optimizer owner, with rollback on failure/cancellation.
+
+Phase rates are stored in initialization lineage and included in its hash.
+Older records without the optional field retain their exact contents and hash;
+absence means uniform rates. New records explicitly describe any requested
+multiplier. Default1 preserves numerical updates and optimizer ordering, without
+changing topology defaults or migrating owner runs. The UI's advanced phase JSON
+receives defaults from the schema, sends the field intact and explains its scope.
+Frontend build/type checks remain owner work; static review covers types, request
+transport, busy/cancel/error paths and default state.
+
+Eighty-five distinct CPU cases cover transactions, legacy/new lineage, API
+defaults/validation, native owners and all three artifact export/reload paths.
+Real Anima BF16/AdamW8bit/SR completes two public fitting updates:51 non-skip and
+14 skip tensors have rates0.001/0.00025, all65 optimizer entries reach2 and the
+native body stays exact. Complete structural tensors and metadata round-trip
+through a local safetensors payload. That payload is not a full production model
+or quality acceptance. Backend compilation and real GPU-free imports pass;
+API restart confirms schema defaults, invalid-zero422 and the prior Ming Layer
+model. Evidence: `<PRIVATE_EVIDENCE>/hybrid_skip_rate_public_2026-10.json`.
+
+### Equal-total-budget wide-skip candidate
+
+Fresh factory rank256 skips with initial skip LR0.00025 and other branches0.001
+receive120.274 CUDA-event seconds of teacher fitting (319 updates), followed by
+119.839s of native-codec Full FT at uniform LR5e-6/SR (222 updates). Total240.113s
+includes initialization, matching the historical native/legacy/rank64 budget.
+The frozen source body matches the earlier rank64 initializer and remains exact
+through teacher fitting; all211 common Full FT item/null/sigma records match.
+Encoded inputs reuse the current hashed cache. Historical per-image posterior
+and noise hashes were not retained, so those equalities are not independently
+proved against the old sessions. Preprocessing, hashing and generation are excluded
+from the model-update budget. The new factory does not copy the prior private
+rank64 capture rows into larger skips; do not treat the two initializations as
+identical. Existing twelve Full FT comparator images are reused by hash.
+
+Six new held general images separate initialization and Full FT. Initial CFG4
+outputs retain two distinct back-facing figures and a coherent single girl,
+with contour/ghost defects. Full FT retains the single face/outline but the
+two-person output develops a headless foreground coat and fails composition.
+Both new CFG1 outputs retain overlapping/fragmented contours. The native CFG4
+control remains stronger on two-person structure; legacy and rank64 controls
+also fail that prompt differently. There is no consistent equal-budget advantage
+that would justify promotion. Own Full FT peak allocation is11.644GiB; this
+512px ordered quality session is not a new1024px throughput matrix.
+
+Next distinguish the fine-tuned native-body path from the rewired path under the
+same weights before extending this recipe: deterioration after initialization
+does not prove whether native-body drift or structural mismatch dominates.
+No owner checkpoint, runtime default or public initialization lineage changes.
+Evidence: `<PRIVATE_EVIDENCE>/hybrid_anima_wide_skip_equal_total_2026-10.json`.
+
+### Fine-tuned native versus hybrid routing
+
+A repeat starts from the saved319-update factory initialization and cached
+inputs, then performs222 Full FT updates. All item/null/sigma/noise hashes and
+the first loss match the previous probe. Later loss differs by up to0.015653;
+none of the four hybrid PNG hashes matches the historical output. This is not
+an exact historical replay, and the responsible RNG/backend state has not been
+established. Boundary RNG snapshots were not retained in the earlier test.
+
+The new within-model comparison remains valid independently: the trained body
+hash is unchanged across both routes, same native codec and conditioning are
+used, and only the runtime topology gate is disabled for native execution.
+Eight new held general outputs cover both routes at CFG1/4. On the two-person
+CFG4 prompt, native routing produces a split/collage scene with repeated or
+missing heads; hybrid routing has a background person and a headless foreground
+body. Both fail composition. On the one-person prompt both retain a recognizable
+girl; hybrid still has facial/anatomy defects. CFG1 outputs retain fragmented
+contours and anatomy.
+
+Switching back to native routing therefore does not cure this trained sample;
+it is not only a final upsample/display artifact. However the body was optimized
+for hybrid execution, so its original native behavior is not guaranteed, and
+this does not establish native-body drift as the dominant cause or diagnose
+owner run#174. Next test a separate, higher correction-module Full FT LR with
+native-body rate/init/data held fixed, and capture boundary RNG state for later
+comparisons. Existing owner runs and defaults remain unchanged. Evidence:
+`<PRIVATE_EVIDENCE>/hybrid_anima_trained_routing_2026-10.json`.
+
+### Boundary-detail holdout and supervised Full FT control
+
+The private boundary-gain candidate now has four held general prompts at512px,
+seed63 and28 sampling steps. On the two additional CFG4 prompts, a kneeling
+character and an eating-burger character remain recognizable, but surrounding
+hands, mouth/burger contact, pose and monochrome line quality degrade relative
+to native. Native CFG1 also fragments on these prompts; conversion is not the
+only source of that behavior. With the same fitted65 structural tensors,
+turning gains off only at inference preserves the original two CFG4 coarse
+compositions. Pixel differences are nonzero (mean absolute0.83–3.34/255 over
+the four ablations), but are not a perceptual quality score. Thus the earlier
+active-versus-zero-rate fitting result does not establish a direct inference
+gain benefit: the fitted structural trajectory also differs.
+
+Both matched candidates subsequently complete222 supervised Full FT updates
+without teacher loss. They use identical original native-body hashes, starting
+CPU/CUDA RNG, cached inputs and item/null/sigma/noise records. Each optimizer
+contains567 native,65 existing structural and2 gain tensors; native LR5e-6,
+structural LR5e-5 and gain LR5e-5 or0. All634 counters reach222 and native bodies
+change. Last50 losses0.16975/0.16996 and whole-update103.571/102.011s do not prove
+quality. Own peaks11.641/11.645GiB are512px probe measurements, not a replacement
+for the1024px four-condition matrix.
+
+After Full FT both arms fail the two-person composition with horizontal strips,
+spurious lettering and incomplete figures. Single faces remain recognizable
+but anatomy degrades; the active eating-burger sample loses the burger/hands.
+CFG1 still fragments. Reject this recipe as a default or quality acceptance;
+do not infer that every boundary fusion or longer training is impossible.
+A matched native-only supervised control distinguishes this exposure recipe
+from conversion below. The active private body is retained locally without
+optimizer state; it has no public gain/payload lineage and proves no resume
+contract. No owner run, checkpoint or runtime default changes.
+
+Evidence: `<PRIVATE_EVIDENCE>/hybrid_anima_boundary_detail_holdout_2026-10.json`
+and `<PRIVATE_EVIDENCE>/hybrid_anima_boundary_detail_fullft_2026-10.json`.
+
+The native-only control completes the same222 cached exposures, native LR5e-6,
+BF16 AdamW8bit/SR, starting RNG and24 checkpoint blocks. Its567 optimizer
+counters reach222 and native-body hashes change. Parameter-set differences
+change clipping and SR ownership; this is not bitwise update parity. Last50
+loss0.15437,96.247s whole-update compute and11.586GiB own peak are bounded
+probe facts, not quality metrics or a new matrix.
+
+Its CFG4 outputs retain two back-facing figures, external hands touching a
+kneeling character's head, and a burger held at the mouth. The pointing girl
+also has more complete face/body/limbs. Unwanted text/panel layout persists in
+the two-person scene; CFG1 still fragments there. This is not broad native
+quality acceptance, but disproves an explanation based solely on the exposure
+recipe for the hybrid's missing figures/hands/objects. Conversion/optimization
+interactions still require improvement before a default is selected. Next
+inspect update allocation and retained stage information rather than promoting
+the boundary gain from its initialization samples or repeating loss-only fits.
+Evidence: `<PRIVATE_EVIDENCE>/hybrid_anima_native_matched_fullft_2026-10.json`.
+
+### Starting-state gradient allocation and shared clipping
+
+Five exact cached general exposures (four conditional, one dropped) compare
+native execution with the fitted boundary-detail candidate without updates.
+The native-body hash remains exact. Structural tensors contribute only
+0.57–1.37% of the total squared gradient norm. Hybrid total norms are smaller
+than native on all five exposures, so these measurements do not support
+structural gradients dominating the shared clip and starving the native body.
+Mid-stage native-block gradient cosines are0.068–0.101 and deepest-stage
+cosines0.016–0.098; the output-head cosines remain0.748–0.861. These are grouped
+starting-state gradient directions, not actual Adam/SR update magnitudes or a
+causal proof. Converted low-resolution processing changes the optimization
+direction strongly even when field loss is fairly close. Prior feature fitting
+did not establish quality recovery; do not turn these norms into an LR default.
+
+Static review also found a separate production bug: both ordinary optimizer
+step paths applied `max_grad_norm` only to group0. Normal GradScaler and
+non-GradScaler execution now clip one shared norm over every optimizer group,
+counting each parameter once. Existing single-group behavior and fused-path
+contracts remain intact. Four analytical CPU cases cover two independently
+rated groups and their optimizer update, single-group reference equivalence,
+duplicate identity and absent gradients; the existing fused clip/accumulation
+tests also pass (49 total). Earlier private Full FT probes already clipped all
+parameters, so this fix does not explain or repair their quality regression.
+No API parameter/default or owner config changes.
+
+Evidence: `<PRIVATE_EVIDENCE>/hybrid_anima_gradient_allocation_2026-10.json`.
+
+### Boundary capacity extension control
+
+An independent experimental helper widens declared boundary ranks while copying
+fitted reduce rows/expand columns and zeroing the new output columns. New reduce
+rows keep factory initialization. It returns new factory-described modules,
+never edits a live run, and refuses extra private state. Ten new CPU cases cover
+fitted-output/input-gradient parity, checkpointing, RNG/source preservation,
+staged gradients into new coordinates, strict factory reload/census and bad
+capacity requests. With25 existing hybrid cases,35 tests pass. Boundary rank
+is already part of the strict declaration; no API/default field is added.
+
+The Anima control starts from the same319-update fitted coordinates and raises
+only the two boundary ranks64→512. Skip rank256 and local rank64 remain fixed.
+It adds7,340,032 parameters for17,803,264 structural weights total. Native-body
+hashes remain exact, all65 optimizer counters reach200, and the new output
+coordinates receive gradients before their new reduce coordinates do. Saved
+modules reload strictly through the declared factory with every tensor exact.
+This proves module restoration, not production optimizer/resume acceptance.
+
+All200 item/null/sigma/noise exposures and starting RNG match the reused rank64
+field control. Wider tensors change SR draw ownership; BF16 first field loss
+also differs by6.05e-5 despite copied/zero-padded coordinates. No exact GPU
+forward or update parity is claimed. Last50 teacher-field loss0.02539 improves
+on0.02949, but held CFG4 samples have teal/dark bands, incomplete figures and
+deformed faces/hands. CFG1 retains collage fragments. Reject this recipe as a
+default; do not infer that every capacity layout or longer fitting must fail.
+Whole-update68.464s and4.532GiB own peak are bounded200-update initialization
+costs, not isolated convolution overhead or a revised Full FT matrix.
+
+The next architecture question is the information layout at down/up and fusion,
+rather than promoting rank512 from its field loss. Owner artifacts and presets
+remain unchanged. Evidence:
+`<PRIVATE_EVIDENCE>/hybrid_anima_boundary_capacity_fit_2026-10.json`.
+
+### Spatial-phase boundary control
+
+A private branch separates the2×2 positions before channel projection. Down
+uses per-token LayerNorm, pixel-unshuffle, rank64 mixing and a zero-output
+projection. Up receives the original coarse delta, projects to four output
+phases and pixel-shuffles, after existing fine-grid up correction. The pack
+itself retains position order; the subsequent bottleneck remains lossy. This
+is not an invertible boundary or a quality guarantee. Default execution has
+no coarse-up callback and is unchanged.
+
+Fourteen new CPU cases verify independent phase-layout oracles, zero identity,
+staged gradients, nested/grouped grids with three checkpoint and three skip
+policies, other-root isolation, cleanup/transfer failure and shape rejection.
+Together with32 existing runtime/hybrid cases,46 tests pass. Context ownership
+is temporary and root-specific; its weights have no public topology lineage.
+
+The Anima candidate adds2,629,632 weights in12 tensors to the same fitted319
+initialization. Original51/14 tensor groups keep LR0.001/0.00025; new phase
+tensors use0.00025. All77 counters reach200, new output projections receive
+initial gradients and all phase parameters receive final gradients. The native
+body hash is exact. Same200 cached item/null/sigma/noise records, starting RNG
+and first field loss match the field-only control; extra tensors change SR
+draw ownership. Last50 field error0.02833 versus0.02949 does not prove quality.
+Whole-update66.861s and4.519GiB own peak are initialization probe costs only.
+
+Held CFG4 has missing heads/figures, large cyan bands, spurious lettering and
+deformed or absent facial detail; CFG1 retains collage fragments. Reject this
+recipe as a default. Explicit rank64 private-context restoration reproduces
+all77 saved tensors on CPU, but this is not public payload/optimizer/resume,
+Full FT or combined-codec acceptance. No owner config/default is changed.
+Evidence: `<PRIVATE_EVIDENCE>/hybrid_anima_phase_boundary_fit_2026-10.json`.
+
+### Head-aligned Anima width-projection foundation
+
+After fixed-width fitting controls fail practical recovery, the conditional
+stage-width investigation starts with a private block-level weight transfer.
+Keep native head dimension128, select whole heads, and copy corresponding
+QKV/output rows/columns, MLP neurons, QK-norm weights and all three AdaLN
+shift/scale/gate slices. Cross-attention keeps the full1024 text input width.
+Native timestep embedding and shared AdaLN conditioning are selected in the
+same channel order; RoPE frequencies keep their head dimension. Quantized/custom
+Linear layers, active style context, live block-offload callbacks and extra
+per-block positions are refused by this prototype.
+
+The wrapper keeps the outer2048 feature stream, initially updating selected
+coordinates. An optional learnable encoder/decoder bridge starts as those
+selection/lift matrices, shares input projection with timestep/AdaLN inputs,
+and lifts the narrow residual update to every outer channel. CPU tests prove
+initial parity and a decoder update into previously unselected channels.
+This is a block-working-width foundation, not a completed variable-width
+stage graph. Its manifest/weights have no public artifact/factory lineage.
+Sixteen CPU cases cover full-width input-gradient/forward parity including
+head reorder and both AdaLN forms, checkpoint modes, strict private reload,
+conditioning layout, source/RNG preservation and learned bridge gradients.
+
+Two synthetic GPU probes read only actual native block12 weights. At unchanged
+width, BF16/RoPE output matches exactly with and without the learned bridges;
+native weight hashes stay exact. Width1024/512 forward/backward is finite, and
+encoder/decoder gradients—including omitted output-channel rows—are positive.
+Block parameters fall69,206,528→19,923,456/6,291,968 without bridges, or
+24,117,760/8,389,120 with bridges. Native-relative synthetic output errors are
+0.702/0.730 at initialization: this is not an aligned or quality-accepted
+student. No images are used, and no optimizer update occurs in GPU timing.
+
+Each probe records just two timed passes after warmup with native checkpointing.
+These one-block synthetic timings/allocations cannot replace the requested
+whole-model U-Net±codec matrix, nor prove end-to-end speed. Next needs explicit
+private stage teacher/student ownership and alignment, then whole generation
+and optimizer restoration before public factory/API/UI promotion. Existing
+owner runs, topology presets and checkpoint identities remain unchanged.
+Evidence: `<PRIVATE_EVIDENCE>/hybrid_anima_projected_block_2026-10.json`.
+
+### Private projected-stage ownership and restoration
+
+`core/experiments/anima_projected_stage.py` temporarily replaces selected
+coarse-region blocks with projected students. Native blocks remain frozen and
+are reinstalled for each no-grad, eval-mode teacher call with the U-Net topology
+disabled. Student blocks and training modes are restored even when the teacher
+raises; outer cleanup restores source blocks, flags, modes, topology and RNG.
+Existing gradients, block offload and other initialization owners are refused.
+The projected wrapper exposes its internal self-attention to Anima's per-forward
+style-context stamping without registering a duplicate module.
+
+Private payloads include native parameter fingerprint, exact topology, projection
+manifests, structural tensors and student tensors. Identity, keys, shape, dtype,
+finite values and integer channel coordinates are checked before any tensor is
+loaded. This is experimental weight restoration, not public checkpoint lineage
+or optimizer resume. Ten stage CPU cases plus sixteen projection cases pass.
+Outer features still have native width; these blocks do not yet implement a
+variable-width activation graph. Existing runs and presets are unchanged.
+
+Real Anima coarse blocks8..19 are projected2048→1024 with learned bridges,
+starting from the same319-update structural initialization and cached general
+exposures. Original51/14 structural tensors use LR0.001/0.00025;264 projected
+tensors use0.000005. All329 optimizer counters reach200; each encoder/decoder
+has positive first gradients. Native body fingerprints match after cleanup.
+The explicit private payload reload succeeds before generation. Initialization
+cost is88.890s and5.847GiB own peak, including resident frozen teacher blocks;
+this is not student-only memory or the final training matrix.
+
+Field loss starts0.24837 and last50 mean is0.03681. Both held CFG4 generations
+have severe figure fragmentation and horizontal bands, with no coherent facial
+or two-person structure. Reject this200-update recipe as a default. Width
+projection functionality is verified, but alignment/Full FT quality remains
+open; these results do not show that every narrower architecture must fail.
+Evidence: `<PRIVATE_EVIDENCE>/hybrid_anima_projected_stage_2026-10.json`.
+
+### Full-rank boundary feature fusion probe
+
+`core/experiments/boundary_features.py` exposes saved fine features and actual
+coarse input/output independently to a full-rank1×1 projection. The coarse
+features are bilinearly restored to the fine grid before concatenation. This
+learnable correction is added to existing boundary restoration; zero weights
+preserve the starting output exactly. It can learn unrestricted channel mixing
+of all three fields, unlike low-rank skips or diagonal gains. This is not a
+replacement of all decoder blocks with SDXL residual blocks.
+
+The optional runtime hook receives the actual coarse output, before restoration,
+instead of approximating it from the already corrected fine-grid update.
+No hook means unchanged execution. Temporary registration is root-specific;
+invalid widths, active hooks and concurrent probes are refused. Modes with
+checkpointing retain gradients through all three fields, including nested and
+grouped grids and encoder replay. Thirteen new CPU cases and32 existing
+runtime/hybrid cases pass. Private strict tensor reload is verified; public
+factory lineage, optimizer restoration and preset adoption remain conditional
+on generation/Full FT acceptance.
+
+The fixed-width Anima probe adds25,165,824 parameters in two fusion weights to
+the same319-update initialization. Original51/14 structural tensors keep
+LR0.001/0.00025; new feature weights use0.000025. All67 optimizer counters reach
+200, first/final new gradients are positive and native fingerprints remain exact.
+Same200 cached exposures, start RNG and first loss match the field-only control;
+additional SR parameters change draw ownership. Last50 field loss0.02725 versus
+0.02949 does not itself prove quality. Whole-update GPU time74.364s and4.690GiB
+own peak describe initialization only. Explicit private-context CPU restoration
+matches all67 saved tensors exactly.
+
+Two held CFG4 generations retain two back-facing figures and a coherent girl's
+face/body, with extra lettering and detail defects. This is a candidate for
+Full FT verification, not a default or a general quality guarantee.
+
+The subsequent222 supervised Full FT exposures match the previous boundary-detail
+control by item/dropout/sigma/noise hash and starting native/RNG hashes. Native
+LR5e-6 and old/new structural LR5e-5 update all634 tensors to counter222; native
+body hash changes. Initialization and parameter shapes differ, so SR/backward
+updates are not identical. Last50 supervised loss0.17743, GPU update time105.972s
+and11.779GiB own peak do not establish quality. The two-person output loses one
+coherent figure; the single person's face/body become substantially distorted.
+Reject this recipe as a default despite its initially coherent teacher-fit
+generation. Public wiring and final performance matrix remain pending quality
+recovery. This does not prove unrestricted feature fusion cannot work.
+Evidence: `<PRIVATE_EVIDENCE>/hybrid_anima_boundary_features_2026-10.json`.
+
+### Full-rank fusion training stability controls
+
+The same fitted fusion weights are now compared with a frozen native body and
+with all Full FT learning rates reduced tenfold. Both use the same222 supervised
+item/dropout/sigma/noise records, starting native/RNG hashes and exact first loss
+as the previous full-rank Full FT. No teacher loss is added.
+
+Frozen-body learning updates only67 structural tensors at5e-5, with counters222
+and identical native fingerprints. The two-person composition is more coherent
+than the earlier Full FT, but face/eye and body details remain distorted. Changed
+parameter and clipping sets also change SR draw ownership; native updates alone
+cannot explain all degradation. Update GPU time56.011s, own peak4.690GiB and
+last50 supervised loss0.17073 describe this diagnostic, not Full FT acceptance.
+
+The reduced-rate arm keeps the same634 trainable tensors and parameter ordering:
+native LR5e-7, original/new structure5e-6. All counters reach222 and the native
+body fingerprint changes. Two held CFG4 samples retain the two-person scene and
+single person's body, with detail/hand/face defects; catastrophic fragmentation
+seen at the previous rates is absent. Last50 supervised loss0.16469, update GPU
+time104.971s and11.779GiB own peak are bounded512px costs, not the final matrix.
+This is a candidate rate setting, not a universal Anima or hybrid default.
+
+Explicit private-context full-body restoration in a fresh model matches all755
+saved tensors exactly. An additional held prompt31 retains a coherent person,
+hands and food near the mouth, with imperfect facial/food detail. This verifies
+private weight restoration and one additional general composition, not public
+payload lineage, optimizer continuation, partition/codec parity or broad quality.
+P5/P6 remain open; public wiring and final U-Net±codec performance verification
+are still required. No owner run or learning rate is changed.
+Evidence: `<PRIVATE_EVIDENCE>/hybrid_anima_boundary_features_stability_2026-10.json`.
+
+### Declarative full-rank boundary fusion
+
+Hybrid schema v2 boundaries now accept `fusion: "full_rank"` in addition to
+`"none"`. Omission uses the central `DIT_HYBRID_DEFAULTS.boundary_fusion`
+(`none`); old declarations and hashes are preserved. Full-rank fusion adds a
+zero-output, bias-free 1x1 convolution over the saved fine grid, bilinearly
+resized coarse input, and actual coarse output. Its residual correction is
+added at the boundary exit. It adds `3 * width²` parameters per boundary; it
+does not narrow the native stream or replace its blocks.
+
+The factory registers these weights as `rewiring_modules.features.<id>.weight`.
+The declaration and layout hash own the operator, so normal generation,
+training and checkpoint restoration reconstruct it without experimental hooks.
+Nested regions, image-layer grid groups, module checkpointing and activation
+offload use the shared execution path. Private research checkpoints are not
+automatically migrated or given fabricated initializer provenance.
+
+The training editor offers inherited/none/full-rank selection with the existing
+validate/apply workflow. The graph marks fusion exits and displays logical BF16
+temporary forward storage: two resized fields, a three-field concatenation and
+an output (`6 * fine_tokens * width` elements per image grid and batch item).
+This excludes autograd and kernel workspace; it is not a measured VRAM peak.
+API types, OpenAPI, server counts and parameter-distribution display include the
+new operator. Frontend review is static; owner build and UI acceptance remain.
+
+CPU integration passes 213 cases with 16 intentionally unsupported adapter
+algebra combinations skipped. Coverage includes Anima, Ming Design/Layer and
+Qwen forward/backward, strict weight restoration and bounded optimizer
+continuation. These checks establish wiring, not convergence or the final
+U-Net/codec performance matrix. Existing defaults and owner runs are unchanged.
+
+A real Anima BF16 probe explicitly migrates the retained lower-rate research
+copy into this declaration (755 tensor values match), updates all634 Full FT
+tensors twice, and saves through `AnimaFullParameterAdapter.write_checkpoint`.
+The native loader rebuilds the public topology from the saved file. The shared
+named optimizer restorer restores634 states with zero fresh tensors; one further
+supervised update advances every counter from2 to3. A held general CFG4 image
+retains a coherent person, hands and food. This exercises normal full-model
+export/load and shared optimizer remapping, not a complete train_runner,
+dataset-order or UI resume. Evidence:
+`<PRIVATE_EVIDENCE>/hybrid_anima_public_feature_fusion_2026-10.json`.
+
+### Public full-rank candidate: U-Net / Qwen VAE compute matrix
+
+RTX6000 Ada,1024px, BF16, AdamW8bit with SR,24 native blocks checkpointed,
+hybrid modules checkpointed, GPU skip storage, gradient clipping1. Each arm runs
+in a fresh worker with one warmup and five measured updates per batch. All four
+arms start from the same lower-rate Full FT native body (public step2 checkpoint),
+not the original pretrained quality baseline. Removing the U-Net deletes only
+its structural modules. The Qwen64ch/16x arms reuse40 general-rated calibration
+images' fitted spatial/noise bridges; no images are re-encoded for this test.
+Inputs and64-token conditioning are synthetic. VAE/TE encoding, IO, partition,
+global adapter and EMA are excluded. Backward includes clipping; median columns
+need not sum exactly to median wall time. Loss is not a quality metric.
+
+| Structure / codec | Batch | Forward ms | Backward + clip ms | Optimizer ms | Sec/update | Images/sec | Peak allocated GiB | Peak reserved GiB |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| No U-Net / native | 1 | 227.0 | 795.6 | 160.9 | 1.172 | 0.85 | 12.09 | 12.16 |
+| No U-Net / native | 2 | 502.4 | 1642.1 | 147.1 | 2.282 | 0.88 | 14.37 | 15.13 |
+| No U-Net / native | 4 | 1149.3 | 3484.6 | 149.4 | 4.781 | 0.84 | 20.84 | 22.28 |
+| Hybrid / native | 1 | 147.8 | 520.9 | 152.7 | 0.828 | 1.21 | 12.31 | 12.39 |
+| Hybrid / native | 2 | 328.5 | 1061.5 | 152.9 | 1.547 | 1.29 | 14.65 | 15.31 |
+| Hybrid / native | 4 | 756.9 | 2243.6 | 165.6 | 3.156 | 1.27 | 21.24 | 22.50 |
+| No U-Net / Qwen | 1 | 87.7 | 220.9 | 138.4 | 0.453 | 2.21 | 11.59 | 11.76 |
+| No U-Net / Qwen | 2 | 108.6 | 317.7 | 144.1 | 0.578 | 3.46 | 11.73 | 11.96 |
+| No U-Net / Qwen | 4 | 202.7 | 748.9 | 151.8 | 1.094 | 3.66 | 12.11 | 12.22 |
+| Hybrid / Qwen | 1 | 128.4 | 304.4 | 171.9 | 0.594 | 1.68 | 11.79 | 11.99 |
+| Hybrid / Qwen | 2 | 146.9 | 295.0 | 183.8 | 0.625 | 3.20 | 11.94 | 12.17 |
+| Hybrid / Qwen | 4 | 180.7 | 443.0 | 179.0 | 0.812 | 4.93 | 12.34 | 12.44 |
+
+Hybrid alone gives1.42/1.48/1.51x update speed atB1/B2/B4 but increases peak
+allocated storage by0.22/0.27/0.41GiB. The same native weights and optimizer
+remain, with35.63M added structural parameters and saved fine-resolution
+activations: reducing coarse-token work does not imply lower measured peak.
+Qwen's base patch-token grid is1024 tokens versus4096 with the native codec.
+Combined versus Qwen-only is31%/8% slower atB1/B2, but1.35x faster atB4: the
+extra fusion/checkpoint/optimizer work outweighs the coarse-block saving at
+small batch, while atB4 backward falls749→443ms. Combined is1.97/3.65/5.89x
+faster than no-U-Net/native for this compute probe. ItsB1→B4 peak11.79→12.34GiB
+is dominated by fixed parameter/gradient/optimizer storage, with a smaller
+batch-dependent activation contribution. These are measured costs, not quality
+acceptance or end-to-end training speed guarantees. Raw samples and host RSS:
+`docs/audits/data/hybrid_anima_public_feature_fusion_matrix_2026-10.json`.
+
+The candidate's Qwen VAE/fusion combination also saves and reloads through the
+ordinary Anima Full FT adapter and component loader:1006 tensors, bundled
+64ch/16x codec, ready spatial/noise bridge and exact hybrid-module digest. The
+extracted `model:` codec must be bundled under the existing save contract.
+An initial probe incorrectly selected the older frame facade; using the same
+`NormalizedImageVAE` as production restores raw codec keys correctly. This was
+a probe configuration error, not a backend fix or an owner run change.
+
+Matched seed63/28-step512px generation from the same native body remains a
+negative quality result. Native-codec CFG4 retains two back-facing figures and
+a separate person/hand/food composition; CFG1 has detail defects. Combined CFG4
+has strong gridlike noise and missing/distorted figures. Removing only the
+U-Net from the same restored combined model preserves the64ch bridge/codec,
+yet swap-only also shows gridlike noise and changed composition (partial
+person/food outlines remain). The shared defect therefore cannot be attributed
+solely to U-Net; this does not exclude extra damage from its smaller grids.
+Prioritize codec/noise alignment before declaring combined quality acceptance.
+No combined fine-tuning or equal-time quality comparison was done in this probe.
+General-only image hashes and restoration evidence:
+`<PRIVATE_EVIDENCE>/hybrid_anima_public_feature_fusion_combined_2026-10.json`.
+
+### Separating small-grid initialization from codec error
+
+Native-codec256px uses a16x16 patch-token grid, the same as Qwen-codec512px.
+From the same public step2 native body, no-U-Net native256 generation retains
+two back-facing figures and a separate person/hand/food outline. Hybrid256
+produces missing figures, stripes and cropped/deformed facial structure. This
+separates a small-grid weakness in the512px-fitted U-Net from codec error, but
+does not equate pixel size or latent channel representation across codecs.
+
+An initialization comparison starts both arms from exactly the same67 added
+tensors and freezes the native body. Single512 and alternating512/256 receive200
+updates with identical item/null/sigma/noise seeds, parameter groups and initial
+field loss. Sigma is drawn before shape-dependent noise. Native256 inputs are
+encoded once from28 general images;512 inputs/conditioning are reused. Held
+indices28/31 never enter the fitting data. Rates are1e-4 for51 original non-skip
+tensors,2.5e-5 for14 skips and1e-5 for2 full-rank fusion tensors. Both67 optimizer
+counters reach200 and frozen native fingerprints match before/after.
+
+Update GPU time is74.694s for single512 and76.934s for mixed grids; own peak is
+4.690/4.692GiB. These exclude setup, hashing and evaluation and are not Full FT
+memory claims. Last50 teacher-field mean is0.02031 at512 for single-grid;
+mixed-grid has0.01987 at512 and0.03440 at256. Differing geometries' loss magnitudes
+are not a quality comparison. The mixed arm improves small-grid person/hand
+outlines versus single512 and preserves held512 compositions. The256 two-person
+scene still fails; neither universal resolution robustness nor default promotion
+is established. This is equal-update, not explicitly equal-GPU-time fitting.
+
+Replacing only the U-Net weights in the retained combined artifact restores
+more person outline at swapped512px, but gridlike codec texture remains. At
+swapped1024px (32x32 patch grid, matching native512px), a matched before/after
+comparison restores the left figure in the two-person scene with mixed fitting.
+Person/food outlines are recognizable in both1024px arms; substantial gridlike
+texture remains. Small-grid initialization is therefore a separate improvement
+from codec/noise alignment, not its replacement. No combined Full FT was done
+here and no owner artifact/default changed. Next gates are a reusable multi-grid
+initialization recipe and codec/IO adaptation with held generation.
+Evidence: `<PRIVATE_EVIDENCE>/hybrid_anima_public_feature_fusion_multigrid_2026-10.json`.
+
+### Multi-grid initializer foundations (2026-10-10)
+
+`core/rewiring/resolution_schedule.py` now owns bounded grid validation and
+the `round_robin_v1` curriculum: anchor resolution first, then at most three
+distinct additional square resolutions, each divisible by64 within64–1024.
+Each phase starts a fresh cycle. Grid selection consumes no exposure-selection
+RNG; mixed-grid noising accepts a separate timestep generator so changing a
+noise tensor's shape does not change subsequent timestep draws.
+
+Initialization lineage accepts the optional paired fields
+`additional_resolutions` and `resolution_sampling`. It rejects incomplete,
+unknown or empty curricula. Legacy recipes and calibration hashes remain
+unchanged; the helper emits these fields only for a real multi-grid plan.
+The40-test CPU check covers shape-independent timestep draws, historical
+single-grid RNG order, lineage round trips and initializer ownership.
+
+Anima/Ming/Qwen preparation and the public API now consume this infrastructure
+as described below. No GPU quality claim, default promotion or owner-run change
+follows from the CPU check.
+
+### Public multi-grid initializer wiring (2026-10-10)
+
+`additional_resolutions` is exposed by the initialization request and schema
+defaults, with an empty SSOT default preserving single-grid behavior. For
+example, `resolution:512, additional_resolutions:[256]` cycles512 then256 on
+each fitting phase, without multiplying its update count. Geometry preflight
+checks every grid before a job acquires heavy resources. Captured trajectory
+targets are partitioned by grid; selection cannot overweight a grid merely
+because its sampler captured more forwards.
+
+Anima and Qwen encode captions once and encode images at each requested size.
+Qwen predicts and crops by the current example's native image grid, rather
+than a fixed anchor size. Ming keeps conditioning, pixels, reference latents
+and native-generated Layer canvas/layers associated with each resolution.
+Its Design and Layer CPU owners both verify actual mixed-grid fitting and
+strict checkpoint restoration, including cancellation/failure rollback.
+The timestep stream uses seed+1 only for mixed plans; noise and exposure
+selection keep their own seed streams. Single-grid draw order remains intact.
+
+The frontend settings editor receives the field through schema defaults and
+submits it with the existing JSON request. Its help explains the ordered grid
+cycle and added preparation/host-memory cost. Recorded `resolution_sampling`
+is output lineage, not an accepted request option. Frontend validation/errors,
+pending actions, polling, cancellation and using the result retain their
+existing paths; owner build/type-check remains pending. Official-weight Anima
+GPU owner execution is verified below; held-image quality remains a separate
+acceptance gate.
+
+### Official Anima multi-grid owner execution (2026-10-10)
+
+The actual `initialize_loaded_anima` owner prepares four verified general
+images, excludes the final two from fitting, captures native512/256 trajectories
+and executes four data-noising plus four trajectory updates in BF16 with
+AdamW8bit/stochastic rounding. The67 public added parameters include full-rank
+boundary fusion. All eight hybrid forwards alternate latent64/32, losses stay
+finite and the original parameter digest is unchanged. The owner restores
+component devices, flags and training modes and removes its temporary modules.
+
+The verified streaming exporter writes4,253,493,072bytes/752tensors into a
+private verification directory. Its destination is relocated for this probe;
+preparation, fitting and source-byte validation are unchanged. Native loading
+reconstructs the mixed recipe and exactly the initialized67 modules. A separate
+CPU reload confirms the native parameter digest too. Fresh structural-optimizer
+updates on both grids give all67 parameters finite gradients and advance their
+counters to2. This is functional acceptance, not optimizer/dataset process
+resume, convergence or default promotion. Initializer own peak is4.576GiB,
+not Full FT peak. No owner model, DB run or artifact is overwritten.
+Evidence: `<PRIVATE_EVIDENCE>/hybrid_anima_public_multigrid_initializer_2026-10.json`.
+
+### Pixel-resize calibration and flow composition diagnostic (2026-10-10)
+
+An equal-data codec diagnostic compares native512 latents area-pooled onto the
+target32x32 grid against native256 image encodes on that grid. Both3x3 fits use
+the same28 general images and exclude four held items; existing56 native train
+encodes are reused. New target32/held native8 encodes are retained locally for
+subsequent experiments. Mean held target-latent pair MSE drops0.66309→0.64366
+(2.93%); cycle refit drops0.63777→0.61312. Neither is DiT loss or quality proof.
+
+Replacing only bridge kernels and their Gaussian snapshots in the same retained
+mixed-grid combined model does not fix generation. Reused controls and new
+512/1024px general CFG4 samples use the same body/U-Net, seed63 and28 steps.
+The1024px two-person/person-food outlines remain recognizable, but clipped
+tones and gridlike texture remain;512px still loses composition. The retained
+older calibration is not claimed disjoint from every held item. No default or
+artifact is promoted.
+
+For frozen original-channel heads, linear input/output maps A/B, clean biases
+a/b and fixed exposure noise e, the current corrected flow has
+`z=A*x+(1-sigma)*a+sigma*(G-A)*e` and
+`v_x=B*v_z-b+e-B*G*e`. Differentiation gives
+`dz/dsigma=A*B*v_z+(I-A*B)*G*e-A*b-a`.
+Matching `v_z` requires operator composition and bias closure, in addition to
+clean-image reconstruction. Independent fits do not enforce those conditions.
+
+A synthetic FP64 interior-grid check measures source-flow consistency MSE
+1.04436 for the retained40-image calibration,1.56858 for the new latent-area
+fit and1.15807 for pixel256, against unit source-velocity variance1.00250.
+An identity-map positive control gives5.57e-33. This diagnoses a concrete
+mapping-consistency gap, not sole causality for visual artifacts or a trained
+model's loss. The next bounded prototype should constrain A/B and bias closure
+and verify generation before any production promotion; pixel resizing alone
+does not meet that gate.
+Evidence: `<PRIVATE_EVIDENCE>/hybrid_codec_pixel_resize_calibration_2026-10.json`.
+
+### Constrained affine flow initialization (2026-10-10)
+
+`core/experiments/flow_consistent_alignment.py` implements a bounded CPU
+prototype, not a production calibration policy. Streaming paired covariances
+fit a pointwise input map A and output map B, then enforce `A*B=I` and
+`A*b+a=0`. An optional row-orthogonal input limits inverse amplification.
+The existing spatial bridge/pair containers carry these center-only kernels;
+their Gaussian noise snapshots and ordinary save/gradient paths are retained.
+Channel counts, finite data, grid equality and full row rank are validated.
+
+On the same28 general fit items/four held items, fitted input reduces synthetic
+source-flow consistency MSE to approximately1e-14. Its input condition numbers
+are22.83 (latent-area) and11.40 (pixel256), with inverse norms46.25/27.92.
+Row-orthogonal input has condition1/inverse norm4 and likewise closes the
+algebra, but increases clean reconstruction error. CPU pair tests cover
+FP32/BF16, image/frame shapes, boundaries, gradients and strict restoration:
+38 tests pass together with the Gaussian-alignment suite. These are numerical
+and contract checks, not image-quality acceptance.
+
+Actual combined-checkpoint inspection confirms added input/output channels
+16:64 are zero; the input padding-mask channel is excluded. Thus the frozen
+original-head assumption holds for these generation comparisons. The same
+body/mixed U-Net, held items, CFG4, seed63 and28 steps are used at512/1024px.
+Fitted-input generation has strong colored clipping/fragmentation. The
+orthogonal pixel256 variant retains two-person/person-food outlines at1024px,
+but gridlike fragmentation and clipped tones remain. Exact flow composition
+does not establish that the projected clean/noisy states lie on the native
+or target codec manifold. Neither variant is promoted, and no owner artifact
+or production default changes. Further quality work must assess that state
+distribution and trainability rather than treating closure alone as success.
+Evidence: `<PRIVATE_EVIDENCE>/hybrid_codec_flow_consistent_2026-10.json`.
+
+### Spatial output under exact flow closure (2026-10-10)
+
+Held clean-latent statistics distinguish the previous variants: native mean
+channel standard deviation is0.37090; fitted/orthogonal projected inputs are
+0.33361/0.75127. Target is0.94181, while fitted/orthogonal round trips are
+0.40109/0.72945. Thus the orthogonal-input variant changes clean-state scale
+substantially; exact noisy-flow closure alone does not preserve it.
+
+The experimental calibrator now accepts `output_kernel_size=3`. Input remains
+pointwise. Output uses unfolded native neighborhoods and constrains each output
+kernel slice: `A*B_center=I`, `A*B_off_center=0`; bias closure remains unchanged.
+This permits neighboring information in the target-space null directions
+without source-flow leakage, including padding boundaries. Existing bridge
+containers, parameter counts and runtime operators are unchanged. A planted
+neighbor-feature fixture verifies spatial recovery and multiple-frame ordering;
+Gaussian/pair tests cover both kernel choices and FP32/BF16 gradients/reload.
+48 tests pass, with compile and real import verification and no CUDA context.
+
+Pixel256 held round-trip MSE drops0.75180→0.62672 (16.64%) versus the pointwise
+constrained variant; direct native-to-target MSE remains0.86306, worse than
+the independently fitted spatial baseline0.68722. Round-trip channel standard
+deviation rises to0.52143, still below target0.94181. Improvements are not
+universal across these different measures.
+
+Matched frozen-body512/1024px generation retains the coarse two-person and
+person/food outlines at1024px, but clipping, fragmentation and colored spots
+remain. Output latents are finite (RMS0.97–1.16, max absolute4.38–4.75), which
+does not prove decoder-manifold compatibility. No production default is
+changed. The next quality comparison must include short training of the
+resized IO/bridges rather than infer post-training behavior from this frozen
+head; use equal exposure/GPU-time controls and keep native-body stability
+separate from codec adaptation. Evidence:
+`<PRIVATE_EVIDENCE>/hybrid_codec_spatial_flow_consistent_2026-10.json`.
+
+### Matched IO/bridge adaptation after spatial calibration (2026-10-10)
+
+Two arms start from the same retained public-step2 body and mixed-grid U-Net;
+only the28-image pixel256 calibration differs (independent spatial versus
+flow-constrained spatial). Existing target512 latents and TE conditions are
+reused. Both train the same six IO/bridge tensors (1,130,624 parameters) for200
+updates at1e-4 using FP32 storage, BF16 frozen body/compute and AdamW8bit.
+All six receive finite gradients every update; clipping uses norm1. Body and
+U-Net parameter hashes remain exact, all six optimizer counters reach200,
+and item/null/sigma/noise exposure digests match. Null probability is0.1;
+sigma sampling is uniform over0.01–0.99 before BF16 rounding.
+
+Independent/constrained fitting uses49.531/44.968 wall seconds with own peak
+4.154/4.156GiB. These include probe synchronizations and exclude encoding,
+checkpoint export and evaluation, so they are not end-to-end training speeds
+or Full FT VRAM. First25/last50 mean losses are1.3275/1.1510 versus
+2.3879/2.2010. Shared inputs permit loss comparison; lower loss alone does
+not prove held generation quality. Both1024px held conditions retain outlines
+but strong fragmentation/clipping remains. The constrained arm retains or
+increases colored spots and does not show a quality advantage. Four512px
+outputs are retained locally; only one independent512px image was inspected.
+
+A post-fit interior white-noise operator check quantifies mutable bridges
+against their fixed Gaussian snapshots. Independent/constrained native-channel
+noise standard deviations span0.99365–0.99951 /0.98798–0.99358; maximum
+covariance errors are0.01265/0.02390. Output residual drift mean variances
+are0.000261/0.000181. The drift exists but is small in this bounded probe;
+it is not evidence that snapshot staleness alone causes the severe artifacts.
+Do not change the production Gaussian policy on that assumption. Further
+codec work should control inverse amplification and generated-state mismatch;
+short IO-only adaptation did not establish combined quality. No owner run,
+checkpoint or default changed. Evidence:
+`<PRIVATE_EVIDENCE>/hybrid_anima_spatial_codec_io_fit_2026-10.json`.
+
+### Native clean covariance with exact flow closure (2026-10-10)
+
+Owner evaluation policy update: combined VAE swap may require training longer
+than these bounded probes. Evaluate improvement tendencies at matched inputs,
+seeds and intermediate training points; removal of clipping/grid artifacts in
+a short run is not an acceptance requirement. A negative short probe means
+improvement was not demonstrated within that budget, not that long training
+cannot recover quality. Keep functional/numerical/compute acceptance separate
+from final image quality. Historical statements below about unaccepted quality
+apply to their recorded scope and do not override this policy. Loss reduction
+alone remains insufficient to claim visual improvement.
+
+The subsequent Full FT comparison has an interim500-update observation for the
+independent-spatial arm, starting after the retained200 IO updates. The two held
+1024px CFG4/seed63 samples show more continuous large clothing/background areas
+and cheek/hand/food color regions than their starting samples. Clipping, grid
+fragmentation and colored spots remain. This is a selected positive tendency;
+the1000-update result and native-moment calibration comparator remain pending.
+All638 trainable tensors had finite gradients at the500-update boundary.
+Numeric evidence and initial/intermediate image hashes are recorded in
+`<PRIVATE_EVIDENCE>/hybrid_anima_codec_fullft_interim_2026-10.json`; no images or
+weights are committed, and no owner run or production default is changed.
+
+That first arm subsequently completes1000 updates: p28 clothing/background
+areas improve further from500, while p31 shows stronger clipping and fine
+fragmentation than at500. Face/hand/food structure remains recognizable, but
+the tendency is prompt-dependent rather than monotonic. All638 optimizer
+entries reach1000 and native body weights change; the caption bridge stays
+frozen. Compute totals718.947 seconds, peak allocated11.793 GiB. Last100 mean
+loss is0.55080 versus0.94818 for the first100; this does not override the mixed
+visual result. The native-moment comparator remains pending. See
+`<PRIVATE_EVIDENCE>/hybrid_anima_codec_fullft_first_arm_2026-10.json`.
+
+At500 updates the native-moment arm also improves large color regions and
+coarse structure in both held images relative to its own initial samples.
+Clipping/grid fragments and colored corner spots remain. Direct review does
+not establish a clear visual advantage over the independent500-update control.
+The interim record verifies identical500 exposures and shared initial body/
+structural hashes; native-moment compute is353.405 seconds, peak11.791 GiB.
+Its1000-update point remains pending.
+
+The full matched comparison subsequently completes1000 updates per arm.
+All item/null/sigma/noise sequences and initial body/structural hashes match,
+all638 optimizer entries reach1000, native body weights change and caption
+bridges remain exact. Native-moment compute totals710.857 seconds, peak
+allocated11.791 GiB. Its p28 scene remains coherent but has more fragmented
+surface texture than at500; its p31 clipping/fine fragments worsen from500,
+as in the independent control. Both show selected improvement from initial
+images, but not monotonic improvement across both held prompts. No clear
+native-moment visual advantage is established, so production calibration is
+unchanged. Evidence, snapshot/image hashes and ten loss windows per arm:
+`<PRIVATE_EVIDENCE>/hybrid_anima_codec_fullft_trends_2026-10.json`. The private
+comparison worker exits successfully; long-training quality remains unproven.
+
+The experimental calibrator adds `match_native_covariance`, accepted only with
+orthogonal input selection. The latter selects an initial row space; covariance
+matching then rescales/rotates it, so the final rows need not be orthonormal.
+For paired clean covariance C_native and projected covariance C_projected,
+input becomes `C_native^(1/2) * C_projected^(-1/2) * A_orthogonal`, with
+the clean mean offset refitted. Non-positive/degenerate covariance is refused.
+The output spatial kernels and bias are constrained as before using the final
+input pseudoinverse. Neither Gaussian snapshots nor production policy changes.
+
+The28-image fit preserves native covariance to approximately2e-15 and closes
+FP32-coefficient source-flow error to approximately8e-15. Pixel256 inverse norm
+falls27.92→14.71; input condition remains approximately11.37. On four held
+items, projected channel standard deviation becomes0.38685 (native0.37090),
+round-trip target MSE0.61321 and direct native-to-target MSE0.71957. Native
+projection MSE worsens0.04631→0.07898: covariance preservation trades away
+some paired reconstruction accuracy. Exact fit moments are not exact held
+moments or proof of codec-manifold compatibility.
+
+56 CPU Gaussian/pair tests cover mean/covariance recovery, both output kernels,
+FP32/BF16 gradients, frame ordering and strict restoration; compile and real
+import complete without CUDA initialization. The same frozen body/mixed U-Net
+and held general CFG4/seed63/28-step conditions are generated at512/1024px.
+Both reviewed1024px images retain figure outlines; large green/purple regions
+are less prominent than fitted-spatial controls, but clipping and fragmented
+grid texture remain.512px outputs are retained without visual acceptance.
+No production default or owner artifact changes. Evidence:
+`<PRIVATE_EVIDENCE>/hybrid_codec_moment_flow_consistent_2026-10.json`.
+
+The same six IO/bridge tensors then receive200 updates with the identical
+item/null/sigma/noise sequence as the retained independent-spatial control.
+All gradients are finite; source body/U-Net hashes stay exact and all optimizer
+counters reach200. This uses47.016 wall seconds/4.154GiB own peak, with
+encoding/export/evaluation excluded. First25/last50 mean losses are1.6853/1.5127,
+between independent1.3275/1.1510 and fitted-spatial2.3879/2.2010. Both reviewed
+1024px held conditions retain coarse figures but clipping/grid fragmentation
+remains; there is no consistent recovery over the independent control. It is
+still not a production default or Full FT acceptance. Moment matching is a
+useful initialization constraint, not sufficient evidence that limited native
+features span the target decoder's clean manifold.

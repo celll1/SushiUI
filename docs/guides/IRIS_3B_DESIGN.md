@@ -21,6 +21,7 @@ The plan is [IRIS_3B_IMPLEMENTATION_PLAN.md](IRIS_3B_IMPLEMENTATION_PLAN.md).
 | Saved summary inspection / settings | Header-only floating/packed single/sharded inspection; saved dimensions shown in editor, explicit setting action and mismatch notice; API CPU and frontend static review | [Inspection CPU](../audits/IRIS_3B_GLOBAL_INSPECTION_CPU_AUDIT_2026_10.md); owner build/type-check/browser pending |
 | Control inherited topology / editor | Public explicit residual/hybrid inheritance, shared inspector/preview/retry, method-scoped save validation, frozen base update/save/latest continuation | [Public topology CPU](../audits/IRIS_3B_CONTROL_PUBLIC_TOPOLOGY_CPU_AUDIT_2026_10.md); owner build/type-check/browser and GPU pending |
 | Control saved-summary settings | Header inspection/retry and explicit frozen-base reuse preserve region/DiT settings; public runner records the Control method before region preflight | [Control settings CPU](../audits/IRIS_3B_CONTROL_GLOBAL_SETTINGS_CPU_AUDIT_2026_10.md); owner build/type-check/browser and GPU pending |
+| Current main U-Net integration | Merged `7d24f293`; Iris fusion/multigrid/offload/artifact contracts retained, full-rank region REPA and four-method projector continuation CPU subsets | [Main merge CPU](../audits/IRIS_3B_MAIN_UNET_MERGE_CPU_AUDIT_2026_10.md); official GPU / owner UI pending |
 | Region REPA | One full-image teacher grid and area-weighted core alignment; native/residual/hybrid Full/LoRA and Standard/LLLite Control, projector ownership/save/latest CPU subsets | [Region REPA CPU](../audits/IRIS_3B_PARTITION_REPA_CPU_AUDIT_2026_10.md); official GPU / owner UI and broader compositions pending |
 | Native region TREAD | One cached local route per region shared with Control and auxiliary replay; routed-span dropout exclusion, mixed/no-op region handling and actual continuation CPU subsets | [Region TREAD CPU](../audits/IRIS_3B_PARTITION_TREAD_CPU_AUDIT_2026_10.md); official GPU / owner UI pending |
 | Native region folded BlockSkip | Folded trunk and Control branch execution through core loss and auxiliary replay; front/back/both-edge gradient and actual continuation CPU subsets | [Region BlockSkip CPU](../audits/IRIS_3B_PARTITION_BLOCKSKIP_CPU_AUDIT_2026_10.md); official GPU / owner UI pending |
@@ -6776,3 +6777,14 @@ Region timing sums projector event pairs into the existing metric. See the
 actual lifecycle and public-contract scopes. This supersedes earlier region
 REPA refusal notes. Region Block Swap/fused backward, broader reference/global/
 routing/outpaint compositions, official GPU and owner frontend remain pending.
+
+
+## Current main U-Net merge (2026-10-12)
+
+Main `7d24f293` is integrated with retained Iris-specific multigrid, RGB source,
+CPU offload and artifact contracts. Declared full-rank fusion composes with
+region REPA and Full/LoRA/Standard/LLLite projector restoration. Measured Anima
+candidates remain architecture-specific; Iris keeps native trunk/PiT geometry.
+See [merge CPU receipt](../audits/IRIS_3B_MAIN_UNET_MERGE_CPU_AUDIT_2026_10.md).
+This supersedes the previous pending merge note for that fixed main revision.
+Official GPU, broader compositions and owner frontend acceptance remain open.

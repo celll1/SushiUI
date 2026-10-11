@@ -4015,3 +4015,12 @@ public Control MNT/GAS scopes are recorded in
 `docs/audits/IRIS_3B_PARTITION_REPA_CPU_AUDIT_2026_10.md`; earlier region REPA
 refusals are superseded. Tap compatibility guards, region Block Swap/fused
 refusals and broader composition/GPU/owner UI acceptance remain unchanged.
+
+
+Iris current-main U-Net integration: main `7d24f293` is merged with Iris native
+RGB trunk/PiT geometry, strict fusion/artifact, multigrid and CPU offload
+contracts retained. Full-rank region REPA gradient/scaler/regularization and
+Full/LoRA/Standard/LLLite projector continuation CPU scope is recorded in
+`docs/audits/IRIS_3B_MAIN_UNET_MERGE_CPU_AUDIT_2026_10.md`. Anima measured
+candidates and codec/trend measurements retain their own architecture scope.
+Official GPU and owner frontend acceptance remain pending.

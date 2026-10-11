@@ -39,7 +39,8 @@ def test_real_native_owner_initializes_and_restores_every_component(tmp_path,pro
         items.append(dict(image_path=str(path),caption="word5 word6"))
     options = dict(DIT_HYBRID_INITIALIZATION_DEFAULTS,output_name="initialized",sample_count=2,
         holdout_count=1,resolution=128,teacher_steps=2,optimizer="adamw",stochastic_rounding=False,
-        attention_backend="native",phases=[dict(kind="data_noising",updates=2,learning_rate=.003),
+        attention_backend="native",phases=[dict(kind="data_noising",updates=2,learning_rate=.003,
+                                                skip_learning_rate_multiplier=.25),
                                            dict(kind="native_trajectory",updates=1,learning_rate=.003)])
     events = []
     fitting_shapes=[]
@@ -63,11 +64,15 @@ def test_real_native_owner_initializes_and_restores_every_component(tmp_path,pro
         assert [event["completed"] for event in events if event["stage"] == "fitting"][-1] == 3
         restored = load_components(result["model_path"],dtype=torch.float32,conditioner_attention="eager")
         assert restored.transformer._hybrid_initialization == result["initialization"]
+        assert result["initialization"]["phases"][0]["skip_learning_rate_multiplier"] == .25
+        assert "skip_learning_rate_multiplier" not in result["initialization"]["phases"][1]
         assert restored.artifact.profile == profile
         if mixed:
-            assert result["initialization"]["recipe"]["settings"]["additional_resolutions"]==[256]
-            assert result["initialization"]["recipe"]["settings"]["resolution_sampling"]=="round_robin_v1"
-            assert len(set(fitting_shapes))==2
+            assert result["initialization"]["recipe"]["settings"]["additional_resolutions"] == [256]
+            assert result["initialization"]["recipe"]["settings"]["resolution_sampling"] == "round_robin_v1"
+            assert max(event["total"] for event in events if event["stage"] == "encoding_latents") == 4
+            assert max(event["total"] for event in events if event["stage"] == "teacher_trajectory") == 2
+            assert len({shape[-1] for shape in fitting_shapes}) == 2
         else:assert "additional_resolutions" not in result["initialization"]["recipe"]["settings"]
     else:
         with pytest.raises(InitializationCancelled if outcome.startswith("cancel") else OSError):

@@ -519,3 +519,16 @@ and step4-to6 normal-tail continuation have bounded CPU evidence. See
 [the implementation table](../audits/IRIS_3B_PRIORITY_EPOCH_ACCOUNTING_CPU_AUDIT_2026_10.md).
 Bucket/crop priority accounting and other methods' epoch worker acceptance
 remain pending; this supersedes only the no-bucketing image portion above.
+
+
+### Priority bucket/crop epoch plans (2026-10-11)
+
+Iris priority now retains assigned canvases and complete crop/reference metadata
+for prefix and normal tail. Crop per-epoch counts include repetitions and bucket
+rounding before scheduler/DB/save setup; saved-epoch count selection preserves
+mid-epoch continuation. A shared loop fix keeps configured batch size intact
+after small tails. Full/LoRA and variable-count batch2 CPU receipts are in
+[the implementation table](../audits/IRIS_3B_PRIORITY_CROP_BUCKET_CPU_AUDIT_2026_10.md).
+Resolution curriculum priority, other methods' crop/epoch workers, GPU and
+owner frontend gates remain pending. This supersedes the ordinary bucket/crop
+priority accounting gap, not the broader composition gates.

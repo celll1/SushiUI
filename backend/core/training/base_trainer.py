@@ -4247,6 +4247,29 @@ class BaseTrainer(ABC):
             progress_callback=progress_callback, stop_check=self._check_stop_requested,
             validation_cache_path=None if output_dir is None else Path(output_dir)/".dataset_cache"/"ming_preflight_sizes_v1.json")
 
+    def _prepare_iris_priority_items(self, pairs, bucket_manager, epoch):
+        import random
+        import zlib
+        prepared = []
+        for item, dataset in pairs:
+            copy = dict(item)
+            self._seed_orig_size_from_db(item)
+            ow, oh = self._get_original_size_for_item(item)
+            if self.crop_planner is not None:
+                spec = self.crop_planner.spec_for(epoch, item["image_path"], ow, oh)
+                width, height = spec.bucket_w, spec.bucket_h
+                copy["_crop_spec"] = spec
+            else:
+                bucket = bucket_manager.select_bucket(
+                    ow, oh, rng=random.Random(zlib.crc32(item["image_path"].encode())))
+                width, height = bucket.width, bucket.height
+            if (width, height) in self._unfittable_buckets:
+                continue
+            copy["width"], copy["height"] = width, height
+            copy["bucket_width"], copy["bucket_height"] = width, height
+            prepared.append((copy, dataset))
+        return prepared
+
     def _prepare_epoch_items(self, datasets, epoch, run_id, bucket_manager, base_resolutions):
         """Materialize one epoch's ``[(item, dataset)]`` and re-establish the invariants
         the items carry.
@@ -16782,6 +16805,53 @@ class BaseTrainer(ABC):
                   f"{'...' if num_epochs > 8 else ''})")
             actual_total_steps = _crop_total
 
+        _iris_priority_counts = None
+        _iris_priority_setup_buckets = {}
+        if (self.is_iris_3b and priority_training and bucket_manager is not None
+                and not concept_config and not self._rc_active):
+            from core.training.priority_training import (
+                PriorityTrainingConfig, build_bucketed_priority_epoch,
+            )
+            try:
+                if isinstance(priority_training, dict) and "_legacy_path" in priority_training:
+                    _iris_priority_config = PriorityTrainingConfig.load(priority_training["_legacy_path"])
+                else:
+                    _iris_priority_config = PriorityTrainingConfig.from_dict(priority_training)
+            except Exception as exc:
+                if resume_dataset_change_policy == "rebase_remaining":
+                    raise ValueError("Cannot build priority batch ledger") from exc
+                print(f"{self.log_prefix} WARNING: Cannot preview priority batches: {exc}")
+                _iris_priority_config = PriorityTrainingConfig()
+            if _iris_priority_config.entries:
+                _priority_pairs = [(item, ds) for ds in datasets for item in ds.items]
+                _iris_priority_counts = []
+                for _priority_epoch in range(num_epochs if self.crop_planner is not None else 1):
+                    _prepared_priority = self._prepare_iris_priority_items(
+                        _priority_pairs, bucket_manager, _priority_epoch)
+                    _iris_priority_counts.append(len(build_bucketed_priority_epoch(
+                        _prepared_priority, _iris_priority_config, batch_size,
+                        bucket_manager, shuffle=False)))
+                    if self.crop_planner is None:
+                        from core.training.bucketing import BucketResolution
+                        _iris_priority_setup_buckets = {
+                            (str(ds.unique_id), item["image_path"]):
+                                BucketResolution(item["width"], item["height"])
+                            for item, ds in _prepared_priority
+                        }
+                batches_per_epoch = _iris_priority_counts[0]
+                self._batches_per_epoch = batches_per_epoch
+                steps_per_epoch = batches_per_epoch * multi_noise_timesteps
+                if self.crop_planner is not None:
+                    self.crop_planner._batches_per_epoch = _iris_priority_counts
+                    self._crop_step_offsets = self.crop_planner.step_offsets(multi_noise_timesteps)
+                if total_steps is not None:
+                    actual_total_steps = total_steps
+                elif self.crop_planner is not None:
+                    actual_total_steps = self._crop_step_offsets[-1]
+                else:
+                    actual_total_steps = steps_per_epoch * num_epochs
+                print(f"{self.log_prefix} [PriorityTraining] Planned batch counts: {_iris_priority_counts[:8]}")
+
         if concept_config:
             from core.training.concept_batch_order import build_concept_batch_plan
             if self._rc_active:
@@ -16900,6 +16970,8 @@ class BaseTrainer(ABC):
                         has_reference=has_reference,
                         reference_images=reference_images if reference_images else None,
                         item_metadata=self._sensenova_bucket_metadata(item),
+                        forced_bucket=_iris_priority_setup_buckets.get(
+                            (str(dataset.unique_id), item["image_path"])),
                     )
                     # Propagate _ve_reconstruction_mode into image_info so training step
                     # can zero text embeddings for these items.
@@ -17413,6 +17485,10 @@ class BaseTrainer(ABC):
                     raise ValueError("Cannot strictly resume: batch settings or dataset manifest changed")
             saved_fp = resume_training_state.get('dataset_fingerprint')
             fp_changed = self._check_dataset_fingerprint_changed(saved_fp, self._dataset_fingerprint)
+            if _iris_priority_counts is not None and self.crop_planner is not None:
+                batches_per_epoch = _iris_priority_counts[min(start_epoch, len(_iris_priority_counts) - 1)]
+                self._batches_per_epoch = batches_per_epoch
+                steps_per_epoch = batches_per_epoch * multi_noise_timesteps
             saved_bpe = resume_training_state.get('batches_per_epoch')
             bpe_changed = (saved_bpe is not None and saved_bpe != batches_per_epoch)
             if (fp_changed or bpe_changed) and not _concept_epoch_transition:
@@ -18017,17 +18093,19 @@ class BaseTrainer(ABC):
 
                 # Epoch-dynamic crop re-bucketing (SDXL crop augmentation). Re-populate
                 # bucket_manager.buckets for THIS epoch from per-(item,epoch) crop specs,
-                # and attach item["_crop_spec"] (read by the encode path). Skipped for
-                # priority training (the priority path builds its own bucket managers);
-                # in that case crop augmentation degrades to full-image bucketing.
+                # and attach item["_crop_spec"] for the encode path. Iris priority
+                # retains this assignment in both the repeated prefix and normal tail.
+                _iris_priority_crop_items = None
                 if self.crop_planner is not None and bucket_manager is not None:
-                    if priority_config and priority_config.entries:
+                    if priority_config and priority_config.entries and not self.is_iris_3b:
                         if epoch == start_epoch:
                             print(f"{self.log_prefix} WARNING: crop augmentation is not applied "
                                   f"together with priority training (using full-image bucketing)")
                     else:
                         from core.training.bucketing import BucketResolution
                         bucket_manager.buckets = {}
+                        if self.is_iris_3b and priority_config and priority_config.entries:
+                            _iris_priority_crop_items = []
                         _crop_count = 0
                         _excluded_unfit = 0
                         for item, dataset in all_items:
@@ -18060,6 +18138,9 @@ class BaseTrainer(ABC):
                             image_info["_crop_spec"] = spec
                             image_info["width"] = spec.bucket_w
                             image_info["height"] = spec.bucket_h
+                            if _iris_priority_crop_items is not None:
+                                item.update(image_info)
+                                _iris_priority_crop_items.append((item, dataset))
                             if not spec.is_full:
                                 _crop_count += 1
                         _unfit_note = (f", {_excluded_unfit} excluded (un-fittable buckets: "
@@ -18134,6 +18215,9 @@ class BaseTrainer(ABC):
                     if (_has_ltx2_video or _has_acestep_audio) else all_items
                 )
 
+                if _iris_priority_crop_items is not None:
+                    _image_all_items = _iris_priority_crop_items
+
                 # Snapshot the RNG state right here, BEFORE the shuffle(s) below consume
                 # it -- this is the state that reproduces this epoch's batch order, unlike
                 # random.getstate() at checkpoint time (already advanced by every shuffle
@@ -18167,6 +18251,16 @@ class BaseTrainer(ABC):
                         concept_plan = build_concept_batch_plan(
                             _concept_items, batch_size, concept_config, epoch, self._concept_order_seed)
                         batches = concept_plan.batches
+                    elif self.is_iris_3b and priority_config and priority_config.entries:
+                        from core.training.priority_training import build_bucketed_priority_epoch
+                        _priority_epoch_items = [
+                            (item, ds) for item, ds in _image_all_items
+                            if (item["width"], item["height"]) not in self._unfittable_buckets
+                        ]
+                        priority_items, normal_items = classify_items(_priority_epoch_items, priority_config)
+                        batches = build_bucketed_priority_epoch(
+                            _priority_epoch_items, priority_config, batch_size, bucket_manager)
+                        self._batches_per_epoch = len(batches)
                     elif priority_config and priority_config.entries:
                         # Priority training: split items, build priority batches first.
                         # LTX-2.3 video items are excluded here (batched separately below)
@@ -20183,7 +20277,7 @@ class BaseTrainer(ABC):
                     ]
                     batch_reference_paths = _ref_paths if any(p is not None for p in _ref_paths) else None
 
-                    batch_size = latents.shape[0]
+                    current_batch_size = latents.shape[0]
 
                     # The one aligned-null label, drawn before the assembly loop
                     # and re-indexed by the latent-size filter, is MNT iteration
@@ -20197,10 +20291,10 @@ class BaseTrainer(ABC):
                     # dropped like every other unusable batch, not by aborting a
                     # run that may be days old. The skip is counted and warned so
                     # it cannot pass as a healthy step.
-                    if cfg_drop_mask is not None and cfg_drop_mask.numel() != batch_size:
+                    if cfg_drop_mask is not None and cfg_drop_mask.numel() != current_batch_size:
                         emit_training_warning(
                             f"cfg_drop_mask carries {cfg_drop_mask.numel()} labels "
-                            f"for a batch of {batch_size}; the per-item label lost "
+                            f"for a batch of {current_batch_size}; the per-item label lost "
                             f"its alignment during batch assembly. Batch skipped.",
                             code="cfg_null_mask_misaligned", prefix=self.log_prefix)
                         global_step += multi_noise_timesteps
@@ -20236,7 +20330,7 @@ class BaseTrainer(ABC):
                     # None => this sampler has no quantile function, or the
                     # feature is off; the per-iteration IID draw below stands.
                     mnt_timestep_block = self._stratified_mnt_timesteps(
-                        timestep_sampler, multi_noise_timesteps, batch_size,
+                        timestep_sampler, multi_noise_timesteps, current_batch_size,
                         global_step, gradient_accumulation_steps)
                     mnt_noise_window = MNTNoiseWindow(
                         multi_noise_mode,
@@ -20267,7 +20361,7 @@ class BaseTrainer(ABC):
                         # Every downstream consumer in this iteration reads
                         # this variable, never the batch-level cfg_drop_mask.
                         mnt_cfg_drop_mask = self.cfg_drop_mask_for_mnt(
-                            cfg_drop_mask, mnt_idx, batch_size)
+                            cfg_drop_mask, mnt_idx, current_batch_size)
 
                         # A skipped batch discarded this window's shared boundary
                         # cut. The remaining iterations have no cut to accumulate
@@ -20281,11 +20375,11 @@ class BaseTrainer(ABC):
 
                         # Sample timesteps for this MNT iteration
                         if _sensenova_text_batch_active:
-                            timesteps = torch.zeros(batch_size, device=self.device)
+                            timesteps = torch.zeros(current_batch_size, device=self.device)
                         elif mnt_timestep_block is not None:
                             timesteps = mnt_timestep_block[mnt_idx]
                         else:
-                            timesteps = timestep_sampler.sample(batch_size, self.device)
+                            timesteps = timestep_sampler.sample(current_batch_size, self.device)
 
                         self._qwen_guidance_draw_for_step = None
                         if self._qwen_sigma_null_enabled:
@@ -20376,8 +20470,8 @@ class BaseTrainer(ABC):
                                 cfg_null=(
                                     ([bool(x) for x in mnt_cfg_drop_mask.tolist()]
                                      if mnt_cfg_drop_mask is not None
-                                     else [False] * batch_size)
-                                    if batch_size > 1
+                                     else [False] * current_batch_size)
+                                    if current_batch_size > 1
                                     else (mnt_cfg_drop_mask is not None
                                           and bool(mnt_cfg_drop_mask[0]))
                                 ),

@@ -57,11 +57,12 @@ def test_no_bucket_priority_counts_and_continuation(tmp_path, monkeypatch, epoch
     assert not torch.cuda.is_initialized()
 
 
-def test_missing_legacy_priority_config_keeps_normal_training(tmp_path, monkeypatch):
+@pytest.mark.parametrize('bucketing', [False, True])
+def test_missing_legacy_priority_config_keeps_normal_training(tmp_path, monkeypatch, bucketing):
     owner, data, _ = setup(tmp_path, monkeypatch, 'cpu_prefetch')
     try:
         owner.train([data], num_epochs=1, total_steps=2, batch_size=1,
-            save_every_n_steps=1, sample_every_n_steps=0, enable_bucketing=False,
+            save_every_n_steps=1, sample_every_n_steps=0, enable_bucketing=bucketing,
             base_resolutions=[32], text_encoding_mode='cpu_prefetch',
             latent_encoding_mode='swap_onthefly', multi_noise_timesteps=2,
             priority_training={'_legacy_path': str(tmp_path / 'missing.yaml')})

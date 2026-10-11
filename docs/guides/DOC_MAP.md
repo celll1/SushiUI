@@ -190,3 +190,4 @@ and must not be referenced as current contracts.
 
 - [Iris Control priority/tracking CPU audit](../audits/IRIS_3B_CONTROL_PRIORITY_TRACKING_CPU_AUDIT_2026_10.md): runner options, branch metrics and batch-entry stop continuation.
 - [Iris priority epoch CPU audit](../audits/IRIS_3B_PRIORITY_EPOCH_ACCOUNTING_CPU_AUDIT_2026_10.md): no-bucket repeated batch targets, saved counts and normal-tail continuation.
+- [Iris priority bucket/crop CPU audit](../audits/IRIS_3B_PRIORITY_CROP_BUCKET_CPU_AUDIT_2026_10.md): retained crop windows, repeated epoch plans, variable batch rounding and configured batch size.

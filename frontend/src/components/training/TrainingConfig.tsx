@@ -8473,6 +8473,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 />
                 <span className="text-xs text-gray-500">x per epoch</span>
               </div>
+              {isIris3BModel && (
+                <p className="text-xs text-gray-500">Iris repeats matching batches at the beginning of each epoch. With epoch-dynamic crops enabled, repeats use the same crop within that epoch.</p>
+              )}
 
               <div>
                 <div className="flex items-center justify-between mb-1">

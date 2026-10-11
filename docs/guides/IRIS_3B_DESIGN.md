@@ -6564,3 +6564,16 @@ step no longer skips that batch on restart. See [the implementation table](../au
 This supersedes the Control forwarding-gap note. Priority's central None default
 adds its evaluation to the census (387 rows); broader epoch/crop priority
 accounting, GPU, uninterrupted equivalence and owner frontend gates remain.
+
+
+### Priority bucket/crop epoch plans (2026-10-11)
+
+Iris priority now retains assigned canvases and complete crop/reference metadata
+for prefix and normal tail. Crop per-epoch counts include repetitions and bucket
+rounding before scheduler/DB/save setup; saved-epoch count selection preserves
+mid-epoch continuation. A shared loop fix keeps configured batch size intact
+after small tails. Full/LoRA and variable-count batch2 CPU receipts are in
+[the implementation table](../audits/IRIS_3B_PRIORITY_CROP_BUCKET_CPU_AUDIT_2026_10.md).
+Resolution curriculum priority, other methods' crop/epoch workers, GPU and
+owner frontend gates remain pending. This supersedes the ordinary bucket/crop
+priority accounting gap, not the broader composition gates.

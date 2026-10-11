@@ -54,6 +54,20 @@ API schema or default was introduced. Static review covers visibility, restored
 state, schema readiness, loading guard and single-field transport. Syntax parsing
 passes; owner build/type-check/browser confirmation remains pending.
 
+## Auxiliary-loss coverage correction (2026-10-12)
+
+The initial24/83-test runs at9d9d50af forwarded crop/regularization config into
+the constructor but did not apply the runner's regularizer initialization or
+crop arguments to the helper's direct train call. Those runs establish REPA,
+Control updates, packed-byte preservation and artifact generation; they did
+not establish active crop/SNR/Energy execution. The tests now initialize the
+real regularizers, forward configured crop arguments and require positive
+whole-canvas crop/SNR/Energy calls. Corrected execution and numerical
+continuation are owned by
+[the continuation receipt](IRIS_3B_PARTITION_CONTROL_SWAP_CONTINUATION_CPU_AUDIT_2026_10.md).
+This supersedes the earlier auxiliary-loss claim rather than changing the
+production runner, which already wires these arguments.
+
 ## Validation and limits
 
 Initial packed Control suite:24 passed in142.68s. Four native-folded LLLite

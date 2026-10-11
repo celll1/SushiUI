@@ -4069,3 +4069,12 @@ and LLLite correctly has no base D2H writes. Iris UI explains region constraints
 and offers explicit schema-default recovery for a carried H2D-only=true flag.
 See [packed Control swap audit](../audits/IRIS_3B_PARTITION_PACKED_CONTROL_BLOCK_SWAP_CPU_AUDIT_2026_10.md).
 Physical CUDA, broader compositions, full workers and owner UI remain open.
+
+## Packed Control swap numerical continuation (2026-10-12)
+
+Four packed formats and Standard/LLLite native/residual/native-folded profiles
+now compare separate step2→4 resume with a continuous step4 shared-trainer run.
+Control/projector, optimizer/scheduler and Python/PyTorch RNG match within the
+stated CPU scope. Older optimizer sidecars are explicitly retained.
+See [Control continuation audit](../audits/IRIS_3B_PARTITION_CONTROL_SWAP_CONTINUATION_CPU_AUDIT_2026_10.md).
+Physical CUDA, broader compositions/full workers and owner UI remain open.

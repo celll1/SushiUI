@@ -243,3 +243,5 @@ and must not be referenced as current contracts.
 - [Iris packed region Block Swap](../audits/IRIS_3B_PARTITION_PACKED_BLOCK_SWAP_CPU_AUDIT_2026_10.md) — four packed formats, frozen bytes, Full materialization, actual continuation and generation rollback CPU subsets.
 
 - [Iris packed Control region Block Swap](../audits/IRIS_3B_PARTITION_PACKED_CONTROL_BLOCK_SWAP_CPU_AUDIT_2026_10.md) — packed Standard/LLLite, projector/optimizer restoration, generation and H2D-only UI recovery.
+
+- [Iris packed Control swap numerical continuation](../audits/IRIS_3B_PARTITION_CONTROL_SWAP_CONTINUATION_CPU_AUDIT_2026_10.md) — independent continuous/resumed state comparison with retained optimizer sidecars.

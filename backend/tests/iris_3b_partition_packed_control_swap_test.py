@@ -41,6 +41,10 @@ def observe(monkeypatch,format):
         def run(*args,**kwargs):
             frozen={key:bytes_of(value) for key,value in owner.transformer.state_dict().items()}
             before=deepcopy(owner.controlnet.state_dict())
+            from core.training.losses.regularization import setup_regularization_losses
+            from core.models.iris_3b.training_contract import CROP_LOSS_KEYS
+            setup_regularization_losses(owner,owner.config)
+            kwargs.update({key:owner.config[key] for key in CROP_LOSS_KEYS if key in owner.config})
             result=train(*args,**kwargs)
             for key,value in owner.transformer.state_dict().items():assert torch.equal(bytes_of(value),frozen[key]),key
             assert any(not torch.equal(value,owner.controlnet.state_dict()[key]) for key,value in before.items())
@@ -76,16 +80,21 @@ def observe(monkeypatch,format):
 def test_public_packed_control_region_repa_swap_resume(tmp_path,monkeypatch,format,kind,profile,folded):
     import iris_3b_control_runner_test as runner
     from iris_3b_partition_repa_test import test_actual_public_control_region_projector_resume as actual
+    from iris_3b_partition_crop_loss_test import spy_actual_crop
+    from iris_3b_partition_regularization_test import spy_regularizers
+    crop_calls=spy_actual_crop(monkeypatch);regularizer_calls=spy_regularizers(monkeypatch,(32,32))
     sources(monkeypatch,format);owners=observe(monkeypatch,format)
     active=emulate_cuda_contract(monkeypatch);prepare=runner.prepare
     def swapped(*args,**kwargs):
         settings=dict(kwargs,blocks_to_swap=6,block_swap_h2d_only=False,gradient_checkpointing=True,
-            regularization_type='both',crop_decode_loss_enable=True,crop_decode_loss_weight=.2,
+            regularization_type='both',snr_penalty_mode='abs',energy_penalty_mode='abs',crop_decode_loss_enable=True,crop_decode_loss_weight=.2,
             crop_decode_loss_metric='mse',crop_decode_loss_out_cells=8,crop_decode_loss_snr_range='')
         if folded:settings.update(blockskip_enable=True,blockskip_front=1,blockskip_back=0,repa_align_depth=1)
         return prepare(*args,**settings)
     monkeypatch.setattr(runner,'prepare',swapped)
     actual(tmp_path,monkeypatch,kind,profile)
+    assert crop_calls and any(value>0 for value in crop_calls)
+    assert all(values and any(value>0 for value in values) for values in regularizer_calls.values())
     assert len(owners)==2 and len(active)==(4 if kind=='standard' else 2)
     dtype=torch.int8 if format.startswith('int8') else torch.float8_e4m3fn if format=='fp8' else torch.float8_e5m2
     packed=[conductor for conductor in active if any(tensor.dtype==dtype for index in conductor.swappable

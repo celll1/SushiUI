@@ -88,7 +88,7 @@ def artifact(tmp_path,pipeline,kind,channels):
 
 @pytest.mark.parametrize("kind",["standard","lllite"])
 @pytest.mark.parametrize("channels",[3,4])
-@pytest.mark.parametrize("operation,transport",[("txt2img","base64"),("txt2img","multipart"),("img2img","base64"),("inpaint","base64"),("outpaint","base64")])
+@pytest.mark.parametrize("operation,transport",[("txt2img","base64"),("txt2img","multipart"),("img2img","base64"),("img2img","multipart"),("inpaint","base64"),("inpaint","multipart"),("outpaint","base64"),("outpaint","multipart")])
 def test_native_control_real_http_png_gallery_and_cleanup(tmp_path,client,kind,channels,operation,transport):
     connection,sessions,pipeline,controls=client
     path=artifact(tmp_path,pipeline,kind,channels)

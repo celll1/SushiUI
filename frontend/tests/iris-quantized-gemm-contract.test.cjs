@@ -150,7 +150,7 @@ test('served Iris style support reaches common selector and all image operation 
   const selector=fs.readFileSync(path.resolve(__dirname,'../src/components/common/ControlNetSelector.tsx'),'utf8');
   assert.match(selector,/conditionalStyleOnly = mingNativeConditioning \|\| irisNativeConditioning/);
   assert.match(selector,/disabled=\{disabled \|\| conditionalStyleOnly\}/);
-  assert.match(selector,/!irisNativeConditioning && <Button/);
+  assert.doesNotMatch(selector,/!irisNativeConditioning && <Button/);
   assert.match(selector,/modelInfo\?\.generation_style_block_max/);
   assert.match(selector,/style_rope_offset: 0/);
   assert.match(selector,/reference pass per active image per evaluation/);
@@ -160,4 +160,17 @@ test('served Iris style support reaches common selector and all image operation 
     assert.ok(api.includes(`loadControlNetImages(params.controlnets, "${operation}_controlnet_collapsed")`));
   }
   assert.match(api,/style_rope_offset\?: number/);
+});
+
+
+test('Iris Reference Guide uses served defaults, source reuse and common image transport', () => {
+  const file=fs.readFileSync(path.resolve(__dirname,'../src/components/common/ControlNetSelector.tsx'),'utf8');
+  assert.match(file,/generationDefaults\?\.reference_guide/);
+  assert.match(file,/irisNativeConditioning && cn\.is_reference_guide/);
+  assert.match(file,/!hideImageInput && !\(irisNativeConditioning && cn\.use_input_image\)/);
+  assert.match(file,/alt="Generation input reference"/);
+  assert.match(file,/Reference Guide blends ordered RGB trajectories/);
+  assert.match(file,/cn\.is_reference_guide && !mingNativeConditioning \? -2/);
+  assert.doesNotMatch(file,/Reference Guide, independent Style Guidance/);
+  assert.equal(ts.createSourceFile('ControlNetSelector.tsx',file,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX).parseDiagnostics.length,0);
 });

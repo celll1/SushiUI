@@ -780,10 +780,21 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {/* Left column: Control Image */}
               <div>
+                {irisNativeConditioning && cn.is_reference_guide && (
+                  <label className="block text-xs text-gray-300 mb-2">
+                    <input type="checkbox" checked={!!cn.use_input_image}
+                      disabled={disabled || (!inputImagePreview && !cn.use_input_image)}
+                      onChange={e => void updateControlNet(index, { use_input_image: e.target.checked })} />
+                    Use generation input image (known pixels are restored after blending)
+                  </label>
+                )}
                 {/* Custom override content (e.g., for loop generation checkbox) */}
                 {imageInputOverride}
 
-                {!hideImageInput && (
+                {irisNativeConditioning && cn.use_input_image && inputImagePreview && (
+                  <img src={inputImagePreview} alt="Generation input reference" className="w-full aspect-square object-contain" />
+                )}
+                {!hideImageInput && !(irisNativeConditioning && cn.use_input_image) && (
                   <>
                     <label className="block text-sm font-medium text-gray-300 mb-2">
                       Control Image
@@ -1257,7 +1268,7 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
         {irisNativeConditioning && <p className="text-xs text-amber-300">
           Iris transfers style from RGB references in its main attention blocks.
           Active style disables Spectrum/FBCache and adds one reference pass per active image per evaluation.
-          Reference Guide, independent Style Guidance and nonzero reference RoPE offsets are unavailable.
+          Reference Guide blends ordered RGB trajectories after each step without extra model passes and disables Spectrum/FBCache. Independent Style Guidance and nonzero reference RoPE offsets are unavailable.
         </p>}
         {/* Add ControlNet / Reference Guide Buttons */}
         <div className="flex gap-2">
@@ -1271,14 +1282,14 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
               + Add ControlNet
             </Button>
           )}
-          {!irisNativeConditioning && <Button
+          <Button
             onClick={addReferenceGuide}
             disabled={disabled || !generationDefaults?.reference_guide}
             variant="secondary"
             className="flex-1"
           >
             + Reference Guide
-          </Button>}
+          </Button>
           <Button
             onClick={addStyleTransfer}
             disabled={disabled || !generationDefaults?.style_transfer}

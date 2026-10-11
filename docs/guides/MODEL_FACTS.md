@@ -3670,3 +3670,15 @@ Iris native Control REPA: projector now has its shared owned optimizer group/LR,
 Iris native Standard/LLLite Control now exposes optional dense Qwen decoder training through the public API/YAML/UI. The generator no longer silently forces the selected flag off and preserves TE1-specific LR; the Iris trainer resolves those generated rates before constructing owned groups. Tiny real Qwen public-runner update/preview/optimizer/EMA/RNG continuation and isolated API create/start/stop/latest-resume lifecycles are covered by `iris_3b_control_public_text_training_test.py` and `iris_3b_control_training_api_lifecycle_test.py`. The transformer remains frozen; local tokenizer/config identity and complete continuation receipts remain required. Official 4B GPU and owner frontend build/type-check are pending.
 
 Iris public ReLoRA now retains ordinary adapter rank/dtype and merge/reset settings when editing generated YAML. Native floating-base merge/reinit, optional decoder adapters, complete-bundle save/resume and effective-weight dense EMA are public; frozen packed transformer bases are refused before training even for decoder-only runs because merged companion publication requires floating weights. Public request/YAML/actual-runner CPU continuation is covered by `iris_3b_relora_public_training_test.py`; foundation tests no longer bypass public capability checks. Retain the adapter and companion merged base together for generation and the complete bundle for continuation. Official-weight GPU and owner frontend build/type-check remain pending.
+
+
+Iris Reference Guide now projects native RGB state after each flow solver step,
+using fixed private reference noise and next-sigma blending in entry order.
+Signed strength [-2,2], effective-step bounds, source reuse and known-mask
+restoration are supported. Nonzero configured Guide disables Spectrum/FBCache;
+Style capture remains separate and Guide adds no transformer forwards. Public
+Base64/direct uploads across all four image operations and image-operation reuse
+have CPU ASGI/gallery evidence; frozen conductor and packed/residual/hybrid
+compositions have bounded CPU evidence. Physical GPU and owner UI/build remain
+pending. See IRIS_3B_DESIGN.md and the Reference Guide CPU audit; reference/vision
+training flags are not enabled by this generation feature.

@@ -6064,8 +6064,51 @@ iris_style_invalid; native setting validation uses iris_control_invalid.
 No actual ControlNet artifact is loaded for a style-only entry.
 
 Independent style guidance, nonzero reference RoPE offsets, reserved frame RoPE
-and Reference Guide remain unavailable. API and selector make that boundary
+remain unavailable. Reference Guide is implemented in the update below. API and selector make that boundary
 explicit. Extra reference forwards and transient Q/K/V stores add compute and
 memory; physical GPU cost/quality, scheduled text-adapter/Control-decoder
 combinations and owner UI/build remain open. The CPU audit is
 `docs/audits/IRIS_3B_STYLE_GENERATION_CPU_AUDIT_2026_10.md`.
+
+
+## Public RGB Reference Guide update (2026-10-11)
+
+Reference Guide now blends an ordered native RGB trajectory after each solver
+step: `(1-strength)*x + strength*((1-next_sigma)*reference + next_sigma*noise)`.
+Noise is private and fixed per reference/seed; references resize with bilinear
+RGB conversion. Alpha does not gate Guide injection. Inpaint/outpaint known
+pixels are restored after blending. Positive strengths interpolate/extrapolate;
+negative strengths extrapolate away from the reference. Accepted strength is
+[-2,2], with ordered integer 0–1000 bounds on effective denoising-step progress.
+Zero strength creates no reference tensors and preserves baseline execution.
+Multiple references compose in input order; this feature has no style-combine
+setting and performs no extra transformer forwards.
+
+The preview clean estimate receives the same active references at sigma zero;
+masked previews restore known source pixels. DPM++ retains its ordinary solver
+history; the guide is a post-step projection, not an alternate flow ODE.
+Nonzero configured Guide disables Spectrum/FBCache with warnings, including
+requests whose step gates never activate. Cancellation closes request-owned
+reference tensors. Style and scene Control remain separate execution paths.
+
+| Surface | Implementation | Evidence / remaining acceptance |
+|---|---|---|
+| Ordered RGB Guide | Post-solver next-sigma blend, private noise, signed strength | Independent arithmetic oracle, order/window/RNG/strict-value CPU checks |
+| Native solvers / CFG / previews | Euler, Heun, DPM++; no extra model passes | CPU actual output, terminal strength-one reference, exact zero no-op |
+| Image operations / masks | Guide then restore source; prepared-input reuse | CPU public Txt2Img/Img2Img/Inpaint/Outpaint, hard-mask preservation |
+| API transport / gallery | Base64 or direct upload; input reuse for image operations | Actual ASGI publication; missing image and Txt2Img reuse HTTP422 |
+| Direct condition uploads | Shared decode on all four image routes; central default | Public RGB/RGBA Standard/LLLite and Guide uploads, OpenAPI/signature contract |
+| Saved reused input | Preserve unresolved null image rather than hashing null | Actual reuse requests publish PNG/gallery successfully |
+| Packed / U-net generation | Uses ordinary target solver with post-step projection | Floating/INT8/ConvRot/E4M3/E5M2 × native/residual/hybrid CPU storage parity |
+| Style / Control / NAG / swap | Separate capture and control entries, target state blend | Actual mixed public requests, NAG forecast guards, CPU frozen conductor |
+| Frontend | Common Guide selector, signed slider, source reuse preview | Node/static TSX + all four operation transport review; owner build/browser pending |
+
+A Guide-only entry loads no ControlNet artifact. Modules, layer weights,
+preprocessors, separate prompts and style options are refused on native Guide
+entries. Input reuse uses the prepared image canvas; its metadata retains
+`use_input_image` and a null decoded image placeholder. The shared metadata
+sanitizer now handles this placeholder for actual controls as well.
+Guide acceptance does not implement reference/vision training flags. Official
+GPU memory/quality/performance, scheduled text/Control decoder combinations and
+owner frontend build/browser remain pending. See
+`docs/audits/IRIS_3B_REFERENCE_GUIDE_CPU_AUDIT_2026_10.md`.

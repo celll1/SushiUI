@@ -118,7 +118,7 @@ def test_served_capability_reaches_actual_frontend_selector(tmp_path):
     result=subprocess.run([node,"--test","frontend/tests/iris-quantized-gemm-contract.test.cjs"],
                           env=environment,text=True,encoding="utf-8",capture_output=True,timeout=60)
     assert result.returncode==0,result.stdout+result.stderr
-    assert "# pass 9" in result.stdout and "# skipped 0" in result.stdout
+    assert "# pass 10" in result.stdout and "# skipped 0" in result.stdout
 
 
 @pytest.mark.parametrize("format", ["int8", "int8_convrot"])

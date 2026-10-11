@@ -35,7 +35,13 @@ def resolve_controlnet_item(config,*,native=False):
         validate_native_style_item(result)
         return result
     if result["is_reference_guide"]:
-        raise ValueError("Iris native control does not implement reference-guide semantics")
+        if not -2<=result["strength"]<=2:
+            raise ValueError("Iris Reference Guide strength must lie within [-2,2]")
+        if result["is_lllite"] or result["layer_weights"] is not None or result["prompt"] or result["preprocessor"] or result["preprocessor_params"]:
+            raise ValueError("Iris Reference Guide does not accept control modules, weights, prompts or preprocessors")
+        if any(key.startswith("style_") and value is not None for key,value in result.items()):
+            raise ValueError("Iris Reference Guide does not accept style-transfer options")
+        return result
     if result["prompt"]:raise ValueError("Iris image-only LLLite does not accept a separate control prompt")
     if result["preprocessor_params"] is not None:
         from .controlnet_preprocessors import resolve_preprocessor_params

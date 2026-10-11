@@ -46,6 +46,7 @@ machine-local working material.
 | [docs/audits/IRIS_3B_GENERATION_SWAP_CPU_AUDIT_2026_10.md](../audits/IRIS_3B_GENERATION_SWAP_CPU_AUDIT_2026_10.md) | Immutable Iris generation swap CPU transport evidence and open CUDA/encoder gates. |
 | [docs/audits/IRIS_3B_STYLE_ATTENTION_CPU_AUDIT_2026_10.md](../audits/IRIS_3B_STYLE_ATTENTION_CPU_AUDIT_2026_10.md) | Iris interwoven RoPE/GQA style attention foundation; public wiring is superseded by the generation audit. |
 | [docs/audits/IRIS_3B_STYLE_GENERATION_CPU_AUDIT_2026_10.md](../audits/IRIS_3B_STYLE_GENERATION_CPU_AUDIT_2026_10.md) | Public Iris RGB style generation/API/frontend contracts, CPU compositions and open GPU/browser acceptance. |
+| [docs/audits/IRIS_3B_REFERENCE_GUIDE_CPU_AUDIT_2026_10.md](../audits/IRIS_3B_REFERENCE_GUIDE_CPU_AUDIT_2026_10.md) | Public Iris RGB Reference Guide, ordered post-step blends, image transports and open GPU/browser acceptance. |
 | [docs/guides/MING_IMAGE_01_DESIGN.md](MING_IMAGE_01_DESIGN.md) | Implemented Ming Design/Layer integration contract, Qwen feature mapping, U-Net layout and unverified owner/GPU gates. |
 | [docs/audits/MING_IMAGE_01_SOURCE_AUDIT.md](../audits/MING_IMAGE_01_SOURCE_AUDIT.md) | Pinned Ming source/configuration audit and provenance constraints; no GPU/API acceptance. |
 | [docs/audits/MING_IMAGE_01_PARITY_AUDIT.md](../audits/MING_IMAGE_01_PARITY_AUDIT.md) | Source/wiring parity audit, CPU evidence, native differences and remaining owner/GPU acceptance. |

@@ -25,7 +25,7 @@ def preprocess_condition(image, name, options=None, processor=None):
     return result
 
 
-def request_controls(params, *, input_image=None, known_mask=None):
+def request_conditions(params, *, input_image=None, known_mask=None):
     configs=params.get("controlnets")
     images=params.get("controlnet_images")
     if configs is None:configs=[]
@@ -73,12 +73,19 @@ def request_controls(params, *, input_image=None, known_mask=None):
             except Exception as exc:raise ValueError("Iris control condition cannot be decoded") from exc
         if not isinstance(image,Image.Image):raise ValueError("Iris control requires a decoded condition image")
         name=config["preprocessor"]
-        if config["enable_preprocessor"]:
+        if config["enable_preprocessor"] and not config["is_reference_guide"]:
             if name is None:name=processor.detect_preprocessor_from_model_name(config["model_path"])
             if name not in (None,"","none"):
                 image=preprocess_condition(image,name,config["preprocessor_params"],processor)
         result.append(dict(config,image=image))
     return result
+
+
+def request_controls(params,*,input_image=None,known_mask=None):
+    conditions=request_conditions(params,input_image=input_image,known_mask=known_mask)
+    if any(value["is_reference_guide"] for value in conditions):
+        raise ValueError("Iris Reference Guides must be routed separately from control modules")
+    return conditions
 
 
 def condition_pixels(image,width,height,channels,device,dtype):

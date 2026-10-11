@@ -80,7 +80,7 @@ class Iris3BMixin:
     def _iris_3b_generate(self, params, source_image=None, mask_image=None,
                           progress_callback=None, step_callback=None):
         params = self._iris_3b_preflight(params)
-        from core.models.iris_3b.control_generation import request_controls,generation_controls
+        from core.models.iris_3b.control_generation import request_conditions,generation_controls
         guidance = resolve_guidance(params) | resolve_nag(params)
         components = self.iris_3b_components
         components.pop('_quantized_gemm_path',None)
@@ -103,7 +103,9 @@ class Iris3BMixin:
             mask = torch.from_numpy(np.asarray(image).copy()).unsqueeze(0).unsqueeze(0).float()/255
         prepared_input=pixels_to_image(source) if source is not None else None
         known_mask=Image.fromarray(((1-mask[0,0])*255).round().to('cpu',torch.uint8).numpy()) if mask is not None else None
-        controls=request_controls(params,input_image=prepared_input,known_mask=known_mask)
+        conditions=request_conditions(params,input_image=prepared_input,known_mask=known_mask)
+        controls=[entry for entry in conditions if not entry["is_reference_guide"]]
+        guides=[entry for entry in conditions if entry["is_reference_guide"]]
         from core.models.iris_3b.generation_quantization import apply_runtime
         from api.generation_status import add_warning
         decoder=getattr(encoder,"decoder",None)
@@ -126,13 +128,15 @@ class Iris3BMixin:
             from core.models.iris_3b.attention import attention_backend
             from core.models.iris_3b.generation_memory import ModelPlacement
             from core.models.iris_3b.style_generation import generation_styles
+            from core.models.iris_3b.reference_guide import generation_guides
             with attention_backend(model,params['attention_type']), generation_controls(
                     model,controls,width=width,height=height,device=self.device,manager=controlnet_manager,
                     encoder=encoder) as control, generation_adapters(model,params.get("loras"),
                     decoder=getattr(encoder,"decoder",None),
                     resolve_path=lora_manager._resolve_lora_path,
                     warn=lambda message,code:add_warning(message,code)) as adapters, ModelPlacement(model,params,self.device) as placement, generation_styles(model,params,width=width,height=height,seed=seed,
-                    cancelled=lambda:self.cancel_requested) as styles:
+                    cancelled=lambda:self.cancel_requested) as styles, generation_guides(guides,width=width,height=height,
+                    seed=seed,cancelled=lambda:self.cancel_requested) as references:
                 last_state = object()
                 last_conditioning = None
                 def conditioning(index,total):
@@ -168,7 +172,7 @@ class Iris3BMixin:
                     nag_negative=nag_negative,attention_type=params["attention_type"],
                     schedule_type=params["schedule_type"],control_context=control,
                     conditioning_provider=conditioning if adapters.has_text_adapters else None,
-                    spectrum_params=params,forecast_identity=adapters.forecast_identity,style_executor=styles)
+                    spectrum_params=params,forecast_identity=adapters.forecast_identity,style_executor=styles,guide_executor=references)
                 from api.generation_utils import extract_fp8_gemm_info
                 # Adapter teardown restores execution flags before the API records metadata.
                 components['_quantized_gemm_path']=extract_fp8_gemm_info(self)

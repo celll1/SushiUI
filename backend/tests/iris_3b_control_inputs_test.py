@@ -76,7 +76,7 @@ def test_resolver_and_decode_read_central_defaults_at_use_time(monkeypatch):
     dict(start_step=-1),dict(start_step=500,end_step=100),dict(start_step=0.),dict(end_step=1001),
     dict(layer_weights={"a":True}),dict(layer_weights={"a":float("nan")}),dict(layer_weights={"a":10**400}),
     dict(strength=1e308,layer_weights={"a":1e308}),dict(layer_weights=[]),dict(layer_weights={1:.2}),
-    dict(enable_preprocessor="false"),dict(is_lllite=1),dict(is_reference_guide=True),
+    dict(enable_preprocessor="false"),dict(is_lllite=1),dict(is_reference_guide=True,is_lllite=True),
     dict(prompt="separate control text"),dict(preprocessor=3),dict(model_path=""),dict(image_base64=23),
 ])
 def test_strict_decode_rejects_invalid_items_without_loading_or_rng(patch):

@@ -554,6 +554,7 @@ IMG2TXT_DEFAULTS: Dict[str, Any] = {
 # Pydantic GenerationParams defaults are aligned to these values.
 
 GENERATION_DEFAULTS: Dict[str, Any] = {
+    "controlnet_images": [],
     # Core
     "negative_prompt": "",
     "steps": 20,

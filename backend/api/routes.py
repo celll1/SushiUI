@@ -1305,7 +1305,7 @@ async def generate_txt2img(
     max_prompt_chunks: int = Form(0),
     loras: str = Form("[]"),  # JSON string of LoRA configs
     controlnets: str = Form("[]"),  # JSON string of ControlNet configs
-    controlnet_images: List[UploadFile] = File(default=[]),  # Direct ControlNet image upload
+    controlnet_images: List[UploadFile] = File(default=GENERATION_DEFAULTS["controlnet_images"]),  # Direct ControlNet image upload
     developer_mode: bool = Form(False),
     cfg_schedule_type: str = Form("constant"),
     cfg_schedule_min: float = Form(1.0),
@@ -2311,6 +2311,7 @@ async def generate_img2img(
     max_prompt_chunks: int = Form(0),
     loras: str = Form("[]"),  # JSON string of LoRA configs
     controlnets: str = Form("[]"),  # JSON string of ControlNet configs
+    controlnet_images: List[UploadFile] = File(default=GENERATION_DEFAULTS["controlnet_images"]),
     developer_mode: bool = Form(False),
     cfg_schedule_type: str = Form("constant"),
     cfg_schedule_min: float = Form(1.0),
@@ -2447,13 +2448,15 @@ async def generate_img2img(
         import json
         lora_configs = _parsed_loras
 
+        uploaded_conditions = [await file.read() for file in controlnet_images]
         controlnet_configs = json.loads(controlnets) if controlnets else []
         controlnet_images, style_transfer, style_transfers, style_combine_mode = process_controlnet_configs(
             controlnet_configs,
             generation_type="img2img",
             preserve_style_alpha=bool(pipeline_manager.is_ming_image_01_model),
             strict_native=bool(getattr(pipeline_manager,"is_iris_3b_model",False)),
-            native_style_model=(getattr(pipeline_manager,"iris_3b_components",None) or {}).get("transformer")
+            native_style_model=(getattr(pipeline_manager,"iris_3b_components",None) or {}).get("transformer"),
+            uploaded_images=uploaded_conditions
         )
 
         tipo_config_dict = json.loads(tipo_config) if tipo_config else {}
@@ -7802,6 +7805,7 @@ async def generate_inpaint(
     max_prompt_chunks: int = Form(0),
     loras: str = Form("[]"),  # JSON string of LoRA configs
     controlnets: str = Form("[]"),  # JSON string of ControlNet configs
+    controlnet_images: List[UploadFile] = File(default=GENERATION_DEFAULTS["controlnet_images"]),
     developer_mode: bool = Form(False),
     cfg_schedule_type: str = Form("constant"),
     cfg_schedule_min: float = Form(1.0),
@@ -7951,13 +7955,15 @@ async def generate_inpaint(
         import json
         lora_configs = _parsed_loras
 
+        uploaded_conditions = [await file.read() for file in controlnet_images]
         controlnet_configs = json.loads(controlnets) if controlnets else []
         controlnet_images, style_transfer, style_transfers, style_combine_mode = process_controlnet_configs(
             controlnet_configs,
             generation_type="inpaint",
             preserve_style_alpha=bool(pipeline_manager.is_ming_image_01_model),
             strict_native=bool(getattr(pipeline_manager,"is_iris_3b_model",False)),
-            native_style_model=(getattr(pipeline_manager,"iris_3b_components",None) or {}).get("transformer")
+            native_style_model=(getattr(pipeline_manager,"iris_3b_components",None) or {}).get("transformer"),
+            uploaded_images=uploaded_conditions
         )
 
         tipo_config_dict = json.loads(tipo_config) if tipo_config else {}
@@ -8471,6 +8477,7 @@ async def generate_outpaint(
     max_prompt_chunks: int = Form(OUTPAINT_DEFAULTS["max_prompt_chunks"]),
     loras: str = Form("[]"),  # JSON string of LoRA configs
     controlnets: str = Form("[]"),  # JSON string of ControlNet configs
+    controlnet_images: List[UploadFile] = File(default=GENERATION_DEFAULTS["controlnet_images"]),
     developer_mode: bool = Form(OUTPAINT_DEFAULTS["developer_mode"]),
     cfg_schedule_type: str = Form(OUTPAINT_DEFAULTS["cfg_schedule_type"]),
     cfg_schedule_min: float = Form(OUTPAINT_DEFAULTS["cfg_schedule_min"]),
@@ -8637,13 +8644,15 @@ async def generate_outpaint(
         import json
         lora_configs = _parsed_loras
 
+        uploaded_conditions = [await file.read() for file in controlnet_images]
         controlnet_configs = json.loads(controlnets) if controlnets else []
         controlnet_images, style_transfer, style_transfers, style_combine_mode = process_controlnet_configs(
             controlnet_configs,
             generation_type="outpaint",
             preserve_style_alpha=bool(pipeline_manager.is_ming_image_01_model),
             strict_native=bool(getattr(pipeline_manager,"is_iris_3b_model",False)),
-            native_style_model=(getattr(pipeline_manager,"iris_3b_components",None) or {}).get("transformer")
+            native_style_model=(getattr(pipeline_manager,"iris_3b_components",None) or {}).get("transformer"),
+            uploaded_images=uploaded_conditions
         )
 
         tipo_config_dict = json.loads(tipo_config) if tipo_config else {}

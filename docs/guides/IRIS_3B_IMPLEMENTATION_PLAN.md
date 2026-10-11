@@ -209,3 +209,17 @@ Style disables Spectrum/FBCache with warnings. CPU composition receipts cover
 packed/residual/hybrid, NAG, immutable swap, actual LoRA and Standard/LLLite RGB/
 RGBA controls. Official-weight CUDA memory/quality/speed, scheduled text-adapter
 composition and owner frontend build/browser acceptance remain open gates.
+
+
+### Public RGB Reference Guide update (2026-10-11)
+
+Reference Guide is wired through post-step native RGB blending, signed strength,
+ordered references and effective-step bounds, with private noise, mask restoration
+and request cleanup. Public Base64, direct upload and prepared-input reuse are
+covered; direct condition uploads now reach all four image routes. Shared gallery
+sanitization accepts reuse placeholders. The frontend exposes Guide creation,
+signed strength and source preview/reuse with central defaults. CPU acceptance
+covers actual solvers, public routes, packed and residual/hybrid models, mixed
+Style/Control/NAG and frozen conductor. GPU/owner UI acceptance remains open;
+training reference/vision refusals remain unchanged. Full task completion is
+still pending; the latest implementation table is in IRIS_3B_DESIGN.md.

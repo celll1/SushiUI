@@ -721,7 +721,9 @@ paths:
         capture/injection per evaluation, conditional CFG ownership, step gating, late
         release and ordered stack/common_concept references. Active style disables
         Spectrum/FBCache with a warning. Independent style guidance, nonzero reference
-        RoPE offsets and reserved frame RoPE remain unsupported. Iris controls require
+        RoPE offsets and reserved frame RoPE remain unsupported. Iris Reference Guide
+        blends native RGB references after each step; active references disable
+        Spectrum/FBCache with warnings. Iris controls require
         architecture-bound artifacts, including matching saved U-Net topology.
 
         * `arch_display_names` — architecture id -> its user-facing spelling
@@ -12341,6 +12343,18 @@ paths:
 
 components:
   examples:
+    IrisReferenceGuide:
+      summary: "Iris native RGB Reference Guide without a ControlNet artifact"
+      value:
+        prompt: "a red fox"
+        controlnets:
+          - model_path: "__reference_guide__"
+            is_reference_guide: true
+            image_base64: "<reference PNG or JPEG base64>"
+            strength: 0.4
+            start_step: 0
+            end_step: 1000
+            enable_preprocessor: false
     IrisReferenceStyle:
       summary: Iris ordered RGB style entry for the controlnets JSON array
       value:
@@ -16588,6 +16602,7 @@ components:
               description: "Number of images to generate in this request."
             controlnet_images:
               type: array
+              default: []
               items:
                 type: string
                 format: binary
@@ -19171,6 +19186,13 @@ components:
             loop-generation step chaining from a prior loop_decode="none" step
             (no VAE round-trip). Omitting both, or supplying neither, is a 400.
           properties:
+            controlnet_images:
+              type: array
+              default: []
+              items:
+                type: string
+                format: binary
+              description: "Optional direct condition uploads, one per controlnets entry in matching order. Reference Guide uploads are supported; do not combine uploads with image_base64, input reuse or Style Transfer entries. Iris RGBA controls retain known-region alpha."
             image:
               type: string
               format: binary
@@ -19230,6 +19252,13 @@ components:
             - image
             - mask
           properties:
+            controlnet_images:
+              type: array
+              default: []
+              items:
+                type: string
+                format: binary
+              description: "Optional direct condition uploads, one per controlnets entry in matching order. Reference Guide uploads are supported; do not combine uploads with image_base64, input reuse or Style Transfer entries. Iris RGBA controls retain known-region alpha."
             image:
               type: string
               format: binary
@@ -19454,6 +19483,13 @@ components:
             generated (and is what is recorded as width/height in the
             response image's metadata).
           properties:
+            controlnet_images:
+              type: array
+              default: []
+              items:
+                type: string
+                format: binary
+              description: "Optional direct condition uploads, one per controlnets entry in matching order. Reference Guide uploads are supported; do not combine uploads with image_base64, input reuse or Style Transfer entries. Iris RGBA controls retain known-region alpha."
             image:
               type: string
               format: binary
@@ -23712,7 +23748,12 @@ components:
         preprocessor_params carries the same arguments used by preview. Strength must be finite;
         integer bounds must satisfy 0 <= start_step <= end_step <= 1000. Layer
         weights use exact native projection names. Separate control prompts
-        and reference guide are unsupported for native Iris controls. Entries with
+        are unsupported for native Iris controls. Reference Guide entries instead
+        blend native RGB state after each step at the next sigma, in input order,
+        with strength in [-2,2] and ordered 0..1000 bounds. They do not load a
+        ControlNet artifact. Input-image reuse requires an image operation; missing
+        guide images and Txt2Img input reuse use HTTP422 and code iris_reference_invalid.
+        Known inpaint/outpaint pixels are restored after guide blending. Entries with
         is_style_transfer=true instead prepare RGB style references without loading
         a ControlNet artifact. Style values must be finite/nonnegative, blend values
         lie within [0,1], and style_blocks is an inclusive main-stream lo-hi range.

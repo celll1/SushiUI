@@ -24,7 +24,7 @@ def training_loss(model, cfg, pixels, embeddings, mask, *, timestep_idx=None, no
 @torch.no_grad()
 def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, seed,
            device, sampler, strength=1.0, source=None, mask=None, step_callback=None,
-           cancelled=None, before_step=None, guidance=None, fix_steps=None, outpaint_noise_init=False, nag_negative=None, attention_type=None, schedule_type=None, control_context=None, conditioning_provider=None, spectrum_params=None, forecast_identity=None, style_executor=None):
+           cancelled=None, before_step=None, guidance=None, fix_steps=None, outpaint_noise_init=False, nag_negative=None, attention_type=None, schedule_type=None, control_context=None, conditioning_provider=None, spectrum_params=None, forecast_identity=None, style_executor=None, guide_executor=None):
     from .sampling_schedule import time_grid, validate_schedule
     schedule_type = validate_schedule(schedule_type)
     controls = resolve_guidance(guidance)
@@ -154,7 +154,7 @@ def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, s
     total = len(grid) - 1
     from .spectrum import OutputForecast
     from api.generation_status import add_warning
-    guard_reason="reference style" if style_executor is not None and style_executor.enabled else "ControlNet" if control_context is not None else "untracked dynamic conditioning" if conditioning_provider is not None and forecast_identity is None else None
+    guard_reason="Reference Guide" if guide_executor is not None and guide_executor.enabled else "reference style" if style_executor is not None and style_executor.enabled else "ControlNet" if control_context is not None else "untracked dynamic conditioning" if conditioning_provider is not None and forecast_identity is None else None
     forecasting=OutputForecast(spectrum_params,total,warn=lambda message,code:add_warning(message,code=code),guard_reason=guard_reason)
     from .fbcache import FirstBlockForecast
     first_block=FirstBlockForecast(spectrum_params,total,warn=lambda message,code:add_warning(message,code=code),
@@ -198,6 +198,10 @@ def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, s
             else:
                 x = solver._second_order(x, history[-2], history[-1], t)
             history = history[-2:]
+        if guide_executor is not None and guide_executor.active(index-1,total):
+            x=guide_executor.blend(x,index=index-1,total=total,sigma=t)
+            clean=guide_executor.blend(clean,index=index-1,total=total,sigma=0.)
+            if mask is not None:clean=mask*clean+(1-mask)*source
         if mask is not None:
             x = mask * x + (1 - mask) * ((1 - t) * source + t * noise)
         if step_callback is not None:

@@ -77,6 +77,9 @@ def process_controlnet_configs(
             from api.error_handlers import APIError
             raise APIError("ControlNet uploads cannot combine base64, input reuse or style transfer",status_code=422,code="controlnet_upload_invalid")
         if strict_native and cn_config["use_input_image"]:
+            if cn_config["is_reference_guide"] and generation_type=="txt2img":
+                from api.error_handlers import APIError
+                raise APIError("Iris Reference Guide input reuse requires an image operation",status_code=422,code="iris_reference_invalid")
             controlnet_images.append(dict(cn_config,image=None))
             continue
         if cn_config.get("is_style_transfer"):
@@ -168,6 +171,9 @@ def process_controlnet_configs(
                     raise APIError(f"ControlNet image {idx} cannot be decoded",status_code=422,code="iris_control_invalid" if strict_native else "controlnet_upload_invalid") from e
                 print(f"[ControlNet {idx}] Error decoding image: {e}")
         else:
+            if strict_native and cn_config["is_reference_guide"]:
+                from api.error_handlers import APIError
+                raise APIError("Iris Reference Guide requires a reference image",status_code=422,code="iris_reference_invalid")
             print(f"[ControlNet {idx}] WARNING: No image_base64 provided for {generation_type}. "
                   "ControlNet will be skipped.")
 
@@ -609,7 +615,7 @@ def prepare_params_for_db(params: Dict[str, Any], calculate_image_hash) -> Dict[
     if "controlnet_images" in params_for_db:
         params_for_db["controlnet_images"] = [
             {
-                k: (calculate_image_hash(v) if k == "image" else v)
+                k: (calculate_image_hash(v) if k == "image" and v is not None else v)
                 for k, v in cn.items()
             }
             for cn in params_for_db["controlnet_images"]
@@ -623,7 +629,7 @@ def prepare_params_for_db(params: Dict[str, Any], calculate_image_hash) -> Dict[
     _st = params_for_db.get("style_transfer")
     if isinstance(_st, dict):
         params_for_db["style_transfer"] = {
-            k: (calculate_image_hash(v) if k == "image" else v)
+            k: (calculate_image_hash(v) if k == "image" and v is not None else v)
             for k, v in _st.items()
         }
 
@@ -637,7 +643,7 @@ def prepare_params_for_db(params: Dict[str, Any], calculate_image_hash) -> Dict[
     if isinstance(_sts, list):
         params_for_db["style_transfers"] = [
             {
-                k: (calculate_image_hash(v) if k == "image" else v)
+                k: (calculate_image_hash(v) if k == "image" and v is not None else v)
                 for k, v in entry.items()
             } if isinstance(entry, dict) else entry
             for entry in _sts

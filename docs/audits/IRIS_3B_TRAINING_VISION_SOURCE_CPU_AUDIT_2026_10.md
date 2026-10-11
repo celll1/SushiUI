@@ -23,3 +23,5 @@ Public generation Vision-directory selection is not yet wired. Adapter generatio
 Evidence: backend/tests/iris_3b_training_vision_source_test.py, with backend/tests/iris_3b_reference_source_test.py and backend/tests/iris_3b_component_contract_test.py for bounded regression. All changed Python files compile; actual API-first imports and git diff --check pass.
 
 Generation successor: [IRIS_3B_GENERATION_VISION_SOURCE_CPU_AUDIT_2026_10.md](IRIS_3B_GENERATION_VISION_SOURCE_CPU_AUDIT_2026_10.md) supersedes the public generation source-selection gap above with bounded CPU/API and frontend static evidence. Worker/GPU/owner UI gates remain.
+
+Worker successor: [IRIS_3B_TRAINING_VISION_SOURCE_WORKER_CPU_AUDIT_2026_10.md](IRIS_3B_TRAINING_VISION_SOURCE_WORKER_CPU_AUDIT_2026_10.md) verifies frozen-Vision Full/LoRA/ReLoRA/Standard/LLLite public stop/latest paths. It supersedes the real worker selection gap above for that bounded matrix; dense Vision, source tamper/GPU/compositions and owner UI remain open.

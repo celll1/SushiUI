@@ -14,12 +14,12 @@ The plan is [IRIS_3B_IMPLEMENTATION_PLAN.md](IRIS_3B_IMPLEMENTATION_PLAN.md).
 | Reference ReLoRA | Floating bases, frozen Vision; complete merged/EMA conditioner companions | [Public ReLoRA CPU](../audits/IRIS_3B_PUBLIC_REFERENCE_RELORA_CPU_AUDIT_2026_10.md) |
 | Reference Control | Standard/LLLite, frozen Vision/RGB base, optional dense decoder; complete v4 continuation | [Public Control CPU](../audits/IRIS_3B_PUBLIC_REFERENCE_CONTROL_CPU_AUDIT_2026_10.md) |
 | Reference gradient routing | Batch-wide decoder freeze with RGB/Control/Vision gradient paths; public stop/latest worker receipts for all four methods | [Shared-loop CPU](../audits/IRIS_3B_GRADIENT_ROUTING_TRAINING_CPU_AUDIT_2026_10.md), [all-worker CPU](../audits/IRIS_3B_GRADIENT_ROUTING_ALL_WORKER_CPU_AUDIT_2026_10.md) |
-| Separate Vision source | Compatible local Qwen3-VL directory for training and request-scoped generation; retained decoder/tokenizer and rollback | [Training CPU](../audits/IRIS_3B_TRAINING_VISION_SOURCE_CPU_AUDIT_2026_10.md), [Generation CPU](../audits/IRIS_3B_GENERATION_VISION_SOURCE_CPU_AUDIT_2026_10.md) |
+| Separate Vision source | Compatible local Qwen3-VL directory for training and request-scoped generation; retained decoder/tokenizer and rollback | [Training CPU](../audits/IRIS_3B_TRAINING_VISION_SOURCE_CPU_AUDIT_2026_10.md), [Generation CPU](../audits/IRIS_3B_GENERATION_VISION_SOURCE_CPU_AUDIT_2026_10.md), [worker CPU](../audits/IRIS_3B_TRAINING_VISION_SOURCE_WORKER_CPU_AUDIT_2026_10.md) |
 | Training options | 387 central-default fields individually evaluated with evidence and refusal scope | [Option census](IRIS_3B_TRAINING_OPTION_CENSUS.md), [machine-readable review](IRIS_3B_TRAINING_OPTION_REVIEW.json) |
 | Frontend | Types, capabilities/defaults, generation panels and ordered reference transport statically reviewed | Owner build/type-check/browser acceptance pending |
 
-Dense Vision remains Full-only. Complete content/window receipts, real worker
-source selection, broad official-weight reference/GPU compositions and
+Dense Vision remains Full-only. Complete content/window receipts, dense Vision
+workers, broad official-weight reference/GPU compositions and
 owner UI acceptance remain open. U-Net/global-summary integration and individual
 controls have their scoped receipts in the sections below; their presence does
 not imply that every option combination has been accepted.
@@ -6671,4 +6671,7 @@ See [source receipt](../audits/IRIS_3B_TRAINING_VISION_SOURCE_CPU_AUDIT_2026_10.
 Public generation now accepts the same Vision directory per request and restores
 the loaded source on success, failure or cancellation. Adapter identity is checked.
 See [generation source receipt](../audits/IRIS_3B_GENERATION_VISION_SOURCE_CPU_AUDIT_2026_10.md).
-Real worker source selection, official GPU/compositions and owner UI remain pending.
+Real frozen-Vision source workers now pass Full/LoRA/ReLoRA/Standard/LLLite
+public stop/latest acceptance (5 CPU cases, 15 worker launches). See
+[worker source receipt](../audits/IRIS_3B_TRAINING_VISION_SOURCE_WORKER_CPU_AUDIT_2026_10.md).
+Dense Vision workers, official GPU/compositions and owner UI remain pending.

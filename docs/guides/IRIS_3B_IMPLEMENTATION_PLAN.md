@@ -624,4 +624,7 @@ See [source receipt](../audits/IRIS_3B_TRAINING_VISION_SOURCE_CPU_AUDIT_2026_10.
 Public generation now accepts the same Vision directory per request and restores
 the loaded source on success, failure or cancellation. Adapter identity is checked.
 See [generation source receipt](../audits/IRIS_3B_GENERATION_VISION_SOURCE_CPU_AUDIT_2026_10.md).
-Real worker source selection, official GPU/compositions and owner UI remain pending.
+Real frozen-Vision source workers now pass Full/LoRA/ReLoRA/Standard/LLLite
+public stop/latest acceptance (5 CPU cases, 15 worker launches). See
+[worker source receipt](../audits/IRIS_3B_TRAINING_VISION_SOURCE_WORKER_CPU_AUDIT_2026_10.md).
+Dense Vision workers, official GPU/compositions and owner UI remain pending.

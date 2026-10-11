@@ -16,7 +16,7 @@ from iris_3b_control_worker_test import setup_worker
 @pytest.mark.parametrize("kind", ["standard", "lllite"])
 @pytest.mark.parametrize("te", [False, True])
 @pytest.mark.parametrize("reference", [False, True])
-def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te, reference, transform=None, routing=False, method="controlnet"):
+def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te, reference, transform=None, routing=False, method="controlnet", vision_source=False):
     from api import routes
     from api.error_handlers import register_error_handlers
     import database
@@ -25,6 +25,17 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
     from core.pipeline import pipeline_manager
     root=tmp_path/"worker"
     base,dataset_id,_=setup_worker(root,kind,"outpaint",real_text_encoder=te,reference=reference,priority_items=True)
+    source_path = None
+    if vision_source:
+        import shutil
+        from safetensors.torch import load_file, save_file
+        source_path = root/'selected_qwen'
+        shutil.copytree(root/'encoder', source_path)
+        weights = load_file(str(source_path/'model.safetensors'))
+        for name, value in weights.items():
+            value.add_(.002 if name.startswith('model.visual.') else .4)
+        save_file(weights, str(source_path/'model.safetensors'))
+
     if transform:
         from dataclasses import replace
         from core.models.iris_3b.loader import load_model,save_model
@@ -66,6 +77,7 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
                  IRIS_WORKER_PAUSE_AFTER_STEP=str(pause["step"]),IRIS_WORKER_REAL_TEXT_ENCODER="1" if te or reference else "0",
                  IRIS_WORKER_REFERENCE="1" if reference else "0",IRIS_WORKER_OPTIONS="1",
                  IRIS_WORKER_METHOD=method, IRIS_WORKER_TRANSFORM=transform or "", IRIS_WORKER_ROUTING="1" if routing else "0",
+                 IRIS_WORKER_VISION_SOURCE=str(source_path) if source_path else "", IRIS_WORKER_FIRST_START="1" if not spawned else "0",
                  IRIS_WORKER_REFERENCE_EXPECTED="0" if pause["step"]==0 and len(spawned)==2 else "1")
         for name in ["CACHE_DIR","OUTPUTS_DIR","THUMBNAILS_DIR","TRAINING_DIR"]:
             env[name]=str(root/name.lower())
@@ -104,6 +116,8 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
         payload.update(use_reference_images=True,train_vision_encoder=False,iris_reference_max_tokens=8,
             use_ema=True,ema_decay=.7,sample_prompts=[dict(positive='red fox',negative='blue dog',
                 reference_image_paths=[str(root/'reference_1.png'),str(root/'reference_0.png')])])
+    if source_path:
+        payload["vision_encoder_path"] = str(source_path)
     if routing:
         payload.update(gradient_routing_ve=True,cfg_uncond_drop_rate=0.)
     if method!="controlnet":
@@ -134,6 +148,7 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
             import json
             output=Path(start.json()['run']['output_dir'])
             initial_receipt=json.loads((output/'worker_option_receipt.json').read_text(encoding='utf-8'))
+            if source_path:assert initial_receipt["vision_source"] == str(source_path.resolve())
             assert initial_receipt['pixels']==[100,100]
             if routing:
                 assert initial_receipt['routing'] and initial_receipt['decoder_unchanged']
@@ -158,6 +173,7 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
             await asyncio.to_thread(lambda:pool.submit(lambda:None).result())
             assert process.process.returncode==2 and process.is_user_stopped
             stop_receipt=json.loads((output/'worker_option_receipt.json').read_text(encoding='utf-8'))
+            if source_path:assert stop_receipt["vision_source"] == str(source_path.resolve())
             assert stop_receipt['pixels']==[100,100]
             if routing:assert stop_receipt['routing'] and stop_receipt['decoder_unchanged']
             assert not processes.is_live(run_id) and coordinator.snapshot()["activities"]==[]
@@ -169,6 +185,7 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
             assert resumed.status_code==200,resumed.text
             final=await finish();assert final.process.returncode==0
             receipt=json.loads((output/'worker_option_receipt.json').read_text(encoding='utf-8'))
+            if source_path:assert receipt["vision_source"] == str(source_path.resolve())
             assert receipt['pixels']==([60,60,100,100,100,100,60,60] if transform else [60,60])
             if transform=='curriculum':
                 assert receipt['phases']==['warmup']*2+['normal']*6
@@ -282,3 +299,10 @@ def test_public_reference_routing_priority_stop_resume_worker(tmp_path,monkeypat
 @pytest.mark.parametrize('method',['full_finetune','lora','relora'])
 def test_public_reference_routing_denoiser_stop_resume_worker(tmp_path,monkeypatch,method):
     test_public_create_start_stop_resume_manager(tmp_path,monkeypatch,'standard',True,True,routing=True,method=method)
+
+
+@pytest.mark.parametrize('method,kind', [('full_finetune','standard'), ('lora','standard'),
+    ('relora','standard'), ('controlnet','standard'), ('controlnet','lllite')])
+def test_public_selected_vision_stop_resume_worker(tmp_path,monkeypatch,method,kind):
+    test_public_create_start_stop_resume_manager(tmp_path,monkeypatch,kind,True,True,
+        routing=True,method=method,vision_source=True)

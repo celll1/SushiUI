@@ -48,6 +48,19 @@ def cpu_factory(**kwargs):
     if os.environ.get('IRIS_WORKER_ROUTING')=='1':
         decoder=trainer.iris_3b_encoder.decoder
         decoder_states.append((decoder,{name:value.detach().clone() for name,value in decoder.state_dict().items()}))
+    selected_source = os.environ.get('IRIS_WORKER_VISION_SOURCE')
+    if selected_source:
+        from safetensors.torch import load_file
+        encoder = trainer.iris_3b_encoder
+        assert encoder._iris_training_vision_source == str(Path(selected_source).resolve())
+        weights = load_file(str(Path(selected_source)/'model.safetensors'))
+        for name, value in encoder.vision.state_dict().items():
+            assert torch.equal(value, weights['model.visual.'+name]), name
+        if os.environ.get('IRIS_WORKER_FIRST_START') == '1':
+            original = load_file(str(Path(encoder.cfg.pretrained)/'model.safetensors'))
+            value = encoder.decoder.embed_tokens.weight.detach()
+            assert torch.equal(value, original['model.language_model.embed_tokens.weight'])
+            assert not torch.equal(value, weights['model.language_model.embed_tokens.weight'])
     created.append((trainer,{name:value.detach().clone() for name,value in trainer.transformer.state_dict().items()}))
     if os.environ.get('IRIS_WORKER_REFERENCE')=='1':
         vision=trainer.iris_3b_encoder.vision
@@ -131,6 +144,8 @@ finally:
                 assert unchanged is expected
                 from core.models.iris_3b.training_references import routing_enabled
                 receipt.update(routing=routing_enabled(trainer),decoder_unchanged=unchanged)
+            if os.environ.get('IRIS_WORKER_VISION_SOURCE'):
+                receipt['vision_source'] = trainer.iris_3b_encoder._iris_training_vision_source
             (trainer.output_dir/'worker_option_receipt.json').write_text(json.dumps(receipt),encoding='utf-8')
     expected_references=os.environ.get('IRIS_WORKER_REFERENCE_EXPECTED','1')=='1'
     if reference_states:

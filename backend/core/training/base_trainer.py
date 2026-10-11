@@ -16631,6 +16631,29 @@ class BaseTrainer(ABC):
 
         total_items = sum(len(dataset.items) for dataset in datasets)
         batches_per_epoch = (total_items + batch_size - 1) // batch_size
+        if (priority_training and bucket_manager is None and not concept_config
+                and all(item.get("item_type") not in ("video", "audio")
+                        for dataset in datasets for item in dataset.items)):
+            from core.training.priority_training import (
+                PriorityTrainingConfig, classify_items, build_priority_batches,
+            )
+            try:
+                if isinstance(priority_training, dict) and "_legacy_path" in priority_training:
+                    _priority_preview = PriorityTrainingConfig.load(priority_training["_legacy_path"])
+                else:
+                    _priority_preview = PriorityTrainingConfig.from_dict(priority_training)
+                _priority_items, _normal_items = classify_items(
+                    [(item, dataset) for dataset in datasets for item in dataset.items],
+                    _priority_preview,
+                )
+                batches_per_epoch = (
+                    len(build_priority_batches(_priority_items, batch_size)) * _priority_preview.multiplier
+                    + (len(_normal_items) + batch_size - 1) // batch_size
+                )
+            except Exception as exc:
+                if resume_dataset_change_policy == "rebase_remaining":
+                    raise ValueError("Cannot build priority batch ledger") from exc
+                print(f"{self.log_prefix} WARNING: Cannot preview priority batches: {exc}")
         steps_per_epoch = batches_per_epoch * multi_noise_timesteps  # MNT multiplier
         # Persist for save_training_state() so a batch_size-only change (which the dataset
         # fingerprint does NOT capture) is detectable by the resume structure-change guard.
@@ -18789,7 +18812,7 @@ class BaseTrainer(ABC):
                         and not self._concept_multiplier_active
                         and not (_ledger_resume and self._resume_plan_rebased)):
                     # Calculate actual steps per epoch (before mid-epoch slicing)
-                    if concept_config or bucket_manager or bool(getattr(
+                    if concept_config or priority_config or bucket_manager or bool(getattr(
                         self, "config", {}
                     ).get("_sensenova_explicit_tasks")):
                         # For bucketing: use the full batch count before resume slicing.

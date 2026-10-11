@@ -509,3 +509,13 @@ step no longer skips that batch on restart. See [the implementation table](../au
 This supersedes the Control forwarding-gap note. Priority's central None default
 adds its evaluation to the census (387 rows); broader epoch/crop priority
 accounting, GPU, uninterrupted equivalence and owner frontend gates remain.
+
+
+### No-bucket priority epoch accounting (2026-10-11)
+
+No-bucket image priority setup now counts repeated batches before scheduler,
+DB target and saved-state initialization. Real Iris Full two-epoch RGB training
+and step4-to6 normal-tail continuation have bounded CPU evidence. See
+[the implementation table](../audits/IRIS_3B_PRIORITY_EPOCH_ACCOUNTING_CPU_AUDIT_2026_10.md).
+Bucket/crop priority accounting and other methods' epoch worker acceptance
+remain pending; this supersedes only the no-bucketing image portion above.

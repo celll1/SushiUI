@@ -29,6 +29,7 @@ import OutpaintPlacementCanvas, { OutpaintPlacementParams } from "./OutpaintPlac
 import OutpaintTimeline from "./OutpaintTimeline";
 import QuantizedGemmSelect from "./QuantizedGemmSelect";
 import IrisRuntimeQuantizationNotice from "./IrisRuntimeQuantizationNotice";
+import IrisCompileNotice from "./IrisCompileNotice";
 import IrisTextEncoderQuantizationSelect from "./IrisTextEncoderQuantizationSelect";
 import MiniMaxH3ReferenceSelector from "../common/MiniMaxH3ReferenceSelector";
 import H3PromptAssist from "../common/H3PromptAssist";
@@ -4240,6 +4241,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                         torch.compile (Experimental, slow first run)
                       </label>
                     </div>
+                    {params.use_torch_compile && currentModelInfo?.model_info?.type === "iris_3b" && <IrisCompileNotice />}
 
                     {archSupportsFeature(archCapabilities, loadedArchType, "block_swap") && currentModelInfo?.model_info?.generation_block_swap_max !== 0 && (<>
                     <div className="flex items-center gap-2 mt-4">

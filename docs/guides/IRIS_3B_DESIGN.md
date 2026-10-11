@@ -6189,3 +6189,49 @@ changes. All155 final Guidance/Full-TE/LoRA-TE/GEMM cases passed, including13 ac
 Node contracts with zero skips. CUDA remained uninitialized. Training census
 classifications remain unchanged across385 options. Official GPU and owner
 frontend acceptance remain pending.
+
+
+### Request-scoped Iris generation compilation (2026-10-11)
+
+`use_torch_compile` is now consumed by Iris generation. It compiles each main
+and pixel block's bound forward after attention/adapters/placement are prepared,
+without replacing registered modules or the model forward. Sampler, residual/
+hybrid stream control, transfer hooks, FBCache wrappers and reference lifetimes
+remain in the ordinary Python path. Native and restored topology share the
+same installation/cleanup. CUDA graphs are explicitly disabled to preserve
+transfer-slot and scheduled-adapter storage ownership; shape handling uses
+PyTorch's automatic dynamic mode. Each block/request owns an isolated code object so Dynamo shared-frame limits
+do not silently discard late blocks. No cross-request speedup is promised.
+
+Compiler setup failure warns once and uses eager for the request. A Dynamo
+forward failure restores Torch CPU/device RNG before one eager retry and disables
+compiled execution for the remaining blocks. Other model/input errors and
+cancellation propagate. Existing instance forwards and all module/state/parameter
+identities are restored on success/failure/cancel; generation API warnings retain
+fallback visibility. The default remains central GENERATION_DEFAULTS false.
+
+| Surface | Implementation | Evidence / remaining acceptance |
+|---|---|---|
+| Main and pixel kernels | Bound block forwards, no registered module replacement | Actual CPU Dynamo/AOT graphs and solver output equality |
+| Residual/hybrid and packed models | Existing native dispatch and quantized operators | Real CPU main/pixel graph and state-identity coverage |
+| Failure/cancel cleanup | One request fallback, RNG restore, typed error propagation | Injected setup/forward failure and cancellation tests |
+| Native source/reference/adapters | Shared RGB sampling and request hooks | Composition verification in the generation compile audit |
+| Public API/frontend | Capability enabled, all four image transports, Iris-specific notice | ASGI and actual Node/static review; owner browser/build pending |
+
+Official-weight Inductor/CUDA kernels, physical transfer memory/performance,
+quality and owner browser/build/type-check remain pending. CPU AOT graph evidence
+is not CUDA Inductor acceptance. See
+`docs/audits/IRIS_3B_GENERATION_COMPILE_CPU_AUDIT_2026_10.md` for receipts.
+The broader Iris goal remains active.
+
+
+Final compile receipt:50 CPU cases passed in199.32 seconds, including all31
+compile cases,19 GEMM cases and14 actual Node assertions with zero skips.
+Official28-block counts across two consecutive requests produce56 independent
+code objects and observed Dynamo/FX graphs without increasing global limits;
+AOT-eager verifies native/residual/hybrid/packed numerical compositions. The
+ordinary generation/failure/cancel regression passed409 cases in72.80 seconds.
+Changed backend/test files compiled and real production imports kept CUDA
+uninitialized. A partial-graph list.append warning occurs in the composed
+reference path; exact output/ownership tests still pass. OpenAPI and385-option
+census checks agree. GPU Inductor and owner frontend gates remain open.

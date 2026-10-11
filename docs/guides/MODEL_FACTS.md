@@ -3694,3 +3694,11 @@ remain pending. Loaded axis-specific loop dimensions are implemented using
 native patch stride and cumulative main/pixel U-net reductions; nested residual
 rectangles and isotropic hybrid geometry have CPU API evidence. See the RGB loop
 and loop-geometry CPU audits and latest IRIS_3B_DESIGN.md table.
+
+
+Iris generation consumes use_torch_compile via request-scoped main/pixel block
+forwards, preserving native module/parameter keys and eager sampler/U-net/transfer
+ownership. CUDA graphs are disabled. Compiler failures warn once and continue
+eager, with Torch RNG restored before a Dynamo retry; cancellation and native
+errors propagate. CPU AOT evidence is distinct from pending GPU Inductor and
+owner frontend acceptance. See the generation compile CPU audit.

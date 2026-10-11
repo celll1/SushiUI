@@ -16,13 +16,12 @@ per-run contract enforced before the model loads — the contract itself lives i
 once. `docs/guides/MINIMAX_MUSIC3_DESIGN.md` covers MiniMax Music 3's
 generation-only boundary; YuE2's shipped boundary is recorded in
 `docs/guides/MODEL_FACTS.md`.
-Iris-3B has native pixel generation and public full-parameter and LoRA training. CPU shared
-trainer save/resume and four text-residency modes are verified. INT8/ConvRot/FP8 artifact reload and an official ConvRot CPU forward
-are verified. Packed additive training and residual full/LoRA plus learned hybrid full
-are CPU verified, as are EMA and trunk/PiT mutable transfer ownership; physical CUDA
-swap, runtime quantization controls, remaining hybrid memory paths
-and GPU/UI acceptance remain pending. See
-`docs/guides/IRIS_3B_DESIGN.md` for the intermediate implementation table.
+Iris-3B has native RGB generation, Style/Guide/Control, float RGB loops and
+public Full/LoRA/ReLoRA/native Control training, including text-decoder training.
+Packed checkpoints and residual/hybrid U-net paths have bounded CPU evidence.
+Generation block compilation is request-scoped; physical CUDA/Inductor and owner
+UI acceptance for new compositions remain separate gates. See
+`docs/guides/IRIS_3B_DESIGN.md` and the training option census for current boundaries.
 Per-architecture facts are
 in `docs/guides/MODEL_FACTS.md`. **Adapters are an architecture-neutral
 subsystem**, `backend/core/adapters/`, which architectures install

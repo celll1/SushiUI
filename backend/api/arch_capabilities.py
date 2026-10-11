@@ -656,11 +656,10 @@ _add_supported_values("iris_3b", "unet_quantization", list(_IRIS_RUNTIME_FORMATS
 _add("iris_3b", "text_encoder_quantization", "Iris Qwen3-VL decoder supports FP8 E4M3/E5M2 weight-only conversion once per load; reload original weights to change precision")
 _add_supported_values("iris_3b", "text_encoder_quantization", list(_IRIS_TEXT_RUNTIME_FORMATS))
 
-# use_torch_compile: only wired into the U-Net (SD1.5/SDXL) path; DiT archs
-# run their own forward and never consult it.
-for _a in _DIT_ARCHS:
+# Iris owns request-scoped block compilation; other DiT samplers remain eager.
+for _a in [arch for arch in _DIT_ARCHS if arch != "iris_3b"]:
     _add(_a, "use_torch_compile",
-         "torch.compile is only applied to the SD1.5/SDXL U-Net; this DiT architecture ignores it")
+         "This DiT sampler has no generation compile lifecycle and ignores use_torch_compile")
 
 # Dynamic thresholding and CFG rescale remain U-Net-only. CFG scheduling is a
 # separate capability because classic cond/uncond guidance is also used by

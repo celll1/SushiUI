@@ -45,6 +45,7 @@ import ResizableColumns, {
 import LoopGenerationPanel, { LoopGenerationConfig } from "./LoopGenerationPanel";
 import QuantizedGemmSelect from "./QuantizedGemmSelect";
 import IrisRuntimeQuantizationNotice from "./IrisRuntimeQuantizationNotice";
+import IrisCompileNotice from "./IrisCompileNotice";
 import IrisTextEncoderQuantizationSelect from "./IrisTextEncoderQuantizationSelect";
 import {
   MASK_OVERLAY_ALPHA,
@@ -4900,10 +4901,12 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
             </div>
             {params.use_torch_compile && (
               <div className="bg-orange-900/20 border border-orange-600/30 rounded-lg p-3 mt-2">
+                {currentModelInfo?.model_info?.type === "iris_3b" ? <IrisCompileNotice /> : (
                 <p className="text-xs text-orange-200">
                   ⚠️ <strong>Experimental feature:</strong> torch.compile takes several minutes on first run for compilation.
                   Subsequent runs will be 1.3-2x faster. May fail on some GPU/Windows configurations.
                 </p>
+                )}
               </div>
             )}
 

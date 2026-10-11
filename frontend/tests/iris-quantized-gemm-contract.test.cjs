@@ -270,3 +270,28 @@ test('loaded Iris axis geometry rounds editing, enqueue and both scale hand-offs
   assert.equal((queue.match(/validateFrozenIrisLoopGeometry\(item\.loopStepConfig/g)||[]).length,2);
   assert.equal(ts.createSourceFile('Queue.tsx',queue,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX).parseDiagnostics.length,0);
 });
+
+
+test('served Iris compile capability and rendered notice reach every image panel', () => {
+  assert.equal(helpers.archSupportsFeature(caps,'iris_3b','use_torch_compile'),true);
+  assert.equal(helpers.archSupportsFeature(caps,'anima','use_torch_compile'),false);
+  const notice=load('../src/components/generation/IrisCompileNotice.tsx',{
+    'react/jsx-runtime': {jsx(type,props){return {type,props};},jsxs(type,props){return {type,props};}},
+  }).default;
+  const message=text(notice());
+  assert.match(message,/main and pixel blocks/);
+  assert.match(message,/recompilation/);
+  assert.match(message,/CUDA graphs are disabled/);
+  assert.match(message,/generation warnings/);
+  assert.doesNotMatch(message,/1.3|2x faster/);
+  for (const name of ['Txt2ImgPanel','Img2ImgPanel','InpaintPanel','OutpaintPanel']) {
+    const file=fs.readFileSync(path.resolve(__dirname,`../src/components/generation/${name}.tsx`),'utf8');
+    assert.match(file,/import IrisCompileNotice/);
+    assert.match(file,/<IrisCompileNotice/);
+    assert.match(file,/use_torch_compile: false/);
+    assert.match(file,/use_torch_compile: e.target.checked/);
+    assert.equal(ts.createSourceFile(name+'.tsx',file,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX).parseDiagnostics.length,0);
+  }
+  const api=fs.readFileSync(path.resolve(__dirname,'../src/utils/api.ts'),'utf8');
+  assert.ok((api.match(/formData.append\("use_torch_compile"/g)||[]).length>=4);
+});

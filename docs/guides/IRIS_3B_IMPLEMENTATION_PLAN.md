@@ -246,3 +246,14 @@ CPU API coverage. Frozen queue geometry is checked before dispatch; the API
 rejects invalid dimensions before encoding. Hybrid learned boundaries remain
 isotropic2x. Owner browser/build/type-check and physical GPU acceptance remain
 open. The full task remains active; see the latest design implementation table.
+
+
+### Native generation compile update (2026-10-11)
+
+Iris now consumes the existing generation compile flag with request-scoped
+main/pixel block kernels. Sampler/topology/transfer/reference ownership stays
+in the existing Python path, and CUDA graphs are explicitly disabled. Compiler
+failures warn and revert to eager; native errors and cancellation propagate.
+The central default is unchanged. Public capability and four image panels are
+aligned with workload-dependent compile advice. CPU AOT and composition evidence
+is bounded; physical GPU/Inductor and owner frontend acceptance remain open.

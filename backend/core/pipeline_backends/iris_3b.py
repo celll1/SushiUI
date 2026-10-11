@@ -37,7 +37,7 @@ class Iris3BMixin:
         if not self.iris_3b_components:
             raise RuntimeError("Iris-3B is not loaded")
         for key in ("vae_path",
-                    "use_torch_compile", "vae_tiling"):
+                    "vae_tiling"):
             if params.get(key):
                 raise ValueError(f"Iris-3B {key} integration is pending")
         if params.get("text_encoder_path"):
@@ -49,6 +49,8 @@ class Iris3BMixin:
                 raise ValueError("Iris text encoder override must be applied before sampling")
         from core.models.iris_3b.attention import validate_selection
         resolved=image_defaults_for_arch("iris_3b") | params
+        from core.models.iris_3b.generation_compile import validate as validate_compile
+        validate_compile(resolved)
         from core.models.iris_3b.residual_unet import generation_dimension_multiples
         dimensions=generation_dimension_multiples(self.iris_3b_components["transformer"])
         if any(type(resolved[axis]) is not int or resolved[axis]<=0 or resolved[axis]%multiple for axis,multiple in dimensions.items()):
@@ -181,21 +183,24 @@ class Iris3BMixin:
                 def before_step(index,total):
                     adapters.set_step(index,total)
                     if step_callback is not None:step_callback(index,total)
-                pixels = sample(model,cfg,positive,negative,height=height,width=width,
-                    steps=int(params['steps']),cfg_scale=float(params['cfg_scale']),seed=seed,
-                    device=self.device,sampler=params['sampler'],source=source,mask=mask,
-                    strength=float(params['denoising_strength']) if source is not None else 1.,
-                    step_callback=progress,before_step=before_step,
-                    cancelled=lambda: self.cancel_requested, guidance=guidance,
-                    fix_steps=params["img2img_fix_steps"],
-                    outpaint_noise_init=params.get("_outpaint_noise_init",False),
-                    nag_negative=nag_negative,attention_type=params["attention_type"],
-                    schedule_type=params["schedule_type"],control_context=control,
-                    conditioning_provider=conditioning if adapters.has_text_adapters else None,
-                    spectrum_params=params,forecast_identity=adapters.forecast_identity,style_executor=styles,guide_executor=references)
-                from api.generation_utils import extract_fp8_gemm_info
-                # Adapter teardown restores execution flags before the API records metadata.
-                components['_quantized_gemm_path']=extract_fp8_gemm_info(self)
+                from core.models.iris_3b.generation_compile import generation_compile
+                with generation_compile(model,params,self.device,cancelled=lambda:self.cancel_requested,
+                        warn=lambda message,code:add_warning(message,code=code)):
+                    pixels = sample(model,cfg,positive,negative,height=height,width=width,
+                        steps=int(params['steps']),cfg_scale=float(params['cfg_scale']),seed=seed,
+                        device=self.device,sampler=params['sampler'],source=source,mask=mask,
+                        strength=float(params['denoising_strength']) if source is not None else 1.,
+                        step_callback=progress,before_step=before_step,
+                        cancelled=lambda: self.cancel_requested, guidance=guidance,
+                        fix_steps=params["img2img_fix_steps"],
+                        outpaint_noise_init=params.get("_outpaint_noise_init",False),
+                        nag_negative=nag_negative,attention_type=params["attention_type"],
+                        schedule_type=params["schedule_type"],control_context=control,
+                        conditioning_provider=conditioning if adapters.has_text_adapters else None,
+                        spectrum_params=params,forecast_identity=adapters.forecast_identity,style_executor=styles,guide_executor=references)
+                    from api.generation_utils import extract_fp8_gemm_info
+                    # Adapter teardown restores execution flags before the API records metadata.
+                    components['_quantized_gemm_path']=extract_fp8_gemm_info(self)
             return (pixels if params["loop_decode"]=="none" else pixels_to_image(pixels)), seed, 0
         finally:
             encoder.to('cpu')

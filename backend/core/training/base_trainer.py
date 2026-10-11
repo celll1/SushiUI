@@ -1872,9 +1872,10 @@ def _checkpoint_member_files(entry_path: Path) -> List[Path]:
     if not name.endswith(_INDEX_SUFFIX):
         companion=entry_path.with_name(entry_path.stem+"_relora_base.safetensors")
         files = [entry_path, companion] if companion.is_file() else [entry_path]
-        manifest = entry_path.with_name(entry_path.stem + "_relora_bundle.json")
-        if manifest.is_file():
-            files.append(manifest)
+        for suffix in ("_relora_bundle.json", "_control_bundle.json"):
+            manifest = entry_path.with_name(entry_path.stem + suffix)
+            if manifest.is_file():
+                files.append(manifest)
         return files
 
     files: List[Path] = [entry_path]

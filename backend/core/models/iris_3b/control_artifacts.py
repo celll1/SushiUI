@@ -16,6 +16,7 @@ STANDARD_ARTIFACT_TYPE = "iris_control_standard"
 _STANDARD_ALGORITHM = "image_block_output_standard"
 _FLOAT_DTYPES = {"F32": torch.float32, "F16": torch.float16, "BF16": torch.bfloat16}
 _DIMENSIONS = {"input_channels", "conditioning_channels", "rank"}
+TRAIN_TE_KEY = "sushi.iris.control.train_text_encoder"
 
 
 def base_contract(model):
@@ -119,6 +120,10 @@ def _header(handle, model, dimensions=None):
     expected = template.state_dict()
     from .text_artifacts import validate_component_headers,PREFIX
     decoder_config=validate_component_headers(handle)
+    train_te=(handle.metadata() or {}).get(TRAIN_TE_KEY)
+    if train_te not in (None,"true","false") or train_te=="true" and decoder_config is None:
+        raise ValueError("Invalid Iris Control trained-decoder ownership declaration")
+    template._iris_control_train_text_encoder=None if train_te is None else train_te=="true"
     if conditioning is not None and decoder_config is not None:
         if (conditioning['dim']!=decoder_config['hidden_size']
                 or any(layer>decoder_config['num_hidden_layers'] for layer in conditioning['hidden_layers'])):
@@ -189,13 +194,17 @@ def _read(path, model, dimensions=None):
     return template,state,spec
 
 
-def save_control(network, model, path, *, step, epoch, text_decoder=None, text_conditioning=None):
+def save_control(network, model, path, *, step, epoch, text_decoder=None, text_conditioning=None, training_text_encoder=None):
     spec = declaration(network,model,step=step,epoch=epoch)
     state = {name:value.detach().cpu().contiguous().clone() for name,value in network.state_dict().items()}
     with torch.device("meta"):
         expected = _template(model,spec).state_dict()
     _finite_state(state,expected)
     metadata = {"model_type":"iris_3b","artifact_type":STANDARD_ARTIFACT_TYPE if spec["algorithm"]==_STANDARD_ALGORITHM else ARTIFACT_TYPE,METADATA_KEY:canonical_json(spec)}
+    if training_text_encoder is not None:
+        if type(training_text_encoder) is not bool or training_text_encoder and text_decoder is None:
+            raise ValueError("Invalid Iris Control trained-decoder ownership declaration")
+        metadata[TRAIN_TE_KEY]="true" if training_text_encoder else "false"
     if text_conditioning is not None:
         from .conditioning_contract import METADATA_KEY as CONDITIONING_KEY,validate_contract,validate_model_conditioning
         text_conditioning=validate_contract(text_conditioning)
@@ -258,4 +267,5 @@ def restore_control(network, model, path, *, text_encoder=None, require_text_dec
         network._iris_text_decoder_artifact=artifact
     network._iris_text_decoder_config=template._iris_text_decoder_config
     network._iris_text_conditioning_contract=template._iris_text_conditioning_contract
+    network._iris_control_train_text_encoder=template._iris_control_train_text_encoder
     return spec

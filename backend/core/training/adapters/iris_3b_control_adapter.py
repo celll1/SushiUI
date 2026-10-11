@@ -90,7 +90,8 @@ class Iris3BControlAdapter(BaseControlNetAdapter):
         from core.models.iris_3b.conditioning_contract import conditioning_contract
         return save_control(controlnet,self.trainer.transformer,output_path,step=step,epoch=epoch,
                             text_decoder=decoder_artifact(encoder.decoder) if bundled else None,
-                            text_conditioning=conditioning_contract(encoder) if encoder is not None else None)
+                            text_conditioning=conditioning_contract(encoder) if encoder is not None else None,
+                            training_text_encoder=getattr(self.trainer,"train_text_encoder",TRAINING_DEFAULTS["train_text_encoder"]))
 
     def load_checkpoint(self,controlnet,checkpoint_path):
         self.checkpoint_metadata=restore_control(controlnet,self.trainer.transformer,checkpoint_path,

@@ -24,7 +24,7 @@ def training_loss(model, cfg, pixels, embeddings, mask, *, timestep_idx=None, no
 @torch.no_grad()
 def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, seed,
            device, sampler, strength=1.0, source=None, mask=None, step_callback=None,
-           cancelled=None, before_step=None, guidance=None, fix_steps=None, outpaint_noise_init=False, nag_negative=None, attention_type=None, schedule_type=None, control_context=None, conditioning_provider=None):
+           cancelled=None, before_step=None, guidance=None, fix_steps=None, outpaint_noise_init=False, nag_negative=None, attention_type=None, schedule_type=None, control_context=None, conditioning_provider=None, spectrum_params=None, forecast_identity=None):
     from .sampling_schedule import time_grid, validate_schedule
     schedule_type = validate_schedule(schedule_type)
     controls = resolve_guidance(guidance)
@@ -106,7 +106,8 @@ def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, s
     def check_cancel():
         if cancelled is not None and cancelled():
             raise IrisCancelled("Iris generation cancelled")
-    def predict(x, time, text):
+    evaluation_phase=0
+    def actual_predict(x, time, text):
         check_cancel()
         selected_mask = cond_mask if text is cond else cfg_mask
         sigma=float(time[0])/cfg.flow.num_train_timesteps
@@ -120,6 +121,11 @@ def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, s
                 output=model(torch.cat([x,x[start:start+batch]]).to(dtype),torch.cat([time,time[start:start+batch]]),torch.cat([text,nag_text]),y_mask=torch.cat([selected_mask,nag_mask]),**control_kwargs(x.shape[0]//batch+1)).x
             return output[:x.shape[0]].float()
         return model(x.to(dtype), time, text, y_mask=selected_mask,**control_kwargs(x.shape[0]//batch)).x.float()
+    def predict(x,time,text):
+        check_cancel()
+        sigma=float(time[0])/cfg.flow.num_train_timesteps
+        nag_active=nag_text is not None and (nag_controls["nag_sigma_end"]==0 or sigma/max(1-sigma,1e-8)>=nag_controls["nag_sigma_end"])
+        return forecasting.predict((evaluation_phase,tuple(x.shape),nag_active),lambda:actual_predict(x,time,text))
     solver = GuidedSolver(predict, num_timesteps=cfg.flow.num_train_timesteps,
                            cfg_scale=cfg_scale, prediction=cfg.flow.prediction, controls=controls)
     noise = torch.randn(shape, generator=torch.Generator(device=device).manual_seed(seed),
@@ -137,6 +143,10 @@ def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, s
         x = noise
     history = []
     total = len(grid) - 1
+    from .spectrum import OutputForecast
+    from api.generation_status import add_warning
+    guard_reason="ControlNet" if control_context is not None else "untracked dynamic conditioning" if conditioning_provider is not None and forecast_identity is None else None
+    forecasting=OutputForecast(spectrum_params,total,warn=lambda message,code:add_warning(message,code=code),guard_reason=guard_reason)
     for index, (s, t) in enumerate(zip(grid, grid[1:]), 1):
         check_cancel()
         if control_context is not None:
@@ -149,6 +159,9 @@ def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, s
             # Refresh after adapter activation; Heun corrections share this step's encoding.
             cond, cond_mask, null, cfg_mask, nag_text, nag_mask = prepare_conditioning(
                 *conditioning_provider(index-1,total))
+        identity=forecast_identity(index-1,total) if forecast_identity is not None else None
+        forecasting.begin_step(index-1,identity)
+        evaluation_phase=0
         if mask is not None:
             known = (1 - s) * source + s * noise
             x = mask * x + (1 - mask) * known
@@ -159,6 +172,7 @@ def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, s
         elif sampler == "heun":
             proposal = x + (t - s) * out
             if t > 0:
+                evaluation_phase=1
                 corrected = solver._model_out(proposal, t, cond, null)
                 x = x + (t - s) * (out + corrected) / 2
             else:

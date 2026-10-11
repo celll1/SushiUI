@@ -111,3 +111,15 @@ test('Iris text FP8 selector uses served capabilities and serializes None', () =
     assert.match(text(notice({arch:'iris_3b',textValue:value})),/weight-only dequantized/);
   }
 });
+
+test('served Spectrum support reaches all Iris image-panel acceleration paths', () => {
+  assert.equal(helpers.archSupportsFeature(caps,'iris_3b','spectrum'),true);
+  assert.equal(helpers.archSupportsFeature(caps,'iris_3b','fbcache'),false);
+  for (const panel of ['Txt2ImgPanel','Img2ImgPanel','InpaintPanel','OutpaintPanel']) {
+    const file=fs.readFileSync(path.resolve(__dirname,`../src/components/generation/${panel}.tsx`),'utf8');
+    assert.match(file,/const supportsSpectrum = archSupportsFeature\(archCapabilities, [^,]+, "spectrum"\)/);
+    assert.match(file,/supportsSpectrum &&/);
+    assert.match(file,/spectrum_enable/);
+    assert.equal(ts.createSourceFile(panel+'.tsx',file,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX).parseDiagnostics.length,0);
+  }
+});

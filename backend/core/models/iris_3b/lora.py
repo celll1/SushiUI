@@ -155,6 +155,9 @@ def generation_adapters(model,configs,*,resolve_path,warn=None,decoder=None):
                     int(file.step_range[0]/1000*total_steps) <= current_step <= int(file.step_range[1]/1000*total_steps)
                     for file in text_files)
             session.text_adapter_state = text_adapter_state
+            session.forecast_identity=lambda current_step,total_steps:tuple(file.step_range is None or
+                int(file.step_range[0]/1000*total_steps)<=current_step<=int(file.step_range[1]/1000*total_steps)
+                for file in files)
             transaction.install()
             model._iris_global_generation=global_entries
             native_set_step=session.set_step

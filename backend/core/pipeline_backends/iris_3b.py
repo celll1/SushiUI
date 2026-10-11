@@ -37,7 +37,7 @@ class Iris3BMixin:
         if not self.iris_3b_components:
             raise RuntimeError("Iris-3B is not loaded")
         for key in ("style_transfer", "style_transfers", "vae_path",
-                    "enable_block_swap", "spectrum_enable",
+                    "enable_block_swap",
                     "fbcache_enable", "use_torch_compile", "input_latent_id", "vae_tiling"):
             if params.get(key):
                 raise ValueError(f"Iris-3B {key} integration is pending")
@@ -57,6 +57,8 @@ class Iris3BMixin:
         validate_schedule(resolved["schedule_type"])
         resolve_guidance(resolved)
         resolve_nag(resolved)
+        from core.models.iris_3b.spectrum import resolve as resolve_spectrum
+        resolve_spectrum(resolved)
         validate_selection(resolved['attention_type'])
         if resolved['attention_impl']!='conduit':
             raise ValueError("Iris attention_impl requires conduit")
@@ -158,7 +160,8 @@ class Iris3BMixin:
                     outpaint_noise_init=params.get("_outpaint_noise_init",False),
                     nag_negative=nag_negative,attention_type=params["attention_type"],
                     schedule_type=params["schedule_type"],control_context=control,
-                    conditioning_provider=conditioning if adapters.has_text_adapters else None)
+                    conditioning_provider=conditioning if adapters.has_text_adapters else None,
+                    spectrum_params=params,forecast_identity=adapters.forecast_identity)
                 from api.generation_utils import extract_fp8_gemm_info
                 # Adapter teardown restores execution flags before the API records metadata.
                 components['_quantized_gemm_path']=extract_fp8_gemm_info(self)

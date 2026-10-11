@@ -5913,3 +5913,26 @@ rollback and remaining official-weight CUDA acceptance. Conversion is atomic
 per component; simultaneous DiT and decoder conversion is not a two-component
 transaction. A successfully packed decoder remains packed if later DiT
 conversion or sampling fails.
+
+
+## Spectrum generation forecasting — 2026-10-11
+
+Iris exposes the shared output-mode Spectrum parameters through all four image
+panels. The native sampler forecasts raw model outputs before CFG. It keeps
+separate histories for CFG batch geometry, NAG activation and Heun predictor
+versus corrector evaluations. Effective img2img steps determine the schedule;
+known inpaint/outpaint pixels are still reconciled at every solver step.
+
+Request-local histories are cleared when an ordinary, text or global LoRA
+activation changes. A new history starts real warmup passes; returning to an
+older activation never reuses the previous history. Cancellation is checked
+on forecast steps and still runs the existing component cleanup.
+
+ControlNet and untracked dynamic conditioning use actual model passes with
+`spectrum_guard`. Short effective trajectories report
+`spectrum_short_trajectory`; block mode resolves to output with
+`spectrum_output_mode`. Spectrum does not implement deep-block forecasting
+inside Iris residual or hybrid U-Net structures. FBCache remains pending.
+
+See `../audits/IRIS_3B_SPECTRUM_CPU_AUDIT_2026_10.md` for bounded CPU
+acceptance and remaining actual-weight quality/performance and owner UI gates.

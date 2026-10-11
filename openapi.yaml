@@ -16140,6 +16140,11 @@ components:
             over actual passes. Most effective at high step counts (>=30); little
             benefit on low-step/distilled models. Auto-disabled with prompt-editing,
             or ControlNet (per-step conditioning changes).
+            Iris-3B forecasts raw native outputs before CFG, with separate
+            histories for CFG batch layouts, NAG activation and Heun corrections.
+            LoRA activation changes discard previous histories and restart warmup.
+            Short effective trajectories and ControlNet use actual passes with
+            warnings; block mode resolves to output with spectrum_output_mode.
           example: false
         spectrum_w:
           type: number

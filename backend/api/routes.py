@@ -15411,9 +15411,9 @@ class TrainingRunCreateRequest(BaseModel):
         default=TRAINING_DEFAULTS["max_optimizer_saves_to_keep"], ge=0
     )
     sample_every: int = Field(default=TRAINING_DEFAULTS["sample_every"], ge=0)
-    sample_prompts: List[Dict[str, str]] = Field(
+    sample_prompts: List[Dict[str, Any]] = Field(
         default_factory=lambda: [dict(prompt) for prompt in TRAINING_DEFAULTS["sample_prompts"]],
-        description='Positive and negative prompt pairs used for in-training previews. Ideogram 4 experimental native dual-DiT samples require an empty negative prompt and do not accept NAG or reference/condition images; architecture-specific controls and acceptance limits come from /schema/arch-capabilities. Temporary condition_image_path and reference_image_path uploads are copied into run-owned sample_inputs on create/update. Iris uses the first prompt reference_image_path for diagnostic GT comparison only, without reference conditioning.'
+        description='Positive and negative prompt pairs used for in-training previews. Temporary singular image uploads and ordered Iris reference_image_paths are copied into run-owned sample_inputs on create/update. Iris reference_image_path remains diagnostic GT only; ordered prefix images require a reference-conditioned full_finetune run, whose public admission is pending. Architecture-specific controls come from /schema/arch-capabilities.'
     )
     resume_from_checkpoint: Optional[str] = None  # Checkpoint filename to resume from (e.g., "lora_step_100.safetensors")
     resume_dataset_change_policy: Literal["existing", "strict", "rebase_remaining"] = (
@@ -15825,6 +15825,12 @@ class TrainingRunCreateRequest(BaseModel):
     dit_rewiring_mode: Literal["inherit", "configure"] = TRAINING_DEFAULTS["dit_rewiring_mode"]
     dit_rewiring_spec: Optional[Dict[str, Any]] = TRAINING_DEFAULTS["dit_rewiring_spec"]
 
+    @field_validator("sample_prompts", mode="before")
+    @classmethod
+    def _sample_prompt_types(cls, value):
+        from api.training_sample_images import validate_sample_prompts
+        return validate_sample_prompts(value)
+
     @field_validator("dit_rewiring_spec")
     @classmethod
     def _rewiring_spec_valid(cls, value):
@@ -15843,6 +15849,9 @@ class TrainingRunCreateRequest(BaseModel):
             self.use_flash_attention = normalize_backend(self.attention_backend) != "native"
         from core.training.training_config import _detect_arch
         architecture = _detect_arch(self.base_model_path)
+        if any(prompt.get("reference_image_paths") for prompt in self.sample_prompts):
+            if architecture != "iris_3b" or self.training_method != "full_finetune" or not self.use_reference_images:
+                raise ValueError("Ordered sample reference images require Iris reference-conditioned full_finetune")
         if architecture == "iris_3b":
             from core.models.iris_3b.training_contract import validate_training_options
             validate_training_options(self.model_dump(exclude_unset=True))
@@ -16529,8 +16538,11 @@ async def create_training_run(
         resume_from_checkpoint = request.resume_from_checkpoint
 
         from api.training_sample_images import resolve_training_sample_images
-        resolved_sample_prompts = resolve_training_sample_images(
-            request.sample_prompts, TEMP_DIR, output_dir_str)
+        try:
+            resolved_sample_prompts = resolve_training_sample_images(
+                request.sample_prompts, TEMP_DIR, output_dir_str)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
         # Calculate total_steps (for the DB column, and for the VAE generator
         # which has no epochs concept of its own). Computed BEFORE the YAML
@@ -17224,8 +17236,11 @@ async def update_training_run(
         _check_timestep_sampling(request)
 
         from api.training_sample_images import resolve_training_sample_images
-        resolved_sample_prompts = resolve_training_sample_images(
-            request.sample_prompts, TEMP_DIR, run.output_dir)
+        try:
+            resolved_sample_prompts = resolve_training_sample_images(
+                request.sample_prompts, TEMP_DIR, run.output_dir)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
         # Generate YAML config (same as create)
         config_generator = TrainingConfigGenerator()
@@ -19426,19 +19441,25 @@ class TrainingLiveSampleConfigUpdate(BaseModel):
 
     expected_revision: int = Field(ge=0)
     sample_every: int = Field(ge=0)
-    prompts: List[Dict[str, str]] = Field(min_length=1, max_length=20)
+    prompts: List[Dict[str, Any]] = Field(min_length=1, max_length=20)
     width: int = Field(ge=1, le=8192)
     height: int = Field(ge=1, le=8192)
     sample_steps: int = Field(ge=1, le=500)
     guidance_scale: float = Field(ge=0, le=100)
     seed: int = Field(ge=-1)
 
+    @field_validator("prompts", mode="before")
+    @classmethod
+    def _prompt_types(cls, value):
+        from api.training_sample_images import validate_sample_prompts
+        return validate_sample_prompts(value)
+
     @model_validator(mode="after")
     def _check_prompts(self):
         for prompt in self.prompts:
             if not prompt.get("positive", "").strip():
                 raise ValueError("Each sample prompt needs non-empty positive text")
-            if set(prompt) - {"positive", "negative", "condition_image_path", "reference_image_path"}:
+            if set(prompt) - {"positive", "negative", "condition_image_path", "reference_image_path", "reference_image_paths"}:
                 raise ValueError("Unknown sample prompt field")
         return self
 
@@ -19534,6 +19555,19 @@ async def update_live_training_sample_config(
 
     document, section, _ = _live_sample_section(run)
     values = request.model_dump(exclude={"expected_revision"})
+    if any(prompt.get("reference_image_paths") for prompt in values["prompts"]):
+        from core.training.training_config import _detect_arch
+        root = document.get("config") or document
+        train = root["process"][0].get("train") or {}
+        if (_detect_arch(run.base_model_path) != "iris_3b" or
+                getattr(run, "training_method", None) != "full_finetune" or
+                train.get("use_reference_images") is not True):
+            raise HTTPException(status_code=400, detail="Ordered sample references require an Iris reference-conditioned Full run")
+    from api.training_sample_images import resolve_training_sample_images
+    try:
+        values["prompts"] = resolve_training_sample_images(values["prompts"], TEMP_DIR, run.output_dir)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     section.update(values)
     new_yaml = yaml.safe_dump(document, sort_keys=False, allow_unicode=True)
     config_path = Path(run.output_dir) / f"{run.run_name}_config.yaml"

@@ -6357,3 +6357,19 @@ paths yet. Public admission, other method Vision and GPU/owner gates remain open
 Preview verification:135 combined CPU cases in44.15 seconds, followed by10
 final string/Path publication cases in5.07 seconds. Compilation and real imports
 passed with CUDA uninitialized. Public upload/API/frontend admission remains open.
+
+### Ordered sample reference transport update (2026-10-11)
+
+OpenAPI/request validators, create/edit YAML/asset ownership and live sample
+RPC now preserve nullable ordered reference_image_paths separately from the
+diagnostic singular path. Missing ordered temp uploads refuse saving; existing
+config remains intact. Actual ASGI/SQLite/upload-to-preview tests substitute
+only public admission. Frontend types and live edit preservation are wired;
+new UI controls and normal public Full flag admission remain pending. See
+[the transport audit](../audits/IRIS_3B_SAMPLE_REFERENCE_TRANSPORT_CPU_AUDIT_2026_10.md).
+The old List[Dict[str,str]]/singular-only transport restriction is superseded,
+but this does not enable public reference/Vision training by itself.
+
+Transport verification:174 CPU cases in24.95 seconds; compilation and real
+imports passed with CUDA uninitialized. Frontend static review completed; owner
+build/type-check/browser and ordinary public reference Full admission remain open.

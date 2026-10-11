@@ -94,7 +94,7 @@ export default function LiveSampleSettings({ runId, isRunning, disabledReason }:
                 onChange={(e) => edit({ ...draft, prompts: draft.prompts.map((p, i) => i === index ? { ...p, positive: e.target.value } : p) })} />
               <textarea aria-label={`Sample negative prompt ${index + 1}`} className="w-full rounded bg-gray-900 p-1.5" rows={2} placeholder="Negative prompt" value={prompt.negative ?? ""}
                 onChange={(e) => edit({ ...draft, prompts: draft.prompts.map((p, i) => i === index ? { ...p, negative: e.target.value } : p) })} />
-              {(prompt.condition_image_path || prompt.reference_image_path) && <p className="text-gray-500">Existing condition/reference image paths are preserved.</p>}
+              {(prompt.condition_image_path || prompt.reference_image_path || !!prompt.reference_image_paths?.length) && <p className="text-gray-500">Existing condition, diagnostic and ordered reference image paths are preserved.</p>}
             </div>
           ))}
           {draft.prompts.length < 20 && <button type="button" className="text-blue-400" onClick={() => edit({ ...draft, prompts: [...draft.prompts, { positive: "", negative: "" }] })}>+ Add prompt</button>}

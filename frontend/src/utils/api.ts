@@ -7279,6 +7279,7 @@ export interface SamplePrompt {
   negative: string;
   condition_image_path?: string;
   reference_image_path?: string;
+  reference_image_paths?: string[] | null;
 }
 
 export type MingConditionerGroup = "language" | "vision" | "connector" | "queries" | "projections";
@@ -8292,6 +8293,8 @@ export interface TrainingSampleImage {
     schedule_type?: string;
     condition_image_path?: string;
     reference_image_path?: string;
+    reference_image_paths?: string;
+    iris_reference_recipe_sha256?: string;
   };
   // Rendered by a "sample now" request rather than by `sample_every`. Same
   // generation code and same step; a distinct filename so the two do not

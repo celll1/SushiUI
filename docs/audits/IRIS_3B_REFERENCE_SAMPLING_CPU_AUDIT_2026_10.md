@@ -65,3 +65,10 @@ reference-prefix generation transport/model selection and complete dataset/conte
 or interrupted-window receipts remain open. LoRA/ReLoRA/Control Vision ownership,
 reference/swap/compile/quantized compositions, official-weight GPU quality/memory
 and owner build/browser acceptance remain in scope. The full goal remains active.
+
+## Later transport update
+
+The [sample transport audit](IRIS_3B_SAMPLE_REFERENCE_TRANSPORT_CPU_AUDIT_2026_10.md)
+supersedes the string-only/singular-only request and upload restrictions above.
+Typed ordered arrays, run-owned create/edit/live uploads and frontend preservation
+are implemented; public Full admission and new upload/reorder controls remain open.

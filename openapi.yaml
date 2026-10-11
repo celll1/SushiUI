@@ -25144,6 +25144,26 @@ components:
         negative: {type: string}
         condition_image_path: {type: string}
         reference_image_path: {type: string}
+        reference_image_paths:
+          type: array
+          nullable: true
+          items: {type: string, minLength: 1}
+          example: ["temp_img://reference-a.png", "temp_img://reference-b.png"]
+          description: Ordered Iris Qwen prefix images, separate from diagnostic reference_image_path. Requires a reference-conditioned Full run; uploads become run-owned assets. Public run admission is still pending.
+    TrainingSamplePrompt:
+      type: object
+      additionalProperties: {type: string}
+      properties:
+        positive: {type: string}
+        negative: {type: string}
+        condition_image_path: {type: string}
+        reference_image_path: {type: string}
+        reference_image_paths:
+          type: array
+          nullable: true
+          items: {type: string, minLength: 1}
+          example: ["temp_img://reference-a.png", "temp_img://reference-b.png"]
+          description: Ordered Iris Qwen prefix images. Requires use_reference_images and full_finetune; public reference run admission is still pending. Missing uploads refuse saving rather than drop conditioning.
     TrainingLiveSampleConfig:
       type: object
       required: [sample_every, prompts, width, height, sample_steps, guidance_scale, seed]
@@ -28740,10 +28760,8 @@ components:
           default:
             - positive: ''
               negative: ''
-          description: Positive and negative prompt pairs used for in-training previews. Ideogram 4 experimental native dual-DiT samples require an empty negative prompt and do not accept NAG or reference/condition images; architecture-specific controls and acceptance limits come from /schema/arch-capabilities. Temporary condition_image_path and reference_image_path uploads are copied into run-owned sample_inputs on create/update. Iris uses the first prompt reference_image_path for diagnostic GT comparison only, without reference conditioning.
-          items:
-            type: 'object'
-            additionalProperties: true
+          description: Positive and negative prompt pairs used for in-training previews. Temporary singular image uploads and ordered Iris reference_image_paths are copied into run-owned sample_inputs on create/update. Iris reference_image_path remains diagnostic GT only; ordered prefix images require a reference-conditioned full_finetune run, whose public admission is pending. Architecture-specific controls come from /schema/arch-capabilities.
+          items: {$ref: '#/components/schemas/TrainingSamplePrompt'}
         resume_from_checkpoint:
           type: 'string'
           nullable: true

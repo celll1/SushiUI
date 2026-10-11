@@ -36,6 +36,8 @@ class Iris3BControlAdapter(BaseControlNetAdapter):
             control=IrisLLLiteControl(model,**dimensions).to(device=device,dtype=dtype)
         from core.models.iris_3b.conditioning_contract import validate_conditioning
         validate_conditioning(control,getattr(self.trainer,'iris_3b_encoder',None))
+        from core.models.iris_3b.reference_adapters import validate_generation,enabled
+        validate_generation(self.trainer.iris_3b_encoder,getattr(control,'_iris_reference_metadata',{}),image_prefix=enabled(self.trainer))
         artifact=getattr(control,'_iris_text_decoder_artifact',None)
         if artifact is not None:
             from core.models.iris_3b.text_artifacts import restore_component
@@ -90,10 +92,12 @@ class Iris3BControlAdapter(BaseControlNetAdapter):
         bundled=getattr(self.trainer,"train_text_encoder",TRAINING_DEFAULTS["train_text_encoder"]) or bool(getattr(encoder,'_iris_decoder_checkpoint_identity',None))
         from core.models.iris_3b.text_artifacts import decoder_artifact
         from core.models.iris_3b.conditioning_contract import conditioning_contract
+        from core.models.iris_3b.reference_adapters import capture
         spec=save_control(controlnet,self.trainer.transformer,output_path,step=step,epoch=epoch,
                             text_decoder=decoder_artifact(encoder.decoder) if bundled else None,
                             text_conditioning=conditioning_contract(encoder) if encoder is not None else None,
-                            training_text_encoder=getattr(self.trainer,"train_text_encoder",TRAINING_DEFAULTS["train_text_encoder"]))
+                            training_text_encoder=getattr(self.trainer,"train_text_encoder",TRAINING_DEFAULTS["train_text_encoder"]),
+                            reference_metadata=capture(self.trainer))
 
         from core.models.iris_3b.control_projector_artifacts import save_projector
         save_projector(self.trainer,output_path,step,epoch)
@@ -107,7 +111,7 @@ class Iris3BControlAdapter(BaseControlNetAdapter):
         prepared=prepare_projector(self.trainer,checkpoint_path,spec['step'],spec['epoch'])
         self.checkpoint_metadata=restore_control(controlnet,self.trainer.transformer,checkpoint_path,
             text_encoder=getattr(self.trainer,"iris_3b_encoder",None),require_text_decoder=getattr(self.trainer,"train_text_encoder",TRAINING_DEFAULTS["train_text_encoder"]),
-            require_conditioning=getattr(self.trainer,"train_text_encoder",TRAINING_DEFAULTS["train_text_encoder"]))
+            require_conditioning=getattr(self.trainer,"train_text_encoder",TRAINING_DEFAULTS["train_text_encoder"]),reference_owner=self.trainer)
         if prepared is not None:self.trainer.repa_projector.load_state_dict(prepared,strict=True)
         return self.checkpoint_metadata["step"]
 

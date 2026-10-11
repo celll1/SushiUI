@@ -142,14 +142,16 @@ class Iris3BControlTrainer(ControlNetTrainer):
 
     def save_checkpoint(self, step, epoch):
         path = self.output_dir / f"{self.run_name}_step_{step:06d}.safetensors"
-        if self.train_text_encoder:
+        from core.models.iris_3b.control_bundle import required
+        if required(self):
             from core.models.iris_3b.control_bundle import bundle_path
             bundle_path(path).unlink(missing_ok=True)
         self.adapter.save_checkpoint(self.controlnet, step, epoch, path)
 
     def _save_ema_checkpoint(self,step,epoch):
         super()._save_ema_checkpoint(step,epoch)
-        if self.train_text_encoder:
+        from core.models.iris_3b.control_bundle import required
+        if required(self):
             from core.models.iris_3b.control_bundle import publish_bundle
             publish_bundle(self.output_dir/f'{self.run_name}_step_{step:06d}.safetensors',self,step,epoch)
 
@@ -195,25 +197,25 @@ class Iris3BControlTrainer(ControlNetTrainer):
                 candidates.append((step, path))
         for _, path in sorted(candidates, reverse=True):
             if self._is_complete_controlnet_checkpoint(path):
-                from core.models.iris_3b.control_bundle import validate_bundle,bundle_path,is_decoder_training_checkpoint
-                if self.train_text_encoder or bundle_path(path).is_file() or is_decoder_training_checkpoint(path):
+                from core.models.iris_3b.control_bundle import validate_bundle,bundle_path,requires_bundle_checkpoint,required
+                if required(self) or bundle_path(path).is_file() or requires_bundle_checkpoint(path):
                     try:validate_bundle(path,self)
                     except Exception as error:
                         incomplete_te=True
                         print(f'{self.log_prefix} Skipping incomplete Control TE bundle {path.name}: {error}')
                         continue
                 return path
-        from core.models.iris_3b.control_bundle import bundle_path
-        if candidates and (self.train_text_encoder or getattr(self,"repa_enable",False) or any(bundle_path(path).is_file() for _,path in candidates) or incomplete_te):
+        from core.models.iris_3b.control_bundle import bundle_path,required
+        if candidates and (required(self) or getattr(self,"repa_enable",False) or any(bundle_path(path).is_file() for _,path in candidates) or incomplete_te):
             raise ValueError("No complete compatible Iris Control TE bundle is available for latest resume")
         return None
 
     def _resume_controlnet_weights(self):
         if str(self.resume_from_checkpoint).lower()!='latest':
-            from core.models.iris_3b.control_bundle import validate_bundle,bundle_path,is_decoder_training_checkpoint
+            from core.models.iris_3b.control_bundle import validate_bundle,bundle_path,requires_bundle_checkpoint,required
             path=self.output_dir/str(self.resume_from_checkpoint)
             if not path.exists():path=Path(self.resume_from_checkpoint)
-            if self.train_text_encoder or bundle_path(path).is_file() or path.is_file() and is_decoder_training_checkpoint(path):validate_bundle(path,self)
+            if required(self) or bundle_path(path).is_file() or path.is_file() and requires_bundle_checkpoint(path):validate_bundle(path,self)
         super()._resume_controlnet_weights()
         path = getattr(self, "_loaded_checkpoint_path", None)
         if path is None:

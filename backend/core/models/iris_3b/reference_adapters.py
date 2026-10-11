@@ -106,30 +106,33 @@ def validate_resume(owner,metadata):
             raise ValueError('Iris reference adapter resume precision or ownership disagrees')
 
 
-def generation_budget(configs,*,resolve_path):
+def generation_budget(configs,*,resolve_path,controls=None,resolve_control_path=None):
     from collections.abc import Mapping
     from safetensors import safe_open
-    if configs is None:return None
-    if not isinstance(configs,(list,tuple)):
-        raise ValueError('Iris reference adapter selection requires a list')
     required=None
-    for config in configs:
-        if not isinstance(config,Mapping):
-            raise ValueError('Iris reference adapter selection requires objects')
-        if all(key in config and not config[key] for key in ('apply_to_unet','apply_to_text_encoder')):
-            continue
-        path=resolve_path(config.get('path',''))
-        if path is None:continue
-        try:
-            with safe_open(str(path),framework='pt',device='cpu') as handle:
-                metadata=handle.metadata() or {}
-        except Exception as exc:
-            from core.adapters import AdapterLoadFailed
-            raise AdapterLoadFailed('Iris adapter header could not be read') from exc
-        declaration=read(metadata)
-        if declaration is None:continue
-        recipe=declaration['recipe']
-        if required is not None and canonical(required)!=canonical(recipe):
-            raise ValueError('Iris reference adapters require one compatible image-prefix recipe')
-        required=recipe
+    for selections,key,resolver in ((configs,'path',resolve_path),(controls,'model_path',resolve_control_path)):
+        if selections is None:continue
+        if not isinstance(selections,(list,tuple)):
+            raise ValueError('Iris reference adapter selection requires a list')
+        if not callable(resolver):raise ValueError('Iris reference controls require a path resolver')
+        for config in selections:
+            if not isinstance(config,Mapping):
+                raise ValueError('Iris reference adapter selection requires objects')
+            if key=='model_path' and (config.get('is_reference_guide') or config.get('is_style_transfer')):continue
+            if key=='path' and all(k in config and not config[k] for k in ('apply_to_unet','apply_to_text_encoder')):continue
+            path=resolver(config.get(key,''))
+            if path is None:continue
+            try:
+                with safe_open(str(path),framework='pt',device='cpu') as handle:
+                    metadata=handle.metadata() or {}
+            except Exception as exc:
+                if key=='model_path':raise ValueError('Iris Control header could not be read') from exc
+                from core.adapters import AdapterLoadFailed
+                raise AdapterLoadFailed('Iris adapter header could not be read') from exc
+            declaration=read(metadata)
+            if declaration is None:continue
+            recipe=declaration['recipe']
+            if required is not None and canonical(required)!=canonical(recipe):
+                raise ValueError('Iris reference adapters require one compatible image-prefix recipe')
+            required=recipe
     return None if required is None else required['max_reference_tokens']

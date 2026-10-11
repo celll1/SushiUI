@@ -754,12 +754,12 @@ def _build_train_section(
         # SigLIP2 VE is itself the opt-in; mirror that into the common flag so
         # persisted configs describe the conditioning they actually perform.
         train["use_reference_images"] = bool(
-            p.get("use_reference_images", False) or p.get("vision_encoder_path")
+            p.get("use_reference_images", TRAINING_DEFAULTS["use_reference_images"]) or p.get("vision_encoder_path")
         )
     if include_vision_encoder:
         if p.get("vision_encoder_path"):
             train["vision_encoder_path"] = p["vision_encoder_path"]
-        train["train_vision_encoder"] = p.get("train_vision_encoder", False)
+        train["train_vision_encoder"] = p.get("train_vision_encoder", TRAINING_DEFAULTS["train_vision_encoder"])
         if p.get("vision_encoder_lr") is not None:
             train["vision_encoder_lr"] = p["vision_encoder_lr"]
         train["gradient_routing_ve"] = p.get("gradient_routing_ve", False)
@@ -1391,9 +1391,9 @@ class TrainingConfigGenerator:
                             component_lr_always_emit=False,
                             bucketing_always_emit=arch == "iris_3b",
                             include_block_swap=arch == "iris_3b",
-                            include_vision_encoder=False,
+                            include_vision_encoder=arch == "iris_3b",
                             include_param_tracking=arch == "iris_3b",
-                            include_reference_images=False,
+                            include_reference_images=arch == "iris_3b",
                             include_priority_training=arch == "iris_3b",
                             include_image_encoder_lr=False,
                             include_te_split_lrs=arch == "iris_3b",

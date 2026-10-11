@@ -128,6 +128,12 @@ def _header(handle, model, dimensions=None):
         if (conditioning['dim']!=decoder_config['hidden_size']
                 or any(layer>decoder_config['num_hidden_layers'] for layer in conditioning['hidden_layers'])):
             raise ValueError('Iris text conditioning and bundled decoder configuration disagree')
+    from .reference_adapters import read,canonical,METADATA_KEY as REFERENCE_KEY
+    reference=read(handle.metadata() or {})
+    if reference is not None and (conditioning is None or canonical(reference["recipe"]["native_text"])!=canonical(conditioning)):
+        raise ValueError("Iris reference Control caption contract disagrees")
+    template._iris_reference_metadata=({} if reference is None else
+        {REFERENCE_KEY:canonical(reference)})
     decoder_names={name for name in handle.keys() if name.startswith(PREFIX)}
     if set(handle.keys()) != set(expected)|decoder_names:
         raise ValueError("Iris control payload tensor names disagree")
@@ -194,7 +200,7 @@ def _read(path, model, dimensions=None):
     return template,state,spec
 
 
-def save_control(network, model, path, *, step, epoch, text_decoder=None, text_conditioning=None, training_text_encoder=None):
+def save_control(network, model, path, *, step, epoch, text_decoder=None, text_conditioning=None, training_text_encoder=None, reference_metadata=None):
     spec = declaration(network,model,step=step,epoch=epoch)
     state = {name:value.detach().cpu().contiguous().clone() for name,value in network.state_dict().items()}
     with torch.device("meta"):
@@ -219,6 +225,12 @@ def save_control(network, model, path, *, step, epoch, text_decoder=None, text_c
                     or any(layer>config['num_hidden_layers'] for layer in text_conditioning['hidden_layers'])):
                 raise ValueError('Iris text conditioning and bundled decoder configuration disagree')
         state.update(text_state);metadata.update(text_metadata)
+    if reference_metadata:
+        from .reference_adapters import read,METADATA_KEY as REFERENCE_KEY,canonical
+        reference=read(reference_metadata)
+        if reference is None or text_conditioning is None or canonical(reference["recipe"]["native_text"])!=canonical(text_conditioning):
+            raise ValueError("Iris reference Control caption contract disagrees")
+        metadata[REFERENCE_KEY]=canonical(reference)
     path = Path(path);path.parent.mkdir(parents=True,exist_ok=True)
     fd,temporary = tempfile.mkstemp(prefix="."+path.name+".",suffix=".tmp",dir=path.parent)
     os.close(fd)
@@ -239,7 +251,7 @@ def load_control(path, model, *, device, dtype, dimensions=None):
     return network,spec
 
 
-def restore_control(network, model, path, *, text_encoder=None, require_text_decoder=False, require_conditioning=False):
+def restore_control(network, model, path, *, text_encoder=None, require_text_decoder=False, require_conditioning=False, reference_owner=None):
     validate_base(network,model)
     template,state,spec = _read(path,model,network.control_dimensions)
     expected = network.state_dict()
@@ -253,6 +265,8 @@ def restore_control(network, model, path, *, text_encoder=None, require_text_dec
         raise ValueError('Iris Control TE resume requires its bundled trained decoder')
     from .conditioning_contract import validate_conditioning
     validate_conditioning(template,text_encoder,required=require_conditioning)
+    from .reference_adapters import validate_resume
+    if reference_owner is not None:validate_resume(reference_owner,template._iris_reference_metadata)
     prepared=None
     if text_encoder is not None and artifact is not None:
         from .text_artifacts import prepare_component
@@ -268,4 +282,5 @@ def restore_control(network, model, path, *, text_encoder=None, require_text_dec
     network._iris_text_decoder_config=template._iris_text_decoder_config
     network._iris_text_conditioning_contract=template._iris_text_conditioning_contract
     network._iris_control_train_text_encoder=template._iris_control_train_text_encoder
+    network._iris_reference_metadata=template._iris_reference_metadata
     return spec

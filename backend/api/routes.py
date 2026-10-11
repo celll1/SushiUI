@@ -15221,7 +15221,7 @@ class ConceptBatchOrderRequest(BaseModel):
         return self
 
 class TrainingRunCreateRequest(BaseModel):
-    """Iris supports native language-decoder training with full_finetune, lora, relora and controlnet. Reference conditioning supports full_finetune, lora and relora; LoRA/ReLoRA keep Qwen Vision frozen. Dense Qwen Vision training supports full_finetune and requires use_reference_images. Independent image encoder, external Vision path and Vision gradient routing remain unsupported. Singular sample reference_image_path is diagnostic GT; ordered reference_image_paths condition previews."""
+    """Iris supports native language-decoder training with full_finetune, lora, relora and controlnet. Reference conditioning supports full_finetune, lora, relora and controlnet; LoRA/ReLoRA/Control keep Qwen Vision frozen. Dense Qwen Vision training supports full_finetune and requires use_reference_images. Independent image encoder, external Vision path and Vision gradient routing remain unsupported. Singular sample reference_image_path is diagnostic GT; ordered reference_image_paths condition previews."""
     dataset_id: Optional[int] = None  # Deprecated - use dataset_configs instead
     dataset_configs: Optional[List[DatasetConfigItem]] = None  # Multiple datasets with filters
     run_name: Optional[str] = None  # Optional - will use UUID if not provided
@@ -15413,7 +15413,7 @@ class TrainingRunCreateRequest(BaseModel):
     sample_every: int = Field(default=TRAINING_DEFAULTS["sample_every"], ge=0)
     sample_prompts: List[Dict[str, Any]] = Field(
         default_factory=lambda: [dict(prompt) for prompt in TRAINING_DEFAULTS["sample_prompts"]],
-        description='Positive and negative prompt pairs used for in-training previews. Temporary singular image uploads and ordered Iris reference_image_paths are copied into run-owned sample_inputs on create/update. Iris reference_image_path remains diagnostic GT only; ordered prefix images require a reference-conditioned full_finetune, lora or relora run, with a compatible local Qwen processor/Vision source. Architecture-specific controls come from /schema/arch-capabilities.'
+        description='Positive and negative prompt pairs used for in-training previews. Temporary singular image uploads and ordered Iris reference_image_paths are copied into run-owned sample_inputs on create/update. Iris reference_image_path remains diagnostic GT only; ordered prefix images require a reference-conditioned full_finetune, lora, relora or controlnet run, with a compatible local Qwen processor/Vision source. Architecture-specific controls come from /schema/arch-capabilities.'
     )
     resume_from_checkpoint: Optional[str] = None  # Checkpoint filename to resume from (e.g., "lora_step_100.safetensors")
     resume_dataset_change_policy: Literal["existing", "strict", "rebase_remaining"] = (
@@ -15850,8 +15850,8 @@ class TrainingRunCreateRequest(BaseModel):
         from core.training.training_config import _detect_arch
         architecture = _detect_arch(self.base_model_path)
         if any(prompt.get("reference_image_paths") for prompt in self.sample_prompts):
-            if architecture != "iris_3b" or self.training_method not in ("full_finetune", "lora", "relora") or not self.use_reference_images:
-                raise ValueError("Ordered sample reference images require Iris reference-conditioned full_finetune, lora or relora")
+            if architecture != "iris_3b" or self.training_method not in ("full_finetune", "lora", "relora", "controlnet") or not self.use_reference_images:
+                raise ValueError("Ordered sample reference images require Iris reference-conditioned full_finetune, lora, relora or controlnet")
         if architecture == "iris_3b":
             from core.models.iris_3b.training_contract import validate_training_options
             validate_training_options(self.model_dump(exclude_unset=True))
@@ -15925,7 +15925,7 @@ class TrainingRunCreateRequest(BaseModel):
     qwen_partition_profile: Optional[bool] = TRAINING_DEFAULTS["qwen_partition_profile"]
     iris_reference_max_tokens: Optional[int] = Field(
         default=TRAINING_DEFAULTS["iris_reference_max_tokens"], ge=1, strict=True,
-        description="Iris reference token budget; null inherits the bundle or resolves the central native limit. Reference training supports full_finetune, lora or relora; dense Vision updates require full_finetune."
+        description="Iris reference token budget; null inherits the bundle or resolves the central native limit. Reference training supports full_finetune, lora, relora or controlnet; dense Vision updates require full_finetune."
     )
     qwen_full_kv_query_chunk_tokens: int = Field(
         default=TRAINING_DEFAULTS["qwen_full_kv_query_chunk_tokens"], ge=0
@@ -19507,7 +19507,7 @@ def _live_sample_status(run):
     from core.training.training_config import _detect_arch
     root = document.get("config") or document
     train = root["process"][0].get("train") or {}
-    references_supported = (getattr(run, "training_method", None) in ("full_finetune", "lora", "relora") and
+    references_supported = (getattr(run, "training_method", None) in ("full_finetune", "lora", "relora", "controlnet") and
         train.get("use_reference_images") is True and _detect_arch(run.base_model_path) == "iris_3b")
     desired = rpc.read_live_config(run.output_dir, run.id)
     applied = rpc.read_live_applied(run.output_dir, run.id)
@@ -19566,9 +19566,9 @@ async def update_live_training_sample_config(
         root = document.get("config") or document
         train = root["process"][0].get("train") or {}
         if (_detect_arch(run.base_model_path) != "iris_3b" or
-                getattr(run, "training_method", None) not in ("full_finetune", "lora", "relora") or
+                getattr(run, "training_method", None) not in ("full_finetune", "lora", "relora", "controlnet") or
                 train.get("use_reference_images") is not True):
-            raise HTTPException(status_code=400, detail="Ordered sample references require an Iris reference-conditioned Full, LoRA or ReLoRA run")
+            raise HTTPException(status_code=400, detail="Ordered sample references require an Iris reference-conditioned Full, LoRA, ReLoRA or Control run")
     from api.training_sample_images import resolve_training_sample_images
     try:
         values["prompts"] = resolve_training_sample_images(values["prompts"], TEMP_DIR, run.output_dir)

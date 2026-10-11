@@ -28,10 +28,10 @@ def validate_training_components(options):
             raise ValueError(f'Iris {key} integration is pending; no matching training component is wired')
     references = options.get('use_reference_images', TRAINING_DEFAULTS['use_reference_images'])
     vision = options.get('train_vision_encoder', TRAINING_DEFAULTS['train_vision_encoder'])
-    if references and method not in ('full', 'full_finetune', 'lora', 'relora'):
-        raise ValueError('Iris reference integration requires full_finetune, lora or relora; this method is pending')
+    if references and method not in ('full', 'full_finetune', 'lora', 'relora', 'controlnet'):
+        raise ValueError('Iris reference integration requires full_finetune, lora, relora or controlnet; this method is pending')
     if vision and method not in ('full', 'full_finetune'):
-        raise ValueError('Iris dense Vision training requires full_finetune; LoRA/ReLoRA keep Vision frozen')
+        raise ValueError('Iris dense Vision training requires full_finetune; LoRA/ReLoRA/Control keep Vision frozen')
     if vision and not references:
         raise ValueError('Iris train_vision_encoder requires use_reference_images=true')
     path = options.get('vision_encoder_path', TRAINING_DEFAULTS['vision_encoder_path'])

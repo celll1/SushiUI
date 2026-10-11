@@ -69,7 +69,7 @@ def test_openapi_declares_ordered_prefix_separate_from_diagnostic():
     assert schema['TrainingRunCreateRequest']['properties']['sample_prompts']['items']['$ref'].endswith('/TrainingSamplePrompt')
 
 
-@pytest.mark.parametrize('method',['full_finetune','lora','relora'])
+@pytest.mark.parametrize('method',['full_finetune','lora','relora','controlnet'])
 def test_real_create_edit_live_upload_ownership_and_internal_preview(reference_package,tmp_path,monkeypatch,method):
     from api import routes
     from database import get_training_db,get_datasets_db
@@ -137,9 +137,10 @@ def test_real_create_edit_live_upload_ownership_and_internal_preview(reference_p
         assert training_sample_rpc.read_live_config(output,run_id)['revision']==1
         from core.training.lora_trainer import LoRATrainer
         from core.training.relora_trainer import ReLoRATrainer
-        klass={'full_finetune':FullParameterTrainer,'lora':LoRATrainer,'relora':ReLoRATrainer}[method]
+        from core.training.iris_3b_control_trainer import Iris3BControlTrainer
+        klass={'full_finetune':FullParameterTrainer,'lora':LoRATrainer,'relora':ReLoRATrainer,'controlnet':Iris3BControlTrainer}[method]
         owner=klass(model_path=root,output_dir=str(tmp_path/'actual-preview'),device='cpu',
-            weight_dtype='fp32',training_dtype='fp32',mixed_precision=False,attention_backend='native',train_unet=method!='full_finetune',
+            weight_dtype='fp32',training_dtype='fp32',mixed_precision=False,attention_backend='native',**({} if method=='controlnet' else dict(train_unet=method!='full_finetune')),
             train_config=dict(use_reference_images=True,train_vision_encoder=method=='full_finetune',iris_reference_max_tokens=8,seed=17))
         owner.train([data],num_epochs=2,total_steps=2,batch_size=2,optimizer_type='adamw',save_every_n_steps=2,
             sample_every_n_steps=2,sample_prompts=live['prompts'],sample_width=32,sample_height=32,
@@ -153,7 +154,7 @@ def test_real_create_edit_live_upload_ownership_and_internal_preview(reference_p
         engine.dispose()
 
 
-@pytest.mark.parametrize('method,enabled', [('relora',False),('controlnet',True),('full_finetune',False),('lora',False)])
+@pytest.mark.parametrize('method,enabled', [('relora',False),('controlnet',False),('full_finetune',False),('lora',False)])
 def test_ordered_create_prefix_requires_reference_full_selection(reference_package,method,enabled):
     from api.routes import TrainingRunCreateRequest
     root,_=reference_package

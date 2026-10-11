@@ -141,10 +141,13 @@ def _packed_control_decoder(original,artifact,*,cancelled=None):
 
 
 @contextmanager
-def control_decoder(encoder,modules,*,cancelled=None):
+def control_decoder(encoder,modules,*,cancelled=None,image_prefix=True):
     modules=tuple(modules)
     from .conditioning_contract import validate_conditioning
-    for module in modules:validate_conditioning(module,encoder)
+    from .reference_adapters import validate_generation
+    for module in modules:
+        validate_conditioning(module,encoder)
+        validate_generation(encoder,getattr(module,"_iris_reference_metadata",{}),image_prefix=image_prefix)
     artifacts=[getattr(module,'_iris_text_decoder_artifact',None) for module in modules]
     artifacts=[artifact for artifact in artifacts if artifact is not None]
     if not artifacts:
@@ -205,7 +208,7 @@ def control_decoder(encoder,modules,*,cancelled=None):
 
 
 @contextmanager
-def generation_controls(model,configs,*,width,height,device,manager,encoder=None,cancelled=None):
+def generation_controls(model,configs,*,width,height,device,manager,encoder=None,cancelled=None,image_prefix=True):
     if not configs:
         yield None
         return
@@ -224,7 +227,7 @@ def generation_controls(model,configs,*,width,height,device,manager,encoder=None
                 context=module.context(pixels,strength=config["strength"])
                 contexts.append(replace(context,layer_weights=dict(config["layer_weights"]) if config.get("layer_weights") is not None else None,
                     step_range=(config["start_step"],config["end_step"])))
-            with control_decoder(encoder,(module for module,_ in modules.values()),cancelled=cancelled):
+            with control_decoder(encoder,(module for module,_ in modules.values()),cancelled=cancelled,image_prefix=image_prefix):
                 yield IrisControlBundle(tuple(contexts))
     finally:
         for module,original in reversed(list(modules.values())):module.to(original)

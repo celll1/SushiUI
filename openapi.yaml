@@ -25151,7 +25151,7 @@ components:
           nullable: true
           items: {type: string, minLength: 1}
           example: ["temp_img://reference-a.png", "temp_img://reference-b.png"]
-          description: Ordered Iris Qwen prefix images, separate from diagnostic reference_image_path. Requires a reference-conditioned full_finetune, lora or relora run; uploads become run-owned assets. LoRA/ReLoRA keep Vision frozen; controlnet remains unsupported.
+          description: Ordered Iris Qwen prefix images, separate from diagnostic reference_image_path. Requires a reference-conditioned full_finetune, lora, relora or controlnet run; uploads become run-owned assets. LoRA/ReLoRA/Control keep Vision frozen.
     TrainingSamplePrompt:
       type: object
       additionalProperties: {type: string}
@@ -25165,7 +25165,7 @@ components:
           nullable: true
           items: {type: string, minLength: 1}
           example: ["temp_img://reference-a.png", "temp_img://reference-b.png"]
-          description: Ordered Iris Qwen prefix images. Requires use_reference_images and full_finetune, lora or relora; controlnet remains unsupported. Missing uploads refuse saving rather than drop conditioning.
+          description: Ordered Iris Qwen prefix images. Requires use_reference_images and full_finetune, lora, relora or controlnet. Missing uploads refuse saving rather than drop conditioning.
     TrainingLiveSampleConfig:
       type: object
       required: [sample_every, prompts, width, height, sample_steps, guidance_scale, seed]
@@ -27379,7 +27379,7 @@ components:
       required:
         - training_method
         - base_model_path
-      description: Iris supports native language-decoder training with full_finetune, lora, relora and controlnet. Reference conditioning supports full_finetune, lora and relora; LoRA/ReLoRA keep Qwen Vision frozen. Dense Qwen Vision training supports full_finetune and requires use_reference_images. Independent image encoder, external Vision path and Vision gradient routing remain unsupported. Singular sample reference_image_path is diagnostic GT; ordered reference_image_paths condition previews.
+      description: Iris supports native language-decoder training with full_finetune, lora, relora and controlnet. Reference conditioning supports full_finetune, lora, relora and controlnet; LoRA/ReLoRA/Control keep Qwen Vision frozen. Dense Qwen Vision training supports full_finetune and requires use_reference_images. Independent image encoder, external Vision path and Vision gradient routing remain unsupported. Singular sample reference_image_path is diagnostic GT; ordered reference_image_paths condition previews.
       properties:
         training_method:
           type: string
@@ -28330,7 +28330,7 @@ components:
             Iris-3B image-prefix token budget. Null inherits a declared reference bundle's budget;
             native source construction resolves the central native limit within the local Qwen context.
             Explicit values must match an existing reference bundle. Caption/suffix output length is unchanged.
-            Reference conditioning is admitted for full_finetune, lora and relora; dense Vision training requires full_finetune.
+            Reference conditioning is admitted for full_finetune, lora, relora and controlnet; dense Vision training requires full_finetune.
         qwen_full_kv_query_chunk_tokens:
           type: integer
           minimum: 0
@@ -28765,7 +28765,7 @@ components:
           default:
             - positive: ''
               negative: ''
-          description: Positive and negative prompt pairs used for in-training previews. Temporary singular image uploads and ordered Iris reference_image_paths are copied into run-owned sample_inputs on create/update. Iris reference_image_path remains diagnostic GT only; ordered prefix images require a reference-conditioned full_finetune, lora or relora run, with a compatible local Qwen processor/Vision source. Architecture-specific controls come from /schema/arch-capabilities.
+          description: Positive and negative prompt pairs used for in-training previews. Temporary singular image uploads and ordered Iris reference_image_paths are copied into run-owned sample_inputs on create/update. Iris reference_image_path remains diagnostic GT only; ordered prefix images require a reference-conditioned full_finetune, lora, relora or controlnet run, with a compatible local Qwen processor/Vision source. Architecture-specific controls come from /schema/arch-capabilities.
           items: {$ref: '#/components/schemas/TrainingSamplePrompt'}
         resume_from_checkpoint:
           type: 'string'

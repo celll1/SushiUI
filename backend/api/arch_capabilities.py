@@ -405,8 +405,6 @@ for _depth_arch in TRAINING_DECLARED_ARCHS - {"anima", "iris_3b"}:
         "This architecture does not consume the shared TREAD settings")
 
 
-_add_training_feature_unsupported("iris_3b", "reference_images", "Iris reference conditioning requires full_finetune, lora or relora; dense Vision updates require full_finetune",
-    methods=["controlnet"])
 
 _add_training_feature_unsupported("iris_3b", "vae", "Iris trains native RGB pixels without a VAE")
 _add_training_feature_unsupported("iris_3b", "vae_swap", "Iris pixel/codec migration is not implemented")
@@ -1225,7 +1223,7 @@ for _a in sorted(TRAINING_DECLARED_ARCHS - {"sd15", "sdxl", "sensenova", "iris_3
         "ControlNetSD15Adapter and has no branch for this architecture)")
 
 _add_training_required_value("iris_3b", "train_vision_encoder", TRAINING_DEFAULTS["train_vision_encoder"],
-    "Iris reference LoRA/ReLoRA keep dense Qwen Vision frozen", methods=["lora", "relora"])
+    "Iris reference LoRA/ReLoRA/Control keep dense Qwen Vision frozen", methods=["lora", "relora", "controlnet"])
 
 _add_training_required_value("iris_3b", "bucket_strategy", TRAINING_DEFAULTS["bucket_strategy"],
     "Native Iris Control replays the target resize/crop transforms on its conditions",

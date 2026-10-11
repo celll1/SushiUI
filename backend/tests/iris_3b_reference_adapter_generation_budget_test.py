@@ -204,3 +204,19 @@ def test_bundle_budget_matters_only_when_request_uses_prefix_images(tmp_path,cli
         torch.testing.assert_close(calls[0][1],trained.encode(['red fox']).embeddings,rtol=2e-5,atol=2e-6)
     with sessions() as db:assert db.query(GeneratedImage).count()==(0 if with_prefix else 1)
     assert not torch.cuda.is_initialized()
+
+
+def test_control_and_adapter_budgets_share_contract_and_skip_builtin_controls(tmp_path):
+    _,_,_,_,path=artifact(tmp_path)
+    with safe_open(path,framework='pt') as handle:metadata=handle.metadata()
+    declaration=json.loads(metadata[METADATA_KEY]);declaration['recipe']['max_reference_tokens']=12
+    metadata[METADATA_KEY]=json.dumps(declaration)
+    other=tmp_path/'other.safetensors';save_file(load_file(path),str(other),metadata=metadata)
+    adapter=[dict(path=str(path))]
+    controls=[dict(model_path=str(path))]
+    assert generation_budget(adapter,resolve_path=lambda p:p,controls=controls,resolve_control_path=lambda p:p)==8
+    with pytest.raises(ValueError,match='one compatible'):
+        generation_budget(adapter,resolve_path=lambda p:p,controls=[dict(model_path=str(other))],resolve_control_path=lambda p:p)
+    visited=[]
+    assert generation_budget(None,resolve_path=lambda p:p,controls=[dict(model_path='missing',is_reference_guide=True),dict(model_path='missing',is_style_transfer=True)],resolve_control_path=lambda p:visited.append(p)) is None
+    assert not visited

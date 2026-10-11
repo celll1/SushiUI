@@ -64,3 +64,5 @@ OpenAPI YAML, the unchanged 386-row census JSON, `git diff --check` and
 syntax-only TSX parsing pass. Frontend static review includes existing field
 types/defaults, method capability gating, ordered create/edit/live serialization,
 upload-token/save waiting, restoration guards and server error handling.
+
+Later acceptance: the reference-Control pending boundary above is superseded by [the reference Control audit](IRIS_3B_PUBLIC_REFERENCE_CONTROL_CPU_AUDIT_2026_10.md); GPU/process/owner UI gates remain.

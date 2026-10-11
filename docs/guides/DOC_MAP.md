@@ -183,3 +183,5 @@ Shared training memory/iteration audit and equivalent snapshot fixes:
 Local strategies, research notes, raw measurements, drafts, and historical work
 logs are intentionally not enumerated here: they may be absent in a fresh clone
 and must not be referenced as current contracts.
+
+- [Iris public reference Control CPU implementation table](../audits/IRIS_3B_PUBLIC_REFERENCE_CONTROL_CPU_AUDIT_2026_10.md): Standard/LLLite, optional decoder, schema-v4 continuation and four generation APIs.

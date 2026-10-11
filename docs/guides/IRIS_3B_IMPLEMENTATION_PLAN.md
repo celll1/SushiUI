@@ -470,3 +470,20 @@ reference conditioner and account for it in initial save capacity. See the
 [ReLoRA audit](../audits/IRIS_3B_PUBLIC_REFERENCE_RELORA_CPU_AUDIT_2026_10.md).
 This supersedes earlier Full-only admission notes. Reference Control,
 external Vision routing, real subprocess, official GPU and owner UI gates remain.
+
+
+### Public reference Control (2026-10-11)
+
+Iris Standard/LLLite Control now admits frozen-Vision image prefixes through
+public API/YAML, ordered shared previews and frontend controls. Dense decoder
+training is optional; the RGB transformer and Vision remain frozen. Control
+headers record the reference recipe and frozen Vision identity. Retain matching
+original Qwen source or a learned reference bundle: Control does not bundle Vision.
+Reference runs require schema-v4 complete continuation receipts even with a
+frozen decoder. LoRA and Control selections share one compatible prefix budget,
+and generation checks Vision before installing a private decoder.
+See [the implementation table](../audits/IRIS_3B_PUBLIC_REFERENCE_CONTROL_CPU_AUDIT_2026_10.md).
+Earlier reference-Control refusal/pending notes are superseded. Official-weight
+GPU, real subprocess/live TCP, owner UI/build/type-check, external Vision
+paths/routing and complete content/window receipts remain pending. Existing
+386-option status counts are unchanged; this is bounded CPU acceptance.

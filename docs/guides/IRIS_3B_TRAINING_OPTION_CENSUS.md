@@ -409,3 +409,20 @@
 Public reference LoRA CPU subset (2026-10-11): Public reference LoRA now accepts frozen Vision conditioning: six adapter pairs, TE/transformer/mixed scopes, shared MNT2/GAS2, EMA/moment/RNG latest continuation and ordered HTTP previews are CPU-partially verified. Dense Vision remains Full-only; earlier public LoRA refusal is superseded. See docs/audits/IRIS_3B_PUBLIC_REFERENCE_LORA_CPU_AUDIT_2026_10.md. Official GPU, owner UI and complete content/window receipts remain pending.
 
 Reference ReLoRA CPU subset (2026-10-11): Public frozen-Vision reference ReLoRA now supports transformer/decoder/mixed targets, complete merged/EMA conditioner bases, active-branch generation, ordered HTTP previews and semantic/latest shared continuation. Dense Vision stays Full-only; reference Control/GPU/process/owner UI remain pending. See docs/audits/IRIS_3B_PUBLIC_REFERENCE_RELORA_CPU_AUDIT_2026_10.md. Earlier reference-ReLoRA refusal is superseded; status counts remain unchanged.
+
+
+### Public reference Control (2026-10-11)
+
+Iris Standard/LLLite Control now admits frozen-Vision image prefixes through
+public API/YAML, ordered shared previews and frontend controls. Dense decoder
+training is optional; the RGB transformer and Vision remain frozen. Control
+headers record the reference recipe and frozen Vision identity. Retain matching
+original Qwen source or a learned reference bundle: Control does not bundle Vision.
+Reference runs require schema-v4 complete continuation receipts even with a
+frozen decoder. LoRA and Control selections share one compatible prefix budget,
+and generation checks Vision before installing a private decoder.
+See [the implementation table](../audits/IRIS_3B_PUBLIC_REFERENCE_CONTROL_CPU_AUDIT_2026_10.md).
+Earlier reference-Control refusal/pending notes are superseded. Official-weight
+GPU, real subprocess/live TCP, owner UI/build/type-check, external Vision
+paths/routing and complete content/window receipts remain pending. Existing
+386-option status counts are unchanged; this is bounded CPU acceptance.

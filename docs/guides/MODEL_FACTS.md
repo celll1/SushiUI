@@ -3745,3 +3745,14 @@ nonpersistent rotary buffers match the full loader.120 CPU cases passed;
 official source RSS/GPU and owner UI acceptance remain pending. See
 [the selective-source audit](../audits/IRIS_3B_SELECTIVE_REFERENCE_SOURCE_CPU_AUDIT_2026_10.md). Earlier duplicate-decoder promotion
 cost notes are superseded for Safetensors sources.
+
+
+### Public reference LoRA training (2026-10-11)
+
+Iris now admits public reference-conditioned LoRA for transformer/decoder or
+mixed scope with frozen Qwen Vision. Shared training, ordered HTTP previews,
+all six adapter pairs and latest EMA/moment/RNG continuation have bounded tiny
+CPU evidence. Dense Vision stays Full-only. Earlier Full-only/public-LoRA-pending
+notes are superseded by [the public LoRA audit](../audits/IRIS_3B_PUBLIC_REFERENCE_LORA_CPU_AUDIT_2026_10.md).
+Official-weight GPU, owner build/type-check/browser and reference ReLoRA/Control
+remain pending.

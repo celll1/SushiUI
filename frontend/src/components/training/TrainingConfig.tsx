@@ -1127,7 +1127,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
         : null,
       sample_prompts: samplePrompts.map(prompt => {
         const { reference_image_paths, ...native } = prompt;
-        return isIris3BModel && trainingMethod === "full_finetune" && params.use_reference_images
+        return isIris3BModel && (trainingMethod === "full_finetune" || trainingMethod === "lora") && params.use_reference_images
           ? { ...native, reference_image_paths: reference_image_paths ?? [] } : native;
       }),
       train_vision_encoder: isSDOrSDXLModel(baseModelPath) ||
@@ -1780,6 +1780,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   // when moving to an architecture whose reference path is unrelated.
   useEffect(() => {
     if (restoringFromYAMLRef.current || preservingRestoredRecipe || !baseModelPath) return;
+    if (isIris3BModel && trainingMethod !== "full_finetune" && params.train_vision_encoder) {
+      updateParam("train_vision_encoder", false);
+    }
     if (isSDOrSDXLModel(baseModelPath)) {
       if (!!visionEncoderPath !== useReferenceImages) {
         updateParam("use_reference_images", !!visionEncoderPath);
@@ -1793,7 +1796,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       updateParam("use_reference_images", false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [baseModelPath, visionEncoderPath, useReferenceImages]);
+  }, [baseModelPath, visionEncoderPath, useReferenceImages, trainingMethod, isIris3BModel, params.train_vision_encoder]);
 
   // Keep the pinned parameters at their required values, and record what was
   // replaced. Recorded rather than applied silently: the backend refuses (or
@@ -8229,18 +8232,18 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             <div>
               <label className="flex items-center gap-2 text-xs text-gray-400">
                 <input type="checkbox" checked={!!params.train_vision_encoder}
-                  disabled={loading || !useReferenceImages}
+                  disabled={loading || !useReferenceImages || trainingMethod !== "full_finetune"}
                   onChange={event => updateParam("train_vision_encoder", event.target.checked)} />
                 Train Qwen Vision
               </label>
               <label className="block text-xs text-gray-400 mt-2 mb-1">Vision learning rate (Auto uses text/global rate)</label>
               <input type="number" min={0} step="any" value={localVisionEncoderLrText}
-                disabled={loading || !params.train_vision_encoder || !useReferenceImages}
+                disabled={loading || !params.train_vision_encoder || !useReferenceImages || trainingMethod !== "full_finetune"}
                 onChange={event => setLocalVisionEncoderLrText(event.target.value)}
                 onBlur={event => { const value = Number.parseFloat(event.target.value);
                   updateParam("vision_encoder_lr", Number.isFinite(value) && value >= 0 ? value : null); }}
                 className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200" />
-              <p className="text-xs text-gray-500 mt-1">Vision-only updates require referenced, non-null items. Frozen Vision still conditions referenced items.</p>
+              <p className="text-xs text-gray-500 mt-1">Dense Vision updates require Full training and referenced, non-null items. LoRA keeps Vision frozen.</p>
               <label className="block text-xs text-gray-400 mt-2 mb-1">Reference Image Token Budget</label>
               <input type="number" min={1} step={1}
                 value={params.iris_reference_max_tokens ?? schemaTrainingDefaults?.iris_reference_max_tokens ?? ""}
@@ -8991,7 +8994,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       </p>
                     </div>
                   )}
-                  {isIris3BModel && trainingMethod === "full_finetune" && useReferenceImages && (
+                  {isIris3BModel && (trainingMethod === "full_finetune" || trainingMethod === "lora") && useReferenceImages && (
                     <OrderedSampleReferences paths={prompt.reference_image_paths} owner={prompt} disabled={loading}
                       onBusyChange={(busy, token) => { if (busy) orderedReferenceUploadsRef.current.add(token);
                         else orderedReferenceUploadsRef.current.delete(token); }}

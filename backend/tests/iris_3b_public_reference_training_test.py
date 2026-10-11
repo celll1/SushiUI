@@ -30,6 +30,8 @@ def test_public_request_yaml_and_runner_accept_real_reference_scopes(reference_p
 @pytest.mark.parametrize('method', ['lora','relora','controlnet'])
 @pytest.mark.parametrize('key', ['use_reference_images','train_vision_encoder'])
 def test_other_methods_refuse_active_reference_flags_before_loader(method,key):
+    if method=='lora' and key=='use_reference_images':
+        validate_training_components(dict(training_method=method,**{key:True}));return
     with pytest.raises(ValueError,match='requires full_finetune'):
         validate_training_components(dict(training_method=method,**{key:True}))
 
@@ -45,5 +47,24 @@ def test_capability_full_reference_scope_agrees_with_public_contract():
     # Assert through the same exported refusal helper used by callers.
     from api.arch_capabilities import training_feature_unsupported_reason
     assert training_feature_unsupported_reason('iris_3b','reference_images','full_finetune') is None
-    for method in ['lora','relora','controlnet']:
+    assert training_feature_unsupported_reason('iris_3b','reference_images','lora') is None
+    from api.arch_capabilities import training_required_values
+    assert training_required_values('iris_3b','lora')['train_vision_encoder']['value'] is False
+    assert 'train_vision_encoder' not in training_required_values('iris_3b','full_finetune')
+    for method in ['relora','controlnet']:
         assert training_feature_unsupported_reason('iris_3b','reference_images',method)
+
+@pytest.mark.parametrize('decoder,denoiser',[(False,True),(True,False),(True,True)])
+def test_public_lora_reference_yaml_reaches_actual_runner_dispatch(reference_package,tmp_path,decoder,denoiser):
+    root,_=reference_package
+    request=TrainingRunCreateRequest(base_model_path=root,training_method='lora',use_reference_images=True,
+        train_vision_encoder=False,train_text_encoder=decoder,train_unet=denoiser,iris_reference_max_tokens=8,
+        sample_prompts=[dict(positive='red fox',reference_image_paths=['one.png'])],total_steps=2)
+    document=yaml.safe_load(TrainingConfigGenerator.generate_lora_config(request.model_dump(),run_name='public',
+        base_model_path=root,output_dir=str(tmp_path/'run'),sample_prompts=request.sample_prompts))
+    process,train,network,method=_prepare_training_process_config(document,root)
+    assert method=='lora' and train['use_reference_images'] and not train['train_vision_encoder']
+    _assert_training_scope_is_nonempty(method,train,architecture='iris_3b')
+    _apply_reference_training_contract(root,train,method=method)
+    assert train['iris_reference_max_tokens']==8
+    assert process['sample']['prompts'][0]['reference_image_paths']==['one.png']

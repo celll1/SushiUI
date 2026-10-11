@@ -6477,3 +6477,19 @@ budget audit](../audits/IRIS_3B_REFERENCE_ADAPTER_BUDGET_CPU_AUDIT_2026_10.md)
 for the implementation table and remaining GPU/composition/public-training gates.
 Public reference LoRA admission, shared sample/latest/semantic continuation and
 frontend enablement are still pending; defaults/census counts are unchanged.
+
+
+### Public frozen-Vision reference LoRA (2026-10-11)
+
+Public API/YAML/runner and frontend now admit reference-conditioned LoRA with
+transformer-only, decoder-only or mixed updates. Dense Vision remains frozen;
+its updates require Full. Ordered create/edit/live preview inputs are run-owned
+and consumed by real shared previews. Six adapter pairs have actual shared
+MNT2/GAS2, CFG dropout, branch updates, sample train/checkpoint-mode restoration,
+EMA/moments/RNG and latest continuation CPU evidence. LoRA semantic receipts
+include strict frozen Vision identity and selected trainable layout, checked
+before optimizer/RNG restoration. Existing Full receipt schema is preserved.
+See [the implementation table](../audits/IRIS_3B_PUBLIC_REFERENCE_LORA_CPU_AUDIT_2026_10.md).
+This supersedes earlier public LoRA refusal/pending notes. Census counts remain
+unchanged; official GPU, owner UI/build/type-check, real process lifecycle and
+reference ReLoRA/Control acceptance remain pending.

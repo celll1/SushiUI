@@ -1,4 +1,4 @@
-"""Semantic continuation receipt for reference-conditioned Full ownership."""
+"""Semantic continuation receipt for reference-conditioned Full and frozen-Vision LoRA ownership."""
 import hashlib
 import json
 
@@ -11,16 +11,21 @@ def _canonical(value):
     return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
 
 
-def _reference_full(owner):
+def _reference_method(owner):
     from .training_references import reference_capable
+    from .reference_adapters import enabled
     from core.training.ops.training_method import resolve_training_method
-    return (reference_capable(getattr(owner, 'iris_3b_encoder', None)) and
-            resolve_training_method(owner) in ('full', 'full_finetune'))
+    if not reference_capable(getattr(owner,'iris_3b_encoder',None)):return None
+    method=resolve_training_method(owner)
+    if method in ('full','full_finetune'):return 'full_finetune'
+    if method=='lora' and enabled(owner):return 'lora'
+    return None
 
 
 def capture(owner):
-    if not _reference_full(owner):
-        return None
+    method=_reference_method(owner)
+    if method is None:return None
+    label='LoRA' if method=='lora' else 'Full'
     recipe = validate_recipe(owner.iris_3b_encoder.conditioning_recipe())
     layout = []
     for component, module in (('transformer', owner.transformer),
@@ -31,30 +36,35 @@ def capture(owner):
                 layout.append([component + '.' + name, list(parameter.shape)])
     layout.sort(key=lambda item: item[0])
     if not layout:
-        raise ValueError('Iris reference Full continuation requires selected parameters')
-    return dict(schema_version=1, method='full_finetune', reference_enabled=bool(
+        raise ValueError(f'Iris reference {label} continuation requires selected parameters')
+    value=dict(schema_version=1, method=method, reference_enabled=bool(
         getattr(owner, '_iris_reference_enabled', owner.config.get('use_reference_images'))), recipe=recipe,
         recipe_sha256=hashlib.sha256(_canonical(recipe).encode('utf-8')).hexdigest(),
         trainable_parameters=layout)
+    if method=='lora':
+        from .reference_adapters import capture as adapter_metadata,read
+        value['reference_adapter']=read(adapter_metadata(owner))
+    return value
 
 
 def validate(owner, state):
     current = capture(owner)
     saved = state.get(STATE_KEY) if isinstance(state, dict) else None
+    label='LoRA' if (current is not None and current['method']=='lora') or (isinstance(saved,dict) and saved.get('method')=='lora') else 'Full'
     if saved is None:
         if current is not None:
-            raise ValueError('Iris reference Full resume requires its semantic receipt')
+            raise ValueError(f'Iris reference {label} resume requires its semantic receipt')
         return
     if current is None:
-        raise ValueError('Iris reference Full resume requires reference-conditioned Full selection')
+        raise ValueError(f'Iris reference {label} resume requires reference-conditioned {label} selection')
     if not isinstance(saved, dict) or set(saved) != set(current):
-        raise ValueError('Invalid Iris reference Full semantic receipt')
+        raise ValueError(f'Invalid Iris reference {label} semantic receipt')
     if (type(saved['schema_version']) is not int or saved['schema_version'] != 1 or
-            saved['method'] != 'full_finetune' or type(saved['reference_enabled']) is not bool):
-        raise ValueError('Invalid Iris reference Full semantic receipt')
+            saved['method'] != current['method'] or type(saved['reference_enabled']) is not bool):
+        raise ValueError(f'Invalid Iris reference {label} semantic receipt')
     recipe = validate_recipe(saved['recipe'])
     digest = hashlib.sha256(_canonical(recipe).encode('utf-8')).hexdigest()
     if saved['recipe_sha256'] != digest:
-        raise ValueError('Iris reference Full recipe receipt digest disagrees')
+        raise ValueError(f'Iris reference {label} recipe receipt digest disagrees')
     if _canonical(saved) != _canonical(current):
-        raise ValueError('Iris reference Full conditioning or trainable ownership changed on resume')
+        raise ValueError(f'Iris reference {label} conditioning or trainable ownership changed on resume')

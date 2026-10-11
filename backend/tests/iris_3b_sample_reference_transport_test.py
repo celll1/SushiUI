@@ -69,7 +69,8 @@ def test_openapi_declares_ordered_prefix_separate_from_diagnostic():
     assert schema['TrainingRunCreateRequest']['properties']['sample_prompts']['items']['$ref'].endswith('/TrainingSamplePrompt')
 
 
-def test_real_create_edit_live_upload_ownership_and_internal_preview(reference_package,tmp_path,monkeypatch):
+@pytest.mark.parametrize('method',['full_finetune','lora'])
+def test_real_create_edit_live_upload_ownership_and_internal_preview(reference_package,tmp_path,monkeypatch,method):
     from api import routes
     from database import get_training_db,get_datasets_db
     from database.models import TrainingBase,DatasetBase,Dataset,TrainingRun
@@ -93,8 +94,8 @@ def test_real_create_edit_live_upload_ownership_and_internal_preview(reference_p
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url='http://test') as client:
                 return await client.request(verb,'/api/v1'+path,json=values)
         return asyncio.run(send())
-    values=dict(run_name='prefix',base_model_path=root,training_method='full_finetune',
-        dataset_configs=[dict(dataset_id=1)],total_steps=2,use_reference_images=True,train_vision_encoder=True,
+    values=dict(run_name='prefix',base_model_path=root,training_method=method,
+        dataset_configs=[dict(dataset_id=1)],total_steps=2,use_reference_images=True,train_vision_encoder=method=='full_finetune',
         iris_reference_max_tokens=8,sample_prompts=[dict(positive='red fox',negative='blue dog',
         reference_image_paths=['temp_img://a.png','temp_img://b.png'])])
     owner=None
@@ -134,13 +135,15 @@ def test_real_create_edit_live_upload_ownership_and_internal_preview(reference_p
         assert failed.status_code==400,failed.text
         assert disk.read_text(encoding='utf-8')==stable
         assert training_sample_rpc.read_live_config(output,run_id)['revision']==1
-        owner=FullParameterTrainer(model_path=root,output_dir=str(tmp_path/'actual-preview'),device='cpu',
-            weight_dtype='fp32',training_dtype='fp32',mixed_precision=False,attention_backend='native',train_unet=False,
-            train_config=dict(use_reference_images=True,train_vision_encoder=True,iris_reference_max_tokens=8,seed=17))
+        from core.training.lora_trainer import LoRATrainer
+        klass=FullParameterTrainer if method=='full_finetune' else LoRATrainer
+        owner=klass(model_path=root,output_dir=str(tmp_path/'actual-preview'),device='cpu',
+            weight_dtype='fp32',training_dtype='fp32',mixed_precision=False,attention_backend='native',train_unet=method=='lora',
+            train_config=dict(use_reference_images=True,train_vision_encoder=method=='full_finetune',iris_reference_max_tokens=8,seed=17))
         owner.train([data],num_epochs=2,total_steps=2,batch_size=2,optimizer_type='adamw',save_every_n_steps=2,
             sample_every_n_steps=2,sample_prompts=live['prompts'],sample_width=32,sample_height=32,
             sample_steps=2,sample_guidance_scale=3.,sample_seed=17,enable_bucketing=False,base_resolutions=[32],
-            text_encoding_mode='cpu_prefetch',latent_encoding_mode='onthefly_gpu',use_reference_images=True,train_vision_encoder=True)
+            text_encoding_mode='cpu_prefetch',latent_encoding_mode='onthefly_gpu',use_reference_images=True,train_vision_encoder=method=='full_finetune')
         outputs=list((owner.output_dir/'samples').glob('*.png'));assert len(outputs)>=2
         for path in outputs:
             with Image.open(path) as image:assert json.loads(image.info['reference_image_paths'])==paths
@@ -149,7 +152,7 @@ def test_real_create_edit_live_upload_ownership_and_internal_preview(reference_p
         engine.dispose()
 
 
-@pytest.mark.parametrize('method,enabled', [('lora',True),('relora',True),('controlnet',True),('full_finetune',False)])
+@pytest.mark.parametrize('method,enabled', [('relora',True),('controlnet',True),('full_finetune',False),('lora',False)])
 def test_ordered_create_prefix_requires_reference_full_selection(reference_package,method,enabled):
     from api.routes import TrainingRunCreateRequest
     root,_=reference_package

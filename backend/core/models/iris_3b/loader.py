@@ -270,6 +270,8 @@ def load_reference_components(path, *, dtype=torch.bfloat16, text_encoder_path=N
     model, cfg = load_model(path, dtype=dtype)
     encoder = IrisReferenceTextEncoder(source, max_reference_tokens=selected_budget, device='cpu')
     restore_components(encoder, reference, decoder)
+    if hasattr(model,"_iris_relora_base_sha256"):
+        encoder.decoder._iris_relora_base_sha256 = model._iris_relora_base_sha256
     cfg.text_encoder = encoder.cfg
     return dict(type=MODEL_TYPE, transformer=model.eval().requires_grad_(False), config=cfg,
                 text_encoder=encoder, tokenizer=encoder.tokenizer, reference_recipe=reference[1],

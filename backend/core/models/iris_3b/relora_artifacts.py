@@ -37,7 +37,8 @@ def native_base(model):
 
 def bundled_decoder(trainer):
     encoder=getattr(trainer,"iris_3b_encoder",None)
-    if (any(name.startswith("lora_te1_") for name in getattr(trainer,"lora_layers",{}))
+    from .training_references import reference_capable
+    if (reference_capable(encoder) or any(name.startswith("lora_te1_") for name in getattr(trainer,"lora_layers",{}))
             or getattr(encoder,"_iris_decoder_checkpoint_identity",None)):
         return encoder.decoder
     return None
@@ -45,6 +46,7 @@ def bundled_decoder(trainer):
 
 def write_base(trainer,adapter_path,step,epoch):
     from .loader import save_model
+    from .training_references import reference_capable
     from .training_quantization import packed_contract
     if packed_contract(trainer.transformer) is not None:
         raise ValueError("Iris ReLoRA base export requires a floating model")
@@ -55,14 +57,16 @@ def write_base(trainer,adapter_path,step,epoch):
     if count<0:raise ValueError("Iris ReLoRA completed merge count is negative")
     try:
         source_decoder=bundled_decoder(trainer)
+        reference_encoder=trainer.iris_3b_encoder if reference_capable(trainer.iris_3b_encoder) else None
         with ExitStack() as stack:
             base = stack.enter_context(native_base(trainer.transformer))
             text_decoder = None
             if source_decoder is not None:
                 from .text_artifacts import decoder_artifact
                 decoder = stack.enter_context(native_base(source_decoder))
-                text_decoder = decoder_artifact(decoder)
-            save_model(base,trainer.iris_3b_config,temporary,text_decoder=text_decoder,
+                if reference_encoder is None:
+                    text_decoder = decoder_artifact(decoder)
+            save_model(base,trainer.iris_3b_config,temporary,text_decoder=text_decoder,reference_encoder=reference_encoder,
                 extra_metadata={"iris_relora_completed_merges":str(count),
                                 "step":str(step),"epoch":str(epoch)})
         temporary.replace(companion)

@@ -1127,7 +1127,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
         : null,
       sample_prompts: samplePrompts.map(prompt => {
         const { reference_image_paths, ...native } = prompt;
-        return isIris3BModel && (trainingMethod === "full_finetune" || trainingMethod === "lora") && params.use_reference_images
+        return isIris3BModel && (trainingMethod === "full_finetune" || trainingMethod === "lora" || trainingMethod === "relora") && params.use_reference_images
           ? { ...native, reference_image_paths: reference_image_paths ?? [] } : native;
       }),
       train_vision_encoder: isSDOrSDXLModel(baseModelPath) ||
@@ -8243,7 +8243,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 onBlur={event => { const value = Number.parseFloat(event.target.value);
                   updateParam("vision_encoder_lr", Number.isFinite(value) && value >= 0 ? value : null); }}
                 className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200" />
-              <p className="text-xs text-gray-500 mt-1">Dense Vision updates require Full training and referenced, non-null items. LoRA keeps Vision frozen.</p>
+              <p className="text-xs text-gray-500 mt-1">Dense Vision updates require Full training and referenced, non-null items. LoRA/ReLoRA keep Vision frozen.</p>
+              {trainingMethod === "relora" && useReferenceImages && (
+                <p className="text-xs text-gray-500 mt-1">Reference ReLoRA saves the full decoder and frozen Vision in each base, including EMA bases. Keep the complete checkpoint set; these saves use more disk space.</p>
+              )}
               <label className="block text-xs text-gray-400 mt-2 mb-1">Reference Image Token Budget</label>
               <input type="number" min={1} step={1}
                 value={params.iris_reference_max_tokens ?? schemaTrainingDefaults?.iris_reference_max_tokens ?? ""}
@@ -8994,7 +8997,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       </p>
                     </div>
                   )}
-                  {isIris3BModel && (trainingMethod === "full_finetune" || trainingMethod === "lora") && useReferenceImages && (
+                  {isIris3BModel && (trainingMethod === "full_finetune" || trainingMethod === "lora" || trainingMethod === "relora") && useReferenceImages && (
                     <OrderedSampleReferences paths={prompt.reference_image_paths} owner={prompt} disabled={loading}
                       onBusyChange={(busy, token) => { if (busy) orderedReferenceUploadsRef.current.add(token);
                         else orderedReferenceUploadsRef.current.delete(token); }}

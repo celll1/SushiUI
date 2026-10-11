@@ -459,3 +459,14 @@ nonpersistent rotary buffers match the full loader.120 CPU cases passed;
 official source RSS/GPU and owner UI acceptance remain pending. See
 [the selective-source audit](../audits/IRIS_3B_SELECTIVE_REFERENCE_SOURCE_CPU_AUDIT_2026_10.md). Earlier duplicate-decoder promotion
 cost notes are superseded for Safetensors sources.
+
+
+### Public reference adapter training (2026-10-11)
+
+Public frozen-Vision LoRA and ReLoRA now have shared API/YAML/runner/sample and
+latest/semantic continuation wiring. ReLoRA merged/EMA bases preserve the full
+reference conditioner and account for it in initial save capacity. See the
+[LoRA audit](../audits/IRIS_3B_PUBLIC_REFERENCE_LORA_CPU_AUDIT_2026_10.md) and
+[ReLoRA audit](../audits/IRIS_3B_PUBLIC_REFERENCE_RELORA_CPU_AUDIT_2026_10.md).
+This supersedes earlier Full-only admission notes. Reference Control,
+external Vision routing, real subprocess, official GPU and owner UI gates remain.

@@ -6493,3 +6493,18 @@ See [the implementation table](../audits/IRIS_3B_PUBLIC_REFERENCE_LORA_CPU_AUDIT
 This supersedes earlier public LoRA refusal/pending notes. Census counts remain
 unchanged; official GPU, owner UI/build/type-check, real process lifecycle and
 reference ReLoRA/Control acceptance remain pending.
+
+
+### Public reference ReLoRA and complete conditioner bases (2026-10-11)
+
+ReLoRA now admits frozen-Vision reference conditioning through public API/YAML,
+runner, ordered shared previews and frontend controls. Merged-base and EMA-base
+companions preserve decoder/Vision/processor recipes, including transformer-only
+runs; initial storage estimates count those dense components. Reference loaders
+restore decoder merged-base identity. Semantic continuation records the ReLoRA
+method, adapter Vision contract and selected ownership before state restoration.
+See [the implementation table](../audits/IRIS_3B_PUBLIC_REFERENCE_RELORA_CPU_AUDIT_2026_10.md).
+Earlier reference-ReLoRA refusal notes are superseded. Dense Vision remains
+Full-only; reference Control, real process/GPU and owner frontend gates remain
+pending. Complete conditioner bases increase save disk/I/O cost; census counts
+are unchanged.

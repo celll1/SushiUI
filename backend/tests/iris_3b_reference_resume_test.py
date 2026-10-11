@@ -106,3 +106,10 @@ def test_native_legacy_state_allowed_but_reference_receipt_cannot_be_dropped(ref
         with pytest.raises(ValueError, match='reference-conditioned Full selection'):
             validate(native, {STATE_KEY: capture(owner)})
     finally: owner.cleanup()
+
+
+@pytest.mark.parametrize('method',[[],{},None,1])
+def test_native_owner_rejects_malformed_reference_method_without_type_error(method):
+    native=SimpleNamespace(config={'training_method':'full_finetune'},iris_3b_encoder=None)
+    with pytest.raises(ValueError,match='Iris reference Full'):
+        validate(native,{STATE_KEY:{'method':method}})

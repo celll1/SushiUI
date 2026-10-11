@@ -410,6 +410,10 @@ class ReLoRATrainer(LoRATrainer):
         if decoder is not None:
             with native_base(decoder) as model:
                 base_bytes+=sum(value.numel()*value.element_size() for value in model.state_dict().values())
+        from core.models.iris_3b.training_references import reference_capable
+        encoder = getattr(self, "iris_3b_encoder", None)
+        if reference_capable(encoder):
+            base_bytes += sum(value.numel() * value.element_size() for value in encoder.vision.state_dict().values())
         copies = 2 if getattr(self, "use_ema", False) else 1
         extra = 0
         if copies == 2:

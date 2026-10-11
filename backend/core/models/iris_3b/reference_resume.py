@@ -1,4 +1,4 @@
-"""Semantic continuation receipt for reference-conditioned Full and frozen-Vision LoRA ownership."""
+"""Semantic continuation receipt for reference-conditioned Full and frozen-Vision adapter ownership."""
 import hashlib
 import json
 
@@ -18,14 +18,14 @@ def _reference_method(owner):
     if not reference_capable(getattr(owner,'iris_3b_encoder',None)):return None
     method=resolve_training_method(owner)
     if method in ('full','full_finetune'):return 'full_finetune'
-    if method=='lora' and enabled(owner):return 'lora'
+    if method in ('lora','relora') and enabled(owner):return method
     return None
 
 
 def capture(owner):
     method=_reference_method(owner)
     if method is None:return None
-    label='LoRA' if method=='lora' else 'Full'
+    label={'lora':'LoRA','relora':'ReLoRA','full_finetune':'Full'}[method]
     recipe = validate_recipe(owner.iris_3b_encoder.conditioning_recipe())
     layout = []
     for component, module in (('transformer', owner.transformer),
@@ -41,7 +41,7 @@ def capture(owner):
         getattr(owner, '_iris_reference_enabled', owner.config.get('use_reference_images'))), recipe=recipe,
         recipe_sha256=hashlib.sha256(_canonical(recipe).encode('utf-8')).hexdigest(),
         trainable_parameters=layout)
-    if method=='lora':
+    if method in ('lora','relora'):
         from .reference_adapters import capture as adapter_metadata,read
         value['reference_adapter']=read(adapter_metadata(owner))
     return value
@@ -50,7 +50,8 @@ def capture(owner):
 def validate(owner, state):
     current = capture(owner)
     saved = state.get(STATE_KEY) if isinstance(state, dict) else None
-    label='LoRA' if (current is not None and current['method']=='lora') or (isinstance(saved,dict) and saved.get('method')=='lora') else 'Full'
+    method=current['method'] if current is not None else saved.get('method') if isinstance(saved,dict) else None
+    label={'lora':'LoRA','relora':'ReLoRA'}.get(method,'Full') if isinstance(method,str) else 'Full'
     if saved is None:
         if current is not None:
             raise ValueError(f'Iris reference {label} resume requires its semantic receipt')

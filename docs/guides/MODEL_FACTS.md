@@ -3756,3 +3756,15 @@ CPU evidence. Dense Vision stays Full-only. Earlier Full-only/public-LoRA-pendin
 notes are superseded by [the public LoRA audit](../audits/IRIS_3B_PUBLIC_REFERENCE_LORA_CPU_AUDIT_2026_10.md).
 Official-weight GPU, owner build/type-check/browser and reference ReLoRA/Control
 remain pending.
+
+
+### Public reference ReLoRA (2026-10-11)
+
+Iris ReLoRA now supports frozen-Vision image prefixes with transformer/decoder
+or mixed targets. Merged and EMA bases retain the complete reference conditioner;
+reference loaders preserve decoder merged-base identity. Complete-base exports
+increase disk/I/O cost even for transformer-only training. Actual shared CPU
+merge/reset, active-branch generation, ordered preview and latest semantic
+continuation evidence is scoped in [the ReLoRA audit](../audits/IRIS_3B_PUBLIC_REFERENCE_RELORA_CPU_AUDIT_2026_10.md).
+This supersedes reference-ReLoRA refusal notes; dense Vision remains Full-only.
+Reference Control, official GPU and owner UI acceptance remain pending.

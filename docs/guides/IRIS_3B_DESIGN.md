@@ -6423,3 +6423,19 @@ nonpersistent rotary buffers match the full loader.120 CPU cases passed;
 official source RSS/GPU and owner UI acceptance remain pending. See
 [the selective-source audit](../audits/IRIS_3B_SELECTIVE_REFERENCE_SOURCE_CPU_AUDIT_2026_10.md). Earlier duplicate-decoder promotion
 cost notes are superseded for Safetensors sources.
+
+### Ordered-reference generation compositions (2026-10-11)
+
+Actual tiny Qwen/DeepStack CPU tests now cover learned Vision bundles with ordered
+prefixes, dense-decoder Standard/LLLite Control, style and RGB Reference Guide for
+Euler/Heun/DPM++ 2M, including cancellation and denoiser failure restoration. All
+six mixed transformer/text adapter families also have an independent image-prefix
+embedding oracle, scheduled re-encoding and post-activation cancellation evidence.
+See [the composition audit](../audits/IRIS_3B_REFERENCE_COMPOSITION_CPU_AUDIT_2026_10.md)
+for the bounded implementation table. Official-weight GPU, other operations,
+packed-decoder Control companions, Control-plus-adapter, U-net and acceleration
+compositions remain pending. This is additional generation evidence; the training
+option census counts and public reference-LoRA refusal are unchanged.
+
+The official code LICENSE and weight model card were reconfirmed as Apache-2.0 on
+2026-10-11; see the same audit for primary links.

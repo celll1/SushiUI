@@ -87,3 +87,7 @@ The Qwen text encoder exposes one optional component-retention hook. The native
 language-only encoder still discards Vision; the separate reference encoder
 retains the shared multimodal parent without loading a second decoder. Public
 Vision/reference training remains gated until artifact and runner integration.
+
+Explicit region TREAD indices also activate Standard Control routing during
+no-grad canvas preparation; ordinary eval sampling without explicit indices
+retains every token.

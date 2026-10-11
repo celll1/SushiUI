@@ -19,6 +19,10 @@ def test_core_weighted_loss_all_parameter_and_bridge_gradients(count,halo,weight
     owner.config=dict(dit_partition_training_enabled=True,dit_partition_mode='fixed',
         dit_partition_fixed_count=count,dit_partition_halo_tokens=halo,dit_partition_profile=True,
         dit_partition_gradient_checkpointing_blocks=0)
+    if skip_kwargs and 'tread_config' in skip_kwargs:
+        owner.tread_config=skip_kwargs['tread_config']
+        owner.config.update(tread_enable=True,tread_drop_ratio=owner.tread_config['drop_ratio'],
+            tread_start_block=owner.tread_config['start_block'],tread_end_block=owner.tread_config['end_block'])
     if skip_kwargs and 'blockskip_config' in skip_kwargs:
         owner.blockskip_config=skip_kwargs['blockskip_config']
         owner.config.update(owner.blockskip_config)

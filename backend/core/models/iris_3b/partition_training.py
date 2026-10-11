@@ -41,7 +41,7 @@ def validate_options(options):
         if options.get('training_method') not in (None,'full','full_finetune','lora'):
             raise ValueError('Iris global summaries require Full or LoRA training')
     if not config_value(options,'training_enabled'):return
-    for key in ('repa_enable','tread_enable','blocks_to_swap'):
+    for key in ('repa_enable','blocks_to_swap'):
         if options.get(key,TRAINING_DEFAULTS[key]):raise ValueError(f'Iris partition training with {key} is pending')
     from .training_contract import validate_stochastic_depth
     validate_stochastic_depth(options)
@@ -92,6 +92,27 @@ def checkpoint_scope(model,options):
     finally:model._training_gradient_checkpointing_blocks=previous
 
 
+def region_forward_kwargs(trainer,plan,shared):
+    routed=getattr(trainer,'tread_config',None)
+    if not routed:return [shared]*len(plan.regions)
+    ratio=float(routed['drop_ratio'])
+    start,end=int(routed['start_block']),min(len(trainer.transformer.blocks),int(routed['end_block']))
+    if not math.isfinite(ratio) or not 0<=ratio<1 or not 0<=start<end:
+        raise ValueError('Iris resolved TREAD requires ratio [0,1) and a valid trunk span')
+    from core.training.token_routing import select_kept_indices
+    result=[]
+    for region in plan.regions:
+        tokens=(region.input.bottom-region.input.top)*(region.input.right-region.input.left)
+        kept=select_kept_indices(tokens,ratio,trainer.device) if tokens>1 and round(tokens*ratio)>0 else None
+        options=dict(shared,tread_config=routed,tread_indices=kept)
+        if kept is not None and 'block_skip_state' in options:
+            mask,eligible=options['block_skip_state'];excluded=set(range(start,end))
+            options['block_skip_state']=(tuple(value and index not in excluded for index,value in enumerate(mask)),
+                                         tuple(index for index in eligible if index not in excluded))
+        result.append(options)
+    return result
+
+
 def backward_regions(trainer,ctx,*,plan,backward_scale):
     validate_options(trainer.config)
     if not math.isfinite(backward_scale) or backward_scale<0:raise ValueError('Iris partition backward scale requires a finite nonnegative value')
@@ -140,6 +161,7 @@ def backward_regions(trainer,ctx,*,plan,backward_scale):
             skip_config['protect_start'],skip_config['protect_end'],clean.device)
         skip_kwargs=dict(block_skip_config=skip_config,
                          block_skip_state=(tuple(mask_state),tuple(eligible)))
+    region_kwargs=region_forward_kwargs(trainer,plan,skip_kwargs)
     with ExitStack() as scopes:
         scopes.enter_context(checkpoint_scope(trainer.transformer,trainer.config))
         branch=getattr(getattr(trainer,'controlnet',None),'branch',None)
@@ -170,7 +192,7 @@ def backward_regions(trainer,ctx,*,plan,backward_scale):
                 reducer=reducer,target=target,sigma=sigma,declaration=declaration,mix=mix,
                 selected=selected,null_canvas=null_canvas,effective=effective,weight=weight,
                 backward_scale=backward_scale,shared_graph=shared_graph,precision=precision,
-                skip_kwargs=skip_kwargs)
+                region_kwargs=region_kwargs)
             scopes.callback(restore,seam.final_rng,trainer.device)
             totals=seam.totals;pred_items=seam.prediction_loss;combined_items=seam.combined_loss
             guidance_metrics=seam.metrics
@@ -181,7 +203,7 @@ def backward_regions(trainer,ctx,*,plan,backward_scale):
             with precision():
                 prediction=trainer.transformer(crop(noisy,region.input).to(trainer.weight_dtype),model_time,
                     embeddings,y_mask=mask,partition_input=IrisPartitionInput(plan.full_height,plan.full_width,region.input,summary_pixels),
-                    **({"control_context":control} if control is not None else {}),**skip_kwargs).x
+                    **({"control_context":control} if control is not None else {}),**region_kwargs[index]).x
             prediction=crop(prediction,region.core_in_input).float()
             expected=crop(target,region.core)
             if prediction.shape!=expected.shape:raise ValueError('Iris partition prediction disagrees with supervised core')

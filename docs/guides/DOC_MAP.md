@@ -226,6 +226,7 @@ and must not be referenced as current contracts.
 - [Iris Control saved-summary settings](../audits/IRIS_3B_CONTROL_GLOBAL_SETTINGS_CPU_AUDIT_2026_10.md) — frozen-base UI reuse and public region preflight.
 - [Iris public Control topology](../audits/IRIS_3B_CONTROL_PUBLIC_TOPOLOGY_CPU_AUDIT_2026_10.md) — inherited structure editor, explicit public assertions and latest continuation.
 - [Iris region folded BlockSkip](../audits/IRIS_3B_PARTITION_BLOCKSKIP_CPU_AUDIT_2026_10.md) — folded trunk/Control auxiliary replay, gradients and continuation.
+- [Iris region TREAD](../audits/IRIS_3B_PARTITION_TREAD_CPU_AUDIT_2026_10.md) — cached local routes, Control/auxiliary replay and mixed dropout scopes.
 
 - [Iris region stochastic depth](../audits/IRIS_3B_PARTITION_STOCHASTIC_DEPTH_CPU_AUDIT_2026_10.md) — shared canvas/Control mask, seam replay gradient fix and actual continuation.
 

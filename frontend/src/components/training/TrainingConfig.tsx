@@ -3096,7 +3096,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <p className="text-xs text-gray-500">
                 A random image-token subset bypasses the routed span and returns afterward.
                 Sampling uses all tokens. Keep REPA taps outside the span.
-                {isIris3BModel && " Iris keeps every text token and restores the complete patch grid before pixel refinement. The end is capped at trunk depth. Standard and LLLite Control use the same kept tokens as the base. Use native topology and disable region training. Block Swap requires CUDA, checkpointing and its usual fused-update ownership rules; quality effects are unmeasured."}
+                {isIris3BModel && " Iris keeps every text token and restores the complete patch grid before pixel refinement. The end is capped at trunk depth. Standard and LLLite Control use the same kept tokens as the base. Native region training caches one local set per region for Control and auxiliary replay; active routed spans are protected from stochastic depth. Block Swap must remain disabled for region training. Outside region training it requires CUDA, checkpointing and its usual fused-update ownership rules; quality effects are unmeasured."}
               </p>
             </div>
           )}
@@ -7078,7 +7078,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <p className="text-xs text-gray-500">
                   Shares full-image noise and timesteps; each pixel contributes once through its core.
                   Local attention changes the training objective. CUDA memory, speed and quality remain unmeasured.
-                  Requires conventional backward. Block swap, REPA and TREAD are pending. Native folded BlockSkip supports Full/LoRA and Standard/LLLite Control, including auxiliary replay; residual/hybrid folded combinations remain refused. Native RGB crop loss chooses one full-image crop with the selected metric and SNR band; it uses a second forward pass per region shared with seam and regularization replay. SNR/Energy regularization preserves full-image statistics with a second forward pass per region. Native stochastic depth shares one mask across all regions and Control branches, including seam replay.
+                  Requires conventional backward. Block swap and REPA are pending. Native TREAD caches one local token set per region for Control and auxiliary replay; active routed spans are excluded from stochastic depth. Native folded BlockSkip supports Full/LoRA and Standard/LLLite Control, including auxiliary replay; residual/hybrid folded combinations remain refused. Native RGB crop loss chooses one full-image crop with the selected metric and SNR band; it uses a second forward pass per region shared with seam and regularization replay. SNR/Energy regularization preserves full-image statistics with a second forward pass per region. Native stochastic depth shares one mask across all regions and Control branches, including seam replay.
                   Standard and LLLite Control support aligned conditions and full-image outpaint loss normalization.
                   Outpaint seam-gradient loss includes region boundaries. Nonzero seam weights add a second forward pass per region.
                 </p>

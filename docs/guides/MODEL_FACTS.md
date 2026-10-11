@@ -3594,12 +3594,21 @@ transfer and official-weight Control acceptance remain pending.
 See iris_3b_control_memory_test.py and the latest control design.
 
 
+Native Iris TREAD also supports sequential region Full/LoRA and Standard/LLLite
+Control. Local indices are selected once per region and shared with the batch,
+Control branch and full-canvas auxiliary replay. Only actively routed spans are
+excluded from the shared dropout mask; mixed/no-op regions retain ordinary dropout.
+Gradient, sampler/save/latest, global-summary and crop/regularization CPU subsets
+are in `IRIS_3B_PARTITION_TREAD_CPU_AUDIT_2026_10.md`. Region REPA/Block Swap and
+folded/residual/hybrid routing remain refused; official GPU and owner UI remain
+pending.
+
 Native Iris folded BlockSkip now supports sequential RGB region Full/LoRA and
 Standard/LLLite Control, including crop/SNR-Energy/seam canvas replay and global
 summary updates. Core/condition/bridge gradient comparisons, front/back/both-edge
 folding and actual sample/save/latest CPU subsets are recorded in
-`IRIS_3B_PARTITION_BLOCKSKIP_CPU_AUDIT_2026_10.md`. Region REPA/TREAD/Block Swap and
-folded residual/hybrid remain refused; official GPU and owner UI remain pending.
+`IRIS_3B_PARTITION_BLOCKSKIP_CPU_AUDIT_2026_10.md`. Region REPA/Block Swap and folding with TREAD or
+residual/hybrid remain refused; official GPU and owner UI remain pending.
 
 Native Iris Standard/LLLite Control region training is CPU verified for aligned
 full-canvas conditions, weighted/normalized outpaint maps, 2/4 regions and actual

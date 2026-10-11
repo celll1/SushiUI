@@ -19,13 +19,13 @@ class SeamBackward:
 
 def prepare(trainer,*,plan,clean,noisy,model_time,embeddings,mask,summary_pixels,
             control,reducer,target,sigma,declaration,mix,selected,null_canvas,
-            effective,weight,backward_scale,shared_graph,precision,skip_kwargs=None):
+            effective,weight,backward_scale,shared_graph,precision,skip_kwargs=None,region_kwargs=None):
     p=trainer.iris_3b_config.model.patch_size
     crop=lambda value,box:value[...,p*box.top:p*box.bottom,p*box.left:p*box.right]
     canvas=torch.empty_like(clean,dtype=torch.float32)
     states=[]
     with torch.no_grad():
-        for region in plan.regions:
+        for index,region in enumerate(plan.regions):
             check=getattr(trainer,"_check_stop_requested",None)
             if check is not None:check()
             states.append(capture(trainer.device))
@@ -33,7 +33,7 @@ def prepare(trainer,*,plan,clean,noisy,model_time,embeddings,mask,summary_pixels
                 prediction=trainer.transformer(crop(noisy,region.input).to(trainer.weight_dtype),
                     model_time,embeddings,y_mask=mask,control_context=control,
                     partition_input=IrisPartitionInput(plan.full_height,plan.full_width,region.input,summary_pixels),
-                    **(skip_kwargs or {})).x
+                    **(region_kwargs[index] if region_kwargs is not None else skip_kwargs or {})).x
             box=region.core
             canvas[...,p*box.top:p*box.bottom,p*box.left:p*box.right]=crop(prediction,region.core_in_input).float()
     canvas.requires_grad_()

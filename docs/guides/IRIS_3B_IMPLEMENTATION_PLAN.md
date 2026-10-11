@@ -768,3 +768,12 @@ through each region and full-canvas auxiliary preparation/replay. Scope includes
 core gradient oracles, crop/regularization/seam, actual continuation and API aliases.
 See [region BlockSkip CPU](../audits/IRIS_3B_PARTITION_BLOCKSKIP_CPU_AUDIT_2026_10.md). This supersedes earlier native region BlockSkip refusal notes; remaining region
 REPA/TREAD/Block Swap, residual/hybrid folding, GPU and owner UI remain pending.
+
+### Native region TREAD (2026-10-12)
+
+Native Full/LoRA and Standard/LLLite reuse one local route per region through
+primary and auxiliary replay. Per-region active spans are excluded from shared
+stochastic depth; mixed/no-op regions retain correct ordinary dropout. See
+[region TREAD CPU](../audits/IRIS_3B_PARTITION_TREAD_CPU_AUDIT_2026_10.md). This supersedes earlier native
+region TREAD refusal notes. Region REPA/Block Swap, routing residual/hybrid,
+folded combinations, official GPU and owner UI remain pending.

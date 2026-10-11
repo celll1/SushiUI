@@ -68,6 +68,7 @@ class Iris3BMixin:
         from core.models.iris_3b.control_generation import request_controls,generation_controls
         guidance = resolve_guidance(params) | resolve_nag(params)
         components = self.iris_3b_components
+        components.pop('_quantized_gemm_path',None)
         model, cfg, encoder = components['transformer'], components['config'], components['text_encoder']
         width, height = int(params['width']), int(params['height'])
         if width <= 0 or height <= 0 or width % cfg.model.patch_size or height % cfg.model.patch_size:
@@ -140,6 +141,9 @@ class Iris3BMixin:
                     nag_negative=nag_negative,attention_type=params["attention_type"],
                     schedule_type=params["schedule_type"],control_context=control,
                     conditioning_provider=conditioning if adapters.has_text_adapters else None)
+                from api.generation_utils import extract_fp8_gemm_info
+                # Adapter teardown restores execution flags before the API records metadata.
+                components['_quantized_gemm_path']=extract_fp8_gemm_info(self)
             return pixels_to_image(pixels), seed, 0
         finally:
             encoder.to('cpu')

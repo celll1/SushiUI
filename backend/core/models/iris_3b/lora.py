@@ -1,6 +1,7 @@
 """Iris adapter targets and request-scoped shared session."""
 from contextlib import contextmanager
 from core.adapters.groups import declared_groups, group_adapter_tensors
+from core.adapters.targets import is_lora_wrappable_linear
 
 TEXT_ADAPTER_CONFIG = "iris_text_adapter_config"
 
@@ -65,20 +66,18 @@ def validate_text_adapter_resume(trainer, metadata, tensors):
 
 
 def iter_text_lora_slots(decoder):
-    import torch
     from core.adapters import is_adapter_covered
     for parent, attribute, path in iter_lora_slots(decoder):
         parts = path.split(".")
         if (len(parts) == 4 and parts[0] == "layers" and parts[1].isdigit()
                 and parts[2] in ("self_attn", "mlp")
-                and (isinstance(getattr(parent, attribute), torch.nn.Linear)
+                and (is_lora_wrappable_linear(getattr(parent, attribute))
                      or is_adapter_covered(getattr(parent, attribute)))):
             yield parent, attribute, path
 
 
 def iter_lora_slots(model):
     from core.adapters import is_adapter_covered
-    from core.adapters.targets import is_lora_wrappable_linear
     def visit(module,prefix):
         for attribute,child in module.named_children():
             path=f"{prefix}.{attribute}" if prefix else attribute

@@ -759,7 +759,7 @@ paths:
               example:
                 unsupported:
                   sdxl:
-                    quantized_gemm: "this architecture's checkpoints hold plain floating-point Linear weights; the quantized-GEMM path selection applies only to the weight-only quantized Linear layers used by ACE-Step, Anima, FLUX.2, Ideogram 4, Krea 2, LTX-2.3, MiniMax H3, SenseNova U1.5 and Z-Image"
+                    quantized_gemm: "this architecture's checkpoints hold plain floating-point Linear weights; the quantized-GEMM path selection applies only to the weight-only quantized Linear layers used by ACE-Step, Anima, FLUX.2, Ideogram 4, Iris-3B, Krea 2, LTX-2.3, Ming-Image 0.1, MiniMax H3, SenseNova U1.5 and Z-Image"
                   krea2:
                     unet_quantization: "FP8 quantization on this architecture is selected by checkpoint format at load time (bf16 or weight-only FP8 checkpoints); the only per-generation unet_quantization value applied is 'int8', which converts an unquantized transformer in place once per model load"
                 supported_values:
@@ -772,7 +772,7 @@ paths:
                   quantized_gemm: "quantized_gemm_mode (quantized GEMM path)"
                   unet_quantization: "unet_quantization"
                 runtime_int8_archs: [anima, krea2, flux2, ideogram4, ltx2, acestep, zimage, ming_image_01]
-                quantized_linear_archs: [acestep, anima, flux2, ideogram4, krea2, ltx2, ming_image_01, minimax_h3, sensenova, zimage]
+                quantized_linear_archs: [acestep, anima, flux2, ideogram4, iris_3b, krea2, ltx2, ming_image_01, minimax_h3, sensenova, zimage]
   /schema/generation-defaults:
     get:
       summary: Get default parameter values for txt2img/img2img/inpaint generation
@@ -14893,7 +14893,7 @@ components:
             reported through the generation's `warnings[]`.
           items:
             type: string
-          example: [anima, krea2, flux2, ideogram4, ltx2, acestep, zimage]
+          example: [anima, krea2, flux2, ideogram4, ltx2, acestep, zimage, ming_image_01]
         quantized_linear_archs:
           type: array
           description: |
@@ -14909,7 +14909,7 @@ components:
             converter because there is no unquantized transformer to convert.
           items:
             type: string
-          example: [acestep, anima, flux2, ideogram4, krea2, ltx2, minimax_h3, sensenova, zimage]
+          example: [acestep, anima, flux2, ideogram4, iris_3b, krea2, ltx2, ming_image_01, minimax_h3, sensenova, zimage]
         audio_outpaint_placements:
           type: object
           description: |
@@ -15834,7 +15834,7 @@ components:
 
             Consumed only by the architectures whose loaders swap in the
             quantized Linear classes — `acestep`, `anima`, `flux2`, `ideogram4`,
-            `krea2`, `ltx2`, `ming_image_01`, `minimax_h3`, `sensenova`, `zimage`
+            `iris_3b`, `krea2`, `ltx2`, `ming_image_01`, `minimax_h3`, `sensenova`, `zimage`
             (the `quantized_linear_archs` list of
             `GET /schema/arch-capabilities`, which is derived from the backend's
             own tuple and is the authority if this sentence ever drifts).
@@ -15855,10 +15855,11 @@ components:
             instead of `Int8Linear` and are NOT covered by the pin above — a
             ConvRot checkpoint always runs W8A8 through a fused kernel
             regardless of this parameter's value, so `"dequant"` is a no-op
-            there in the opposite direction — and a silent one, since only a
-            `"w8a8"` request is ever reported through `warnings[]` (that one
-            does warn, naming the fixed Comfy-Kitchen path it does not
-            control). See `docs/guides/MODEL_FACTS.md`'s sensenova row for
+            there in the opposite direction. Both explicit modes report a
+            warning naming the fixed Comfy-Kitchen path they do not control.
+            Iris-3B plain INT8 and E4M3 use the shared switches; E5M2 is pinned
+            to dequant and ConvRot uses its fixed operator. Packed-base Iris
+            adapters preserve their saved dequant execution contract. See `docs/guides/MODEL_FACTS.md`'s sensenova row for
             the measured comparison between the two checkpoint files.
             Whether a given layer is FP8 or INT8 is
             fixed by the checkpoint, not by this parameter, so this is ONE axis

@@ -149,6 +149,7 @@ def _quantized_linears(in_features=8, out_features=8):
 def _lora_modules(arch):
     candidates = [
         f"core.models.{arch}.{arch}_lora",
+        f"core.models.{arch}.lora",
         f"core.training.adapters.{arch}_adapter",
         f"core.pipeline_backends.{arch}",
         f"core.models.{arch}.loader",
@@ -222,6 +223,7 @@ def _witness_component(arch):
 # not a component dict. Folding those in would only ADD accepted key names,
 # i.e. weaken exactly the assertion this table exists to make.
 _LOADER_ENTRY_POINTS = {
+    "iris_3b": (("core.models.iris_3b.loader", "load_components"),),
     "acestep": (("core.models.acestep.loader", "load_acestep_from_path"),),
     "anima": (("core.models.anima.anima_loader", "load_anima_components"),),
     "flux2": (("core.model_loader", "ModelLoader.load_flux2_from_safetensors"),),
@@ -665,6 +667,8 @@ _UNQUANTIZED_GENERATE_ROUTES = frozenset({
     # SenseNova's image-to-text head uses the already-loaded model and exposes
     # neither diffusion-weight conversion nor quantized GEMM selection.
     "/generate/img2txt",
+    # Iris downstream regression uses a separate loaded task model with its native operator.
+    "/generate/iris-downstream",
 })
 
 

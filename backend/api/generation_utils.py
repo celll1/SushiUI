@@ -1104,6 +1104,8 @@ def extract_fp8_gemm_info(pipeline_manager) -> str:
         return ""
     comp_attr = f"{arch}_components"
     comps = getattr(pipeline_manager, comp_attr, None) or {}
+    if arch == "iris_3b" and isinstance(comps.get("_quantized_gemm_path"), str):
+        return comps["_quantized_gemm_path"]
     describers = []
     for module_path, attr in (
         ("core.models.ideogram4.vendor.fp8_linear", "describe_gemm_path"),

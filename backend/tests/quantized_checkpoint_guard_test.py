@@ -185,7 +185,8 @@ class SupportedLoaderTest(unittest.TestCase):
     def test_supported_set_matches_the_shared_tuple(self):
         from core.models.common.int8_runtime_quantize import QUANTIZED_LINEAR_ARCHS
 
-        self.assertEqual(set(self.SUPPORTED), set(QUANTIZED_LINEAR_ARCHS))
+        # Iris has a strict native load, covered by iris_3b_quantization_test.
+        self.assertEqual(set(self.SUPPORTED) | {"iris_3b"}, set(QUANTIZED_LINEAR_ARCHS))
 
     def test_no_arch_both_refuses_and_supports(self):
         # The guard's message is built from QUANTIZED_LINEAR_ARCHS, so an arch

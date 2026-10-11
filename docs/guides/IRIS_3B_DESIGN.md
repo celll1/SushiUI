@@ -735,7 +735,7 @@ reviews, one unused-key notice, 317 pending individual reviews).
 | RGB crop auxiliary loss | L1/MSE/YCbCr-DC/LPIPS, native full/LoRA and L1/MSE/DC hybrid updates/relocated continuation CPU verified; no VAE, crop measured in pixels | Official-weight GPU quality/performance, lower precision, hybrid LPIPS trainer and owner UI/build |
 | Resolution curriculum / crop / ordinary bucketing | Native full/LoRA RGB input, phase caches and mid-epoch/boundary continuation CPU verified | Batch>1, multiple-base curriculum, priority/concept/hybrid combinations and actual-weight GPU |
 | Shared attention | Native/Flash/Sage/TQ conduit wiring, mask/GQA/mode policy and full/LoRA replay CPU verified | External GPU kernels and owner build |
-| INT8 ConvRot / INT8 / FP8 | CPU packed artifacts and actual-weight ConvRot basic GPU txt2img recorded | Broader quantization GPU parity, runtime controls and optimized training |
+| INT8 ConvRot / INT8 / FP8 | CPU packed artifacts and actual-weight ConvRot basic GPU txt2img; public GEMM selection/UI and active-policy metadata CPU verified (see `../audits/IRIS_3B_GEMM_CPU_AUDIT_2026_10.md`) | W8A8 CUDA acceptance, runtime weight conversion and optimized training |
 | Depth / restoration | Public dedicated API, shared queue panel and gallery/raw-depth download; CPU ASGI plus official-weight native GPU depth / 9-tile restoration verified | Owner UI/build, live lifecycle/resource acceptance and broader quality / downstream training |
 | Iris U-net/hybrid | Public residual/hybrid full/LoRA; native RGB teacher fitting/rollback, public initialization job/publication, lineage, streams, gradients, packed artifacts, train/resume and generation CPU verified | Block swap/partition integration and actual-weight GPU acceptance |
 | Iris guidance-target training | All ten shared guidance/null-sigma options wired through Full/LoRA, ordinary/partition paths and schema-backed UI; native sigma, fresh detached text-prefix teacher, global RGB cap, CPU gradients/continuation verified | Official weights/CUDA quality and performance, live REST/browser, owner build/type-check and wider auxiliary/swap/fused combinations |
@@ -5847,3 +5847,20 @@ Native ReLoRA companion publication requires a floating transformer even when on
 The direct ReLoRA constructor now enforces the same ordinary-LoRA-only method constraint as YAML preflight before model loading. Five algebra/decomposition cases verify this backstop; per-architecture LoRA-family capabilities stay in the existing architecture-neutral tables.
 
 Public ReLoRA verification: the public request/YAML/actual-runner and shared restoration suite passed 61 CPU cases plus six subtests after fixing ReLoRA network-field and LoRA-rank restoration. The wide suite then passed 199 CPU cases plus six subtests without public gate bypasses, covering artifacts, complete-bundle rollback/recovery/retention, merged-base native/residual continuation, effective-weight EMA, mutable fused/offload ownership, MNT, REPA, pruning, schedule contracts, served frontend capabilities and public Control TE. After the late direct-constructor algebra backstop and SSOT-default edits, 79 targeted CPU cases plus six subtests passed with public runner continuation, packed decoder-only refusal, all five unsupported direct algebra cases, Full/LoRA/Control/TE API contracts, frontend state checks and shared recipe/pruning regressions. Changed Python files compiled and all five production modules imported with CUDA uninitialized. The census regenerated and checked at 385 unchanged classifications. Read-only live API status confirmed an owner training process running (run 176); GPU use was observed at 10,929 MiB/48%, and no GPU allocation was started. Main remains `7d24f293`. Owner frontend build/type-check, physical CUDA and official-weight cost/quality acceptance remain pending.
+
+
+## Generation quantized GEMM registration — 2026-10-11
+
+Iris now belongs to the shared packed-Linear capability tuple. The existing
+image routes accept `quantized_gemm_mode`; the served capability and common
+selector now expose it for Iris, and generation records the active operator
+before adapter teardown restores its execution flags. Native float weights do
+not acquire quantization from this control. Plain INT8 and E4M3 use the shared
+switches; E5M2 stays dequantized and ConvRot uses its fixed operator. Both
+explicit modes warn when a fixed operator ignores the selection. Packed-base
+adapter generation retains its saved dequantized execution contract.
+
+The native component inspection slot does not register Iris for the generic
+exporter: its native writer still owns topology and decoder metadata. CPU and
+frontend contract results, pre-existing shared-test failures and CUDA limits
+are recorded in `../audits/IRIS_3B_GEMM_CPU_AUDIT_2026_10.md`.

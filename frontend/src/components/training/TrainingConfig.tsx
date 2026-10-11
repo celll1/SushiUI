@@ -996,6 +996,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const isQwenImage21Model = getModelArchitecture(baseModelPath) === "qwen_image_21";
   const isMingImageModel = getModelArchitecture(baseModelPath) === "ming_image_01";
   const isIris3BModel = getModelArchitecture(baseModelPath) === "iris_3b";
+  const irisRegionTraining = isIris3BModel && Boolean(
+    (params.dit_partition_training_enabled ?? schemaTrainingDefaults?.dit_partition_training_enabled)
+      || params.qwen_partition_training_enabled);
+  const irisGradientCheckpointing = params.gradient_checkpointing ?? schemaTrainingDefaults?.gradient_checkpointing;
   const [nativeConditionProcessors, setNativeConditionProcessors] = useState<string[]>([]);
   const [nativeConditionProcessorError, setNativeConditionProcessorError] = useState<string | null>(null);
   useEffect(() => {
@@ -6830,6 +6834,28 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     }}>Reset to the schema default</button>.
                 </p>
               )}
+              {isIris3BModel && blocksToSwap > 0 && irisGradientCheckpointing === false && (
+                <p className="text-xs text-amber-400">
+                  Iris Block Swap requires gradient checkpointing.
+                  <button id="iris-block-swap-checkpoint-enable" type="button" className="underline ml-1"
+                    disabled={!schemaTrainingDefaults || loading}
+                    onClick={() => {
+                      if (schemaTrainingDefaults && !loading) updateParam("gradient_checkpointing", true);
+                    }}>Enable gradient checkpointing</button>.
+                </p>
+              )}
+              {irisRegionTraining && numOptimizerGroups !== undefined && numOptimizerGroups > 0 && (
+                <p className="text-xs text-amber-400">
+                  Iris region training requires zero optimizer groups.
+                  <button id="iris-region-optimizer-groups-reset" type="button" className="underline ml-1"
+                    disabled={!schemaTrainingDefaults || loading}
+                    onClick={() => {
+                      if (schemaTrainingDefaults && !loading) {
+                        updateParam("num_optimizer_groups", schemaTrainingDefaults.num_optimizer_groups);
+                      }
+                    }}>Reset groups to the schema default</button>.
+                </p>
+              )}
               {blocksToSwap > 0 && (
                 <p className="text-xs text-blue-400 mt-1">
                   Approximate transformer-layer share streamed: ~{Math.min(100, Math.round((blocksToSwap / blockSwapLayerCount) * 100))}%
@@ -8133,7 +8159,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             <p><strong>Block Swap:</strong> Offloads transformer blocks to CPU during training, reducing VRAM usage. Only active during forward and backward passes.</p>
             <p><strong>Pinned Memory:</strong> Uses CUDA pinned memory for faster transfer between CPU and GPU. Recommended if you have sufficient system RAM.</p>
             <p><strong>Fused Optimizer Groups:</strong> Divides parameters into ownership groups for supported optimizers. Required group counts depend on the architecture and streamed blocks.</p>
-            <p className="text-blue-500"><strong>Optimizer Compatibility:</strong> Streamed trainable weights require supported fused-backward updates or fused optimizer groups. Fused groups reject 8-bit optimizers. Resident-only Iris LLLite parameters can use a regular optimizer with zero groups.</p>
+            <p id="iris-block-swap-optimizer-help" className="text-blue-500"><strong>Optimizer Compatibility:</strong>{" "}
+              {irisRegionTraining
+                ? "Iris region training uses a conventional CPU-capable optimizer with zero optimizer groups. AdamW has bounded CPU acceptance with native/residual Block Swap; physical CUDA memory and speed remain unverified. Fused updates and hybrid Block Swap are refused."
+                : "Streamed trainable weights require supported fused-backward updates or fused optimizer groups. Fused groups reject 8-bit optimizers. Resident-only Iris LLLite parameters can use a regular optimizer with zero groups."}
+            </p>
             <p className="text-yellow-500"><strong>Note:</strong> Supported training methods depend on the architecture. Training speed may decrease with higher block swap counts. Requires PyTorch 2.1+ for fused backward/optimizer.</p>
           </div>
         </div>

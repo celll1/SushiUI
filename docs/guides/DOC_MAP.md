@@ -247,3 +247,5 @@ and must not be referenced as current contracts.
 - [Iris packed Control swap numerical continuation](../audits/IRIS_3B_PARTITION_CONTROL_SWAP_CONTINUATION_CPU_AUDIT_2026_10.md) — independent continuous/resumed state comparison with retained optimizer sidecars.
 
 - [Iris common REPA auxiliary execution](../audits/IRIS_3B_COMMON_REPA_AUXILIARY_CPU_AUDIT_2026_10.md) — actual shared-helper loss setup, whole-canvas crop/regularizer calls and corrected historical scope.
+
+- [Iris training memory recipe recovery](../audits/IRIS_3B_TRAINING_MEMORY_UI_RECOVERY_AUDIT_2026_10.md) — explicit checkpoint/group/H2D recovery and region-specific optimizer guidance with served-default callback tests.

@@ -45,6 +45,8 @@ def test_served_iris_control_capabilities_reach_frontend_without_stale_pins(tmp_
     fixture=tmp_path/"capabilities.json";fixture.write_text(json.dumps(payload),encoding="utf-8")
     default_fixture=tmp_path/"defaults.json";default_fixture.write_text(json.dumps(defaults),encoding="utf-8")
     assert defaults["block_swap_h2d_only"] is False
+    assert defaults["num_optimizer_groups"] == 0
+    assert defaults["gradient_checkpointing"] is True
     node=shutil.which("node") or "C:/Program Files/nodejs/node.exe"
     assert Path(node).is_file(),"Node runtime is required for cross-surface contract acceptance"
     typescript=Path("frontend/node_modules/typescript")
@@ -54,4 +56,4 @@ def test_served_iris_control_capabilities_reach_frontend_without_stale_pins(tmp_
     result=subprocess.run([node,"--test","frontend/tests/iris-control-capability-contract.test.cjs","frontend/tests/iris-block-swap-recovery.test.cjs"],
         env=environment,text=True,capture_output=True,timeout=60)
     assert result.returncode==0,result.stdout+result.stderr
-    assert "# pass 11" in result.stdout and "# skipped 0" in result.stdout
+    assert "# pass 16" in result.stdout and "# skipped 0" in result.stdout

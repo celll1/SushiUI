@@ -4088,3 +4088,14 @@ swap/folding. Earlier constructor-only auxiliary claims are corrected;
 production runner already had the wiring.
 See [common REPA auxiliary audit](../audits/IRIS_3B_COMMON_REPA_AUXILIARY_CPU_AUDIT_2026_10.md).
 Physical CUDA, broader compositions/full workers and owner UI remain open.
+
+## Training memory recipe UI recovery (2026-10-12)
+
+Iris memory settings now offer explicit checkpointing enable and region groups
+schema-default reset, alongside H2D-only recovery. Canonical/legacy region flags
+are recognized; readiness/loading guards and restored fields are preserved.
+Region optimizer help now describes conventional groups0 updates. Served API
+defaults and actual TSX predicates/callbacks pass16 Node cases; related runtime
+regression passes17 Python cases.
+See [memory UI recovery audit](../audits/IRIS_3B_TRAINING_MEMORY_UI_RECOVERY_AUDIT_2026_10.md).
+Owner build/type-check/browser and physical CUDA extended acceptance remain open.

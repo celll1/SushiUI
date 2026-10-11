@@ -16172,6 +16172,17 @@ class BaseTrainer(ABC):
         self._dataset_fingerprint = self._compute_dataset_fingerprint(datasets)
         print(f"{self.log_prefix} Dataset fingerprint: {self._dataset_fingerprint['total_item_count']} items, hash={self._dataset_fingerprint['image_paths_hash'][:8]}...")
 
+        if self.is_iris_3b:
+            selected = getattr(self.iris_3b_encoder, "_iris_training_vision_source", None)
+            vision_encoder_path = vision_encoder_path or self.config.get("vision_encoder_path")
+            if vision_encoder_path:
+                if not use_reference_images:
+                    raise ValueError("Iris vision_encoder_path requires use_reference_images=true")
+                from core.models.iris_3b.encoder_override import inspect_encoder
+                if inspect_encoder(vision_encoder_path, self.iris_3b_encoder.cfg) != selected:
+                    raise ValueError("Iris Vision source was not selected during model preparation")
+                vision_encoder_path = selected
+
         from core.training.concept_batch_order import ConceptOrderConfig
         concept_config = ConceptOrderConfig.parse(concept_batch_order)
         self._concept_batch_plan_state = None
@@ -16230,9 +16241,9 @@ class BaseTrainer(ABC):
 
         self._warn_unused_loss_weighting_keys(_arch_name)
         _sd_ve_arch = _arch_name in ("sd15", "sdxl")
-        if vision_encoder_path and not _sd_ve_arch:
+        if vision_encoder_path and not (_sd_ve_arch or self.is_iris_3b):
             raise ValueError(
-                "vision_encoder_path is supported only for SD1.5/SDXL training; "
+                "vision_encoder_path requires SD1.5/SDXL or Iris reference training; "
                 f"selected architecture is {_arch_name or 'unknown'}"
             )
         if self.is_iris_3b and train_vision_encoder:
@@ -16278,7 +16289,7 @@ class BaseTrainer(ABC):
                     "vision encoder; it will be ignored"
                 )
 
-        if vision_encoder_path:
+        if vision_encoder_path and _sd_ve_arch:
             print(f"{self.log_prefix} Vision Encoder: Loading from {vision_encoder_path}")
             try:
                 from core.vision_encoder import SigLIP2VisionEncoderWrapper

@@ -40,9 +40,10 @@ def validate_training_components(options):
     path = options.get('vision_encoder_path', TRAINING_DEFAULTS['vision_encoder_path'])
     if path is not None and not isinstance(path, str):
         raise ValueError('Iris vision_encoder_path requires a string or null')
-    if path:
-        raise ValueError('Iris vision_encoder_path integration is pending; diagnostic reference_image_path '
-                         'does not use a vision encoder')
+    if path and not path.strip():
+        raise ValueError('Iris vision_encoder_path requires a nonempty local Qwen directory')
+    if path and not references:
+        raise ValueError('Iris vision_encoder_path requires use_reference_images=true')
 
 
 def resolve_training_attention_impl(options):

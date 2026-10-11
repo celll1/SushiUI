@@ -52,6 +52,8 @@ def load_components(trainer, *, resuming=False):
     reference_options = {}
     if reference_requested:
         from core.models.iris_3b.loader import load_reference_training_components as load
+        reference_options['vision_encoder_path'] = trainer.config.get(
+            'vision_encoder_path', TRAINING_DEFAULTS['vision_encoder_path'])
         reference_options['max_reference_tokens'] = trainer.config.get(
             'iris_reference_max_tokens', TRAINING_DEFAULTS['iris_reference_max_tokens'])
 

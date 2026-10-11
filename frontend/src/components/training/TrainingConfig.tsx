@@ -1122,7 +1122,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       use_reference_images: isSDOrSDXLModel(baseModelPath)
         ? !!params.vision_encoder_path
         : params.use_reference_images,
-      vision_encoder_path: isSDOrSDXLModel(baseModelPath)
+      vision_encoder_path: isSDOrSDXLModel(baseModelPath) || (isIris3BModel && params.use_reference_images)
         ? params.vision_encoder_path || null
         : null,
       sample_prompts: samplePrompts.map(prompt => {
@@ -1781,8 +1781,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       params.train_unet, params.train_text_encoder, senseNovaBlockSwap,
       params.block_swap_h2d_only, baseModelArch, blocksToSwap, params.num_optimizer_groups]);
 
-  // SigLIP2 selection is SD/SDXL's reference-conditioning opt-in. Clear it
-  // when moving to an architecture whose reference path is unrelated.
+  // SD/SDXL and Iris use architecture-specific Vision sources.
   useEffect(() => {
     if (restoringFromYAMLRef.current || preservingRestoredRecipe || !baseModelPath) return;
     if (isIris3BModel && trainingMethod !== "full_finetune" && params.train_vision_encoder) {
@@ -1794,7 +1793,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       }
       return;
     }
-    if (visionEncoderPath) {
+    if (visionEncoderPath && !isIris3BModel) {
       updateParam("vision_encoder_path", "");
       updateParam("train_vision_encoder", false);
       updateParam("gradient_routing_ve", false);
@@ -8248,6 +8247,12 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 onBlur={event => { const value = Number.parseFloat(event.target.value);
                   updateParam("vision_encoder_lr", Number.isFinite(value) && value >= 0 ? value : null); }}
                 className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200" />
+              <label className="block text-xs text-gray-400 mt-2 mb-1">Qwen Vision source directory (optional)</label>
+              <input type="text" value={visionEncoderPath} disabled={loading || !useReferenceImages}
+                placeholder="Use the model's Qwen Vision source"
+                onChange={event => updateParam("vision_encoder_path", event.target.value)}
+                className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200" />
+              <p className="text-xs text-gray-500 mt-1">Selects Vision weights from a compatible local Qwen3-VL directory. Keeps the text decoder and tokenizer. Image processor and Vision configuration must preserve the model's conditioning recipe. Keep the same source when resuming adapter training. Adapter generation requires a base bundle containing this Vision source.</p>
               <p className="text-xs text-gray-500 mt-1">Dense Vision updates require Full training and referenced, non-null items. LoRA/ReLoRA/Control keep Vision frozen.</p>
               <label className="flex items-center gap-2 text-xs text-gray-400 mt-2">
                 <input type="checkbox" checked={!!gradientRoutingVE}

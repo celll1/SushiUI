@@ -4,6 +4,8 @@ from dataclasses import asdict, replace
 import json
 from pathlib import Path
 
+from api.param_defaults import TRAINING_DEFAULTS
+
 from omegaconf import OmegaConf
 from omegaconf.errors import OmegaConfBaseException
 from safetensors import safe_open, SafetensorError
@@ -279,9 +281,10 @@ def load_reference_components(path, *, dtype=torch.bfloat16, text_encoder_path=N
 
 
 def load_reference_training_components(path, *, dtype=torch.bfloat16, text_encoder_path=None,
-                                       text_encoder_base_path=None, max_reference_tokens=None):
+                                       text_encoder_base_path=None, max_reference_tokens=None,
+                                       vision_encoder_path=TRAINING_DEFAULTS['vision_encoder_path']):
     from core.models.common.single_file_format import read_metadata
-    from .reference_loading import validate_budget, preflight_source
+    from .reference_loading import validate_budget, preflight_source, select_training_vision
     from .reference_artifacts import read_reference_artifact
     from .text_artifacts import read_decoder_artifact, restore_component
     from .reference_encoder import IrisReferenceTextEncoder
@@ -289,8 +292,10 @@ def load_reference_training_components(path, *, dtype=torch.bfloat16, text_encod
     cfg, weights, prefixed = inspect_package(path)
     metadata = read_metadata(str(weights)) if prefixed else {}
     if metadata.get('has_vision_encoder') == 'true':
-        return load_reference_components(path, dtype=dtype, text_encoder_path=text_encoder_path,
+        components = load_reference_components(path, dtype=dtype, text_encoder_path=text_encoder_path,
             text_encoder_base_path=text_encoder_base_path, max_reference_tokens=max_reference_tokens)
+        components['text_encoder'] = select_training_vision(components['text_encoder'], vision_encoder_path)
+        return components
     if prefixed:
         read_reference_artifact(weights)
     source, budget = preflight_source(
@@ -300,6 +305,7 @@ def load_reference_training_components(path, *, dtype=torch.bfloat16, text_encod
     encoder = IrisReferenceTextEncoder(source, max_reference_tokens=budget, device='cpu')
     if decoder is not None:
         restore_component(encoder, decoder)
+    encoder = select_training_vision(encoder, vision_encoder_path)
     cfg.text_encoder = encoder.cfg
     return dict(type=MODEL_TYPE, transformer=model.eval().requires_grad_(False), config=cfg,
                 text_encoder=encoder, tokenizer=encoder.tokenizer, reference_recipe=encoder.conditioning_recipe(),

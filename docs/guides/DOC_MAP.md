@@ -205,3 +205,5 @@ and must not be referenced as current contracts.
 - [Iris Control reference-routing worker CPU acceptance](../audits/IRIS_3B_GRADIENT_ROUTING_CONTROL_WORKER_CPU_AUDIT_2026_10.md) — decoder freeze/recovery, persisted metrics and latest policy across real workers.
 
 - [Iris all-method reference-routing worker CPU acceptance](../audits/IRIS_3B_GRADIENT_ROUTING_ALL_WORKER_CPU_AUDIT_2026_10.md) — Full/LoRA/ReLoRA/Control worker gradients, public lifecycle and ReLoRA runner entry fix.
+
+- [Iris separate training Vision source CPU acceptance](../audits/IRIS_3B_TRAINING_VISION_SOURCE_CPU_AUDIT_2026_10.md) — selective ownership, public training path and pending generation selection.

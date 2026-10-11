@@ -40,3 +40,24 @@ def bundle_budget(metadata, requested):
     if requested is not None and requested != stored:
         raise ValueError('Iris reference token budget must match the immutable bundle recipe')
     return stored
+
+
+def select_training_vision(encoder, path):
+    if path is not None and not isinstance(path, str):
+        raise ValueError('Iris vision_encoder_path requires a string or null')
+    if isinstance(path, str) and path and not path.strip():
+        raise ValueError('Iris vision_encoder_path requires a nonempty local Qwen directory')
+    if not path:
+        return encoder
+    from .reference_encoder import IrisReferenceTextEncoder
+    from .reference_artifacts import validate_recipe
+    if not isinstance(encoder, IrisReferenceTextEncoder):
+        raise ValueError('Iris Vision selection requires reference conditioning')
+    expected = validate_recipe(encoder.conditioning_recipe())
+    replacement = IrisReferenceTextEncoder.from_native(encoder,
+        max_reference_tokens=encoder.max_reference_tokens, vision_source=path)
+    if validate_recipe(replacement.conditioning_recipe()) != expected:
+        raise ValueError('Iris training Vision source must preserve the conditioning recipe')
+    replacement._iris_training_vision_source = replacement.cfg.pretrained
+    replacement.cfg = encoder.cfg
+    return replacement

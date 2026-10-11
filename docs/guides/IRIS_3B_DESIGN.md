@@ -14,10 +14,11 @@ The plan is [IRIS_3B_IMPLEMENTATION_PLAN.md](IRIS_3B_IMPLEMENTATION_PLAN.md).
 | Reference ReLoRA | Floating bases, frozen Vision; complete merged/EMA conditioner companions | [Public ReLoRA CPU](../audits/IRIS_3B_PUBLIC_REFERENCE_RELORA_CPU_AUDIT_2026_10.md) |
 | Reference Control | Standard/LLLite, frozen Vision/RGB base, optional dense decoder; complete v4 continuation | [Public Control CPU](../audits/IRIS_3B_PUBLIC_REFERENCE_CONTROL_CPU_AUDIT_2026_10.md) |
 | Reference gradient routing | Batch-wide decoder freeze with RGB/Control/Vision gradient paths; public stop/latest worker receipts for all four methods | [Shared-loop CPU](../audits/IRIS_3B_GRADIENT_ROUTING_TRAINING_CPU_AUDIT_2026_10.md), [all-worker CPU](../audits/IRIS_3B_GRADIENT_ROUTING_ALL_WORKER_CPU_AUDIT_2026_10.md) |
+| Separate training Vision source | Compatible local Qwen3-VL Vision weights with retained decoder/tokenizer; generation source UI/API pending | [Source CPU](../audits/IRIS_3B_TRAINING_VISION_SOURCE_CPU_AUDIT_2026_10.md) |
 | Training options | 387 central-default fields individually evaluated with evidence and refusal scope | [Option census](IRIS_3B_TRAINING_OPTION_CENSUS.md), [machine-readable review](IRIS_3B_TRAINING_OPTION_REVIEW.json) |
 | Frontend | Types, capabilities/defaults, generation panels and ordered reference transport statically reviewed | Owner build/type-check/browser acceptance pending |
 
-Dense Vision remains Full-only. External Vision paths, complete
+Dense Vision remains Full-only. Public generation Vision-source selection, complete
 content/window receipts, broad official-weight reference/GPU compositions and
 owner UI acceptance remain open. U-Net/global-summary integration and individual
 controls have their scoped receipts in the sections below; their presence does
@@ -6658,3 +6659,14 @@ with a merge at6. Routing-disabled worker regressions pass2; related shared
 regressions pass21. See [all-worker receipt](../audits/IRIS_3B_GRADIENT_ROUTING_ALL_WORKER_CPU_AUDIT_2026_10.md)
 for failed-run history and exact scope. Live TCP/WebSocket, dense Vision workers,
 worker numerical parity, official GPU and owner UI remain separate gates.
+
+### Separate compatible Qwen Vision training source (2026-10-12)
+
+Public Full/LoRA/ReLoRA/native Control accept vision_encoder_path with references.
+Only Vision weights come from the compatible local Qwen3-VL directory; decoder,
+tokenizer and conditioning recipe are retained. Shared training/save/latest,
+Full learned-Vision reload, frozen-weight resume guards and request/YAML/edit
+have bounded CPU receipts. Frontend source input/defaults/submission is wired.
+See [source receipt](../audits/IRIS_3B_TRAINING_VISION_SOURCE_CPU_AUDIT_2026_10.md).
+Public generation source selection, real worker/GPU and owner UI remain pending;
+adapter generation currently requires a base bundle with the selected Vision.

@@ -29,7 +29,7 @@ def test_api_component_refusal(package,method,options,strict):
         assert TrainingRunCreateRequest(base_model_path=str(package),training_method=method,
             strict_validation=strict,**options).use_reference_images
         return
-    pattern = 'Iris train_vision_encoder requires' if method == 'full_finetune' and options == dict(train_vision_encoder=True) else 'Iris dense Vision training requires' if options==dict(train_vision_encoder=True) else 'Iris gradient_routing_ve requires' if options==dict(gradient_routing_ve=True) else 'Iris .* integration is pending'
+    pattern = 'Iris train_vision_encoder requires' if method == 'full_finetune' and options == dict(train_vision_encoder=True) else 'Iris dense Vision training requires' if options==dict(train_vision_encoder=True) else 'Iris gradient_routing_ve requires' if options==dict(gradient_routing_ve=True) else 'Iris vision_encoder_path requires' if 'vision_encoder_path' in options else 'Iris .* integration is pending'
     with pytest.raises(ValueError,match=pattern):
         TrainingRunCreateRequest(base_model_path=str(package),training_method=method,
             strict_validation=strict,**options)
@@ -47,7 +47,7 @@ def test_direct_trainer_refuses_before_load(package,tmp_path,monkeypatch,method,
     cls=FullParameterTrainer if method=='full_finetune' else LoRATrainer
     args={k:v for k,v in options.items() if k in ('train_text_encoder','train_image_encoder')}
     expected=AssertionError if options==dict(train_text_encoder=True) or options==dict(use_reference_images=True) else ValueError
-    pattern='weight loading' if expected is AssertionError else 'Iris train_vision_encoder requires' if method=='full_finetune' and options==dict(train_vision_encoder=True) else 'Iris dense Vision training requires' if options==dict(train_vision_encoder=True) else 'Iris gradient_routing_ve requires' if options==dict(gradient_routing_ve=True) else 'Iris .* integration is pending'
+    pattern='weight loading' if expected is AssertionError else 'Iris train_vision_encoder requires' if method=='full_finetune' and options==dict(train_vision_encoder=True) else 'Iris dense Vision training requires' if options==dict(train_vision_encoder=True) else 'Iris gradient_routing_ve requires' if options==dict(gradient_routing_ve=True) else 'Iris vision_encoder_path requires' if 'vision_encoder_path' in options else 'Iris .* integration is pending'
     with pytest.raises(expected,match=pattern):
         cls(model_path=str(package),output_dir=str(tmp_path/'out'),device='cpu',
             weight_dtype='fp32',training_dtype='fp32',mixed_precision=False,

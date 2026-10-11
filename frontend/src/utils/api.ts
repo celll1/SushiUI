@@ -7704,7 +7704,7 @@ export interface TrainingRunCreateRequest {
   };
   // FLUX.2/SenseNova explicit arm; SD/SDXL mirrors a selected SigLIP2 VE.
   use_reference_images?: boolean;
-  // Vision Encoder (SigLIP2) — SD/SDXL only
+  // Vision source: SigLIP2 for SD/SDXL; compatible Qwen3-VL directory for Iris.
   vision_encoder_path?: string | null;
   train_vision_encoder?: boolean;
   vision_encoder_lr?: number | null;

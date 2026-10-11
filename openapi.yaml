@@ -6448,6 +6448,22 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/TrainingRunCreateRequest'
+            examples:
+              iris_reference_vision_source:
+                summary: Iris reference conditioning with a separate compatible Qwen Vision source
+                value:
+                  run_name: iris_reference_vision
+                  training_method: full_finetune
+                  base_model_path: models/iris-3b
+                  total_steps: 100
+                  use_reference_images: true
+                  vision_encoder_path: models/qwen3-vl-compatible
+                  train_vision_encoder: false
+                  gradient_routing_ve: true
+                  dataset_configs:
+                    - dataset_id: 1
+                      caption_types: [caption]
+                      filters: {}
       responses:
         '201':
           description: Training run created
@@ -28041,11 +28057,12 @@ components:
             reference latents; SenseNova inserts understanding-tower image tokens
             into the prompt prefix; SD1.5/SDXL append SigLIP2 VE tokens and require
             vision_encoder_path (selecting one automatically arms this flag).
-        # SigLIP2 Vision Encoder
+        # Architecture-specific Vision source
         vision_encoder_path:
           type: string
           nullable: true
-          description: "Path to SigLIP2 vision encoder safetensors file for SD/SDXL training"
+          default: null
+          description: "SD/SDXL: local SigLIP2 weights. Iris reference training: compatible local Qwen3-VL directory supplying Vision weights only; decoder, tokenizer and conditioning recipe are retained. Requires use_reference_images=true."
           example: "models/siglip2_base_vision_encoder.safetensors"
         train_vision_encoder:
           type: boolean

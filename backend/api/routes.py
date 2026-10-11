@@ -16159,8 +16159,8 @@ class TrainingRunCreateRequest(BaseModel):
     # Reference image conditioning (FLUX.2, SenseNova, or SD/SDXL with SigLIP2 VE)
     use_reference_images: bool = False
 
-    # SigLIP2 Vision Encoder
-    vision_encoder_path: Optional[str] = None  # Path to SigLIP2 vision encoder safetensors
+    # Architecture-specific Vision source
+    vision_encoder_path: Optional[str] = Field(TRAINING_DEFAULTS["vision_encoder_path"], description="SD/SDXL: local SigLIP2 weights. Iris reference training: compatible local Qwen3-VL directory supplying Vision weights only; decoder, tokenizer and conditioning recipe are retained. Requires use_reference_images=true.")
     train_vision_encoder: bool = False  # Train vision encoder weights
     vision_encoder_lr: Optional[float] = Field(default=None, ge=0)  # Learning rate for vision encoder (defaults to text_encoder_lr)
     gradient_routing_ve: bool = Field(default=TRAINING_DEFAULTS["gradient_routing_ve"], description=(

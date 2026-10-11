@@ -3891,3 +3891,14 @@ with a merge at6. Routing-disabled worker regressions pass2; related shared
 regressions pass21. See [all-worker receipt](../audits/IRIS_3B_GRADIENT_ROUTING_ALL_WORKER_CPU_AUDIT_2026_10.md)
 for failed-run history and exact scope. Live TCP/WebSocket, dense Vision workers,
 worker numerical parity, official GPU and owner UI remain separate gates.
+
+### Separate compatible Qwen Vision training source (2026-10-12)
+
+Public Full/LoRA/ReLoRA/native Control accept vision_encoder_path with references.
+Only Vision weights come from the compatible local Qwen3-VL directory; decoder,
+tokenizer and conditioning recipe are retained. Shared training/save/latest,
+Full learned-Vision reload, frozen-weight resume guards and request/YAML/edit
+have bounded CPU receipts. Frontend source input/defaults/submission is wired.
+See [source receipt](../audits/IRIS_3B_TRAINING_VISION_SOURCE_CPU_AUDIT_2026_10.md).
+Public generation source selection, real worker/GPU and owner UI remain pending;
+adapter generation currently requires a base bundle with the selected Vision.

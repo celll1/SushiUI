@@ -49,7 +49,7 @@ class IrisReferenceTextEncoder(IrisTextEncoder):
             raise ValueError('Iris reference token budget exceeds Qwen context capacity')
 
     @classmethod
-    def from_native(cls,source,*,max_reference_tokens,cancelled=None):
+    def from_native(cls,source,*,max_reference_tokens,cancelled=None,vision_source=None):
         from .generation_references import check_cancelled
         from .reference_loading import preflight_source
         from .text_artifacts import decoder_config
@@ -59,7 +59,7 @@ class IrisReferenceTextEncoder(IrisTextEncoder):
         check_cancelled(cancelled)
         if source.decoder.training or any(p.requires_grad for p in source.decoder.parameters()):
             raise ValueError('Iris generation reference promotion requires a frozen eval decoder')
-        cfg,budget=preflight_source(source.cfg,max_reference_tokens)
+        cfg,budget=preflight_source(source.cfg if vision_source is None else replace(source.cfg,pretrained=vision_source),max_reference_tokens)
         local=Qwen3VLConfig.from_pretrained(cfg.pretrained,local_files_only=True)
         if decoder_config(local.text_config)!=decoder_config(source.decoder.config):
             raise ValueError('Iris reference source disagrees with loaded decoder configuration')

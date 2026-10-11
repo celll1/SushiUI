@@ -16,7 +16,7 @@ from iris_3b_control_worker_test import setup_worker
 @pytest.mark.parametrize("kind", ["standard", "lllite"])
 @pytest.mark.parametrize("te", [False, True])
 @pytest.mark.parametrize("reference", [False, True])
-def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te, reference):
+def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te, reference, transform=None):
     from api import routes
     from api.error_handlers import register_error_handlers
     import database
@@ -25,6 +25,24 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
     from core.pipeline import pipeline_manager
     root=tmp_path/"worker"
     base,dataset_id,_=setup_worker(root,kind,"outpaint",real_text_encoder=te,reference=reference,priority_items=True)
+    if transform:
+        from dataclasses import replace
+        from core.models.iris_3b.loader import load_model,save_model
+        from core.models.iris_3b.vendor.models import IrisDiT
+        from database.models import DatasetItem
+        from PIL import Image
+        _,cfg=load_model(base,dtype=torch.float32)
+        cfg.model=replace(cfg.model,patch_size=16)
+        model=IrisDiT(cfg.model)
+        torch.nn.init.normal_(model.final_layer.linear.weight,std=.03)
+        save_model(model,cfg,base)
+        for filename,color in [('image.png',(100,80,60)),('normal.png',(60,100,80))]:
+            Image.new('RGB',(128,128),color).save(root/'dataset'/filename)
+        engine=create_engine(f"sqlite:///{root/'datasets.db'}")
+        with sessionmaker(bind=engine)() as db:
+            for item in db.query(DatasetItem):item.width=item.height=128
+            db.commit()
+        engine.dispose()
     engines={name:create_engine(f"sqlite:///{root/name}.db") for name in ["training","datasets"]}
     sessions={name:sessionmaker(bind=engine) for name,engine in engines.items()}
     monkeypatch.setattr(database,"TrainingSessionLocal",sessions["training"])
@@ -44,9 +62,10 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
     spawned=[]
     async def spawn(*cmd,**kwargs):
         assert Path(cmd[1]).name=="train_runner.py"
-        env=dict(kwargs["env"],ROOT_DIR=str(root),IRIS_WORKER_STOP_AFTER_STEP="0",
+        env=dict(kwargs["env"],ROOT_DIR=str(root),IRIS_WORKER_STOP_AFTER_STEP="2" if transform and not spawned else "0",
                  IRIS_WORKER_PAUSE_AFTER_STEP=str(pause["step"]),IRIS_WORKER_REAL_TEXT_ENCODER="1" if te or reference else "0",
                  IRIS_WORKER_REFERENCE="1" if reference else "0",IRIS_WORKER_OPTIONS="1",
+                 IRIS_WORKER_TRANSFORM=transform or "",
                  IRIS_WORKER_REFERENCE_EXPECTED="0" if pause["step"]==0 and len(spawned)==2 else "1")
         for name in ["CACHE_DIR","OUTPUTS_DIR","THUMBNAILS_DIR","TRAINING_DIR"]:
             env[name]=str(root/name.lower())
@@ -73,10 +92,20 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
         sample_every_n_steps=0,sample_width=32,sample_height=32,sample_steps=2,sample_sampler="euler",
         dataset_configs=[dict(dataset_id=dataset_id,caption_types=["caption"],filters={})])
     payload.update(param_tracking=True,param_tracking_interval=2,priority_training=dict(entries=[dict(caption_contains='red fox')],multiplier=2,timing='epoch_start'))
+    final_total=12 if transform else 6
+    if transform=='crop':
+        from iris_3b_crop_test import options
+        payload.update(options(0,0), crop_min_short_side_px=64, crop_min_area_ratio=.25,
+            enable_bucketing=True, base_resolutions=[64,128])
+    elif transform=='curriculum':
+        payload.update(enable_bucketing=True, base_resolutions=[128], res_curriculum_enable=True,
+            res_curriculum_warmup_steps=5, res_curriculum_warmup_scale=.5)
     if reference:
         payload.update(use_reference_images=True,train_vision_encoder=False,iris_reference_max_tokens=8,
             use_ema=True,ema_decay=.7,sample_prompts=[dict(positive='red fox',negative='blue dog',
                 reference_image_paths=[str(root/'reference_1.png'),str(root/'reference_0.png')])])
+    if transform:
+        payload["total_steps"]=final_total
     async def scenario():
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url="http://test") as client:
             created=await client.post("/api/v1/training/runs",json=payload)
@@ -96,13 +125,13 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
             duplicate=await client.post(prefix+"/start")
             assert duplicate.status_code in [400,409]
             assert len(spawned)==1
-            first=await finish();assert first.process.returncode==0
+            first=await finish();assert first.process.returncode==(2 if transform else 0)
             import json
             output=Path(start.json()['run']['output_dir'])
             assert json.loads((output/'worker_option_receipt.json').read_text(encoding='utf-8'))['pixels']==[100,100]
             state=await client.get(prefix)
-            assert state.json()["status"]=="completed" and state.json()["current_step"]==2
-            updated=await client.put(prefix,json=payload|dict(total_steps=6,resume_from_checkpoint="latest"))
+            assert state.json()["status"]==("stopped" if transform else "completed") and state.json()["current_step"]==2
+            updated=await client.put(prefix,json=payload|dict(total_steps=final_total,resume_from_checkpoint="latest"))
             assert updated.status_code==200,updated.text
             pause["step"]=4
             start=await client.post(prefix+"/start")
@@ -130,27 +159,33 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
             assert resumed.status_code==200,resumed.text
             final=await finish();assert final.process.returncode==0
             receipt=json.loads((output/'worker_option_receipt.json').read_text(encoding='utf-8'))
-            assert receipt['pixels']==[60,60]
+            assert receipt['pixels']==([60,60,100,100,100,100,60,60] if transform else [60,60])
+            if transform=='curriculum':
+                assert receipt['phases']==['warmup']*2+['normal']*6
+                assert receipt['shapes']==[[1,3,64,64]]*2+[[1,3,128,128]]*6
+            if transform=='crop':
+                assert receipt['crop_windows'] and all(window is not None for window in receipt['crop_windows'])
+                assert any(window[2]<128 or window[3]<128 for window in receipt['crop_windows'])
             assert receipt['tracking_interval']==2
             assert set(receipt['tracking_components'])==({'controlnet','te1'} if te else {'controlnet'})
             state=await client.get(prefix)
-            assert state.json()["status"]=="completed" and state.json()["current_step"]==6
+            assert state.json()["status"]=="completed" and state.json()["current_step"]==final_total
             assert state.json()["resumed_from_step"]==4 and state.json()["last_resumed_at"]
             metrics=await client.get(prefix+"/metrics_db")
             samples=await client.get(prefix+"/samples")
             assert metrics.status_code==200
-            assert [row["step"] for row in metrics.json()["loss"]]==[1,2,3,4,5,6]
+            assert [row["step"] for row in metrics.json()["loss"]]==list(range(1,final_total+1))
             assert samples.status_code==200 and samples.json()["samples"]
             values=metrics.json()
             assert not values['param_update_norm_unet'] and not values['param_cumulative_drift_unet']
             for key,group in [('param_update_norm_controlnet','param_update'),('param_cumulative_drift_controlnet','param_drift')]:
                 series=values['extra_metrics'][key]
-                assert [point['step'] for point in series]==[2,4,6]
+                assert [point['step'] for point in series]==list(range(2,final_total+1,2))
                 assert all(point['value']>0 for point in series)
                 assert values['extra_metric_defs'][key]['family']=='param_change'
                 assert values['extra_metric_defs'][key]['scale_group']==group
             assert bool(values['param_update_norm_te1']) is te
-            final_checkpoint=output/"api_control_step_000006.safetensors"
+            final_checkpoint=output/f"api_control_step_{final_total:06d}.safetensors"
             assert final_checkpoint.is_file()
             if reference:
                 import json
@@ -195,3 +230,9 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
         pool.shutdown(wait=True)
         for engine in engines.values():engine.dispose()
     assert not torch.cuda.is_initialized()
+
+
+@pytest.mark.parametrize('kind',['standard','lllite'])
+@pytest.mark.parametrize('transform',['crop','curriculum'])
+def test_public_priority_transforms_stop_resume_worker(tmp_path,monkeypatch,kind,transform):
+    test_public_create_start_stop_resume_manager(tmp_path,monkeypatch,kind,False,False,transform)

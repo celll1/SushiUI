@@ -19,6 +19,20 @@ created=[]
 reference_states=[]
 def cpu_factory(**kwargs):
     trainer=factory(**(kwargs|dict(device="cpu")))
+    if os.environ.get('IRIS_WORKER_TRANSFORM')=='crop':
+        encode=trainer.encode_image
+        def transformed(image,**params):
+            crop_windows.append(params.get('crop_box'))
+            value=encode(image,**params)
+            if params.get('crop_box'):
+                import numpy as np
+                from PIL import Image
+                cx,cy,cw,ch=params['crop_box']
+                expected=image.convert('RGB').crop((cx,cy,cx+cw,cy+ch)).resize((params['target_width'],params['target_height']),Image.Resampling.LANCZOS)
+                pixels=torch.from_numpy(np.asarray(expected).copy().astype(np.float32)/255).permute(2,0,1).unsqueeze(0)*2-1
+                torch.testing.assert_close(value,pixels,rtol=0,atol=2e-7)
+            return value
+        trainer.encode_image=transformed
     created.append((trainer,{name:value.detach().clone() for name,value in trainer.transformer.state_dict().items()}))
     if os.environ.get('IRIS_WORKER_REFERENCE')=='1':
         vision=trainer.iris_3b_encoder.vision
@@ -40,11 +54,22 @@ if os.environ.get('IRIS_WORKER_REFERENCE')=='1':
         return original_encode(trainer,prompts,**kwargs)
     iris_3b_ops.encode_prompts=encode_training_references
 training_pixels=[]
+training_shapes=[]
+training_phases=[]
+crop_windows=[]
 if os.environ.get('IRIS_WORKER_OPTIONS')=='1':
     from core.training.ops import iris_3b_ops
     original_step=iris_3b_ops.train_step
     def tracked_step(trainer,ctx):
         training_pixels.append(round(float(ctx.latents[0,0,0,0].detach().cpu()+1)*127.5))
+        if os.environ.get('IRIS_WORKER_TRANSFORM'):
+            training_shapes.append(list(ctx.latents.shape))
+            training_phases.append(getattr(trainer,'_rc_current_phase',None))
+            condition=ctx.condition_images
+            assert ctx.use_condition_images and condition.shape==(ctx.latents.shape[0],4,*ctx.latents.shape[-2:])
+            mask=condition[:,3:4]
+            assert bool((mask>=0).all() and (mask<=1).all())
+            torch.testing.assert_close(condition[:,:3],(ctx.latents+1)/2*mask+.5*(1-mask),rtol=0,atol=2e-7)
         return original_step(trainer,ctx)
     iris_3b_ops.train_step=tracked_step
 stop_step=int(os.environ.get("IRIS_WORKER_STOP_AFTER_STEP","0"))
@@ -77,7 +102,7 @@ finally:
         for trainer,_ in created:
             tracker=trainer._param_tracker
             assert tracker is not None
-            receipt=dict(pixels=training_pixels,tracking_interval=tracker.interval,tracking_components=list(tracker.components))
+            receipt=dict(pixels=training_pixels,tracking_interval=tracker.interval,tracking_components=list(tracker.components),shapes=training_shapes,phases=training_phases,crop_windows=crop_windows)
             (trainer.output_dir/'worker_option_receipt.json').write_text(json.dumps(receipt),encoding='utf-8')
     expected_references=os.environ.get('IRIS_WORKER_REFERENCE_EXPECTED','1')=='1'
     if reference_states:

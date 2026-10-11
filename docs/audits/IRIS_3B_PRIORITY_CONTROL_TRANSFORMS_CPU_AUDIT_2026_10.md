@@ -48,3 +48,7 @@ are now consistent. Future worker and official-weight acceptance remains separat
 Final gates: the 387-row generated option census passes --check; OpenAPI YAML
 parses and git diff --check passes. Main remains at 7d24f293 with only its
 preexisting untracked cache directory.
+
+Worker follow-up: [IRIS_3B_PRIORITY_CONTROL_TRANSFORMS_WORKER_CPU_AUDIT_2026_10.md](IRIS_3B_PRIORITY_CONTROL_TRANSFORMS_WORKER_CPU_AUDIT_2026_10.md) closes the separate native
+Standard/LLLite crop/curriculum public-worker lifecycle subset. Reference/decoder,
+live WebSocket, numerical worker equivalence and GPU gates remain.

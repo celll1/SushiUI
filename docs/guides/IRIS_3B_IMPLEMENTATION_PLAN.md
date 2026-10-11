@@ -562,3 +562,11 @@ crop/bucket and resolution curriculum. Exact RGB suffixes, phase/merge counts,
 merged base and adapter states match continuous training. ReLoRA frontend
 fallbacks now read startup API defaults. See
 [receipt](../audits/IRIS_3B_PRIORITY_RELORA_CPU_AUDIT_2026_10.md) for scope and remaining worker/GPU/UI gates.
+
+### Control priority transforms through the public worker (2026-10-11)
+
+Standard/LLLite crop and resolution curriculum each pass public manager/runner
+stop/latest continuation with priority repeat2 and MNT2/GAS2. Four cases verify
+actual condition RGB, crop windows, phase canvases, frozen base and persistent
+metrics through12 worker launches. See [receipt](../audits/IRIS_3B_PRIORITY_CONTROL_TRANSFORMS_WORKER_CPU_AUDIT_2026_10.md).
+Live WebSocket, official-weight GPU and broader compositions remain separate.

@@ -32,13 +32,17 @@ def request_controls(params, *, input_image=None, known_mask=None):
     if images is None:images=[]
     if not isinstance(configs,list) or not isinstance(images,list):
         raise ValueError("Iris controls require lists of configs and decoded images")
+    from api.controlnet_inputs import resolve_controlnet_item
+    configs=[resolve_controlnet_item(config,native=True) for config in configs]
+    if any(config["is_style_transfer"] for config in configs):
+        if not params.get("style_transfer") and not params.get("style_transfers"):
+            raise ValueError("Iris style entries require decoded style references")
+        configs=[config for config in configs if not config["is_style_transfer"]]
     if not configs:
         if images:raise ValueError("Iris control images require matching configs")
         return []
     if images and len(images)!=len(configs):
         raise ValueError("Iris controls require one decoded image per config")
-    from api.controlnet_inputs import resolve_controlnet_item
-    configs=[resolve_controlnet_item(config,native=True) for config in configs]
     from core.extensions.controlnet_preprocessor import ControlNetPreprocessor
     processor=ControlNetPreprocessor(device="cpu")
     result=[]

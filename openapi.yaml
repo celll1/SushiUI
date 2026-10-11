@@ -717,7 +717,11 @@ paths:
           its block), `"offloaded"` (the branch is recursively packed with its
           block), or `"not_applicable"`. Ordinary LoRA is unaffected either way.
         Native Iris Standard/LLLite ControlNet is accepted by the image-generation
-        routes; reference style transfer remains unsupported. Iris controls require
+        routes. Iris reference style uses native RGB references with main-stream GQA
+        capture/injection per evaluation, conditional CFG ownership, step gating, late
+        release and ordered stack/common_concept references. Active style disables
+        Spectrum/FBCache with a warning. Independent style guidance, nonzero reference
+        RoPE offsets and reserved frame RoPE remain unsupported. Iris controls require
         architecture-bound artifacts, including matching saved U-Net topology.
 
         * `arch_display_names` — architecture id -> its user-facing spelling
@@ -12336,6 +12340,21 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
 
 components:
+  examples:
+    IrisReferenceStyle:
+      summary: Iris ordered RGB style entry for the controlnets JSON array
+      value:
+        model_path: __style_transfer__
+        strength: 0.75
+        start_step: 0
+        end_step: 1000
+        is_lllite: false
+        is_style_transfer: true
+        enable_preprocessor: false
+        style_adain_strength: 0.6
+        style_combine_mode: stack
+        image_base64: iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFElEQVR4nGN0q9jHAAZMEIqBgQEAGnwBgDA4niYAAAAASUVORK5CYII=
+        style_blocks: 12-23
   securitySchemes:
     bearerAuth:
       type: http
@@ -21060,6 +21079,11 @@ components:
       type: object
       additionalProperties: true
       properties:
+        generation_style_block_max:
+          type: integer
+          minimum: 0
+          description: "Loaded Iris main-stream final block index for reference style selection."
+          example: 23
         generation_block_swap_max:
           type: integer
           minimum: 0
@@ -23602,6 +23626,81 @@ components:
           $ref: '#/components/schemas/ControlNetItemDefaults/properties/use_input_image'
         preprocessor_params:
           $ref: '#/components/schemas/ControlNetItemDefaults/properties/preprocessor_params'
+        style_transfer_type:
+          type: string
+          nullable: true
+          default: null
+          description: "Reference recipe label; style or character. Explicit knobs determine Iris injection."
+        style_combine_mode:
+          type: string
+          nullable: true
+          default: null
+          description: "Ordered references: stack or common_concept; first style entry selects the mode."
+        style_adain_strength:
+          type: number
+          nullable: true
+          default: null
+          description: "Image Q/K AdaIN blend, within [0,1] for Iris."
+        style_blocks:
+          type: string
+          nullable: true
+          default: null
+          description: "Inclusive main-stream lo-hi block range. Iris validates against loaded main blocks."
+        style_high_scale_start:
+          type: number
+          nullable: true
+          default: null
+          description: "Initial high-frequency reference K scale."
+        style_high_scale_end:
+          type: number
+          nullable: true
+          default: null
+          description: "Final high-frequency reference K scale."
+        style_low_scale_start:
+          type: number
+          nullable: true
+          default: null
+          description: "Initial low-frequency reference K scale."
+        style_low_scale_end:
+          type: number
+          nullable: true
+          default: null
+          description: "Final low-frequency reference K scale."
+        style_beta:
+          type: number
+          nullable: true
+          default: null
+          description: "Nonnegative frequency-curve exponent."
+        style_value_mode:
+          type: string
+          nullable: true
+          default: null
+          description: "target_adain or ref_raw reference Value conditioning."
+        style_value_adain_strength:
+          type: number
+          nullable: true
+          default: null
+          description: "Reference Value AdaIN blend, within [0,1] for Iris."
+        style_ref_value_mix:
+          type: number
+          nullable: true
+          default: null
+          description: "Raw reference Value mix, within [0,1] for Iris."
+        style_late_release:
+          type: number
+          nullable: true
+          default: null
+          description: "Progress fraction after which Iris fades injection linearly to zero; 0 disables fade, 1 leaves it active through the last step."
+        style_rope_offset:
+          type: integer
+          nullable: true
+          default: null
+          description: "Reference positional offset. Iris accepts only null or zero."
+        style_guidance_scale:
+          type: number
+          nullable: true
+          default: null
+          description: "Independent style guidance. Iris accepts only null or zero; other architectures may add a guidance pass."
       description: >-
         One controlnets JSON entry (or corresponding uploaded condition image).
         Omitted fields resolve from controlnet_item schema defaults. Native Iris
@@ -23612,9 +23711,15 @@ components:
         img2img mask control still requires explicit alpha or a mask.
         preprocessor_params carries the same arguments used by preview. Strength must be finite;
         integer bounds must satisfy 0 <= start_step <= end_step <= 1000. Layer
-        weights use exact native projection names. Separate control prompts,
-        style transfer and reference guide are unsupported for native Iris.
-        Invalid native input uses ErrorResponse with HTTP422 and code iris_control_invalid.
+        weights use exact native projection names. Separate control prompts
+        and reference guide are unsupported for native Iris controls. Entries with
+        is_style_transfer=true instead prepare RGB style references without loading
+        a ControlNet artifact. Style values must be finite/nonnegative, blend values
+        lie within [0,1], and style_blocks is an inclusive main-stream lo-hi range.
+        Independent style guidance and nonzero RoPE offsets are refused. Mixed
+        control/reference/input-reuse modes on a style entry are refused.
+        Invalid native settings use ErrorResponse with HTTP422 and code iris_control_invalid;
+        missing/invalid style images or loaded-model style block-range violations use HTTP422 and code iris_style_invalid.
         When enabled, shared preprocessing runs on RGB and preserves the known
         alpha channel; disabling preprocessing consumes the supplied image.
       example:

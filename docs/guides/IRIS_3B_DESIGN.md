@@ -4735,7 +4735,8 @@ or invalid images with422 before publishing output. Base64 and input reuse keep
 their existing request contracts.
 
 The generation capability table no longer claims native ControlNet is ignored.
-Reference style transfer remains unsupported. Existing selector badges, native
+At that control receipt, reference style was still unsupported; the public RGB
+reference-style section below supersedes that boundary. Existing selector badges, native
 RGB/RGBA help, layer weights and request serialization continue to apply; no
 frontend default or parameter type changed. Static frontend review confirms all
 image panels forward controls, reuse clears stale base64, disabled/cancellation
@@ -6022,3 +6023,49 @@ Nonzero reference RoPE offsets, separate style guidance and reserved frame RoPE
 pairs are explicitly refused by this foundation. Step gating and late release
 still require the executor; validating their config does not implement them.
 See `docs/audits/IRIS_3B_STYLE_ATTENTION_CPU_AUDIT_2026_10.md`.
+
+## Public RGB reference style generation (2026-10-11)
+
+The public style executor supersedes the foundation's pending sampler/API/UI
+boundary. Decoded `style_transfers` take precedence over the legacy single
+reference, preserving input order and the first-entry combine mode. References
+are resized to the native RGB canvas, with independent deterministic CPU noise
+that does not consume the target generator. Every real model evaluation uses
+its actual sigma; Heun correctors capture again. The current positive encoding
+and active adapters apply to reference and target. Scene Control/NAG apply only
+to the target, while style injection selects the positive CFG batch slice.
+
+Per-reference 0–1000 gates use effective denoising-step progress. For
+0 < late_release < 1, strengths fade linearly after that fraction to zero at
+progress 1; zero disables fade and one stays active through the last step.
+The style/character label is retained as metadata; explicit knobs select the
+recipe. No automatic character preset is claimed. Main-only post-RoPE capture
+uses the architecture's interwoven frequency curve and native GQA.
+
+| Surface | Implementation | Evidence / remaining acceptance |
+|---|---|---|
+| Native RGB style references | Private deterministic noise, per-evaluation sigma | CPU repeatability and RNG ownership |
+| CFG, Euler/Heun/DPM++ | Conditional-only injection; corrector recapture | Actual generated pixel effects and sigma/branch observers |
+| Ordered multi-reference | stack/common_concept, Q/K and Value conditioning | CPU generation and attention kernels |
+| Step gates / late release / zero style | Gated capture, strength fade, exact zero no-op | CPU independent-strength observer and baseline image equality |
+| Txt2Img/Img2Img/Inpaint/Outpaint API | Base64 style extraction, PNG/gallery/hash publication | Actual ASGI routes; hard-mask preservation |
+| Native Control composition | Separate style/control entries, target-only scene control | Actual Standard/LLLite RGB/RGBA public requests |
+| Packed and rewired models | Native main hooks | CPU raw-byte/repeat-output cases for floating, INT8, ConvRot, E4M3, E5M2 × native/residual/hybrid |
+| NAG / LoRA / immutable swap | Shared target NAG, current adapters on both passes, frozen conductor | Bounded CPU actual-composition cases; physical CUDA still pending |
+| Spectrum / FBCache | Warn and disable for requests with active-strength style | Warning codes and actual-pass image equivalence |
+| Cancellation / exceptions | Per-evaluation stores and scope, request executor cleanup | Mid-capture cancellation and subsequent request parity |
+| Frontend | Shared selector, loaded style block bounds, unsupported-value clear actions, temporary image transport in all four panels | Actual Node contract + static TSX review; owner build/browser pending |
+
+`generation_style_block_max` reports the final main block index (official 23).
+Native API intake validates style syntax, finite/range values and mixed-mode
+refusals, then validates against the loaded model before launching generation.
+Invalid images and loaded-model style violations return HTTP422 with
+iris_style_invalid; native setting validation uses iris_control_invalid.
+No actual ControlNet artifact is loaded for a style-only entry.
+
+Independent style guidance, nonzero reference RoPE offsets, reserved frame RoPE
+and Reference Guide remain unavailable. API and selector make that boundary
+explicit. Extra reference forwards and transient Q/K/V stores add compute and
+memory; physical GPU cost/quality, scheduled text-adapter/Control-decoder
+combinations and owner UI/build remain open. The CPU audit is
+`docs/audits/IRIS_3B_STYLE_GENERATION_CPU_AUDIT_2026_10.md`.

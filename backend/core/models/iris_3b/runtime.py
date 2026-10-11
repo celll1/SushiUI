@@ -24,7 +24,7 @@ def training_loss(model, cfg, pixels, embeddings, mask, *, timestep_idx=None, no
 @torch.no_grad()
 def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, seed,
            device, sampler, strength=1.0, source=None, mask=None, step_callback=None,
-           cancelled=None, before_step=None, guidance=None, fix_steps=None, outpaint_noise_init=False, nag_negative=None, attention_type=None, schedule_type=None, control_context=None, conditioning_provider=None, spectrum_params=None, forecast_identity=None):
+           cancelled=None, before_step=None, guidance=None, fix_steps=None, outpaint_noise_init=False, nag_negative=None, attention_type=None, schedule_type=None, control_context=None, conditioning_provider=None, spectrum_params=None, forecast_identity=None, style_executor=None):
     from .sampling_schedule import time_grid, validate_schedule
     schedule_type = validate_schedule(schedule_type)
     controls = resolve_guidance(guidance)
@@ -107,7 +107,7 @@ def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, s
         if cancelled is not None and cancelled():
             raise IrisCancelled("Iris generation cancelled")
     evaluation_phase=0
-    def actual_predict(x, time, text):
+    def plain_predict(x, time, text):
         check_cancel()
         selected_mask = cond_mask if text is cond else cfg_mask
         sigma=float(time[0])/cfg.flow.num_train_timesteps
@@ -121,6 +121,12 @@ def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, s
                 output=model(torch.cat([x,x[start:start+batch]]).to(dtype),torch.cat([time,time[start:start+batch]]),torch.cat([text,nag_text]),y_mask=torch.cat([selected_mask,nag_mask]),**control_kwargs(x.shape[0]//batch+1)).x
             return output[:x.shape[0]].float()
         return model(x.to(dtype), time, text, y_mask=selected_mask,**control_kwargs(x.shape[0]//batch)).x.float()
+    def actual_predict(x,time,text):
+        if style_executor is None or not style_executor.enabled:return plain_predict(x,time,text)
+        first=0 if text is cond else batch
+        return style_executor.predict(lambda:plain_predict(x,time,text),
+            sigma=float(time[0])/cfg.flow.num_train_timesteps,time=time,
+            positive=cond,positive_mask=cond_mask,first=first,batch=batch)
     def predict(x,time,text):
         check_cancel()
         sigma=float(time[0])/cfg.flow.num_train_timesteps
@@ -148,7 +154,7 @@ def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, s
     total = len(grid) - 1
     from .spectrum import OutputForecast
     from api.generation_status import add_warning
-    guard_reason="ControlNet" if control_context is not None else "untracked dynamic conditioning" if conditioning_provider is not None and forecast_identity is None else None
+    guard_reason="reference style" if style_executor is not None and style_executor.enabled else "ControlNet" if control_context is not None else "untracked dynamic conditioning" if conditioning_provider is not None and forecast_identity is None else None
     forecasting=OutputForecast(spectrum_params,total,warn=lambda message,code:add_warning(message,code=code),guard_reason=guard_reason)
     from .fbcache import FirstBlockForecast
     first_block=FirstBlockForecast(spectrum_params,total,warn=lambda message,code:add_warning(message,code=code),
@@ -169,6 +175,7 @@ def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, s
         forecasting.begin_step(index-1,identity)
         first_block.begin_step(index-1,identity)
         evaluation_phase=0
+        if style_executor is not None:style_executor.begin_step(index-1,total)
         if mask is not None:
             known = (1 - s) * source + s * noise
             x = mask * x + (1 - mask) * known

@@ -463,6 +463,7 @@ export interface MingGlobalSummaryInfo {
 
 export interface ModelInfo {
   generation_block_swap_max?: number;
+  generation_style_block_max?: number;
   loaded_video_constraints?: VideoConstraints;
   source_type: string;
   source: string;
@@ -699,6 +700,11 @@ export interface ControlNetConfig {
   use_input_image?: boolean;
   preprocessor_params?: ControlNetPreprocessorParams | null;
   is_style_transfer?: boolean;
+  style_transfer_type?: "style" | "character";
+  style_high_scale_start?: number;
+  style_high_scale_end?: number;
+  style_low_scale_start?: number;
+  style_value_adain_strength?: number;
   style_adain_strength?: number;
   style_blocks?: string;
   style_low_scale_end?: number;
@@ -706,7 +712,7 @@ export interface ControlNetConfig {
   style_value_mode?: string;
   style_ref_value_mix?: number;
   style_late_release?: number;
-  style_rope_offset?: boolean;
+  style_rope_offset?: number;
   style_combine_mode?: string;  // "stack" | "common_concept" — multi-reference combine mode (N-ref style transfer only)
   style_guidance_scale?: number;  // extra guidance pass strengthening style independently of cfg_scale (0/undefined = off)
 }

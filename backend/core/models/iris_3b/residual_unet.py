@@ -176,7 +176,8 @@ def configure_training_topology(model,config,**kwargs):
 
 def generation_model_info(model):
     from core.rewiring.parameters import parameter_counts
-    return dict(generation_block_swap_max=len(model.blocks)+len(model.pixel_blocks or [])-1,
+    return dict(generation_style_block_max=len(model.blocks)-1,
+        generation_block_swap_max=len(model.blocks)+len(model.pixel_blocks or [])-1,
         dit_rewiring_spec=getattr(model,'_residual_unet_spec',None),
         dit_rewiring_token_stride=model.cfg.patch_size,
         dit_rewiring_parameter_counts=parameter_counts('iris_3b',native_config(model.cfg)))

@@ -16,7 +16,7 @@ import os
 def process_controlnet_configs(
     controlnet_configs: List[Dict],
     generation_type: str = "txt2img", *, preserve_style_alpha: bool = False, strict_native: bool = False,
-    uploaded_images: Optional[List[bytes]] = None
+    uploaded_images: Optional[List[bytes]] = None, native_style_model=None
 ) -> "tuple[List[Dict], Optional[Dict], List[Dict], str]":
     """
     Decode condition images with their matching ControlNet settings.
@@ -81,10 +81,13 @@ def process_controlnet_configs(
             continue
         if cn_config.get("is_style_transfer"):
             if not cn_config.get("image_base64"):
+                if strict_native:
+                    from api.error_handlers import APIError
+                    raise APIError("Iris style requires a reference image",status_code=422,code="iris_style_invalid")
                 print(f"[ControlNet {idx}] WARNING: is_style_transfer entry has no image_base64; skipping.")
                 continue
             try:
-                image_data = base64.b64decode(cn_config["image_base64"])
+                image_data = base64.b64decode(cn_config["image_base64"],validate=strict_native)
                 image = Image.open(BytesIO(image_data)).convert("RGBA" if preserve_style_alpha else "RGB")
                 print(f"[StyleTransfer {idx}] Reference image decoded successfully: {image.size}")
                 entry = {
@@ -128,6 +131,9 @@ def process_controlnet_configs(
                     style_transfer = entry
                     style_combine_mode = str(cn_config.get("style_combine_mode", "stack") or "stack")
             except Exception as e:
+                if strict_native:
+                    from api.error_handlers import APIError
+                    raise APIError("Invalid Iris style reference image",status_code=422,code="iris_style_invalid") from e
                 print(f"[StyleTransfer {idx}] Error decoding reference image: {e}")
             continue
 
@@ -180,6 +186,12 @@ def process_controlnet_configs(
             if entry.get("adain_strength") is None:
                 entry["adain_strength"] = 0.0
 
+    if strict_native and native_style_model is not None and style_transfers:
+        from core.models.iris_3b.style_generation import normalize_styles
+        try:normalize_styles(native_style_model,dict(style_transfers=style_transfers,style_combine_mode=style_combine_mode))
+        except ValueError as exc:
+            from api.error_handlers import APIError
+            raise APIError(str(exc),status_code=422,code="iris_style_invalid") from exc
     print(f"[Routes] Total controlnet_images added to params: {len(controlnet_images)}")
     return controlnet_images, style_transfer, style_transfers, style_combine_mode
 

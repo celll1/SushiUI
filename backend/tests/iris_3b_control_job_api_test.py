@@ -195,4 +195,4 @@ def test_native_generation_capability_matches_http_execution(client):
     response=connection.request("GET","/api/v1/schema/arch-capabilities")
     assert response.status_code==200,response.text
     unsupported=response.json()["unsupported"]["iris_3b"]
-    assert "controlnets" not in unsupported and "style_transfer" in unsupported
+    assert "controlnets" not in unsupported and "style_transfer" not in unsupported

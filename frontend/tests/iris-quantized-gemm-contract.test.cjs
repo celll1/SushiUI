@@ -144,3 +144,20 @@ test('Iris block-swap settings follow loaded execution-unit bounds in all panels
     assert.match(file,/generation_block_swap_max !== 0 &&/);
   }
 });
+
+test('served Iris style support reaches common selector and all image operation paths', () => {
+  assert.equal(helpers.archSupportsFeature(caps,'iris_3b','style_transfer'),true);
+  const selector=fs.readFileSync(path.resolve(__dirname,'../src/components/common/ControlNetSelector.tsx'),'utf8');
+  assert.match(selector,/conditionalStyleOnly = mingNativeConditioning \|\| irisNativeConditioning/);
+  assert.match(selector,/disabled=\{disabled \|\| conditionalStyleOnly\}/);
+  assert.match(selector,/!irisNativeConditioning && <Button/);
+  assert.match(selector,/modelInfo\?\.generation_style_block_max/);
+  assert.match(selector,/style_rope_offset: 0/);
+  assert.match(selector,/reference pass per active image per evaluation/);
+  assert.equal(ts.createSourceFile('ControlNetSelector.tsx',selector,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX).parseDiagnostics.length,0);
+  const api=fs.readFileSync(path.resolve(__dirname,'../src/utils/api.ts'),'utf8');
+  for (const operation of ['txt2img','img2img','inpaint','outpaint']) {
+    assert.ok(api.includes(`loadControlNetImages(params.controlnets, "${operation}_controlnet_collapsed")`));
+  }
+  assert.match(api,/style_rope_offset\?: number/);
+});

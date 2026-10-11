@@ -31,11 +31,46 @@ def resolve_controlnet_item(config,*,native=False):
     for key in ("image_base64","prompt","preprocessor"):
         if result[key] is not None and not isinstance(result[key],str):
             raise ValueError(f"Iris control {key} requires a string or null")
-    if result["is_reference_guide"] or result["is_style_transfer"]:
-        raise ValueError("Iris native control does not implement reference-guide/style-transfer semantics")
+    if result["is_style_transfer"]:
+        validate_native_style_item(result)
+        return result
+    if result["is_reference_guide"]:
+        raise ValueError("Iris native control does not implement reference-guide semantics")
     if result["prompt"]:raise ValueError("Iris image-only LLLite does not accept a separate control prompt")
     if result["preprocessor_params"] is not None:
         from .controlnet_preprocessors import resolve_preprocessor_params
         resolve_preprocessor_params(result["preprocessor_params"])
         result["preprocessor_params"]=dict(result["preprocessor_params"])
     return result
+
+
+def validate_native_style_item(result):
+    import re
+    if result["strength"]<0:raise ValueError("Iris style strength must be nonnegative")
+    if result["is_reference_guide"] or result["is_lllite"] or result["use_input_image"]:
+        raise ValueError("Iris style cannot combine control/reference/input-reuse modes")
+    if result["layer_weights"] is not None or result["prompt"] or result["preprocessor"] or result["preprocessor_params"]:
+        raise ValueError("Iris style does not accept control weights, prompts or preprocessors")
+    if result.get("style_transfer_type") not in (None,"style","character"):
+        raise ValueError("Iris style transfer type is unsupported")
+    if result.get("style_combine_mode") not in (None,"stack","common_concept"):
+        raise ValueError("Iris style combine mode is unsupported")
+    fractions=("style_adain_strength","style_value_adain_strength","style_ref_value_mix","style_late_release")
+    for key in fractions+("style_high_scale_start","style_high_scale_end","style_low_scale_start","style_low_scale_end","style_beta"):
+        value=result.get(key)
+        if value is not None and (not finite_number(value) or value<0 or key in fractions and value>1):
+            raise ValueError(f"Iris {key} requires a finite nonnegative value"+(" within [0,1]" if key in fractions else ""))
+    if result.get("style_value_mode") not in (None,"target_adain","ref_raw"):
+        raise ValueError("Iris style value mode is unsupported")
+    blocks=result.get("style_blocks")
+    if blocks is not None and blocks!="":
+        if not isinstance(blocks,str) or not re.fullmatch(r"\d+-\d+",blocks.strip()):
+            raise ValueError("Iris style blocks require an inclusive lo-hi main-block range")
+        first,last=map(int,blocks.split("-"))
+        if first>last:raise ValueError("Iris style block bounds must be ordered")
+    offset=result.get("style_rope_offset")
+    if offset is not None and (type(offset) is not int or offset!=0):
+        raise ValueError("Iris nonzero style RoPE offsets are not implemented")
+    guidance=result.get("style_guidance_scale")
+    if guidance is not None and (not finite_number(guidance) or guidance!=0):
+        raise ValueError("Iris separate style guidance is not implemented")

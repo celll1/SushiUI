@@ -1646,6 +1646,7 @@ async def generate_txt2img(
                 generation_type="txt2img",
                 preserve_style_alpha=bool(pipeline_manager.is_ming_image_01_model),
                 strict_native=bool(getattr(pipeline_manager,"is_iris_3b_model",False)),
+                native_style_model=(getattr(pipeline_manager,"iris_3b_components",None) or {}).get("transformer"),
                 uploaded_images=uploaded_conditions
             )
             processed_controlnet_images.extend(decoded_conditions)
@@ -2451,7 +2452,8 @@ async def generate_img2img(
             controlnet_configs,
             generation_type="img2img",
             preserve_style_alpha=bool(pipeline_manager.is_ming_image_01_model),
-            strict_native=bool(getattr(pipeline_manager,"is_iris_3b_model",False))
+            strict_native=bool(getattr(pipeline_manager,"is_iris_3b_model",False)),
+            native_style_model=(getattr(pipeline_manager,"iris_3b_components",None) or {}).get("transformer")
         )
 
         tipo_config_dict = json.loads(tipo_config) if tipo_config else {}
@@ -7954,7 +7956,8 @@ async def generate_inpaint(
             controlnet_configs,
             generation_type="inpaint",
             preserve_style_alpha=bool(pipeline_manager.is_ming_image_01_model),
-            strict_native=bool(getattr(pipeline_manager,"is_iris_3b_model",False))
+            strict_native=bool(getattr(pipeline_manager,"is_iris_3b_model",False)),
+            native_style_model=(getattr(pipeline_manager,"iris_3b_components",None) or {}).get("transformer")
         )
 
         tipo_config_dict = json.loads(tipo_config) if tipo_config else {}
@@ -8639,7 +8642,8 @@ async def generate_outpaint(
             controlnet_configs,
             generation_type="outpaint",
             preserve_style_alpha=bool(pipeline_manager.is_ming_image_01_model),
-            strict_native=bool(getattr(pipeline_manager,"is_iris_3b_model",False))
+            strict_native=bool(getattr(pipeline_manager,"is_iris_3b_model",False)),
+            native_style_model=(getattr(pipeline_manager,"iris_3b_components",None) or {}).get("transformer")
         )
 
         tipo_config_dict = json.loads(tipo_config) if tipo_config else {}

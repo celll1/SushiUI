@@ -192,7 +192,20 @@ combinations and owner frontend build/browser acceptance remain open.
 
 Main-stream Q/K/V capture/injection now has an Iris-specific interwoven RoPE
 curve and explicit conditional-batch ownership, with GQA and native/residual/
-hybrid CPU evidence. Public style transfer remains pending until pixel-reference
-preparation, per-evaluation capture (including Heun), actual CFG/NAG/control/
-forecast ownership, request cleanup and frontend/API contracts are connected.
-The attention foundation is a partial implementation, not public acceptance.
+hybrid CPU evidence. The initial foundation receipt was internal-only. The public
+executor update below supersedes its pending sampler/API/UI boundary.
+
+### Public reference style update (2026-10-11)
+
+Iris now prepares native RGB style references with private deterministic noise,
+captures at every predictor/corrector sigma, injects only into the conditional
+branch, honors step gates and linear late release, combines ordered references,
+and clears stores/hooks on cancellation or exceptions. API intake splits style
+entries from actual controls, validates loaded block bounds before generation,
+and publishes image/gallery metadata through all four image routes. The common
+frontend selector exposes style and loaded main-block bounds, clarifies cost,
+and disables/clears unavailable independent guidance and reference RoPE offsets.
+Style disables Spectrum/FBCache with warnings. CPU composition receipts cover
+packed/residual/hybrid, NAG, immutable swap, actual LoRA and Standard/LLLite RGB/
+RGBA controls. Official-weight CUDA memory/quality/speed, scheduled text-adapter
+composition and owner frontend build/browser acceptance remain open gates.

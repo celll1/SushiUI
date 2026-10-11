@@ -38,6 +38,11 @@ export interface ControlNetConfig {
   use_input_image?: boolean;
   preprocessor_params?: ControlNetPreprocessorParams | null;
   is_style_transfer?: boolean;
+  style_transfer_type?: "style" | "character";
+  style_high_scale_start?: number;
+  style_high_scale_end?: number;
+  style_low_scale_start?: number;
+  style_value_adain_strength?: number;
   style_adain_strength?: number;
   style_blocks?: string;
   style_low_scale_end?: number;
@@ -45,7 +50,7 @@ export interface ControlNetConfig {
   style_value_mode?: string;
   style_ref_value_mix?: number;
   style_late_release?: number;
-  style_rope_offset?: boolean;
+  style_rope_offset?: number;
   style_combine_mode?: string;  // "stack" | "common_concept" — multi-reference combine mode (N-ref style transfer only)
   style_guidance_scale?: number;  // extra guidance pass strengthening style independently of cfg_scale (0/undefined = off)
 }
@@ -193,6 +198,7 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
   const qwenImage21NativeConditioning = modelInfo?.type === "qwen_image_21";
   const irisNativeConditioning = modelInfo?.type === "iris_3b";
   const mingNativeConditioning = modelInfo?.type === "ming_image_01";
+  const conditionalStyleOnly = mingNativeConditioning || irisNativeConditioning;
   const [availableControlNets, setAvailableControlNets] = useState<Array<{ path: string; name: string }>>([]);
   const [editingImageIndex, setEditingImageIndex] = useState<number | null>(null);
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
@@ -990,12 +996,18 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
                         value={cn.style_blocks ?? ""}
                         onChange={(e) => updateControlNet(index, { style_blocks: e.target.value })}
                         disabled={disabled}
-                        placeholder="Automatic mid-late blocks (or e.g. 7-27)"
+                        placeholder={irisNativeConditioning && modelInfo?.generation_style_block_max != null ? `Automatic mid-late blocks (valid 0-${modelInfo.generation_style_block_max})` : "Automatic mid-late blocks (or e.g. 7-27)"}
                         className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-gray-100 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
                       />
                     </div>
                     <div>
-                      {mingNativeConditioning && (cn.style_guidance_scale ?? 0) > 0 && (
+                      {irisNativeConditioning && cn.style_rope_offset != null && cn.style_rope_offset !== 0 && (
+                        <button type="button" disabled={disabled} className="text-sm text-amber-300"
+                          onClick={() => updateControlNet(index, { style_rope_offset: 0 })}>
+                          Clear unsupported reference RoPE offset from this entry
+                        </button>
+                      )}
+                      {conditionalStyleOnly && (cn.style_guidance_scale ?? 0) !== 0 && (
                         <button type="button" disabled={disabled} className="text-sm text-amber-300"
                           onClick={() => updateControlNet(index, { style_guidance_scale: 0 })}>
                           Clear unsupported Style Guidance from this entry
@@ -1008,10 +1020,10 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
                         step={0.5}
                         value={cn.style_guidance_scale ?? 0}
                         onChange={(e) => updateControlNet(index, { style_guidance_scale: parseFloat(e.target.value) })}
-                        disabled={disabled || mingNativeConditioning}
+                        disabled={disabled || conditionalStyleOnly}
                       />
                       <p className="text-xs text-gray-400 mt-1">
-                        {mingNativeConditioning ? "Ming uses conditional-branch style injection; independent Style Guidance is unavailable." : "Adds an extra guidance pass that strengthens style independently of the CFG scale (0 = off, classic behavior)."}
+                        {conditionalStyleOnly ? `${irisNativeConditioning ? "Iris" : "Ming"} uses conditional-branch style injection; independent Style Guidance is unavailable.` : "Adds an extra guidance pass that strengthens style independently of the CFG scale (0 = off, classic behavior)."}
                         Useful when CFG is low or the style looks weak. Higher values increase style strength; very high values may erode content.
                       </p>
                     </div>
@@ -1242,6 +1254,11 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
           captures target K/V with normal attention; Layer frame zero is excluded
           from direct style statistics. Partition mode cannot use either option.
         </p>}
+        {irisNativeConditioning && <p className="text-xs text-amber-300">
+          Iris transfers style from RGB references in its main attention blocks.
+          Active style disables Spectrum/FBCache and adds one reference pass per active image per evaluation.
+          Reference Guide, independent Style Guidance and nonzero reference RoPE offsets are unavailable.
+        </p>}
         {/* Add ControlNet / Reference Guide Buttons */}
         <div className="flex gap-2">
           {!qwenImage21NativeConditioning && !mingNativeConditioning && (
@@ -1254,14 +1271,14 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
               + Add ControlNet
             </Button>
           )}
-          <Button
+          {!irisNativeConditioning && <Button
             onClick={addReferenceGuide}
             disabled={disabled || !generationDefaults?.reference_guide}
             variant="secondary"
             className="flex-1"
           >
             + Reference Guide
-          </Button>
+          </Button>}
           <Button
             onClick={addStyleTransfer}
             disabled={disabled || !generationDefaults?.style_transfer}

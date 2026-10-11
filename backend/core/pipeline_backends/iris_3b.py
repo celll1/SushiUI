@@ -36,7 +36,7 @@ class Iris3BMixin:
     def _iris_3b_preflight(self, params):
         if not self.iris_3b_components:
             raise RuntimeError("Iris-3B is not loaded")
-        for key in ("style_transfer", "style_transfers", "vae_path",
+        for key in ("vae_path",
                     "use_torch_compile", "input_latent_id", "vae_tiling"):
             if params.get(key):
                 raise ValueError(f"Iris-3B {key} integration is pending")
@@ -62,6 +62,8 @@ class Iris3BMixin:
         resolve_fbcache(resolved)
         from core.models.iris_3b.generation_memory import validate as validate_memory
         validate_memory(self.iris_3b_components["transformer"],resolved,self.device)
+        from core.models.iris_3b.style_generation import normalize_styles
+        normalize_styles(self.iris_3b_components["transformer"],resolved)
         validate_selection(resolved['attention_type'])
         if resolved['attention_impl']!='conduit':
             raise ValueError("Iris attention_impl requires conduit")
@@ -123,12 +125,14 @@ class Iris3BMixin:
             from core.extensions.controlnet_manager import controlnet_manager
             from core.models.iris_3b.attention import attention_backend
             from core.models.iris_3b.generation_memory import ModelPlacement
+            from core.models.iris_3b.style_generation import generation_styles
             with attention_backend(model,params['attention_type']), generation_controls(
                     model,controls,width=width,height=height,device=self.device,manager=controlnet_manager,
                     encoder=encoder) as control, generation_adapters(model,params.get("loras"),
                     decoder=getattr(encoder,"decoder",None),
                     resolve_path=lora_manager._resolve_lora_path,
-                    warn=lambda message,code:add_warning(message,code)) as adapters, ModelPlacement(model,params,self.device) as placement:
+                    warn=lambda message,code:add_warning(message,code)) as adapters, ModelPlacement(model,params,self.device) as placement, generation_styles(model,params,width=width,height=height,seed=seed,
+                    cancelled=lambda:self.cancel_requested) as styles:
                 last_state = object()
                 last_conditioning = None
                 def conditioning(index,total):
@@ -164,7 +168,7 @@ class Iris3BMixin:
                     nag_negative=nag_negative,attention_type=params["attention_type"],
                     schedule_type=params["schedule_type"],control_context=control,
                     conditioning_provider=conditioning if adapters.has_text_adapters else None,
-                    spectrum_params=params,forecast_identity=adapters.forecast_identity)
+                    spectrum_params=params,forecast_identity=adapters.forecast_identity,style_executor=styles)
                 from api.generation_utils import extract_fp8_gemm_info
                 # Adapter teardown restores execution flags before the API records metadata.
                 components['_quantized_gemm_path']=extract_fp8_gemm_info(self)

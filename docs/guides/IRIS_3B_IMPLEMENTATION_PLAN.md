@@ -895,3 +895,14 @@ Six actual single/sharded package responses feed the TSX/helper tests;63 related
 Python regressions and the final focused2 tests pass.
 See [inspected count audit](../audits/IRIS_3B_INSPECTED_BLOCK_COUNT_UI_AUDIT_2026_10.md).
 Owner build/type-check/browser and physical CUDA extended acceptance remain open.
+
+## Patch-only RGB runtime acceptance (2026-10-12)
+
+Pixel-disabled layouts now have12 Math SDPA FP32 CPU Full/LoRA native/residual/
+hybrid and supported swap/folding cases: positive crop/SNR/Energy, MNT2/GAS2
+save2→4 versus continuous state, checkpoint/LoRA generation through3 solvers,
+source/mask preservation and sampler cancellation. Default CPU attention hybrid
+Full exceeds the unchanged3e-7 continuation bound at3.3155e-7; it remains open.
+See [patch-only CPU audit](../audits/IRIS_3B_PATCH_ONLY_TRAINING_CPU_AUDIT_2026_10.md).
+Physical CUDA, packed/Control/reference/summary compositions and owner UI remain
+open. Production attention/defaults are unchanged.

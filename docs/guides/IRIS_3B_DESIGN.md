@@ -14,9 +14,11 @@ The plan is [IRIS_3B_IMPLEMENTATION_PLAN.md](IRIS_3B_IMPLEMENTATION_PLAN.md).
 | Reference ReLoRA | Floating bases, frozen Vision; complete merged/EMA conditioner companions | [Public ReLoRA CPU](../audits/IRIS_3B_PUBLIC_REFERENCE_RELORA_CPU_AUDIT_2026_10.md) |
 | Reference Control | Standard/LLLite, frozen Vision/RGB base, optional dense decoder; complete v4 continuation | [Public Control CPU](../audits/IRIS_3B_PUBLIC_REFERENCE_CONTROL_CPU_AUDIT_2026_10.md) |
 | Reference gradient routing | Batch-wide decoder freeze with RGB/Control/Vision gradient paths; public stop/latest worker receipts for all four methods | [Shared-loop CPU](../audits/IRIS_3B_GRADIENT_ROUTING_TRAINING_CPU_AUDIT_2026_10.md), [all-worker CPU](../audits/IRIS_3B_GRADIENT_ROUTING_ALL_WORKER_CPU_AUDIT_2026_10.md) |
-| Separate Vision source | Compatible local Qwen3-VL directory for training and request-scoped generation; retained decoder/tokenizer and rollback | [Training CPU](../audits/IRIS_3B_TRAINING_VISION_SOURCE_CPU_AUDIT_2026_10.md), [Generation CPU](../audits/IRIS_3B_GENERATION_VISION_SOURCE_CPU_AUDIT_2026_10.md), [worker CPU](../audits/IRIS_3B_TRAINING_VISION_SOURCE_WORKER_CPU_AUDIT_2026_10.md) |
+| Separate Vision source | Compatible local Qwen3-VL directory for training and request-scoped generation; retained decoder/tokenizer and rollback; Full keeps checkpoint Vision, frozen adapters/Control reject changed identity | [Training CPU](../audits/IRIS_3B_TRAINING_VISION_SOURCE_CPU_AUDIT_2026_10.md), [Generation CPU](../audits/IRIS_3B_GENERATION_VISION_SOURCE_CPU_AUDIT_2026_10.md), [worker CPU](../audits/IRIS_3B_TRAINING_VISION_SOURCE_WORKER_CPU_AUDIT_2026_10.md) |
 | Training options | 387 central-default fields individually evaluated with evidence and refusal scope | [Option census](IRIS_3B_TRAINING_OPTION_CENSUS.md), [machine-readable review](IRIS_3B_TRAINING_OPTION_REVIEW.json) |
-| Frontend | Types, capabilities/defaults, generation panels and ordered reference transport statically reviewed | Owner build/type-check/browser acceptance pending |
+| Frozen Vision recovery | Same run retries after exact source restoration; LoRA/ReLoRA/Standard/LLLite workers stop at4, resume latest to6 with contiguous loss history and cleared error | [Recovery worker CPU](../audits/IRIS_3B_VISION_SOURCE_RECOVERY_WORKER_CPU_AUDIT_2026_10.md) |
+| Failure diagnostics | Worker reason retained through process monitoring and detail/status APIs; Control latest includes rejected-bundle cause; new start clears stale error | [Source-change worker CPU](../audits/IRIS_3B_VISION_SOURCE_CHANGE_WORKER_CPU_AUDIT_2026_10.md) |
+| Frontend | Types, capabilities/defaults, generation panels, ordered reference transport and failed-run diagnostics statically reviewed | Owner build/type-check/browser acceptance pending |
 
 Dense Vision remains Full-only. Complete content/window receipts, broad worker
 scopes, official-weight reference/GPU compositions and
@@ -6703,3 +6705,14 @@ start clears the previous error. See [source-change worker receipt](../audits/IR
 Official code, Iris weights and Qwen3-VL-4B-Instruct cards were reconfirmed as
 Apache-2.0. Broader GPU/compositions, source restore-and-retry and owner UI remain
 pending.
+
+
+### Frozen Vision recovery worker acceptance (2026-10-12)
+
+LoRA/ReLoRA/Standard/LLLite now have a real-worker recovery receipt: restore the
+original source after the identity refusal, start the same run without editing,
+stop at4 and resume latest to6. Error detail/status clear, original artifacts
+remain intact and loss steps stay contiguous. Four CPU cases pass (16 worker
+launches). See [recovery receipt](../audits/IRIS_3B_VISION_SOURCE_RECOVERY_WORKER_CPU_AUDIT_2026_10.md).
+This closes the earlier source restore-and-retry CPU gap for these fixtures;
+official GPU, broader combinations and owner UI/build remain pending.

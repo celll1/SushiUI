@@ -656,3 +656,14 @@ start clears the previous error. See [source-change worker receipt](../audits/IR
 Official code, Iris weights and Qwen3-VL-4B-Instruct cards were reconfirmed as
 Apache-2.0. Broader GPU/compositions, source restore-and-retry and owner UI remain
 pending.
+
+
+### Frozen Vision recovery worker acceptance (2026-10-12)
+
+LoRA/ReLoRA/Standard/LLLite now have a real-worker recovery receipt: restore the
+original source after the identity refusal, start the same run without editing,
+stop at4 and resume latest to6. Error detail/status clear, original artifacts
+remain intact and loss steps stay contiguous. Four CPU cases pass (16 worker
+launches). See [recovery receipt](../audits/IRIS_3B_VISION_SOURCE_RECOVERY_WORKER_CPU_AUDIT_2026_10.md).
+This closes the earlier source restore-and-retry CPU gap for these fixtures;
+official GPU, broader combinations and owner UI/build remain pending.

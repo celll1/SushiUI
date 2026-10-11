@@ -16,7 +16,7 @@ from iris_3b_control_worker_test import setup_worker
 @pytest.mark.parametrize("kind", ["standard", "lllite"])
 @pytest.mark.parametrize("te", [False, True])
 @pytest.mark.parametrize("reference", [False, True])
-def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te, reference, transform=None, routing=False, method="controlnet", vision_source=False, dense_vision=False, vision_only=False, tamper_source=False):
+def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te, reference, transform=None, routing=False, method="controlnet", vision_source=False, dense_vision=False, vision_only=False, tamper_source=False, restore_source=False):
     from api import routes
     from api.error_handlers import register_error_handlers
     import database
@@ -78,6 +78,7 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
     monkeypatch.setattr(routes.manager,"send_training_log",lambda *a,**kw:None)
     actual_spawn=asyncio.create_subprocess_exec
     pause={"step":0}
+    resume_step={"step":2}
     spawned=[]
     async def spawn(*cmd,**kwargs):
         assert Path(cmd[1]).name=="train_runner.py"
@@ -86,9 +87,9 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
                  IRIS_WORKER_REFERENCE="1" if reference else "0",IRIS_WORKER_OPTIONS="1",
                  IRIS_WORKER_METHOD=method, IRIS_WORKER_TRANSFORM=transform or "", IRIS_WORKER_ROUTING="1" if routing else "0",
                  IRIS_WORKER_VISION_SOURCE=str(source_path) if source_path else "", IRIS_WORKER_FIRST_START="1" if not spawned else "0",
-                 IRIS_WORKER_DENSE_VISION="1" if dense_vision else "0", IRIS_WORKER_RESUME_STEP=str(2 if len(spawned)==1 else 4),
+                 IRIS_WORKER_DENSE_VISION="1" if dense_vision else "0", IRIS_WORKER_RESUME_STEP=str(resume_step["step"]),
                  IRIS_WORKER_SOURCE_TAMPER="1" if tamper_source else "0",
-                 IRIS_WORKER_REFERENCE_EXPECTED="0" if not vision_only and pause["step"]==0 and len(spawned)==2 else "1")
+                 IRIS_WORKER_REFERENCE_EXPECTED="0" if not vision_only and pause["step"]==0 and resume_step["step"]==4 else "1")
         for name in ["CACHE_DIR","OUTPUTS_DIR","THUMBNAILS_DIR","TRAINING_DIR"]:
             env[name]=str(root/name.lower())
         kwargs["env"]=env
@@ -173,6 +174,7 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
                 from hashlib import sha256
                 from safetensors.torch import load_file,save_file
                 saved_artifacts={path.name:sha256(path.read_bytes()).hexdigest() for path in output.glob('api_control*step_000002*') if path.is_file()}
+                original_source=(source_path/'model.safetensors').read_bytes()
                 weights=load_file(str(source_path/'model.safetensors'))
                 for name,value in weights.items():
                     if name.startswith('model.visual.'):value.add_(.01)
@@ -195,7 +197,16 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
                 from hashlib import sha256
                 assert saved_artifacts and all(sha256((output/name).read_bytes()).hexdigest()==digest for name,digest in saved_artifacts.items())
                 assert not (output/'api_control_step_000004.safetensors').exists()
-                return
+                if not restore_source:return
+                (source_path/'model.safetensors').write_bytes(original_source)
+                pause['step']=4
+                start=await client.post(prefix+'/start')
+                assert start.status_code==200,start.text
+                assert start.json()['run']['error_message'] is None
+                status=await client.get(prefix+'/status')
+                assert status.json()['error_message'] is None
+                assert len(spawned)==3
+                assert all(sha256((output/name).read_bytes()).hexdigest()==digest for name,digest in saved_artifacts.items())
             async def ready():
                 while not (output/".worker_step_ready").is_file():
                     process=processes.get_process(run_id)
@@ -217,6 +228,7 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
             assert state.json()["status"]=="stopped" and state.json()["current_step"]==4
             assert (output/"api_control_step_000004.safetensors").is_file()
             pause["step"]=0
+            resume_step["step"]=4
             resumed=await client.post(prefix+"/start")
             assert resumed.status_code==200,resumed.text
             final=await finish();assert final.process.returncode==0
@@ -236,6 +248,11 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
             assert set(receipt['tracking_components'])==expected_components
             state=await client.get(prefix)
             assert state.json()["status"]=="completed" and state.json()["current_step"]==final_total
+            if restore_source:
+                assert state.json()["error_message"] is None
+                status=await client.get(prefix+"/status")
+                assert status.json()["status"]=="completed" and status.json()["error_message"] is None
+                assert len(spawned)==4
             assert state.json()["resumed_from_step"]==4 and state.json()["last_resumed_at"]
             metrics=await client.get(prefix+"/metrics_db")
             samples=await client.get(prefix+"/samples")
@@ -401,3 +418,10 @@ def test_public_vision_only_selected_source_stop_resume_worker(tmp_path,monkeypa
 def test_public_changed_source_resume_policy_worker(tmp_path,monkeypatch,method,kind):
     test_public_create_start_stop_resume_manager(tmp_path,monkeypatch,kind,True,True,
         routing=True,method=method,vision_source=True,tamper_source=True)
+
+
+@pytest.mark.parametrize('method,kind',[('lora','standard'),('relora','standard'),
+    ('controlnet','standard'),('controlnet','lllite')])
+def test_public_restored_source_retry_worker(tmp_path,monkeypatch,method,kind):
+    test_public_create_start_stop_resume_manager(tmp_path,monkeypatch,kind,True,True,
+        routing=True,method=method,vision_source=True,tamper_source=True,restore_source=True)

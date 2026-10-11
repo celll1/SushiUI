@@ -28234,8 +28234,11 @@ components:
             Supported architectures are reported by /schema/dit-rewiring runtime_architectures.
             Iris-3B exposes a main text-prefix/image-tail trunk and a pixel stream
             whose tokens own all pixels in each patch. Both use the image patch grid.
-            Hybrid Iris requires full training with Block Swap disabled; REPA and
-            partition combinations remain refused by shared training preflight.
+            Iris Full and LoRA support residual/hybrid structures, including RGB region
+            and global-summary training; full-frame REPA is supported. Iris Standard/LLLite
+            Control inherits saved structures and accepts matching explicit inherited specs;
+            create and save a new Full base before Control training. Hybrid Iris Block Swap,
+            region REPA and token/block skipping remain refused.
             SenseNova residual training requires batch_size 1. Resume requires the same topology.
             Incompatible with token/block skipping and positive stochastic block dropout.
             Ming-Image 0.1 supports combined partition/global-adapter training;

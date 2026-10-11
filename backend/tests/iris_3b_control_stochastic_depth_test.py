@@ -134,7 +134,7 @@ def test_public_control_stochastic_recipe_and_runner(tmp_path,monkeypatch,kind,r
     finally:owner.cleanup()
 
 
-@pytest.mark.parametrize('bad',['rate','bounds','folded','region','configured','inherited'])
+@pytest.mark.parametrize('bad',['rate','bounds','folded','configured','inherited'])
 def test_control_stochastic_preload_gates(tmp_path,monkeypatch,bad):
     from core.models.iris_3b import loader
     donor,_,root=setup(tmp_path,monkeypatch,'cpu_prefetch')
@@ -142,7 +142,6 @@ def test_control_stochastic_preload_gates(tmp_path,monkeypatch,bad):
     if bad=='rate':config['block_skip_rate']=float('nan')
     if bad=='bounds':config['block_skip_protect_start']=-1
     if bad=='folded':config['blockskip_enable']=True
-    if bad=='region':config['dit_partition_training_enabled']=True
     if bad=='configured':config['dit_rewiring_mode']='configure'
     if bad=='inherited':
         from iris_3b_rewiring_test import fixture

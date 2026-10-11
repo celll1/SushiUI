@@ -15826,7 +15826,7 @@ class TrainingRunCreateRequest(BaseModel):
     dit_partition_gradient_checkpointing_blocks: Optional[int] = Field(
         default=TRAINING_DEFAULTS["dit_partition_gradient_checkpointing_blocks"], ge=0
     )
-    dit_rewiring_mode: Literal["inherit", "configure"] = TRAINING_DEFAULTS["dit_rewiring_mode"]
+    dit_rewiring_mode: Literal["inherit", "configure"] = Field(default=TRAINING_DEFAULTS["dit_rewiring_mode"], description='Inherit the checkpoint topology, or configure a new residual U-Net. Supported architectures are reported by /schema/dit-rewiring runtime_architectures. Iris-3B exposes a main text-prefix/image-tail trunk and a pixel stream whose tokens own all pixels in each patch. Both use the image patch grid. Iris Full and LoRA support residual/hybrid structures, including RGB region and global-summary training; full-frame REPA is supported. Iris Standard/LLLite Control inherits saved structures and accepts matching explicit inherited specs; create and save a new Full base before Control training. Hybrid Iris Block Swap, region REPA and token/block skipping remain refused. SenseNova residual training requires batch_size 1. Resume requires the same topology. Incompatible with token/block skipping and positive stochastic block dropout. Ming-Image 0.1 supports combined partition/global-adapter training; feature compatibility is validated against the detected base architecture.')
     dit_rewiring_spec: Optional[Dict[str, Any]] = TRAINING_DEFAULTS["dit_rewiring_spec"]
 
     @field_validator("sample_prompts", mode="before")
@@ -15880,7 +15880,11 @@ class TrainingRunCreateRequest(BaseModel):
             from core.models.anima.partition_training import validate_training_options
             validate_training_options(self.model_dump(), method=self.training_method)
         if self.dit_rewiring_mode == "configure" or self.dit_rewiring_spec is not None:
-            if self.training_method not in {"lora", "full_finetune"}:
+            if architecture == "iris_3b" and self.training_method == "controlnet" and self.dit_rewiring_mode == "configure":
+                raise ValueError("Iris Control requires inherited topology; save a new Full base before Control training")
+            inherited_iris_control = (architecture == "iris_3b" and self.training_method == "controlnet"
+                                      and self.dit_rewiring_mode == "inherit")
+            if self.training_method not in {"lora", "full_finetune"} and not inherited_iris_control:
                 raise ValueError("Residual rewiring currently supports lora and full_finetune training")
             from core.rewiring.training import validate_training_features
             validate_training_features(self.model_dump(), architecture)

@@ -3575,6 +3575,15 @@ cleanup preserves metrics without a synthetic step-0 loss. Official-weight contr
 GPU, live TCP, production GPU coordination and owner UI/build acceptance remain
 open; see the latest control design and iris_3b_control_job_api_test.py.
 
+Iris Standard/LLLite Control also accepts matching explicit inherited residual/hybrid
+topologies through public request/YAML/edit restoration and actual update/save/latest
+continuation. The training panel shares header inspection, graph/preview and retry;
+validation is scoped to model and method. Control requires a saved frozen base: new
+structures must be saved with Full first, and configure is refused through request,
+raw YAML and direct construction. See
+`IRIS_3B_CONTROL_PUBLIC_TOPOLOGY_CPU_AUDIT_2026_10.md`; owner UI/build and official
+GPU acceptance remain pending.
+
 Frozen Iris Control eval bases now honor requested checkpoint replay/input
 offload during autograd without enabling unrelated training-mode features.
 CPU oracles prove independent base/Standard branch mutable ownership and grouped

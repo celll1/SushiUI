@@ -16,13 +16,15 @@ interface Props {
   onValidated?: (spec: DiTRewiringSpec | null) => void;
   onInitialized?: (path: string) => void | Promise<void>;
   onInspected?: (info: DiTRewiringModelInfo | null) => void;
+  onInspectionStatus?: (status: "loading" | "ready" | "error", error?: string) => void;
+  inheritOnly?: boolean;
 }
 const message = (error: unknown): string => {
   const detail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
   return typeof detail === "string" ? detail : error instanceof Error ? error.message : "Topology validation failed";
 };
 
-export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, onChange, onValidated, onInitialized, onInspected }: Props) {
+export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, onChange, onValidated, onInitialized, onInspected, onInspectionStatus, inheritOnly = false }: Props) {
   const [info, setInfo] = useState<DiTRewiringModelInfo | null>(null);
   const [plan, setPlan] = useState<DiTRewiringPlan | null>(null);
   const [validatedSpec, setValidatedSpec] = useState<DiTRewiringSpec | null>(null);
@@ -32,6 +34,7 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, o
   const [pixels, setPixels] = useState({ height: resolution, width: resolution });
   const [frames, setFrames] = useState<number | null>(null);
   const [pending, setPending] = useState(false);
+  const [inspectionRevision, setInspectionRevision] = useState(0);
   const [hybridEditing, setHybridEditing] = useState(false);
   const hybridEditingRef = useRef(false);
   const onHybridEditingChange = useCallback((editing: boolean) => {
@@ -45,14 +48,15 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, o
     let cancelled = false;
     onValidated?.(null);
     onInspected?.(null);
+    onInspectionStatus?.("loading");
     setInfo(null); setPlan(null); setValidatedSpec(null); setSelected(""); setSelectedStream(""); setFrames(null); setError(null); setPending(true);
     inspectDiTRewiring(modelPath).then(value => {
-      if (!cancelled) { setInfo(value); onInspected?.(value); setFrames(value.temporal_geometry?.preview_frames ?? null); }
-    }).catch(err => { if (!cancelled) setError(message(err)); })
+      if (!cancelled) { setInfo(value); onInspected?.(value); onInspectionStatus?.("ready"); setFrames(value.temporal_geometry?.preview_frames ?? null); }
+    }).catch(err => { if (!cancelled) { setError(message(err)); onInspectionStatus?.("error", message(err)); } })
       .finally(() => { if (!cancelled) setPending(false); });
     return () => { cancelled = true; };
-  }, [modelPath, onValidated, onInspected]);
-  const configuring = mode === "configure";
+  }, [modelPath, onValidated, onInspected, onInspectionStatus, inspectionRevision]);
+  const configuring = mode === "configure" && !inheritOnly;
   const current = configuring ? (spec ?? info?.default_spec ?? null) : (spec ?? info?.topology ?? null);
   const editable = configuring && current?.method !== "hybrid_unet_ssdit";
   useEffect(() => {
@@ -60,6 +64,10 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, o
     onValidated?.(null);
     if (!info) return;
     setPending(false);
+    if (inheritOnly && mode === "configure") {
+      setError("Control must inherit its frozen base topology. Use the checkpoint topology before saving.");
+      setPlan(null); return;
+    }
     if (hybridEditing) return;
     if (!current) { setPlan(null); setError(null); return; }
     if ((current.base_config_sha256 !== info.base_config_sha256 && current.base_config_sha256 !== info.topology?.base_config_sha256) || current.block_layout_sha256 !== info.block_layout_sha256) {
@@ -98,7 +106,7 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, o
         .finally(() => { if (!cancelled) setPending(false); });
     }, 120);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [current, info, configuring, spec, pixels, frames, onValidated, hybridEditing]);
+  }, [current, info, configuring, mode, inheritOnly, spec, pixels, frames, onValidated, hybridEditing]);
   let timeGrid: { native: number; padded: number } | null = null;
   if (current && info?.temporal_geometry) {
     try { timeGrid = temporalRewiringGrid(current, frames ?? info.temporal_geometry.preview_frames,
@@ -177,6 +185,7 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, o
     {info?.architecture === "iris_3b" && <p className="text-gray-400">
       Main controls the text-conditioned patch trunk. Pixel controls the pixel head;
       both use the image patch grid, keeping each patch&apos;s pixels together.
+      {" "}Standard and LLLite Control also support these structures while keeping the RGB base frozen.
     </p>}
     <div className="flex flex-wrap items-center gap-3">
       <select aria-label="Topology source" value={mode ?? ""} disabled={!info}
@@ -184,8 +193,12 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, o
           e.target.value === "configure" ? (spec ?? info?.default_spec ?? null) : null)}>
         {mode === undefined && <option value="">Loading training defaults…</option>}
         <option value="inherit">Inherit checkpoint</option>
-        <option value="configure">Configure a new U-Net</option>
+        {!inheritOnly && <option value="configure">Configure a new U-Net</option>}
+        {inheritOnly && mode === "configure" && <option value="configure" disabled>Configured draft requires a Full base</option>}
       </select>
+      {inheritOnly && <button type="button" disabled={!info || pending}
+        className="rounded bg-gray-700 px-3 py-2"
+        onClick={() => onChange("inherit", null)}>Use checkpoint topology</button>}
       {configuring && <button type="button" disabled={!info?.default_spec} className="rounded bg-gray-700 px-3 py-2"
         onClick={() => onChange("configure", info?.default_spec ?? null)}>Model preset</button>}
       {configuring && info?.hybrid_default_spec && <button type="button" disabled={pending}
@@ -216,7 +229,11 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, o
       {info.iris_partition_global.packed_output ? " Packed output projection." : " Floating output projection."}
       {" "}Header inspection does not load or validate tensor values.
     </p>}
-    {onInitialized && info && !info.topology &&
+    {inheritOnly && <p className="text-gray-400">
+      Control inherits the saved RGB base structure. Create and save a new structure with Full training first,
+      then select that checkpoint as the Control base. Using the checkpoint topology clears the current draft.
+    </p>}
+    {!inheritOnly && onInitialized && info && !info.topology &&
       <HybridInitializationPanel key={modelPath} modelPath={modelPath} architecture={info.architecture}
         spec={!pending && !error && !hybridEditing && validatedSpec?.method === "hybrid_unet_ssdit" ? validatedSpec : null}
         onUse={onInitialized} />}
@@ -289,5 +306,8 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, o
     {info && !current && <p className="text-gray-400">{configuring ? "No model preset is available. Create a region and edit its interval and shrink factors." : "The checkpoint uses the native DiT sequence."}</p>}
     {pending && <p className="text-gray-400">Validating topology…{plan && " The graph shows the last validated configuration."}</p>}
     {error && <p role="alert" className="text-red-400">{error}</p>}
+    {error && !info && <button type="button" disabled={pending}
+      className="rounded bg-gray-700 px-3 py-2"
+      onClick={() => setInspectionRevision(value => value + 1)}>Retry model inspection</button>}
   </section>;
 }

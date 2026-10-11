@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { X, Save, FolderOpen, Trash2 } from "lucide-react";
 import { getDiTRewiringSchema, createTrainingRun, updateTrainingRun, listDatasets, Dataset, TrainingRun, getModels, DatasetConfigItem, SenseNovaTaskView, getRandomCaption, getSamplers, getScheduleTypes, listTrainingPresets, createTrainingPreset, deleteTrainingPreset, TrainingPreset, getTrainingRunParams, updateTrainingConfig, getControlNets, getAvailablePreprocessors, SamplePrompt, TrainingRunCreateRequest, listTrainingRuns, trainingMethodUnsupportedReason, trainingFeatureUnsupportedReason, trainingRequiredValues, TrainingRequiredValue, trainingFeatureAdvisory, TrainingFeatureAdvisory, archDisplayName, cfgUncondDropDefault, trainingSampleParameterSupported, trainingSampleNote, trainableAdapterAlgorithms, adapterTrainingRefusalReason, weightDecomposeTrainable, decomposedAdapterFamily, getLrSchedulePreview, LrSchedulePreview, getDatasetLatentCache, LatentCacheStatus } from "@/utils/api";
 import { useStartup } from "@/contexts/StartupContext";
-import { fetchTrainingDefaults, inspectDiTRewiring } from "@/utils/api";
+import { fetchTrainingDefaults } from "@/utils/api";
 import { saveTempImage, loadTempImage, deleteTempImageRef } from "@/utils/tempImageStorage";
 import TextareaWithTagSuggestions from "../common/TextareaWithTagSuggestions";
 import NumberInput from "../common/NumberInput";
@@ -86,10 +86,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const schemaTrainingDefaults = trainingDefaults as Partial<TrainingRunCreateRequest> | null;
   const rescanBeforeTraining = params.rescan_before_training ?? schemaTrainingDefaults?.rescan_before_training;
   const [rewiringArchitectures, setRewiringArchitectures] = useState<string[]>([]);
-  const [validatedRewiring, setValidatedRewiring] = useState<{ modelPath: string; input: DiTRewiringSpec | null | undefined } | null>(null);
+  const [validatedRewiring, setValidatedRewiring] = useState<{ modelPath: string; method: string; input: DiTRewiringSpec | null | undefined } | null>(null);
   const [rewiringInspection, setRewiringInspection] = useState<{ modelPath: string; method: string; info: DiTRewiringModelInfo } | null>(null);
   const [controlSummaryInspection, setControlSummaryInspection] = useState<{ modelPath: string; status: "loading" | "ready" | "error"; error?: string } | null>(null);
-  const [controlSummaryRevision, setControlSummaryRevision] = useState(0);
   useEffect(() => {
     let cancelled = false;
     getDiTRewiringSchema().then(value => {
@@ -872,33 +871,30 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const onRewiringInspected = useCallback((info: DiTRewiringModelInfo | null) => {
     setRewiringInspection(info ? { modelPath: baseModelPath, method: trainingMethod, info } : null);
   }, [baseModelPath, trainingMethod]);
-  useEffect(() => {
-    if (baseModelArch !== "iris_3b" || trainingMethod !== "controlnet") return;
-    let cancelled = false;
-    setRewiringInspection(null);
-    setControlSummaryInspection({ modelPath: baseModelPath, status: "loading" });
-    inspectDiTRewiring(baseModelPath).then(info => {
-      if (cancelled) return;
-      setRewiringInspection({ modelPath: baseModelPath, method: trainingMethod, info });
-      setControlSummaryInspection({ modelPath: baseModelPath, status: "ready" });
-    }).catch(error => {
-      if (cancelled) return;
-      const detail = error?.response?.data?.detail;
-      setControlSummaryInspection({ modelPath: baseModelPath, status: "error",
-        error: typeof detail === "string" ? detail : error instanceof Error ? error.message : "Summary inspection failed" });
-    });
-    return () => { cancelled = true; };
-  }, [baseModelArch, baseModelPath, trainingMethod, controlSummaryRevision]);
+  const onRewiringInspectionStatus = useCallback((status: "loading" | "ready" | "error", error?: string) => {
+    if (baseModelArch === "iris_3b" && trainingMethod === "controlnet") {
+      setControlSummaryInspection({ modelPath: baseModelPath, status, error });
+    }
+  }, [baseModelArch, baseModelPath, trainingMethod]);
   const savedIrisSummary = baseModelArch === "iris_3b" && rewiringInspection?.modelPath === baseModelPath
     && rewiringInspection.method === trainingMethod && rewiringInspection.info.architecture === "iris_3b"
     && ["lora", "full_finetune", "controlnet"].includes(trainingMethod)
     ? rewiringInspection.info.iris_partition_global : null;
   const onRewiringValidated = useCallback((value: DiTRewiringSpec | null) => {
-    setValidatedRewiring(value ? { modelPath: baseModelPath, input: params.dit_rewiring_spec } : null);
-  }, [baseModelPath, params.dit_rewiring_spec]);
+    setValidatedRewiring(value ? { modelPath: baseModelPath, method: trainingMethod, input: params.dit_rewiring_spec } : null);
+  }, [baseModelPath, trainingMethod, params.dit_rewiring_spec]);
+  const rewiringMethodSupported = ["full_finetune", "lora"].includes(trainingMethod)
+    || (baseModelArch === "iris_3b" && trainingMethod === "controlnet");
   const hybridValidationNeeded = params.dit_rewiring_spec?.method === "hybrid_unet_ssdit";
-  const hybridSaveBlocked = hybridValidationNeeded && (!["full_finetune", "lora"].includes(trainingMethod)
-    || validatedRewiring?.modelPath !== baseModelPath || validatedRewiring?.input !== params.dit_rewiring_spec);
+  const rewiringValidationStale = validatedRewiring?.modelPath !== baseModelPath
+    || validatedRewiring?.method !== trainingMethod || validatedRewiring?.input !== params.dit_rewiring_spec;
+  const hybridSaveBlocked = hybridValidationNeeded && (!rewiringMethodSupported || rewiringValidationStale);
+  const controlTopologySaveBlocked = baseModelArch === "iris_3b" && trainingMethod === "controlnet"
+    && (params.dit_rewiring_mode === "configure" || (!!params.dit_rewiring_spec && rewiringValidationStale));
+  const rewiringSaveBlocked = hybridSaveBlocked || controlTopologySaveBlocked;
+  const rewiringSaveError = controlTopologySaveBlocked
+    ? "Validate the inherited Control topology, or use the checkpoint topology before saving."
+    : "Validate and apply the hybrid U-Net draft with a supported training method before saving.";
   // Which params can LIFT a conditional requirement here, read off the served
   // table: the backend owns that list (SenseNova's batch_size names
   // enable_bucketing), and a copy kept here would go stale silently.
@@ -2310,8 +2306,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       return;
     }
 
-    if (hybridSaveBlocked) {
-      alert("Validate and apply the hybrid U-Net draft with full-parameter or LoRA training before saving.");
+    if (rewiringSaveBlocked) {
+      alert(rewiringSaveError);
       return;
     }
     if (!presetName.trim()) {
@@ -2384,8 +2380,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       return;
     }
 
-    if (hybridSaveBlocked) {
-      setError("Validate and apply the hybrid U-Net draft with full-parameter or LoRA training before saving.");
+    if (rewiringSaveBlocked) {
+      setError(rewiringSaveError);
       return;
     }
 
@@ -6881,11 +6877,13 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               </div>
             )}
 
-            {rewiringArchitectures.includes(getModelArchitecture(baseModelPath) ?? "") && (trainingMethod === "lora" || trainingMethod === "full_finetune") && (
+            {rewiringArchitectures.includes(baseModelArch) && rewiringMethodSupported && (
               <DiTRewiringEditor modelPath={baseModelPath} resolution={Math.max(...baseResolutions)}
                 mode={params.dit_rewiring_mode} spec={params.dit_rewiring_spec}
                 onValidated={onRewiringValidated}
                 onInspected={onRewiringInspected}
+                onInspectionStatus={onRewiringInspectionStatus}
+                inheritOnly={baseModelArch === "iris_3b" && trainingMethod === "controlnet"}
                 onInitialized={async (path) => {
                   const response = await getModels(true);
                   const models: ModelInfo[] = response.models ?? [];
@@ -7044,8 +7042,6 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   {controlSummaryInspection.status === "loading" && <p className="text-xs text-gray-400">Reading saved summary headers…</p>}
                   {controlSummaryInspection.status === "error" && <div className="text-xs text-amber-400" role="alert">
                     <p>{controlSummaryInspection.error}</p>
-                    <button type="button" disabled={loading} className="px-2 py-1 bg-gray-700 rounded"
-                      onClick={() => setControlSummaryRevision(value => value + 1)}>Retry summary inspection</button>
                   </div>}
                   {controlSummaryInspection.status === "ready" && !savedIrisSummary && <p className="text-xs text-gray-400">
                     This model has no saved RGB summaries. Control cannot introduce new summaries; disable summary reuse.
@@ -9893,7 +9889,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
           <button
             type="submit"
             className="px-3 sm:px-4 py-1.5 sm:py-2 bg-blue-600 hover:bg-blue-500 rounded text-xs sm:text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            disabled={loading || hybridSaveBlocked || (!!editRunId && restoredEditRunId !== editRunId)}
+            disabled={loading || rewiringSaveBlocked || (!!editRunId && restoredEditRunId !== editRunId)}
           >
             {loading ? (editRunId ? "Updating..." : "Creating...") : (editRunId ? "Update Training Run" : "Create Training Run")}
           </button>

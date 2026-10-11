@@ -752,3 +752,11 @@ Control now inspects saved RGB summaries and explicitly applies their dimensions
 while preserving region/DiT ownership settings. The resolved Control method is
 recorded before Iris checkpoint preflight, correcting public region admission.
 See [Control settings CPU](../audits/IRIS_3B_CONTROL_GLOBAL_SETTINGS_CPU_AUDIT_2026_10.md). Official GPU and owner frontend acceptance remain pending.
+
+### Public Control inherited topology and editor (2026-10-12)
+
+Standard/LLLite Control now shares topology inspection, inherited graph/preview
+and header retry with Full/LoRA. Matching explicit topology assertions can be
+saved and restored through the public path; validation is model/method scoped.
+Control configure is refused consistently: save a new Full base before learning
+Control on that structure. See [public topology CPU](../audits/IRIS_3B_CONTROL_PUBLIC_TOPOLOGY_CPU_AUDIT_2026_10.md). Official GPU and owner frontend acceptance remain pending.

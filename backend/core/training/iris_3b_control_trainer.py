@@ -20,6 +20,8 @@ def validate_control_configuration(train, control):
     from core.models.iris_3b.training_contract import validate_token_routing,validate_stochastic_depth
     validate_token_routing(train)
     validate_stochastic_depth(train)
+    if train.get("dit_rewiring_mode", TRAINING_DEFAULTS["dit_rewiring_mode"]) == "configure":
+        raise ValueError("Iris Control requires inherited topology; use a saved native topology or U-Net base checkpoint")
     for key in ("blocks_to_swap", "num_optimizer_groups"):
         value=train.get(key,TRAINING_DEFAULTS[key])
         if type(value) is not int or value < 0:

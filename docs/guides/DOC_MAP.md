@@ -239,3 +239,5 @@ and must not be referenced as current contracts.
 - [Iris region REPA](../audits/IRIS_3B_PARTITION_REPA_CPU_AUDIT_2026_10.md) — one full-image teacher grid, core alignment, scaler gradients and projector continuation.
 
 - [Iris fixed main U-Net merge](../audits/IRIS_3B_MAIN_UNET_MERGE_CPU_AUDIT_2026_10.md) — reconciled fusion/multigrid/offload, full-rank region REPA and projector continuation.
+
+- [Iris packed region Block Swap](../audits/IRIS_3B_PARTITION_PACKED_BLOCK_SWAP_CPU_AUDIT_2026_10.md) — four packed formats, frozen bytes, Full materialization, actual continuation and generation rollback CPU subsets.

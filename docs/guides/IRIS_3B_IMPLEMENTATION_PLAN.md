@@ -835,3 +835,12 @@ See [folded swap audit](../audits/IRIS_3B_PARTITION_FOLDED_BLOCK_SWAP_CPU_AUDIT_
 Non-region/foreign folded swap, residual/hybrid folding and fused region updates
 remain refused. Host RAM/blocking copy costs persist; physical CUDA, broader
 compositions and owner frontend acceptance remain pending. UI help is corrected.
+
+## Packed region Block Swap acceptance (2026-10-12)
+
+Four packed source formats now have native/residual Full/LoRA and native folded
+CPU continuation evidence. Full explicitly materializes lossy floating weights;
+LoRA retains frozen bytes. Native runtime FP8 conversion, MNT2/GAS2 save2→4,
+checkpoint generation and exact adapter restoration on success/exception are
+verified. See [packed swap audit](../audits/IRIS_3B_PARTITION_PACKED_BLOCK_SWAP_CPU_AUDIT_2026_10.md).
+Physical CUDA, Control/reference/summary compositions and owner UI remain open.

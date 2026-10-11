@@ -41,7 +41,7 @@ class Iris3BMixin:
                     "fbcache_enable", "use_torch_compile", "input_latent_id", "vae_tiling"):
             if params.get(key):
                 raise ValueError(f"Iris-3B {key} integration is pending")
-        for key in ("unet_quantization", "text_encoder_quantization"):
+        for key in ("text_encoder_quantization",):
             if params.get(key) not in (None, "", "none"):
                 raise ValueError(f"Iris-3B {key} integration is pending")
         if params.get("text_encoder_path"):
@@ -53,6 +53,8 @@ class Iris3BMixin:
                 raise ValueError("Iris text encoder override must be applied before sampling")
         from core.models.iris_3b.attention import validate_selection
         resolved=image_defaults_for_arch("iris_3b") | params
+        from core.models.iris_3b.generation_quantization import runtime_selection
+        resolved["unet_quantization"]=runtime_selection(resolved["unet_quantization"])
         from core.models.iris_3b.sampling_schedule import validate_schedule
         validate_schedule(resolved["schedule_type"])
         resolve_guidance(resolved)
@@ -61,6 +63,14 @@ class Iris3BMixin:
         if resolved['attention_impl']!='conduit':
             raise ValueError("Iris attention_impl requires conduit")
         return resolved
+
+    def _iris_3b_runtime_int8(self,params,progress_callback=None):
+        selection=params.get("unet_quantization")
+        from core.models.iris_3b.generation_quantization import apply_runtime
+        from api.generation_status import add_warning
+        return apply_runtime(self.iris_3b_components['transformer'],selection,
+            cancelled=lambda:getattr(self,"cancel_requested",False),
+            warn=lambda message,code:add_warning(message,code=code),progress_callback=progress_callback)
 
     def _iris_3b_generate(self, params, source_image=None, mask_image=None,
                           progress_callback=None, step_callback=None):
@@ -89,6 +99,7 @@ class Iris3BMixin:
         prepared_input=pixels_to_image(source) if source is not None else None
         known_mask=Image.fromarray(((1-mask[0,0])*255).round().to('cpu',torch.uint8).numpy()) if mask is not None else None
         controls=request_controls(params,input_image=prepared_input,known_mask=known_mask)
+        self._iris_3b_runtime_int8(params,progress_callback=progress_callback)
         try:
             te_device = 'cpu' if params['cpu_text_encoding'] else self.device
             def progress(step, total, clean):

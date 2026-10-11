@@ -645,13 +645,16 @@ _add_training_feature_advisory("iris_3b", "text_encoder_training", "high_memory"
     methods=["full_finetune", "lora", "relora", "controlnet"])
 
 # Internal Iris native paths are exposed incrementally after their runtime gates.
-for _feature in ("style_transfer", "unet_quantization",
+for _feature in ("style_transfer",
                  "text_encoder_quantization", "block_swap",
                  "spectrum", "fbcache", "vae_override", "vae_tiling"):
     _add("iris_3b", _feature, "Iris-3B integration of this control is pending")
 
 _add_supported_values("iris_3b", "attention_type", ["normal", "native", "sdpa", "none", "flash", "sage", "tq"])
 _add_supported_values("iris_3b", "attention_impl", ["conduit"])
+from core.models.iris_3b.generation_quantization import RUNTIME_FORMATS as _IRIS_RUNTIME_FORMATS
+_add("iris_3b", "unet_quantization", "Iris applies int8, fp8_e4m3fn and fp8_e5m2 once per model load; other runtime formats are unsupported")
+_add_supported_values("iris_3b", "unet_quantization", list(_IRIS_RUNTIME_FORMATS))
 
 # use_torch_compile: only wired into the U-Net (SD1.5/SDXL) path; DiT archs
 # run their own forward and never consult it.

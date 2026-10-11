@@ -428,7 +428,7 @@ ARCH_QUANT_POLICY: Dict[str, Dict[str, object]] = {
 # no unquantized bf16 transformer this loader reads for the in-place converter
 # to act on.
 RUNTIME_INT8_ARCHS = ("anima", "krea2", "flux2", "ideogram4", "ltx2", "acestep",
-                      "zimage", "ming_image_01")
+                      "zimage", "ming_image_01", "iris_3b")
 
 # Packed loaders can precede runtime conversion; Iris owns a strict native loader/writer.
 QUANTIZED_LINEAR_ARCHS = tuple(sorted({"iris_3b", "ideogram4", "minimax_h3", "sensenova", *RUNTIME_INT8_ARCHS}))

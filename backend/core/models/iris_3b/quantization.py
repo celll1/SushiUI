@@ -110,18 +110,31 @@ def convert_model(model,format,*,progress_callback=None):
     if format not in ("int8","int8_convrot","fp8","fp8_e5m2"):raise ValueError(f"Unsupported Iris quantization: {format}")
     if any(is_adapter_covered(module) for module in model.modules()):
         raise ValueError("Quantize Iris before installing adapters")
-    if any(parameter.device.type!="cpu" for parameter in model.parameters()):
-        raise ValueError("Iris offline conversion requires CPU-resident parameters")
+    if any(isinstance(module,(Int8Linear,Fp8Linear)) for module in model.modules()):
+        raise ValueError("Iris conversion requires original floating weights")
+    if any(value.device.type!="cpu" for value in (*model.parameters(),*model.buffers())):
+        raise ValueError("Iris conversion requires CPU-resident weights")
+    linear_parameters={id(value) for layer in model.modules() if isinstance(layer,nn.Linear)
+                       for value in layer.parameters(recurse=False)}
+    for name,value in model.named_parameters():
+        if id(value) in linear_parameters:continue
+        if value.dtype not in (torch.float32,torch.float16,torch.bfloat16):
+            raise ValueError(f"Iris conversion requires floating native parameters: {name}")
+        if not torch.isfinite(value).all():raise ValueError(f"Iris nonfinite native parameter: {name}")
     marker=encode_comfy_quant_marker(convrot_marker_fields()) if format=="int8_convrot" else None
     dtype=next(model.parameters()).dtype
-    audit=[]
+    audit=[];planned=[]
     for path,original in list(model.named_modules()):
         if not isinstance(original,nn.Linear):continue
         alignment=256 if format=="int8_convrot" else 16 if format.startswith("fp8") else 8
         output_alignment=16 if format.startswith("fp8") else 8
+        if original.weight.dtype not in (torch.float32,torch.float16,torch.bfloat16):
+            raise ValueError(f"Iris conversion requires floating native weights: {path}")
+        if not torch.isfinite(original.weight).all():raise ValueError(f"Iris nonfinite conversion weight: {path}")
+        if original.bias is not None and not torch.isfinite(original.bias).all():
+            raise ValueError(f"Iris nonfinite conversion bias: {path}")
         if original.in_features%alignment or original.out_features%output_alignment:continue
         weight=original.weight.detach().float()
-        if not torch.isfinite(weight).all():raise ValueError(f"Iris nonfinite conversion weight: {path}")
         if format=="int8_convrot":
             packed,scale=rotate_and_quantize(weight)
             replacement=ConvRotInt8Linear(original.in_features,original.out_features,
@@ -148,11 +161,26 @@ def convert_model(model,format,*,progress_callback=None):
         replacement.weight=packed.contiguous()
         replacement.weight_scale=scale.reshape(-1).float().contiguous()
         if original.bias is not None:replacement.bias=original.bias.detach().clone()
-        replace_linear(model,path,replacement)
+        replacement.train(original.training)
+        planned.append((path,original,replacement))
         error=(recovered-weight).square().mean().sqrt()/weight.square().mean().sqrt().clamp_min(1e-12)
         audit.append({"path":path,"shape":list(weight.shape),"relative_weight_rms_error":float(error)})
         if progress_callback is not None:progress_callback(len(audit),path)
-    install_packed_runtime(model,dtype)
+    if planned:
+        aliases=[(module,module._core) for module in model.modules() if hasattr(module,"_core")]
+        owners=[(model.get_submodule(path.rpartition(".")[0]),path.rpartition(".")[2],original)
+                for path,original,_ in planned]
+        embedder=model.t_embedder
+        previous_forward=embedder.__dict__.get("forward")
+        try:
+            for path,_,replacement in planned:replace_linear(model,path,replacement)
+            install_packed_runtime(model,dtype)
+        except BaseException:
+            for parent,attribute,original in owners:setattr(parent,attribute,original)
+            for module,core in aliases:module._core=core
+            if previous_forward is None:embedder.__dict__.pop("forward",None)
+            else:embedder.forward=previous_forward
+            raise
     return {"format":format,"converted":len(audit),"layers":audit}
 
 

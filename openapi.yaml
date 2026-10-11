@@ -763,6 +763,8 @@ paths:
                   krea2:
                     unet_quantization: "FP8 quantization on this architecture is selected by checkpoint format at load time (bf16 or weight-only FP8 checkpoints); the only per-generation unet_quantization value applied is 'int8', which converts an unquantized transformer in place once per model load"
                 supported_values:
+                  iris_3b:
+                    unet_quantization: [int8, fp8_e4m3fn, fp8_e5m2]
                   krea2:
                     unet_quantization: [int8]
                 feature_params:
@@ -771,7 +773,7 @@ paths:
                 feature_labels:
                   quantized_gemm: "quantized_gemm_mode (quantized GEMM path)"
                   unet_quantization: "unet_quantization"
-                runtime_int8_archs: [anima, krea2, flux2, ideogram4, ltx2, acestep, zimage, ming_image_01]
+                runtime_int8_archs: [anima, krea2, flux2, ideogram4, ltx2, acestep, zimage, ming_image_01, iris_3b]
                 quantized_linear_archs: [acestep, anima, flux2, ideogram4, iris_3b, krea2, ltx2, ming_image_01, minimax_h3, sensenova, zimage]
   /schema/generation-defaults:
     get:
@@ -14334,6 +14336,8 @@ components:
               items:
                 type: string
           example:
+            iris_3b:
+              unet_quantization: [int8, fp8_e4m3fn, fp8_e5m2]
             krea2:
               unet_quantization: [int8]
         feature_params:
@@ -14893,7 +14897,7 @@ components:
             reported through the generation's `warnings[]`.
           items:
             type: string
-          example: [anima, krea2, flux2, ideogram4, ltx2, acestep, zimage, ming_image_01]
+          example: [anima, krea2, flux2, ideogram4, ltx2, acestep, zimage, ming_image_01, iris_3b]
         quantized_linear_archs:
           type: array
           description: |
@@ -15777,7 +15781,7 @@ components:
             than full precision, not faster.
 
             `int8` — **`anima`, `krea2`, `flux2`, `ideogram4`, `ltx2`, `acestep`
-            `zimage` and `ming_image_01` only**
+            `zimage`, `ming_image_01` and `iris_3b` only**
             (the authoritative list is `runtime_int8_archs` from
             `GET /schema/arch-capabilities`). Converts the loaded
             transformer IN PLACE to the mixed weight-only int8/e4m3 layout the
@@ -15791,6 +15795,19 @@ components:
             precision back, load the model again with
             `POST /models/load` **`force=true`** (loading the already-loaded
             model without `force` is a no-op and undoes nothing).
+
+            Iris-3B uses its strict native CPU converter: `int8`, `fp8_e4m3fn`
+            and `fp8_e5m2` pack eligible DiT Linears in that one format rather
+            than the shared mixed int8/e4m3 selection. The conversion is applied
+            once and remains active until original weights are reloaded. Changing
+            runtime format requires reloading first; None keeps the packed model
+            and reports `runtime_quantization_persistent`. Prepared packed Iris
+            checkpoints retain their stored format and report
+            `quantization_superseded`. Cancellation, invalid weights and failed
+            publication preserve the original model and its shared aliases.
+            Iris converts before request adapters are installed; text encoder
+            runtime conversion remains unsupported. The shared-converter
+            partial-conversion/resume behavior below does not apply to Iris.
 
             On any OTHER architecture `int8` is refused up front with
             `quantization_fallback` and the model runs at full precision.
@@ -21012,7 +21029,7 @@ components:
           example: zero_token_tail_v1
 
     LoadedModelInfo:
-      description: Loaded image/video/audio model facts; Iris-3B uses type iris_3b and native RGB pixel-space generation with no VAE. Iris shared full_finetune and LoRA/LoHa/LoKr/dense DoRA training are registered; native frozen-base Standard/LLLite training has bounded CPU runner/update/resume receipts for paired RGB and RGB/RGBA outpaint, with required settings in schema/arch-capabilities. Independent Standard DiT copy/random branches are connected; canonical training preprocessors and both cache modes are connected. Native and exported floating weights plus validated INT8/INT8 ConvRot/FP8 files load through the same model path; unfinished runtime quantization and training controls are reported through schema/arch-capabilities.
+      description: Loaded image/video/audio model facts; Iris-3B uses type iris_3b and native RGB pixel-space generation with no VAE. Iris shared full_finetune and LoRA/LoHa/LoKr/dense DoRA training are registered; native frozen-base Standard/LLLite training has bounded CPU runner/update/resume receipts for paired RGB and RGB/RGBA outpaint, with required settings in schema/arch-capabilities. Independent Standard DiT copy/random branches are connected; canonical training preprocessors and both cache modes are connected. Native and exported floating weights plus validated INT8/INT8 ConvRot/FP8 files load through the same model path; native DiT runtime INT8/E4M3/E5M2 is applied once per model load with atomic publication; unfinished text-encoder quantization and training controls are reported through schema/arch-capabilities.
       type: object
       additionalProperties: true
       properties:

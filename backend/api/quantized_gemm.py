@@ -200,6 +200,11 @@ def _dequant_cause(label: str, arch: Optional[str]) -> str:
                 f"The {fmt} W8A8 process flag is off: this request could not set it "
                 "(see the console for the setter failure)."
             )
+        elif arch == "iris_3b":
+            policy=("the saved packed-base adapter contract" if fmt=="INT8" else
+                    "the native E5M2 or saved packed-base adapter contract")
+            reasons.append(f"The {fmt} path is pinned to dequantized execution by {policy}; "
+                           "this is independent of the W8A8 switch and device capability.")
         else:
             reasons.append(
                 f"The {fmt} W8A8 flag is on and this is NOT a device or build "

@@ -50,6 +50,7 @@ import ResizableColumns, {
 } from "../common/ResizableColumns";
 import LoopGenerationPanel, { LoopGenerationConfig } from "./LoopGenerationPanel";
 import QuantizedGemmSelect from "./QuantizedGemmSelect";
+import IrisRuntimeQuantizationNotice from "./IrisRuntimeQuantizationNotice";
 import Yue2AudioControls from "./Yue2AudioControls";
 import VideoFrameCountSlider from "../common/VideoFrameCountSlider";
 import VideoChainConfirmDialog, { VideoChainPlanInput } from "../common/VideoChainConfirmDialog";
@@ -3126,17 +3127,17 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
                 ]}
               />
             </div>
-            {(params.unet_quantization && params.unet_quantization !== "none") || (params.text_encoder_quantization && params.text_encoder_quantization !== "none") ? (
+            {currentModelInfo?.model_info?.type !== "iris_3b" && ((params.unet_quantization && params.unet_quantization !== "none") || (params.text_encoder_quantization && params.text_encoder_quantization !== "none")) ? (
               <div className="bg-blue-900/20 border border-blue-600/30 rounded-lg p-3 space-y-1">
                 <p className="text-xs text-blue-200">
                   💡 Quantization can reduce VRAM significantly. Text encoder ({currentModelInfo?.model_info?.type === "flux2" ? "Qwen3" : "Gemma2"}) is particularly large.
                 </p>
-                {params.unet_quantization && params.unet_quantization !== "none" && params.unet_quantization !== "int8" && (
+                {currentModelInfo?.model_info?.type !== "iris_3b" && params.unet_quantization && params.unet_quantization !== "none" && params.unet_quantization !== "int8" && (
                   <p className="text-xs text-blue-200">
                     Transformer FP8 weights are dequantized back to full precision per operation during inference, so generation is slower than without quantization.
                   </p>
                 )}
-                {params.unet_quantization === "int8" && (
+                {currentModelInfo?.model_info?.type !== "iris_3b" && params.unet_quantization === "int8" && (
                   <p className="text-xs text-blue-200">
                     INT8 converts the transformer in place the first time you generate after loading the model, and keeps it for the session. Layers where INT8 measures worse than FP8 E4M3 are stored as E4M3 instead. The conversion is one-way: reload the model to return to the checkpoint&apos;s original precision.
                   </p>
@@ -3174,17 +3175,17 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
                 />
               )}
             </div>
-            {(params.unet_quantization && params.unet_quantization !== "none") || (params.text_encoder_quantization && params.text_encoder_quantization !== "none") ? (
+            {currentModelInfo?.model_info?.type !== "iris_3b" && ((params.unet_quantization && params.unet_quantization !== "none") || (params.text_encoder_quantization && params.text_encoder_quantization !== "none")) ? (
               <div className="bg-blue-900/20 border border-blue-600/30 rounded-lg p-3 space-y-1">
                 <p className="text-xs text-blue-200">
                   💡 Quantization reduces the VRAM the model&apos;s weights occupy.
                 </p>
-                {params.unet_quantization && params.unet_quantization !== "none" && params.unet_quantization !== "int8" && (
+                {currentModelInfo?.model_info?.type !== "iris_3b" && params.unet_quantization && params.unet_quantization !== "none" && params.unet_quantization !== "int8" && (
                   <p className="text-xs text-blue-200">
                     FP8 weights are dequantized back to full precision per operation during inference, so generation is slower than without quantization.
                   </p>
                 )}
-                {params.unet_quantization === "int8" && (
+                {currentModelInfo?.model_info?.type !== "iris_3b" && params.unet_quantization === "int8" && (
                   <p className="text-xs text-blue-200">
                     INT8 converts the transformer in place the first time you generate after loading the model, and keeps it for the session. Layers where INT8 measures worse than FP8 E4M3 are stored as E4M3 instead. The conversion is one-way: reload the model to return to the checkpoint&apos;s original precision.
                   </p>
@@ -3194,6 +3195,10 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
           </>
         )}
 
+        <IrisRuntimeQuantizationNotice
+          arch={currentModelInfo?.model_info?.type as string | undefined}
+          value={params.unet_quantization ?? null}
+        />
         <QuantizedGemmSelect
           arch={currentModelInfo?.model_info?.type as string | undefined}
           value={params.quantized_gemm_mode ?? null}

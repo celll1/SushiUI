@@ -104,7 +104,7 @@ def test_iris_defaults_and_explicit_seed_are_resolved():
     assert (defaults['steps'],defaults['cfg_scale'],defaults['sampler'])==(100,3.,'dpmpp_2m')
     instance=manager()
     with pytest.raises(ValueError,match='quantization'):
-        instance._generate_txt2img_iris_3b(request()|{'unet_quantization':'int8'})
+        instance._generate_txt2img_iris_3b(request()|{'unet_quantization':'nf4'})
     assert not torch.cuda.is_initialized()
 
 

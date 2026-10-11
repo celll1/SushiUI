@@ -123,8 +123,10 @@ training and explicit full materialization are described below.
 `subapps/fp8_quantize/quantize_iris_3b.py` converts a CPU-resident native/exported
 source and writes a SHA256/per-layer error audit. ConvRot rotates in FP32 using
 Comfy-Kitchen, then stores eligible K-multiple-of-256 weights as INT8. Other
-weights stay floating; no second quantization is applied to a previously packed
-Linear. Runtime quantization controls and the UI export job remain pending.
+weights stay floating; repacking an already packed model is refused. Native
+runtime INT8/E4M3/E5M2 is now public with atomic publication (see the runtime
+quantization audit below). Text-encoder runtime conversion and the UI export
+job remain pending.
 
 The official T2I derivative is installed at
 `<PRIVATE_PATH>`: 198 converted layers,
@@ -735,7 +737,7 @@ reviews, one unused-key notice, 317 pending individual reviews).
 | RGB crop auxiliary loss | L1/MSE/YCbCr-DC/LPIPS, native full/LoRA and L1/MSE/DC hybrid updates/relocated continuation CPU verified; no VAE, crop measured in pixels | Official-weight GPU quality/performance, lower precision, hybrid LPIPS trainer and owner UI/build |
 | Resolution curriculum / crop / ordinary bucketing | Native full/LoRA RGB input, phase caches and mid-epoch/boundary continuation CPU verified | Batch>1, multiple-base curriculum, priority/concept/hybrid combinations and actual-weight GPU |
 | Shared attention | Native/Flash/Sage/TQ conduit wiring, mask/GQA/mode policy and full/LoRA replay CPU verified | External GPU kernels and owner build |
-| INT8 ConvRot / INT8 / FP8 | CPU packed artifacts and actual-weight ConvRot basic GPU txt2img; public GEMM selection/UI and active-policy metadata CPU verified (see `../audits/IRIS_3B_GEMM_CPU_AUDIT_2026_10.md`) | W8A8 CUDA acceptance, runtime weight conversion and optimized training |
+| INT8 ConvRot / INT8 / FP8 | CPU packed artifacts and actual-weight ConvRot basic GPU txt2img; public GEMM/UI/active-policy metadata; native runtime INT8/E4M3/E5M2 with atomic failure/cancel rollback, repeat generation, export/restore and residual/hybrid CPU acceptance (see runtime quantization audit) | Official-weight runtime memory/quality/CUDA acceptance, text-encoder conversion, UI export job and optimized training |
 | Depth / restoration | Public dedicated API, shared queue panel and gallery/raw-depth download; CPU ASGI plus official-weight native GPU depth / 9-tile restoration verified | Owner UI/build, live lifecycle/resource acceptance and broader quality / downstream training |
 | Iris U-net/hybrid | Public residual/hybrid full/LoRA; native RGB teacher fitting/rollback, public initialization job/publication, lineage, streams, gradients, packed artifacts, train/resume and generation CPU verified | Block swap/partition integration and actual-weight GPU acceptance |
 | Iris guidance-target training | All ten shared guidance/null-sigma options wired through Full/LoRA, ordinary/partition paths and schema-backed UI; native sigma, fresh detached text-prefix teacher, global RGB cap, CPU gradients/continuation verified | Official weights/CUDA quality and performance, live REST/browser, owner build/type-check and wider auxiliary/swap/fused combinations |
@@ -5864,3 +5866,28 @@ The native component inspection slot does not register Iris for the generic
 exporter: its native writer still owns topology and decoder metadata. CPU and
 frontend contract results, pre-existing shared-test failures and CUDA limits
 are recorded in `../audits/IRIS_3B_GEMM_CPU_AUDIT_2026_10.md`.
+
+
+## Native generation runtime quantization — 2026-10-11
+
+`unet_quantization` accepts `int8`, `fp8_e4m3fn` and `fp8_e5m2` for Iris.
+The CPU native converter packs eligible Transformer Linears in the selected
+single format before request adapters and device staging. It uses the same
+native conversion as offline Iris artifacts, including shared-core rebinding.
+Packed replacements are staged alongside original weights; cancellation,
+nonfinite native weights/bias/norm or failed publication retains original
+parameter identities, hidden aliases, timestep forward and RNG state.
+
+A successful conversion belongs to the model until original weights are
+reloaded. The same format reuses it; None keeps it and reports
+`runtime_quantization_persistent`; choosing another runtime format requires
+reloading first. ModelSelector sends `force=true` when reloading the current
+source. Prepared packed files keep their stored operator and report
+`quantization_superseded`, without changing storage or adapter semantics.
+
+The served supported-values table exposes all three values. All four image
+panels retain their shared serialization/normalization and show the native
+lifetime notice; shared mixed-INT8 and FP8-speed claims are suppressed for Iris.
+The common GEMM selector remains a separate execution choice. See
+`../audits/IRIS_3B_RUNTIME_QUANTIZATION_CPU_AUDIT_2026_10.md` for image-operation,
+U-net/hybrid, artifact, failure, frontend and remaining GPU acceptance scope.

@@ -55,3 +55,34 @@ test('unsupported models hide the control and other supported models omit Iris a
   assert.equal(component({ arch: 'sdxl', value: 'w8a8', onChange() {} }), null);
   assert.doesNotMatch(text(component({ arch: 'anima', value: null, onChange() {} })), /Iris plain/);
 });
+
+test('served Iris runtime formats match selectable and retained values', () => {
+  assert.equal(JSON.stringify(helpers.unetQuantizationOptions(caps, 'iris_3b').map(o => o.value)),
+    JSON.stringify(['none', 'fp8_e4m3fn', 'fp8_e5m2', 'int8']));
+  for (const value of ['int8', 'fp8_e4m3fn', 'fp8_e5m2']) {
+    assert.equal(helpers.normalizeUnetQuantization(caps, 'iris_3b', value), value);
+    assert.equal(helpers.archSupportsFeature(caps, 'iris_3b', 'unet_quantization', value), true);
+  }
+  assert.equal(helpers.archSupportsFeature(caps, 'iris_3b', 'unet_quantization', 'nf4'), false);
+  assert.equal(helpers.normalizeUnetQuantization(caps, 'iris_3b', 'nf4'), null);
+});
+test('all image panels expose the native lifetime notice without mixed-INT8 claims', () => {
+  const notice = load('../src/components/generation/IrisRuntimeQuantizationNotice.tsx', {
+    'react/jsx-runtime': { jsx(type, props) { return { type, props }; }, jsxs(type, props) { return { type, props }; } },
+  }).default;
+  for (const value of ['int8', 'fp8_e4m3fn', 'fp8_e5m2']) {
+    assert.match(text(notice({ arch: 'iris_3b', value })), /Reload the original model/);
+    assert.match(text(notice({ arch: 'iris_3b', value })), /keep their stored format/);
+  }
+  assert.equal(notice({ arch: 'iris_3b', value: null }), null);
+  assert.equal(notice({ arch: 'anima', value: 'int8' }), null);
+  for (const panel of ['Txt2ImgPanel', 'Img2ImgPanel', 'InpaintPanel', 'OutpaintPanel']) {
+    const file = fs.readFileSync(path.resolve(__dirname, `../src/components/generation/${panel}.tsx`), 'utf8');
+    const ast = ts.createSourceFile(panel + '.tsx', file, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    assert.equal(ast.parseDiagnostics.length, 0, panel);
+    assert.match(file, /<IrisRuntimeQuantizationNotice/);
+    assert.match(file, /type !== "iris_3b" && params.unet_quantization === "int8"/);
+    assert.match(file, /type !== "iris_3b" && params.unet_quantization &&/);
+    assert.match(file, /unetQuantizationOptions\(archCapabilities/);
+  }
+});

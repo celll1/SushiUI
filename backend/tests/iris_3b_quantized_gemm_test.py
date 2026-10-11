@@ -118,7 +118,7 @@ def test_served_capability_reaches_actual_frontend_selector(tmp_path):
     result=subprocess.run([node,"--test","frontend/tests/iris-quantized-gemm-contract.test.cjs"],
                           env=environment,text=True,capture_output=True,timeout=60)
     assert result.returncode==0,result.stdout+result.stderr
-    assert "# pass 3" in result.stdout and "# skipped 0" in result.stdout
+    assert "# pass 5" in result.stdout and "# skipped 0" in result.stdout
 
 
 @pytest.mark.parametrize("format", ["int8", "int8_convrot"])
@@ -145,3 +145,12 @@ def test_generation_records_active_policy_before_adapter_teardown(format,monkeyp
     monkeypatch.setattr(lora,"generation_adapters",original)
     pipeline._generate_txt2img_iris_3b(request())
     if format=="int8_convrot":assert ",dequant" not in extract_fp8_gemm_info(pipeline)
+
+
+@pytest.mark.parametrize("label",["int8_dequant","dequant"])
+def test_iris_policy_pin_warning_names_native_or_adapter_contract(label,monkeypatch):
+    from api import quantized_gemm
+    monkeypatch.setattr(quantized_gemm,"_gemm_flags_enabled",lambda:{"int8":True,"fp8":True})
+    message=quantized_gemm._dequant_cause(label,"iris_3b")
+    assert "adapter contract" in message and "device capability" in message
+    assert "by its loader" not in message

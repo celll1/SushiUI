@@ -11,10 +11,11 @@ from core.models.iris_3b.loader import load_model, save_model
 from core.models.iris_3b.vendor.models import IrisDiT
 from core.training.full_parameter_trainer import FullParameterTrainer
 from core.training.lora_trainer import LoRATrainer
+from core.training.iris_3b_control_trainer import Iris3BControlTrainer
 from core.training.ops import iris_3b_ops
 
 
-@pytest.mark.parametrize('method', ['full', 'lora'])
+@pytest.mark.parametrize('method', ['full', 'lora', 'standard', 'lllite'])
 @pytest.mark.parametrize('step_based', [False, True])
 @pytest.mark.parametrize('resolution_mode,cut', [('max',4),('max',6),('max',10),('random',10)])
 def test_priority_curriculum_targets_phase_inputs_and_resume(tmp_path, monkeypatch, method, step_based, resolution_mode, cut):
@@ -55,11 +56,15 @@ def test_priority_curriculum_targets_phase_inputs_and_resume(tmp_path, monkeypat
     if resolution_mode=='max':assert phase_counts==[3,6] and total==30
     config = dict(seed=23, res_curriculum_enable=True, res_curriculum_warmup_steps=5,
                   res_curriculum_warmup_scale=.5, text_encoding_mode='cpu_prefetch')
-    cls = FullParameterTrainer if method=='full' else LoRATrainer
+    control = method in ('standard', 'lllite')
+    cls = Iris3BControlTrainer if control else (FullParameterTrainer if method=='full' else LoRATrainer)
     kwargs = dict(model_path=str(root), output_dir=str(tmp_path/'priority_curriculum'), device='cpu',
         weight_dtype='fp32', training_dtype='fp32', vae_dtype='fp32', mixed_precision=False,
         attention_backend='native', train_config=config)
     if method=='lora':kwargs.update(lora_rank=4, lora_alpha=6)
+    if control:
+        kwargs.update(controlnet_type=method, init_from_unet=True,
+            lllite_conditioning_channels=5, lllite_rank=3, conditioning_mode='outpaint')
     run = dict(num_epochs=3, total_steps=total if step_based else None, batch_size=2,
         max_step_saves_to_keep=0, max_optimizer_saves_to_keep=0, save_every_n_steps=2,
         sample_every_n_steps=0, enable_bucketing=True, base_resolutions=[128,256],
@@ -77,9 +82,18 @@ def test_priority_curriculum_targets_phase_inputs_and_resume(tmp_path, monkeypat
             assert any(torch.allclose(sample, expected, rtol=0, atol=2e-7) for expected in oracles[size])
         recorded.setdefault(id(trainer), []).append(value)
         phases.setdefault(id(trainer), []).append(trainer._rc_current_phase)
+        if control:
+            condition = ctx.condition_images
+            assert ctx.use_condition_images and condition.shape == (ctx.latents.shape[0],4,*ctx.latents.shape[-2:])
+            mask = condition[:,3:4]
+            assert bool((mask>=0).all() and (mask<=1).all())
+            expected = (ctx.latents+1)/2*mask + .5*(1-mask)
+            torch.testing.assert_close(condition[:,:3], expected, rtol=0, atol=2e-7)
         return actual(trainer, ctx)
     monkeypatch.setattr(iris_3b_ops, 'train_step', step)
     trainer = cls(**kwargs)
+    frozen = deepcopy(trainer.transformer.state_dict()) if control else None
+    branch_before = deepcopy(trainer.controlnet.state_dict()) if control else None
     totals = []
     try:
         trainer.train([data], **run, update_total_steps_callback=totals.append)
@@ -93,7 +107,11 @@ def test_priority_curriculum_targets_phase_inputs_and_resume(tmp_path, monkeypat
         checkpoint = trainer.output_dir / f'priority_curriculum_step_{cut:06d}.safetensors'
         state = json.loads(checkpoint.with_name(checkpoint.stem+'_state.json').read_text(encoding='utf-8'))
         assert state['batches_per_epoch']==phase_counts[0 if state['epoch']==0 else 1]
-        weights = deepcopy(trainer.transformer.state_dict()) if method=='full' else None
+        trained = trainer.controlnet if control else trainer.transformer
+        weights = deepcopy(trained.state_dict()) if control or method=='full' else None
+        if control:
+            assert any(not torch.equal(v, trained.state_dict()[k]) for k,v in branch_before.items())
+            for key,value in frozen.items():assert torch.equal(trainer.transformer.state_dict()[key], value)
         data.items = deepcopy(source)
         resumed = cls(**(kwargs | dict(resume_from_checkpoint=str(checkpoint))))
         try:
@@ -105,8 +123,11 @@ def test_priority_curriculum_targets_phase_inputs_and_resume(tmp_path, monkeypat
                 torch.testing.assert_close(value, expected, rtol=0, atol=0)
             if weights is not None:
                 for key, value in weights.items():
-                    torch.testing.assert_close(resumed.transformer.state_dict()[key], value, rtol=0, atol=3e-8)
+                    torch.testing.assert_close((resumed.controlnet if control else resumed.transformer).state_dict()[key], value, rtol=0, atol=3e-8)
             assert (resumed.output_dir/f'priority_curriculum_step_{total:06d}.safetensors').is_file()
+            if control:
+                assert resumed._is_complete_controlnet_checkpoint(checkpoint)
+                for key,value in frozen.items():assert torch.equal(resumed.transformer.state_dict()[key], value)
         finally:
             resumed.cleanup()
     finally:

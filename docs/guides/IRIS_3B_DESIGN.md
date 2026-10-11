@@ -6588,3 +6588,14 @@ avoid false structure-change resumes. Native Full/LoRA max/random and checkpoint
 suffix receipts are in [the implementation table](../audits/IRIS_3B_PRIORITY_CURRICULUM_CPU_AUDIT_2026_10.md).
 This supersedes that fixed-dataset accounting gap. Control/ReLoRA workers,
 reference/Vision/hybrid, changed recipes, GPU and owner frontend gates remain.
+
+
+### Control priority crop/curriculum and constructor continuation (2026-10-11)
+
+Iris Control now inherits a constructor checkpoint request into train() unless
+the call explicitly overrides it, matching Full/LoRA continuation behavior.
+Standard/LLLite priority crop/bucket and max/random curriculum run real RGB
+condition oracles, frozen-base checks and Control weight continuation comparisons.
+See [the implementation table](../audits/IRIS_3B_PRIORITY_CONTROL_TRANSFORMS_CPU_AUDIT_2026_10.md).
+This supersedes the native in-process Control transform acceptance gap; real
+workers, decoder/reference/Vision combinations, ReLoRA, GPU and owner UI remain.

@@ -255,6 +255,8 @@ class Iris3BControlTrainer(ControlNetTrainer):
 
     def train(self, datasets, *args, **kwargs):
         arguments = inspect.signature(BaseTrainer.train).bind(self, datasets, *args, **kwargs).arguments
+        if "resume_from_checkpoint" not in arguments and self.resume_from_checkpoint:
+            kwargs["resume_from_checkpoint"] = self.resume_from_checkpoint
         strategy = arguments.get("bucket_strategy", TRAINING_DEFAULTS["bucket_strategy"])
         if strategy not in ("resize","crop","random_crop"):
             raise ValueError("Iris Control requires resize, crop or random_crop image geometry")

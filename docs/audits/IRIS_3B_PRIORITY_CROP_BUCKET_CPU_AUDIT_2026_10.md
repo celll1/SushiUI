@@ -75,3 +75,7 @@ restart policy when reopened with corrected counts.
 The fixed-dataset native Full/LoRA priority curriculum accounting gap above is
 superseded by [the curriculum receipt](IRIS_3B_PRIORITY_CURRICULUM_CPU_AUDIT_2026_10.md);
 other composition gates remain.
+
+Native in-process Standard/LLLite priority transform acceptance is now recorded
+in [the Control transform receipt](IRIS_3B_PRIORITY_CONTROL_TRANSFORMS_CPU_AUDIT_2026_10.md).
+Worker and broader composition gates above remain.

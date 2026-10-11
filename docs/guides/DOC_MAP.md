@@ -192,3 +192,4 @@ and must not be referenced as current contracts.
 - [Iris priority epoch CPU audit](../audits/IRIS_3B_PRIORITY_EPOCH_ACCOUNTING_CPU_AUDIT_2026_10.md): no-bucket repeated batch targets, saved counts and normal-tail continuation.
 - [Iris priority bucket/crop CPU audit](../audits/IRIS_3B_PRIORITY_CROP_BUCKET_CPU_AUDIT_2026_10.md): retained crop windows, repeated epoch plans, variable batch rounding and configured batch size.
 - [Iris priority curriculum CPU audit](../audits/IRIS_3B_PRIORITY_CURRICULUM_CPU_AUDIT_2026_10.md): repeated warmup/normal counts, path-seeded phase assignment and saved-epoch continuation.
+- [Iris Control priority transform CPU audit](../audits/IRIS_3B_PRIORITY_CONTROL_TRANSFORMS_CPU_AUDIT_2026_10.md): crop/curriculum condition oracles, Control weight continuation and inherited constructor resume.

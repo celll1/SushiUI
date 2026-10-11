@@ -49,3 +49,7 @@ owner frontend acceptance. Crop augmentation still takes precedence over the
 curriculum. This supersedes the fixed-dataset native Full/LoRA priority curriculum
 accounting gap in the earlier priority bucket/crop receipt; it does not close
 these broader gates. No server is started, stopped or restarted.
+
+Native in-process Standard/LLLite priority transform acceptance is now recorded
+in [the Control transform receipt](IRIS_3B_PRIORITY_CONTROL_TRANSFORMS_CPU_AUDIT_2026_10.md).
+Worker and broader composition gates above remain.

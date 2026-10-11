@@ -3539,7 +3539,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
             {conditioningMode === "outpaint" && (
               <div className={`text-xs rounded p-2 border ${isIris3BModel || bucketStrategy === "resize" && !params.crop_augment_enable ? "border-gray-700 bg-gray-900/50 text-gray-400" : "border-yellow-700 bg-yellow-900/20 text-yellow-300"}`}>
-                {isIris3BModel ? <>Native Iris Standard and LLLite build outpaint from the exact transformed target RGB. Resize, center/random crop and epoch-dynamic crop augmentation are supported; epoch-dynamic crops require bucketing.</>
+                {isIris3BModel ? <>Native Iris Standard and LLLite build outpaint from the exact transformed target RGB, including priority repeats and lower-resolution warmup. Resize, center/random crop and epoch-dynamic crop augmentation are supported; epoch-dynamic crops require bucketing.</>
                   : <>Outpaint-native conditioning requires <strong>ControlNet Type = Standard</strong>, <strong>Bucketing Strategy = Resize</strong>, and <strong>Crop Augmentation = disabled</strong> (Dataset / Bucketing section). Mismatched settings will fail training at startup.</>}
                 {!isIris3BModel && (bucketStrategy !== "resize" || params.crop_augment_enable) && (
                   <> Current: bucket_strategy=&quot;{bucketStrategy}&quot;, crop_augment_enable={String(!!params.crop_augment_enable)}.</>

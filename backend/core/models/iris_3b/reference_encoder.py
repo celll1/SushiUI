@@ -82,6 +82,7 @@ class IrisReferenceTextEncoder(IrisTextEncoder):
         parent.visual=vision
         parent.training=False
         result.reference_model=parent
+        result._iris_native_reference_source=True
         result._validate_processor()
         load_vision(vision,cfg.pretrained,cancelled=cancelled)
         check_cancelled(cancelled)

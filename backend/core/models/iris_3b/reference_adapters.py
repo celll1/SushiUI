@@ -81,7 +81,7 @@ def capture(owner):
     return {METADATA_KEY:canonical(value)}
 
 
-def validate_generation(encoder,metadata):
+def validate_generation(encoder,metadata,*,image_prefix=True):
     value=read(metadata)
     if value is None:return
     if encoder is None:
@@ -89,7 +89,7 @@ def validate_generation(encoder,metadata):
     if canonical(conditioning_contract(encoder))!=canonical(value['recipe']['native_text']):
         raise ValueError('Iris reference adapter native caption contract disagrees')
     # A native encoder can execute text-only requests; prefixes promote it before this check.
-    if not reference_capable(encoder):return
+    if not image_prefix or not reference_capable(encoder):return
     if canonical(validate_recipe(encoder.conditioning_recipe()))!=canonical(value['recipe']):
         raise ValueError('Iris reference adapter image-prefix recipe disagrees')
     if vision_digest(encoder.vision,value['vision_dtype'])!=value['vision_sha256']:
@@ -104,3 +104,32 @@ def validate_resume(owner,metadata):
         validate_generation(owner.iris_3b_encoder,metadata)
         if capture(owner)[METADATA_KEY]!=canonical(saved):
             raise ValueError('Iris reference adapter resume precision or ownership disagrees')
+
+
+def generation_budget(configs,*,resolve_path):
+    from collections.abc import Mapping
+    from safetensors import safe_open
+    if configs is None:return None
+    if not isinstance(configs,(list,tuple)):
+        raise ValueError('Iris reference adapter selection requires a list')
+    required=None
+    for config in configs:
+        if not isinstance(config,Mapping):
+            raise ValueError('Iris reference adapter selection requires objects')
+        if all(key in config and not config[key] for key in ('apply_to_unet','apply_to_text_encoder')):
+            continue
+        path=resolve_path(config.get('path',''))
+        if path is None:continue
+        try:
+            with safe_open(str(path),framework='pt',device='cpu') as handle:
+                metadata=handle.metadata() or {}
+        except Exception as exc:
+            from core.adapters import AdapterLoadFailed
+            raise AdapterLoadFailed('Iris adapter header could not be read') from exc
+        declaration=read(metadata)
+        if declaration is None:continue
+        recipe=declaration['recipe']
+        if required is not None and canonical(required)!=canonical(recipe):
+            raise ValueError('Iris reference adapters require one compatible image-prefix recipe')
+        required=recipe
+    return None if required is None else required['max_reference_tokens']

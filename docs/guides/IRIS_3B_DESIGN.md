@@ -6463,3 +6463,17 @@ for the bounded implementation table. Public reference-image LoRA API/UI admissi
 shared latest/semantic continuation and native custom-budget negotiation remain
 pending; the existing public guard and census counts are unchanged. Frozen Vision
 is required; dense Vision updates still use Full training.
+
+### Reference-adapter generation budget negotiation (2026-10-11)
+
+Image-prefix generation now selects the saved common adapter recipe/budget from
+headers. Native Vision budget views borrow existing decoder/Vision, reset to the
+central automatic budget without adapters, and survive compatible TE overrides.
+Learned bundle budgets remain immutable. The actual image-prefix mode controls
+whether full Vision identity or only native caption compatibility is required.
+Actual mixed LoRA artifacts have four-operation multipart CPU evidence with native
+and learned-bundle sources, including refusal/no-gallery boundaries. See [the
+budget audit](../audits/IRIS_3B_REFERENCE_ADAPTER_BUDGET_CPU_AUDIT_2026_10.md)
+for the implementation table and remaining GPU/composition/public-training gates.
+Public reference LoRA admission, shared sample/latest/semantic continuation and
+frontend enablement are still pending; defaults/census counts are unchanged.

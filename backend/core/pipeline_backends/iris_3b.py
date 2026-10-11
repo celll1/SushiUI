@@ -99,7 +99,10 @@ class Iris3BMixin:
         try:
             prefix_images=ordered_images(params.get("ref_images"))
             if prefix_images:
-                ensure_reference_encoder(self,cancelled=lambda:self.cancel_requested)
+                from core.models.iris_3b.reference_adapters import generation_budget
+                from core.extensions.lora_manager import lora_manager
+                budget=generation_budget(params.get('loras'),resolve_path=lora_manager._resolve_lora_path)
+                ensure_reference_encoder(self,max_reference_tokens=budget,cancelled=lambda:self.cancel_requested)
         except ValueError as exc:
             from api.error_handlers import APIError
             raise APIError(str(exc),status_code=422,code="iris_reference_invalid") from exc
@@ -162,7 +165,7 @@ class Iris3BMixin:
             with attention_backend(model,params['attention_type']), generation_controls(
                     model,controls,width=width,height=height,device=self.device,manager=controlnet_manager,
                     encoder=encoder,cancelled=lambda:self.cancel_requested) as control, generation_adapters(model,params.get("loras"),
-                    decoder=getattr(encoder,"decoder",None),encoder=encoder,
+                    decoder=getattr(encoder,"decoder",None),encoder=encoder,image_prefix=bool(prefix_images),
                     resolve_path=lora_manager._resolve_lora_path,
                     warn=lambda message,code:add_warning(message,code)) as adapters, ModelPlacement(model,params,self.device) as placement, generation_styles(model,params,width=width,height=height,seed=seed,
                     cancelled=lambda:self.cancel_requested) as styles, generation_guides(guides,width=width,height=height,

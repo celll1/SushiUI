@@ -51,6 +51,7 @@ def select_encoder(owner, path):
         local, budget = preflight_source(replace(cfg, pretrained=selected), source.max_reference_tokens)
         replacement = IrisReferenceTextEncoder(local, max_reference_tokens=budget, device="cpu")
         restore_components(replacement, reference_artifact(source), decoder_artifact(replacement.decoder))
+        if getattr(source,'_iris_native_reference_source',False):replacement._iris_native_reference_source=True
     else:
         from .loader import load_text_encoder
         replacement = load_text_encoder(components["config"], selected, selected)

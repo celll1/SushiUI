@@ -951,13 +951,13 @@
   },
   "gradient_routing_ve": {
     "status": "CPU 拒否検証（未実装）",
-    "evidence": "backend/tests/iris_3b_full_vision_training_test.py",
-    "scope": "公開 reference/Vision flags は依然拒否。実 image-prefix encoder、joint bundle、shared caption/MNT/null、Full dense Vision optimizer/LR/EMA/保留勾配/容量に CPU 部分証拠。現在 Full fixture は admission のみ置換し production source loader と actual shared loop/latest moments/EMA/RNG を使用。native/decoder/bundle source と token budget は実装済みだが、残る dataset/content/window receipt・公開 flag admission・参照 preview/generation/UI・他 method Vision・公式 weight GPU は未完了。docs/audits/IRIS_3B_REFERENCE_LOADING_CPU_AUDIT_2026_10.md。公開 Vision gradient routing の有効値は依然拒否。 Full state の recipe/hash・実 trainable layout・有効参照 flag receipt と不一致/欠落拒否に CPU 証拠を追加（公開 admission は fixture 置換）。完全 dataset/content/window receipt は未完了。docs/audits/IRIS_3B_REFERENCE_RESUME_CPU_AUDIT_2026_10.md。"
+    "evidence": "backend/tests/iris_3b_component_contract_test.py",
+    "scope": "Public active values remain refused. Four real tiny Qwen+Iris CPU prototype cases (reference/mixed batch × decoder checkpoint off/on) retain exact conditioning and Vision/DiT gradients while blocking decoder parameter gradients; plain subsequent batches regain decoder gradients. Decoder recomputation must be bypassed during routed forward to avoid restored trainability at backward. Public MNT/GAS/null/optimizer/EMA/resume/runner/UI and official-weight memory remain pending. Reference conditioning itself is public Full/LoRA/ReLoRA/Control; dense Vision updates are Full-only. See docs/audits/IRIS_3B_GRADIENT_ROUTING_FEASIBILITY_2026_10.md."
   },
   "vision_encoder_path": {
     "status": "CPU 拒否検証（未実装）",
     "evidence": "backend/tests/iris_3b_full_vision_training_test.py",
-    "scope": "公開 reference/Vision flags は依然拒否。実 image-prefix encoder、joint bundle、shared caption/MNT/null、Full dense Vision optimizer/LR/EMA/保留勾配/容量に CPU 部分証拠。現在 Full fixture は admission のみ置換し production source loader と actual shared loop/latest moments/EMA/RNG を使用。native/decoder/bundle source と token budget は実装済みだが、残る dataset/content/window receipt・公開 flag admission・参照 preview/generation/UI・他 method Vision・公式 weight GPU は未完了。docs/audits/IRIS_3B_REFERENCE_LOADING_CPU_AUDIT_2026_10.md。既存 Qwen source の compatible local assets/weights が必要。独立した外部 Vision path 選択は未実装。 Full state の recipe/hash・実 trainable layout・有効参照 flag receipt と不一致/欠落拒否に CPU 証拠を追加（公開 admission は fixture 置換）。完全 dataset/content/window receipt は未完了。docs/audits/IRIS_3B_REFERENCE_RESUME_CPU_AUDIT_2026_10.md。"
+    "scope": "Nonempty independent external Vision paths remain refused. The reference encoder loads compatible Qwen processor/tower/decoder assets from its declared package; public Full supports dense Vision training, and LoRA/ReLoRA/Control freeze it. An external tower requires compatibility, processor/token/DeepStack identity and bundle/resume ownership contracts; the shared SD SigLIP2 loader is insufficient. See docs/audits/IRIS_3B_REFERENCE_LOADING_CPU_AUDIT_2026_10.md."
   },
   "train_adapter": {
     "status": "CPU 一部検証",

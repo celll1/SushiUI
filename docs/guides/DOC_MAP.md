@@ -197,3 +197,5 @@ and must not be referenced as current contracts.
 - [Iris ReLoRA priority transforms CPU receipt](../audits/IRIS_3B_PRIORITY_RELORA_CPU_AUDIT_2026_10.md) — crop/curriculum continuation and frontend defaults.
 
 - [Iris Control priority transforms real-worker CPU receipt](../audits/IRIS_3B_PRIORITY_CONTROL_TRANSFORMS_WORKER_CPU_AUDIT_2026_10.md) — public stop/latest crop/curriculum continuation.
+
+- [Iris reference gradient-routing feasibility](../audits/IRIS_3B_GRADIENT_ROUTING_FEASIBILITY_2026_10.md) — decoder/Vision gradient separation and checkpointing constraint.

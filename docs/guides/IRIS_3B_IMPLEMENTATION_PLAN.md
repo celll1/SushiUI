@@ -570,3 +570,12 @@ stop/latest continuation with priority repeat2 and MNT2/GAS2. Four cases verify
 actual condition RGB, crop windows, phase canvases, frozen base and persistent
 metrics through12 worker launches. See [receipt](../audits/IRIS_3B_PRIORITY_CONTROL_TRANSFORMS_WORKER_CPU_AUDIT_2026_10.md).
 Live WebSocket, official-weight GPU and broader compositions remain separate.
+
+### Reference gradient-routing assessment (2026-10-11)
+
+Four actual Qwen/Iris CPU prototype cases establish decoder/Vision gradient
+separation under ordinary and checkpointed mixed reference batches. Public
+routing remains refused pending lifecycle integration; output detach is not a
+valid implementation because it drops Vision gradients. See
+[assessment](../audits/IRIS_3B_GRADIENT_ROUTING_FEASIBILITY_2026_10.md). Earlier reference/Vision refusal descriptions
+are historical; public reference conditioning and Full dense Vision are shipped.

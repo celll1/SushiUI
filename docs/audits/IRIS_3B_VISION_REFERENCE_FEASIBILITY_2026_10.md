@@ -1,8 +1,10 @@
 # Iris Vision/reference training feasibility (2026-10-11)
 
 See the later [actual reference encoder foundation](IRIS_3B_REFERENCE_ENCODER_CPU_AUDIT_2026_10.md)
-for processor/encoder implementation evidence. Public reference training is still
-not wired. The prepared-patch prototype below is the earlier feasibility stage.
+for processor/encoder implementation evidence. Public reference training is now shipped for Full/LoRA/ReLoRA/native Control,
+and dense Vision training is Full-only. The prepared-patch prototype below
+records the earlier feasibility stage, not the current admission boundary.
+See [gradient routing follow-up](IRIS_3B_GRADIENT_ROUTING_FEASIBILITY_2026_10.md).
 
 ## Verdict and shipped boundary
 
@@ -11,10 +13,11 @@ prefix, and select caption/assistant hidden states for Iris conditioning. This i
 an experimental fine-tuning extension of a text-conditioned pretrained Iris base.
 The existing native RGB flow objective and Iris text tensor shape can remain.
 Reference-image quality, official-weight memory cost and speed are unmeasured.
-The public reference/Vision training flags are still refused. This assessment
-is not acceptance of those features or of the full Iris integration task.
+The original prototype did not establish public admission. Later reference
+loading, training and worker receipts establish bounded public subsets; this
+assessment alone does not establish full Iris integration acceptance.
 
-The current encoder calls `get_decoder()` and discards the containing model:
+The native text-only encoder calls `get_decoder()` and discards the containing model:
 [vendored Qwen encoder](../../backend/core/models/iris_3b/vendor/text/qwen3_vl.py:91).
 Its native output excludes the system prefix and contains caption/suffix states,
 with selected layers and a fixed mask. Native Iris has no separate image encoder
@@ -69,11 +72,11 @@ warning. This proves the tested CPU subset, not public reference conditioning.
 | Shared option | Current behavior | Feasibility / implementation needed |
 |---|---|---|
 | `train_text_encoder` | Public Full, LoRA, ReLoRA and native Control decoder training | Already wired; Vision is not included in this flag. Separate lifecycle tests cover save/resume and generation restoration. |
-| `use_reference_images` | Rejected before component loading | Implement the Qwen image-prefix path, mixed reference/no-reference batches, dataset sidecars and preview/generation transport. Prototype proves tensor/gradient compatibility only. |
-| `train_vision_encoder` | Rejected before component loading | Retain Qwen Vision; add independent optimizer ownership, LR, checkpoint/EMA/resume and live conditioning. Frozen-Vision and trainable-Vision tensor paths have prototype evidence. |
+| `use_reference_images` | Public for Full/LoRA/ReLoRA/native Control | Dedicated reference encoder, image-prefix/DeepStack, dataset and preview/generation transport are implemented; each later receipt specifies its acceptance scope. |
+| `train_vision_encoder` | Public dense Vision updates for Full with references; frozen in LoRA/ReLoRA/Control | Dedicated Vision optimizer/LR, bundle, EMA and continuation have bounded CPU evidence in iris_3b_full_vision_training_test.py. Official-weight compositions remain separate. |
 | `vision_encoder_path` | Nonempty values rejected | Define an explicit Qwen-compatible tower/processor contract. Existing shared loading accepts SigLIP2 only for SD1.5/SDXL; passing an Iris path into it is not sufficient. |
-| `gradient_routing_ve` | Rejected before component loading | Route/detach the Vision branch per reference-bearing exposure without dropping caption/DiT gradients; cover MNT, GAS, CFG dropout and mixed batches. Prototype does not implement this policy. |
-| `vision_encoder_lr` | Preserved but dormant without a Vision component | Existing central default and independent Vision optimizer group are reusable once a real component is owned. No new default is needed for that group. |
+| `gradient_routing_ve` | Rejected before component loading | Route/detach the Vision branch per reference-bearing exposure without dropping caption/DiT gradients; cover MNT, GAS, CFG dropout and mixed batches. Later gradient-routing feasibility tests preserve Vision/DiT while blocking decoder gradients, including checkpointing; public lifecycle integration remains pending. |
+| `vision_encoder_lr` | Preserved but dormant without a Vision component | Full owns a real independent Vision optimizer group; the central default is reused. Frozen-Vision methods have no trainable Vision group. |
 | `train_image_encoder` / `image_encoder_lr` | Training flag rejected; LR dormant | No native separate component; evaluate an explicit conditioning extension rather than treating the Iris patch embedder as a new encoder. |
 | VAE bundle/override/tiling/swap | Native RGB model has no codec; active requests rejected | Ordinary VAE options have no native component. Pixel-to-codec migration would change architecture/objective/artifacts and remains a separate unimplemented extension, not a proven impossibility. |
 

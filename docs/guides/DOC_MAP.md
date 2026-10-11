@@ -201,3 +201,5 @@ and must not be referenced as current contracts.
 - [Iris reference gradient-routing feasibility](../audits/IRIS_3B_GRADIENT_ROUTING_FEASIBILITY_2026_10.md) — decoder/Vision gradient separation and checkpointing constraint.
 
 - [Iris public gradient-routing CPU acceptance](../audits/IRIS_3B_GRADIENT_ROUTING_TRAINING_CPU_AUDIT_2026_10.md) — Full/adapter update, checkpoint policy and frontend wiring.
+
+- [Iris Control reference-routing worker CPU acceptance](../audits/IRIS_3B_GRADIENT_ROUTING_CONTROL_WORKER_CPU_AUDIT_2026_10.md) — decoder freeze/recovery, persisted metrics and latest policy across real workers.

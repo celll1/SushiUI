@@ -63,3 +63,5 @@ OpenAPI routing description/default exactly matches the Pydantic field and
 central default. TrainingConfig/api.ts TS/TSX syntax passes; owner build and
 interactive UI remain pending. The387-row census passes generation/check, now
 287 CPU-partial rows and5 refusal-tested rows. git diff --check passes.
+
+Native Control worker follow-up: [bounded CPU receipt](IRIS_3B_GRADIENT_ROUTING_CONTROL_WORKER_CPU_AUDIT_2026_10.md) closes the reference-priority to ordinary-data worker gap for Standard/LLLite; other worker/GPU/UI gates above remain open.

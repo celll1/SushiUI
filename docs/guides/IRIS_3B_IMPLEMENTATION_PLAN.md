@@ -588,3 +588,14 @@ plain/CFG-null batches retain decoder learning. Semantic receipt v2 records the
 policy, treating legacy v1 as false. Frontend checkbox/submission and API defaults
 are wired. See [CPU acceptance](../audits/IRIS_3B_GRADIENT_ROUTING_TRAINING_CPU_AUDIT_2026_10.md) for the tested scope,
 checkpoint recomputation memory constraint and remaining worker/GPU/UI gates.
+
+### Native Control reference-routing worker acceptance (2026-10-12)
+
+Standard/LLLite reference routing now has public API/DB/process-manager evidence:
+six real workers preserve exact decoder weights at priority steps2/4, then update
+the decoder on ordinary data at step6. Persisted TE metrics are0,0,positive;
+latest checkpoints retain semantic receipt v2/routing=true. Two routing cases
+pass in82.40s; two routing-disabled reference regressions pass in81.46s.
+See [worker receipt](../audits/IRIS_3B_GRADIENT_ROUTING_CONTROL_WORKER_CPU_AUDIT_2026_10.md).
+Full/LoRA/ReLoRA routing workers, live WebSocket, official GPU and owner UI
+acceptance remain pending; this does not establish worker numerical continuation parity.

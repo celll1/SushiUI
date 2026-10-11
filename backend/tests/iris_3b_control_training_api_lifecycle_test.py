@@ -16,7 +16,7 @@ from iris_3b_control_worker_test import setup_worker
 @pytest.mark.parametrize("kind", ["standard", "lllite"])
 @pytest.mark.parametrize("te", [False, True])
 @pytest.mark.parametrize("reference", [False, True])
-def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te, reference, transform=None):
+def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te, reference, transform=None, routing=False):
     from api import routes
     from api.error_handlers import register_error_handlers
     import database
@@ -65,7 +65,7 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
         env=dict(kwargs["env"],ROOT_DIR=str(root),IRIS_WORKER_STOP_AFTER_STEP="2" if transform and not spawned else "0",
                  IRIS_WORKER_PAUSE_AFTER_STEP=str(pause["step"]),IRIS_WORKER_REAL_TEXT_ENCODER="1" if te or reference else "0",
                  IRIS_WORKER_REFERENCE="1" if reference else "0",IRIS_WORKER_OPTIONS="1",
-                 IRIS_WORKER_TRANSFORM=transform or "",
+                 IRIS_WORKER_TRANSFORM=transform or "", IRIS_WORKER_ROUTING="1" if routing else "0",
                  IRIS_WORKER_REFERENCE_EXPECTED="0" if pause["step"]==0 and len(spawned)==2 else "1")
         for name in ["CACHE_DIR","OUTPUTS_DIR","THUMBNAILS_DIR","TRAINING_DIR"]:
             env[name]=str(root/name.lower())
@@ -104,6 +104,8 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
         payload.update(use_reference_images=True,train_vision_encoder=False,iris_reference_max_tokens=8,
             use_ema=True,ema_decay=.7,sample_prompts=[dict(positive='red fox',negative='blue dog',
                 reference_image_paths=[str(root/'reference_1.png'),str(root/'reference_0.png')])])
+    if routing:
+        payload.update(gradient_routing_ve=True,cfg_uncond_drop_rate=0.)
     if transform:
         payload["total_steps"]=final_total
     async def scenario():
@@ -128,7 +130,10 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
             first=await finish();assert first.process.returncode==(2 if transform else 0)
             import json
             output=Path(start.json()['run']['output_dir'])
-            assert json.loads((output/'worker_option_receipt.json').read_text(encoding='utf-8'))['pixels']==[100,100]
+            initial_receipt=json.loads((output/'worker_option_receipt.json').read_text(encoding='utf-8'))
+            assert initial_receipt['pixels']==[100,100]
+            if routing:
+                assert initial_receipt['routing'] and initial_receipt['decoder_unchanged']
             state=await client.get(prefix)
             assert state.json()["status"]==("stopped" if transform else "completed") and state.json()["current_step"]==2
             updated=await client.put(prefix,json=payload|dict(total_steps=final_total,resume_from_checkpoint="latest"))
@@ -149,7 +154,9 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
             await asyncio.wait_for(asyncio.shield(process._monitor_task),timeout=30)
             await asyncio.to_thread(lambda:pool.submit(lambda:None).result())
             assert process.process.returncode==2 and process.is_user_stopped
-            assert json.loads((output/'worker_option_receipt.json').read_text(encoding='utf-8'))['pixels']==[100,100]
+            stop_receipt=json.loads((output/'worker_option_receipt.json').read_text(encoding='utf-8'))
+            assert stop_receipt['pixels']==[100,100]
+            if routing:assert stop_receipt['routing'] and stop_receipt['decoder_unchanged']
             assert not processes.is_live(run_id) and coordinator.snapshot()["activities"]==[]
             state=await client.get(prefix)
             assert state.json()["status"]=="stopped" and state.json()["current_step"]==4
@@ -166,6 +173,7 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
             if transform=='crop':
                 assert receipt['crop_windows'] and all(window is not None for window in receipt['crop_windows'])
                 assert any(window[2]<128 or window[3]<128 for window in receipt['crop_windows'])
+            if routing:assert receipt['routing'] and not receipt['decoder_unchanged']
             assert receipt['tracking_interval']==2
             assert set(receipt['tracking_components'])==({'controlnet','te1'} if te else {'controlnet'})
             state=await client.get(prefix)
@@ -185,6 +193,10 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
                 assert values['extra_metric_defs'][key]['family']=='param_change'
                 assert values['extra_metric_defs'][key]['scale_group']==group
             assert bool(values['param_update_norm_te1']) is te
+            if routing:
+                points=values['param_update_norm_te1']
+                assert [point['step'] for point in points]==[2,4,6]
+                assert [point['value'] for point in points[:2]]==[0.,0.] and points[-1]['value']>0
             final_checkpoint=output/f"api_control_step_{final_total:06d}.safetensors"
             assert final_checkpoint.is_file()
             if reference:
@@ -197,6 +209,8 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
                 assert receipt['train_text_encoder'] is te and receipt['ema'] is True
                 state=json.loads(final_checkpoint.with_name(final_checkpoint.stem+'_state.json').read_text(encoding='utf-8'))
                 assert state[STATE_KEY]['method']=='controlnet'
+                if routing:
+                    assert state[STATE_KEY]['schema_version']==2 and state[STATE_KEY]['gradient_routing_ve'] is True
                 with safe_open(str(final_checkpoint),framework='pt',device='cpu') as handle:
                     contract=read(handle.metadata())
                     assert contract['recipe']['max_reference_tokens']==8
@@ -236,3 +250,8 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
 @pytest.mark.parametrize('transform',['crop','curriculum'])
 def test_public_priority_transforms_stop_resume_worker(tmp_path,monkeypatch,kind,transform):
     test_public_create_start_stop_resume_manager(tmp_path,monkeypatch,kind,False,False,transform)
+
+
+@pytest.mark.parametrize('kind',['standard','lllite'])
+def test_public_reference_routing_priority_stop_resume_worker(tmp_path,monkeypatch,kind):
+    test_public_create_start_stop_resume_manager(tmp_path,monkeypatch,kind,True,True,routing=True)

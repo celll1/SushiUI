@@ -17,6 +17,7 @@ from core.training import train_runner
 factory=train_runner.create_controlnet_trainer
 created=[]
 reference_states=[]
+decoder_states=[]
 def cpu_factory(**kwargs):
     trainer=factory(**(kwargs|dict(device="cpu")))
     if os.environ.get('IRIS_WORKER_TRANSFORM')=='crop':
@@ -33,6 +34,9 @@ def cpu_factory(**kwargs):
                 torch.testing.assert_close(value,pixels,rtol=0,atol=2e-7)
             return value
         trainer.encode_image=transformed
+    if os.environ.get('IRIS_WORKER_ROUTING')=='1':
+        decoder=trainer.iris_3b_encoder.decoder
+        decoder_states.append((decoder,{name:value.detach().clone() for name,value in decoder.state_dict().items()}))
     created.append((trainer,{name:value.detach().clone() for name,value in trainer.transformer.state_dict().items()}))
     if os.environ.get('IRIS_WORKER_REFERENCE')=='1':
         vision=trainer.iris_3b_encoder.vision
@@ -103,6 +107,13 @@ finally:
             tracker=trainer._param_tracker
             assert tracker is not None
             receipt=dict(pixels=training_pixels,tracking_interval=tracker.interval,tracking_components=list(tracker.components),shapes=training_shapes,phases=training_phases,crop_windows=crop_windows)
+            if decoder_states:
+                decoder,baseline=decoder_states[0]
+                unchanged=all(torch.equal(value,decoder.state_dict()[name]) for name,value in baseline.items())
+                expected=os.environ.get('IRIS_WORKER_REFERENCE_EXPECTED','1')=='1'
+                assert unchanged is expected
+                from core.models.iris_3b.training_references import routing_enabled
+                receipt.update(routing=routing_enabled(trainer),decoder_unchanged=unchanged)
             (trainer.output_dir/'worker_option_receipt.json').write_text(json.dumps(receipt),encoding='utf-8')
     expected_references=os.environ.get('IRIS_WORKER_REFERENCE_EXPECTED','1')=='1'
     if reference_states:

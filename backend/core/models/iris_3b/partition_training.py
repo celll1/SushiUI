@@ -41,8 +41,6 @@ def validate_options(options):
         if options.get('training_method') not in (None,'full','full_finetune','lora'):
             raise ValueError('Iris global summaries require Full or LoRA training')
     if not config_value(options,'training_enabled'):return
-    for key in ('blocks_to_swap',):
-        if options.get(key,TRAINING_DEFAULTS[key]):raise ValueError(f'Iris partition training with {key} is pending')
     from .training_contract import validate_stochastic_depth
     validate_stochastic_depth(options)
     mode=options.get('regularization_type',TRAINING_DEFAULTS['regularization_type'])
@@ -166,6 +164,8 @@ def backward_regions(trainer,ctx,*,plan,backward_scale):
     repa=prepare_repa(trainer,ctx,plan)
     repa_total=clean.new_zeros((),dtype=torch.float32)
     with ExitStack() as scopes:
+        from .partition_memory import accumulated_blocks
+        completed_blocks=scopes.enter_context(accumulated_blocks(trainer))
         scopes.enter_context(checkpoint_scope(trainer.transformer,trainer.config))
         branch=getattr(getattr(trainer,'controlnet',None),'branch',None)
         if ctx.use_condition_images and branch is not None:scopes.enter_context(checkpoint_scope(branch,trainer.config))
@@ -244,6 +244,7 @@ def backward_regions(trainer,ctx,*,plan,backward_scale):
                 else:scaled.backward(retain_graph=retain)
                 totals+=fraction*torch.stack((combined.mean().detach(),per_item.mean().detach(),recon.mean().detach()))
                 pred_items+=fraction*per_item.detach();combined_items+=fraction*combined.detach()
+            completed_blocks()
             if stitched is not None:
                 box=region.core;stitched[...,p*box.top:p*box.bottom,p*box.left:p*box.right]=prediction.detach().cpu()
             if seam is None:del per_item,recon,recovered,combined,scaled

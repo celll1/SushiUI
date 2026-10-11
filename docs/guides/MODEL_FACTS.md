@@ -4024,3 +4024,17 @@ Full/LoRA/Standard/LLLite projector continuation CPU scope is recorded in
 `docs/audits/IRIS_3B_MAIN_UNET_MERGE_CPU_AUDIT_2026_10.md`. Anima measured
 candidates and codec/trend measurements retain their own architecture scope.
 Official GPU and owner frontend acceptance remain pending.
+
+
+### Iris region Block Swap follow-up (2026-10-12)
+
+Native/residual Full/LoRA and Standard/LLLite region training now uses host
+gradient accumulation with fixed weights until the conventional optimizer
+boundary. MNT/GAS save/latest continuation and token-threshold full-frame
+fallback have mutable CPU-engine receipts. Public Control memory forwarding
+and frozen U-Net checkpoint replay are corrected. The Full REPA oracle now
+unfreezes the entire body; earlier body-gradient evidence is superseded by its
+strengthened rerun. See [CPU receipt](../audits/IRIS_3B_PARTITION_BLOCK_SWAP_CPU_AUDIT_2026_10.md).
+Extra host buffers/blocking copies are required; AdamW/groups0 is the tested
+optimizer scope. Hybrid/fused remains refused; physical CUDA, broader
+compositions and owner UI acceptance remain open.

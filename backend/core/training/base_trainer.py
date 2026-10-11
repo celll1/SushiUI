@@ -12636,8 +12636,8 @@ class BaseTrainer(ABC):
                 condition_loss_weight_map=loss_weight_maps_batch if self.is_iris_3b and use_condition_images else None,
             )
             if self.is_iris_3b:
-                from core.models.iris_3b.partition_training import region_count
-                if region_count(self,mnt_latents)>1:
+                from core.models.iris_3b.partition_training import region_count,config_value
+                if region_count(self,mnt_latents)>1 or (getattr(self,"blocks_to_swap",0) and config_value(self.config,"training_enabled")):
                     return self._execute_iris_partitioned_forward_backward(ctx,loss_scale=loss_scale)
             loss, pred_loss, recon_loss = self.arch.train_step(self, ctx)
         elif self.is_flux2:
@@ -12840,15 +12840,24 @@ class BaseTrainer(ABC):
         return loss_value, pred_loss_value, recon_loss_value
 
     def _execute_iris_partitioned_forward_backward(self, ctx, *, loss_scale):
-        from core.models.iris_3b.partition_training import backward_regions,training_plan
+        from core.models.iris_3b.partition_training import backward_regions,training_plan,region_count
         if fused_backward_active(self):
             raise ValueError("Iris partition training requires conventional accumulated backward")
-        plan=training_plan(self,ctx.latents)
+        plan=training_plan(self,ctx.latents) if region_count(self,ctx.latents)>1 else None
         self._reset_fused_group_counters()
         applied_before=self._applied_updates_now()
         try:
-            result=backward_regions(self,ctx,plan=plan,
-                backward_scale=float(loss_scale)/float(getattr(self,"_grad_accum_steps",1) or 1))
+            scale=float(loss_scale)/float(getattr(self,"_grad_accum_steps",1) or 1)
+            if plan is None:
+                from core.models.iris_3b.partition_memory import accumulated_blocks
+                with accumulated_blocks(self):
+                    loss,pred_loss,recon_loss=self.arch.train_step(self,ctx)
+                    scaled=loss*scale
+                    if self.use_grad_scaler:self.grad_scaler.scale(scaled).backward()
+                    else:scaled.backward()
+                    result=tuple(float(value.detach()) for value in (loss,pred_loss,recon_loss))
+            else:
+                result=backward_regions(self,ctx,plan=plan,backward_scale=scale)
         except BaseException as exc:
             self._note_partial_step_taint(applied_before,exc)
             raise

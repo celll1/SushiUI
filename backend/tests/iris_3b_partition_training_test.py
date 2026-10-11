@@ -196,7 +196,7 @@ def test_real_iris_partition_updates_checkpoint_and_optimizer_resume(tmp_path,mo
                     if value.dtype in (torch.float8_e4m3fn,torch.float8_e5m2):assert torch.equal(value.view(torch.uint8),restored.view(torch.uint8))
                     else:assert torch.equal(value,restored)
                 assert not hasattr(inference,'_iris_global_generation')
-        if (global_options or {}).get('dit_partition_mode')=='token_threshold':assert not hasattr(owner,'_iris_partition_profile')
+        if owner.config.get('dit_partition_mode')=='token_threshold':assert not hasattr(owner,'_iris_partition_profile')
         else:assert owner._iris_partition_profile['count']==count
     finally:owner.cleanup()
     resumed=cls(**dict(args,resume_from_checkpoint=str(checkpoint)))

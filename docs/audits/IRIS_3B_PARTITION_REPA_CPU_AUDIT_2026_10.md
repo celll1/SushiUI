@@ -76,3 +76,13 @@ reference/selected-decoder and extended region routing/folding/dropout/outpaint
 compositions are not accepted by this receipt. Existing independent subsystem
 receipts retain their own scope. Public worker/live TCP/WebSocket and owner
 frontend acceptance remain pending.
+
+
+## Subsequent evidence correction
+
+The Full oracle body was frozen by the reused Control factory. Prior
+image/text/projector and actual-trainer observations retain their scope, but
+prior broad Full body-gradient comparison claims are superseded by the
+explicitly unfrozen rerun in [region Block Swap audit](IRIS_3B_PARTITION_BLOCK_SWAP_CPU_AUDIT_2026_10.md).
+That audit also supersedes region Block Swap refusal for its native/residual
+conventional-optimizer scope; hybrid and fused ownership remain refused.

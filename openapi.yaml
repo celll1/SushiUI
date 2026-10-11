@@ -28285,7 +28285,7 @@ components:
             Local attention changes the objective relative to full-frame attention. Iris
             native folded BlockSkip supports Full/LoRA and Standard/LLLite Control,
             including full-canvas auxiliary replay; residual/hybrid folded combinations remain refused.
-            Native Iris TREAD selects one local route per region and reuses it through Control and auxiliary replay; stochastic depth excludes active routed spans. Region REPA uses one full-image teacher grid and area-weighted core alignment for native/residual/hybrid Full/LoRA and Standard/LLLite Control. Iris fused backward and block swap combinations remain pending and are refused.
+            Native Iris TREAD selects one local route per region and reuses it through Control and auxiliary replay; stochastic depth excludes active routed spans. Region REPA uses one full-image teacher grid and area-weighted core alignment for native/residual/hybrid Full/LoRA and Standard/LLLite Control. Iris region Block Swap supports native/residual Full/LoRA and Standard/LLLite Control with CUDA, checkpointing, mutable H2D/D2H policy and a conventional CPU-capable optimizer with zero optimizer groups. Streamed gradients accumulate on CPU before one optimizer update; this requires additional host memory and blocking gradient transfers. Token-threshold full-frame fallback retains the original full-frame objective. Hybrid Block Swap and fused backward remain refused. Physical CUDA Block Swap acceptance is pending.
         dit_partition_mode:
           type: string
           enum: [fixed, token_threshold]
@@ -29713,8 +29713,7 @@ components:
             (0 through 27 for the official 24+4 layout). Its shared modulation
             cores remain resident. Iris requires CUDA and gradient checkpointing;
             shared fused-update restrictions apply. Native Iris Control streams the
-            frozen base; Standard also streams its independent branch and requires
-            fused optimizer groups or a fused-backward optimizer. LLLite keeps its
+            frozen base; Standard also streams its independent branch and requires fused optimizer groups or a fused-backward optimizer outside region training. With region training enabled, native/residual Full/LoRA and Standard/LLLite instead require a conventional CPU-capable optimizer and zero groups; streamed gradients accumulate on CPU before the ordinary update, including token-threshold full-frame fallback. This uses additional host memory and blocking transfers; physical CUDA acceptance is pending. LLLite keeps its
             adapter parameters resident and supports a regular optimizer with zero
             groups. Native Control sampling preserves mutable CPU masters.
             Hybrid Iris remains incompatible

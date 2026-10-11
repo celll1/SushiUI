@@ -20,7 +20,7 @@ from core.training.ops.iris_3b_ops import prepare_training_pair
 @pytest.mark.parametrize('scaled',[False,True])
 def test_full_teacher_core_loss_and_all_gradients(profile,count,depth,auxiliary,scaled,kind=None):
     owner,ctx,_,_=fixture()
-    owner.transformer=models(profile,True)
+    owner.transformer=models(profile,True).requires_grad_(True).train()
     owner.iris_3b_config.model=owner.transformer.cfg
     owner.transformer._repa_tap_depth=depth
     owner.config=dict(dit_partition_training_enabled=True,dit_partition_mode='fixed',dit_partition_fixed_count=count,

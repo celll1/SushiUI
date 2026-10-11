@@ -26,7 +26,9 @@ def validate_control_configuration(train, control):
         value=train.get(key,TRAINING_DEFAULTS[key])
         if type(value) is not int or value < 0:
             raise ValueError(f"Iris control {key} requires a nonnegative integer")
-    if (control.get("type",TRAINING_DEFAULTS["controlnet_type"])=="standard"
+    from core.models.iris_3b.partition_training import config_value
+    if (not config_value(train,"training_enabled")
+            and control.get("type",TRAINING_DEFAULTS["controlnet_type"])=="standard"
             and train.get("blocks_to_swap",TRAINING_DEFAULTS["blocks_to_swap"])
             and not train.get("num_optimizer_groups",TRAINING_DEFAULTS["num_optimizer_groups"])
             and str(train.get("optimizer",TRAINING_DEFAULTS["optimizer"])).lower() not in FUSED_BACKWARD_OPTIMIZERS):

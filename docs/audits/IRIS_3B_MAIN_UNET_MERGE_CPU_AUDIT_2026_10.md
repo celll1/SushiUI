@@ -73,3 +73,9 @@ CUDA cost/quality, public workers/live network and owner UI/build/type-check
 remain separate work. Main's experimental codec/trend findings keep their
 architecture and measurement boundaries. Later main changes require a new
 fixed-revision integration pass.
+
+
+The subsequent [region Block Swap audit](IRIS_3B_PARTITION_BLOCK_SWAP_CPU_AUDIT_2026_10.md)
+corrects the frozen Full factory underlying the reused REPA oracle and reruns
+this merge's full-rank body-gradient matrix with the complete body trainable.
+Earlier actual-trainer/Control/header observations retain their stated scope.

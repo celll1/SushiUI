@@ -76,7 +76,8 @@ def _uncached_stream(model,hidden,stream,grid,prefix,context,execute,coarse):
     if spec['method']=='hybrid_unet_ssdit':
         modules=model.rewiring_modules
         if modules.declaration!=spec:raise ValueError('Iris hybrid modules disagree with topology')
-        checkpoint=model.training and model.activation_checkpointing!='none'
+        from .checkpointing import training_replay_enabled
+        checkpoint=training_replay_enabled(model) and model.activation_checkpointing!='none'
         offload=getattr(model,'_iris_checkpoint_offload',None)
         return modules.forward_stream(hidden,stream,*grid,prefix,context,execute,coarse,
             checkpoint_modules=checkpoint,checkpoint_offload=checkpoint and offload is not None,
@@ -120,8 +121,8 @@ def rewired_forward(model,x,t,y,capture=(),y_mask=None,partition_input=None,cont
     else:y=model.y_embedder(y)
     if model.y_pos_embedding is not None:y=y+model.y_pos_embedding[:,:y.shape[1]].to(y.dtype)
     prefix=y.shape[1];rope_txt=model._fetch_rope_txt(prefix,x.device)
-    from .checkpointing import main_policy
-    policy=model.activation_checkpointing if model.training else 'none'
+    from .checkpointing import main_policy,training_replay_enabled
+    policy=model.activation_checkpointing if training_replay_enabled(model) else 'none'
     every=model.ac_selective_every;features={}
     def coarse_main(context,value,h,w,text_count):
         return region_rope(model,(h,w),value.device,"main",partition_input),(h,w)

@@ -3000,6 +3000,10 @@ def create_controlnet_trainer(**kwargs):
     """Select the trainer from the base package, never the checkpoint filename."""
     from core.model_loader import ModelLoader
     if ModelLoader.detect_model_type(kwargs.get("model_path")) == "iris_3b":
+        kwargs = dict(kwargs)
+        config = kwargs.get("train_config") or {}
+        for key in ("blocks_to_swap", "num_optimizer_groups", "use_pinned_memory"):
+            kwargs.setdefault(key, config.get(key, TRAINING_DEFAULTS[key]))
         from core.training.iris_3b_control_trainer import Iris3BControlTrainer
         pretrained = kwargs.get("controlnet_pretrained_path")
         if pretrained:

@@ -10027,11 +10027,8 @@ class BaseTrainer(ABC):
             cfg_null: Encode the architecture's inference CFG null condition.
                 The caption stage encodes an empty caption; the encode stage
                 delegates to its handler. Collated nulls are built later.
-            reference_image_paths: SenseNova ONLY -- the item's reference image
-                paths, spliced into the prompt prefix as understanding-tower
-                tokens (``ops/sensenova_ops.encode_prompt``). Every other arch
-                ignores this argument; FLUX.2 conditions on references through
-                VAE latents in the train loop instead.
+            reference_image_paths: Ordered SenseNova/Iris prompt-prefix images.
+                FLUX.2 uses reference VAE latents in the train loop instead.
             lyrics: ACE-Step ONLY -- the item's per-item lyrics text ("" for
                 instrumental / no-lyrics, the default; every other arch ignores
                 this argument). See ``ops/acestep_ops.py``'s module docstring.
@@ -10050,6 +10047,8 @@ class BaseTrainer(ABC):
         """
         if cfg_null and self.arch.cfg_null_stage == "caption":
             caption = ""
+            if self.is_iris_3b:
+                reference_image_paths = None
             cfg_null = False
         if cfg_null:
             # THE call site of the encode-stage hook, the counterpart of
@@ -10081,7 +10080,8 @@ class BaseTrainer(ABC):
         elif self.is_ideogram4:
             return self.encode_prompt_ideogram4(caption)
         elif self.is_iris_3b:
-            return self.arch.encode_prompt(self, caption, requires_grad=requires_grad)
+            return self.arch.encode_prompt(self, caption, requires_grad=requires_grad,
+                                          reference_image_paths=reference_image_paths)
         elif self.is_minit2i:
             return self.encode_prompt_minit2i(caption, requires_grad=requires_grad)
         elif self.is_krea2:
@@ -10225,7 +10225,8 @@ class BaseTrainer(ABC):
     # only the anima handler overrides the base_arch no-op default.
 
     @reuse_caption_batch
-    def encode_captions_batched(self, captions, requires_grad: bool = False, lyrics=None):
+    def encode_captions_batched(self, captions, requires_grad: bool = False, lyrics=None,
+                                reference_image_paths=None, cfg_null=None):
         """Encode a list of captions in one forward pass when possible.
 
         Returns a list of (embedding, auxiliary_data) tuples in the same
@@ -10247,7 +10248,8 @@ class BaseTrainer(ABC):
             return []
         if self.is_iris_3b:
             from core.training.ops.iris_3b_ops import encode_prompts
-            return encode_prompts(self, captions, requires_grad=requires_grad)
+            return encode_prompts(self, captions, requires_grad=requires_grad,
+                                  reference_image_paths=reference_image_paths, cfg_null=cfg_null)
         if self.is_anima:
             from core.models.anima.anima_pipeline_ops import encode_prompts_batched
             results = encode_prompts_batched(
@@ -10291,6 +10293,11 @@ class BaseTrainer(ABC):
 
     def move_text_encoder_to_gpu(self):
         """Move Text Encoder(s) to GPU for encoding."""
+        if getattr(self, "is_iris_3b", False):
+            from core.models.iris_3b.training_references import reference_capable
+            if reference_capable(self.iris_3b_encoder):
+                self.iris_3b_encoder.to(self.device)
+                return
         frozen = getattr(self, "_ltx2_frozen_conditioner", None)
         if frozen is not None:
             frozen.stage(self.device)
@@ -10344,6 +10351,11 @@ class BaseTrainer(ABC):
 
     def move_text_encoder_to_cpu(self):
         """Move Text Encoder(s) to CPU to free VRAM."""
+        if getattr(self, "is_iris_3b", False):
+            from core.models.iris_3b.training_references import reference_capable
+            if reference_capable(self.iris_3b_encoder):
+                self.iris_3b_encoder.to("cpu")
+                return
         frozen = getattr(self, "_ltx2_frozen_conditioner", None)
         if frozen is not None:
             frozen.park()
@@ -16181,6 +16193,11 @@ class BaseTrainer(ABC):
             )
             use_reference_images = True
 
+        if self.is_iris_3b and use_reference_images:
+            from core.models.iris_3b.training_references import reference_capable
+            if not reference_capable(self.iris_3b_encoder):
+                raise ValueError("Iris reference training requires its multimodal encoder")
+
         if use_reference_images:
             print(f"{self.log_prefix} Reference images: ENABLED (conditioning will be applied)")
             if _sd_ve_arch and not vision_encoder_path:
@@ -16188,7 +16205,8 @@ class BaseTrainer(ABC):
                     "SD1.5/SDXL use_reference_images=True requires "
                     "vision_encoder_path"
                 )
-            elif not (self.is_flux2 or self.is_sensenova or _sd_ve_arch):
+            elif not (self.is_flux2 or self.is_sensenova or _sd_ve_arch or
+                      (self.is_iris_3b and hasattr(self.iris_3b_encoder, "reference_model"))):
                 print(
                     f"{self.log_prefix} WARNING: use_reference_images is supported "
                     "only for FLUX.2, SenseNova, and SD1.5/SDXL with a SigLIP2 "
@@ -16292,6 +16310,14 @@ class BaseTrainer(ABC):
             ve_trainable_tensors = sum(1 for p in self.vision_encoder.parameters() if p.requires_grad)
             ve_trainable_scalars = sum(p.numel() for p in self.vision_encoder.parameters() if p.requires_grad)
             print(f"{self.log_prefix}   Vision Encoder:    tensors={ve_trainable_tensors}, params={format_param_count(ve_trainable_scalars)}")
+
+        if self.is_iris_3b:
+            from core.models.iris_3b.training_references import reference_capable, has_trainable_conditioner
+            if reference_capable(self.iris_3b_encoder):
+                text_encoder_trainable = has_trainable_conditioner(self.iris_3b_encoder)
+                if text_encoding_mode != "onthefly_gpu":
+                    print(f"{self.log_prefix} Iris references require live conditioning; overriding '{text_encoding_mode}'")
+                    text_encoding_mode = "onthefly_gpu"
 
         # A weight-only quantized base costs MORE memory than the bf16 base it
         # replaced when gradient checkpointing is off, because every quantized
@@ -19704,7 +19730,9 @@ class BaseTrainer(ABC):
                             else:
                                 # Encode on GPU without cache
                                 embeddings, auxiliary = self.encode_caption(
-                                    caption, requires_grad=True, lyrics=item.get("lyrics", "")
+                                    caption, requires_grad=True, lyrics=item.get("lyrics", ""),
+                                    **({"reference_image_paths": item.get("reference_images")}
+                                       if self.is_iris_3b and use_reference_images and not caption_is_cfg_null else {})
                                 )
                                 text_embeddings_list.append(embeddings)
                                 auxiliary_data_list.append(auxiliary)
@@ -20318,7 +20346,10 @@ class BaseTrainer(ABC):
                                         and mnt_cfg_drop_mask is not None
                                         and bool(mnt_cfg_drop_mask[item_index])):
                                     caption = ""
-                                embeddings, auxiliary = self.encode_caption(caption, requires_grad=True)
+                                embeddings, auxiliary = self.encode_caption(caption, requires_grad=True,
+                                    **({"reference_image_paths": batch[item_index][0].get("reference_images")}
+                                       if self.is_iris_3b and use_reference_images and not (
+                                           mnt_cfg_drop_mask is not None and bool(mnt_cfg_drop_mask[item_index])) else {}))
                                 mnt_text_embeddings_list.append(embeddings)
                                 mnt_auxiliary_data_list.append(auxiliary)
 

@@ -941,23 +941,23 @@
   },
   "train_vision_encoder": {
     "status": "CPU 拒否検証（未実装）",
-    "evidence": "backend/tests/iris_3b_reference_artifacts_test.py",
-    "scope": "公開 API Full/LoRA/ReLoRA/Control の active 指定は未配線として拒否。実 local Qwen image-prefix encoder と dense Vision+decoder/条件付け recipe の private single/sharded 保存・共同復元を実装。実 RGB 生成、外部 in-memory optimizer 復元後の次 step、残差/hybrid U-net、FP16/BF16 export、不正 artifact/失敗 rollback を CPU 検証（49 artifact cases、既存回帰込み135 passed）。docs/audits/IRIS_3B_REFERENCE_ARTIFACT_CPU_AUDIT_2026_10.md。公開 dataset/runner、optimizer receipt/EMA/RNG/保留勾配の完全継続、generation/API/UI と公式 weight GPU は未受入。実 RGB loss の Vision 勾配と private dense update は確認済み。公開 Vision optimizer group/LR は未配線。train_image_encoder を Iris patch embedder に読み替えない。"
+    "evidence": "backend/tests/iris_3b_training_references_test.py",
+    "scope": "公開 API/constructor Full・LoRA・ReLoRA・Control の active 指定は未配線として拒否。実 local image-prefix encoder、dense Vision+decoder/recipe bundle に加え、shared caption/Full/MNT の参照 path・null・live conditioning を実装。順序付き mixed rows、CFG null で画像を読まない動作、画像の所有/閉鎖、decoder/Vision 4 勾配組合せを実 RGB loss で確認。実 Full loop は完成 encoder を注入した内部 fixture で MNT1/2、凍結/学習 decoder、4 text mode の live 解決と完全 weight 保存を確認。公開 constructor/runner の選択、Vision optimizer/LR、完全 continuation/EMA/receipt、generation/API/UI、公式 weight GPU は未受入。docs/audits/IRIS_3B_TRAINING_REFERENCE_CPU_AUDIT_2026_10.md。勾配の接続は確認済みだが公開 Vision 学習 group は未配線。train_image_encoder を patch embedder に読み替えない。"
   },
   "use_reference_images": {
     "status": "CPU 拒否検証（未実装）",
-    "evidence": "backend/tests/iris_3b_reference_artifacts_test.py",
-    "scope": "公開 API Full/LoRA/ReLoRA/Control の active 指定は未配線として拒否。実 local Qwen image-prefix encoder と dense Vision+decoder/条件付け recipe の private single/sharded 保存・共同復元を実装。実 RGB 生成、外部 in-memory optimizer 復元後の次 step、残差/hybrid U-net、FP16/BF16 export、不正 artifact/失敗 rollback を CPU 検証（49 artifact cases、既存回帰込み135 passed）。docs/audits/IRIS_3B_REFERENCE_ARTIFACT_CPU_AUDIT_2026_10.md。公開 dataset/runner、optimizer receipt/EMA/RNG/保留勾配の完全継続、generation/API/UI と公式 weight GPU は未受入。順序付き参照画像と text-only null の条件付けは private encoder に実装済み。診断 reference_image_path は条件付けとは別。"
+    "evidence": "backend/tests/iris_3b_training_references_test.py",
+    "scope": "公開 API/constructor Full・LoRA・ReLoRA・Control の active 指定は未配線として拒否。実 local image-prefix encoder、dense Vision+decoder/recipe bundle に加え、shared caption/Full/MNT の参照 path・null・live conditioning を実装。順序付き mixed rows、CFG null で画像を読まない動作、画像の所有/閉鎖、decoder/Vision 4 勾配組合せを実 RGB loss で確認。実 Full loop は完成 encoder を注入した内部 fixture で MNT1/2、凍結/学習 decoder、4 text mode の live 解決と完全 weight 保存を確認。公開 constructor/runner の選択、Vision optimizer/LR、完全 continuation/EMA/receipt、generation/API/UI、公式 weight GPU は未受入。docs/audits/IRIS_3B_TRAINING_REFERENCE_CPU_AUDIT_2026_10.md。診断 reference_image_path は条件付けとは別。"
   },
   "gradient_routing_ve": {
     "status": "CPU 拒否検証（未実装）",
-    "evidence": "backend/tests/iris_3b_reference_artifacts_test.py",
-    "scope": "公開 API Full/LoRA/ReLoRA/Control の active 指定は未配線として拒否。実 local Qwen image-prefix encoder と dense Vision+decoder/条件付け recipe の private single/sharded 保存・共同復元を実装。実 RGB 生成、外部 in-memory optimizer 復元後の次 step、残差/hybrid U-net、FP16/BF16 export、不正 artifact/失敗 rollback を CPU 検証（49 artifact cases、既存回帰込み135 passed）。docs/audits/IRIS_3B_REFERENCE_ARTIFACT_CPU_AUDIT_2026_10.md。公開 dataset/runner、optimizer receipt/EMA/RNG/保留勾配の完全継続、generation/API/UI と公式 weight GPU は未受入。private encoder の生きた gradient connectivity は確認済み。この option の公開 routing 制御への対応は未実装。"
+    "evidence": "backend/tests/iris_3b_training_references_test.py",
+    "scope": "公開 API/constructor Full・LoRA・ReLoRA・Control の active 指定は未配線として拒否。実 local image-prefix encoder、dense Vision+decoder/recipe bundle に加え、shared caption/Full/MNT の参照 path・null・live conditioning を実装。順序付き mixed rows、CFG null で画像を読まない動作、画像の所有/閉鎖、decoder/Vision 4 勾配組合せを実 RGB loss で確認。実 Full loop は完成 encoder を注入した内部 fixture で MNT1/2、凍結/学習 decoder、4 text mode の live 解決と完全 weight 保存を確認。公開 constructor/runner の選択、Vision optimizer/LR、完全 continuation/EMA/receipt、generation/API/UI、公式 weight GPU は未受入。docs/audits/IRIS_3B_TRAINING_REFERENCE_CPU_AUDIT_2026_10.md。decoder/Vision の勾配接続を確認したが、この option の routing 制御は未実装。"
   },
   "vision_encoder_path": {
     "status": "CPU 拒否検証（未実装）",
-    "evidence": "backend/tests/iris_3b_reference_artifacts_test.py",
-    "scope": "公開 API Full/LoRA/ReLoRA/Control の active 指定は未配線として拒否。実 local Qwen image-prefix encoder と dense Vision+decoder/条件付け recipe の private single/sharded 保存・共同復元を実装。実 RGB 生成、外部 in-memory optimizer 復元後の次 step、残差/hybrid U-net、FP16/BF16 export、不正 artifact/失敗 rollback を CPU 検証（49 artifact cases、既存回帰込み135 passed）。docs/audits/IRIS_3B_REFERENCE_ARTIFACT_CPU_AUDIT_2026_10.md。公開 dataset/runner、optimizer receipt/EMA/RNG/保留勾配の完全継続、generation/API/UI と公式 weight GPU は未受入。private bundle loader は同じ Qwen source の local processor/weights を必要とする。任意 Vision override の公開 path は未配線。"
+    "evidence": "backend/tests/iris_3b_training_references_test.py",
+    "scope": "公開 API/constructor Full・LoRA・ReLoRA・Control の active 指定は未配線として拒否。実 local image-prefix encoder、dense Vision+decoder/recipe bundle に加え、shared caption/Full/MNT の参照 path・null・live conditioning を実装。順序付き mixed rows、CFG null で画像を読まない動作、画像の所有/閉鎖、decoder/Vision 4 勾配組合せを実 RGB loss で確認。実 Full loop は完成 encoder を注入した内部 fixture で MNT1/2、凍結/学習 decoder、4 text mode の live 解決と完全 weight 保存を確認。公開 constructor/runner の選択、Vision optimizer/LR、完全 continuation/EMA/receipt、generation/API/UI、公式 weight GPU は未受入。docs/audits/IRIS_3B_TRAINING_REFERENCE_CPU_AUDIT_2026_10.md。private bundle は同じ Qwen source の compatible local assets/weights が必要。任意 Vision override の公開 path は未配線。"
   },
   "train_adapter": {
     "status": "CPU 一部検証",

@@ -77,9 +77,12 @@ class Iris3BFullParameterAdapter(BaseFullParameterAdapter):
         from core.models.iris_3b.text_artifacts import decoder_artifact
         encoder = self.trainer.iris_3b_encoder
         bundled = self.trainer.train_text_encoder or bool(getattr(encoder, "_iris_decoder_checkpoint_identity", ""))
+        from core.models.iris_3b.training_references import reference_capable
+        reference = reference_capable(encoder)
         return Path(save_model(self.trainer.transformer, self.trainer.iris_3b_config,
                                path, dtype=getattr(self.trainer, "output_dtype", None),
-                               text_decoder=decoder_artifact(encoder.decoder) if bundled else None,
+                               reference_encoder=encoder if reference else None,
+                               text_decoder=decoder_artifact(encoder.decoder) if bundled and not reference else None,
                                extra_metadata={"step":str(step), "epoch":str(epoch)}))
 
 

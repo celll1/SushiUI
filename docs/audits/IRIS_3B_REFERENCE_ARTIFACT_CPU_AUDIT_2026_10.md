@@ -1,5 +1,8 @@
 # Iris Vision/reference artifact CPU foundation (2026-10-11)
 
+Later shared-loop reference wiring is recorded in [the training audit](IRIS_3B_TRAINING_REFERENCE_CPU_AUDIT_2026_10.md).
+Public admission and complete continuation remain pending.
+
 ## Current boundary
 
 The internal Iris writer and reference-capable loader now preserve dense Vision,

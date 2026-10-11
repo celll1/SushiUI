@@ -6262,3 +6262,25 @@ bounded CPU evidence: 135 combined cases passed with CUDA untouched. See
 Public reference/Vision flags remain refused. The next required work is dataset
 and shared-trainer ownership, complete continuation/EMA, public generation and
 frontend wiring; the overall user objective remains active.
+
+
+### Shared training reference update (2026-10-11)
+
+Ordered reference paths now flow through the shared Iris caption/Full/MNT path.
+Caption CFG null drops images before IO, owned RGB images close on failure or
+cancellation, and decoder-or-Vision gradients keep live conditioning connected.
+Reference-capable encoders resolve all requested text cache modes to live and
+stage both modules together. Full weight saves retain Vision and decoder. Actual
+shared-loop CPU fixtures cover mixed rows, frozen/trained decoders, MNT1/2,
+nulls and complete weight export; public constructor selection and complete
+continuation are not yet admitted. See
+[the shared-reference audit](../audits/IRIS_3B_TRAINING_REFERENCE_CPU_AUDIT_2026_10.md).
+Next required work is Full Vision optimizer/resume/receipt ownership and public
+loader/runner selection, then corresponding generation/API/frontend wiring.
+
+Final shared-reference receipt:243 CPU cases passed in120.24 seconds; two
+Qwen fixture failures reproduced against committed baseline are separately
+recorded, not claimed passing. Isolated native Full/LoRA regression passed12
+cases in19.53 seconds. Changed files compiled and production imports kept CUDA
+uninitialized. The385-option census remains synchronized; public reference
+admission, complete continuation and owner frontend/GPU acceptance remain open.

@@ -47,8 +47,9 @@ class Iris3BArchHandler(ArchHandler):
     def setup_attention_backend(self, trainer):
         ops.setup_attention_backend(trainer)
 
-    def encode_prompt(self, trainer, prompt, *, requires_grad=False):
-        return ops.encode_prompt(trainer, prompt, requires_grad=requires_grad)
+    def encode_prompt(self, trainer, prompt, *, requires_grad=False, reference_image_paths=None, cfg_null=False):
+        return ops.encode_prompt(trainer, prompt, requires_grad=requires_grad,
+                                 reference_image_paths=reference_image_paths, cfg_null=cfg_null)
 
     def vae_encode(self, trainer, image_tensor, **kwargs):
         return ops.vae_encode(trainer, image_tensor, **kwargs)

@@ -102,8 +102,46 @@ def condition_pixels(image,width,height,channels,device,dtype):
 
 
 
+def _packed_control_decoder(original,artifact,*,cancelled=None):
+    from copy import deepcopy
+    from types import SimpleNamespace
+    from transformers import Qwen3VLTextModel
+    from .generation_references import check_cancelled
+    from .generation_quantization import apply_runtime
+    from .text_artifacts import export_component,restore_component
+    report=getattr(original,'_iris_runtime_quantization',None)
+    if report is None:
+        raise ValueError('Iris packed Control decoder requires its runtime quantization receipt')
+    check_cancelled(cancelled)
+    checked,_=export_component(artifact)
+    with torch.random.fork_rng(devices=[]):
+        with torch.device('meta'):decoder=Qwen3VLTextModel(deepcopy(original.config))
+    owned={}
+    for key,tensor in checked.items():
+        check_cancelled(cancelled)
+        owned[key.removeprefix('text_encoder.')]=tensor.clone()
+    decoder.load_state_dict(owned,strict=True,assign=True)
+    del owned
+    proxy=SimpleNamespace(decoder=decoder)
+    restore_component(proxy,artifact)
+    from .training_quantization import packed_contract
+    dtype=getattr(torch,packed_contract(original)['compute_dtype'])
+    decoder.to(dtype=dtype)
+    # Meta construction has no rotary values; retain the loaded decoder's buffers.
+    for name,module in decoder.named_modules():
+        for key in module._non_persistent_buffers_set:
+            if module._buffers.get(key) is not None:
+                source=original.get_buffer(f'{name}.{key}' if name else key)
+                module._buffers[key]=source.detach().to('cpu',copy=True)
+    decoder.eval().requires_grad_(False)
+    apply_runtime(decoder,report['selection'],component='text_encoder',
+        cancelled=cancelled or (lambda:False),warn=lambda *a:None)
+    check_cancelled(cancelled)
+    return decoder,proxy._iris_decoder_checkpoint_identity
+
+
 @contextmanager
-def control_decoder(encoder,modules):
+def control_decoder(encoder,modules,*,cancelled=None):
     modules=tuple(modules)
     from .conditioning_contract import validate_conditioning
     for module in modules:validate_conditioning(module,encoder)
@@ -123,6 +161,26 @@ def control_decoder(encoder,modules):
     from .text_artifacts import decoder_config,restore_component
     if decoder_config(encoder.decoder.config)!=artifact[1]:
         raise ValueError('Iris control text decoder configuration disagrees with loaded encoder')
+    from .training_quantization import packed_contract
+    if packed_contract(encoder.decoder) is not None:
+        original=encoder.decoder
+        parent=getattr(encoder,'reference_model',None)
+        if parent is not None and parent.language_model is not original:
+            raise ValueError('Iris reference parent disagrees with the active decoder')
+        temporary,temporary_identity=_packed_control_decoder(original,artifact,cancelled=cancelled)
+        missing=object()
+        identity=getattr(encoder,'_iris_decoder_checkpoint_identity',missing)
+        try:
+            encoder.decoder=temporary
+            if parent is not None:parent.language_model=temporary
+            encoder._iris_decoder_checkpoint_identity=temporary_identity
+            yield
+        finally:
+            encoder.decoder=original
+            if parent is not None:parent.language_model=original
+            if identity is missing:encoder.__dict__.pop('_iris_decoder_checkpoint_identity',None)
+            else:encoder._iris_decoder_checkpoint_identity=identity
+        return
     from core.training.ema_stash import EmaParameterStash
     stash=EmaParameterStash(encoder.decoder.state_dict(keep_vars=True).items())
     missing=object()
@@ -147,7 +205,7 @@ def control_decoder(encoder,modules):
 
 
 @contextmanager
-def generation_controls(model,configs,*,width,height,device,manager,encoder=None):
+def generation_controls(model,configs,*,width,height,device,manager,encoder=None,cancelled=None):
     if not configs:
         yield None
         return
@@ -166,7 +224,7 @@ def generation_controls(model,configs,*,width,height,device,manager,encoder=None
                 context=module.context(pixels,strength=config["strength"])
                 contexts.append(replace(context,layer_weights=dict(config["layer_weights"]) if config.get("layer_weights") is not None else None,
                     step_range=(config["start_step"],config["end_step"])))
-            with control_decoder(encoder,(module for module,_ in modules.values())):
+            with control_decoder(encoder,(module for module,_ in modules.values()),cancelled=cancelled):
                 yield IrisControlBundle(tuple(contexts))
     finally:
         for module,original in reversed(list(modules.values())):module.to(original)

@@ -6439,3 +6439,15 @@ option census counts and public reference-LoRA refusal are unchanged.
 
 The official code LICENSE and weight model card were reconfirmed as Apache-2.0 on
 2026-10-11; see the same audit for primary links.
+
+### Runtime-packed Control decoder companions (2026-10-11)
+
+A dense Control decoder companion previously could not restore into an already
+FP8-packed text decoder. Packed requests now construct and quantize a private
+companion before publication, retaining the original decoder and borrowed Vision.
+Normal exit, cancellation and exceptions restore original object/bytes/identity.
+Native text-only and ordered-prefix Txt2Img with style/Reference Guide, both
+Control kinds and FP8 formats have bounded CPU evidence. FP16/BF16 text compute
+and prepublication failures are also covered. See [the packed Control audit](../audits/IRIS_3B_PACKED_CONTROL_DECODER_CPU_AUDIT_2026_10.md)
+for the implementation table and temporary dense RAM/GPU/other-operation gates.
+Existing API defaults and frontend quantization controls are unchanged.

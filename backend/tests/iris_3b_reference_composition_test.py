@@ -156,3 +156,126 @@ def test_prefix_adapter_oracle_schedule_and_cleanup(tmp_path, monkeypatch, algor
         unchanged(module, snapshot)
     assert not any(module._forward_pre_hooks for module in model.modules())
     assert not torch.cuda.is_initialized()
+
+@pytest.mark.parametrize('selection', ['fp8_e4m3fn', 'fp8_e5m2'])
+@pytest.mark.parametrize('kind', ['standard','lllite'])
+@pytest.mark.parametrize('failure', [None,'cancel','forward'])
+@pytest.mark.parametrize('reference', [False,True])
+def test_prefix_packed_control_decoder_preserves_borrowed_base(tmp_path, monkeypatch, selection, kind, failure, reference):
+    from core.models.iris_3b.generation_quantization import apply_runtime
+    instance, model, cfg, encoder = setup(tmp_path)
+    trained = deepcopy(encoder)
+    trained.decoder.requires_grad_(True).train()
+    control = network(model, kind)
+    update(model, cfg, trained, control, torch.optim.AdamW(parameters(control,trained),lr=.001))
+    trained.decoder.eval().requires_grad_(False)
+    path = tmp_path / 'packed-control.safetensors'
+    save_control(control,model,path,step=1,epoch=1,text_decoder=decoder_artifact(trained.decoder),
+                 text_conditioning=conditioning_contract(trained))
+    manager = ControlNetManager(str(tmp_path))
+    monkeypatch.setattr('core.extensions.controlnet_manager.controlnet_manager',manager)
+    if not reference:
+        from core.models.iris_3b.text_encoder import IrisTextEncoder
+        from core.models.iris_3b.text_artifacts import restore_component
+        native=IrisTextEncoder(cfg.text_encoder)
+        restore_component(native,decoder_artifact(encoder.decoder))
+        encoder=native
+        instance.iris_3b_components['text_encoder']=encoder
+    original = encoder.decoder
+    apply_runtime(original,selection,component='text_encoder',cancelled=lambda:False,warn=lambda *a:None)
+    apply_runtime(trained.decoder,selection,component='text_encoder',cancelled=lambda:False,warn=lambda *a:None)
+    snapshot = {key:value.view(torch.uint8).clone() for key,value in original.state_dict().items()}
+    vision = state(encoder.vision) if reference else None
+    identity = encoder._iris_decoder_checkpoint_identity
+    rows=[refs()] if reference else None
+    def encode_current(current):
+        return current.encode(['red fox'],rows) if reference else current.encode(['red fox'])
+    base_encoding = encode_current(encoder).embeddings
+    learned_encoding = encode_current(trained).embeddings
+    assert not torch.equal(base_encoding,learned_encoding)
+    calls=[];real=type(encoder).encode
+    def record(self,prompts,rows=None,**kwargs):
+        result=real(self,prompts,rows,**kwargs) if rows is not None else real(self,prompts,**kwargs)
+        if self is encoder and prompts==['red fox']:calls.append(result.embeddings.clone())
+        return result
+    monkeypatch.setattr(type(encoder),'encode',record)
+    if failure=='forward':
+        monkeypatch.setattr(model,'forward',lambda *a,**k:(_ for _ in ()).throw(RuntimeError('packed forward')))
+    def cancel(index,total):
+        if failure=='cancel':instance.cancel_requested=True
+    params=request()|dict(steps=3,ref_images=refs() if reference else [],text_encoder_quantization=selection,
+        controlnets=[dict(model_path=path.name,image=Image.new('RGB',(8,12),'green'),strength=.8),guide()],
+        style_transfer=entry())
+    if failure:
+        with pytest.raises(IrisCancelled if failure=='cancel' else RuntimeError):
+            instance._generate_txt2img_iris_3b(params,step_callback=cancel)
+    else:
+        instance._generate_txt2img_iris_3b(params)
+    assert calls
+    torch.testing.assert_close(calls[0],learned_encoding,rtol=0,atol=0)
+    assert encoder.decoder is original
+    if reference:assert encoder.reference_model.language_model is original
+    assert encoder._iris_decoder_checkpoint_identity==identity
+    assert snapshot.keys()==original.state_dict().keys()
+    for key,value in original.state_dict().items():assert torch.equal(value.view(torch.uint8),snapshot[key])
+    if reference:unchanged(encoder.vision,vision)
+    torch.testing.assert_close(encode_current(encoder).embeddings,base_encoding,rtol=0,atol=0)
+    assert not torch.cuda.is_initialized()
+
+@pytest.mark.parametrize('selection',['fp8_e4m3fn','fp8_e5m2'])
+@pytest.mark.parametrize('failure',['bad_artifact','packing_cancel'])
+def test_packed_control_prepublication_failure_is_atomic(tmp_path,monkeypatch,selection,failure):
+    from core.models.iris_3b.generation_quantization import apply_runtime
+    instance,model,cfg,encoder=setup(tmp_path)
+    artifact=deepcopy(decoder_artifact(encoder.decoder))
+    control=network(model,'lllite')
+    control._iris_text_decoder_artifact=artifact
+    apply_runtime(encoder.decoder,selection,component='text_encoder',cancelled=lambda:False,warn=lambda *a:None)
+    original=encoder.decoder
+    snapshot={key:value.view(torch.uint8).clone() for key,value in original.state_dict().items()}
+    identity=encoder._iris_decoder_checkpoint_identity
+    rng=torch.get_rng_state().clone()
+    stopped=[False];progress=[]
+    if failure=='bad_artifact':artifact[0].pop(next(iter(artifact[0])))
+    else:
+        from core.models.iris_3b import quantization
+        real=quantization.convert_model
+        def cancel_pack(*args,**kwargs):
+            callback=kwargs['progress_callback']
+            def stop(done,path):
+                progress.append(done);stopped[0]=True;callback(done,path)
+            return real(*args,**(kwargs|dict(progress_callback=stop)))
+        monkeypatch.setattr(quantization,'convert_model',cancel_pack)
+    with pytest.raises(ValueError if failure=='bad_artifact' else IrisCancelled):
+        with control_decoder(encoder,[control],cancelled=lambda:stopped[0]):
+            pytest.fail('partial decoder was published')
+    if failure=='packing_cancel':assert progress
+    assert encoder.decoder is original and encoder.reference_model.language_model is original
+    assert encoder._iris_decoder_checkpoint_identity==identity
+    assert torch.equal(rng,torch.get_rng_state())
+    for key,value in original.state_dict().items():assert torch.equal(value.view(torch.uint8),snapshot[key])
+    assert not torch.cuda.is_initialized()
+
+@pytest.mark.parametrize('dtype',[torch.float16,torch.bfloat16])
+@pytest.mark.parametrize('selection',['fp8_e4m3fn','fp8_e5m2'])
+def test_packed_control_companion_keeps_half_compute_and_rotary(tmp_path,dtype,selection):
+    from core.models.iris_3b.generation_quantization import apply_runtime
+    _,model,_,encoder=setup(tmp_path)
+    expected=deepcopy(encoder)
+    with torch.no_grad():expected.decoder.embed_tokens.weight.add_(.1)
+    control=network(model,'lllite')
+    control._iris_text_decoder_artifact=deepcopy(decoder_artifact(expected.decoder))
+    for current in (encoder,expected):
+        current.decoder.to(dtype=dtype)
+        apply_runtime(current.decoder,selection,component='text_encoder',cancelled=lambda:False,warn=lambda *a:None)
+    original=encoder.decoder
+    with control_decoder(encoder,[control]):
+        assert next(encoder.decoder.parameters()).dtype==dtype
+        actual=dict(encoder.decoder.named_buffers())
+        for name,buffer in original.named_buffers():
+            if 'inv_freq' in name:
+                assert torch.equal(buffer,actual[name]) and buffer.dtype==actual[name].dtype
+        torch.testing.assert_close(encoder.encode(['red fox']).embeddings,
+                                   expected.encode(['red fox']).embeddings,rtol=0,atol=0)
+    assert encoder.decoder is original
+    assert not torch.cuda.is_initialized()

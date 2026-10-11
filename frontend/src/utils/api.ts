@@ -7639,6 +7639,7 @@ export interface TrainingRunCreateRequest {
   qwen_partition_seed?: number;
   qwen_partition_gradient_checkpointing_blocks?: number | null;
   qwen_partition_profile?: boolean;
+  iris_reference_max_tokens?: number | null;
   qwen_full_kv_query_chunk_tokens?: number;
   qwen_partition_global_adapter_enabled?: boolean;
   qwen_partition_global_rank?: number;

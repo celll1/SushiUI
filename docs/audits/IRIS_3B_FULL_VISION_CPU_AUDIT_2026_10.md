@@ -77,3 +77,12 @@ First-save accounting is conservative CPU arithmetic, not an ENOSPC fault receip
 or measured official checkpoint disk cost. Native frozen Vision remains dormant
 unless the reference-capable Full preparation selects it. Owner browser/build/
 type-check are pending. The complete requested integration remains active.
+
+## Later source-selection update
+
+The [reference loading audit](IRIS_3B_REFERENCE_LOADING_CPU_AUDIT_2026_10.md)
+supersedes the loader-substitution boundary above. Full Vision tests now use the
+production native/decoder/Vision factory and substitute only public flag
+admission. The nullable budget contract is implemented; public flag admission,
+external Vision sources, complete receipts and reference preview/generation
+remain open.

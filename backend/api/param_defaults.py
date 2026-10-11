@@ -3020,6 +3020,7 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     "qwen_partition_gradient_checkpointing_blocks": None,
     "qwen_partition_profile": None,
     "qwen_full_kv_query_chunk_tokens": 0,
+    "iris_reference_max_tokens": None,
     "qwen_partition_global_adapter_enabled": None,
     "qwen_partition_global_rank": None,
     "qwen_partition_global_tokens": None,
@@ -4392,3 +4393,6 @@ IRIS_DOWNSTREAM_DEFAULTS: Dict[str, Any] = {
     "input_short_side": 512,
     "input_long_side": 1024,
 }
+
+
+IRIS_REFERENCE_DEFAULTS = {"max_reference_tokens": 4096}

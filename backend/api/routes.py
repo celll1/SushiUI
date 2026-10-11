@@ -15914,6 +15914,10 @@ class TrainingRunCreateRequest(BaseModel):
         default=TRAINING_DEFAULTS["qwen_partition_gradient_checkpointing_blocks"], ge=0, le=32
     )
     qwen_partition_profile: Optional[bool] = TRAINING_DEFAULTS["qwen_partition_profile"]
+    iris_reference_max_tokens: Optional[int] = Field(
+        default=TRAINING_DEFAULTS["iris_reference_max_tokens"], ge=1, strict=True,
+        description="Iris reference token budget; null inherits the bundle or resolves the central native limit. Public reference admission remains pending."
+    )
     qwen_full_kv_query_chunk_tokens: int = Field(
         default=TRAINING_DEFAULTS["qwen_full_kv_query_chunk_tokens"], ge=0
     )

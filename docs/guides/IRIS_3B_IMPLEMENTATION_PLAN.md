@@ -329,8 +329,8 @@ and DiT, including its optimizer/LR group, metric bucket, named EMA/pending
 parameters and complete save-capacity budget. Actual tiny-Qwen shared-loop
 Vision-only/joint updates, EMA bundles, latest optimizer/RNG continuation,
 external pending gradients and preview cleanup have bounded CPU evidence.
-Public admission/selection is substituted only in the test fixture and remains
-required in production. See
+At this historical receipt, public admission/selection was substituted in the
+test fixture. The later source-loading update below removes loader substitution. See
 [the Full Vision audit](../audits/IRIS_3B_FULL_VISION_CPU_AUDIT_2026_10.md).
 Next implement public Full constructor/runner selection, reference source/budget
 and complete semantic receipt refusals, then preview/generation/API/frontend;
@@ -343,3 +343,22 @@ CUDA uninitialized. The385-option census is synchronized:282 CPU partial,5 GPU
 partial,3 shared notifications,86 foreign,1 nonapplicable and8 public refusals.
 Public admission, complete semantic receipts, image-conditioned preview and
 generation/frontend plus physical GPU/owner acceptance remain required.
+
+### Actual reference source selection and budget update (2026-10-11)
+
+Production Iris ops now select an actual local reference source factory for
+native/learned-decoder and strict Vision bundles. Full Vision acceptance removes
+the loader substitute and retains only public admission substitution. The nullable
+positive iris_reference_max_tokens field is wired through centralized defaults,
+OpenAPI, strict API validation, four training YAML modes/edit restoration and
+frontend types/gated input. Auto inherits an immutable bundle budget or resolves
+the centralized native limit within local Qwen context. Public reference/Vision
+admission remains refused; external Vision selection, semantic receipts,
+reference-conditioned preview/generation and other method Vision ownership are
+still required. See [the source loading audit](../audits/IRIS_3B_REFERENCE_LOADING_CPU_AUDIT_2026_10.md).
+The current census contains386 defaults, including283 CPU partial entries;
+remaining status counts are unchanged. Earlier385-option receipts are historical.
+
+Final source-loading regression receipt:319 CPU cases in117.09 seconds; changed
+backend py_compile and real imports passed with CUDA uninitialized. Frontend
+static review completed; owner build/type-check/browser acceptance is pending.

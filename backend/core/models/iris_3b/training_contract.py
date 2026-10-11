@@ -12,6 +12,8 @@ def validate_training_objective(options):
 
 
 def validate_training_components(options):
+    from .reference_loading import validate_budget
+    validate_budget(options.get('iris_reference_max_tokens', TRAINING_DEFAULTS['iris_reference_max_tokens']))
     train_te = options.get('train_text_encoder', TRAINING_DEFAULTS['train_text_encoder'])
     if type(train_te) is not bool:
         raise ValueError('Iris train_text_encoder requires a boolean')

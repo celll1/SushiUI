@@ -8201,7 +8201,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
         {/* Reference Image Conditioning (hidden where the trainer has no such path) */}
         {!referenceImagesUnsupported &&
-          (isFlux2Model(baseModelPath) || isSenseNovaModel(baseModelPath)) && (
+          (isFlux2Model(baseModelPath) || isSenseNovaModel(baseModelPath) || isIris3BModel) && (
         <div className="border border-gray-700 rounded p-4 space-y-3">
           <h3 className="text-sm font-medium text-gray-300 mb-3">Reference Image Conditioning</h3>
           <div className="flex items-center space-x-3">
@@ -8213,12 +8213,33 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               className="w-4 h-4 text-blue-600 bg-gray-700 border-gray-600 rounded focus:ring-blue-500"
             />
             <label htmlFor="use-reference-images" className="text-sm text-gray-400">
-              Enable reference image conditioning ({isSenseNovaModel(baseModelPath) ? "SenseNova" : "FLUX.2"})
+              Enable reference image conditioning ({isIris3BModel ? "Iris-3B" : isSenseNovaModel(baseModelPath) ? "SenseNova" : "FLUX.2"})
             </label>
           </div>
+          {isIris3BModel && (
+            <div>
+              <label className="block text-xs text-gray-400 mb-1">Reference Image Token Budget</label>
+              <input type="number" min={1} step={1}
+                value={params.iris_reference_max_tokens ?? schemaTrainingDefaults?.iris_reference_max_tokens ?? ""}
+                placeholder="Auto"
+                disabled={loading || !schemaTrainingDefaults}
+                onChange={(event) => {
+                  const value = Number.parseInt(event.target.value);
+                  updateParam("iris_reference_max_tokens", Number.isFinite(value)
+                    ? Math.max(1, value) : null);
+                }}
+                className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200" />
+              <p className="text-xs text-gray-500 mt-1">
+                Auto inherits the saved reference recipe or uses the native limit within Qwen's context.
+                An explicit budget must match an existing reference bundle.
+              </p>
+            </div>
+          )}
           <div className="text-xs text-gray-500 space-y-1">
             <p>
-              {isSenseNovaModel(baseModelPath)
+              {isIris3BModel
+                ? "Ordered reference images enter the Qwen Vision prompt prefix; caption and suffix output length stays fixed."
+                : isSenseNovaModel(baseModelPath)
                 ? "Reference images are encoded by the understanding vision tower and inserted as a prompt prefix."
                 : "Reference images are encoded to latents and concatenated to the FLUX.2 image sequence."}
             </p>

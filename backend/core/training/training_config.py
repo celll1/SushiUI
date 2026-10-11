@@ -556,6 +556,7 @@ def _build_train_section(
         train[key] = train[key]
 
     for key in (
+        "iris_reference_max_tokens",
         "qwen_full_kv_query_chunk_tokens", "qwen_convrot_training_forward",
         "qwen_convrot_backward_cache_blocks",
         "qwen_convrot_backward_prefetch_depth",

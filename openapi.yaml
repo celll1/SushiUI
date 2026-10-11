@@ -28295,6 +28295,17 @@ components:
           default: null
           deprecated: true
           description: Record synchronized per-region CUDA forward/backward timings for partition validation.
+        iris_reference_max_tokens:
+          type: integer
+          nullable: true
+          minimum: 1
+          default: null
+          example: 2048
+          description: >-
+            Iris-3B image-prefix token budget. Null inherits a declared reference bundle's budget;
+            native source construction resolves the central native limit within the local Qwen context.
+            Explicit values must match an existing reference bundle. Caption/suffix output length is unchanged.
+            Reference/Vision public training admission is still pending.
         qwen_full_kv_query_chunk_tokens:
           type: integer
           minimum: 0

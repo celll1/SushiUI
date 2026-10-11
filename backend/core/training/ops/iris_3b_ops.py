@@ -47,6 +47,13 @@ def load_components(trainer, *, resuming=False):
     trainer.use_flash_attention=trainer.config["use_flash_attention"]=selected!="native"
     trainer.noise_process,trainer.prediction_target = "flow","velocity"
     from core.models.iris_3b.loader import load_components as load
+    reference_requested = (trainer.config.get('use_reference_images', TRAINING_DEFAULTS['use_reference_images']) or
+                           trainer.config.get('train_vision_encoder', TRAINING_DEFAULTS['train_vision_encoder']))
+    reference_options = {}
+    if reference_requested:
+        from core.models.iris_3b.loader import load_reference_training_components as load
+        reference_options['max_reference_tokens'] = trainer.config.get(
+            'iris_reference_max_tokens', TRAINING_DEFAULTS['iris_reference_max_tokens'])
 
     from core.models.iris_3b.attention import validate_selection
     validate_selection(trainer.attention_backend)
@@ -83,7 +90,9 @@ def load_components(trainer, *, resuming=False):
         validate_configuration(trainer,inspect_package(selected_path)[0].model)
     components = load(selected_path, dtype=trainer.weight_dtype,
                       text_encoder_path=trainer.config.get("text_encoder_path") or None,
-                      text_encoder_base_path=trainer.model_path)
+                      text_encoder_base_path=trainer.model_path, **reference_options)
+    if reference_requested:
+        trainer.config['iris_reference_max_tokens'] = components['reference_recipe']['max_reference_tokens']
     from core.models.iris_3b.residual_unet import configure_training_topology
     resume=getattr(trainer,'resume_from_checkpoint',None)
     options={}

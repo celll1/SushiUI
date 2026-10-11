@@ -248,23 +248,56 @@ def load_components(path, *, dtype=torch.bfloat16, text_encoder_path=None, text_
             "vae": None, "vae_type": "none", "vae_scale_factor": 1}
 
 
-def load_reference_components(path, *, dtype=torch.bfloat16, text_encoder_path=None, text_encoder_base_path=None):
+def load_reference_components(path, *, dtype=torch.bfloat16, text_encoder_path=None, text_encoder_base_path=None,
+                              max_reference_tokens=None):
     from .reference_artifacts import read_reference_artifact, restore_components
     from .text_artifacts import read_decoder_artifact
     from .reference_encoder import IrisReferenceTextEncoder
+    from core.models.common.single_file_format import read_metadata
+    from .reference_loading import bundle_budget, preflight_source
     cfg, weights, prefixed = inspect_package(path)
+    metadata = read_metadata(str(weights)) if prefixed else {}
+    selected_budget = bundle_budget(metadata, max_reference_tokens) if metadata.get('has_vision_encoder') == 'true' else None
     reference = read_reference_artifact(weights) if prefixed else None
     if reference is None:
         raise ValueError('Iris reference loader requires a declared Vision bundle')
     decoder = read_decoder_artifact(weights)
     if decoder is None:
         raise ValueError('Iris reference bundle requires its dense decoder component')
+    source, selected_budget = preflight_source(
+        _local_text_config(cfg, text_encoder_base_path or path, text_encoder_path), selected_budget)
     model, cfg = load_model(path, dtype=dtype)
-    encoder = IrisReferenceTextEncoder(
-        _local_text_config(cfg, text_encoder_base_path or path, text_encoder_path),
-        max_reference_tokens=reference[1]['max_reference_tokens'], device='cpu')
+    encoder = IrisReferenceTextEncoder(source, max_reference_tokens=selected_budget, device='cpu')
     restore_components(encoder, reference, decoder)
     cfg.text_encoder = encoder.cfg
     return dict(type=MODEL_TYPE, transformer=model.eval().requires_grad_(False), config=cfg,
                 text_encoder=encoder, tokenizer=encoder.tokenizer, reference_recipe=reference[1],
+                vae=None, vae_type='none', vae_scale_factor=1)
+
+
+def load_reference_training_components(path, *, dtype=torch.bfloat16, text_encoder_path=None,
+                                       text_encoder_base_path=None, max_reference_tokens=None):
+    from core.models.common.single_file_format import read_metadata
+    from .reference_loading import validate_budget, preflight_source
+    from .reference_artifacts import read_reference_artifact
+    from .text_artifacts import read_decoder_artifact, restore_component
+    from .reference_encoder import IrisReferenceTextEncoder
+    validate_budget(max_reference_tokens)
+    cfg, weights, prefixed = inspect_package(path)
+    metadata = read_metadata(str(weights)) if prefixed else {}
+    if metadata.get('has_vision_encoder') == 'true':
+        return load_reference_components(path, dtype=dtype, text_encoder_path=text_encoder_path,
+            text_encoder_base_path=text_encoder_base_path, max_reference_tokens=max_reference_tokens)
+    if prefixed:
+        read_reference_artifact(weights)
+    source, budget = preflight_source(
+        _local_text_config(cfg, text_encoder_base_path or path, text_encoder_path), max_reference_tokens)
+    decoder = read_decoder_artifact(weights) if prefixed else None
+    model, cfg = load_model(path, dtype=dtype)
+    encoder = IrisReferenceTextEncoder(source, max_reference_tokens=budget, device='cpu')
+    if decoder is not None:
+        restore_component(encoder, decoder)
+    cfg.text_encoder = encoder.cfg
+    return dict(type=MODEL_TYPE, transformer=model.eval().requires_grad_(False), config=cfg,
+                text_encoder=encoder, tokenizer=encoder.tokenizer, reference_recipe=encoder.conditioning_recipe(),
                 vae=None, vae_type='none', vae_scale_factor=1)

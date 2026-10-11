@@ -10,32 +10,21 @@ import torch
 from iris_3b_reference_artifacts_test import fixture
 from iris_3b_full_trainer_test import cpu_threads
 from core.training.full_parameter_trainer import FullParameterTrainer
-from core.models.iris_3b.reference_encoder import IrisReferenceTextEncoder
 from core.models.iris_3b.loader import save_model, load_reference_components
 
 
 @pytest.fixture
 def private_admission(tmp_path, monkeypatch):
-    from core.models.iris_3b import loader, training_contract
+    from core.models.iris_3b import training_contract
     from core.training import latent_cache
     monkeypatch.setattr(latent_cache, 'get_cache_base_dir', lambda: str(tmp_path / 'cache'))
     model, cfg, _ = fixture(tmp_path)
     root = save_model(model, cfg, tmp_path / 'base.safetensors')
     guard = training_contract.validate_training_components
     def admitted(options):
-        # Only public admission/selection is substituted; lifecycle and numerical code are real.
+        # Only public admission is substituted; lifecycle and numerical code are real.
         guard(dict(options, train_vision_encoder=False, use_reference_images=False))
     monkeypatch.setattr(training_contract, 'validate_training_components', admitted)
-    def load(path, *, dtype, **kwargs):
-        from core.models.common.single_file_format import read_metadata
-        _, weights, prefixed = loader.inspect_package(path)
-        if prefixed and read_metadata(str(weights)).get('has_vision_encoder') == 'true':
-            return load_reference_components(path, dtype=dtype, **kwargs)
-        backbone, config = loader.load_model(path, dtype=dtype)
-        encoder = IrisReferenceTextEncoder(config.text_encoder, max_reference_tokens=8)
-        return dict(type='iris_3b', transformer=backbone, config=config, text_encoder=encoder,
-                    tokenizer=encoder.tokenizer, vae=None, vae_type='none', vae_scale_factor=1)
-    monkeypatch.setattr(loader, 'load_components', load)
     items = []
     for index, color in enumerate(('red', 'blue')):
         ref = tmp_path / f'ref_{index}.png'
@@ -55,7 +44,7 @@ def construct(root, output, denoiser=False, decoder=False, rate=.0003, resume=No
         train_unet=denoiser, train_text_encoder=decoder, learning_rate=.0002, text_encoder_lr=None,
         resume_from_checkpoint=resume,
         train_config=dict(seed=17, cfg_uncond_drop_rate=0., train_vision_encoder=True,
-                          use_reference_images=True, vision_encoder_lr=rate,
+                          use_reference_images=True, iris_reference_max_tokens=8, vision_encoder_lr=rate,
                           gradient_checkpointing=True, use_ema=True, ema_decay=.7) | options)
 
 

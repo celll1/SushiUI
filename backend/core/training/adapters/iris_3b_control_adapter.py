@@ -34,6 +34,8 @@ class Iris3BControlAdapter(BaseControlNetAdapter):
             control=IrisStandardControl(model,**dimensions,init_from_base=init_from_unet).to(device=device,dtype=dtype)
         else:
             control=IrisLLLiteControl(model,**dimensions).to(device=device,dtype=dtype)
+        from core.models.iris_3b.conditioning_contract import validate_conditioning
+        validate_conditioning(control,getattr(self.trainer,'iris_3b_encoder',None))
         artifact=getattr(control,'_iris_text_decoder_artifact',None)
         if artifact is not None:
             from core.models.iris_3b.text_artifacts import restore_component
@@ -85,12 +87,15 @@ class Iris3BControlAdapter(BaseControlNetAdapter):
         encoder=getattr(self.trainer,"iris_3b_encoder",None)
         bundled=getattr(self.trainer,"train_text_encoder",TRAINING_DEFAULTS["train_text_encoder"]) or bool(getattr(encoder,'_iris_decoder_checkpoint_identity',None))
         from core.models.iris_3b.text_artifacts import decoder_artifact
+        from core.models.iris_3b.conditioning_contract import conditioning_contract
         return save_control(controlnet,self.trainer.transformer,output_path,step=step,epoch=epoch,
-                            text_decoder=decoder_artifact(encoder.decoder) if bundled else None)
+                            text_decoder=decoder_artifact(encoder.decoder) if bundled else None,
+                            text_conditioning=conditioning_contract(encoder) if encoder is not None else None)
 
     def load_checkpoint(self,controlnet,checkpoint_path):
         self.checkpoint_metadata=restore_control(controlnet,self.trainer.transformer,checkpoint_path,
-            text_encoder=getattr(self.trainer,"iris_3b_encoder",None),require_text_decoder=getattr(self.trainer,"train_text_encoder",TRAINING_DEFAULTS["train_text_encoder"]))
+            text_encoder=getattr(self.trainer,"iris_3b_encoder",None),require_text_decoder=getattr(self.trainer,"train_text_encoder",TRAINING_DEFAULTS["train_text_encoder"]),
+            require_conditioning=getattr(self.trainer,"train_text_encoder",TRAINING_DEFAULTS["train_text_encoder"]))
         return self.checkpoint_metadata["step"]
 
     def make_context(self,controlnet,condition_images):

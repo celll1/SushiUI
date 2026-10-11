@@ -109,6 +109,9 @@ def _template(model, spec):
 
 def _header(handle, model, dimensions=None):
     spec = _parse(handle.metadata() or {},model)
+    from .conditioning_contract import read_contract,validate_model_conditioning
+    conditioning=read_contract(handle.metadata() or {})
+    validate_model_conditioning(model,conditioning)
     if dimensions is not None and canonical_json(spec["dimensions"]) != canonical_json(dimensions):
         raise ValueError("Iris control resume/pretrained dimensions cannot change")
     with torch.device("meta"):
@@ -116,10 +119,15 @@ def _header(handle, model, dimensions=None):
     expected = template.state_dict()
     from .text_artifacts import validate_component_headers,PREFIX
     decoder_config=validate_component_headers(handle)
+    if conditioning is not None and decoder_config is not None:
+        if (conditioning['dim']!=decoder_config['hidden_size']
+                or any(layer>decoder_config['num_hidden_layers'] for layer in conditioning['hidden_layers'])):
+            raise ValueError('Iris text conditioning and bundled decoder configuration disagree')
     decoder_names={name for name in handle.keys() if name.startswith(PREFIX)}
     if set(handle.keys()) != set(expected)|decoder_names:
         raise ValueError("Iris control payload tensor names disagree")
     template._iris_text_decoder_config=decoder_config
+    template._iris_text_conditioning_contract=conditioning
     dtypes=set()
     for name,tensor in expected.items():
         header = handle.get_slice(name)
@@ -181,16 +189,26 @@ def _read(path, model, dimensions=None):
     return template,state,spec
 
 
-def save_control(network, model, path, *, step, epoch, text_decoder=None):
+def save_control(network, model, path, *, step, epoch, text_decoder=None, text_conditioning=None):
     spec = declaration(network,model,step=step,epoch=epoch)
     state = {name:value.detach().cpu().contiguous().clone() for name,value in network.state_dict().items()}
     with torch.device("meta"):
         expected = _template(model,spec).state_dict()
     _finite_state(state,expected)
     metadata = {"model_type":"iris_3b","artifact_type":STANDARD_ARTIFACT_TYPE if spec["algorithm"]==_STANDARD_ALGORITHM else ARTIFACT_TYPE,METADATA_KEY:canonical_json(spec)}
+    if text_conditioning is not None:
+        from .conditioning_contract import METADATA_KEY as CONDITIONING_KEY,validate_contract,validate_model_conditioning
+        text_conditioning=validate_contract(text_conditioning)
+        validate_model_conditioning(model,text_conditioning)
+        metadata[CONDITIONING_KEY]=canonical_json(text_conditioning)
     if text_decoder is not None:
         from .text_artifacts import export_component
         text_state,text_metadata=export_component(text_decoder)
+        if text_conditioning is not None:
+            config=text_decoder[1]
+            if (text_conditioning['dim']!=config['hidden_size']
+                    or any(layer>config['num_hidden_layers'] for layer in text_conditioning['hidden_layers'])):
+                raise ValueError('Iris text conditioning and bundled decoder configuration disagree')
         state.update(text_state);metadata.update(text_metadata)
     path = Path(path);path.parent.mkdir(parents=True,exist_ok=True)
     fd,temporary = tempfile.mkstemp(prefix="."+path.name+".",suffix=".tmp",dir=path.parent)
@@ -212,7 +230,7 @@ def load_control(path, model, *, device, dtype, dimensions=None):
     return network,spec
 
 
-def restore_control(network, model, path, *, text_encoder=None, require_text_decoder=False):
+def restore_control(network, model, path, *, text_encoder=None, require_text_decoder=False, require_conditioning=False):
     validate_base(network,model)
     template,state,spec = _read(path,model,network.control_dimensions)
     expected = network.state_dict()
@@ -224,6 +242,8 @@ def restore_control(network, model, path, *, text_encoder=None, require_text_dec
         raise ValueError('Iris Control TE resume requires a matching text encoder')
     if require_text_decoder and artifact is None:
         raise ValueError('Iris Control TE resume requires its bundled trained decoder')
+    from .conditioning_contract import validate_conditioning
+    validate_conditioning(template,text_encoder,required=require_conditioning)
     prepared=None
     if text_encoder is not None and artifact is not None:
         from .text_artifacts import prepare_component
@@ -237,4 +257,5 @@ def restore_control(network, model, path, *, text_encoder=None, require_text_dec
     else:
         network._iris_text_decoder_artifact=artifact
     network._iris_text_decoder_config=template._iris_text_decoder_config
+    network._iris_text_conditioning_contract=template._iris_text_conditioning_contract
     return spec

@@ -35,7 +35,12 @@ class Encoder:
     def __init__(self,cfg):
         self.cfg=cfg
         self.decoder=torch.nn.Linear(cfg.dim,cfg.dim)
-        self.tokenizer=None
+        from tokenizers import Tokenizer
+        from tokenizers.models import WordLevel
+        self.tokenizer=SimpleNamespace(backend_tokenizer=Tokenizer(WordLevel({'pad':0,'unk':1},unk_token='unk')))
+        self.dim=cfg.dim;self.max_length=cfg.max_length;self.hidden_layers=tuple(cfg.hidden_layers)
+        self._prefix_ids=torch.tensor([1]);self._suffix_ids=torch.tensor([1])
+        self._pad_id=0;self.caption_budget=cfg.max_length-1
         self.device=torch.device('cpu')
     def to(self,device):
         self.device=torch.device(device);self.decoder.to(device)

@@ -8,6 +8,7 @@ from core.training.iris_3b_control_trainer import Iris3BControlTrainer
 from core.models.iris_3b.control_artifacts import load_control,inspect_control
 from core.models.iris_3b.text_artifacts import restore_component
 from core.models.iris_3b.loader import load_text_encoder
+from core.models.iris_3b.conditioning_contract import conditioning_contract
 
 
 @pytest.fixture
@@ -93,12 +94,14 @@ def test_shared_control_decoder_updates_preview_and_resume(tmp_path,monkeypatch,
             ema=owner.output_dir/'run_ema_step_000004.safetensors'
             assert ema.is_file()
             module,_=load_control(ema,owner.transformer,device='cpu',dtype=torch.float32)
+            assert module._iris_text_conditioning_contract==conditioning_contract(owner.iris_3b_encoder)
             for name,value in module._iris_text_decoder_artifact[0].items():
                 torch.testing.assert_close(value,owner.ema_shadow['text_encoder.'+name],rtol=0,atol=0)
         checkpoint=owner.output_dir/'run_step_000002.safetensors'
         assert checkpoint.is_file() and owner._is_complete_controlnet_checkpoint(checkpoint)
         assert inspect_control(checkpoint,include_components=True)['has_text_encoder']
         loaded,_=load_control(owner.output_dir/'run_step_000004.safetensors',owner.transformer,device='cpu',dtype=torch.float32)
+        assert loaded._iris_text_conditioning_contract==conditioning_contract(owner.iris_3b_encoder)
         encoder=load_text_encoder(owner.iris_3b_config,tmp_path);restore_component(encoder,loaded._iris_text_decoder_artifact)
         close(encoder.decoder.state_dict(),owner.text_encoder.state_dict())
         assert list((owner.output_dir/'samples').glob('*.png'))

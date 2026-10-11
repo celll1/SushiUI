@@ -93,6 +93,9 @@ def condition_pixels(image,width,height,channels,device,dtype):
 
 @contextmanager
 def control_decoder(encoder,modules):
+    modules=tuple(modules)
+    from .conditioning_contract import validate_conditioning
+    for module in modules:validate_conditioning(module,encoder)
     artifacts=[getattr(module,'_iris_text_decoder_artifact',None) for module in modules]
     artifacts=[artifact for artifact in artifacts if artifact is not None]
     if not artifacts:

@@ -142,7 +142,7 @@ function ControlNetLayerWeights({ controlnetPath, weights, onChange, disabled, l
           {nativeChannels === 4 ? "Iris condition: RGBA image; alpha marks the known region." : "Iris condition: RGB image."}
         </p>
         {hasTextEncoder && <p className="text-xs text-amber-300">
-          Includes a trained text encoder, applied for this request at full weight. Controls with different text encoders cannot be combined.
+          Includes a trained text encoder, applied for this request at full weight. Controls with different text encoders cannot be combined. Use the tokenizer and text-conditioning settings from its training run.
         </p>}
         <button type="button" className="text-xs text-blue-400" disabled={disabled}
           onClick={() => onChange({})}>Use default weights</button>

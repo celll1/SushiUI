@@ -3652,3 +3652,6 @@ now reads ordinary EMA sidecars from the source checkpoint. Public Control TE
 remains refused pending conditioning identity and complete-bundle latest/run
 contracts; GPU acceptance is pending. See the Iris design audit and
 `iris_3b_control_text_training_test.py`.
+
+
+Iris native Control prompt identity: new shared-trainer exports carry a validated semantic conditioning declaration (tokenizer processing/vocabulary digest, prompt token recipe, hidden-layer selectors, output dimensions/length, padding and overflow/special-token policy). Generation, pretrained creation and resume compare it before weight mutation; selected-TE resume requires it. Legacy generation/pretrained artifacts remain compatible but do not prove semantic identity. Real tiny-Qwen CPU evidence: `backend/tests/iris_3b_conditioning_contract_test.py`. Public Control TE remains refused pending complete-bundle latest/run contracts and broader acceptance; see `IRIS_3B_DESIGN.md`.

@@ -35,7 +35,6 @@ def test_actual_iris_pruning_merge_and_resume(tmp_path,monkeypatch,strategy,rati
         run_name='prune',base_model_path=str(root),output_dir=str(tmp_path)))['config']['process'][0]['network']['relora']
     assert section['optimizer_pruning_ratio']==ratio and section['optimizer_reset_strategy']==strategy
     # Public Iris ReLoRA remains gated; exercise its foundation implementation only.
-    monkeypatch.setattr(ReLoRATrainer,'_refuse_unsupported_relora',staticmethod(lambda _:None))
     original=relora_utils.reset_optimizer_state;calls=[]
     def reset(optimizer,**kw):
         selected=kw['trainable_param_ids'];generator=torch.Generator().set_state(torch.random.get_rng_state())
@@ -116,11 +115,11 @@ def test_api_pruning_ratio_contract(value):
         TrainingRunCreateRequest(base_model_path='iris',training_method='relora',optimizer_pruning_ratio=value)
 
 
-def test_public_iris_relora_gate_is_preserved(package,tmp_path,monkeypatch):
+def test_public_iris_relora_reaches_native_loader(package,tmp_path,monkeypatch):
     from core.training.relora_trainer import ReLoRATrainer
-    def forbidden(*a,**kw):pytest.fail('public Iris ReLoRA reached model weights')
+    def forbidden(*a,**kw):raise RuntimeError('public Iris ReLoRA reached model weights')
     monkeypatch.setattr('core.models.iris_3b.loader.load_components',forbidden)
-    with pytest.raises(ValueError,match='ReLoRA is not supported.*iris_3b'):
+    with pytest.raises(RuntimeError,match='reached model weights'):
         ReLoRATrainer(model_path=str(package),output_dir=str(tmp_path/'public'),device='cpu')
 
 

@@ -1178,10 +1178,10 @@ class TrainingConfigGenerator:
         process = config["config"]["process"][0]
         process["network"]["type"] = "relora"
         process["network"]["relora"] = {
-            "merge_every": p.get("relora_merge_every", 500),
-            "merge_unit": p.get("relora_merge_unit", "steps"),
-            "restart_warmup_steps": p.get("restart_warmup_steps", 100),
-            "optimizer_reset_strategy": p.get("optimizer_reset_strategy", "full_reset"),
+            "merge_every": p.get("relora_merge_every", TRAINING_DEFAULTS["relora_merge_every"]),
+            "merge_unit": p.get("relora_merge_unit", TRAINING_DEFAULTS["relora_merge_unit"]),
+            "restart_warmup_steps": p.get("restart_warmup_steps", TRAINING_DEFAULTS["restart_warmup_steps"]),
+            "optimizer_reset_strategy": p.get("optimizer_reset_strategy", TRAINING_DEFAULTS["optimizer_reset_strategy"]),
             "optimizer_pruning_ratio": pruning_ratio,
         }
 

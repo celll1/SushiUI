@@ -173,13 +173,9 @@ def test_public_te_api_yaml_scope_roundtrip(tmp_path, monkeypatch, strict, metho
     values = dict(base_model_path=root, training_method=method, train_unet=False,
         train_adapter=False, train_text_encoder=True, text_encoder_lr=.0003, total_steps=2,
         text_encoding_mode='pre_encoded_cache', strict_validation=strict)
-    if method not in ('full_finetune','lora','controlnet'):
-        with pytest.raises(ValueError, match='Iris train_text_encoder integration is pending'):
-            TrainingRunCreateRequest(**values)
-        return
     request = TrainingRunCreateRequest(**values)
     generator=TrainingConfigGenerator()
-    generate = dict(lora=generator.generate_lora_config,controlnet=generator.generate_controlnet_config,
+    generate = dict(lora=generator.generate_lora_config,relora=generator.generate_relora_config,controlnet=generator.generate_controlnet_config,
                     full_finetune=generator.generate_full_finetune_config)[method]
     rendered = generate(request.model_dump(),
         run_name='decoder', base_model_path=root, output_dir=str(tmp_path/'out'),
@@ -203,7 +199,7 @@ def test_openapi_te_descriptions_and_method_capabilities_match():
         for field in ('default','description'):
             assert public['properties'][key][field] == runtime['properties'][key][field]
     caps = spec['components']['schemas']['ArchCapabilities']['properties']
-    assert caps['training_feature_unsupported']['example']['iris_3b']['text_encoder_training'] == TRAINING_FEATURE_UNSUPPORTED['iris_3b']['text_encoder_training']
+    assert caps['training_feature_unsupported']['example']['iris_3b'].get('text_encoder_training') == TRAINING_FEATURE_UNSUPPORTED['iris_3b'].get('text_encoder_training')
     assert caps['training_feature_advisory']['example']['iris_3b']['text_encoder_training'] == TRAINING_FEATURE_ADVISORY['iris_3b']['text_encoder_training']
 
 

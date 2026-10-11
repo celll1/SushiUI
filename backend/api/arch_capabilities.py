@@ -252,8 +252,6 @@ for _method in ("relora", "controlnet"):
     _add_training_unsupported("ming_image_01", _method,
         "Ming adapter training integration is pending")
 
-for _method in ("relora",):
-    _add_training_unsupported("iris_3b", _method, "Iris ReLoRA extended EMA/fused/offload/MNT/REPA and actual-weight GPU acceptance are pending")
 
 # Every architecture with a training arch handler. Mirrors
 # `core.training.arch.ARCH_REGISTRY`, which cannot be imported here (it pulls
@@ -408,9 +406,6 @@ for _depth_arch in TRAINING_DECLARED_ARCHS - {"anima", "iris_3b"}:
 
 
 _add_training_feature_unsupported("iris_3b", "reference_images", "Iris integration of this training control is pending")
-_add_training_feature_unsupported("iris_3b", "text_encoder_training",
-    "Iris text-encoder training supports full_finetune, lora and controlnet; ReLoRA remains pending",
-    methods=["relora"])
 
 _add_training_feature_unsupported("iris_3b", "vae", "Iris trains native RGB pixels without a VAE")
 _add_training_feature_unsupported("iris_3b", "vae_swap", "Iris pixel/codec migration is not implemented")
@@ -646,8 +641,8 @@ def _add_supported_values(arch: str, feature: str, values: List[str]) -> None:
 
 
 _add_training_feature_advisory("iris_3b", "text_encoder_training", "high_memory",
-    "Full and native Control train and bundle the dense Qwen3-VL language decoder; LoRA trains its attention/MLP adapters. Control keeps the RGB transformer frozen. Trainable encoding uses onthefly_gpu; retain matching tokenizer/config assets. Decoder weights and optimizer/EMA continuation add memory and disk cost; official 4B GPU acceptance is pending.",
-    methods=["full_finetune", "lora", "controlnet"])
+    "Full and native Control train and bundle the dense Qwen3-VL language decoder; LoRA/ReLoRA train its attention/MLP adapters. ReLoRA also saves a companion merged base and uses dense FP32 EMA when enabled. Control keeps the RGB transformer frozen. Trainable encoding uses onthefly_gpu; retain matching tokenizer/config assets. Optimizer/EMA continuation adds memory and disk cost; official 4B GPU acceptance is pending.",
+    methods=["full_finetune", "lora", "relora", "controlnet"])
 
 # Internal Iris native paths are exposed incrementally after their runtime gates.
 for _feature in ("style_transfer", "unet_quantization",

@@ -15207,7 +15207,7 @@ class ConceptBatchOrderRequest(BaseModel):
         return self
 
 class TrainingRunCreateRequest(BaseModel):
-    """Iris supports dense language-decoder text encoder training with full_finetune, lora and controlnet; image/vision encoder training and reference conditioning remain rejected before weights load. Sample reference_image_path remains available for diagnostic GT only."""
+    """Iris supports dense language-decoder text encoder training with full_finetune, lora, relora and controlnet; image/vision encoder training and reference conditioning remain rejected before weights load. Sample reference_image_path remains available for diagnostic GT only."""
     dataset_id: Optional[int] = None  # Deprecated - use dataset_configs instead
     dataset_configs: Optional[List[DatasetConfigItem]] = None  # Multiple datasets with filters
     run_name: Optional[str] = None  # Optional - will use UUID if not provided
@@ -15458,7 +15458,7 @@ class TrainingRunCreateRequest(BaseModel):
     # Component-specific training
     train_unet: bool = True
     train_text_encoder: bool = Field(TRAINING_DEFAULTS["train_text_encoder"],
-        description='Train text encoder components. Iris-3B supports dense Qwen3-VL language-decoder training with full_finetune and controlnet, plus decoder attention/MLP adapters with lora. Full and native Control checkpoints bundle the decoder; retain matching local tokenizer/config assets. Control keeps the RGB transformer frozen and resumes the complete Control/decoder bundle. Cached/swap/prefetch text modes resolve to live onthefly_gpu encoding while it is trainable. Iris ReLoRA text-encoder training remains unavailable.')
+        description='Train text encoder components. Iris-3B supports dense Qwen3-VL language-decoder training with full_finetune and controlnet, plus decoder attention/MLP adapters with lora and relora. Full and native Control checkpoints bundle the decoder; ReLoRA requires its companion merged base and complete continuation bundle. Retain matching local tokenizer/config assets. Control keeps the RGB transformer frozen. Cached/swap/prefetch text modes resolve to live onthefly_gpu encoding while trainable. Official-weight GPU acceptance remains pending.')
     train_image_encoder: bool = False  # Reserved for future image encoder training
     # ge=0, not gt=0: an explicit 0 deliberately holds this component still
     # while another trains (resolve_component_lr treats "not None" as
@@ -16924,6 +16924,11 @@ _YAML_FIELD_LOCATIONS: Dict[str, tuple] = {
     "outpaint_loss_normalize": ("network.controlnet",),
     "outpaint_edge_feather_min_px": ("network.controlnet",),
     "outpaint_edge_feather_max_px": ("network.controlnet",),
+    "relora_merge_every": ("network.relora", "merge_every"),
+    "relora_merge_unit": ("network.relora", "merge_unit"),
+    "restart_warmup_steps": ("network.relora",),
+    "optimizer_reset_strategy": ("network.relora",),
+    "optimizer_pruning_ratio": ("network.relora",),
     # train section with renamed key
     "total_steps": ("train", "steps"),
     "learning_rate": ("train", "lr"),
@@ -16966,7 +16971,7 @@ def _extract_request_params_from_yaml(process_config: dict, job: str) -> Dict[st
     For each field, looks up the YAML location via _YAML_FIELD_LOCATIONS, falling back
     to process_config.train with the same key name.
 
-    LoRA-only fields are set to None when job != "lora".
+    LoRA fields are retained for lora/relora; ReLoRA settings use network.relora.
     ControlNet-only fields are set to their defaults when job != "controlnet".
 
     Whatever it returns has to validate as a TrainingRunCreateRequest -- that is
@@ -16998,6 +17003,7 @@ def _extract_request_params_from_yaml(process_config: dict, job: str) -> Dict[st
         "sample": sample_section,
         "network": network,
         "network.controlnet": cn_network,
+        "network.relora": _section(network, "relora"),
         "model": model_section,
     }
 
@@ -17007,7 +17013,7 @@ def _extract_request_params_from_yaml(process_config: dict, job: str) -> Dict[st
             continue
 
         # LoRA-specific fields are None for non-LoRA jobs
-        if field_name in _LORA_ONLY_FIELDS and job != "lora":
+        if field_name in _LORA_ONLY_FIELDS and job not in ("lora", "relora"):
             result[field_name] = None
             continue
 
@@ -17025,7 +17031,8 @@ def _extract_request_params_from_yaml(process_config: dict, job: str) -> Dict[st
             section_path = spec[0]
             yaml_key = spec[1] if len(spec) > 1 else field_name
             section_dict = sections.get(section_path, {})
-            value = section_dict.get(yaml_key, default)
+            fallback=train.get(field_name,default) if section_path=="network.relora" else default
+            value = section_dict.get(yaml_key, fallback)
         else:
             # Default: look up in train section with same name
             value = train.get(field_name, default)

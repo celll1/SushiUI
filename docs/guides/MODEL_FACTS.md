@@ -3609,15 +3609,14 @@ preview/save/latest continuation and live CFG/guidance null states have actual
 tiny-Qwen CPU receipts. Trainable text modes execute live each step. Tokenizer
 and architecture assets remain local companions. Six TE adapter families have
 actual tiny-Qwen shared-trainer save/generation/latest receipts. TE1-specific LR
-precedes the common TE LR and preserves explicit0. ReLoRA TE adapters
-and vision/reference training remain refused; official 4B GPU acceptance and
+precedes the common TE LR and preserves explicit0. Vision/reference training remains refused; official 4B GPU acceptance and
 owner UI/build are pending. See the latest TE sections in
 [IRIS_3B_DESIGN.md](IRIS_3B_DESIGN.md).
 
 
 ### Iris ReLoRA effective-weight EMA foundation
 
-Public ReLoRA remains refused. Its CPU foundation now averages the FP32 dense
+Public ReLoRA is available on floating bases. Its EMA path averages the FP32 dense
 `base + LoRA delta` weights across merge/reinit, with ordinary EMA for auxiliary
 structural/REPA parameters. EMA companions carry the averaged base and zero-delta
 adapters; full shadow/RNG/optimizer continuation and dense decoder exports are
@@ -3630,8 +3629,7 @@ Iris ReLoRA fused foundation additionally has CPU resident/fused Adafactor and
 grouped AdamW parity through real mutable-transfer-engine hooks, native/residual
 U-Net, dense EMA, pruning and step6 continuation. Merge/reinit invalidates cached
 slot mappings; EMA waits for master transfers. Factored Adafactor moments are
-pruned and random-mask order is stable across optimizer grouping. Public ReLoRA
-and physical CUDA/official-weight acceptance remain pending. See
+pruned and random-mask order is stable across optimizer grouping. Physical CUDA/official-weight acceptance remains pending. See
 `iris_3b_relora_fused_offload_test.py` and the Iris design audit.
 
 
@@ -3664,3 +3662,5 @@ Iris Control TE pending gradients: receipt v2 now hashes and validates the optio
 Iris native Control REPA: projector now has its shared owned optimizer group/LR, atomic step/epoch-bound sidecar, pre-component-mutation validation and actual resume restoration. Selected-TE receipt v3 includes ordinary/EMA projector files and projector optimizer/shadow ownership; v1/v2 non-REPA compatibility remains. Checkpoint sizing/pruning and DB primary-entry selection account for the auxiliary file. CPU evidence: `backend/tests/iris_3b_control_repa_training_test.py` (tiny teacher, actual local Qwen, Standard/LLLite, TE on/off, MNT2/GAS2 continuation). Official teacher/GPU and remaining per-run/extended-option combinations remain pending; public Control TE is enabled with the receipt/conditioning contract described below.
 
 Iris native Standard/LLLite Control now exposes optional dense Qwen decoder training through the public API/YAML/UI. The generator no longer silently forces the selected flag off and preserves TE1-specific LR; the Iris trainer resolves those generated rates before constructing owned groups. Tiny real Qwen public-runner update/preview/optimizer/EMA/RNG continuation and isolated API create/start/stop/latest-resume lifecycles are covered by `iris_3b_control_public_text_training_test.py` and `iris_3b_control_training_api_lifecycle_test.py`. The transformer remains frozen; local tokenizer/config identity and complete continuation receipts remain required. Official 4B GPU and owner frontend build/type-check are pending.
+
+Iris public ReLoRA now retains ordinary adapter rank/dtype and merge/reset settings when editing generated YAML. Native floating-base merge/reinit, optional decoder adapters, complete-bundle save/resume and effective-weight dense EMA are public; frozen packed transformer bases are refused before training even for decoder-only runs because merged companion publication requires floating weights. Public request/YAML/actual-runner CPU continuation is covered by `iris_3b_relora_public_training_test.py`; foundation tests no longer bypass public capability checks. Retain the adapter and companion merged base together for generation and the complete bundle for continuation. Official-weight GPU and owner frontend build/type-check remain pending.

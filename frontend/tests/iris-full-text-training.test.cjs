@@ -32,11 +32,11 @@ function walk(node) {
 }
 walk(source);
 
-test('served capabilities expose Full, LoRA and Control and refuse ReLoRA', () => {
+test('served capabilities expose all four Iris training methods', () => {
   assert.equal(reason('full_finetune'), undefined);
   assert.equal(reason('lora'), undefined);
   assert.equal(reason('controlnet'), undefined);
-  assert.match(reason('relora'), /full_finetune/);
+  assert.equal(reason('relora'), undefined);
 });
 
 test('Full advisory explains live encoding and companion assets', () => {
@@ -52,7 +52,7 @@ test('actual outgoing property preserves restored Full/LoRA choices and refuses 
   for (const value of [false, true]) assert.equal(evaluate(reason('full_finetune'), {train_text_encoder:value}), value);
   assert.equal(evaluate(reason('lora'), {train_text_encoder:true}), true);
   assert.equal(evaluate(reason('controlnet'), {train_text_encoder:true}), true);
-  assert.equal(evaluate(reason('relora'), {train_text_encoder:true}), false);
+  assert.equal(evaluate(reason('relora'), {train_text_encoder:true}), true);
 });
 
 test('actual method-switch effect preserves Full/LoRA and clears unsupported TE choice', () => {
@@ -66,6 +66,8 @@ test('actual method-switch effect preserves Full/LoRA and clears unsupported TE 
   apply(reason('controlnet'), {train_text_encoder:true}, (...pair) => updates.push(pair));
   assert.deepEqual(updates, []);
   apply(reason('relora'), {train_text_encoder:true}, (...pair) => updates.push(pair));
+  assert.deepEqual(updates, []);
+  apply('Unsupported on another architecture', {train_text_encoder:true}, (...pair) => updates.push(pair));
   assert.deepEqual(updates, [['train_text_encoder', false]]);
 });
 
@@ -75,6 +77,7 @@ test('TSX syntax and visible decoder-only guidance stay connected to live TE cho
   assert.match(text, /Encoding runs live each step/);
   assert.match(text, /isIris3BModel && trainingMethod === "controlnet" && trainTextEncoder/);
   assert.match(text, /Control and the language decoder train together/);
+  assert.match(text, /load the companion base with its adapter/);
   assert.equal(new Function('trainUnet','isIris3BModel','trainingMethod',`return (${denoiserCheck});`)(true,true,'controlnet'),false);
   assert.equal(new Function('requiredValue','isIris3BModel','trainingMethod',`return (${denoiserDisabled});`)(()=>undefined,true,'controlnet'),true);
   assert.match(text, /trainUnet \|\| \(isIris3BModel && trainingMethod === "controlnet"\)/);

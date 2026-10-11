@@ -15,7 +15,6 @@ from core.models.iris_3b.relora_bundle import bundle_path, validate_bundle, read
 def owner(tmp_path, monkeypatch, request):
     initial, data, root = setup(tmp_path, monkeypatch, "pre_encoded_cache")
     initial.cleanup()
-    monkeypatch.setattr(ReLoRATrainer, "_refuse_unsupported_relora", staticmethod(lambda _:None))
     trainer = ReLoRATrainer(model_path=str(root), output_dir=str(tmp_path/"run"), device="cpu",
         weight_dtype="fp32", training_dtype="fp32", vae_dtype="fp32", mixed_precision=False,
         attention_backend="native", lora_rank=4, lora_alpha=6, relora_merge_every=1,

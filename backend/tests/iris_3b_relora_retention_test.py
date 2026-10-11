@@ -13,7 +13,6 @@ from core.training.base_trainer import _list_checkpoint_entries
 def test_recovery_pairs_rotate_separately_from_main_bundle(tmp_path, monkeypatch, keep):
     initial, data, root = setup(tmp_path, monkeypatch, "pre_encoded_cache")
     initial.cleanup()
-    monkeypatch.setattr(ReLoRATrainer, "_refuse_unsupported_relora", staticmethod(lambda _: None))
     owner = ReLoRATrainer(model_path=str(root), output_dir=str(tmp_path/"run"), device="cpu",
         weight_dtype="fp32", training_dtype="fp32", vae_dtype="fp32", mixed_precision=False,
         attention_backend="native", lora_rank=4, lora_alpha=6, relora_merge_every=1,

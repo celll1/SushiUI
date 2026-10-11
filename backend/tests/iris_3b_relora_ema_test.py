@@ -6,7 +6,7 @@ import torch
 from core.training.relora_trainer import ReLoRATrainer
 from core.training.ema_stash import EmaParameterStash
 from iris_3b_full_trainer_test import setup,cpu_threads
-from iris_3b_relora_text_training_test import experimental_te
+from iris_3b_relora_text_training_test import public_relora_te
 
 
 def effective_ema_prediction(owner,*,conditioning=False):
@@ -33,7 +33,6 @@ def effective_ema_prediction(owner,*,conditioning=False):
 
 def test_merge_itself_preserves_effective_ema_prediction(tmp_path,monkeypatch):
     initial,data,root=setup(tmp_path,monkeypatch,"pre_encoded_cache");initial.cleanup()
-    monkeypatch.setattr(ReLoRATrainer,"_refuse_unsupported_relora",staticmethod(lambda _:None))
     owner=ReLoRATrainer(model_path=str(root),output_dir=str(tmp_path/"run"),device="cpu",
         weight_dtype="fp32",training_dtype="fp32",mixed_precision=False,attention_backend="native",
         lora_rank=4,lora_alpha=6,learning_rate=.01,relora_merge_every=2,restart_warmup_steps=0,
@@ -62,7 +61,7 @@ def test_merge_itself_preserves_effective_ema_prediction(tmp_path,monkeypatch):
     (False,False,1,True,False),(False,True,2,True,False),
     (True,False,1,True,False),(True,False,2,True,False),
     (True,False,1,False,False),(False,True,2,True,True)])
-def test_dense_ema_oracle_export_and_continuation(tmp_path,monkeypatch,experimental_te,
+def test_dense_ema_oracle_export_and_continuation(tmp_path,monkeypatch,public_relora_te,
                                                 te,hybrid,cadence,denoiser,repa_enabled):
     from iris_3b_full_text_training_test import setup as text_setup
     from iris_3b_rewiring_test import fixture
@@ -186,14 +185,13 @@ def test_dense_ema_oracle_export_and_continuation(tmp_path,monkeypatch,experimen
 
 
 @pytest.mark.parametrize("te",[False,True])
-def test_dense_shadow_validation_and_ema_export_failure_preserve_live_state(tmp_path,monkeypatch,experimental_te,te):
+def test_dense_shadow_validation_and_ema_export_failure_preserve_live_state(tmp_path,monkeypatch,public_relora_te,te):
     from core.models.iris_3b.relora_ema import restore
     if te:
         from iris_3b_full_text_training_test import setup as text_setup
         root,data=text_setup(tmp_path,monkeypatch)
     else:
         initial,data,root=setup(tmp_path,monkeypatch,"pre_encoded_cache");initial.cleanup()
-    monkeypatch.setattr(ReLoRATrainer,"_refuse_unsupported_relora",staticmethod(lambda _:None))
     owner=ReLoRATrainer(model_path=str(root),output_dir=str(tmp_path/"run"),device="cpu",
         weight_dtype="fp32",training_dtype="fp32",mixed_precision=False,attention_backend="native",
         train_text_encoder=te,lora_rank=4,lora_alpha=6,relora_merge_every=2,restart_warmup_steps=0,

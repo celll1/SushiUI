@@ -13,7 +13,6 @@ def test_actual_mnt_offload_merge_and_resume(tmp_path,monkeypatch,mode,offload):
     initial,data,root=setup(tmp_path,monkeypatch,"pre_encoded_cache")
     initial.cleanup()
     data.items=data.items*4
-    monkeypatch.setattr(ReLoRATrainer,"_refuse_unsupported_relora",staticmethod(lambda _:None))
     arguments=dict(model_path=str(root),device="cpu",weight_dtype="fp32",training_dtype="fp32",
         mixed_precision=False,attention_backend="native",lora_rank=4,lora_alpha=6,
         relora_merge_every=2,restart_warmup_steps=2)

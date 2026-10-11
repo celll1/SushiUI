@@ -22,7 +22,6 @@ def test_merged_base_optimizer_and_lr_continuation(tmp_path,monkeypatch,unit,int
         from core.models.iris_3b.residual_unet import restore_topology
         model,cfg,spec=fixture();restore_topology(model,spec)
         root=save_model(model,cfg,tmp_path/"base.safetensors")
-    monkeypatch.setattr(ReLoRATrainer,"_refuse_unsupported_relora",staticmethod(lambda _:None))
     options=dict(model_path=str(root),output_dir=str(tmp_path/"relora_run"),device="cpu",
         weight_dtype="fp32",training_dtype="fp32",vae_dtype="fp32",mixed_precision=False,
         attention_backend="native",lora_rank=4,lora_alpha=6,relora_merge_every=2,

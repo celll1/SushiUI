@@ -9,17 +9,12 @@ from iris_3b_full_trainer_test import cpu_threads
 
 
 @pytest.fixture
-def experimental_te(monkeypatch):
-    monkeypatch.setattr(ReLoRATrainer,"_refuse_unsupported_relora",staticmethod(lambda _:None))
-    from api.arch_capabilities import TRAINING_FEATURE_UNSUPPORTED
-    from core.models.iris_3b import training_contract
-    monkeypatch.setitem(TRAINING_FEATURE_UNSUPPORTED["iris_3b"]["text_encoder_training"],"methods",["controlnet"])
-    original = training_contract.validate_training_components
-    def validate(options):
-        if options.get("training_method") == "relora":
-            options = dict(options,training_method="lora")
-        return original(options)
-    monkeypatch.setattr(training_contract,"validate_training_components",validate)
+def public_relora_te():
+    from api.arch_capabilities import TRAINING_UNSUPPORTED, training_feature_unsupported_reason
+    from core.models.iris_3b.training_contract import validate_training_components
+    assert 'relora' not in TRAINING_UNSUPPORTED.get('iris_3b',{})
+    assert training_feature_unsupported_reason('iris_3b','text_encoder_training','relora') is None
+    validate_training_components(dict(training_method='relora',train_text_encoder=True))
 
 
 def run(owner,data,mode,mnt,gas):
@@ -40,7 +35,7 @@ def run(owner,data,mode,mnt,gas):
     (True,"random_pruning","steps","swap_onthefly",1,1),
     (False,"full_reset","epochs","onthefly_gpu",1,1),
     (True,"magnitude_pruning","epochs","onthefly_gpu",2,2)])
-def test_actual_relora_te_merge_preview_and_continuation(tmp_path,monkeypatch,experimental_te,
+def test_actual_relora_te_merge_preview_and_continuation(tmp_path,monkeypatch,public_relora_te,
                                                         denoiser,strategy,unit,mode,mnt,gas):
     root,data = setup(tmp_path,monkeypatch)
     options = dict(model_path=root,output_dir=str(tmp_path/"run"),device="cpu",weight_dtype="fp32",

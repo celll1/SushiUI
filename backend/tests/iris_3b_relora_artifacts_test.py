@@ -17,7 +17,6 @@ from core.adapters import AdapterIncompatible
 @pytest.mark.parametrize("unit",["steps","epochs"])
 def test_actual_relora_merge_exports_complete_base_and_adapter(tmp_path,monkeypatch,unit):
     initial,data,root=setup(tmp_path,monkeypatch,"pre_encoded_cache");initial.cleanup()
-    monkeypatch.setattr(ReLoRATrainer,"_refuse_unsupported_relora",staticmethod(lambda _:None))
     owner=ReLoRATrainer(model_path=str(root),output_dir=str(tmp_path/"relora_run"),device="cpu",
         weight_dtype="fp32",training_dtype="fp32",vae_dtype="fp32",mixed_precision=False,
         attention_backend="native",lora_rank=4,lora_alpha=6,relora_merge_every=1,
@@ -62,9 +61,9 @@ def test_actual_relora_merge_exports_complete_base_and_adapter(tmp_path,monkeypa
     assert not torch.cuda.is_initialized()
 
 
-def test_public_relora_remains_gated_until_resume_and_generation_preflight():
+def test_public_relora_is_available_with_native_bundle_contract():
     from api.arch_capabilities import TRAINING_UNSUPPORTED
-    assert "relora" in TRAINING_UNSUPPORTED["iris_3b"]
+    assert "relora" not in TRAINING_UNSUPPORTED.get("iris_3b",{})
 
 
 @pytest.mark.parametrize("key,value",[("schema_version",True),("schema_version",2),

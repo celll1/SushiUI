@@ -85,10 +85,10 @@ class ReLoRATrainer(LoRATrainer):
 
     def __init__(
         self,
-        relora_merge_every: int = 500,
-        relora_merge_unit: str = "steps",
-        restart_warmup_steps: int = 100,
-        optimizer_reset_strategy: str = "full_reset",
+        relora_merge_every: int = TRAINING_DEFAULTS["relora_merge_every"],
+        relora_merge_unit: str = TRAINING_DEFAULTS["relora_merge_unit"],
+        restart_warmup_steps: int = TRAINING_DEFAULTS["restart_warmup_steps"],
+        optimizer_reset_strategy: str = TRAINING_DEFAULTS["optimizer_reset_strategy"],
         optimizer_pruning_ratio: float = TRAINING_DEFAULTS["optimizer_pruning_ratio"],
         **kwargs,
     ):
@@ -126,11 +126,24 @@ class ReLoRATrainer(LoRATrainer):
         self.merge_count = 0
         self._last_merge_epoch = -1  # For epoch-based merge tracking
 
+        from .adapters.base_adapter import TrainingAdapterSpec
+        spec=TrainingAdapterSpec(algorithm=kwargs.get("adapter_algorithm") or TRAINING_DEFAULTS["adapter_algorithm"],
+            weight_decompose=bool(kwargs.get("weight_decompose",TRAINING_DEFAULTS["weight_decompose"])),
+            options=kwargs.get("adapter_config") or {})
+        if not spec.is_ordinary_lora:
+            raise ValueError("ReLoRA requires ordinary LoRA without weight decomposition; use training_method='lora' for other adapter algebras")
+
         self._refuse_unsupported_relora(kwargs.get("model_path"))
 
         super().__init__(**kwargs)
 
         from core.adapters import count_quantized_linears
+
+        if getattr(self,"is_iris_3b",False):
+            from core.models.iris_3b.training_quantization import packed_contract
+            if packed_contract(self.transformer) is not None:
+                self.cleanup()
+                raise ValueError("Iris ReLoRA requires a floating transformer companion, including decoder-only training; use LoRA or a floating base")
 
         quantized_targets = sum(
             count_quantized_linears(getattr(layer, "original_module", None))

@@ -6587,7 +6587,8 @@ paths:
         A field the stored YAML does not mention comes back as its
         `TrainingRunCreateRequest` default, except that `lora_rank`,
         `lora_alpha` and `lora_dtype` are reported as `null` for a run whose
-        training method is not `lora`. Either way the returned body validates,
+        training method is neither `lora` nor `relora`. ReLoRA merge/reset settings
+        are restored from `network.relora`. Either way the returned body validates,
         so it is accepted unchanged by `PUT /training/runs/{run_id}`.
       parameters:
         - name: run_id
@@ -14430,9 +14431,8 @@ components:
                 reason: "ZImageLoRAAdapter injects no text-encoder LoRA (the Qwen3 encoder stays frozen); full fine-tuning does train it"
                 methods: [lora, relora]
             iris_3b:
-              text_encoder_training:
-                reason: "Iris text-encoder training supports full_finetune, lora and controlnet; ReLoRA remains pending"
-                methods: [relora]
+              reference_images:
+                reason: "Iris integration of this training control is pending"
         training_feature_params:
           type: object
           description: Training feature name -> the training-config keys that arm it.
@@ -14667,8 +14667,8 @@ components:
             iris_3b:
               text_encoder_training:
                 level: high_memory
-                reason: "Full and native Control train and bundle the dense Qwen3-VL language decoder; LoRA trains its attention/MLP adapters. Control keeps the RGB transformer frozen. Trainable encoding uses onthefly_gpu; retain matching tokenizer/config assets. Decoder weights and optimizer/EMA continuation add memory and disk cost; official 4B GPU acceptance is pending."
-                methods: [full_finetune, lora, controlnet]
+                reason: "Full and native Control train and bundle the dense Qwen3-VL language decoder; LoRA/ReLoRA train its attention/MLP adapters. ReLoRA also saves a companion merged base and uses dense FP32 EMA when enabled. Control keeps the RGB transformer frozen. Trainable encoding uses onthefly_gpu; retain matching tokenizer/config assets. Optimizer/EMA continuation adds memory and disk cost; official 4B GPU acceptance is pending."
+                methods: [full_finetune, lora, relora, controlnet]
         arch_display_names:
           type: object
           description: |
@@ -27124,7 +27124,7 @@ components:
       required:
         - training_method
         - base_model_path
-      description: Iris supports dense language-decoder text encoder training with full_finetune, lora and controlnet; image/vision encoder training and reference conditioning remain rejected before weights load. Sample reference_image_path remains available for diagnostic GT only.
+      description: Iris supports dense language-decoder text encoder training with full_finetune, lora, relora and controlnet; image/vision encoder training and reference conditioning remain rejected before weights load. Sample reference_image_path remains available for diagnostic GT only.
       properties:
         training_method:
           type: string
@@ -28657,7 +28657,7 @@ components:
         train_text_encoder:
           type: 'boolean'
           default: false
-          description: Train text encoder components. Iris-3B supports dense Qwen3-VL language-decoder training with full_finetune and controlnet, plus decoder attention/MLP adapters with lora. Full and native Control checkpoints bundle the decoder; retain matching local tokenizer/config assets. Control keeps the RGB transformer frozen and resumes the complete Control/decoder bundle. Cached/swap/prefetch text modes resolve to live onthefly_gpu encoding while it is trainable. Iris ReLoRA text-encoder training remains unavailable.
+          description: Train text encoder components. Iris-3B supports dense Qwen3-VL language-decoder training with full_finetune and controlnet, plus decoder attention/MLP adapters with lora and relora. Full and native Control checkpoints bundle the decoder; ReLoRA requires its companion merged base and complete continuation bundle. Retain matching local tokenizer/config assets. Control keeps the RGB transformer frozen. Cached/swap/prefetch text modes resolve to live onthefly_gpu encoding while trainable. Official-weight GPU acceptance remains pending.
           example: false
         train_image_encoder:
           type: 'boolean'

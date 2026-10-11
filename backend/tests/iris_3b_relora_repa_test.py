@@ -25,7 +25,6 @@ def test_actual_repa_merge_mnt_and_continuation(tmp_path,monkeypatch,hybrid,dept
     from core.training import repa
     monkeypatch.setattr(repa,"assert_repa_teacher_fixed_resolution",lambda *a,**k:16)
     monkeypatch.setattr(repa,"load_repa_encoder",lambda *a,**k:(Teacher(),3,16))
-    monkeypatch.setattr(ReLoRATrainer,"_refuse_unsupported_relora",staticmethod(lambda _:None))
     merge=ReLoRATrainer.perform_merge_reinit_cycle
     merges=[]
     def cycle(owner,*args):

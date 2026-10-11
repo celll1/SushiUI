@@ -4972,6 +4972,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 {!textEncoderTrainingUnsupported && textEncoderTrainingAdvisory && (
                   <p className="text-xs text-amber-400 mt-1">{textEncoderTrainingAdvisory.reason}</p>
                 )}
+                {isIris3BModel && trainingMethod === "relora" && (
+                  <p className="text-xs text-gray-400 mt-1">ReLoRA merges adapters into floating base weights. Keep the adapter, companion merged base and complete checkpoint set together. Training previews use the merged base. For generation, load the companion base with its adapter; official-weight GPU acceptance is pending.</p>
+                )}
                 {isIris3BModel && trainingMethod === "controlnet" && trainTextEncoder && (
                   <p className="text-xs text-gray-400 mt-1">Control and the language decoder train together. Encoding runs live each step. Checkpoints bundle both components; resume requires their complete checkpoint set and matching local tokenizer/config assets.</p>
                 )}

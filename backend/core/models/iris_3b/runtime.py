@@ -125,7 +125,10 @@ def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, s
         check_cancel()
         sigma=float(time[0])/cfg.flow.num_train_timesteps
         nag_active=nag_text is not None and (nag_controls["nag_sigma_end"]==0 or sigma/max(1-sigma,1e-8)>=nag_controls["nag_sigma_end"])
-        return forecasting.predict((evaluation_phase,tuple(x.shape),nag_active),lambda:actual_predict(x,time,text))
+        key=(evaluation_phase,tuple(x.shape),nag_active)
+        def actual():
+            with first_block.frame(model,key):return actual_predict(x,time,text)
+        return forecasting.predict(key,actual)
     solver = GuidedSolver(predict, num_timesteps=cfg.flow.num_train_timesteps,
                            cfg_scale=cfg_scale, prediction=cfg.flow.prediction, controls=controls)
     noise = torch.randn(shape, generator=torch.Generator(device=device).manual_seed(seed),
@@ -147,6 +150,9 @@ def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, s
     from api.generation_status import add_warning
     guard_reason="ControlNet" if control_context is not None else "untracked dynamic conditioning" if conditioning_provider is not None and forecast_identity is None else None
     forecasting=OutputForecast(spectrum_params,total,warn=lambda message,code:add_warning(message,code=code),guard_reason=guard_reason)
+    from .fbcache import FirstBlockForecast
+    first_block=FirstBlockForecast(spectrum_params,total,warn=lambda message,code:add_warning(message,code=code),
+        spectrum=forecasting.enabled,guard_reason=guard_reason,model=model)
     for index, (s, t) in enumerate(zip(grid, grid[1:]), 1):
         check_cancel()
         if control_context is not None:
@@ -161,6 +167,7 @@ def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, s
                 *conditioning_provider(index-1,total))
         identity=forecast_identity(index-1,total) if forecast_identity is not None else None
         forecasting.begin_step(index-1,identity)
+        first_block.begin_step(index-1,identity)
         evaluation_phase=0
         if mask is not None:
             known = (1 - s) * source + s * noise

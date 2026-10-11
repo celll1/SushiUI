@@ -647,7 +647,7 @@ _add_training_feature_advisory("iris_3b", "text_encoder_training", "high_memory"
 # Internal Iris native paths are exposed incrementally after their runtime gates.
 for _feature in ("style_transfer",
                  "block_swap",
-                 "fbcache", "vae_override", "vae_tiling"):
+                 "vae_override", "vae_tiling"):
     _add("iris_3b", _feature, "Iris-3B integration of this control is pending")
 
 _add_supported_values("iris_3b", "attention_type", ["normal", "native", "sdpa", "none", "flash", "sage", "tq"])

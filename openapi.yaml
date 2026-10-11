@@ -16216,7 +16216,17 @@ components:
         fbcache_enable:
           type: boolean
           default: false
-          description: "First Block Cache (FBCache): dynamic per-step output caching. Mutually exclusive with Spectrum."
+          description: |
+            First Block Cache (FBCache): dynamic per-step caching. Mutually
+            exclusive with Spectrum. Iris-3B probes its first main block and
+            reuses the full trunk residual when relative-L1 changes are small.
+            Native, residual and hybrid Iris trunks are connected; pixel head
+            and the final sampling-step trunk are computed each time. Histories
+            separate CFG layouts, NAG activation and Heun corrections, and reset
+            on LoRA activation changes. Active Spectrum, ControlNet, Block Swap,
+            training mode or untracked dynamic conditioning disable Iris caching
+            with fbcache_guard. The U-Net cache-branch field does not select an
+            Iris trunk block.
           example: false
         fbcache_threshold:
           type: number

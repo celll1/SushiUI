@@ -71,7 +71,7 @@ def model_topology_metadata(model):
     return dict(metadata, **model_metadata(model))
 
 
-def _stream(model,hidden,stream,grid,prefix,context,execute,coarse):
+def _uncached_stream(model,hidden,stream,grid,prefix,context,execute,coarse):
     spec=model._residual_unet_spec
     if spec['method']=='hybrid_unet_ssdit':
         modules=model.rewiring_modules
@@ -82,6 +82,12 @@ def _stream(model,hidden,stream,grid,prefix,context,execute,coarse):
             checkpoint_modules=checkpoint,checkpoint_offload=checkpoint and offload is not None,
             checkpoint_offload_pin_memory=offload=='pinned')
     return run_rewired_stream(hidden,spec,stream,*grid,prefix,context,execute,coarse)
+
+
+def _stream(model,hidden,stream,grid,prefix,context,execute,coarse):
+    frame=getattr(model,"_iris_fbcache_frame",None) if stream=="main" else None
+    run=lambda callback:_uncached_stream(model,hidden,stream,grid,prefix,context,callback,coarse)
+    return run(execute) if frame is None else frame.rewired(hidden,prefix,execute,run)
 
 
 def _capture(value,grid,target):

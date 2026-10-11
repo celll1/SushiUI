@@ -5932,7 +5932,33 @@ ControlNet and untracked dynamic conditioning use actual model passes with
 `spectrum_guard`. Short effective trajectories report
 `spectrum_short_trajectory`; block mode resolves to output with
 `spectrum_output_mode`. Spectrum does not implement deep-block forecasting
-inside Iris residual or hybrid U-Net structures. FBCache remains pending.
+inside Iris residual or hybrid U-Net structures. FBCache is connected as described below.
 
 See `../audits/IRIS_3B_SPECTRUM_CPU_AUDIT_2026_10.md` for bounded CPU
 acceptance and remaining actual-weight quality/performance and owner UI gates.
+
+
+## First Block Cache generation — 2026-10-11
+
+Iris exposes existing FBCache controls through served capabilities and all four
+image panels. Each actual model evaluation computes the first main block's
+visual residual. Small relative-L1 changes allow reuse of the full trunk
+residual, including text-stream changes. Per-group guards prevent one CFG/NAG
+row's change being hidden by other rows. The pixel head runs on every evaluation.
+
+Native trunks use temporary forward hooks and passthroughs for later blocks.
+Residual/hybrid trunks short-circuit the rewired main stream after its real
+first block, reusing the full-resolution trunk residual including resolution
+operators. Pixel-stream rewiring stays live. Hooks, forwards and active frame
+attributes are restored on success, cancellation and exceptions.
+
+Request-local histories separate CFG geometry, NAG activity and Heun phases,
+and are discarded when adapter activation changes. Warmup restarts for new
+histories. The final predictor and final Heun corrector trunk are recomputed.
+Zero threshold is an exact no-op. Iris always probes the first main block;
+nondefault classic U-Net branch selection reports `fbcache_branch_unused`.
+
+Active Spectrum, ControlNet, mutable block offload, training mode and untracked
+dynamic conditioning guard caching with `fbcache_guard`. These cases retain
+actual passes. See `../audits/IRIS_3B_FBCACHE_CPU_AUDIT_2026_10.md` for
+bounded CPU evidence and pending official-weight GPU quality/performance gates.

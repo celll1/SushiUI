@@ -38,7 +38,7 @@ class Iris3BMixin:
             raise RuntimeError("Iris-3B is not loaded")
         for key in ("style_transfer", "style_transfers", "vae_path",
                     "enable_block_swap",
-                    "fbcache_enable", "use_torch_compile", "input_latent_id", "vae_tiling"):
+                    "use_torch_compile", "input_latent_id", "vae_tiling"):
             if params.get(key):
                 raise ValueError(f"Iris-3B {key} integration is pending")
         if params.get("text_encoder_path"):
@@ -59,6 +59,8 @@ class Iris3BMixin:
         resolve_nag(resolved)
         from core.models.iris_3b.spectrum import resolve as resolve_spectrum
         resolve_spectrum(resolved)
+        from core.models.iris_3b.fbcache import resolve as resolve_fbcache
+        resolve_fbcache(resolved)
         validate_selection(resolved['attention_type'])
         if resolved['attention_impl']!='conduit':
             raise ValueError("Iris attention_impl requires conduit")

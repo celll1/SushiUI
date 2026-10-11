@@ -1,9 +1,26 @@
 # Iris-3B integration
 
-> Current public Full reference/Vision admission supersedes historical refusal notes below; see [the public Full audit](../audits/IRIS_3B_PUBLIC_REFERENCE_FULL_CPU_AUDIT_2026_10.md). Other-method, generation and GPU gates remain open.
-
-Status: native and INT8 ConvRot basic generation have actual-weight GPU receipts; full/additive training, shared attention and residual/hybrid rewiring are CPU verified. Remaining controls, broader GPU and owner UI acceptance are in progress.
+Current acceptance overview (2026-10-11). Later audit sections supersede earlier
+phase-specific pending/refusal notes. CPU receipts cover their stated fixtures
+and combinations; official-weight GPU receipts are separate bounded runs.
 The plan is [IRIS_3B_IMPLEMENTATION_PLAN.md](IRIS_3B_IMPLEMENTATION_PLAN.md).
+
+| Surface | Current implementation / acceptance | Authoritative receipt |
+|---|---|---|
+| Basic generation | Native RGB and INT8 ConvRot, explicit sampler/CFG, image operations | [Official-weight GPU generation](../audits/IRIS_3B_GPU_GENERATION_2026_10.md) |
+| Basic training | Full and LoRA shared-trainer paths with bounded official-weight runs | [Full GPU](../audits/IRIS_3B_GPU_FULL_2026_10.md), [LoRA GPU](../audits/IRIS_3B_GPU_LORA_2026_10.md) |
+| Reference Full | Qwen image prefixes and optional dense Vision/decoder updates | [Public Full CPU](../audits/IRIS_3B_PUBLIC_REFERENCE_FULL_CPU_AUDIT_2026_10.md) |
+| Reference LoRA | Frozen Vision; transformer, decoder or mixed adapter updates | [Public LoRA CPU](../audits/IRIS_3B_PUBLIC_REFERENCE_LORA_CPU_AUDIT_2026_10.md) |
+| Reference ReLoRA | Floating bases, frozen Vision; complete merged/EMA conditioner companions | [Public ReLoRA CPU](../audits/IRIS_3B_PUBLIC_REFERENCE_RELORA_CPU_AUDIT_2026_10.md) |
+| Reference Control | Standard/LLLite, frozen Vision/RGB base, optional dense decoder; complete v4 continuation | [Public Control CPU](../audits/IRIS_3B_PUBLIC_REFERENCE_CONTROL_CPU_AUDIT_2026_10.md) |
+| Training options | 386 public fields individually evaluated with evidence and refusal scope | [Option census](IRIS_3B_TRAINING_OPTION_CENSUS.md), [machine-readable review](IRIS_3B_TRAINING_OPTION_REVIEW.json) |
+| Frontend | Types, capabilities/defaults, generation panels and ordered reference transport statically reviewed | Owner build/type-check/browser acceptance pending |
+
+Dense Vision remains Full-only. External Vision paths/routing, complete
+content/window receipts, broad official-weight reference/GPU compositions and
+owner UI acceptance remain open. U-Net/global-summary integration and individual
+controls have their scoped receipts in the sections below; their presence does
+not imply that every option combination has been accepted.
 
 ## Native contract
 
@@ -40,10 +57,10 @@ four image panels consume the schema-owned 100-step/CFG-3/DPM++ defaults, and
 GET /samplers reports the three implemented choices. Explicit sampler requests
 remain authoritative. Preview treats predicted clean RGB as pixels without a VAE.
 
-The trainer registry now exposes full-parameter and LoRA training; advanced generation controls remain pending. The API
-capability table marks those controls pending, and the pipeline refuses active
-quantization/component/memory controls that have not been wired. These
-are intermediate implementation boundaries, not the final integration scope.
+The training registry exposes Full, LoRA, ReLoRA and Standard/LLLite Control.
+Generation controls and their quantization/component/memory combinations are
+architecture-gated by current capability tables and runtime contracts. Their
+individual acceptance boundaries are recorded in the later audit sections.
 
 ## Shared training integration
 
@@ -6525,3 +6542,14 @@ Earlier reference-Control refusal/pending notes are superseded. Official-weight
 GPU, real subprocess/live TCP, owner UI/build/type-check, external Vision
 paths/routing and complete content/window receipts remain pending. Existing
 386-option status counts are unchanged; this is bounded CPU acceptance.
+
+
+### Reference Control real runner (2026-10-11)
+
+The Control main runner now forwards reference/Vision settings to trainer.train.
+Previously it reset dataset reference conditioning to false while reference
+previews still rendered, producing incomplete continuation declarations. See
+[the real-worker audit](../audits/IRIS_3B_REFERENCE_CONTROL_WORKER_CPU_AUDIT_2026_10.md)
+for actual manager/subprocess/DB acceptance and precise remaining gates. Other
+reference methods' worker lifecycles and live TCP remain pending. Source review
+also found Control worker parameter-tracking/priority forwarding still missing.

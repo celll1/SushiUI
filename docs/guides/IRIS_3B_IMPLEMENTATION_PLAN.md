@@ -487,3 +487,14 @@ Earlier reference-Control refusal/pending notes are superseded. Official-weight
 GPU, real subprocess/live TCP, owner UI/build/type-check, external Vision
 paths/routing and complete content/window receipts remain pending. Existing
 386-option status counts are unchanged; this is bounded CPU acceptance.
+
+
+### Reference Control real runner (2026-10-11)
+
+The Control main runner now forwards reference/Vision settings to trainer.train.
+Previously it reset dataset reference conditioning to false while reference
+previews still rendered, producing incomplete continuation declarations. See
+[the real-worker audit](../audits/IRIS_3B_REFERENCE_CONTROL_WORKER_CPU_AUDIT_2026_10.md)
+for actual manager/subprocess/DB acceptance and precise remaining gates. Other
+reference methods' worker lifecycles and live TCP remain pending. Source review
+also found Control worker parameter-tracking/priority forwarding still missing.

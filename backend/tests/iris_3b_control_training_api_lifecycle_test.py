@@ -15,7 +15,8 @@ from iris_3b_control_worker_test import setup_worker
 
 @pytest.mark.parametrize("kind", ["standard", "lllite"])
 @pytest.mark.parametrize("te", [False, True])
-def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te):
+@pytest.mark.parametrize("reference", [False, True])
+def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te, reference):
     from api import routes
     from api.error_handlers import register_error_handlers
     import database
@@ -23,7 +24,7 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
     from core.model_state_coordinator import ModelStateCoordinator
     from core.pipeline import pipeline_manager
     root=tmp_path/"worker"
-    base,dataset_id,_=setup_worker(root,kind,"outpaint",real_text_encoder=te)
+    base,dataset_id,_=setup_worker(root,kind,"outpaint",real_text_encoder=te,reference=reference)
     engines={name:create_engine(f"sqlite:///{root/name}.db") for name in ["training","datasets"]}
     sessions={name:sessionmaker(bind=engine) for name,engine in engines.items()}
     monkeypatch.setattr(database,"TrainingSessionLocal",sessions["training"])
@@ -44,7 +45,8 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
     async def spawn(*cmd,**kwargs):
         assert Path(cmd[1]).name=="train_runner.py"
         env=dict(kwargs["env"],ROOT_DIR=str(root),IRIS_WORKER_STOP_AFTER_STEP="0",
-                 IRIS_WORKER_PAUSE_AFTER_STEP=str(pause["step"]),IRIS_WORKER_REAL_TEXT_ENCODER="1" if te else "0")
+                 IRIS_WORKER_PAUSE_AFTER_STEP=str(pause["step"]),IRIS_WORKER_REAL_TEXT_ENCODER="1" if te or reference else "0",
+                 IRIS_WORKER_REFERENCE="1" if reference else "0")
         for name in ["CACHE_DIR","OUTPUTS_DIR","THUMBNAILS_DIR","TRAINING_DIR"]:
             env[name]=str(root/name.lower())
         kwargs["env"]=env
@@ -69,6 +71,10 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
         multi_noise_timesteps=2,gradient_accumulation_steps=2,save_every_n_steps=1,
         sample_every_n_steps=0,sample_width=32,sample_height=32,sample_steps=2,sample_sampler="euler",
         dataset_configs=[dict(dataset_id=dataset_id,caption_types=[],filters={})])
+    if reference:
+        payload.update(use_reference_images=True,train_vision_encoder=False,iris_reference_max_tokens=8,
+            use_ema=True,ema_decay=.7,sample_prompts=[dict(positive='red fox',negative='blue dog',
+                reference_image_paths=[str(root/'reference_1.png'),str(root/'reference_0.png')])])
     async def scenario():
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url="http://test") as client:
             created=await client.post("/api/v1/training/runs",json=payload)
@@ -127,6 +133,28 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
             assert samples.status_code==200 and samples.json()["samples"]
             final_checkpoint=output/"api_control_step_000006.safetensors"
             assert final_checkpoint.is_file()
+            if reference:
+                import json
+                from safetensors import safe_open
+                from core.models.iris_3b.reference_adapters import METADATA_KEY,read
+                from core.models.iris_3b.reference_resume import STATE_KEY
+                receipt=json.loads((output/'api_control_step_000006_control_bundle.json').read_text(encoding='utf-8'))
+                assert receipt['schema_version']==4 and receipt['reference_images'] is True
+                assert receipt['train_text_encoder'] is te and receipt['ema'] is True
+                state=json.loads(final_checkpoint.with_name(final_checkpoint.stem+'_state.json').read_text(encoding='utf-8'))
+                assert state[STATE_KEY]['method']=='controlnet'
+                with safe_open(str(final_checkpoint),framework='pt',device='cpu') as handle:
+                    contract=read(handle.metadata())
+                    assert contract['recipe']['max_reference_tokens']==8
+                    assert METADATA_KEY in handle.metadata()
+                assert any(row['step']==4 for row in metrics.json()['loss'])
+                import io
+                from PIL import Image
+                sample=samples.json()['samples'][0]['images'][0]
+                response=await client.get(sample['path']);assert response.status_code==200,response.text
+                with Image.open(io.BytesIO(response.content)) as image:
+                    assert image.size==(32,32)
+                    assert json.loads(image.info['reference_image_paths'])==payload['sample_prompts'][0]['reference_image_paths']
             if te:
                 from safetensors import safe_open
                 from core.models.iris_3b.control_artifacts import inspect_control

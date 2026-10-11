@@ -47,3 +47,5 @@ Official-weight GPU memory/quality/performance, external Vision paths/routing,
 full option compositions and complete content/window receipts remain pending.
 Dense Vision updates remain Full-only. The 386-option census status counts do
 not change, because reference conditioning was already CPU-partially verified.
+
+Follow-up: [the real-worker audit](IRIS_3B_REFERENCE_CONTROL_WORKER_CPU_AUDIT_2026_10.md) found and corrected Control main runner reference-flag forwarding. Earlier request/constructor/shared-loop receipts did not verify runner.main invocation. Its actual subprocess evidence supersedes the Control-specific process-state-stub boundary; other methods/live TCP/GPU/owner UI remain pending.

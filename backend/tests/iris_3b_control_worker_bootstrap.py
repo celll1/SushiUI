@@ -16,11 +16,29 @@ if os.environ.get("IRIS_WORKER_REAL_TEXT_ENCODER")!="1":
 from core.training import train_runner
 factory=train_runner.create_controlnet_trainer
 created=[]
+reference_states=[]
 def cpu_factory(**kwargs):
     trainer=factory(**(kwargs|dict(device="cpu")))
     created.append((trainer,{name:value.detach().clone() for name,value in trainer.transformer.state_dict().items()}))
+    if os.environ.get('IRIS_WORKER_REFERENCE')=='1':
+        vision=trainer.iris_3b_encoder.vision
+        snapshot={name:value.detach().clone() for name,value in vision.state_dict().items()}
+        calls=[]
+        vision.register_forward_hook(lambda *args:calls.append(True))
+        reference_states.append((vision,snapshot,calls))
     return trainer
 train_runner.create_controlnet_trainer=cpu_factory
+reference_training_calls=[]
+if os.environ.get('IRIS_WORKER_REFERENCE')=='1':
+    from core.training.ops import iris_3b_ops
+    original_encode=iris_3b_ops.encode_prompts
+    def encode_training_references(trainer,prompts,**kwargs):
+        rows=kwargs.get('reference_image_paths') or []
+        if any(rows):
+            assert trainer._iris_reference_enabled is True
+            reference_training_calls.append([[str(path) for path in row or []] for row in rows])
+        return original_encode(trainer,prompts,**kwargs)
+    iris_3b_ops.encode_prompts=encode_training_references
 stop_step=int(os.environ.get("IRIS_WORKER_STOP_AFTER_STEP","0"))
 pause_step=int(os.environ.get("IRIS_WORKER_PAUSE_AFTER_STEP","0"))
 if stop_step or pause_step:
@@ -46,4 +64,12 @@ finally:
     for trainer,before in created:
         for name,value in before.items():assert torch.equal(value,trainer.transformer.state_dict()[name]),name
         assert all(not parameter.requires_grad and parameter.grad is None for parameter in trainer.transformer.parameters())
+    if reference_states:
+        assert reference_training_calls,'Real worker did not train with dataset references'
+        names={Path(p).name for batch in reference_training_calls for row in batch for p in row}
+        assert names=={'reference_0.png','reference_1.png'}
+    for vision,before,calls in reference_states:
+        assert calls,'Real worker never encoded reference images'
+        assert all(not p.requires_grad and p.grad is None for p in vision.parameters())
+        for name,value in before.items():assert torch.equal(value,vision.state_dict()[name]),name
     assert not torch.cuda.is_initialized()

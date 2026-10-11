@@ -19,9 +19,12 @@ from iris_3b_native_test import fixture_model
 from iris_3b_full_trainer_test import cpu_threads
 
 
-def setup_worker(root,kind,mode,real_text_encoder=False):
+def setup_worker(root,kind,mode,real_text_encoder=False,reference=False):
     root.mkdir()
-    if real_text_encoder:
+    if reference:
+        from iris_3b_reference_artifacts_test import fixture
+        model,cfg,_=fixture(root)
+    elif real_text_encoder:
         from iris_3b_text_artifacts_test import fixture
         model,cfg,_=fixture(root)
     else:
@@ -31,13 +34,18 @@ def setup_worker(root,kind,mode,real_text_encoder=False):
     data=root/"dataset";data.mkdir()
     Image.new("RGB",(32,32),(100,80,60)).save(data/"image.png")
     (data/"image.txt").write_text("red fox",encoding="utf-8")
+    references=[]
+    if reference:
+        for index,color in enumerate(('red','blue')):
+            path=root/f'reference_{index}.png'
+            Image.new('RGB',(8,8),color).save(path);references.append(str(path))
     engines=[];sessions=[]
     for name,metadata in [("gallery",GalleryBase.metadata),("datasets",DatasetBase.metadata),("training",TrainingBase.metadata)]:
         engine=create_engine(f"sqlite:///{root/name}.db");metadata.create_all(engine);engines.append(engine);sessions.append(sessionmaker(bind=engine))
     with sessions[1]() as db:
         dataset=Dataset(name="native",path=str(data),unique_id="native-worker")
         db.add(dataset);db.flush()
-        db.add(DatasetItem(dataset_id=dataset.id,base_name="image",image_path=str(data/"image.png"),width=32,height=32))
+        db.add(DatasetItem(dataset_id=dataset.id,base_name="image",image_path=str(data/"image.png"),width=32,height=32,related_images={"reference":references}))
         dataset_id=dataset.id;db.commit()
     output=root/"run";output.mkdir()
     with sessions[2]() as db:

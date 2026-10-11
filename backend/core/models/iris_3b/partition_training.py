@@ -43,7 +43,8 @@ def validate_options(options):
     if not config_value(options,'training_enabled'):return
     for key in ('repa_enable','tread_enable','blockskip_enable','crop_decode_loss_enable','blocks_to_swap'):
         if options.get(key,TRAINING_DEFAULTS[key]):raise ValueError(f'Iris partition training with {key} is pending')
-    if options.get('block_skip_rate',TRAINING_DEFAULTS['block_skip_rate']):raise ValueError('Iris partition stochastic depth is pending')
+    from .training_contract import validate_stochastic_depth
+    validate_stochastic_depth(options)
     if options.get('regularization_type',TRAINING_DEFAULTS['regularization_type']) not in (None,'none'):
         raise ValueError('Iris partition regularization is pending')
 
@@ -122,6 +123,17 @@ def backward_regions(trainer,ctx,*,plan,backward_scale):
     started=time.perf_counter()
     precision=lambda:torch.autocast(device_type=torch.device(trainer.device).type,dtype=trainer.training_dtype) if trainer.mixed_precision else nullcontext()
     guidance_metrics={}
+    skip_kwargs={}
+    skip_config=getattr(trainer,'block_skip_config',None)
+    if skip_config:
+        from core.training.block_dropout import compute_skip_mask
+        rate=float(skip_config['skip_rate'])
+        if not math.isfinite(rate) or not 0<=rate<1:
+            raise ValueError('Iris resolved stochastic depth rate must be in [0,1)')
+        mask_state,eligible=compute_skip_mask(len(trainer.transformer.blocks),rate,
+            skip_config['protect_start'],skip_config['protect_end'],clean.device)
+        skip_kwargs=dict(block_skip_config=skip_config,
+                         block_skip_state=(tuple(mask_state),tuple(eligible)))
     with ExitStack() as scopes:
         scopes.enter_context(checkpoint_scope(trainer.transformer,trainer.config))
         branch=getattr(getattr(trainer,'controlnet',None),'branch',None)
@@ -149,7 +161,8 @@ def backward_regions(trainer,ctx,*,plan,backward_scale):
                 embeddings=embeddings,mask=mask,summary_pixels=summary_pixels,control=control,
                 reducer=reducer,target=target,sigma=sigma,declaration=declaration,mix=mix,
                 selected=selected,null_canvas=null_canvas,effective=effective,weight=weight,
-                backward_scale=backward_scale,shared_graph=shared_graph,precision=precision)
+                backward_scale=backward_scale,shared_graph=shared_graph,precision=precision,
+                skip_kwargs=skip_kwargs)
             scopes.callback(restore,seam.final_rng,trainer.device)
             totals=seam.totals;pred_items=seam.prediction_loss;combined_items=seam.combined_loss
             guidance_metrics=seam.metrics
@@ -160,7 +173,7 @@ def backward_regions(trainer,ctx,*,plan,backward_scale):
             with precision():
                 prediction=trainer.transformer(crop(noisy,region.input).to(trainer.weight_dtype),model_time,
                     embeddings,y_mask=mask,partition_input=IrisPartitionInput(plan.full_height,plan.full_width,region.input,summary_pixels),
-                    **({"control_context":control} if control is not None else {})).x
+                    **({"control_context":control} if control is not None else {}),**skip_kwargs).x
             prediction=crop(prediction,region.core_in_input).float()
             expected=crop(target,region.core)
             if prediction.shape!=expected.shape:raise ValueError('Iris partition prediction disagrees with supervised core')

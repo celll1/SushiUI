@@ -22,7 +22,7 @@ from core.training.ops.iris_3b_ops import prepare_training_pair
 @pytest.mark.parametrize("normalize",[False,True])
 @pytest.mark.parametrize("checkpointing",[False,True])
 @pytest.mark.parametrize("seam_lambda",[0.,.3])
-def test_control_region_gradients_match_independent_stitched_objective(kind,count,normalize,checkpointing,seam_lambda,replay_probe=False,fail_replay=False,base_format=None):
+def test_control_region_gradients_match_independent_stitched_objective(kind,count,normalize,checkpointing,seam_lambda,replay_probe=False,fail_replay=False,base_format=None,skip_kwargs=None):
     owner,ctx,_,_=fixture()
     if base_format:
         from core.models.iris_3b.quantization import convert_model
@@ -33,6 +33,11 @@ def test_control_region_gradients_match_independent_stitched_objective(kind,coun
     owner.config=dict(training_method="controlnet",dit_partition_training_enabled=True,dit_partition_mode="fixed",
         dit_partition_fixed_count=count,dit_partition_halo_tokens=2,
         dit_partition_gradient_checkpointing_blocks=1 if checkpointing else 0)
+    if skip_kwargs:
+        owner.block_skip_config=skip_kwargs['block_skip_config']
+        owner.config.update(block_skip_rate=owner.block_skip_config['skip_rate'],
+            block_skip_protect_start=owner.block_skip_config['protect_start'],
+            block_skip_protect_end=owner.block_skip_config['protect_end'])
     owner.outpaint_loss_normalize=normalize;owner.outpaint_seam_grad_lambda=seam_lambda
     owner.use_grad_scaler=False;owner.reconstruction_loss_weight=.35
     owner._collect_concept_sample_loss=True
@@ -81,7 +86,8 @@ def test_control_region_gradients_match_independent_stitched_objective(kind,coun
     for region in plan.regions:
         context=ref_control.context(reference_condition,strength=1.)
         output=reference(crop(noisy,region.input),time,text,y_mask=ctx.attention_mask,
-            partition_input=IrisPartitionInput(plan.full_height,plan.full_width,region.input),control_context=context).x
+            partition_input=IrisPartitionInput(plan.full_height,plan.full_width,region.input),control_context=context,
+            **(skip_kwargs or {})).x
         predictions.append((region.core,crop(output,region.core_in_input)))
     # CopySlices preserves all region graphs for the independent full-frame oracle.
     stitched=torch.zeros_like(ctx.latents)
@@ -130,11 +136,12 @@ def test_control_region_gradients_match_independent_stitched_objective(kind,coun
 @pytest.mark.parametrize("mode",["preprocessor","outpaint"])
 @pytest.mark.parametrize("count",[2,4])
 @pytest.mark.parametrize("guided",[False,True])
-def test_actual_partition_control_update_sample_save_and_resume(tmp_path,monkeypatch,kind,mode,count,guided):
+def test_actual_partition_control_update_sample_save_and_resume(tmp_path,monkeypatch,kind,mode,count,guided,extra_options=None):
     donor,data,root=setup(tmp_path,monkeypatch,"cpu_prefetch");donor.cleanup()
     data.items[0]["reference_images"]=[data.items[0]["image_path"]]
     config=dict(dit_partition_training_enabled=True,dit_partition_mode="fixed",dit_partition_fixed_count=count,
         dit_partition_halo_tokens=2,gradient_checkpointing=True)
+    config.update(extra_options or {})
     if guided:config.update(qwen_guidance_loss_weight=.5,qwen_guidance_loss_mix_mode="blend",
         qwen_guidance_loss_scale=2.,qwen_guidance_loss_extrapolation_max_rms=.1)
     def trainer(resume=None):return make(root,tmp_path/"control/run",mode,resume,controlnet_type=kind,train_config=config,outpaint_seam_grad_lambda=.2)

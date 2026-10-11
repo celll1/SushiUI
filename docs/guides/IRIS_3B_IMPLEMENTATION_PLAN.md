@@ -711,3 +711,14 @@ and dimension mismatch notice. New CPU inspection tests: 25 pass; existing
 inspection/packed-summary regression tests: 32 pass. Frontend syntax/static review
 passes; owner build/type-check/browser remain pending. See
 [inspection receipt](../audits/IRIS_3B_GLOBAL_INSPECTION_CPU_AUDIT_2026_10.md).
+
+### Native region stochastic depth (2026-10-12)
+
+Native Full/LoRA and Standard/LLLite region training now share one full-canvas
+drop mask, including Control branch and seam replay. A Standard no-grad branch
+dispatch mismatch was fixed from the independent gradient oracle. New 32-case
+CPU matrix and existing region/stochastic-depth/Control regressions pass; native
+global-summary updates, public configuration restoration and actual continuation
+are included. Residual/hybrid and the other refused region combinations remain
+pending, as do official GPU and owner frontend acceptance. See
+[region dropout receipt](../audits/IRIS_3B_PARTITION_STOCHASTIC_DEPTH_CPU_AUDIT_2026_10.md).

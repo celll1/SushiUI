@@ -28266,9 +28266,9 @@ components:
             Native Iris Standard/LLLite Control also supports aligned condition fields,
             ring-weighted outpaint maps and full-image loss normalization. Control
             outpaint seam-gradient loss includes region boundaries. Nonzero seam
-            weights add a second forward pass per region. Sampling remains full-frame.
+            weights add a second forward pass per region. Native stochastic depth shares one mask across regions and Control branches, including seam replay. Sampling remains full-frame.
             Local attention changes the objective relative to full-frame attention. Iris
-            fused backward, block swap, REPA, TREAD, stochastic depth, folded BlockSkip,
+            fused backward, block swap, REPA, TREAD, folded BlockSkip,
             crop decode loss and additional regularization combinations remain pending
             and are refused.
         dit_partition_mode:
@@ -29488,7 +29488,7 @@ components:
         block_skip_rate:
           type: 'number'
           default: 0.0
-          description: "Training-only stochastic depth for native Anima and Iris. Eligible block residuals are scaled by 1/(1-rate); rates above 0.35 are capped. Iris applies dropout to its patch trunk only and keeps every pixel block. Iris Standard and LLLite Control share the base drop mask; TREAD spans are protected. Native topology only; Block Swap requires CUDA, checkpoint recomputation and the existing fused-update ownership rules. Region training remains unavailable. Sampling runs every block."
+          description: "Training-only stochastic depth for native Anima and Iris. Eligible block residuals are scaled by 1/(1-rate); rates above 0.35 are capped. Iris applies dropout to its patch trunk only and keeps every pixel block. Iris Standard and LLLite Control share the base drop mask; TREAD spans are protected. Native topology only; Block Swap requires CUDA, checkpoint recomputation and the existing fused-update ownership rules. Native Iris region training shares one mask across all regions and Control branches, including seam replay. Sampling runs every block."
         block_skip_protect_start:
           type: 'integer'
           default: 6

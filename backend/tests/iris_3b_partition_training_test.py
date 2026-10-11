@@ -14,11 +14,16 @@ from core.training.arch.base_arch import TrainStepContext
 @pytest.mark.parametrize('count',[2,4])
 @pytest.mark.parametrize('halo',[0,2])
 @pytest.mark.parametrize('weight',[0.,.35,1.])
-def test_core_weighted_loss_all_parameter_and_bridge_gradients(count,halo,weight,monkeypatch):
+def test_core_weighted_loss_all_parameter_and_bridge_gradients(count,halo,weight,monkeypatch,skip_kwargs=None):
     owner,ctx,_,_=fixture()
     owner.config=dict(dit_partition_training_enabled=True,dit_partition_mode='fixed',
         dit_partition_fixed_count=count,dit_partition_halo_tokens=halo,dit_partition_profile=True,
         dit_partition_gradient_checkpointing_blocks=0)
+    if skip_kwargs:
+        owner.block_skip_config=skip_kwargs['block_skip_config']
+        owner.config.update(block_skip_rate=owner.block_skip_config['skip_rate'],
+            block_skip_protect_start=owner.block_skip_config['protect_start'],
+            block_skip_protect_end=owner.block_skip_config['protect_end'])
     owner.transformer._training_gradient_checkpointing_blocks=1
     owner.reconstruction_loss_weight=weight
     owner.mixed_precision=False;owner.use_grad_scaler=False;owner._collect_concept_sample_loss=True
@@ -40,7 +45,8 @@ def test_core_weighted_loss_all_parameter_and_bridge_gradients(count,halo,weight
     crop=lambda value,box:value[...,p*box.top:p*box.bottom,p*box.left:p*box.right]
     for region in plan.regions:
         output=reference(crop(noisy,region.input),time,other_text,y_mask=ctx.attention_mask,
-            partition_input=IrisPartitionInput(plan.full_height,plan.full_width,region.input,noisy)).x
+            partition_input=IrisPartitionInput(plan.full_height,plan.full_width,region.input,noisy),
+            **(skip_kwargs or {})).x
         prediction=crop(output,region.core_in_input)
         error=(prediction-crop(target,region.core)).square().mean((1,2,3))
         x0=crop(noisy,region.core)-sigma*prediction
@@ -69,7 +75,7 @@ def test_core_weighted_loss_all_parameter_and_bridge_gradients(count,halo,weight
 @pytest.mark.parametrize('method',['full_finetune','lora'])
 @pytest.mark.parametrize('profile',['native','residual','hybrid'])
 @pytest.mark.parametrize('count',[2,4])
-def test_real_iris_partition_updates_checkpoint_and_optimizer_resume(tmp_path,monkeypatch,method,profile,count,fp8=None,global_options=None):
+def test_real_iris_partition_updates_checkpoint_and_optimizer_resume(tmp_path,monkeypatch,method,profile,count,fp8=None,global_options=None,extra_options=None):
     from core.training.full_parameter_trainer import FullParameterTrainer
     from core.training.lora_trainer import LoRATrainer
     initial,data,root=setup(tmp_path,monkeypatch,'pre_encoded_cache');initial.cleanup()
@@ -91,7 +97,10 @@ def test_real_iris_partition_updates_checkpoint_and_optimizer_resume(tmp_path,mo
             dit_partition_profile=True,gradient_checkpointing=True,**topology))
     if fp8 is not None:args["train_config"]["fp8_base_dtype"]=fp8
     args["train_config"].update(global_options or {})
+    args["train_config"].update(extra_options or {})
     owner=cls(**args)
+    if extra_options and extra_options.get('block_skip_rate'):
+        assert owner.block_skip_config['skip_rate']==min(extra_options['block_skip_rate'],.35)
     def run(trainer,steps):
         trainer.train([data],num_epochs=steps,total_steps=steps,batch_size=1,optimizer_type='adamw',
             multi_noise_timesteps=2,gradient_accumulation_steps=2,save_every_n_steps=2,sample_every_n_steps=0,
@@ -197,7 +206,7 @@ def test_threshold_alias_conflict_and_depth_contract():
 
 @pytest.mark.parametrize('method',['lora','full_finetune'])
 @pytest.mark.parametrize('source',['canonical','legacy'])
-def test_public_api_yaml_runner_contract_and_restore(tmp_path,monkeypatch,method,source):
+def test_public_api_yaml_runner_contract_and_restore(tmp_path,monkeypatch,method,source,stochastic_options=None):
     import yaml
     from api.routes import TrainingRunCreateRequest,_extract_request_params_from_yaml
     from core.training.training_config import TrainingConfigGenerator
@@ -208,11 +217,13 @@ def test_public_api_yaml_runner_contract_and_restore(tmp_path,monkeypatch,method
     settings={'training_enabled':True,'mode':'fixed','fixed_count':4,'halo_tokens':2,
         'split_ratio_min':.4,'split_ratio_max':.6,'seed':19,'profile':True,'gradient_checkpointing_blocks':1}
     request=TrainingRunCreateRequest(base_model_path=str(root),training_method=method,total_steps=4,
-        **{prefix+key:value for key,value in settings.items()})
+        **{prefix+key:value for key,value in settings.items()},**(stochastic_options or {}))
     generate=getattr(TrainingConfigGenerator,'generate_'+method+'_config')
     process=yaml.safe_load(generate(request.model_dump(),run_name='public',base_model_path=str(root),output_dir=str(tmp_path)))['config']['process'][0]
     _apply_dit_checkpoint_contract(str(root),process['train'])
     restored=_extract_request_params_from_yaml(process,job=method)
+    for key,value in (stochastic_options or {}).items():
+        assert process['train'][key]==value and restored[key]==value
     for key,value in settings.items():
         assert process['train']['dit_partition_'+key]==value
         assert restored['dit_partition_'+key]==value

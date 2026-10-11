@@ -223,3 +223,5 @@ and must not be referenced as current contracts.
 - [Iris packed saved-summary base CPU acceptance](../audits/IRIS_3B_GLOBAL_PACKED_BASE_CPU_AUDIT_2026_10.md) — four formats, floating additive payloads, native/residual/hybrid continuation and FP8 companions.
 
 - [Iris saved-summary header inspection](../audits/IRIS_3B_GLOBAL_INSPECTION_CPU_AUDIT_2026_10.md) — API inspection, saved dimension action and frontend static review.
+
+- [Iris region stochastic depth](../audits/IRIS_3B_PARTITION_STOCHASTIC_DEPTH_CPU_AUDIT_2026_10.md) — shared canvas/Control mask, seam replay gradient fix and actual continuation.

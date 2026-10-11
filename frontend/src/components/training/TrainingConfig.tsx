@@ -3140,7 +3140,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <p className="text-xs text-gray-500">
                 Zero disables dropout. Protected blocks always run; eligible blocks are randomly
                 skipped during training. Sampling runs every block.
-                {isIris3BModel && " Iris applies this to the patch trunk and keeps all pixel refinement blocks. Standard and LLLite Control share the base drop mask; TREAD spans are protected. Use native topology and disable region training. Block Swap requires CUDA, checkpointing and its usual fused-update ownership rules. Its effect on image quality has not been evaluated."}
+                {isIris3BModel && " Iris applies this to the patch trunk and keeps all pixel refinement blocks. Standard and LLLite Control share the base drop mask; TREAD spans are protected. Use native topology. Region training shares one mask across regions and seam replay; keep Block Swap disabled for region training. Block Swap outside region training requires CUDA, checkpointing and its usual fused-update ownership rules. Its effect on image quality has not been evaluated."}
               </p>
             </div>
           )}
@@ -7046,8 +7046,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <p className="text-xs text-gray-500">
                   Shares full-image noise and timesteps; each pixel contributes once through its core.
                   Local attention changes the training objective. CUDA memory, speed and quality remain unmeasured.
-                  Requires conventional backward. Block swap, REPA, TREAD, stochastic depth, folded BlockSkip,
-                  crop decode loss and extra regularization are pending.
+                  Requires conventional backward. Block swap, REPA, TREAD, folded BlockSkip,
+                  crop decode loss and extra regularization are pending. Native stochastic depth shares one mask across all regions and Control branches, including seam replay.
                   Standard and LLLite Control support aligned conditions and full-image outpaint loss normalization.
                   Outpaint seam-gradient loss includes region boundaries. Nonzero seam weights add a second forward pass per region.
                 </p>

@@ -71,8 +71,9 @@ The shared-index keyword is optional and does not change the upstream API path.
 SushiUI native Control stochastic depth draws a trunk drop mask once and shares
 it with the independent Standard branch. Protected and TREAD-routed blocks
 always execute; other retained block deltas share the inverted keep scaling.
-The frozen eval base activates this policy only for a training Control context
-under autograd. No-grad/eval Control sampling retains every block. The private
+The frozen eval base activates this policy for a training Control context under
+autograd or an explicitly supplied shared mask, including no-grad seam replay.
+Ordinary no-grad/eval Control sampling retains every block. The private
 shared-state keyword is appended to preserve existing positional arguments.
 
 SushiUI native Control can fold the same base/Standard trunk spans. The full

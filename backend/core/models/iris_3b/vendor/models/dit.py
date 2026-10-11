@@ -373,7 +373,7 @@ class IrisDiT(nn.Module):
                 skip_mask,eligible_indices=block_skip_state
             eligible, inv_keep = set(eligible_indices), 1.0 / (1.0-rate)
         if control_context is not None and (tread_config or block_skip_config or blockskip_config):
-            active=self.training or control_training
+            active=self.training or control_training or block_skip_state is not None
             control_context=prepare_context(self,x,control_context,partition_input,time=t,text=input_text,mask=y_mask,
                 tread_config=tread_config if active else None,tread_indices=kept_indices,
                 block_skip_config=block_skip_config if active else None,

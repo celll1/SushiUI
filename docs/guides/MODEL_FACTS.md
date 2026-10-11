@@ -3878,3 +3878,16 @@ pass in82.40s; two routing-disabled reference regressions pass in81.46s.
 See [worker receipt](../audits/IRIS_3B_GRADIENT_ROUTING_CONTROL_WORKER_CPU_AUDIT_2026_10.md).
 Full/LoRA/ReLoRA routing workers, live WebSocket, official GPU and owner UI
 acceptance remain pending; this does not establish worker numerical continuation parity.
+
+### Public routing worker completion and ReLoRA entry fix (2026-10-12)
+
+Full/LoRA/ReLoRA and Standard/LLLite Control now have bounded actual worker
+routing receipts: priority decoder freeze, normal-data recovery, SQL TE metrics,
+public stop/latest continuation, ordered previews and v2 policy persistence.
+ReLoRA's worker passed uninitialized priority_training/concept_batch_order;
+the runner now reads both from YAML/central defaults and preserves legacy paths.
+Four matrix cases pass before that branch-local fix; corrected ReLoRA passes1
+with a merge at6. Routing-disabled worker regressions pass2; related shared
+regressions pass21. See [all-worker receipt](../audits/IRIS_3B_GRADIENT_ROUTING_ALL_WORKER_CPU_AUDIT_2026_10.md)
+for failed-run history and exact scope. Live TCP/WebSocket, dense Vision workers,
+worker numerical parity, official GPU and owner UI remain separate gates.

@@ -4120,6 +4120,11 @@ def main():
             param_tracking = train_config.get('param_tracking', False)
             param_tracking_interval = train_config.get('param_tracking_interval', 100)
 
+            priority_training = train_config.get('priority_training', TRAINING_DEFAULTS['priority_training'])
+            concept_batch_order = train_config.get('concept_batch_order', TRAINING_DEFAULTS['concept_batch_order'])
+            if isinstance(priority_training, str):
+                priority_training = {"_legacy_path": priority_training}
+
             trainer.train(
                 datasets=training_datasets,
                 num_epochs=num_epochs if num_epochs else 1,

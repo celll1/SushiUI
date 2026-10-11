@@ -14,7 +14,18 @@ from core.models.iris_3b import text_encoder
 if os.environ.get("IRIS_WORKER_REAL_TEXT_ENCODER")!="1":
     text_encoder.IrisTextEncoder=lambda cfg,**kwargs:Encoder(cfg)
 from core.training import train_runner
-factory=train_runner.create_controlnet_trainer
+method=os.environ.get('IRIS_WORKER_METHOD','controlnet')
+if method=='controlnet':
+    factory=train_runner.create_controlnet_trainer
+else:
+    import importlib
+    module_name,class_name={
+        'full_finetune':('full_parameter_trainer','FullParameterTrainer'),
+        'lora':('lora_trainer','LoRATrainer'),
+        'relora':('relora_trainer','ReLoRATrainer'),
+    }[method]
+    trainer_module=importlib.import_module('core.training.'+module_name)
+    factory=getattr(trainer_module,class_name)
 created=[]
 reference_states=[]
 decoder_states=[]
@@ -45,7 +56,10 @@ def cpu_factory(**kwargs):
         vision.register_forward_hook(lambda *args:calls.append(True))
         reference_states.append((vision,snapshot,calls))
     return trainer
-train_runner.create_controlnet_trainer=cpu_factory
+if method=='controlnet':
+    train_runner.create_controlnet_trainer=cpu_factory
+else:
+    setattr(trainer_module,class_name,cpu_factory)
 reference_training_calls=[]
 if os.environ.get('IRIS_WORKER_REFERENCE')=='1':
     from core.training.ops import iris_3b_ops
@@ -99,8 +113,11 @@ if stop_step or pause_step:
 try:train_runner.main()
 finally:
     for trainer,before in created:
-        for name,value in before.items():assert torch.equal(value,trainer.transformer.state_dict()[name]),name
-        assert all(not parameter.requires_grad and parameter.grad is None for parameter in trainer.transformer.parameters())
+        if method=='controlnet':
+            for name,value in before.items():assert torch.equal(value,trainer.transformer.state_dict()[name]),name
+            assert all(not parameter.requires_grad and parameter.grad is None for parameter in trainer.transformer.parameters())
+        else:
+            assert any(not torch.equal(value,trainer.transformer.state_dict()[name]) for name,value in before.items())
     if os.environ.get('IRIS_WORKER_OPTIONS')=='1':
         import json
         for trainer,_ in created:

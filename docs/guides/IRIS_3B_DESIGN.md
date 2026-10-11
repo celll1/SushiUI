@@ -1,6 +1,6 @@
 # Iris-3B integration
 
-Current acceptance overview (2026-10-11). Later audit sections supersede earlier
+Current acceptance overview (2026-10-12). Later audit sections supersede earlier
 phase-specific pending/refusal notes. CPU receipts cover their stated fixtures
 and combinations; official-weight GPU receipts are separate bounded runs.
 The plan is [IRIS_3B_IMPLEMENTATION_PLAN.md](IRIS_3B_IMPLEMENTATION_PLAN.md).
@@ -13,10 +13,11 @@ The plan is [IRIS_3B_IMPLEMENTATION_PLAN.md](IRIS_3B_IMPLEMENTATION_PLAN.md).
 | Reference LoRA | Frozen Vision; transformer, decoder or mixed adapter updates | [Public LoRA CPU](../audits/IRIS_3B_PUBLIC_REFERENCE_LORA_CPU_AUDIT_2026_10.md) |
 | Reference ReLoRA | Floating bases, frozen Vision; complete merged/EMA conditioner companions | [Public ReLoRA CPU](../audits/IRIS_3B_PUBLIC_REFERENCE_RELORA_CPU_AUDIT_2026_10.md) |
 | Reference Control | Standard/LLLite, frozen Vision/RGB base, optional dense decoder; complete v4 continuation | [Public Control CPU](../audits/IRIS_3B_PUBLIC_REFERENCE_CONTROL_CPU_AUDIT_2026_10.md) |
+| Reference gradient routing | Batch-wide decoder freeze with RGB/Control/Vision gradient paths; public stop/latest worker receipts for all four methods | [Shared-loop CPU](../audits/IRIS_3B_GRADIENT_ROUTING_TRAINING_CPU_AUDIT_2026_10.md), [all-worker CPU](../audits/IRIS_3B_GRADIENT_ROUTING_ALL_WORKER_CPU_AUDIT_2026_10.md) |
 | Training options | 387 central-default fields individually evaluated with evidence and refusal scope | [Option census](IRIS_3B_TRAINING_OPTION_CENSUS.md), [machine-readable review](IRIS_3B_TRAINING_OPTION_REVIEW.json) |
 | Frontend | Types, capabilities/defaults, generation panels and ordered reference transport statically reviewed | Owner build/type-check/browser acceptance pending |
 
-Dense Vision remains Full-only. External Vision paths/routing, complete
+Dense Vision remains Full-only. External Vision paths, complete
 content/window receipts, broad official-weight reference/GPU compositions and
 owner UI acceptance remain open. U-Net/global-summary integration and individual
 controls have their scoped receipts in the sections below; their presence does
@@ -6644,3 +6645,16 @@ pass in82.40s; two routing-disabled reference regressions pass in81.46s.
 See [worker receipt](../audits/IRIS_3B_GRADIENT_ROUTING_CONTROL_WORKER_CPU_AUDIT_2026_10.md).
 Full/LoRA/ReLoRA routing workers, live WebSocket, official GPU and owner UI
 acceptance remain pending; this does not establish worker numerical continuation parity.
+
+### Public routing worker completion and ReLoRA entry fix (2026-10-12)
+
+Full/LoRA/ReLoRA and Standard/LLLite Control now have bounded actual worker
+routing receipts: priority decoder freeze, normal-data recovery, SQL TE metrics,
+public stop/latest continuation, ordered previews and v2 policy persistence.
+ReLoRA's worker passed uninitialized priority_training/concept_batch_order;
+the runner now reads both from YAML/central defaults and preserves legacy paths.
+Four matrix cases pass before that branch-local fix; corrected ReLoRA passes1
+with a merge at6. Routing-disabled worker regressions pass2; related shared
+regressions pass21. See [all-worker receipt](../audits/IRIS_3B_GRADIENT_ROUTING_ALL_WORKER_CPU_AUDIT_2026_10.md)
+for failed-run history and exact scope. Live TCP/WebSocket, dense Vision workers,
+worker numerical parity, official GPU and owner UI remain separate gates.

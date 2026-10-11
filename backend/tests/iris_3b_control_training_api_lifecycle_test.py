@@ -16,7 +16,7 @@ from iris_3b_control_worker_test import setup_worker
 @pytest.mark.parametrize("kind", ["standard", "lllite"])
 @pytest.mark.parametrize("te", [False, True])
 @pytest.mark.parametrize("reference", [False, True])
-def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te, reference, transform=None, routing=False):
+def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te, reference, transform=None, routing=False, method="controlnet"):
     from api import routes
     from api.error_handlers import register_error_handlers
     import database
@@ -65,7 +65,7 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
         env=dict(kwargs["env"],ROOT_DIR=str(root),IRIS_WORKER_STOP_AFTER_STEP="2" if transform and not spawned else "0",
                  IRIS_WORKER_PAUSE_AFTER_STEP=str(pause["step"]),IRIS_WORKER_REAL_TEXT_ENCODER="1" if te or reference else "0",
                  IRIS_WORKER_REFERENCE="1" if reference else "0",IRIS_WORKER_OPTIONS="1",
-                 IRIS_WORKER_TRANSFORM=transform or "", IRIS_WORKER_ROUTING="1" if routing else "0",
+                 IRIS_WORKER_METHOD=method, IRIS_WORKER_TRANSFORM=transform or "", IRIS_WORKER_ROUTING="1" if routing else "0",
                  IRIS_WORKER_REFERENCE_EXPECTED="0" if pause["step"]==0 and len(spawned)==2 else "1")
         for name in ["CACHE_DIR","OUTPUTS_DIR","THUMBNAILS_DIR","TRAINING_DIR"]:
             env[name]=str(root/name.lower())
@@ -82,7 +82,7 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
     app=FastAPI();app.include_router(routes.router,prefix="/api/v1");register_error_handlers(app)
     app.dependency_overrides[database.get_training_db]=dependency("training")
     app.dependency_overrides[database.get_datasets_db]=dependency("datasets")
-    payload=dict(run_name="api_control",training_method="controlnet",base_model_path=str(base),
+    payload=dict(run_name="api_control",training_method=method,base_model_path=str(base),
         controlnet_type=kind,controlnet_init_from_unet=True,lllite_conditioning_channels=5,lllite_rank=3,
         conditioning_mode="outpaint",bucket_strategy="resize",base_resolutions=[32],seed=17,
         train_text_encoder=te,text_encoder_lr=.0002,text_encoder_1_lr=.0003,weight_dtype="fp32",training_dtype="fp32",output_dtype="fp32",
@@ -106,6 +106,9 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
                 reference_image_paths=[str(root/'reference_1.png'),str(root/'reference_0.png')])])
     if routing:
         payload.update(gradient_routing_ve=True,cfg_uncond_drop_rate=0.)
+    if method!="controlnet":
+        payload.update(train_unet=True,lora_rank=4,lora_alpha=6,relora_merge_every=6,restart_warmup_steps=1)
+        if method!='relora':payload['train_adapter']=False
     if transform:
         payload["total_steps"]=final_total
     async def scenario():
@@ -175,7 +178,7 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
                 assert any(window[2]<128 or window[3]<128 for window in receipt['crop_windows'])
             if routing:assert receipt['routing'] and not receipt['decoder_unchanged']
             assert receipt['tracking_interval']==2
-            assert set(receipt['tracking_components'])==({'controlnet','te1'} if te else {'controlnet'})
+            assert set(receipt['tracking_components'])==({('controlnet' if method=='controlnet' else 'unet'),'te1'} if te else {'controlnet'})
             state=await client.get(prefix)
             assert state.json()["status"]=="completed" and state.json()["current_step"]==final_total
             assert state.json()["resumed_from_step"]==4 and state.json()["last_resumed_at"]
@@ -185,8 +188,12 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
             assert [row["step"] for row in metrics.json()["loss"]]==list(range(1,final_total+1))
             assert samples.status_code==200 and samples.json()["samples"]
             values=metrics.json()
-            assert not values['param_update_norm_unet'] and not values['param_cumulative_drift_unet']
-            for key,group in [('param_update_norm_controlnet','param_update'),('param_cumulative_drift_controlnet','param_drift')]:
+            if method=='controlnet':
+                assert not values['param_update_norm_unet'] and not values['param_cumulative_drift_unet']
+            else:
+                assert [point['step'] for point in values['param_update_norm_unet']]==[2,4,6]
+                assert all(point['value']>0 for point in values['param_update_norm_unet'])
+            for key,group in ([('param_update_norm_controlnet','param_update'),('param_cumulative_drift_controlnet','param_drift')] if method=='controlnet' else []):
                 series=values['extra_metrics'][key]
                 assert [point['step'] for point in series]==list(range(2,final_total+1,2))
                 assert all(point['value']>0 for point in series)
@@ -199,7 +206,7 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
                 assert [point['value'] for point in points[:2]]==[0.,0.] and points[-1]['value']>0
             final_checkpoint=output/f"api_control_step_{final_total:06d}.safetensors"
             assert final_checkpoint.is_file()
-            if reference:
+            if reference and method=='controlnet':
                 import json
                 from safetensors import safe_open
                 from core.models.iris_3b.reference_adapters import METADATA_KEY,read
@@ -223,13 +230,28 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
                 with Image.open(io.BytesIO(response.content)) as image:
                     assert image.size==(32,32)
                     assert json.loads(image.info['reference_image_paths'])==payload['sample_prompts'][0]['reference_image_paths']
-            if te:
+            if te and method=="controlnet":
                 from safetensors import safe_open
                 from core.models.iris_3b.control_artifacts import inspect_control
                 assert inspect_control(final_checkpoint,include_components=True)['has_text_encoder']
                 assert (output/"api_control_step_000006_control_bundle.json").is_file()
                 with safe_open(str(final_checkpoint),framework='pt',device='cpu') as handle:
                     assert any(name.startswith('text_encoder.') for name in handle.keys())
+            if method!='controlnet':
+                from core.models.iris_3b.reference_resume import STATE_KEY
+                state=json.loads(final_checkpoint.with_name(final_checkpoint.stem+'_state.json').read_text(encoding='utf-8'))
+                assert state[STATE_KEY]['method']==method
+                assert state[STATE_KEY]['schema_version']==2 and state[STATE_KEY]['gradient_routing_ve'] is True
+                if method=='relora':
+                    assert state['merge_count']==1
+                    assert list(output.glob('*_relora_base.safetensors'))
+                import io
+                from PIL import Image
+                sample=samples.json()['samples'][0]['images'][0]
+                response=await client.get(sample['path']);assert response.status_code==200,response.text
+                with Image.open(io.BytesIO(response.content)) as image:
+                    assert image.size==(32,32)
+                    assert json.loads(image.info['reference_image_paths'])==payload['sample_prompts'][0]['reference_image_paths']
     async def run():
         try:await scenario()
         finally:
@@ -255,3 +277,8 @@ def test_public_priority_transforms_stop_resume_worker(tmp_path,monkeypatch,kind
 @pytest.mark.parametrize('kind',['standard','lllite'])
 def test_public_reference_routing_priority_stop_resume_worker(tmp_path,monkeypatch,kind):
     test_public_create_start_stop_resume_manager(tmp_path,monkeypatch,kind,True,True,routing=True)
+
+
+@pytest.mark.parametrize('method',['full_finetune','lora','relora'])
+def test_public_reference_routing_denoiser_stop_resume_worker(tmp_path,monkeypatch,method):
+    test_public_create_start_stop_resume_manager(tmp_path,monkeypatch,'standard',True,True,routing=True,method=method)

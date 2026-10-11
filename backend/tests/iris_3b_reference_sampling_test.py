@@ -7,7 +7,7 @@ from PIL import Image
 import pytest
 import torch
 
-from iris_3b_full_vision_training_test import private_admission, construct, cpu_threads
+from iris_3b_full_vision_training_test import reference_package, construct, cpu_threads
 from core.models.iris_3b.conditioning import encode_conditioning
 from core.models.iris_3b.guidance import resolve_guidance
 from core.models.iris_3b.nag import resolve_nag
@@ -21,9 +21,9 @@ def conditions(encoder, paths, **options):
         reference_image_paths=paths, **{key: value for key, value in options.items() if key == 'cancelled'})
 
 
-def test_real_reference_conditioning_is_ordered_uncached_and_negative_text_only(private_admission, tmp_path, monkeypatch):
+def test_real_reference_conditioning_is_ordered_uncached_and_negative_text_only(reference_package, tmp_path, monkeypatch):
     from core.inference.prompt_embedding_cache import generation_prompt_cache
-    root, data = private_admission
+    root, data = reference_package
     owner = construct(root, tmp_path / 'conditions')
     encoder = owner.iris_3b_encoder
     paths = [item['reference_images'][0] for item in data.items]
@@ -47,8 +47,8 @@ def test_real_reference_conditioning_is_ordered_uncached_and_negative_text_only(
 
 
 @pytest.mark.parametrize('fault', ['budget', 'missing', 'cancel', 'sampler', 'qwen'])
-def test_reference_preview_failure_restores_modes_rope_residency_and_parameters(private_admission, tmp_path, monkeypatch, fault):
-    root, data = private_admission
+def test_reference_preview_failure_restores_modes_rope_residency_and_parameters(reference_package, tmp_path, monkeypatch, fault):
+    root, data = reference_package
     owner = construct(root, tmp_path / fault, decoder=True)
     encoder = owner.iris_3b_encoder
     paths = data.items[0]['reference_images']
@@ -83,9 +83,9 @@ def test_reference_preview_failure_restores_modes_rope_residency_and_parameters(
     finally: owner.cleanup()
 
 
-def test_internal_shared_preview_uses_actual_prefix_and_preserves_diagnostic_gt(private_admission, tmp_path, monkeypatch):
+def test_internal_shared_preview_uses_actual_prefix_and_preserves_diagnostic_gt(reference_package, tmp_path, monkeypatch):
     from core.training.ops import iris_3b_ops
-    root, data = private_admission
+    root, data = reference_package
     owner = construct(root, tmp_path / 'preview')
     paths = [item['reference_images'][0] for item in data.items]
     expected = conditions(owner.iris_3b_encoder, paths)[0]
@@ -111,8 +111,8 @@ def test_internal_shared_preview_uses_actual_prefix_and_preserves_diagnostic_gt(
 
 
 @pytest.mark.parametrize('path_objects', [False, True])
-def test_actual_scheduled_and_step_zero_prefix_previews_publish_ordered_metadata(private_admission, tmp_path, path_objects):
-    root, data = private_admission
+def test_actual_scheduled_and_step_zero_prefix_previews_publish_ordered_metadata(reference_package, tmp_path, path_objects):
+    root, data = reference_package
     owner = construct(root, tmp_path / 'scheduled')
     paths = [item['reference_images'][0] for item in data.items]
     try:

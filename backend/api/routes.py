@@ -15221,7 +15221,7 @@ class ConceptBatchOrderRequest(BaseModel):
         return self
 
 class TrainingRunCreateRequest(BaseModel):
-    """Iris supports dense language-decoder text encoder training with full_finetune, lora, relora and controlnet; image/vision encoder training and reference conditioning remain rejected before weights load. Sample reference_image_path remains available for diagnostic GT only."""
+    """Iris supports native language-decoder training with full_finetune, lora, relora and controlnet. Reference conditioning and dense Qwen Vision training are supported for full_finetune; Vision training requires use_reference_images. Independent image encoder, external Vision path and Vision gradient routing remain unsupported. Singular sample reference_image_path is diagnostic GT; ordered reference_image_paths condition previews."""
     dataset_id: Optional[int] = None  # Deprecated - use dataset_configs instead
     dataset_configs: Optional[List[DatasetConfigItem]] = None  # Multiple datasets with filters
     run_name: Optional[str] = None  # Optional - will use UUID if not provided
@@ -15413,7 +15413,7 @@ class TrainingRunCreateRequest(BaseModel):
     sample_every: int = Field(default=TRAINING_DEFAULTS["sample_every"], ge=0)
     sample_prompts: List[Dict[str, Any]] = Field(
         default_factory=lambda: [dict(prompt) for prompt in TRAINING_DEFAULTS["sample_prompts"]],
-        description='Positive and negative prompt pairs used for in-training previews. Temporary singular image uploads and ordered Iris reference_image_paths are copied into run-owned sample_inputs on create/update. Iris reference_image_path remains diagnostic GT only; ordered prefix images require a reference-conditioned full_finetune run, whose public admission is pending. Architecture-specific controls come from /schema/arch-capabilities.'
+        description='Positive and negative prompt pairs used for in-training previews. Temporary singular image uploads and ordered Iris reference_image_paths are copied into run-owned sample_inputs on create/update. Iris reference_image_path remains diagnostic GT only; ordered prefix images require a reference-conditioned full_finetune run, with a compatible local Qwen processor/Vision source. Architecture-specific controls come from /schema/arch-capabilities.'
     )
     resume_from_checkpoint: Optional[str] = None  # Checkpoint filename to resume from (e.g., "lora_step_100.safetensors")
     resume_dataset_change_policy: Literal["existing", "strict", "rebase_remaining"] = (
@@ -15925,7 +15925,7 @@ class TrainingRunCreateRequest(BaseModel):
     qwen_partition_profile: Optional[bool] = TRAINING_DEFAULTS["qwen_partition_profile"]
     iris_reference_max_tokens: Optional[int] = Field(
         default=TRAINING_DEFAULTS["iris_reference_max_tokens"], ge=1, strict=True,
-        description="Iris reference token budget; null inherits the bundle or resolves the central native limit. Public reference admission remains pending."
+        description="Iris reference token budget; null inherits the bundle or resolves the central native limit. Reference/Vision training requires full_finetune."
     )
     qwen_full_kv_query_chunk_tokens: int = Field(
         default=TRAINING_DEFAULTS["qwen_full_kv_query_chunk_tokens"], ge=0
@@ -19503,7 +19503,12 @@ def _live_sample_section(run):
 def _live_sample_status(run):
     from core.training import training_sample_rpc as rpc
 
-    _, _, config = _live_sample_section(run)
+    document, _, config = _live_sample_section(run)
+    from core.training.training_config import _detect_arch
+    root = document.get("config") or document
+    train = root["process"][0].get("train") or {}
+    references_supported = (getattr(run, "training_method", None) == "full_finetune" and
+        train.get("use_reference_images") is True and _detect_arch(run.base_model_path) == "iris_3b")
     desired = rpc.read_live_config(run.output_dir, run.id)
     applied = rpc.read_live_applied(run.output_dir, run.id)
     desired_revision = int(desired.get("revision", 0)) if desired else 0
@@ -19513,6 +19518,7 @@ def _live_sample_status(run):
     return {
         "run_id": run.id,
         "is_running": running,
+        "reference_images_supported": references_supported,
         "config": config,
         "desired_revision": desired_revision,
         "applied_revision": applied_revision,

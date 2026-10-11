@@ -14,17 +14,11 @@ from core.models.iris_3b.loader import save_model, load_reference_components
 
 
 @pytest.fixture
-def private_admission(tmp_path, monkeypatch):
-    from core.models.iris_3b import training_contract
+def reference_package(tmp_path, monkeypatch):
     from core.training import latent_cache
     monkeypatch.setattr(latent_cache, 'get_cache_base_dir', lambda: str(tmp_path / 'cache'))
     model, cfg, _ = fixture(tmp_path)
     root = save_model(model, cfg, tmp_path / 'base.safetensors')
-    guard = training_contract.validate_training_components
-    def admitted(options):
-        # Only public admission is substituted; lifecycle and numerical code are real.
-        guard(dict(options, train_vision_encoder=False, use_reference_images=False))
-    monkeypatch.setattr(training_contract, 'validate_training_components', admitted)
     items = []
     for index, color in enumerate(('red', 'blue')):
         ref = tmp_path / f'ref_{index}.png'
@@ -59,8 +53,8 @@ def train(owner, data, steps, mnt=1, gas=1, **options):
 
 @pytest.mark.parametrize('denoiser,decoder,mnt,gas', [(False, False, 1, 1), (False, False, 2, 2),
     (False, True, 2, 2), (True, False, 2, 1), (True, True, 1, 2)])
-def test_real_full_vision_updates_ema_and_latest_rng_optimizer_continuation(private_admission, tmp_path, denoiser, decoder, mnt, gas):
-    root, data = private_admission
+def test_real_full_vision_updates_ema_and_latest_rng_optimizer_continuation(reference_package, tmp_path, denoiser, decoder, mnt, gas):
+    root, data = reference_package
     expected = construct(root, tmp_path / 'expected', denoiser, decoder)
     owner = resumed = None
     try:
@@ -115,8 +109,8 @@ def test_real_full_vision_updates_ema_and_latest_rng_optimizer_continuation(priv
 
 
 @pytest.mark.parametrize('rate,call_rate', [(None, None), (0., None), (.001, 0.)])
-def test_vision_lr_fallback_zero_and_shared_call_precedence(private_admission, tmp_path, rate, call_rate):
-    root, data = private_admission
+def test_vision_lr_fallback_zero_and_shared_call_precedence(reference_package, tmp_path, rate, call_rate):
+    root, data = reference_package
     owner = construct(root, tmp_path / 'rates', rate=rate)
     try:
         before = deepcopy(owner.iris_3b_vision.state_dict())
@@ -127,10 +121,10 @@ def test_vision_lr_fallback_zero_and_shared_call_precedence(private_admission, t
     finally: owner.cleanup()
 
 
-def test_vision_named_pending_gradients_and_full_capacity(private_admission, tmp_path):
+def test_vision_named_pending_gradients_and_full_capacity(reference_package, tmp_path):
     from core.models.iris_3b.runtime import training_loss
     from core.training.occurrence_checkpoint import save_pending, restore_pending, named_parameters
-    root, data = private_admission
+    root, data = reference_package
     owner = construct(root, tmp_path / 'run')
     target = None
     try:
@@ -171,8 +165,8 @@ def test_vision_named_pending_gradients_and_full_capacity(private_admission, tmp
 
 
 @pytest.mark.parametrize('rate', [-1, True, float('nan'), float('inf'), '0.1'])
-def test_invalid_vision_lr_refused_before_optimizer(private_admission, tmp_path, rate):
-    root, _ = private_admission
+def test_invalid_vision_lr_refused_before_optimizer(reference_package, tmp_path, rate):
+    root, _ = reference_package
     owner = construct(root, tmp_path / 'bad', rate=rate)
     try:
         with pytest.raises(ValueError, match='vision_encoder_lr'):
@@ -180,9 +174,9 @@ def test_invalid_vision_lr_refused_before_optimizer(private_admission, tmp_path,
     finally: owner.cleanup()
 
 
-def test_vision_only_missing_reference_refused_before_training_noise(private_admission, tmp_path, monkeypatch):
+def test_vision_only_missing_reference_refused_before_training_noise(reference_package, tmp_path, monkeypatch):
     from core.training.ops import iris_3b_ops
-    root, data = private_admission
+    root, data = reference_package
     owner = construct(root, tmp_path / 'missing')
     for item in data.items:
         item['reference_images'] = []
@@ -194,9 +188,9 @@ def test_vision_only_missing_reference_refused_before_training_noise(private_adm
     finally: owner.cleanup()
 
 
-def test_preview_cancel_restores_independent_vision_decoder_parent_modes(private_admission, tmp_path, monkeypatch):
+def test_preview_cancel_restores_independent_vision_decoder_parent_modes(reference_package, tmp_path, monkeypatch):
     from core.training.arch.base_arch import SampleContext
-    root, _ = private_admission
+    root, _ = reference_package
     owner = construct(root, tmp_path / 'cancel')
     encoder = owner.iris_3b_encoder
     modes = (encoder.reference_model.training, encoder.decoder.training, encoder.vision.training)

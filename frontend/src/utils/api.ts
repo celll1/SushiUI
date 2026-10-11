@@ -8371,6 +8371,7 @@ export interface TrainingLiveSampleConfig {
 
 export interface TrainingLiveSampleConfigStatus {
   run_id: number;
+  reference_images_supported?: boolean;
   is_running: boolean;
   config: TrainingLiveSampleConfig;
   desired_revision: number;

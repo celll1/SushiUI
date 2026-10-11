@@ -1,5 +1,7 @@
 # Iris-3B integration plan
 
+> Current public Full reference/Vision admission supersedes historical refusal notes below; see [the public Full audit](../audits/IRIS_3B_PUBLIC_REFERENCE_FULL_CPU_AUDIT_2026_10.md). Other-method, generation and GPU gates remain open.
+
 作成日: 2026-10-09。本書は初期計画。現在の実装・検証状態は
 [IRIS_3B_DESIGN.md](IRIS_3B_DESIGN.md) の実装表に記録する。
 本書の実装候補は対応済みを意味しない。各段階を検証してから能力宣言を開く。
@@ -409,3 +411,18 @@ but this does not enable public reference/Vision training by itself.
 Transport verification:174 CPU cases in24.95 seconds; compilation and real
 imports passed with CUDA uninitialized. Frontend static review completed; owner
 build/type-check/browser and ordinary public reference Full admission remain open.
+
+### Public Full reference/Vision update (2026-10-11)
+
+Full-only reference conditioning and optional dense Qwen Vision training now
+pass ordinary API admission, generated YAML, runner preflight and actual shared
+training. Vision training requires use_reference_images; Vision-only scope is
+valid. The Full fixtures no longer replace admission. This supersedes the
+historical public-Full refusal notes in the earlier foundation audits.
+
+The UI exposes Vision learning rate, token budget and ordered preview reference
+uploads, thumbnails, reorder/remove, and live edits gated by server capability.
+Singular diagnostic GT remains separate. Frontend static review and syntax-only
+parsing passed; owner build/type-check/browser acceptance remain pending.
+See [the public Full audit](../audits/IRIS_3B_PUBLIC_REFERENCE_FULL_CPU_AUDIT_2026_10.md)
+for receipts and remaining generation, other-method, content/window and GPU gates.

@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 import torch
 
-from iris_3b_full_vision_training_test import private_admission, construct, train, cpu_threads
+from iris_3b_full_vision_training_test import reference_package, construct, train, cpu_threads
 from core.models.iris_3b.reference_resume import STATE_KEY, capture, validate
 
 
@@ -17,8 +17,8 @@ def _digest(recipe):
     return hashlib.sha256(raw.encode('utf-8')).hexdigest()
 
 
-def test_real_saved_receipt_external_owner_and_tamper_refusal(private_admission, tmp_path, monkeypatch):
-    root, data = private_admission
+def test_real_saved_receipt_external_owner_and_tamper_refusal(reference_package, tmp_path, monkeypatch):
+    root, data = reference_package
     owner = construct(root, tmp_path / 'run')
     resumed = None
     try:
@@ -77,8 +77,8 @@ def test_real_saved_receipt_external_owner_and_tamper_refusal(private_admission,
 
 
 @pytest.mark.parametrize('change', ['budget', 'processor', 'vision_freeze', 'decoder_train', 'references_off', 'call_references_off'])
-def test_current_conditioning_and_actual_ownership_changes_refused(private_admission, tmp_path, change):
-    root, _ = private_admission
+def test_current_conditioning_and_actual_ownership_changes_refused(reference_package, tmp_path, change):
+    root, _ = reference_package
     owner = construct(root, tmp_path / change)
     try:
         saved = {STATE_KEY: capture(owner)}
@@ -95,8 +95,8 @@ def test_current_conditioning_and_actual_ownership_changes_refused(private_admis
     finally: owner.cleanup()
 
 
-def test_native_legacy_state_allowed_but_reference_receipt_cannot_be_dropped(private_admission, tmp_path):
-    root, _ = private_admission
+def test_native_legacy_state_allowed_but_reference_receipt_cannot_be_dropped(reference_package, tmp_path):
+    root, _ = reference_package
     owner = construct(root, tmp_path / 'reference')
     native = SimpleNamespace(config={'training_method': 'full_finetune'}, iris_3b_encoder=None)
     try:

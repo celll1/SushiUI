@@ -3702,3 +3702,13 @@ ownership. CUDA graphs are disabled. Compiler failures warn once and continue
 eager, with Torch RNG restored before a Dynamo retry; cancellation and native
 errors propagate. CPU AOT evidence is distinct from pending GPU Inductor and
 owner frontend acceptance. See the generation compile CPU audit.
+
+Iris public Full reference conditioning and optional dense Qwen Vision training
+now accept use_reference_images/train_vision_encoder through API/YAML/runner,
+including Vision-only scope. Vision requires references; other methods, external
+Vision path and Vision gradient routing remain refused. Actual tiny local
+Qwen/Iris CPU training, continuation and ordered shared previews no longer
+substitute admission. UI controls are wired and statically reviewed; official
+weights/GPU, owner build/type-check/browser, ordinary generation prefix and
+Vision-bundle loading remain pending. See
+[the public Full audit](../audits/IRIS_3B_PUBLIC_REFERENCE_FULL_CPU_AUDIT_2026_10.md).

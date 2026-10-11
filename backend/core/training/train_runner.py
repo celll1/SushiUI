@@ -1154,6 +1154,11 @@ def _assert_training_scope_is_nonempty(
     """
     if network_type not in ("lora", "relora", "full_finetune"):
         return
+    if architecture == "iris_3b":
+        from core.models.iris_3b.training_contract import validate_training_components
+        validate_training_components(dict(train_config, training_method=network_type))
+        if network_type == "full_finetune" and train_config.get("train_vision_encoder") is True:
+            return
     if train_config.get("sensenova_train_scopes"):
         return
     if architecture in {"ming_image_01", "iris_3b"} and network_type in {"lora", "full_finetune"} and train_config.get("train_adapter") is True:
@@ -1227,12 +1232,16 @@ def _assert_adapter_algebra_contract(
 
 
 def _apply_reference_training_contract(
-    base_model_path: str, train_config: Dict[str, Any]
+    base_model_path: str, train_config: Dict[str, Any], *, method: str | None = None
 ) -> None:
     """Normalize and reject reference settings before model loading."""
     from core.model_loader import ModelLoader
 
     model_type = ModelLoader.detect_model_type(base_model_path)
+    if model_type == "iris_3b":
+        from core.models.iris_3b.training_contract import validate_training_components
+        validate_training_components(dict(train_config, training_method=method or train_config.get("training_method") or TRAINING_DEFAULTS["training_method"]))
+        return
     use_references = _normalize_scope_flag(
         train_config, "use_reference_images", False
     )
@@ -1712,7 +1721,7 @@ def _prepare_training_process_config(
         from core.models.iris_3b.training_contract import validate_training_options
         for key in _TRAINING_SCOPE_FLAGS:
             _normalize_scope_flag(train_config, key, key == "train_unet")
-        validate_training_options(train_config)
+        validate_training_options(dict(train_config, training_method=network_type))
         if network_type == "controlnet":
             from core.training.iris_3b_control_trainer import validate_control_configuration
             control = network_config.get("controlnet") or {}
@@ -1742,7 +1751,7 @@ def _prepare_training_process_config(
             architecture=ModelLoader.detect_model_type(base_model_path))
     _assert_adapter_algebra_contract(network_type, network_config,
                                      base_model_path, train_config)
-    _apply_reference_training_contract(base_model_path, train_config)
+    _apply_reference_training_contract(base_model_path, train_config, method=network_type)
     _preflight_vae_swap(train_config, base_model_path, network_type)
     _apply_sensenova_training_contract(
         base_model_path, network_type, train_config, process_config

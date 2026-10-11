@@ -1,5 +1,7 @@
 # Iris reference-conditioned internal previews (2026-10-11)
 
+> Current public Full reference/Vision admission supersedes historical refusal notes below; see [the public Full audit](IRIS_3B_PUBLIC_REFERENCE_FULL_CPU_AUDIT_2026_10.md). Other-method, generation and GPU gates remain open.
+
 ## Implemented path
 
 Ordered internal reference_image_paths now pass through SampleContext and shared

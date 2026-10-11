@@ -1,5 +1,7 @@
 # Iris dense Full Vision CPU ownership (2026-10-11)
 
+> Current public Full reference/Vision admission supersedes historical refusal notes below; see [the public Full audit](IRIS_3B_PUBLIC_REFERENCE_FULL_CPU_AUDIT_2026_10.md). Other-method, generation and GPU gates remain open.
+
 ## Current boundary
 
 Dense Vision is now a distinct Iris Full optimizer component, with disjoint

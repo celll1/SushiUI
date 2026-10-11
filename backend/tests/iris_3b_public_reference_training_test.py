@@ -1,0 +1,49 @@
+"""Full reference admission through public config/runner without boundary substitutes."""
+import pytest
+import yaml
+from iris_3b_full_vision_training_test import reference_package, cpu_threads
+from api.routes import TrainingRunCreateRequest
+from core.models.iris_3b.training_contract import validate_training_components
+from core.training.train_runner import _assert_training_scope_is_nonempty, _apply_reference_training_contract, _prepare_training_process_config
+from core.training.training_config import TrainingConfigGenerator
+
+
+@pytest.mark.parametrize('vision,decoder,denoiser', [(True,False,False),(True,True,False),(True,True,True),(False,False,True)])
+def test_public_request_yaml_and_runner_accept_real_reference_scopes(reference_package,tmp_path,vision,decoder,denoiser):
+    root,_=reference_package
+    request=TrainingRunCreateRequest(base_model_path=root,training_method='full_finetune',
+        use_reference_images=True,train_vision_encoder=vision,train_text_encoder=decoder,train_unet=denoiser,
+        iris_reference_max_tokens=8,total_steps=2)
+    document=yaml.safe_load(TrainingConfigGenerator.generate_full_finetune_config(request.model_dump(),
+        run_name='public',base_model_path=root,output_dir=str(tmp_path/'run')))
+    config=document['config']['process'][0]['train']
+    assert config['use_reference_images'] and config['train_vision_encoder']==vision
+    _assert_training_scope_is_nonempty('full_finetune',config,architecture='iris_3b')
+    _apply_reference_training_contract(root,config,method='full_finetune')
+    assert config['iris_reference_max_tokens']==8
+    process,train,network,method=_prepare_training_process_config(document,root)
+    assert method=='full_finetune'
+    assert train is config and process['train'] is train
+    assert train['use_reference_images'] and train['train_vision_encoder']==vision
+
+
+@pytest.mark.parametrize('method', ['lora','relora','controlnet'])
+@pytest.mark.parametrize('key', ['use_reference_images','train_vision_encoder'])
+def test_other_methods_refuse_active_reference_flags_before_loader(method,key):
+    with pytest.raises(ValueError,match='requires full_finetune'):
+        validate_training_components(dict(training_method=method,**{key:True}))
+
+
+@pytest.mark.parametrize('value', ['true',1,None,[],{}])
+def test_full_vision_scope_does_not_normalize_invalid_raw_flag(value):
+    with pytest.raises(ValueError,match='requires a boolean'):
+        _assert_training_scope_is_nonempty('full_finetune',dict(train_unet=False,train_text_encoder=False,
+            train_vision_encoder=value,use_reference_images=True),architecture='iris_3b')
+
+
+def test_capability_full_reference_scope_agrees_with_public_contract():
+    # Assert through the same exported refusal helper used by callers.
+    from api.arch_capabilities import training_feature_unsupported_reason
+    assert training_feature_unsupported_reason('iris_3b','reference_images','full_finetune') is None
+    for method in ['lora','relora','controlnet']:
+        assert training_feature_unsupported_reason('iris_3b','reference_images',method)

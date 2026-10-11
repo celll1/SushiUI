@@ -405,7 +405,8 @@ for _depth_arch in TRAINING_DECLARED_ARCHS - {"anima", "iris_3b"}:
         "This architecture does not consume the shared TREAD settings")
 
 
-_add_training_feature_unsupported("iris_3b", "reference_images", "Iris integration of this training control is pending")
+_add_training_feature_unsupported("iris_3b", "reference_images", "Iris reference/Vision conditioning currently requires full_finetune",
+    methods=["lora", "relora", "controlnet"])
 
 _add_training_feature_unsupported("iris_3b", "vae", "Iris trains native RGB pixels without a VAE")
 _add_training_feature_unsupported("iris_3b", "vae_swap", "Iris pixel/codec migration is not implemented")
@@ -1270,7 +1271,7 @@ _add_training_feature_unsupported(
 # Three unrelated mechanisms, one run-global arm. FLUX.2 concatenates reference
 # latents; SenseNova splices understanding-tower tokens into its prompt prefix;
 # SD1.5/SDXL append SigLIP2 VE tokens when a vision_encoder_path is selected.
-for _a in sorted(TRAINING_DECLARED_ARCHS - {"flux2", "sensenova", "ming_image_01", "sd15", "sdxl"}):
+for _a in sorted(TRAINING_DECLARED_ARCHS - {"flux2", "sensenova", "ming_image_01", "sd15", "sdxl", "iris_3b"}):
     _add_training_feature_unsupported(
         _a, "reference_images",
         "reference-image conditioning during training is implemented for FLUX.2, SenseNova, Ming native sidecars, and SD1.5/SDXL with a selected SigLIP2 vision encoder")

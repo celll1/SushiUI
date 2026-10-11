@@ -20,14 +20,18 @@ def validate_training_components(options):
     method = options.get('training_method', TRAINING_DEFAULTS['training_method'])
     if train_te and method not in ('full', 'full_finetune', 'lora', 'relora', 'controlnet'):
         raise ValueError('Iris train_text_encoder requires lora, relora, full_finetune or controlnet')
-    pending = ('train_image_encoder', 'train_vision_encoder',
-               'use_reference_images', 'gradient_routing_ve')
-    for key in pending:
+    for key in ('train_image_encoder', 'train_vision_encoder', 'use_reference_images', 'gradient_routing_ve'):
         value = options.get(key, TRAINING_DEFAULTS[key])
         if type(value) is not bool:
             raise ValueError(f'Iris {key} requires a boolean')
-        if value:
+        if value and key in ('train_image_encoder', 'gradient_routing_ve'):
             raise ValueError(f'Iris {key} integration is pending; no matching training component is wired')
+    references = options.get('use_reference_images', TRAINING_DEFAULTS['use_reference_images'])
+    vision = options.get('train_vision_encoder', TRAINING_DEFAULTS['train_vision_encoder'])
+    if (references or vision) and method not in ('full', 'full_finetune'):
+        raise ValueError('Iris reference/Vision integration is pending for this method; requires full_finetune')
+    if vision and not references:
+        raise ValueError('Iris train_vision_encoder requires use_reference_images=true')
     path = options.get('vision_encoder_path', TRAINING_DEFAULTS['vision_encoder_path'])
     if path is not None and not isinstance(path, str):
         raise ValueError('Iris vision_encoder_path requires a string or null')

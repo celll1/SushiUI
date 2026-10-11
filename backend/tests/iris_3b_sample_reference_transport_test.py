@@ -1,4 +1,4 @@
-"""Ordered sample upload/API/YAML ownership; public training admission is isolated."""
+"""Public ordered sample upload/API/YAML ownership and real Full previews."""
 import asyncio
 import json
 from pathlib import Path
@@ -13,7 +13,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 import yaml
 
-from iris_3b_full_vision_training_test import private_admission, cpu_threads
+from iris_3b_full_vision_training_test import reference_package, cpu_threads
 from api.training_sample_images import resolve_training_sample_images, validate_sample_prompts
 
 
@@ -69,13 +69,13 @@ def test_openapi_declares_ordered_prefix_separate_from_diagnostic():
     assert schema['TrainingRunCreateRequest']['properties']['sample_prompts']['items']['$ref'].endswith('/TrainingSamplePrompt')
 
 
-def test_real_create_edit_live_upload_ownership_and_internal_preview(private_admission,tmp_path,monkeypatch):
+def test_real_create_edit_live_upload_ownership_and_internal_preview(reference_package,tmp_path,monkeypatch):
     from api import routes
     from database import get_training_db,get_datasets_db
     from database.models import TrainingBase,DatasetBase,Dataset,TrainingRun
     from core.training import training_utils,training_sample_rpc
     from core.training.full_parameter_trainer import FullParameterTrainer
-    root,data = private_admission
+    root,data = reference_package
     temp=tmp_path/'uploads';temp.mkdir()
     for name,color in [('a.png','red'),('b.png','blue')]:Image.new('RGB',(8,8),color).save(temp/name)
     monkeypatch.setattr(routes,'TEMP_DIR',str(temp))
@@ -122,6 +122,7 @@ def test_real_create_edit_live_upload_ownership_and_internal_preview(private_adm
         # Real live endpoint/RPC transport; no trainer subprocess is spawned.
         changed=request('PUT',f'/training/runs/{run_id}/sample-config',live)
         assert changed.status_code==200,changed.text
+        assert changed.json()['reference_images_supported'] is True
         paths=training_sample_rpc.read_live_config(output,run_id)['config']['prompts'][0]['reference_image_paths']
         assert Path(paths[0]).is_file() and Path(paths[0]).parent==output/'sample_inputs'
         live_source.unlink()
@@ -149,9 +150,9 @@ def test_real_create_edit_live_upload_ownership_and_internal_preview(private_adm
 
 
 @pytest.mark.parametrize('method,enabled', [('lora',True),('relora',True),('controlnet',True),('full_finetune',False)])
-def test_ordered_create_prefix_requires_reference_full_selection(private_admission,method,enabled):
+def test_ordered_create_prefix_requires_reference_full_selection(reference_package,method,enabled):
     from api.routes import TrainingRunCreateRequest
-    root,_=private_admission
+    root,_=reference_package
     with pytest.raises(ValueError,match='require Iris reference-conditioned full_finetune'):
         TrainingRunCreateRequest(base_model_path=root,training_method=method,use_reference_images=enabled,
             sample_prompts=[dict(positive='fox',reference_image_paths=['one.png'])])

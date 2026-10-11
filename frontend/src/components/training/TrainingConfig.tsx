@@ -9,6 +9,7 @@ import { saveTempImage, loadTempImage, deleteTempImageRef } from "@/utils/tempIm
 import TextareaWithTagSuggestions from "../common/TextareaWithTagSuggestions";
 import NumberInput from "../common/NumberInput";
 import VisionEncoderSelector from "../common/VisionEncoderSelector";
+import OrderedSampleReferences from "./OrderedSampleReferences";
 import TimestepDistributionGraph from "./TimestepDistributionGraph";
 import QwenTrainingObjective from "./QwenTrainingObjective";
 import MingConditionerTraining from "./MingConditionerTraining";
@@ -390,6 +391,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const currentSamplePromptsRef = useRef(samplePrompts);
   currentSamplePromptsRef.current = samplePrompts;
   const referenceUploadsRef = useRef(new Map<number, symbol>());
+  const orderedReferenceUploadsRef = useRef(new Set<symbol>());
   const referenceUploadMountedRef = useRef(true);
   useEffect(() => {
     referenceUploadMountedRef.current = true;
@@ -1123,7 +1125,13 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       vision_encoder_path: isSDOrSDXLModel(baseModelPath)
         ? params.vision_encoder_path || null
         : null,
-      train_vision_encoder: isSDOrSDXLModel(baseModelPath)
+      sample_prompts: samplePrompts.map(prompt => {
+        const { reference_image_paths, ...native } = prompt;
+        return isIris3BModel && trainingMethod === "full_finetune" && params.use_reference_images
+          ? { ...native, reference_image_paths: reference_image_paths ?? [] } : native;
+      }),
+      train_vision_encoder: isSDOrSDXLModel(baseModelPath) ||
+        (isIris3BModel && trainingMethod === "full_finetune" && params.use_reference_images)
         ? params.train_vision_encoder
         : false,
       vision_encoder_lr: localVisionEncoderLrText ? parseFloat(localVisionEncoderLrText) : null,
@@ -2325,7 +2333,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
-    if (referenceUploadsRef.current.size > 0) {
+    if (referenceUploadsRef.current.size > 0 || orderedReferenceUploadsRef.current.size > 0) {
       e.preventDefault();
       setError("Wait for reference image uploads to finish before saving.");
       return;
@@ -2404,6 +2412,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
     // Validate that at least one component is being trained (not applicable for ControlNet)
     if (trainingMethod !== "controlnet" && !trainUnet && !effectiveTrainTextEncoder
+        && !(isIris3BModel && trainingMethod === "full_finetune" && params.use_reference_images && params.train_vision_encoder)
         && !((isMingImageModel || isIris3BModel) && (trainingMethod === "lora" || trainingMethod === "full_finetune") && params.train_adapter === true)) {
       setError("At least one component (DiT/U-Net or conditioner) must be trained");
       return;
@@ -8218,7 +8227,21 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
           </div>
           {isIris3BModel && (
             <div>
-              <label className="block text-xs text-gray-400 mb-1">Reference Image Token Budget</label>
+              <label className="flex items-center gap-2 text-xs text-gray-400">
+                <input type="checkbox" checked={!!params.train_vision_encoder}
+                  disabled={loading || !useReferenceImages}
+                  onChange={event => updateParam("train_vision_encoder", event.target.checked)} />
+                Train Qwen Vision
+              </label>
+              <label className="block text-xs text-gray-400 mt-2 mb-1">Vision learning rate (Auto uses text/global rate)</label>
+              <input type="number" min={0} step="any" value={localVisionEncoderLrText}
+                disabled={loading || !params.train_vision_encoder || !useReferenceImages}
+                onChange={event => setLocalVisionEncoderLrText(event.target.value)}
+                onBlur={event => { const value = Number.parseFloat(event.target.value);
+                  updateParam("vision_encoder_lr", Number.isFinite(value) && value >= 0 ? value : null); }}
+                className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200" />
+              <p className="text-xs text-gray-500 mt-1">Vision-only updates require referenced, non-null items. Frozen Vision still conditions referenced items.</p>
+              <label className="block text-xs text-gray-400 mt-2 mb-1">Reference Image Token Budget</label>
               <input type="number" min={1} step={1}
                 value={params.iris_reference_max_tokens ?? schemaTrainingDefaults?.iris_reference_max_tokens ?? ""}
                 placeholder="Auto"
@@ -8967,6 +8990,13 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                         If empty, the first reference image from the dataset is used.
                       </p>
                     </div>
+                  )}
+                  {isIris3BModel && trainingMethod === "full_finetune" && useReferenceImages && (
+                    <OrderedSampleReferences paths={prompt.reference_image_paths} owner={prompt} disabled={loading}
+                      onBusyChange={(busy, token) => { if (busy) orderedReferenceUploadsRef.current.add(token);
+                        else orderedReferenceUploadsRef.current.delete(token); }}
+                      onChange={paths => setSamplePrompts(prev => prev.map((entry, position) => position === index
+                        ? { ...entry, reference_image_paths: paths } : entry))} />
                   )}
                   {trainingMethod !== "controlnet" &&
                     (referenceConditioningEnabled || (isIris3BModel && convergenceDiagnostics && index === 0)) && (

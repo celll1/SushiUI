@@ -190,6 +190,7 @@ class Iris3BControlTrainer(ControlNetTrainer):
 
     def _find_latest_controlnet_checkpoint(self):
         incomplete_te=False
+        rejection=None
         candidates = []
         for path in self.output_dir.glob(f"{self.run_name}_step_*.safetensors"):
             step = _checkpoint_step_from_name(path.name)
@@ -202,12 +203,14 @@ class Iris3BControlTrainer(ControlNetTrainer):
                     try:validate_bundle(path,self)
                     except Exception as error:
                         incomplete_te=True
+                        if rejection is None:rejection=(path.name,str(error))
                         print(f'{self.log_prefix} Skipping incomplete Control TE bundle {path.name}: {error}')
                         continue
                 return path
         from core.models.iris_3b.control_bundle import bundle_path,required
         if candidates and (required(self) or getattr(self,"repa_enable",False) or any(bundle_path(path).is_file() for _,path in candidates) or incomplete_te):
-            raise ValueError("No complete compatible Iris Control TE bundle is available for latest resume")
+            detail=f": {rejection[0]}: {rejection[1]}" if rejection else ""
+            raise ValueError("No complete compatible Iris Control TE bundle is available for latest resume"+detail)
         return None
 
     def _resume_controlnet_weights(self):

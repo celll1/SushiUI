@@ -54,7 +54,8 @@ def cpu_factory(**kwargs):
         encoder = trainer.iris_3b_encoder
         assert encoder._iris_training_vision_source == str(Path(selected_source).resolve())
         weights = load_file(str(Path(selected_source)/'model.safetensors'))
-        if os.environ.get('IRIS_WORKER_DENSE_VISION') == '1' and os.environ.get('IRIS_WORKER_FIRST_START') != '1':
+        complete_full = method == 'full_finetune' and os.environ.get('IRIS_WORKER_SOURCE_TAMPER') == '1'
+        if (os.environ.get('IRIS_WORKER_DENSE_VISION') == '1' or complete_full) and os.environ.get('IRIS_WORKER_FIRST_START') != '1':
             step=int(os.environ['IRIS_WORKER_RESUME_STEP'])
             expected=load_file(str(trainer.output_dir/f'{trainer.run_name}_step_{step:06d}.safetensors'))
             for name,value in encoder.vision.state_dict().items():
@@ -134,47 +135,49 @@ if stop_step or pause_step:
     train_runner.make_training_progress_callback=callback
 try:train_runner.main()
 finally:
-    for trainer,before in created:
-        if method=='controlnet':
-            for name,value in before.items():assert torch.equal(value,trainer.transformer.state_dict()[name]),name
-            assert all(not parameter.requires_grad and parameter.grad is None for parameter in trainer.transformer.parameters())
-        else:
-            changed=any(not torch.equal(value,trainer.transformer.state_dict()[name]) for name,value in before.items())
-            assert changed is bool(trainer.train_unet)
-            if not trainer.train_unet:
-                assert all(not p.requires_grad and p.grad is None for p in trainer.transformer.parameters())
-    if os.environ.get('IRIS_WORKER_OPTIONS')=='1':
-        import json
-        for trainer,_ in created:
-            tracker=trainer._param_tracker
-            assert tracker is not None
-            receipt=dict(pixels=training_pixels,tracking_interval=tracker.interval,tracking_components=list(tracker.components),shapes=training_shapes,phases=training_phases,crop_windows=crop_windows)
-            if decoder_states:
-                decoder,baseline=decoder_states[0]
-                unchanged=all(torch.equal(value,decoder.state_dict()[name]) for name,value in baseline.items())
-                expected=os.environ.get('IRIS_WORKER_REFERENCE_EXPECTED','1')=='1'
-                assert unchanged is expected
-                from core.models.iris_3b.training_references import routing_enabled
-                receipt.update(routing=routing_enabled(trainer),decoder_unchanged=unchanged)
-            if os.environ.get('IRIS_WORKER_VISION_SOURCE'):
-                receipt['vision_source'] = trainer.iris_3b_encoder._iris_training_vision_source
-            (trainer.output_dir/'worker_option_receipt.json').write_text(json.dumps(receipt),encoding='utf-8')
-    expected_references=os.environ.get('IRIS_WORKER_REFERENCE_EXPECTED','1')=='1'
-    if reference_states:
-        names={Path(p).name for batch in reference_training_calls for row in batch for p in row}
-        if expected_references:
-            assert reference_training_calls,'Real worker did not train with dataset references'
-            assert names=={'reference_0.png','reference_1.png'}
-        else:
-            assert not reference_training_calls,'Normal-only suffix unexpectedly encoded dataset references'
-    for vision,before,calls in reference_states:
-        if expected_references:assert calls,'Real worker never encoded reference images'
-        if os.environ.get('IRIS_WORKER_DENSE_VISION') == '1':
-            assert all(p.requires_grad for p in vision.parameters())
-            assert vision_step_start
-            changed=any(not torch.equal(value,vision.state_dict()[name]) for name,value in vision_step_start[0].items())
-            assert changed is expected_references
-        else:
-            assert all(not p.requires_grad and p.grad is None for p in vision.parameters())
-            for name,value in before.items():assert torch.equal(value,vision.state_dict()[name]),name
+    expected_refusal = os.environ.get('IRIS_WORKER_SOURCE_TAMPER') == '1' and method != 'full_finetune' and sys.exc_info()[0] is not None
+    if not expected_refusal:
+        for trainer,before in created:
+            if method=='controlnet':
+                for name,value in before.items():assert torch.equal(value,trainer.transformer.state_dict()[name]),name
+                assert all(not parameter.requires_grad and parameter.grad is None for parameter in trainer.transformer.parameters())
+            else:
+                changed=any(not torch.equal(value,trainer.transformer.state_dict()[name]) for name,value in before.items())
+                assert changed is bool(trainer.train_unet)
+                if not trainer.train_unet:
+                    assert all(not p.requires_grad and p.grad is None for p in trainer.transformer.parameters())
+        if os.environ.get('IRIS_WORKER_OPTIONS')=='1':
+            import json
+            for trainer,_ in created:
+                tracker=trainer._param_tracker
+                assert tracker is not None
+                receipt=dict(pixels=training_pixels,tracking_interval=tracker.interval,tracking_components=list(tracker.components),shapes=training_shapes,phases=training_phases,crop_windows=crop_windows)
+                if decoder_states:
+                    decoder,baseline=decoder_states[0]
+                    unchanged=all(torch.equal(value,decoder.state_dict()[name]) for name,value in baseline.items())
+                    expected=os.environ.get('IRIS_WORKER_REFERENCE_EXPECTED','1')=='1'
+                    assert unchanged is expected
+                    from core.models.iris_3b.training_references import routing_enabled
+                    receipt.update(routing=routing_enabled(trainer),decoder_unchanged=unchanged)
+                if os.environ.get('IRIS_WORKER_VISION_SOURCE'):
+                    receipt['vision_source'] = trainer.iris_3b_encoder._iris_training_vision_source
+                (trainer.output_dir/'worker_option_receipt.json').write_text(json.dumps(receipt),encoding='utf-8')
+        expected_references=os.environ.get('IRIS_WORKER_REFERENCE_EXPECTED','1')=='1'
+        if reference_states:
+            names={Path(p).name for batch in reference_training_calls for row in batch for p in row}
+            if expected_references:
+                assert reference_training_calls,'Real worker did not train with dataset references'
+                assert names=={'reference_0.png','reference_1.png'}
+            else:
+                assert not reference_training_calls,'Normal-only suffix unexpectedly encoded dataset references'
+        for vision,before,calls in reference_states:
+            if expected_references:assert calls,'Real worker never encoded reference images'
+            if os.environ.get('IRIS_WORKER_DENSE_VISION') == '1':
+                assert all(p.requires_grad for p in vision.parameters())
+                assert vision_step_start
+                changed=any(not torch.equal(value,vision.state_dict()[name]) for name,value in vision_step_start[0].items())
+                assert changed is expected_references
+            else:
+                assert all(not p.requires_grad and p.grad is None for p in vision.parameters())
+                for name,value in before.items():assert torch.equal(value,vision.state_dict()[name]),name
     assert not torch.cuda.is_initialized()

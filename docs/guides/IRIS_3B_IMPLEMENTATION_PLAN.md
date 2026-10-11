@@ -642,3 +642,17 @@ RGB/decoder remain frozen. Vision metrics, complete bundles and learned-Vision
 generation are CPU verified. OpenAPI example and UI guidance agree. See
 [Vision-only worker receipt](../audits/IRIS_3B_VISION_ONLY_PUBLIC_WORKER_CPU_AUDIT_2026_10.md).
 Broader combinations, official-weight GPU and owner UI remain pending.
+
+
+### Vision source changes on resume (2026-10-12)
+
+Full reference resume preserves all checkpoint Vision tensors, frozen or learned;
+the separate source is an initializer with compatibility validation. Frozen
+LoRA/ReLoRA/Standard/LLLite Control resume refuses changed Vision weight identity.
+Real CPU workers verify checkpoint preservation or refusal without advancing
+metrics/artifacts, plus manager/coordinator cleanup. API detail/status preserve
+the diagnostic; TrainingList/TrainingMonitor expose failed-run reasons and a new
+start clears the previous error. See [source-change worker receipt](../audits/IRIS_3B_VISION_SOURCE_CHANGE_WORKER_CPU_AUDIT_2026_10.md).
+Official code, Iris weights and Qwen3-VL-4B-Instruct cards were reconfirmed as
+Apache-2.0. Broader GPU/compositions, source restore-and-retry and owner UI remain
+pending.

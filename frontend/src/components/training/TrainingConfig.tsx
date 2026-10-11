@@ -8252,7 +8252,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 placeholder="Use the model's Qwen Vision source"
                 onChange={event => updateParam("vision_encoder_path", event.target.value)}
                 className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200" />
-              <p className="text-xs text-gray-500 mt-1">Selects Vision weights from a compatible local Qwen3-VL directory. Keeps the text decoder and tokenizer. Image processor and Vision configuration must preserve the model's conditioning recipe. Keep the same source when resuming adapter training. For adapter generation, select the same Vision directory or use a base bundle containing it.</p>
+              <p className="text-xs text-gray-500 mt-1">Selects Vision weights from a compatible local Qwen3-VL directory. Keeps the text decoder and tokenizer. Image processor and Vision configuration must preserve the model's conditioning recipe. Full resume keeps the checkpoint Vision weights; the directory is checked for compatibility. Keep the same source weights when resuming adapter/Control training. For adapter generation, select the same Vision directory or use a base bundle containing it.</p>
               <p className="text-xs text-gray-500 mt-1">Dense Vision updates require Full training. For Vision-only Full, every update needs reference images and CFG unconditional drop must be zero. Mixed Full can also train on text-only items without updating Vision. LoRA/ReLoRA/Control keep Vision frozen.</p>
               <label className="flex items-center gap-2 text-xs text-gray-400 mt-2">
                 <input type="checkbox" checked={!!gradientRoutingVE}

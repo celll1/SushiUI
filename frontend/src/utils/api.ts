@@ -7236,7 +7236,7 @@ export interface TrainingRun {
   output_dir: string;
   checkpoint_paths: string[];
   log_file?: string;
-  error_message?: string;
+  error_message?: string | null;
   created_at: string;
   started_at?: string;
   last_resumed_at?: string;  // Last resume time (for accurate ETA calculation)
@@ -7844,6 +7844,7 @@ export interface TrainingRunListResponse {
 
 export interface TrainingStatus {
   status: string;
+  error_message?: string | null;
   progress: number;
   current_step: number;
   total_steps: number;

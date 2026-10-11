@@ -16164,7 +16164,7 @@ class TrainingRunCreateRequest(BaseModel):
     use_reference_images: bool = False
 
     # Architecture-specific Vision source
-    vision_encoder_path: Optional[str] = Field(TRAINING_DEFAULTS["vision_encoder_path"], description="SD/SDXL: local SigLIP2 weights. Iris reference training: compatible local Qwen3-VL directory supplying Vision weights only; decoder, tokenizer and conditioning recipe are retained. Requires use_reference_images=true.")
+    vision_encoder_path: Optional[str] = Field(TRAINING_DEFAULTS["vision_encoder_path"], description="SD/SDXL: local SigLIP2 weights. Iris reference training: compatible local Qwen3-VL directory supplying Vision weights only; decoder, tokenizer and conditioning recipe are retained. Requires use_reference_images=true. Full resume retains checkpoint Vision weights and validates source compatibility. Frozen adapter/Control resume requires matching Vision weight identity.")
     train_vision_encoder: bool = False  # Train vision encoder weights
     vision_encoder_lr: Optional[float] = Field(default=None, ge=0)  # Learning rate for vision encoder (defaults to text_encoder_lr)
     gradient_routing_ve: bool = Field(default=TRAINING_DEFAULTS["gradient_routing_ve"], description=(
@@ -17876,7 +17876,8 @@ async def start_training_run(run_id: int, db: Session = Depends(get_training_db)
                         return
                     print(f"[Training {run_id}] Process failed, updating status")
                     current_run.status = "failed"
-                    current_run.error_message = "Training process exited with error"
+                    if not current_run.error_message:
+                        current_run.error_message = "Training process exited with error"
                     db_session.commit()
                     return
 
@@ -18323,6 +18324,7 @@ async def get_training_status(run_id: int, db: Session = Depends(get_training_db
 
     return {
         "status": run.status,
+        "error_message": run.error_message,
         "progress": run.progress,
         "current_step": run.current_step,
         "total_steps": run.total_steps,

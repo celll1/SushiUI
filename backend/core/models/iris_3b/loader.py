@@ -293,7 +293,7 @@ def load_reference_training_components(path, *, dtype=torch.bfloat16, text_encod
     cfg, weights, prefixed = inspect_package(path)
     metadata = read_metadata(str(weights)) if prefixed else {}
     if preserve_checkpoint_vision and metadata.get('has_vision_encoder') != 'true':
-        raise ValueError('Iris dense Vision resume requires a complete Vision checkpoint')
+        raise ValueError('Iris reference Full resume requires a complete Vision checkpoint')
     if metadata.get('has_vision_encoder') == 'true':
         components = load_reference_components(path, dtype=dtype, text_encoder_path=text_encoder_path,
             text_encoder_base_path=text_encoder_base_path, max_reference_tokens=max_reference_tokens)

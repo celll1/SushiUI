@@ -16,7 +16,7 @@ from iris_3b_control_worker_test import setup_worker
 @pytest.mark.parametrize("kind", ["standard", "lllite"])
 @pytest.mark.parametrize("te", [False, True])
 @pytest.mark.parametrize("reference", [False, True])
-def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te, reference, transform=None, routing=False, method="controlnet", vision_source=False, dense_vision=False, vision_only=False):
+def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te, reference, transform=None, routing=False, method="controlnet", vision_source=False, dense_vision=False, vision_only=False, tamper_source=False):
     from api import routes
     from api.error_handlers import register_error_handlers
     import database
@@ -87,6 +87,7 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
                  IRIS_WORKER_METHOD=method, IRIS_WORKER_TRANSFORM=transform or "", IRIS_WORKER_ROUTING="1" if routing else "0",
                  IRIS_WORKER_VISION_SOURCE=str(source_path) if source_path else "", IRIS_WORKER_FIRST_START="1" if not spawned else "0",
                  IRIS_WORKER_DENSE_VISION="1" if dense_vision else "0", IRIS_WORKER_RESUME_STEP=str(2 if len(spawned)==1 else 4),
+                 IRIS_WORKER_SOURCE_TAMPER="1" if tamper_source else "0",
                  IRIS_WORKER_REFERENCE_EXPECTED="0" if not vision_only and pause["step"]==0 and len(spawned)==2 else "1")
         for name in ["CACHE_DIR","OUTPUTS_DIR","THUMBNAILS_DIR","TRAINING_DIR"]:
             env[name]=str(root/name.lower())
@@ -167,10 +168,34 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
             assert state.json()["status"]==("stopped" if transform else "completed") and state.json()["current_step"]==2
             updated=await client.put(prefix,json=payload|dict(total_steps=final_total,resume_from_checkpoint="latest"))
             assert updated.status_code==200,updated.text
-            pause["step"]=4
+            saved_artifacts={}
+            if tamper_source:
+                from hashlib import sha256
+                from safetensors.torch import load_file,save_file
+                saved_artifacts={path.name:sha256(path.read_bytes()).hexdigest() for path in output.glob('api_control*step_000002*') if path.is_file()}
+                weights=load_file(str(source_path/'model.safetensors'))
+                for name,value in weights.items():
+                    if name.startswith('model.visual.'):value.add_(.01)
+                save_file(weights,str(source_path/'model.safetensors'))
+            pause["step"]=0 if tamper_source and method!='full_finetune' else 4
             start=await client.post(prefix+"/start")
             assert start.status_code==200,start.text
             output=Path(start.json()["run"]["output_dir"])
+            if tamper_source and method!='full_finetune':
+                failed=await finish()
+                assert failed.process.returncode==1
+                state=await client.get(prefix)
+                assert state.json()['status']=='failed'
+                message=state.json()['error_message']
+                assert 'frozen Vision identity disagrees' in message or 'ownership changed on resume' in message
+                status=await client.get(prefix+'/status')
+                assert status.json()['status']=='failed' and status.json()['error_message']==message
+                metrics=await client.get(prefix+'/metrics_db')
+                assert [row['step'] for row in metrics.json()['loss']]==[1,2]
+                from hashlib import sha256
+                assert saved_artifacts and all(sha256((output/name).read_bytes()).hexdigest()==digest for name,digest in saved_artifacts.items())
+                assert not (output/'api_control_step_000004.safetensors').exists()
+                return
             async def ready():
                 while not (output/".worker_step_ready").is_file():
                     process=processes.get_process(run_id)
@@ -369,3 +394,10 @@ def test_public_dense_selected_vision_stop_resume_worker(tmp_path,monkeypatch):
 def test_public_vision_only_selected_source_stop_resume_worker(tmp_path,monkeypatch):
     test_public_create_start_stop_resume_manager(tmp_path,monkeypatch,'standard',False,True,
         routing=True,method='full_finetune',vision_source=True,dense_vision=True,vision_only=True)
+
+
+@pytest.mark.parametrize('method,kind',[('lora','standard'),('relora','standard'),
+    ('controlnet','standard'),('controlnet','lllite'),('full_finetune','standard')])
+def test_public_changed_source_resume_policy_worker(tmp_path,monkeypatch,method,kind):
+    test_public_create_start_stop_resume_manager(tmp_path,monkeypatch,kind,True,True,
+        routing=True,method=method,vision_source=True,tamper_source=True)

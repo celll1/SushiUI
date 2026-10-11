@@ -332,6 +332,7 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
           loss: status.loss,
           learning_rate: status.learning_rate,
           status: status.status,
+          error_message: status.error_message ?? null,
           phase: status.phase,
           phase_progress: status.phase_progress,
           phase_detail: status.phase_detail,
@@ -956,6 +957,12 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
                 {currentRun.status.toUpperCase()}
               </span>
             </div>
+
+            {currentRun.status === "failed" && currentRun.error_message && (
+              <p role="alert" className="mb-3 rounded border border-red-900/60 bg-red-950/30 p-2 text-xs text-red-300 whitespace-pre-wrap break-words">
+                {currentRun.error_message}
+              </p>
+            )}
 
             {/* Progress Bar */}
             <div className="mb-2">

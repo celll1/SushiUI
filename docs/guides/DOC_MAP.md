@@ -211,3 +211,5 @@ and must not be referenced as current contracts.
 - [Iris dense Vision resume worker CPU acceptance](../audits/IRIS_3B_DENSE_VISION_RESUME_WORKER_CPU_AUDIT_2026_10.md) — checkpoint preservation with external source, mixed Full worker, ve SQL metrics and learned-bundle generation.
 - [Iris training Vision source worker CPU acceptance](../audits/IRIS_3B_TRAINING_VISION_SOURCE_WORKER_CPU_AUDIT_2026_10.md) — five methods, selected weights and public stop/latest continuation in real CPU workers.
 - [Iris generation Vision source CPU acceptance](../audits/IRIS_3B_GENERATION_VISION_SOURCE_CPU_AUDIT_2026_10.md) — request ownership/rollback, all four image operations, adapter identity and ordered Outpaint references.
+
+- [Iris Vision source-change worker CPU acceptance](../audits/IRIS_3B_VISION_SOURCE_CHANGE_WORKER_CPU_AUDIT_2026_10.md) — Full checkpoint ownership, frozen adapter/Control refusals and API/UI diagnostics.

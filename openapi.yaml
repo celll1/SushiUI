@@ -6527,6 +6527,11 @@ paths:
                 type: object
                 additionalProperties: true
                 properties:
+                  error_message:
+                    type: string
+                    nullable: true
+                    description: Worker failure diagnostic, preserved by process monitoring. A generic message is used only when the worker saved no diagnostic; restart clears the prior attempt's error.
+                    example: Iris reference adapter frozen Vision identity disagrees
                   warnings:
                     type: array
                     description: |
@@ -25063,6 +25068,11 @@ components:
           type: string
           description: Run state (pending, starting, running, completed, stopped, failed)
           example: running
+        error_message:
+          type: string
+          nullable: true
+          description: Worker diagnostic for the failed attempt, or null. Process monitoring preserves it; restart clears the prior error.
+          example: Iris reference adapter frozen Vision identity disagrees
         progress:
           type: number
           format: float
@@ -28080,7 +28090,7 @@ components:
           type: string
           nullable: true
           default: null
-          description: "SD/SDXL: local SigLIP2 weights. Iris reference training: compatible local Qwen3-VL directory supplying Vision weights only; decoder, tokenizer and conditioning recipe are retained. Requires use_reference_images=true."
+          description: "SD/SDXL: local SigLIP2 weights. Iris reference training: compatible local Qwen3-VL directory supplying Vision weights only; decoder, tokenizer and conditioning recipe are retained. Requires use_reference_images=true. Full resume retains checkpoint Vision weights and validates source compatibility. Frozen adapter/Control resume requires matching Vision weight identity."
           example: "models/siglip2_base_vision_encoder.safetensors"
         train_vision_encoder:
           type: boolean

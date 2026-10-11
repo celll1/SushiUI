@@ -41,7 +41,7 @@ def validate_options(options):
         if options.get('training_method') not in (None,'full','full_finetune','lora'):
             raise ValueError('Iris global summaries require Full or LoRA training')
     if not config_value(options,'training_enabled'):return
-    for key in ('repa_enable','tread_enable','blockskip_enable','crop_decode_loss_enable','blocks_to_swap'):
+    for key in ('repa_enable','tread_enable','blockskip_enable','blocks_to_swap'):
         if options.get(key,TRAINING_DEFAULTS[key]):raise ValueError(f'Iris partition training with {key} is pending')
     from .training_contract import validate_stochastic_depth
     validate_stochastic_depth(options)
@@ -155,7 +155,9 @@ def backward_regions(trainer,ctx,*,plan,backward_scale):
                 distance=(sigma*(target-null_canvas)).square().flatten(1).mean(1)
                 effective=_capped_guidance_scale(sigma.flatten(),declaration,distance,cap)
         seam=None
-        if regularizers or (reducer is not None and reducer.seam_lambda):
+        crop_loss=bool(getattr(trainer,'crop_decode_loss_enable',TRAINING_DEFAULTS['crop_decode_loss_enable'])) and float(
+            getattr(trainer,'crop_decode_loss_weight',TRAINING_DEFAULTS['crop_decode_loss_weight']) or 0)>0
+        if regularizers or crop_loss or (reducer is not None and reducer.seam_lambda):
             from .partition_seam import prepare
             from core.training.compile_rng import restore
             seam=prepare(trainer,plan=plan,clean=clean,noisy=noisy,model_time=model_time,

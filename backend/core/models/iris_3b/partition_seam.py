@@ -1,4 +1,4 @@
-"""Full-canvas seam and regularization derivatives with one resident region graph."""
+"""Full-canvas auxiliary derivatives with one resident region graph."""
 from dataclasses import dataclass
 import torch
 from core.training.compile_rng import capture
@@ -36,7 +36,6 @@ def prepare(trainer,*,plan,clean,noisy,model_time,embeddings,mask,summary_pixels
                     **(skip_kwargs or {})).x
             box=region.core
             canvas[...,p*box.top:p*box.bottom,p*box.left:p*box.right]=crop(prediction,region.core_in_input).float()
-    final_rng=capture(trainer.device)
     canvas.requires_grad_()
     _,per_item,metrics=objective(trainer,canvas,target,null_canvas,sigma.flatten(),
         declaration,mix,selected,effective_scale_override=effective,loss_reducer=reducer)
@@ -48,6 +47,11 @@ def prepare(trainer,*,plan,clean,noisy,model_time,embeddings,mask,summary_pixels
         regularizer=getattr(trainer,name,None)
         if regularizer is not None:
             total=total+regularizer(recovered,clean.float(),sigma.flatten())
+    from core.training.ops.crop_decode_loss import compute_crop_decode_loss
+    auxiliary,_=compute_crop_decode_loss(trainer,canvas,noisy,sigma.flatten(),clean,
+        'flow','velocity',None,predicted_latent=recovered,main_loss=total,pixel_space=True)
+    if auxiliary is not None:total=total+auxiliary
+    final_rng=capture(trainer.device)
     scaled=total*backward_scale
     if getattr(trainer,"use_grad_scaler",False):scaled=trainer.grad_scaler.scale(scaled)
     scaled.backward(retain_graph=shared_graph)

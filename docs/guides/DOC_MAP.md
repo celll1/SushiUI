@@ -227,3 +227,5 @@ and must not be referenced as current contracts.
 - [Iris region stochastic depth](../audits/IRIS_3B_PARTITION_STOCHASTIC_DEPTH_CPU_AUDIT_2026_10.md) — shared canvas/Control mask, seam replay gradient fix and actual continuation.
 
 - [Iris full-image region regularization](../audits/IRIS_3B_PARTITION_REGULARIZATION_CPU_AUDIT_2026_10.md) — original SNR/Energy statistics, sequential replay and actual continuation.
+
+- [Iris full-image region RGB crop loss](../audits/IRIS_3B_PARTITION_CROP_LOSS_CPU_AUDIT_2026_10.md) — four metrics, global crop/SNR gate, replay RNG and actual continuation.

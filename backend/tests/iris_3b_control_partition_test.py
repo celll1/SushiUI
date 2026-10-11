@@ -22,7 +22,7 @@ from core.training.ops.iris_3b_ops import prepare_training_pair
 @pytest.mark.parametrize("normalize",[False,True])
 @pytest.mark.parametrize("checkpointing",[False,True])
 @pytest.mark.parametrize("seam_lambda",[0.,.3])
-def test_control_region_gradients_match_independent_stitched_objective(kind,count,normalize,checkpointing,seam_lambda,replay_probe=False,fail_replay=False,base_format=None,skip_kwargs=None,regularization_options=None):
+def test_control_region_gradients_match_independent_stitched_objective(kind,count,normalize,checkpointing,seam_lambda,replay_probe=False,fail_replay=False,base_format=None,skip_kwargs=None,regularization_options=None,crop_options=None,crop_oracle=None):
     owner,ctx,_,_=fixture()
     if base_format:
         from core.models.iris_3b.quantization import convert_model
@@ -45,6 +45,10 @@ def test_control_region_gradients_match_independent_stitched_objective(kind,coun
         setup_regularization_losses(owner,owner.config)
     owner.use_grad_scaler=False;owner.reconstruction_loss_weight=.35
     owner._collect_concept_sample_loss=True
+    if crop_options:
+        owner.config.update(crop_options);owner.vae=None
+        for key,value in crop_options.items():setattr(owner,key,value)
+        owner._crop_metrics={};owner.log_extra_metric=lambda key,value:owner._crop_metrics.__setitem__(key,value)
     if kind=="standard":
         network=IrisStandardControl(owner.transformer,input_channels=4,conditioning_channels=5,init_from_base=True)
         if checkpointing:network.enable_gradient_checkpointing()
@@ -103,12 +107,16 @@ def test_control_region_gradients_match_independent_stitched_objective(kind,coun
     total=combined.mean()
     for loss in (getattr(owner,'snr_regularization_loss',None),getattr(owner,'energy_regularization_loss',None)):
         if loss is not None:total=total+loss(noisy-sigma*stitched,ctx.latents,sigma.flatten())
+    if crop_options:
+        aux=crop_oracle(owner,stitched,noisy,sigma,ctx.latents,total)
+        if aux is not None:total=total+aux
     scale=.37
     (total*scale*(16 if replay_probe else 1)).backward()
     rng_final=torch.random.get_rng_state()
     if replay_probe:
         image_grad=ctx.latents.grad.clone();ctx.latents.grad=None
         torch.random.set_rng_state(rng_start)
+    elif crop_options:torch.random.set_rng_state(rng_start)
     base_policy=getattr(owner.transformer,"_training_gradient_checkpointing_blocks",None)
     branch_policy=getattr(getattr(network,"branch",None),"_training_gradient_checkpointing_blocks",None)
     if fail_replay:
@@ -120,6 +128,10 @@ def test_control_region_gradients_match_independent_stitched_objective(kind,coun
         assert getattr(getattr(network,"branch",None),"_training_gradient_checkpointing_blocks",None)==branch_policy
         return
     result=backward_regions(owner,ctx,plan=plan,backward_scale=scale)
+    if crop_options:
+        assert torch.equal(torch.random.get_rng_state(),rng_final)
+        for key,value in owner._expected_crop_metrics.items():
+            torch.testing.assert_close(torch.as_tensor(owner._crop_metrics[key]),value,rtol=1e-4,atol=1e-7)
     if replay_probe:
         assert replay_modes==[False]*count+[True]*count
         assert torch.equal(torch.random.get_rng_state(),rng_final)
@@ -161,6 +173,8 @@ def test_actual_partition_control_update_sample_save_and_resume(tmp_path,monkeyp
         save_every_n_steps=1,sample_every_n_steps=1,sample_prompts=[{"positive":"fox"}],
         sample_width=32,sample_height=32,sample_steps=2,sample_sampler="euler",enable_bucketing=False,
         base_resolutions=[32],latent_encoding_mode="onthefly_gpu",text_encoding_mode="cpu_prefetch")
+    from core.models.iris_3b.training_contract import CROP_LOSS_KEYS
+    options.update({key:value for key,value in (extra_options or {}).items() if key in CROP_LOSS_KEYS})
     owner=trainer();frozen=deepcopy(owner.transformer.state_dict());initial=deepcopy(owner.controlnet.state_dict())
     try:
         owner.train([data],total_steps=2,**options)

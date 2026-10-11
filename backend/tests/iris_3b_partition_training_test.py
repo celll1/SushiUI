@@ -14,7 +14,7 @@ from core.training.arch.base_arch import TrainStepContext
 @pytest.mark.parametrize('count',[2,4])
 @pytest.mark.parametrize('halo',[0,2])
 @pytest.mark.parametrize('weight',[0.,.35,1.])
-def test_core_weighted_loss_all_parameter_and_bridge_gradients(count,halo,weight,monkeypatch,skip_kwargs=None,regularization_options=None):
+def test_core_weighted_loss_all_parameter_and_bridge_gradients(count,halo,weight,monkeypatch,skip_kwargs=None,regularization_options=None,crop_options=None,crop_oracle=None,canvas_shape=None):
     owner,ctx,_,_=fixture()
     owner.config=dict(dit_partition_training_enabled=True,dit_partition_mode='fixed',
         dit_partition_fixed_count=count,dit_partition_halo_tokens=halo,dit_partition_profile=True,
@@ -31,7 +31,11 @@ def test_core_weighted_loss_all_parameter_and_bridge_gradients(count,halo,weight
         setup_regularization_losses(owner,owner.config)
     owner.reconstruction_loss_weight=weight
     owner.mixed_precision=False;owner.use_grad_scaler=False;owner._collect_concept_sample_loss=True
-    ctx.latents=torch.randn(2,3,16,24).clamp(-1,1)
+    ctx.latents=torch.randn(2,3,*(canvas_shape or (16,24))).clamp(-1,1)
+    if crop_options:
+        owner.config.update(crop_options);owner.vae=None
+        for key,value in crop_options.items():setattr(owner,key,value)
+        owner._crop_metrics={};owner.log_extra_metric=lambda key,value:owner._crop_metrics.__setitem__(key,value)
     ctx.text_embeddings=ctx.text_embeddings.detach().clone().requires_grad_()
     ctx.timesteps=torch.tensor([.2,.7])
     reference=deepcopy(owner.transformer);other_text=ctx.text_embeddings.detach().clone().requires_grad_()
@@ -40,14 +44,16 @@ def test_core_weighted_loss_all_parameter_and_bridge_gradients(count,halo,weight
         calls.append(tuple(images.shape));return noise.clone()
     monkeypatch.setattr('core.training.ops.iris_3b_ops.training_noise_like',noise_once)
     plan=training_plan(owner,ctx.latents)
-    flow=RectifiedFlow(owner.iris_3b_config.flow,tokens=4*6)
+    patch=owner.iris_3b_config.model.patch_size
+    flow=RectifiedFlow(owner.iris_3b_config.flow,tokens=ctx.latents.shape[-2]*ctx.latents.shape[-1]//patch**2)
     indices=(ctx.timesteps*owner.iris_3b_config.flow.num_train_timesteps).long()
     noisy,time=flow.schedule.add_noise(ctx.latents,noise,indices)
     sigma=flow.schedule.sigma_at(indices).view(-1,1,1,1);target=noise-ctx.latents
     totals=torch.zeros(3);pred_items=torch.zeros(2);combined_items=torch.zeros(2);objective=0.
     p=owner.iris_3b_config.model.patch_size
     crop=lambda value,box:value[...,p*box.top:p*box.bottom,p*box.left:p*box.right]
-    stitched=torch.zeros_like(ctx.latents) if regularization_options else None
+    stitched=torch.zeros_like(ctx.latents) if regularization_options or crop_options else None
+    rng_start=torch.random.get_rng_state()
     for region in plan.regions:
         output=reference(crop(noisy,region.input),time,other_text,y_mask=ctx.attention_mask,
             partition_input=IrisPartitionInput(plan.full_height,plan.full_width,region.input,noisy),
@@ -62,15 +68,28 @@ def test_core_weighted_loss_all_parameter_and_bridge_gradients(count,halo,weight
         totals+=fraction*torch.stack((combined.mean(),error.mean(),reconstruction.mean())).detach()
         pred_items+=fraction*error.detach();combined_items+=fraction*combined.detach()
         objective=objective+fraction*combined.mean()
+    crop_main=None
+    if crop_options:
+        crop_main=(1-weight)*(stitched-target).square().mean()+weight*(noisy-sigma*stitched-ctx.latents).square().mean()
     if stitched is not None:
-        for loss in (owner.snr_regularization_loss,owner.energy_regularization_loss):
+        for loss in (getattr(owner,'snr_regularization_loss',None),getattr(owner,'energy_regularization_loss',None)):
             if loss is not None:
                 aux=loss(noisy-sigma*stitched,ctx.latents,sigma.flatten())
                 objective=objective+aux;totals[0]+=aux.detach()
+                if crop_main is not None:crop_main=crop_main+aux
+    if crop_options:
+        aux=crop_oracle(owner,stitched,noisy,sigma,ctx.latents,crop_main)
+        if aux is not None:objective=objective+aux;totals[0]+=aux.detach()
+    rng_end=torch.random.get_rng_state()
     scale=.37/2
     (objective*scale).backward()
+    if crop_options:torch.random.set_rng_state(rng_start)
     result=backward_regions(owner,ctx,plan=plan,backward_scale=scale)
-    assert calls==[(2,3,16,24)]
+    assert calls==[tuple(ctx.latents.shape)]
+    if crop_options:
+        assert torch.equal(torch.random.get_rng_state(),rng_end)
+        for key,value in owner._expected_crop_metrics.items():
+            torch.testing.assert_close(torch.as_tensor(owner._crop_metrics[key]),value,rtol=1e-4,atol=1e-7)
     torch.testing.assert_close(torch.tensor(result),totals,rtol=1e-6,atol=1e-7)
     torch.testing.assert_close(owner._last_loss_per_sample,pred_items,rtol=1e-6,atol=1e-7)
     torch.testing.assert_close(owner._pending_concept_sample_loss,combined_items,rtol=1e-6,atol=1e-7)
@@ -117,9 +136,11 @@ def test_real_iris_partition_updates_checkpoint_and_optimizer_resume(tmp_path,mo
         if (extra_options or {}).get('regularization_type'):
             from core.training.losses.regularization import setup_regularization_losses
             setup_regularization_losses(trainer,trainer.config)
+        from core.models.iris_3b.training_contract import CROP_LOSS_KEYS
+        crop_options={key:value for key,value in (extra_options or {}).items() if key in CROP_LOSS_KEYS}
         trainer.train([data],num_epochs=steps,total_steps=steps,batch_size=1,optimizer_type='adamw',
             multi_noise_timesteps=2,gradient_accumulation_steps=2,save_every_n_steps=2,sample_every_n_steps=0,
-            enable_bucketing=False,base_resolutions=[32],text_encoding_mode='pre_encoded_cache',latent_encoding_mode='onthefly_gpu')
+            enable_bucketing=False,base_resolutions=[32],text_encoding_mode='pre_encoded_cache',latent_encoding_mode='onthefly_gpu',**crop_options)
     try:
         before=deepcopy(owner.transformer.state_dict())
         run(owner,2)

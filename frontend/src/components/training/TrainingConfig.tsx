@@ -7046,8 +7046,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <p className="text-xs text-gray-500">
                   Shares full-image noise and timesteps; each pixel contributes once through its core.
                   Local attention changes the training objective. CUDA memory, speed and quality remain unmeasured.
-                  Requires conventional backward. Block swap, REPA, TREAD, folded BlockSkip,
-                  crop decode loss are pending. SNR/Energy regularization preserves full-image statistics with a second forward pass per region. Native stochastic depth shares one mask across all regions and Control branches, including seam replay.
+                  Requires conventional backward. Block swap, REPA, TREAD and folded BlockSkip are pending. Native RGB crop loss chooses one full-image crop with the selected metric and SNR band; it uses a second forward pass per region shared with seam and regularization replay. SNR/Energy regularization preserves full-image statistics with a second forward pass per region. Native stochastic depth shares one mask across all regions and Control branches, including seam replay.
                   Standard and LLLite Control support aligned conditions and full-image outpaint loss normalization.
                   Outpaint seam-gradient loss includes region boundaries. Nonzero seam weights add a second forward pass per region.
                 </p>
@@ -8855,7 +8854,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             </div>
             <p className="text-xs text-gray-400 mt-1">
               {isIris3BModel
-                ? "Applies reconstruction loss to a crop of predicted RGB and target pixels. No VAE or decode margin is used. LPIPS requires crops and images at least 32 pixels per side; quality effects need validation."
+                ? "Applies reconstruction loss to a crop of predicted RGB and target pixels. No VAE or decode margin is used. Region training chooses one full-image crop and uses a second forward pass per region, shared with seam and regularization replay. LPIPS requires crops and images at least 32 pixels per side; quality effects need validation."
                 : "Decodes a context-padded crop into pixel space to apply auxiliary reconstruction loss without whole-image decode overhead."}
             </p>
             {(params.crop_decode_loss_enable ?? schemaTrainingDefaults?.crop_decode_loss_enable) && (

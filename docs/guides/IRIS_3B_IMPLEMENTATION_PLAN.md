@@ -733,3 +733,15 @@ subsets are recorded in the [regularization receipt](../audits/IRIS_3B_PARTITION
 API/OpenAPI/frontend help is synchronized. This supersedes earlier region
 regularization pending notes; the remaining refused region combinations and
 official GPU/owner frontend acceptance remain pending.
+
+### Full-image region crop loss (2026-10-12)
+
+RGB crop loss now chooses one rectangle on the full reconstructed image with the
+existing MSE/L1/YCbCr DC/LPIPS metrics and shifted-sigma SNR band. The auxiliary
+canvas derivative and sequential replay are shared with seam/regularization; the
+final RNG snapshot includes crop selection. CPU oracles, cached LPIPS, actual
+native/residual/hybrid Full/LoRA, Standard/LLLite and global-summary subsets are
+in the [crop receipt](../audits/IRIS_3B_PARTITION_CROP_LOSS_CPU_AUDIT_2026_10.md).
+API/OpenAPI and both frontend panels are synchronized. This supersedes earlier
+region crop pending notes; other refused combinations, official GPU and owner
+frontend acceptance remain pending.

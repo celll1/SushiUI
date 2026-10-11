@@ -16166,13 +16166,13 @@ class TrainingRunCreateRequest(BaseModel):
     gradient_routing_ve: bool = False  # Block TE gradient when batch has reference images
 
     # Parameter change tracking
-    param_tracking: bool = False  # Track per-component parameter change norms
+    param_tracking: bool = Field(default=TRAINING_DEFAULTS["param_tracking"], description="Track trainable component update norms and cumulative drift on CPU. Iris Control tracks its Control branch and any trainable decoder; branch metrics use dedicated extra series rather than frozen RGB-base columns.")
     param_tracking_interval: int = Field(
         default=TRAINING_DEFAULTS["param_tracking_interval"], ge=1
     )  # Compute tracking every N steps
 
     # Priority training
-    priority_training: Optional[Dict[str, Any]] = None  # Inline priority training config
+    priority_training: Optional[Dict[str, Any]] = Field(default=TRAINING_DEFAULTS["priority_training"], description="Inline caption/tag priority entries and epoch-start repetition multiplier. Iris Control forwards this setting through the real runner and preserves its resume ordering identity.")
     concept_batch_order: ConceptBatchOrderRequest = Field(default_factory=ConceptBatchOrderRequest)
 
     @model_validator(mode="after")

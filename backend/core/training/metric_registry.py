@@ -72,6 +72,14 @@ _ITEM_RATE = {"family": "other", "scale_group": "items_per_second", "range": _AU
 _TOKEN_RATE = {"family": "other", "scale_group": "tokens_per_second", "range": _AUTO_0, "sampling": "dense"}
 
 EXTRA_METRIC_DEFS = {
+    "param_update_norm_controlnet": {
+        "label": "Update (Control branch)", "color": "#a78bfa", "dashed": False,
+        "family": "param_change", "scale_group": "param_update", "range": _AUTO_0, "sampling": "periodic",
+    },
+    "param_cumulative_drift_controlnet": {
+        "label": "Drift (Control branch)", "color": "#a78bfa", "dashed": True,
+        "family": "param_change", "scale_group": "param_drift", "range": _AUTO_0, "sampling": "periodic",
+    },
     "sn_refiner_delta_rel": {
         "label": "SenseNova refiner Δ/x₀", "color": "#a78bfa",
         "dashed": True, **_GUIDANCE_REL,

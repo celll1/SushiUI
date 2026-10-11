@@ -1360,7 +1360,12 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     if (incoming.priority_training) {
       setPriorityEnabled(true);
       const entries = incoming.priority_training.entries || [];
-      setPriorityText(entries.map((e: any) => typeof e === "string" ? e : JSON.stringify(e)).join("\n"));
+      setPriorityText(entries.map((e: any) => {
+        if (typeof e === "string") return e;
+        if (e && typeof e.caption_contains === "string") return `caption:${e.caption_contains}`;
+        if (e && Array.isArray(e.tags)) return e.tags.join(", ");
+        return JSON.stringify(e);
+      }).join("\n"));
       setPriorityMultiplier(incoming.priority_training.multiplier || 1);
     }
     if (incoming.concept_batch_order) {
@@ -9423,6 +9428,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               type="checkbox"
               id="param-tracking"
               checked={Boolean(paramTracking)}
+              disabled={paramTracking === undefined}
               onChange={(e) => updateParam("param_tracking", e.target.checked)}
               className="w-4 h-4 text-blue-600 bg-gray-700 border-gray-600 rounded focus:ring-blue-500"
             />
@@ -9430,6 +9436,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               Track per-component parameter change norms (Update Norm / Cumulative Drift)
             </label>
           </div>
+          {isIris3BModel && trainingMethod === "controlnet" && (
+            <p className="text-xs text-gray-500">Tracks the Control branch and any trainable decoder. Frozen RGB-base and Vision weights are excluded.</p>
+          )}
 
           {paramTracking && (
             <div>

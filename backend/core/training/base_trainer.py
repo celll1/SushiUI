@@ -15970,9 +15970,9 @@ class BaseTrainer(ABC):
         vision_encoder_path: Optional[str] = None,
         vision_encoder_lr: Optional[float] = None,
         gradient_routing_ve: bool = False,
-        param_tracking: bool = False,
-        param_tracking_interval: int = 100,
-        priority_training: Optional[Dict] = None,
+        param_tracking: bool = _TRAINING_DEFAULTS["param_tracking"],
+        param_tracking_interval: int = _TRAINING_DEFAULTS["param_tracking_interval"],
+        priority_training: Optional[Dict] = _TRAINING_DEFAULTS["priority_training"],
         concept_batch_order: Optional[Dict] = None,
         resume_dataset_change_policy: str = _TRAINING_DEFAULTS["resume_dataset_change_policy"],
         save_every_n_epochs: int = 0,
@@ -17618,6 +17618,11 @@ class BaseTrainer(ABC):
             if (getattr(self, '_train_vision_encoder', False)
                     and getattr(self, 'vision_encoder', None) is not None):
                 tracked_components['ve'] = self.vision_encoder
+            if self.is_iris_3b and getattr(self, 'controlnet', None) is not None:
+                tracked_components.pop('unet', None)
+                tracked_components['controlnet'] = self.controlnet
+                tracked_components = {name: module for name, module in tracked_components.items()
+                                      if any(p.requires_grad for p in module.parameters())}
             if tracked_components:
                 print(f"{self.log_prefix} [ParamTracker] Initializing "
                       f"(interval={param_tracking_interval} steps, "
@@ -18907,6 +18912,7 @@ class BaseTrainer(ABC):
                 for batch_idx, batch in enumerate(tqdm(
                         occurrence_batches(batches, self.device, rng_owner=self if self.is_iris_3b else None), total=len(batches),
                         desc=f"Epoch {epoch+1}/{num_epochs} ({epoch_steps} steps)")):
+                    _batch_entry_step = global_step
                     _exposure_items = batch
                     self._current_batch_position = (
                         int(batch_idx) + int(getattr(self, "_epoch_batch_offset", 0) or 0)
@@ -21257,6 +21263,9 @@ class BaseTrainer(ABC):
                                         self.writer.add_scalar(f"param/update_norm_{name}", val, global_step)
                                     for name, val in cd.items():
                                         self.writer.add_scalar(f"param/cumulative_drift_{name}", val, global_step)
+                                    if 'controlnet' in un:
+                                        self.log_extra_metric('param_update_norm_controlnet', un['controlnet'])
+                                        self.log_extra_metric('param_cumulative_drift_controlnet', cd['controlnet'])
                                     if self.run_id is not None:
                                         self._log_metrics_to_db(
                                             step=global_step,
@@ -21763,8 +21772,11 @@ class BaseTrainer(ABC):
                 raise
             print(f"{self.log_prefix} Saving checkpoint at step {global_step}, epoch {epoch}...")
 
+            interrupt_cursor = self._epoch_batch_position(batch_idx)
+            if global_step == locals().get('_batch_entry_step', -1):
+                interrupt_cursor -= 1
             bundle_result = self._try_transactional_interrupted_save(
-                global_step, epoch, self._epoch_batch_position(batch_idx), multi_noise_timesteps)
+                global_step, epoch, interrupt_cursor, multi_noise_timesteps)
             if bundle_result is None:
                 # Try to save checkpoint (even if it fails, continue to save state)
                 checkpoint_saved = False
@@ -21783,11 +21795,10 @@ class BaseTrainer(ABC):
                     self._delete_partial_step_artifacts(global_step)
 
                 # Try to save training state (independent of checkpoint save)
-                # Note: If stopped mid-MNT, skip the current batch and resume from next batch
-                # This is acceptable as MNT iterations are gradient accumulation (can skip partial progress)
+                # A stop before the first MNT iteration keeps the current batch.
                 state_saved = False
                 try:
-                    self.save_training_state(step=global_step, epoch=epoch, batch_idx=self._epoch_batch_position(batch_idx), multi_noise_timesteps=multi_noise_timesteps)
+                    self.save_training_state(step=global_step, epoch=epoch, batch_idx=interrupt_cursor, multi_noise_timesteps=multi_noise_timesteps)
                     state_saved = True
                     print(f"{self.log_prefix} Training state saved successfully")
                 except Exception as e:

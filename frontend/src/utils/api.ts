@@ -7804,9 +7804,10 @@ export interface TrainingRunCreateRequest {
   lens_txt_lr_factor?: number;
   // Priority training
   priority_training?: {
-    entries: string[];
+    entries: (string | { tags?: string[]; caption_contains?: string })[];
     multiplier: number;
-  };
+    timing?: "epoch_start";
+  } | null;
   concept_batch_order?: ConceptBatchOrderConfig;
   tread_enable?: boolean;
   tread_drop_ratio?: number;

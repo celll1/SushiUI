@@ -3223,6 +3223,7 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     # Param tracking
     "param_tracking": False,
     "param_tracking_interval": 100,
+    "priority_training": None,
     # ControlNet
     "controlnet_type": "standard",
     "controlnet_pretrained_path": None,

@@ -13,7 +13,7 @@ The plan is [IRIS_3B_IMPLEMENTATION_PLAN.md](IRIS_3B_IMPLEMENTATION_PLAN.md).
 | Reference LoRA | Frozen Vision; transformer, decoder or mixed adapter updates | [Public LoRA CPU](../audits/IRIS_3B_PUBLIC_REFERENCE_LORA_CPU_AUDIT_2026_10.md) |
 | Reference ReLoRA | Floating bases, frozen Vision; complete merged/EMA conditioner companions | [Public ReLoRA CPU](../audits/IRIS_3B_PUBLIC_REFERENCE_RELORA_CPU_AUDIT_2026_10.md) |
 | Reference Control | Standard/LLLite, frozen Vision/RGB base, optional dense decoder; complete v4 continuation | [Public Control CPU](../audits/IRIS_3B_PUBLIC_REFERENCE_CONTROL_CPU_AUDIT_2026_10.md) |
-| Training options | 386 public fields individually evaluated with evidence and refusal scope | [Option census](IRIS_3B_TRAINING_OPTION_CENSUS.md), [machine-readable review](IRIS_3B_TRAINING_OPTION_REVIEW.json) |
+| Training options | 387 central-default fields individually evaluated with evidence and refusal scope | [Option census](IRIS_3B_TRAINING_OPTION_CENSUS.md), [machine-readable review](IRIS_3B_TRAINING_OPTION_REVIEW.json) |
 | Frontend | Types, capabilities/defaults, generation panels and ordered reference transport statically reviewed | Owner build/type-check/browser acceptance pending |
 
 Dense Vision remains Full-only. External Vision paths/routing, complete
@@ -6553,3 +6553,14 @@ previews still rendered, producing incomplete continuation declarations. See
 for actual manager/subprocess/DB acceptance and precise remaining gates. Other
 reference methods' worker lifecycles and live TCP remain pending. Source review
 also found Control worker parameter-tracking/priority forwarding still missing.
+
+
+### Iris Control priority and parameter tracking (2026-10-11)
+
+Control runner now forwards priority/tracking options. The tracker measures the
+trained branch and selected decoder, with dedicated Control update/drift metrics;
+frozen RGB/Vision are excluded. Public stop before the current batch's first MNT
+step no longer skips that batch on restart. See [the implementation table](../audits/IRIS_3B_CONTROL_PRIORITY_TRACKING_CPU_AUDIT_2026_10.md).
+This supersedes the Control forwarding-gap note. Priority's central None default
+adds its evaluation to the census (387 rows); broader epoch/crop priority
+accounting, GPU, uninterrupted equivalence and owner frontend gates remain.

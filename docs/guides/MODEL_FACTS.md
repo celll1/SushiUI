@@ -3796,3 +3796,14 @@ previews still rendered, producing incomplete continuation declarations. See
 for actual manager/subprocess/DB acceptance and precise remaining gates. Other
 reference methods' worker lifecycles and live TCP remain pending. Source review
 also found Control worker parameter-tracking/priority forwarding still missing.
+
+
+### Iris Control priority and parameter tracking (2026-10-11)
+
+Control runner now forwards priority/tracking options. The tracker measures the
+trained branch and selected decoder, with dedicated Control update/drift metrics;
+frozen RGB/Vision are excluded. Public stop before the current batch's first MNT
+step no longer skips that batch on restart. See [the implementation table](../audits/IRIS_3B_CONTROL_PRIORITY_TRACKING_CPU_AUDIT_2026_10.md).
+This supersedes the Control forwarding-gap note. Priority's central None default
+adds its evaluation to the census (387 rows); broader epoch/crop priority
+accounting, GPU, uninterrupted equivalence and owner frontend gates remain.

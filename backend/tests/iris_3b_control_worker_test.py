@@ -14,12 +14,12 @@ from sqlalchemy.orm import sessionmaker
 from api.routes import TrainingRunCreateRequest
 from core.training.training_config import TrainingConfigGenerator
 from core.models.iris_3b.loader import save_model
-from database.models import GalleryBase,DatasetBase,TrainingBase,Dataset,DatasetItem,TrainingRun,TrainingMetrics,TrainingCheckpoint
+from database.models import GalleryBase,DatasetBase,TrainingBase,Dataset,DatasetItem,TrainingRun,TrainingMetrics,TrainingCheckpoint,DatasetCaption
 from iris_3b_native_test import fixture_model
 from iris_3b_full_trainer_test import cpu_threads
 
 
-def setup_worker(root,kind,mode,real_text_encoder=False,reference=False):
+def setup_worker(root,kind,mode,real_text_encoder=False,reference=False,priority_items=False):
     root.mkdir()
     if reference:
         from iris_3b_reference_artifacts_test import fixture
@@ -39,13 +39,22 @@ def setup_worker(root,kind,mode,real_text_encoder=False,reference=False):
         for index,color in enumerate(('red','blue')):
             path=root/f'reference_{index}.png'
             Image.new('RGB',(8,8),color).save(path);references.append(str(path))
+    if priority_items:
+        Image.new('RGB',(32,32),(60,100,80)).save(data/'normal.png')
+        (data/'normal.txt').write_text('blue dog',encoding='utf-8')
     engines=[];sessions=[]
     for name,metadata in [("gallery",GalleryBase.metadata),("datasets",DatasetBase.metadata),("training",TrainingBase.metadata)]:
         engine=create_engine(f"sqlite:///{root/name}.db");metadata.create_all(engine);engines.append(engine);sessions.append(sessionmaker(bind=engine))
     with sessions[1]() as db:
         dataset=Dataset(name="native",path=str(data),unique_id="native-worker")
         db.add(dataset);db.flush()
-        db.add(DatasetItem(dataset_id=dataset.id,base_name="image",image_path=str(data/"image.png"),width=32,height=32,related_images={"reference":references}))
+        item=DatasetItem(dataset_id=dataset.id,base_name="image",image_path=str(data/"image.png"),width=32,height=32,related_images={"reference":references})
+        db.add(item);db.flush()
+        if priority_items:
+            db.add(DatasetCaption(item_id=item.id,caption_type='caption',content='red fox'))
+            normal=DatasetItem(dataset_id=dataset.id,base_name='normal',image_path=str(data/'normal.png'),width=32,height=32,related_images={'reference':[]})
+            db.add(normal);db.flush()
+            db.add(DatasetCaption(item_id=normal.id,caption_type='caption',content='blue dog'))
         dataset_id=dataset.id;db.commit()
     output=root/"run";output.mkdir()
     with sessions[2]() as db:

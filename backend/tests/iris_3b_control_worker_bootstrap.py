@@ -39,6 +39,14 @@ if os.environ.get('IRIS_WORKER_REFERENCE')=='1':
             reference_training_calls.append([[str(path) for path in row or []] for row in rows])
         return original_encode(trainer,prompts,**kwargs)
     iris_3b_ops.encode_prompts=encode_training_references
+training_pixels=[]
+if os.environ.get('IRIS_WORKER_OPTIONS')=='1':
+    from core.training.ops import iris_3b_ops
+    original_step=iris_3b_ops.train_step
+    def tracked_step(trainer,ctx):
+        training_pixels.append(round(float(ctx.latents[0,0,0,0].detach().cpu()+1)*127.5))
+        return original_step(trainer,ctx)
+    iris_3b_ops.train_step=tracked_step
 stop_step=int(os.environ.get("IRIS_WORKER_STOP_AFTER_STEP","0"))
 pause_step=int(os.environ.get("IRIS_WORKER_PAUSE_AFTER_STEP","0"))
 if stop_step or pause_step:
@@ -64,12 +72,23 @@ finally:
     for trainer,before in created:
         for name,value in before.items():assert torch.equal(value,trainer.transformer.state_dict()[name]),name
         assert all(not parameter.requires_grad and parameter.grad is None for parameter in trainer.transformer.parameters())
+    if os.environ.get('IRIS_WORKER_OPTIONS')=='1':
+        import json
+        for trainer,_ in created:
+            tracker=trainer._param_tracker
+            assert tracker is not None
+            receipt=dict(pixels=training_pixels,tracking_interval=tracker.interval,tracking_components=list(tracker.components))
+            (trainer.output_dir/'worker_option_receipt.json').write_text(json.dumps(receipt),encoding='utf-8')
+    expected_references=os.environ.get('IRIS_WORKER_REFERENCE_EXPECTED','1')=='1'
     if reference_states:
-        assert reference_training_calls,'Real worker did not train with dataset references'
         names={Path(p).name for batch in reference_training_calls for row in batch for p in row}
-        assert names=={'reference_0.png','reference_1.png'}
+        if expected_references:
+            assert reference_training_calls,'Real worker did not train with dataset references'
+            assert names=={'reference_0.png','reference_1.png'}
+        else:
+            assert not reference_training_calls,'Normal-only suffix unexpectedly encoded dataset references'
     for vision,before,calls in reference_states:
-        assert calls,'Real worker never encoded reference images'
+        if expected_references:assert calls,'Real worker never encoded reference images'
         assert all(not p.requires_grad and p.grad is None for p in vision.parameters())
         for name,value in before.items():assert torch.equal(value,vision.state_dict()[name]),name
     assert not torch.cuda.is_initialized()

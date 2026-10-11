@@ -52,3 +52,5 @@ A source comparison additionally found Control runner omits param_tracking,
 param_tracking_interval and priority_training when calling trainer.train, although
 Iris Control YAML can retain them. Their direct shared-trainer or request receipts
 do not prove real worker execution. This remains explicit integration work.
+
+Later integration: the Control tracking/priority forwarding gap above is superseded by [the priority/tracking audit](IRIS_3B_CONTROL_PRIORITY_TRACKING_CPU_AUDIT_2026_10.md). Its broader GPU/UI/epoch/crop boundaries remain explicit.

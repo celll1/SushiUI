@@ -24,7 +24,7 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
     from core.model_state_coordinator import ModelStateCoordinator
     from core.pipeline import pipeline_manager
     root=tmp_path/"worker"
-    base,dataset_id,_=setup_worker(root,kind,"outpaint",real_text_encoder=te,reference=reference)
+    base,dataset_id,_=setup_worker(root,kind,"outpaint",real_text_encoder=te,reference=reference,priority_items=True)
     engines={name:create_engine(f"sqlite:///{root/name}.db") for name in ["training","datasets"]}
     sessions={name:sessionmaker(bind=engine) for name,engine in engines.items()}
     monkeypatch.setattr(database,"TrainingSessionLocal",sessions["training"])
@@ -46,7 +46,8 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
         assert Path(cmd[1]).name=="train_runner.py"
         env=dict(kwargs["env"],ROOT_DIR=str(root),IRIS_WORKER_STOP_AFTER_STEP="0",
                  IRIS_WORKER_PAUSE_AFTER_STEP=str(pause["step"]),IRIS_WORKER_REAL_TEXT_ENCODER="1" if te or reference else "0",
-                 IRIS_WORKER_REFERENCE="1" if reference else "0")
+                 IRIS_WORKER_REFERENCE="1" if reference else "0",IRIS_WORKER_OPTIONS="1",
+                 IRIS_WORKER_REFERENCE_EXPECTED="0" if pause["step"]==0 and len(spawned)==2 else "1")
         for name in ["CACHE_DIR","OUTPUTS_DIR","THUMBNAILS_DIR","TRAINING_DIR"]:
             env[name]=str(root/name.lower())
         kwargs["env"]=env
@@ -70,7 +71,8 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
         text_encoding_mode="cpu_prefetch",latent_encoding_mode="swap_onthefly",total_steps=2,
         multi_noise_timesteps=2,gradient_accumulation_steps=2,save_every_n_steps=1,
         sample_every_n_steps=0,sample_width=32,sample_height=32,sample_steps=2,sample_sampler="euler",
-        dataset_configs=[dict(dataset_id=dataset_id,caption_types=[],filters={})])
+        dataset_configs=[dict(dataset_id=dataset_id,caption_types=["caption"],filters={})])
+    payload.update(param_tracking=True,param_tracking_interval=2,priority_training=dict(entries=[dict(caption_contains='red fox')],multiplier=2,timing='epoch_start'))
     if reference:
         payload.update(use_reference_images=True,train_vision_encoder=False,iris_reference_max_tokens=8,
             use_ema=True,ema_decay=.7,sample_prompts=[dict(positive='red fox',negative='blue dog',
@@ -95,6 +97,9 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
             assert duplicate.status_code in [400,409]
             assert len(spawned)==1
             first=await finish();assert first.process.returncode==0
+            import json
+            output=Path(start.json()['run']['output_dir'])
+            assert json.loads((output/'worker_option_receipt.json').read_text(encoding='utf-8'))['pixels']==[100,100]
             state=await client.get(prefix)
             assert state.json()["status"]=="completed" and state.json()["current_step"]==2
             updated=await client.put(prefix,json=payload|dict(total_steps=6,resume_from_checkpoint="latest"))
@@ -115,6 +120,7 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
             await asyncio.wait_for(asyncio.shield(process._monitor_task),timeout=30)
             await asyncio.to_thread(lambda:pool.submit(lambda:None).result())
             assert process.process.returncode==2 and process.is_user_stopped
+            assert json.loads((output/'worker_option_receipt.json').read_text(encoding='utf-8'))['pixels']==[100,100]
             assert not processes.is_live(run_id) and coordinator.snapshot()["activities"]==[]
             state=await client.get(prefix)
             assert state.json()["status"]=="stopped" and state.json()["current_step"]==4
@@ -123,6 +129,10 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
             resumed=await client.post(prefix+"/start")
             assert resumed.status_code==200,resumed.text
             final=await finish();assert final.process.returncode==0
+            receipt=json.loads((output/'worker_option_receipt.json').read_text(encoding='utf-8'))
+            assert receipt['pixels']==[60,60]
+            assert receipt['tracking_interval']==2
+            assert set(receipt['tracking_components'])==({'controlnet','te1'} if te else {'controlnet'})
             state=await client.get(prefix)
             assert state.json()["status"]=="completed" and state.json()["current_step"]==6
             assert state.json()["resumed_from_step"]==4 and state.json()["last_resumed_at"]
@@ -131,6 +141,15 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
             assert metrics.status_code==200
             assert [row["step"] for row in metrics.json()["loss"]]==[1,2,3,4,5,6]
             assert samples.status_code==200 and samples.json()["samples"]
+            values=metrics.json()
+            assert not values['param_update_norm_unet'] and not values['param_cumulative_drift_unet']
+            for key,group in [('param_update_norm_controlnet','param_update'),('param_cumulative_drift_controlnet','param_drift')]:
+                series=values['extra_metrics'][key]
+                assert [point['step'] for point in series]==[2,4,6]
+                assert all(point['value']>0 for point in series)
+                assert values['extra_metric_defs'][key]['family']=='param_change'
+                assert values['extra_metric_defs'][key]['scale_group']==group
+            assert bool(values['param_update_norm_te1']) is te
             final_checkpoint=output/"api_control_step_000006.safetensors"
             assert final_checkpoint.is_file()
             if reference:

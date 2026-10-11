@@ -187,3 +187,5 @@ and must not be referenced as current contracts.
 - [Iris public reference Control CPU implementation table](../audits/IRIS_3B_PUBLIC_REFERENCE_CONTROL_CPU_AUDIT_2026_10.md): Standard/LLLite, optional decoder, schema-v4 continuation and four generation APIs.
 
 - [Iris reference Control real-worker CPU audit](../audits/IRIS_3B_REFERENCE_CONTROL_WORKER_CPU_AUDIT_2026_10.md): runner reference forwarding, actual manager/subprocess/DB stop and latest restart.
+
+- [Iris Control priority/tracking CPU audit](../audits/IRIS_3B_CONTROL_PRIORITY_TRACKING_CPU_AUDIT_2026_10.md): runner options, branch metrics and batch-entry stop continuation.

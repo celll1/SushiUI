@@ -30607,6 +30607,7 @@ components:
         param_tracking:
           type: 'boolean'
           default: false
+          description: Track trainable component update norms and cumulative drift on CPU. Iris Control tracks its Control branch and any trainable decoder; branch metrics use dedicated extra series rather than frozen RGB-base columns.
         param_tracking_interval:
           type: 'integer'
           minimum: 1
@@ -30615,6 +30616,8 @@ components:
           type: 'object'
           additionalProperties: true
           nullable: true
+          default: null
+          description: Inline caption/tag priority entries and epoch-start repetition multiplier. Iris Control forwards this setting through the real runner and preserves its resume ordering identity.
         concept_batch_order:
           $ref: '#/components/schemas/ConceptBatchOrderRequest'
         controlnet_type:

@@ -766,8 +766,8 @@ def _build_train_section(
 
     # Param tracking
     if include_param_tracking:
-        train["param_tracking"] = p.get("param_tracking", False)
-        train["param_tracking_interval"] = p.get("param_tracking_interval", 100)
+        train["param_tracking"] = p.get("param_tracking", TRAINING_DEFAULTS["param_tracking"])
+        train["param_tracking_interval"] = p.get("param_tracking_interval", TRAINING_DEFAULTS["param_tracking_interval"])
 
     # Priority training
     if include_priority_training and p.get("priority_training"):

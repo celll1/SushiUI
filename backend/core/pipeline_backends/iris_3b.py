@@ -162,7 +162,7 @@ class Iris3BMixin:
             with attention_backend(model,params['attention_type']), generation_controls(
                     model,controls,width=width,height=height,device=self.device,manager=controlnet_manager,
                     encoder=encoder,cancelled=lambda:self.cancel_requested) as control, generation_adapters(model,params.get("loras"),
-                    decoder=getattr(encoder,"decoder",None),
+                    decoder=getattr(encoder,"decoder",None),encoder=encoder,
                     resolve_path=lora_manager._resolve_lora_path,
                     warn=lambda message,code:add_warning(message,code)) as adapters, ModelPlacement(model,params,self.device) as placement, generation_styles(model,params,width=width,height=height,seed=seed,
                     cancelled=lambda:self.cancel_requested) as styles, generation_guides(guides,width=width,height=height,

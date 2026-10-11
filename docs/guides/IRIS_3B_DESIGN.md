@@ -6451,3 +6451,15 @@ Control kinds and FP8 formats have bounded CPU evidence. FP16/BF16 text compute
 and prepublication failures are also covered. See [the packed Control audit](../audits/IRIS_3B_PACKED_CONTROL_DECODER_CPU_AUDIT_2026_10.md)
 for the implementation table and temporary dense RAM/GPU/other-operation gates.
 Existing API defaults and frontend quantization controls are unchanged.
+
+### Image-prefix LoRA artifact foundation (2026-10-11)
+
+Reference-enabled adapter exports now record a strict image-prefix recipe,
+frozen eval Vision identity and precision. Resume and generation check that
+contract before restoring/installing branches. Six adapter families across
+transformer-only/text-only/mixed updates have actual tiny-Qwen CPU export,
+sampling-oracle and next-optimizer-step evidence. See [the artifact audit](../audits/IRIS_3B_REFERENCE_ADAPTER_ARTIFACT_CPU_AUDIT_2026_10.md)
+for the bounded implementation table. Public reference-image LoRA API/UI admission,
+shared latest/semantic continuation and native custom-budget negotiation remain
+pending; the existing public guard and census counts are unchanged. Frozen Vision
+is required; dense Vision updates still use Full training.

@@ -91,12 +91,15 @@ def iter_lora_slots(model):
 
 
 @contextmanager
-def generation_adapters(model,configs,*,resolve_path,warn=None,decoder=None):
+def generation_adapters(model,configs,*,resolve_path,warn=None,decoder=None,encoder=None):
     from core.adapters import (AdapterComponent,AdapterSession,AdapterIncompatible,
         PreparedBranch,SHAPE_MISMATCH,build_adapter_branch,lora_branch_dtype)
     def prepare(file):
         if file.metadata.get("model_type")!="iris_3b":
             raise AdapterIncompatible("Iris adapters require model_type=iris_3b metadata")
+        from .reference_adapters import validate_generation
+        try:validate_generation(encoder,file.metadata)
+        except ValueError as exc:raise AdapterIncompatible(str(exc)) from exc
         from .relora_artifacts import META_BASE,resolve_base
         if META_BASE in file.metadata:
             resolve_base(file.path,file.metadata)

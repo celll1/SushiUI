@@ -187,6 +187,8 @@ class Iris3BLoRAAdapter(BaseLoRAAdapter):
             from core.models.iris_3b.lora import TEXT_ADAPTER_CONFIG
             from core.models.iris_3b.text_artifacts import decoder_config
             extra[TEXT_ADAPTER_CONFIG] = json.dumps(decoder_config(self.trainer.text_encoder.config),sort_keys=True)
+        from core.models.iris_3b.reference_adapters import capture as reference_metadata
+        extra.update(reference_metadata(self.trainer))
         return {**extra,**global_metadata(self.trainer.transformer),**model_topology_metadata(self.trainer.transformer),**checkpoint_metadata(self.trainer),"model_type":"iris_3b","modelspec.architecture":"iris_3b","format":"pt",
             "lora_rank":str(self.lora_rank),"lora_alpha":str(self.lora_alpha),
             "step":str(step),"epoch":str(epoch)}

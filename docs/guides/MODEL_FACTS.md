@@ -4038,3 +4038,15 @@ strengthened rerun. See [CPU receipt](../audits/IRIS_3B_PARTITION_BLOCK_SWAP_CPU
 Extra host buffers/blocking copies are required; AdamW/groups0 is the tested
 optimizer scope. Hybrid/fused remains refused; physical CUDA, broader
 compositions and owner UI acceptance remain open.
+
+
+### Iris native folded-region swap follow-up (2026-10-12)
+
+Native Full/LoRA and Standard/LLLite permit Folded BlockSkip with region Block
+Swap using the conventional host-gradient accumulation path. Full/Control
+stitched-core gradients and auxiliaries, MNT/GAS and threshold continuation,
+summary/REPA updates and public setting restoration have bounded CPU evidence.
+See [folded swap audit](../audits/IRIS_3B_PARTITION_FOLDED_BLOCK_SWAP_CPU_AUDIT_2026_10.md).
+Non-region/foreign folded swap, residual/hybrid folding and fused region updates
+remain refused. Host RAM/blocking copy costs persist; physical CUDA, broader
+compositions and owner frontend acceptance remain pending. UI help is corrected.

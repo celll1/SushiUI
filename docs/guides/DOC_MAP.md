@@ -234,6 +234,7 @@ and must not be referenced as current contracts.
 
 - [Iris full-image region RGB crop loss](../audits/IRIS_3B_PARTITION_CROP_LOSS_CPU_AUDIT_2026_10.md) — four metrics, global crop/SNR gate, replay RNG and actual continuation.
 
+- [Iris native folded-region Block Swap](../audits/IRIS_3B_PARTITION_FOLDED_BLOCK_SWAP_CPU_AUDIT_2026_10.md) — folded full/middle ownership, auxiliary gradients, threshold/MNT/GAS continuation and public settings.
 - [Iris region Block Swap](../audits/IRIS_3B_PARTITION_BLOCK_SWAP_CPU_AUDIT_2026_10.md) — host gradient accumulation, mutable CPU-engine continuation, threshold fallback and strengthened REPA body oracle.
 - [Iris region REPA](../audits/IRIS_3B_PARTITION_REPA_CPU_AUDIT_2026_10.md) — one full-image teacher grid, core alignment, scaler gradients and projector continuation.
 

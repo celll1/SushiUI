@@ -50,4 +50,4 @@ def test_served_iris_control_capabilities_reach_frontend_without_stale_pins(tmp_
     result=subprocess.run([node,"--test","frontend/tests/iris-control-capability-contract.test.cjs"],
         env=environment,text=True,capture_output=True,timeout=60)
     assert result.returncode==0,result.stdout+result.stderr
-    assert "# pass 7" in result.stdout and "# skipped 0" in result.stdout
+    assert "# pass 8" in result.stdout and "# skipped 0" in result.stdout

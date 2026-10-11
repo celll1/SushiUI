@@ -2822,8 +2822,7 @@ class BaseTrainer(ABC):
                     f"blockskip_front/back must be >= 0 (got front={_bs_front}, "
                     f"back={_bs_back})."
                 )
-            # Mutual exclusion: these all rewrite the block loop / stream and cannot
-            # compose with BlockSkip's precompute+reconstruct.
+            # Folded spans cannot share token routing or stochastic depth.
             if self.tread_config is not None:
                 raise ValueError(
                     "blockskip_enable is mutually exclusive with tread_enable "
@@ -2834,7 +2833,13 @@ class BaseTrainer(ABC):
                     "blockskip_enable is mutually exclusive with block_skip_rate "
                     "(stochastic depth). Enable only one."
                 )
+            _folded_region_swap = False
             if self.blocks_to_swap > 0:
+                from core.model_loader import ModelLoader
+                if ModelLoader.detect_model_type(self.model_path) == "iris_3b":
+                    from core.models.iris_3b.partition_training import config_value
+                    _folded_region_swap = config_value(_tc,"training_enabled")
+            if self.blocks_to_swap > 0 and not _folded_region_swap:
                 raise ValueError(
                     "blockskip_enable requires blocks_to_swap=0. BlockSkip already "
                     "removes the skipped blocks from the backward graph; the "

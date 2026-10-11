@@ -17,9 +17,13 @@ def validate(options, depth=None):
     method=options.get("training_method")
     if method not in (None,"full","full_finetune","lora","controlnet"):
         raise ValueError("Iris folded BlockSkip supports full fine-tune, LoRA and native Control")
-    for key in ("tread_enable","block_skip_rate","blocks_to_swap"):
+    for key in ("tread_enable","block_skip_rate"):
         if options.get(key,TRAINING_DEFAULTS[key]):
             raise ValueError(f"Iris folded BlockSkip cannot combine with {key}")
+    if options.get("blocks_to_swap",TRAINING_DEFAULTS["blocks_to_swap"]):
+        from .partition_training import config_value
+        if not config_value(options,"training_enabled"):
+            raise ValueError("Iris folded BlockSkip with Block Swap requires region training")
     return front,back
 
 

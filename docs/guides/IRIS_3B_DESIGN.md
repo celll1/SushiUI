@@ -25,6 +25,7 @@ The plan is [IRIS_3B_IMPLEMENTATION_PLAN.md](IRIS_3B_IMPLEMENTATION_PLAN.md).
 | Region Block Swap | Native/residual Full/LoRA and Standard/LLLite; fixed weights across regions, host gradient accumulation and conventional AdamW continuation CPU subsets; threshold fallback | [Region Block Swap CPU](../audits/IRIS_3B_PARTITION_BLOCK_SWAP_CPU_AUDIT_2026_10.md); hybrid/fused refused, physical CUDA / owner UI pending |
 | Region REPA | One full-image teacher grid and area-weighted core alignment; native/residual/hybrid Full/LoRA and Standard/LLLite Control, projector ownership/save/latest CPU subsets | [Region REPA CPU](../audits/IRIS_3B_PARTITION_REPA_CPU_AUDIT_2026_10.md); official GPU / owner UI and broader compositions pending |
 | Native region TREAD | One cached local route per region shared with Control and auxiliary replay; routed-span dropout exclusion, mixed/no-op region handling and actual continuation CPU subsets | [Region TREAD CPU](../audits/IRIS_3B_PARTITION_TREAD_CPU_AUDIT_2026_10.md); official GPU / owner UI pending |
+| Native region folded BlockSkip + Block Swap | Fixed weights through folded full/middle passes; Full/LoRA and Standard/LLLite gradients, auxiliaries, MNT/GAS/threshold continuation and summary/REPA CPU subsets | [Folded swap CPU](../audits/IRIS_3B_PARTITION_FOLDED_BLOCK_SWAP_CPU_AUDIT_2026_10.md); conventional CPU-capable optimizer/groups0, physical CUDA / owner UI pending |
 | Native region folded BlockSkip | Folded trunk and Control branch execution through core loss and auxiliary replay; front/back/both-edge gradient and actual continuation CPU subsets | [Region BlockSkip CPU](../audits/IRIS_3B_PARTITION_BLOCKSKIP_CPU_AUDIT_2026_10.md); official GPU / owner UI pending |
 | Native region stochastic depth | One full-canvas mask shared across regions and Control/seam replay; native Full/LoRA, global-summary updates and Standard/LLLite lifecycles; residual/hybrid remain refused | [Region stochastic-depth CPU](../audits/IRIS_3B_PARTITION_STOCHASTIC_DEPTH_CPU_AUDIT_2026_10.md); official GPU / owner UI pending |
 | Region SNR/Energy regularization | Original full-image statistics through canvas derivative and sequential replay; Full/LoRA native/residual/hybrid, Standard/LLLite, seam/dropout and trained-summary CPU subsets | [Region regularization CPU](../audits/IRIS_3B_PARTITION_REGULARIZATION_CPU_AUDIT_2026_10.md); official GPU / owner UI pending |
@@ -6803,3 +6804,17 @@ transfer gates remain. Extra host buffers/blocking copies are required; tested
 optimizer AdamW, groups0. Hybrid/fused, physical CUDA and broader compositions
 remain pending or refused as stated in the receipt. Public Control config now
 forwards memory settings, and frozen U-Net Control honors checkpoint replay.
+
+
+## Folded native regions with Block Swap (2026-10-12)
+
+Native Full/LoRA and Standard/LLLite region training now permits Folded BlockSkip
+with host-accumulated Block Swap. Weights remain fixed through the no-grad full
+pass and middle replay until the conventional optimizer boundary. The
+[CPU receipt](../audits/IRIS_3B_PARTITION_FOLDED_BLOCK_SWAP_CPU_AUDIT_2026_10.md)
+records gradient/RNG/auxiliary ownership, actual MNT/GAS and threshold fallback,
+summary/REPA continuation and public setting restoration. It supersedes older
+native region folded-swap refusals only for this scope. Other architectures,
+non-region folding, residual/hybrid folding and fused updates remain refused.
+GPU/performance/quality, extended packed/reference compositions and owner UI
+remain open. Frontend folded help no longer incorrectly disables region training.

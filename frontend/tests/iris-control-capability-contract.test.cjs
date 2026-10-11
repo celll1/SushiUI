@@ -37,20 +37,24 @@ for (const mode of ['swap_onthefly', 'onthefly_gpu', 'pre_encoded_cache']) {
       { blocks_to_swap: 3, num_optimizer_groups: 4, dit_partition_training_enabled: false, qwen_partition_training_enabled: false },
       { blocks_to_swap: 0, num_optimizer_groups: 0, dit_partition_training_enabled: true, qwen_partition_training_enabled: false },
       { blocks_to_swap: 0, num_optimizer_groups: 0, dit_partition_training_enabled: false, qwen_partition_training_enabled: true },
+      { dit_partition_training_enabled: true, blocks_to_swap: 1, num_optimizer_groups: 0,
+        blockskip_enable: true, blockskip_front: 1, blockskip_back: 0, block_swap_h2d_only: false },
+      { dit_partition_training_enabled: false, qwen_partition_training_enabled: true, blocks_to_swap: 1,
+        num_optimizer_groups: 0, blockskip_enable: true, blockskip_front: 1, blockskip_back: 0 },
     ];
     for (const profile of profiles) {
       const params = { bucket_strategy: 'resize', crop_augment_enable: false, tread_enable: false,
-        torch_compile: 'off', latent_encoding_mode: mode, ...profile };
+        torch_compile: 'off', train_vision_encoder: false, latent_encoding_mode: mode, ...profile };
       for (const geometry of ['resize', 'crop', 'random_crop']) {
         assert.deepEqual(adjust({ ...params, bucket_strategy: geometry, crop_augment_enable: true }), []);
       }
       assert.deepEqual(adjust(params), []);
-      if (profile.blocks_to_swap > 0) {
+      if (profile.blocks_to_swap > 0 && !profile.blockskip_enable) {
         assert.deepEqual(adjust({ ...params, tread_enable: true }), []);
         assert.deepEqual(adjust({ ...params, block_skip_rate: .35 }), []);
         assert.deepEqual(adjust({ ...params, tread_enable: true, block_skip_rate: .35 }), []);
       }
-      assert.deepEqual(adjust({ ...params, blocks_to_swap: 0, tread_enable: true, block_skip_rate: .2, torch_compile: "default" }), []);
+      if (!profile.blockskip_enable) assert.deepEqual(adjust({ ...params, blocks_to_swap: 0, tread_enable: true, block_skip_rate: .2, torch_compile: "default" }), []);
       const entries = exportsObject.trainingRequiredValues(caps, 'iris_3b', 'controlnet', params);
       for (const key of Object.keys(profile)) assert.equal(entries[key], undefined);
       for (const feature of ['block_swap', 'fused_optimizer_groups', 'folded_blockskip']) {
@@ -61,7 +65,7 @@ for (const mode of ['swap_onthefly', 'onthefly_gpu', 'pre_encoded_cache']) {
 }
 test('served Iris Control schema still adjusts invalid geometry and encoding modes', { skip: !caps }, () => {
   const params = { bucket_strategy: 'unknown', crop_augment_enable: true, tread_enable: true,
-    torch_compile: 'default', latent_encoding_mode: 'unknown' };
+    torch_compile: 'default', train_vision_encoder: false, latent_encoding_mode: 'unknown' };
   assert.deepEqual(adjust(params), [['bucket_strategy', 'resize'], ['latent_encoding_mode', 'swap_onthefly']]);
 });
 for (const options of [{ preservingRestoredRecipe: true }, { capabilitiesReady: false },
@@ -69,3 +73,11 @@ for (const options of [{ preservingRestoredRecipe: true }, { capabilitiesReady: 
   test('served Iris Control contract leaves deferred/restored config untouched ' + JSON.stringify(options),
     { skip: !caps }, () => { assert.deepEqual(adjust({ bucket_strategy: 'crop' }, options), []); });
 }
+
+
+test('served Iris Control freezes dense Vision without clearing folded-region swap', { skip: !caps }, () => {
+  const params = { bucket_strategy: 'resize', latent_encoding_mode: 'onthefly_gpu',
+    train_vision_encoder: true, blocks_to_swap: 1, num_optimizer_groups: 0,
+    dit_partition_training_enabled: true, blockskip_enable: true, blockskip_front: 1, blockskip_back: 0 };
+  assert.deepEqual(adjust(params), [['train_vision_encoder', false]]);
+});

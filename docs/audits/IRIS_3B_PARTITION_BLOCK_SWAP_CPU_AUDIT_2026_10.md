@@ -78,3 +78,9 @@ from owner build/type-check/browser acceptance. No server was started/restarted.
 Official-weight CUDA memory/performance/quality, BF16/packed optimizer behavior,
 reference/learned-summary and combined routing/folding/dropout/outpaint swap
 matrices, live TCP/WebSocket workers and owner frontend acceptance remain open.
+
+
+The subsequent [native folded-region swap audit](IRIS_3B_PARTITION_FOLDED_BLOCK_SWAP_CPU_AUDIT_2026_10.md)
+supersedes the earlier folded BlockSkip + Block Swap refusal for Iris native
+region training with conventional host-gradient accumulation. Existing GPU,
+foreign/non-region, residual/hybrid and extended-composition boundaries remain.

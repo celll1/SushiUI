@@ -50,3 +50,9 @@ performance/quality remain pending. CPU fixtures do not accept every packing,
 reference, compiled, topology or worker composition. Region REPA/TREAD/Block Swap
 and folded residual/hybrid combinations remain refused. Main is untouched and
 no server was started or restarted.
+
+
+The subsequent [native folded-region swap audit](IRIS_3B_PARTITION_FOLDED_BLOCK_SWAP_CPU_AUDIT_2026_10.md)
+supersedes the earlier folded BlockSkip + Block Swap refusal for Iris native
+region training with conventional host-gradient accumulation. Existing GPU,
+foreign/non-region, residual/hybrid and extended-composition boundaries remain.

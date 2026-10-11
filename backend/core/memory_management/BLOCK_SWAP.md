@@ -9,7 +9,7 @@ All weight streaming uses `offload_transfer_engine.py`.
 | Generation explicit block loops | `FrozenSequentialTransferEngine` | none |
 | Generation hook units | `FrozenModuleOffloadConductor` / `FrozenBranchedLayerOffloadConductor` | none |
 | Frozen-base/LoRA FLUX.2 | `FrozenLruTransferEngine` | none |
-| Mutable training blocks | `MutableLruTransferEngine` through `LayerOffloadConductor` | after fused update |
+| Mutable training blocks | `MutableLruTransferEngine` through `LayerOffloadConductor` | after fused update or Iris region host-gradient collection |
 | SenseNova branch bundles | `MutableLruTransferEngine` through `BranchedLayerOffloadConductor` | method-aware |
 
 The mutable path is wired for Iris-3B, Z-Image, Anima, Lens, Ideogram 4, MiniT2I,
@@ -37,8 +37,14 @@ AdamW full/LoRA save/resume is verified. Iris hybrid swap remains refused; see
 
 - `blocks_to_swap > 0`;
 - `gradient_checkpointing = true` for mutable training;
-- a fused-backward optimizer or fused optimizer groups;
+- a fused-backward optimizer or fused optimizer groups, except Iris region training;
 - `block_swap_ring_size >= 1` (`2` is the default).
+
+Iris native/residual region training instead uses a conventional CPU-capable
+optimizer with zero groups and host managed-gradient accumulation. Native
+folded BlockSkip composes with that region path; weights remain fixed through
+its full/middle passes. Extra host buffers and blocking copies are required.
+Physical CUDA acceptance remains pending; see the Iris design receipts.
 
 SenseNova requires ring size 2 or greater because a mixed-token decoder call
 can use both branch bundles of one physical layer simultaneously.
@@ -46,8 +52,8 @@ Its generation conductor fixes the ring at exactly two slots; its mutable
 training conductor accepts larger rings.
 
 The architecture setup refuses mutable swap without checkpointing. Optimizer
-setup separately refuses combinations that would update CPU parameters or retain
-all gradients.
+setup retains the fused-update restrictions outside the Iris host-accumulated
+region path.
 
 Mutable release tracks graph-task leaf participation and completed accumulation
 before accepting cleared gradients as optimizer completion. Leaf nodes are

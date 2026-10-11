@@ -14698,6 +14698,10 @@ components:
                 reason: "the generation branch is the artefact: SenseNovaLoRAAdapter refuses to save an understanding-only LoRA, since inference applies both branches from one file"
                 methods: [lora]
             iris_3b:
+              train_vision_encoder:
+                value: false
+                reason: Iris reference LoRA/ReLoRA/Control keep dense Qwen Vision frozen
+                methods: [lora, relora, controlnet]
               bucket_strategy:
                 value: resize
                 reason: Native Iris Control replays the target resize/crop transforms on its conditions
@@ -28282,9 +28286,7 @@ components:
             ring-weighted outpaint maps and full-image loss normalization. Control
             outpaint seam-gradient loss includes region boundaries. Nonzero seam
             weights add a second forward pass per region. SNR/Energy regularization uses full-canvas statistics and a second forward pass per region. Native RGB crop loss chooses one full-image crop with the existing metric and SNR band. Both auxiliary paths share a second forward pass per region. Native stochastic depth shares one mask across regions and Control branches, including seam replay. Sampling remains full-frame.
-            Local attention changes the objective relative to full-frame attention. Iris
-            native folded BlockSkip supports Full/LoRA and Standard/LLLite Control,
-            including full-canvas auxiliary replay; residual/hybrid folded combinations remain refused.
+            Local attention changes the objective relative to full-frame attention. Iris native folded BlockSkip supports Full/LoRA and Standard/LLLite Control, including full-canvas auxiliary replay and region Block Swap with host gradient accumulation and a conventional CPU-capable optimizer with zero groups; residual/hybrid folded combinations remain refused.
             Native Iris TREAD selects one local route per region and reuses it through Control and auxiliary replay; stochastic depth excludes active routed spans. Region REPA uses one full-image teacher grid and area-weighted core alignment for native/residual/hybrid Full/LoRA and Standard/LLLite Control. Iris region Block Swap supports native/residual Full/LoRA and Standard/LLLite Control with CUDA, checkpointing, mutable H2D/D2H policy and a conventional CPU-capable optimizer with zero optimizer groups. Streamed gradients accumulate on CPU before one optimizer update; this requires additional host memory and blocking gradient transfers. Token-threshold full-frame fallback retains the original full-frame objective. Hybrid Block Swap and fused backward remain refused. Physical CUDA Block Swap acceptance is pending.
         dit_partition_mode:
           type: string
@@ -29527,10 +29529,14 @@ components:
             memory. Skipped parameters remain in optimizer groups but receive no gradient.
             Supported for LoRA, full fine-tune and native Iris Standard/LLLite
             Control. ReLoRA and other ControlNet architectures are unsupported.
-            Mutually exclusive with tread_enable, block_skip_rate and
-            blocks_to_swap. Iris folds both image and text streams, replays middle
-            dropout randomness, and keeps pixel refinement trainable. Residual/hybrid
-            Iris topology and region-training combinations are unsupported; REPA captures
+            Mutually exclusive with tread_enable and block_skip_rate. Block Swap is
+            supported only for native Iris with region training enabled, a conventional
+            CPU-capable optimizer and zero optimizer groups; host gradients preserve
+            fixed weights through the folded full pass and middle replay. Other
+            Block Swap combinations remain refused. Iris folds both image and text
+            streams, replays middle dropout randomness and keeps pixel refinement
+            trainable. Native Iris supports region training; residual/hybrid folded
+            topology remains refused. REPA captures
             must lie in the middle. Iris Control shares the folded base/branch span.
             Default off.
         blockskip_front:

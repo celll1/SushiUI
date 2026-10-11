@@ -5582,6 +5582,10 @@ class BaseTrainer(ABC):
             "gauss_next": random_state[2],
         }
         if getattr(self, "is_iris_3b", False):
+            from core.models.iris_3b.reference_resume import STATE_KEY, capture as capture_reference
+            reference_resume = capture_reference(self)
+            if reference_resume is not None:
+                state_serializable[STATE_KEY] = reference_resume
             if self.config.get("training_method") == "controlnet":
                 state_serializable["iris_control_condition_seed"] = self.run_seed
             outer_rng=getattr(self,"_occurrence_outer_rng",None)
@@ -5647,6 +5651,9 @@ class BaseTrainer(ABC):
                     print(f"{self.log_prefix} Using legacy training state file: {state_file.name}")
 
         if not state_file.exists():
+            if getattr(self, "is_iris_3b", False):
+                from core.models.iris_3b.reference_resume import validate as validate_reference_resume
+                validate_reference_resume(self, None)
             print(f"{self.log_prefix} No training state file found: {state_file.name}")
             self._resume_scheduler_step = None
             self._resume_optimizer_update_step = 0
@@ -5661,6 +5668,9 @@ class BaseTrainer(ABC):
 
         with open(state_file, 'r') as f:
             state = json.load(f)
+        if getattr(self, "is_iris_3b", False):
+            from core.models.iris_3b.reference_resume import validate as validate_reference_resume
+            validate_reference_resume(self, state)
 
         # Captured here rather than in train()'s two resume branches: both call
         # this, and both then reach the fast-forward through the same helper.
@@ -16199,6 +16209,8 @@ class BaseTrainer(ABC):
             )
             use_reference_images = True
 
+        if self.is_iris_3b:
+            self._iris_reference_enabled = use_reference_images
         if self.is_iris_3b and use_reference_images:
             from core.models.iris_3b.training_references import reference_capable
             if not reference_capable(self.iris_3b_encoder):

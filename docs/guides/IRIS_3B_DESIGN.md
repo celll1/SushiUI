@@ -6326,3 +6326,18 @@ remaining status counts are unchanged. Earlier385-option receipts are historical
 Final source-loading regression receipt:319 CPU cases in117.09 seconds; changed
 backend py_compile and real imports passed with CUDA uninitialized. Frontend
 static review completed; owner build/type-check/browser acceptance is pending.
+
+### Reference Full semantic continuation update (2026-10-11)
+
+Full reference state now records the validated complete conditioning recipe and
+hash, effective reference switch and actual trainable parameter names/shapes.
+Missing receipts or semantic/ownership changes are refused before checkpoint
+scheduler/RNG/optimizer restoration; native legacy state remains supported.
+See [the continuation audit](../audits/IRIS_3B_REFERENCE_RESUME_CPU_AUDIT_2026_10.md).
+This closes the conditioning/ownership state gap, while complete dataset/content
+and interrupted-window acceptance, public admission, preview/generation,
+external Vision and other methods/GPU/UI remain in scope.
+
+Continuation verification:122 combined CPU cases in69.86 seconds, followed by
+8 strengthened receipt/runner cases in4.75 seconds. Real imports and compilation
+passed with CUDA uninitialized; public/GPU/owner gates remain open.

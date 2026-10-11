@@ -64,8 +64,9 @@ this is not owner build/type-check or browser acceptance.
 
 ## Remaining gates
 
-Ordinary generation image-prefix transport and Vision-bundle loading are still
-pending; the ordinary generation loader refuses such bundles. Other-method
+Ordinary generation image-prefix transport remains pending. The later
+[generation-loading audit](IRIS_3B_REFERENCE_GENERATION_LOADING_CPU_AUDIT_2026_10.md)
+supersedes this receipt's historical ordinary Vision-bundle loader refusal. Other-method
 Vision ownership/adapters, external Vision source and gradient routing remain
 unimplemented. Recipe/layout receipts do not establish a complete dataset byte
 manifest or every interrupted concept/GAS window. Official-weight GPU resource,

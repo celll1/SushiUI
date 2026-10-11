@@ -3712,3 +3712,14 @@ substitute admission. UI controls are wired and statically reviewed; official
 weights/GPU, owner build/type-check/browser, ordinary generation prefix and
 Vision-bundle loading remain pending. See
 [the public Full audit](../audits/IRIS_3B_PUBLIC_REFERENCE_FULL_CPU_AUDIT_2026_10.md).
+
+### Ordinary reference bundle generation loading (2026-10-11)
+
+The public Iris loader now recognizes learned Vision bundles and restores their
+strict dense decoder/Vision/processor recipe for ordinary text generation.
+Compatible text-encoder overrides retain learned Vision and atomically restore
+the original bundle on reset; mismatched processors refuse. Single/sharded
+Txt2Img/Img2Img/Inpaint and override ownership have actual tiny-Qwen CPU evidence.
+See [the generation-loading audit](../audits/IRIS_3B_REFERENCE_GENERATION_LOADING_CPU_AUDIT_2026_10.md). This supersedes the earlier
+ordinary-loader refusal; public ordered image-prefix generation API/UI transport
+and official-weight GPU acceptance remain pending.

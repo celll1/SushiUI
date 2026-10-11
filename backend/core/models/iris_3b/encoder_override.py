@@ -40,8 +40,20 @@ def select_encoder(owner, path):
     selected = inspect_encoder(path, cfg)
     if selected == owner._override_te_path:
         return
-    from .loader import load_text_encoder
-    replacement = load_text_encoder(components["config"], selected, selected)
+    from .training_references import reference_capable
+    if reference_capable(components["text_encoder"]):
+        from dataclasses import replace
+        from .reference_encoder import IrisReferenceTextEncoder
+        from .reference_loading import preflight_source
+        from .reference_artifacts import reference_artifact, restore_components
+        from .text_artifacts import decoder_artifact
+        source = components["text_encoder"]
+        local, budget = preflight_source(replace(cfg, pretrained=selected), source.max_reference_tokens)
+        replacement = IrisReferenceTextEncoder(local, max_reference_tokens=budget, device="cpu")
+        restore_components(replacement, reference_artifact(source), decoder_artifact(replacement.decoder))
+    else:
+        from .loader import load_text_encoder
+        replacement = load_text_encoder(components["config"], selected, selected)
     if original is None:
         owner._original_te.append({"mode": "iris_3b", "encoder": components["text_encoder"],
             "tokenizer": components["tokenizer"], "config": components["config"].text_encoder})

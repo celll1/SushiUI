@@ -231,7 +231,8 @@ def load_components(path, *, dtype=torch.bfloat16, text_encoder_path=None, text_
     from .reference_artifacts import FLAG_KEY
     _, weights, prefixed = inspect_package(path)
     if prefixed and read_metadata(str(weights)).get(FLAG_KEY) == 'true':
-        raise ValueError('Iris reference checkpoint requires the reference-capable loader; public operation wiring is pending')
+        return load_reference_components(path, dtype=dtype, text_encoder_path=text_encoder_path,
+            text_encoder_base_path=text_encoder_base_path)
     model, cfg = load_model(path, dtype=dtype)
     encoder = load_text_encoder(cfg, text_encoder_base_path or path, text_encoder_path)
     _, weights, prefixed = inspect_package(path)

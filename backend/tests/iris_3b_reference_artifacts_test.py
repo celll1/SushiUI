@@ -184,19 +184,16 @@ def test_vision_tensor_export_is_strict_and_does_not_publish(tmp_path, bad):
         export_component((state, recipe), dtype)
 
 
-def test_public_native_loader_refuses_reference_before_weight_loading_and_legacy_stays_native(tmp_path, monkeypatch):
-    from core.models.iris_3b import loader
+def test_public_loader_selects_reference_bundle_and_legacy_stays_native(tmp_path):
     model, cfg, encoder = fixture(tmp_path)
     reference = save_model(model, cfg, tmp_path / 'ref.safetensors', reference_encoder=encoder)
     native = save_model(model, cfg, tmp_path / 'native.safetensors')
     assert type(load_components(native, dtype=torch.float32)['text_encoder']).__name__ == 'IrisTextEncoder'
     with pytest.raises(ValueError, match='declared Vision bundle'):
         load_reference_components(native, dtype=torch.float32)
-    def forbidden(*args, **kwargs):
-        raise AssertionError('Reference bundle reached native weight loading')
-    monkeypatch.setattr(loader, 'load_model', forbidden)
-    with pytest.raises(ValueError, match='reference-capable loader'):
-        load_components(reference, dtype=torch.float32)
+    loaded = load_components(reference, dtype=torch.float32)
+    assert loaded['reference_recipe'] == encoder.conditioning_recipe()
+    assert type(loaded['text_encoder']).__name__ == 'IrisReferenceTextEncoder'
 
 
 @pytest.mark.parametrize('reserved', [RECIPE_KEY, FLAG_KEY])

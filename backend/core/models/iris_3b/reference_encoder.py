@@ -28,6 +28,10 @@ class IrisReferenceTextEncoder(IrisTextEncoder):
         self.processor = AutoProcessor.from_pretrained(cfg.pretrained, local_files_only=True)
         self.max_reference_tokens = max_reference_tokens
         super().__init__(cfg, device=device)
+        self._validate_processor()
+        self.reference_model.to(self.device).eval().requires_grad_(False)
+
+    def _validate_processor(self):
         if _tokenizer_recipe(self.processor.tokenizer) != _tokenizer_recipe(self.tokenizer):
             raise ValueError('Iris reference processor/tokenizer identity disagrees')
         vision = self.reference_model.config.vision_config
@@ -41,9 +45,47 @@ class IrisReferenceTextEncoder(IrisTextEncoder):
             actual = getattr(self.processor, key, None)
             if type(actual) is not int or actual != getattr(self.reference_model.config, key):
                 raise ValueError(f'Iris reference processor {key} disagrees with Qwen')
-        if max_reference_tokens + self.max_length + self._prefix_len > self.decoder.config.max_position_embeddings:
+        if self.max_reference_tokens + self.max_length + self._prefix_len > self.decoder.config.max_position_embeddings:
             raise ValueError('Iris reference token budget exceeds Qwen context capacity')
-        self.reference_model.to(self.device).eval().requires_grad_(False)
+
+    @classmethod
+    def from_native(cls,source,*,max_reference_tokens,cancelled=None):
+        from .generation_references import check_cancelled
+        from .reference_loading import preflight_source
+        from .text_artifacts import decoder_config
+        from .reference_source import load_vision
+        from transformers import AutoProcessor,Qwen3VLConfig,Qwen3VLModel
+        from transformers.models.qwen3_vl.modeling_qwen3_vl import Qwen3VLVisionModel
+        check_cancelled(cancelled)
+        if source.decoder.training or any(p.requires_grad for p in source.decoder.parameters()):
+            raise ValueError('Iris generation reference promotion requires a frozen eval decoder')
+        cfg,budget=preflight_source(source.cfg,max_reference_tokens)
+        local=Qwen3VLConfig.from_pretrained(cfg.pretrained,local_files_only=True)
+        if decoder_config(local.text_config)!=decoder_config(source.decoder.config):
+            raise ValueError('Iris reference source disagrees with loaded decoder configuration')
+        local._attn_implementation=cfg.attn_implementation
+        with torch.random.fork_rng(devices=[]):
+            with torch.device('meta'):parent=Qwen3VLModel(local)
+            with torch.device('cpu'):
+                vision=Qwen3VLVisionModel(local.vision_config)
+            transient=[(module,key,value) for module in vision.modules() for key,value in module._buffers.items()
+                       if key in module._non_persistent_buffers_set]
+            vision.to(dtype=getattr(torch,cfg.dtype))
+            # HF keeps nonpersistent rotary buffers in their constructor precision.
+            for module,key,value in transient:module._buffers[key]=value
+        result=cls.__new__(cls)
+        result.__dict__.update(source.__dict__)
+        result.cfg=cfg
+        result.processor=AutoProcessor.from_pretrained(cfg.pretrained,local_files_only=True)
+        result.max_reference_tokens=budget
+        parent.language_model=source.decoder
+        parent.visual=vision
+        parent.training=False
+        result.reference_model=parent
+        result._validate_processor()
+        load_vision(vision,cfg.pretrained,cancelled=cancelled)
+        check_cancelled(cancelled)
+        return result
 
     def _retain_components(self, model):
         self.reference_model = model.model

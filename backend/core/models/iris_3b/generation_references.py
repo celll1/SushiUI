@@ -39,21 +39,9 @@ def ensure_reference_encoder(owner,*,cancelled=None):
     source=components['text_encoder']
     if reference_capable(source):
         return source
-    from .reference_loading import preflight_source
     from .reference_encoder import IrisReferenceTextEncoder
-    from .conditioning_contract import conditioning_contract
-    from .text_artifacts import decoder_config
-    cfg,budget=preflight_source(source.cfg,None)
-    replacement=IrisReferenceTextEncoder(cfg,max_reference_tokens=budget,device='cpu')
-    if (conditioning_contract(replacement)!=conditioning_contract(source) or
-            decoder_config(replacement.decoder.config)!=decoder_config(source.decoder.config)):
-        raise ValueError('Iris reference source disagrees with the loaded decoder conditioning')
+    replacement=IrisReferenceTextEncoder.from_native(source,max_reference_tokens=None,cancelled=cancelled)
     check_cancelled(cancelled)
-    # Reuse learned or runtime-packed decoder parameters without dequantizing them.
-    replacement.reference_model.language_model=source.decoder
-    replacement.decoder=source.decoder
-    if hasattr(source,'_iris_decoder_checkpoint_identity'):
-        replacement._iris_decoder_checkpoint_identity=source._iris_decoder_checkpoint_identity
     components['text_encoder']=replacement
     components['tokenizer']=replacement.tokenizer
     components['config'].text_encoder=replacement.cfg

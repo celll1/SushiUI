@@ -6412,3 +6412,14 @@ uploads, persistence and queue/loop File snapshots; owner UI/build is pending.
 See [the public reference generation audit](../audits/IRIS_3B_REFERENCE_GENERATION_API_CPU_AUDIT_2026_10.md) for the 134-case
 CPU receipt, temporary promotion RAM cost and remaining composition/GPU gates.
 Earlier public image-prefix generation transport refusals are superseded.
+
+### Selective native reference source (2026-10-11)
+
+Native image-prefix generation now constructs the Qwen parent on meta, retains
+the existing learned/runtime-packed decoder, and loads source Vision only.
+Safetensors avoids language tensor reads and language-only shards. PyTorch zip
+uses mmap; old non-zip fallback still reads full source storage. FP16/BF16
+nonpersistent rotary buffers match the full loader.120 CPU cases passed;
+official source RSS/GPU and owner UI acceptance remain pending. See
+[the selective-source audit](../audits/IRIS_3B_SELECTIVE_REFERENCE_SOURCE_CPU_AUDIT_2026_10.md). Earlier duplicate-decoder promotion
+cost notes are superseded for Safetensors sources.

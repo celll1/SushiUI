@@ -1,5 +1,7 @@
 # Iris ordered reference generation API/UI CPU audit (2026-10-11)
 
+> The later [selective-source audit](IRIS_3B_SELECTIVE_REFERENCE_SOURCE_CPU_AUDIT_2026_10.md) supersedes the duplicate full-decoder promotion cost below. Old PyTorch fallback and official resource/UI gates remain open.
+
 Iris now consumes the existing ordered multipart ref_images field in ordinary
 Txt2Img, Img2Img, Inpaint and spatial Outpaint. Positive Qwen image-prefix
 conditioning is separate from RGB Reference Guide and diagnostic GT. CFG/NAG

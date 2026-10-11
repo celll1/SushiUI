@@ -111,9 +111,11 @@ def test_cancelled_promotion_preserves_live_owner_and_decoder(tmp_path,monkeypat
     path=save_model(model,cfg,tmp_path/'source.safetensors')
     instance=owner();instance.iris_3b_components=load_components(path,dtype=torch.float32)
     before=dict(instance.iris_3b_components);text_cfg=before['config'].text_encoder
-    original=IrisReferenceTextEncoder.__init__;cancel=[False]
-    def construct(self,*args,**kwargs):original(self,*args,**kwargs);cancel[0]=True
-    monkeypatch.setattr(IrisReferenceTextEncoder,'__init__',construct)
+    from core.models.iris_3b import reference_source
+    original=reference_source.load_vision;cancel=[False]
+    def construct(*args,**kwargs):
+        result=original(*args,**kwargs);cancel[0]=True;return result
+    monkeypatch.setattr(reference_source,'load_vision',construct)
     with pytest.raises(IrisCancelled):ensure_reference_encoder(instance,cancelled=lambda:cancel[0])
     assert all(instance.iris_3b_components[key] is value for key,value in before.items())
     assert before['config'].text_encoder is text_cfg

@@ -178,3 +178,12 @@ partitionではnative full-canvas RoPE、patch-to-pixel対応、halo/core loss�
   `実装済・CPU確認のみ・GPU確認済・要owner確認・非対応・非適用` を区別する。
 - 各段階はdiffレビューと適切な検証後にimperative summaryとagent trailerでcommitする。
   mainへのmergeはこの計画コミットでは行わない。
+
+### Generation placement update (2026-10-11)
+
+Generation Block Swap is wired through the immutable shared conductor, including
+main/pixel units, residual/hybrid models, scheduled encoder phase suspension,
+request cleanup, and all four frontend panels. Loaded-model metadata supplies
+the exact slider maximum and clamps persisted settings. CPU transport acceptance
+is recorded in the generation-swap audit; official-weight CUDA/encoder/Control
+combinations and owner frontend build/browser acceptance remain open.

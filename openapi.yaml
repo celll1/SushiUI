@@ -16265,11 +16265,11 @@ components:
         enable_block_swap:
           type: boolean
           default: false
-          description: "Enable CPU/GPU block swap offloading for the diffusion backbone."
+          description: "Enable CPU/GPU block swap offloading for the diffusion backbone. Iris streams immutable main and pixel blocks on CUDA; scheduled GPU text encoding suspends and rebuilds placement."
         blocks_to_swap:
           type: integer
           default: 20
-          description: "Number of transformer/U-Net blocks to offload to CPU when block swap is enabled."
+          description: "Number of transformer/U-Net blocks to offload to CPU when block swap is enabled. Iris accepts 0 through the loaded generation_block_swap_max (27 for official weights)."
           example: 20
         use_pinned_memory:
           type: boolean
@@ -21060,6 +21060,11 @@ components:
       type: object
       additionalProperties: true
       properties:
+        generation_block_swap_max:
+          type: integer
+          minimum: 0
+          description: Loaded Iris main plus pixel block count minus one; generation swap must leave at least one execution unit resident.
+          example: 27
         loaded_video_constraints:
           $ref: '#/components/schemas/LoadedVideoConstraints'
         generation_available:

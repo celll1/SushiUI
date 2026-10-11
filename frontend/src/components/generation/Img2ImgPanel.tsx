@@ -64,7 +64,7 @@ import {
   chainSegmentProvenance,
 } from "@/utils/videoChain";
 import { migrateLoopGenerationConfig, computeLoopDecodeDirective } from "@/utils/loopGenerationInheritance";
-import { getSamplers, getScheduleTypes, Img2VidParams, Txt2VidParams, MiniMaxH3Keyframe, MiniMaxH3References, Ref2VidParams, OutpaintVideoParams, Aud2AudParams, aud2audMusic3RepaintModes, toBase64, LoRAConfig, ControlNetConfig, generateTIPOPrompt, cancelGeneration, unetQuantizationOptions, normalizeUnetQuantization, transformerQuantizationLabel, archSupportsFeature, archDisplayName, normalizeVideoFrames, fitVideoCanvas, videoCanvasRule, videoCanvasAxisBounds, videoMinInferenceSteps, videoCanvasExceedsEnvelope, planVideoChain, snapUpValidVideoFrameCount, effectiveSegmentFrames, VideoChainManifest, VIDEO_BLOCK_SWAP_MAX } from "@/utils/api";
+import { getSamplers, getScheduleTypes, Img2VidParams, Txt2VidParams, MiniMaxH3Keyframe, MiniMaxH3References, Ref2VidParams, OutpaintVideoParams, Aud2AudParams, aud2audMusic3RepaintModes, toBase64, LoRAConfig, ControlNetConfig, generateTIPOPrompt, cancelGeneration, unetQuantizationOptions, normalizeUnetQuantization, normalizeIrisGenerationSwap, transformerQuantizationLabel, archSupportsFeature, archDisplayName, normalizeVideoFrames, fitVideoCanvas, videoCanvasRule, videoCanvasAxisBounds, videoMinInferenceSteps, videoCanvasExceedsEnvelope, planVideoChain, snapUpValidVideoFrameCount, effectiveSegmentFrames, VideoChainManifest, VIDEO_BLOCK_SWAP_MAX } from "@/utils/api";
 import { useActiveTraining } from "@/hooks/useActiveTraining";
 import { useSmoothProgress } from "@/hooks/useSmoothProgress";
 import { useGenerationPanelProgress, useRestoreImageOnCancel } from "@/hooks/useGenerationPanelProgress";
@@ -679,6 +679,14 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
   // Keep the legacy response shape locally while reading the shared SSOT. This
   // panel no longer issues its own GET /models/current on mount or model change.
   const currentModelInfo = modelInfo ? { loaded: true, model_info: modelInfo } : null;
+  useEffect(() => {
+    setParams((prev) => {
+      const next = normalizeIrisGenerationSwap(currentModelInfo?.model_info?.type,
+        currentModelInfo?.model_info?.generation_block_swap_max, prev.enable_block_swap, prev.blocks_to_swap);
+      return next.enable_block_swap === prev.enable_block_swap && next.blocks_to_swap === prev.blocks_to_swap
+        ? prev : { ...prev, ...next };
+    });
+  }, [currentModelInfo?.model_info?.type, currentModelInfo?.model_info?.generation_block_swap_max]);
   // Drop a persisted unet_quantization the loaded architecture does not offer
   // (e.g. fp8_e4m3fn carried over onto a krea2 model): otherwise the <select>
   // holds a value absent from its options and renders blank, while the panel
@@ -4034,7 +4042,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
               </div>
             )}
 
-            {archSupportsFeature(archCapabilities, loadedArch, "block_swap") && (
+            {archSupportsFeature(archCapabilities, loadedArch, "block_swap") && currentModelInfo?.model_info?.generation_block_swap_max !== 0 && (
             <>
             <div className="flex items-center gap-2 mt-4">
               <input
@@ -4053,7 +4061,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
                 <Slider
                   label="Blocks to Swap"
                   min={1}
-                  max={29}
+                  max={currentModelInfo?.model_info?.generation_block_swap_max ?? 29}
                   step={1}
                   value={params.blocks_to_swap || 20}
                   onChange={(e) => setParams({ ...params, blocks_to_swap: parseInt(e.target.value) })}

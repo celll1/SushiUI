@@ -60,7 +60,7 @@ import {
   LoRAConfig,
   ControlNetConfig,
   unetQuantizationOptions,
-  normalizeUnetQuantization,
+  normalizeUnetQuantization, normalizeIrisGenerationSwap,
   transformerQuantizationLabel,
   videoOutpaintPlacements,
   audioOutpaintPlacements,
@@ -624,6 +624,14 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
   const [isMounted, setIsMounted] = useState(false);
   const [isInitialLoad, setIsInitialLoad] = useState(true);
   const currentModelInfo = modelInfo ? { loaded: true, model_info: modelInfo } : null;
+  useEffect(() => {
+    setParams((prev) => {
+      const next = normalizeIrisGenerationSwap(currentModelInfo?.model_info?.type,
+        currentModelInfo?.model_info?.generation_block_swap_max, prev.enable_block_swap, prev.blocks_to_swap);
+      return next.enable_block_swap === prev.enable_block_swap && next.blocks_to_swap === prev.blocks_to_swap
+        ? prev : { ...prev, ...next };
+    });
+  }, [currentModelInfo?.model_info?.type, currentModelInfo?.model_info?.generation_block_swap_max]);
   // Drop a persisted unet_quantization the loaded architecture does not offer
   // (e.g. fp8_e4m3fn carried over onto a krea2 model): otherwise the <select>
   // holds a value absent from its options and renders blank, while the panel
@@ -4233,6 +4241,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                       </label>
                     </div>
 
+                    {archSupportsFeature(archCapabilities, loadedArchType, "block_swap") && currentModelInfo?.model_info?.generation_block_swap_max !== 0 && (<>
                     <div className="flex items-center gap-2 mt-4">
                       <input
                         type="checkbox"
@@ -4250,7 +4259,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                         <Slider
                           label="Blocks to Swap"
                           min={1}
-                          max={29}
+                          max={currentModelInfo?.model_info?.generation_block_swap_max ?? 29}
                           step={1}
                           value={params.blocks_to_swap || 20}
                           onChange={(e) => setParams({ ...params, blocks_to_swap: parseInt(e.target.value) })}
@@ -4280,6 +4289,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                         </p>
                       </div>
                     )}
+                    </>)}
                   </>
                 )}
               </div>

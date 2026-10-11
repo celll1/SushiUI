@@ -125,3 +125,22 @@ test('served Spectrum support reaches all Iris image-panel acceleration paths', 
     assert.equal(ts.createSourceFile(panel+'.tsx',file,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX).parseDiagnostics.length,0);
   }
 });
+
+test('Iris block-swap settings follow loaded execution-unit bounds in all panels', () => {
+  assert.equal(helpers.archSupportsFeature(caps,'iris_3b','block_swap'),true);
+  for (const [arch,max,enabled,count,wantEnabled,wantCount] of [
+    ['iris_3b',27,true,29,true,27], ['iris_3b',2,true,20,true,2],
+    ['iris_3b',0,true,20,false,0], ['iris_3b',27,false,20,false,20],
+    ['iris_3b',undefined,true,29,true,29], ['anima',2,true,29,true,29],
+  ]) {
+    const result=helpers.normalizeIrisGenerationSwap(arch,max,enabled,count);
+    assert.equal(result.enable_block_swap,wantEnabled);
+    assert.equal(result.blocks_to_swap,wantCount);
+  }
+  for (const panel of ['Txt2ImgPanel','Img2ImgPanel','InpaintPanel','OutpaintPanel']) {
+    const file=fs.readFileSync(path.resolve(__dirname,`../src/components/generation/${panel}.tsx`),'utf8');
+    assert.match(file,/normalizeIrisGenerationSwap\(currentModelInfo/);
+    assert.match(file,/max=\{currentModelInfo\?\.model_info\?\.generation_block_swap_max \?\? 29\}/);
+    assert.match(file,/generation_block_swap_max !== 0 &&/);
+  }
+});

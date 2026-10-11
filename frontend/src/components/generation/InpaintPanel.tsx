@@ -53,7 +53,7 @@ import {
   MASK_WHITE_LUMINANCE_THRESHOLD,
 } from "@/utils/maskConventions";
 import { migrateLoopGenerationConfig, computeLoopDecodeDirective } from "@/utils/loopGenerationInheritance";
-import { getSamplers, getScheduleTypes, InpaintVideoParams, LoRAConfig, ControlNetConfig, MiniMaxH3References, generateTIPOPrompt, cancelGeneration, unetQuantizationOptions, normalizeUnetQuantization, transformerQuantizationLabel, archSupportsFeature, archDisplayName, inpaintVideoDefaultsForArch, fitVideoCanvas, videoCanvasRule, videoCanvasAxisBounds, videoCanvasExceedsEnvelope, largestValidVideoFrameCount, isValidVideoFrameCount, latentGroupSpans, snapRangeToLatentGroups, VIDEO_BLOCK_SWAP_MAX } from "@/utils/api";
+import { getSamplers, getScheduleTypes, InpaintVideoParams, LoRAConfig, ControlNetConfig, MiniMaxH3References, generateTIPOPrompt, cancelGeneration, unetQuantizationOptions, normalizeUnetQuantization, normalizeIrisGenerationSwap, transformerQuantizationLabel, archSupportsFeature, archDisplayName, inpaintVideoDefaultsForArch, fitVideoCanvas, videoCanvasRule, videoCanvasAxisBounds, videoCanvasExceedsEnvelope, largestValidVideoFrameCount, isValidVideoFrameCount, latentGroupSpans, snapRangeToLatentGroups, VIDEO_BLOCK_SWAP_MAX } from "@/utils/api";
 import MiniMaxH3ReferenceSelector, { EMPTY_MINIMAX_H3_REFERENCES, countMiniMaxH3References } from "../common/MiniMaxH3ReferenceSelector";
 import VideoInpaintTimeline from "./VideoInpaintTimeline";
 import VideoMaskPreviewOverlay from "./VideoMaskPreviewOverlay";
@@ -894,6 +894,14 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
   // Keep the legacy response shape locally while reading the shared SSOT. This
   // panel no longer issues its own GET /models/current on mount or model change.
   const currentModelInfo = modelInfo ? { loaded: true, model_info: modelInfo } : null;
+  useEffect(() => {
+    setParams((prev) => {
+      const next = normalizeIrisGenerationSwap(currentModelInfo?.model_info?.type,
+        currentModelInfo?.model_info?.generation_block_swap_max, prev.enable_block_swap, prev.blocks_to_swap);
+      return next.enable_block_swap === prev.enable_block_swap && next.blocks_to_swap === prev.blocks_to_swap
+        ? prev : { ...prev, ...next };
+    });
+  }, [currentModelInfo?.model_info?.type, currentModelInfo?.model_info?.generation_block_swap_max]);
   // Drop a persisted unet_quantization the loaded architecture does not offer
   // (e.g. fp8_e4m3fn carried over onto a krea2 model): otherwise the <select>
   // holds a value absent from its options and renders blank, while the panel
@@ -4888,7 +4896,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
               </div>
             )}
 
-            {archSupportsFeature(archCapabilities, loadedArchType, "block_swap") && (
+            {archSupportsFeature(archCapabilities, loadedArchType, "block_swap") && currentModelInfo?.model_info?.generation_block_swap_max !== 0 && (
             <>
             <div className="flex items-center gap-2 mt-4">
               <input
@@ -4907,7 +4915,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
                 <Slider
                   label="Blocks to Swap"
                   min={1}
-                  max={29}
+                  max={currentModelInfo?.model_info?.generation_block_swap_max ?? 29}
                   step={1}
                   value={params.blocks_to_swap || 20}
                   onChange={(e) => setParams({ ...params, blocks_to_swap: parseInt(e.target.value) })}

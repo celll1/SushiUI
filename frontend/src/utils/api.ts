@@ -462,6 +462,7 @@ export interface MingGlobalSummaryInfo {
 }
 
 export interface ModelInfo {
+  generation_block_swap_max?: number;
   loaded_video_constraints?: VideoConstraints;
   source_type: string;
   source: string;
@@ -2734,6 +2735,7 @@ export {
   isOnGridVideoFrameCount,
   isValidVideoFrameCount,
   normalizeUnetQuantization,
+  normalizeIrisGenerationSwap,
   normalizeVideoFrames,
   transformerQuantizationLabel,
   unetQuantizationOptions,

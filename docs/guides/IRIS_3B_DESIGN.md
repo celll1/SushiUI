@@ -5962,3 +5962,33 @@ Active Spectrum, ControlNet, mutable block offload, training mode and untracked
 dynamic conditioning guard caching with `fbcache_guard`. These cases retain
 actual passes. See `../audits/IRIS_3B_FBCACHE_CPU_AUDIT_2026_10.md` for
 bounded CPU evidence and pending official-weight GPU quality/performance gates.
+
+## Generation Block Swap (2026-10-11)
+
+Iris generation now uses the shared immutable frozen-module conductor for the
+ordered main and pixel blocks. Shared modulation cores and auxiliary rewiring
+modules remain resident. The official 24-main/4-pixel graph accepts 0–27 swapped
+units; zero is a no-op. Invalid booleans/counts/ring settings and active conductor
+replacement are refused before staging. Positive counts require CUDA.
+
+The request owns placement and hook lifetime. Scheduled GPU text encoding
+suspends placement, restores CPU masters, then rebuilds it after the encoder
+returns to CPU. Exception/cancellation teardown restores masters and removes
+hooks before adapter teardown. Frozen generation always uses H2D-only immutable
+masters, regardless of the mutable-training `block_swap_h2d_only` preference.
+Pinned memory and ring size use the existing shared transport options.
+
+| Surface | Implementation | Acceptance boundary |
+|---|---|---|
+| Native generation main + pixel swap | Shared frozen conductor | Real conductor CPU transport oracle; physical CUDA pending |
+| Residual/hybrid generation | Same execution-unit ownership | CPU output/raw-byte parity across floating, INT8, ConvRot, E4M3, E5M2 |
+| Encoder phase suspension | Request-owned release/rebuild | CPU lifecycle verified; scheduled GPU encoder acceptance pending |
+| Cancellation/forward/registration failure | Restore masters/remove hooks | CPU next-request parity verified |
+| Txt2Img/Img2Img/Inpaint/Outpaint | Capability visibility, loaded maximum, persisted-value clamp | Node helper/TSX static contract; owner build/browser pending |
+| Spectrum/FBCache | Spectrum remains available; FBCache guards active conductor | Existing cache regression passes; CUDA combination pending |
+| Control branch | Main model is streamed; Control branch placement is unchanged | Combined CUDA peak-memory acceptance pending |
+
+Loaded model info publishes `generation_block_swap_max`; OpenAPI and frontend
+ModelInfo agree. Other architectures retain their existing slider bounds.
+This does not change mutable training swap restrictions or grant CUDA acceptance
+from a CPU oracle. See `docs/audits/IRIS_3B_GENERATION_SWAP_CPU_AUDIT_2026_10.md`.

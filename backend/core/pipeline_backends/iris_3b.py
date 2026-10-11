@@ -37,7 +37,6 @@ class Iris3BMixin:
         if not self.iris_3b_components:
             raise RuntimeError("Iris-3B is not loaded")
         for key in ("style_transfer", "style_transfers", "vae_path",
-                    "enable_block_swap",
                     "use_torch_compile", "input_latent_id", "vae_tiling"):
             if params.get(key):
                 raise ValueError(f"Iris-3B {key} integration is pending")
@@ -61,6 +60,8 @@ class Iris3BMixin:
         resolve_spectrum(resolved)
         from core.models.iris_3b.fbcache import resolve as resolve_fbcache
         resolve_fbcache(resolved)
+        from core.models.iris_3b.generation_memory import validate as validate_memory
+        validate_memory(self.iris_3b_components["transformer"],resolved,self.device)
         validate_selection(resolved['attention_type'])
         if resolved['attention_impl']!='conduit':
             raise ValueError("Iris attention_impl requires conduit")
@@ -121,12 +122,13 @@ class Iris3BMixin:
             from api.generation_status import add_warning
             from core.extensions.controlnet_manager import controlnet_manager
             from core.models.iris_3b.attention import attention_backend
+            from core.models.iris_3b.generation_memory import ModelPlacement
             with attention_backend(model,params['attention_type']), generation_controls(
                     model,controls,width=width,height=height,device=self.device,manager=controlnet_manager,
                     encoder=encoder) as control, generation_adapters(model,params.get("loras"),
                     decoder=getattr(encoder,"decoder",None),
                     resolve_path=lora_manager._resolve_lora_path,
-                    warn=lambda message,code:add_warning(message,code)) as adapters:
+                    warn=lambda message,code:add_warning(message,code)) as adapters, ModelPlacement(model,params,self.device) as placement:
                 last_state = object()
                 last_conditioning = None
                 def conditioning(index,total):
@@ -134,21 +136,20 @@ class Iris3BMixin:
                     state = adapters.text_adapter_state(index,total)
                     if last_conditioning is None or state != last_state:
                         staged = te_device != 'cpu' and self.device != 'cpu'
-                        if staged:
-                            model.to('cpu')
-                            torch.cuda.empty_cache()
+                        was_staged=placement.suspend() if staged else False
+                        if staged:torch.cuda.empty_cache()
                         result = encode_conditioning(encoder,cfg.text_encoder,params,guidance,te_device,
                             getattr(self,"current_model",None),cache_enabled=not adapters.has_text_adapters)
                         from core.models.iris_3b.vendor.text.base import TextEncoding
                         last_conditioning = tuple(None if value is None else TextEncoding(
                             value.embeddings.detach().to('cpu'),value.mask.detach().to('cpu')) for value in result)
                         last_state = state
-                        if staged:
-                            model.to(self.device)
+                        if was_staged:placement.stage()
                     return last_conditioning
                 adapters.set_step(0,int(params['steps']))
                 positive,negative,nag_negative = conditioning(0,int(params['steps']))
-                model.to(self.device).eval()
+                placement.stage()
+                model.eval()
                 def before_step(index,total):
                     adapters.set_step(index,total)
                     if step_callback is not None:step_callback(index,total)

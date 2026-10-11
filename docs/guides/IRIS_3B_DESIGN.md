@@ -17,6 +17,7 @@ The plan is [IRIS_3B_IMPLEMENTATION_PLAN.md](IRIS_3B_IMPLEMENTATION_PLAN.md).
 | Reference gradient routing | Batch-wide decoder freeze with RGB/Control/Vision gradient paths; public stop/latest worker receipts for all four methods | [Shared-loop CPU](../audits/IRIS_3B_GRADIENT_ROUTING_TRAINING_CPU_AUDIT_2026_10.md), [all-worker CPU](../audits/IRIS_3B_GRADIENT_ROUTING_ALL_WORKER_CPU_AUDIT_2026_10.md) |
 | Separate Vision source | Compatible local Qwen3-VL directory for training and request-scoped generation; retained decoder/tokenizer and rollback; Full keeps checkpoint Vision, frozen adapters/Control reject changed identity | [Training CPU](../audits/IRIS_3B_TRAINING_VISION_SOURCE_CPU_AUDIT_2026_10.md), [Generation CPU](../audits/IRIS_3B_GENERATION_VISION_SOURCE_CPU_AUDIT_2026_10.md), [worker CPU](../audits/IRIS_3B_TRAINING_VISION_SOURCE_WORKER_CPU_AUDIT_2026_10.md) |
 | Saved Full summary base → LoRA | Frozen original summary plus zero-output additive payload, exact summary-base identity; six families and native/residual/hybrid CPU training/generation/resume | [Additive-base CPU](../audits/IRIS_3B_GLOBAL_ADDITIVE_BASE_CPU_AUDIT_2026_10.md) |
+| Packed summary base → additive LoRA | Four packed formats, floating added payload; LoRA/LoHa/LoKr direct cases and native/residual/hybrid shared continuation, native runtime FP8 | [Packed-base CPU](../audits/IRIS_3B_GLOBAL_PACKED_BASE_CPU_AUDIT_2026_10.md) |
 | Training options | 387 central-default fields individually evaluated with evidence and refusal scope | [Option census](IRIS_3B_TRAINING_OPTION_CENSUS.md), [machine-readable review](IRIS_3B_TRAINING_OPTION_REVIEW.json) |
 | Frozen Vision recovery | Same run retries after exact source restoration; LoRA/ReLoRA/Standard/LLLite workers stop at4, resume latest to6 with contiguous loss history and cleared error | [Recovery worker CPU](../audits/IRIS_3B_VISION_SOURCE_RECOVERY_WORKER_CPU_AUDIT_2026_10.md) |
 | Failure diagnostics | Worker reason retained through process monitoring and detail/status APIs; Control latest includes rejected-bundle cause; new start clears stale error | [Source-change worker CPU](../audits/IRIS_3B_VISION_SOURCE_CHANGE_WORKER_CPU_AUDIT_2026_10.md) |
@@ -6740,3 +6741,15 @@ pass CPU checks; OpenAPI/API and UI guidance agree. See
 [additive-base receipt](../audits/IRIS_3B_GLOBAL_ADDITIVE_BASE_CPU_AUDIT_2026_10.md).
 Official GPU, public workers, packed conversion/reference combinations and owner
 UI/build remain pending.
+
+
+### Packed saved summary bases (2026-10-12)
+
+A 26-case CPU matrix accepts INT8/ConvRot/FP8 E4M3/E5M2 original summaries with
+separate floating additive payloads. Direct LoRA/LoHa/LoKr and native/residual/
+hybrid shared LoRA continuation, plus native training-time FP8 companions, pass.
+The summary output layer is genuinely packed; frozen bytes and matching converted
+base identity are verified. See [packed summary receipt](../audits/IRIS_3B_GLOBAL_PACKED_BASE_CPU_AUDIT_2026_10.md).
+Official GPU, BF16 packed compute, public workers, reference/swap compositions and
+owner UI/build remain pending; earlier packed-composition CPU pending notes are
+superseded only for this matrix.

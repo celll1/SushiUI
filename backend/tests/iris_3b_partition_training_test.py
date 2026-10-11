@@ -114,7 +114,9 @@ def test_real_iris_partition_updates_checkpoint_and_optimizer_resume(tmp_path,mo
             if additive:
                 frozen=getattr(owner.transformer,NAME)
                 assert all(not parameter.requires_grad and id(parameter) not in optimizer_ids for parameter in frozen.parameters())
-                assert all(torch.equal(value,before[NAME+'.'+key]) for key,value in frozen.state_dict().items())
+                assert all(value.dtype==before[NAME+'.'+key].dtype and
+                    torch.equal(value.view(torch.uint8),before[NAME+'.'+key].view(torch.uint8))
+                    for key,value in frozen.state_dict().items())
             with safe_open(str(checkpoint),framework='pt',device='cpu') as handle:
                 assert METADATA_KEY in handle.metadata()
                 if additive:assert handle.metadata()[BASE_KEY]==base_identity(owner.transformer)

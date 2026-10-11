@@ -3968,3 +3968,15 @@ pass CPU checks; OpenAPI/API and UI guidance agree. See
 [additive-base receipt](../audits/IRIS_3B_GLOBAL_ADDITIVE_BASE_CPU_AUDIT_2026_10.md).
 Official GPU, public workers, packed conversion/reference combinations and owner
 UI/build remain pending.
+
+
+### Packed saved summary bases (2026-10-12)
+
+A 26-case CPU matrix accepts INT8/ConvRot/FP8 E4M3/E5M2 original summaries with
+separate floating additive payloads. Direct LoRA/LoHa/LoKr and native/residual/
+hybrid shared LoRA continuation, plus native training-time FP8 companions, pass.
+The summary output layer is genuinely packed; frozen bytes and matching converted
+base identity are verified. See [packed summary receipt](../audits/IRIS_3B_GLOBAL_PACKED_BASE_CPU_AUDIT_2026_10.md).
+Official GPU, BF16 packed compute, public workers, reference/swap compositions and
+owner UI/build remain pending; earlier packed-composition CPU pending notes are
+superseded only for this matrix.

@@ -219,3 +219,5 @@ and must not be referenced as current contracts.
 - [Iris BF16 reference Full CPU acceptance](../audits/IRIS_3B_BF16_REFERENCE_CPU_AUDIT_2026_10.md) — six ownership/autocast cases, exact CPU continuation and learned-bundle generation.
 
 - [Iris additive summaries on saved Full bases](../audits/IRIS_3B_GLOBAL_ADDITIVE_BASE_CPU_AUDIT_2026_10.md) — frozen original plus trainable payload, base identity, six families and native/residual/hybrid continuation.
+
+- [Iris packed saved-summary base CPU acceptance](../audits/IRIS_3B_GLOBAL_PACKED_BASE_CPU_AUDIT_2026_10.md) — four formats, floating additive payloads, native/residual/hybrid continuation and FP8 companions.

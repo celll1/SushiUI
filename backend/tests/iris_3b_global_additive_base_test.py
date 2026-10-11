@@ -18,7 +18,7 @@ def prepare(model,cfg,algorithm='lora',decompose=False):
     trainer=owner(model,cfg,algorithm,decompose)
     trainer.weight_dtype=torch.float32
     trainer.config.update(dit_partition_global_adapter_enabled=True,
-        dit_partition_global_rank=3,dit_partition_global_tokens=2)
+        dit_partition_global_rank=getattr(model,NAME).rank,dit_partition_global_tokens=getattr(model,NAME).summary_tokens)
     configure_training(trainer,model)
     LoRATrainer._apply_lora(trainer)
     return trainer

@@ -18,8 +18,12 @@ from core.training.mnt import training_noise_like
 
 
 def load_components(trainer, *, resuming=False):
-    from core.models.iris_3b.training_contract import validate_training_options, resolve_training_attention_impl
+    from core.models.iris_3b.training_contract import (validate_training_options,
+        validate_training_components, resolve_training_attention_impl)
     from core.training.ops.training_method import resolve_training_method
+    validate_training_components(trainer.config)
+    validate_training_components({key: getattr(trainer, key, TRAINING_DEFAULTS[key])
+                                  for key in ('train_text_encoder', 'train_image_encoder')})
     train_te = (getattr(trainer,"train_text_encoder",TRAINING_DEFAULTS["train_text_encoder"]) or
                 trainer.config.get("train_text_encoder",TRAINING_DEFAULTS["train_text_encoder"]))
     validate_training_options(dict(trainer.config,training_method=resolve_training_method(trainer),

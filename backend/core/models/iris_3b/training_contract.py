@@ -21,9 +21,15 @@ def validate_training_components(options):
     pending = ('train_image_encoder', 'train_vision_encoder',
                'use_reference_images', 'gradient_routing_ve')
     for key in pending:
-        if options.get(key, TRAINING_DEFAULTS[key]):
+        value = options.get(key, TRAINING_DEFAULTS[key])
+        if type(value) is not bool:
+            raise ValueError(f'Iris {key} requires a boolean')
+        if value:
             raise ValueError(f'Iris {key} integration is pending; no matching training component is wired')
-    if options.get('vision_encoder_path', TRAINING_DEFAULTS['vision_encoder_path']):
+    path = options.get('vision_encoder_path', TRAINING_DEFAULTS['vision_encoder_path'])
+    if path is not None and not isinstance(path, str):
+        raise ValueError('Iris vision_encoder_path requires a string or null')
+    if path:
         raise ValueError('Iris vision_encoder_path integration is pending; diagnostic reference_image_path '
                          'does not use a vision encoder')
 

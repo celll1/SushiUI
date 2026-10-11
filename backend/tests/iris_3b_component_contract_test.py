@@ -17,7 +17,7 @@ def package(tmp_path):
     return save_model(model,cfg,tmp_path/'iris.safetensors')
 
 
-@pytest.mark.parametrize('method',['lora','full_finetune'])
+@pytest.mark.parametrize('method',['lora','relora','full_finetune','controlnet'])
 @pytest.mark.parametrize('options',OPTIONS)
 @pytest.mark.parametrize('strict',[False,True])
 def test_api_component_refusal(package,method,options,strict):
@@ -77,3 +77,45 @@ def test_config_only_component_request_cannot_be_masked_by_constructor_defaults(
     with pytest.raises(expected,match=pattern):
         cls(model_path=str(package),output_dir=str(tmp_path/'out'),device='cpu',
             weight_dtype='fp32',training_dtype='fp32',mixed_precision=False,train_config={key:True})
+
+
+@pytest.mark.parametrize('key', ['train_image_encoder', 'train_vision_encoder',
+                                 'use_reference_images', 'gradient_routing_ve'])
+@pytest.mark.parametrize('value', [0, 1, None, '', 'false', [], {}])
+def test_raw_component_flags_do_not_silently_bypass_validation(key, value):
+    from core.models.iris_3b.training_contract import validate_training_components
+    with pytest.raises(ValueError, match=f'Iris {key} requires a boolean'):
+        validate_training_components({key: value})
+
+
+@pytest.mark.parametrize('value', [False, 0, 1, [], {}])
+def test_raw_vision_path_type_is_checked(value):
+    from core.models.iris_3b.training_contract import validate_training_components
+    with pytest.raises(ValueError, match='Iris vision_encoder_path requires a string or null'):
+        validate_training_components({'vision_encoder_path': value})
+
+
+def test_default_and_disabled_components_preserve_native_text_training():
+    from core.models.iris_3b.training_contract import validate_training_components
+    for method in ('lora', 'relora', 'full_finetune', 'controlnet'):
+        for path in (None, ''):
+            validate_training_components(dict(training_method=method, train_text_encoder=True,
+                train_image_encoder=False, train_vision_encoder=False, use_reference_images=False,
+                gradient_routing_ve=False, vision_encoder_path=path))
+
+
+@pytest.mark.parametrize('method', ['lora', 'full_finetune'])
+@pytest.mark.parametrize('key', ['train_image_encoder', 'train_vision_encoder',
+                                 'use_reference_images', 'gradient_routing_ve'])
+@pytest.mark.parametrize('value', [0, None, '', []])
+def test_malformed_config_flags_refuse_before_component_loading(package, tmp_path, monkeypatch, method, key, value):
+    from core.training.full_parameter_trainer import FullParameterTrainer
+    from core.training.lora_trainer import LoRATrainer
+    def forbidden(*args, **kwargs):
+        raise AssertionError('Malformed component flags reached weight loading')
+    monkeypatch.setattr('core.models.iris_3b.loader.load_components', forbidden)
+    cls = FullParameterTrainer if method == 'full_finetune' else LoRATrainer
+    with pytest.raises(ValueError, match=f'Iris {key} requires a boolean'):
+        cls(model_path=str(package), output_dir=str(tmp_path / 'out'), device='cpu',
+            weight_dtype='fp32', training_dtype='fp32', mixed_precision=False,
+            train_config={key: value, 'strict_validation': False})

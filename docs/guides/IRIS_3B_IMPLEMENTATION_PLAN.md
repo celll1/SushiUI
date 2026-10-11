@@ -257,3 +257,17 @@ failures warn and revert to eager; native errors and cancellation propagate.
 The central default is unchanged. Public capability and four image panels are
 aligned with workload-dependent compile advice. CPU AOT and composition evidence
 is bounded; physical GPU/Inductor and owner frontend acceptance remain open.
+
+
+### Vision/reference feasibility update (2026-10-11)
+
+Real tiny Qwen Vision/DeepStack caption states can feed the existing Iris RGB
+flow objective with finite decoder/Vision gradients and checkpointing off/on.
+This establishes an extension route; public reference/Vision training, artifacts,
+runner/generation/frontend and physical GPU acceptance are still outstanding.
+Native decoder training is already public, and its stale pending entries in the
+option review have been corrected. Raw component guards now reject malformed
+false-like flags before loading. The ranked remaining implementation plan and
+option table are in
+[the feasibility audit](../audits/IRIS_3B_VISION_REFERENCE_FEASIBILITY_2026_10.md).
+The full requested integration remains active.

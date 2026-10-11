@@ -16163,7 +16163,12 @@ class TrainingRunCreateRequest(BaseModel):
     vision_encoder_path: Optional[str] = None  # Path to SigLIP2 vision encoder safetensors
     train_vision_encoder: bool = False  # Train vision encoder weights
     vision_encoder_lr: Optional[float] = Field(default=None, ge=0)  # Learning rate for vision encoder (defaults to text_encoder_lr)
-    gradient_routing_ve: bool = False  # Block TE gradient when batch has reference images
+    gradient_routing_ve: bool = Field(default=TRAINING_DEFAULTS["gradient_routing_ve"], description=(
+        "Block text-encoder parameter gradients for batches with active reference images. "
+        "Iris requires use_reference_images and preserves Vision and RGB-model gradients through the Qwen decoder; "
+        "decoder checkpoint recomputation is bypassed for those forwards. "
+        "CFG-null batches without active images retain normal decoder learning. "
+        "Changing this policy is refused on reference checkpoint resume."))
 
     # Parameter change tracking
     param_tracking: bool = Field(default=TRAINING_DEFAULTS["param_tracking"], description="Track trainable component update norms and cumulative drift on CPU. Iris Control tracks its Control branch and any trainable decoder; branch metrics use dedicated extra series rather than frozen RGB-base columns.")

@@ -24,9 +24,12 @@ def validate_training_components(options):
         value = options.get(key, TRAINING_DEFAULTS[key])
         if type(value) is not bool:
             raise ValueError(f'Iris {key} requires a boolean')
-        if value and key in ('train_image_encoder', 'gradient_routing_ve'):
+        if value and key == 'train_image_encoder':
             raise ValueError(f'Iris {key} integration is pending; no matching training component is wired')
     references = options.get('use_reference_images', TRAINING_DEFAULTS['use_reference_images'])
+    routing = options.get('gradient_routing_ve', TRAINING_DEFAULTS['gradient_routing_ve'])
+    if routing and not references:
+        raise ValueError('Iris gradient_routing_ve requires use_reference_images=true')
     vision = options.get('train_vision_encoder', TRAINING_DEFAULTS['train_vision_encoder'])
     if references and method not in ('full', 'full_finetune', 'lora', 'relora', 'controlnet'):
         raise ValueError('Iris reference integration requires full_finetune, lora, relora or controlnet; this method is pending')

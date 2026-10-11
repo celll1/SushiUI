@@ -762,7 +762,7 @@ def _build_train_section(
         train["train_vision_encoder"] = p.get("train_vision_encoder", TRAINING_DEFAULTS["train_vision_encoder"])
         if p.get("vision_encoder_lr") is not None:
             train["vision_encoder_lr"] = p["vision_encoder_lr"]
-        train["gradient_routing_ve"] = p.get("gradient_routing_ve", False)
+        train["gradient_routing_ve"] = p.get("gradient_routing_ve", TRAINING_DEFAULTS["gradient_routing_ve"])
 
     # Param tracking
     if include_param_tracking:

@@ -162,7 +162,8 @@ def text_cache_identity(cfg):
 
 def encode_prompts(trainer, prompts, *, requires_grad=False, reference_image_paths=None,
                    cfg_null=None, cancelled=None):
-    from core.models.iris_3b.training_references import load_rows, has_trainable_conditioner
+    from core.models.iris_3b.training_references import (load_rows, has_trainable_conditioner,
+        route_decoder_gradients, routing_enabled, validate_routed_gradient_path)
     encoder = trainer.iris_3b_encoder
     encoder.device = next(encoder.decoder.parameters()).device
     trainable = requires_grad and has_trainable_conditioner(encoder)
@@ -171,13 +172,17 @@ def encode_prompts(trainer, prompts, *, requires_grad=False, reference_image_pat
             trainer._check_stop_requested()
             return False
     with load_rows(encoder, prompts, reference_image_paths, cfg_null, cancelled=cancelled) as (captions, rows):
-        encode = encoder.encode_training if trainable else encoder.encode
-        if rows is None:
-            encoded = encode(captions)
-        else:
-            if next(encoder.vision.parameters()).device != encoder.device:
-                raise ValueError('Iris Vision and decoder must share conditioning residency')
-            encoded = encode(captions, rows, cancelled=cancelled)
+        routed = trainable and rows is not None and routing_enabled(trainer)
+        with route_decoder_gradients(trainer, routed):
+            encode = encoder.encode_training if trainable else encoder.encode
+            if rows is None:
+                encoded = encode(captions)
+            else:
+                if next(encoder.vision.parameters()).device != encoder.device:
+                    raise ValueError('Iris Vision and decoder must share conditioning residency')
+                encoded = encode(captions, rows, cancelled=cancelled)
+        if routed:
+            validate_routed_gradient_path(trainer, encoded.embeddings)
         if cancelled is not None and cancelled():
             from core.models.iris_3b.runtime import IrisCancelled
             raise IrisCancelled('Iris conditioning cancelled')

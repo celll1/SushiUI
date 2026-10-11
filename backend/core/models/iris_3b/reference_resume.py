@@ -23,6 +23,7 @@ def _reference_method(owner):
 
 
 def capture(owner):
+    from .training_references import routing_enabled
     method=_reference_method(owner)
     if method is None:return None
     label={'lora':'LoRA','relora':'ReLoRA','full_finetune':'Full','controlnet':'Control'}[method]
@@ -38,10 +39,10 @@ def capture(owner):
     layout.sort(key=lambda item: item[0])
     if not layout:
         raise ValueError(f'Iris reference {label} continuation requires selected parameters')
-    value=dict(schema_version=1, method=method, reference_enabled=bool(
+    value=dict(schema_version=2, method=method, reference_enabled=bool(
         getattr(owner, '_iris_reference_enabled', owner.config.get('use_reference_images'))), recipe=recipe,
         recipe_sha256=hashlib.sha256(_canonical(recipe).encode('utf-8')).hexdigest(),
-        trainable_parameters=layout)
+        trainable_parameters=layout, gradient_routing_ve=routing_enabled(owner))
     if method in ('lora','relora','controlnet'):
         from .reference_adapters import capture as adapter_metadata,read
         value['reference_adapter']=read(adapter_metadata(owner))
@@ -59,10 +60,15 @@ def validate(owner, state):
         return
     if current is None:
         raise ValueError(f'Iris reference {label} resume requires reference-conditioned {label} selection')
+    if isinstance(saved, dict) and type(saved.get('schema_version')) is int and saved['schema_version'] == 1:
+        if 'gradient_routing_ve' in saved:
+            raise ValueError(f'Invalid Iris reference {label} semantic receipt')
+        saved = dict(saved, schema_version=2, gradient_routing_ve=False)
     if not isinstance(saved, dict) or set(saved) != set(current):
         raise ValueError(f'Invalid Iris reference {label} semantic receipt')
-    if (type(saved['schema_version']) is not int or saved['schema_version'] != 1 or
-            saved['method'] != current['method'] or type(saved['reference_enabled']) is not bool):
+    if (type(saved['schema_version']) is not int or saved['schema_version'] != 2 or
+            saved['method'] != current['method'] or type(saved['reference_enabled']) is not bool or
+            type(saved['gradient_routing_ve']) is not bool):
         raise ValueError(f'Invalid Iris reference {label} semantic receipt')
     recipe = validate_recipe(saved['recipe'])
     digest = hashlib.sha256(_canonical(recipe).encode('utf-8')).hexdigest()

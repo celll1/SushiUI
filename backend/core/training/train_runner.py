@@ -3707,7 +3707,7 @@ def main():
             vision_encoder_path = train_config.get('vision_encoder_path', None)
             train_vision_encoder = train_config.get('train_vision_encoder', False)
             vision_encoder_lr = train_config.get('vision_encoder_lr', None)
-            gradient_routing_ve = train_config.get('gradient_routing_ve', False)
+            gradient_routing_ve = train_config.get('gradient_routing_ve', TRAINING_DEFAULTS['gradient_routing_ve'])
             param_tracking = train_config.get('param_tracking', False)
             param_tracking_interval = train_config.get('param_tracking_interval', 100)
 
@@ -4116,7 +4116,7 @@ def main():
             vision_encoder_path = train_config.get('vision_encoder_path', None)
             train_vision_encoder = train_config.get('train_vision_encoder', False)
             vision_encoder_lr = train_config.get('vision_encoder_lr', None)
-            gradient_routing_ve = train_config.get('gradient_routing_ve', False)
+            gradient_routing_ve = train_config.get('gradient_routing_ve', TRAINING_DEFAULTS['gradient_routing_ve'])
             param_tracking = train_config.get('param_tracking', False)
             param_tracking_interval = train_config.get('param_tracking_interval', 100)
 
@@ -4559,7 +4559,7 @@ def main():
             vision_encoder_path = train_config.get('vision_encoder_path', None)
             train_vision_encoder = train_config.get('train_vision_encoder', False)
             vision_encoder_lr = train_config.get('vision_encoder_lr', None)
-            gradient_routing_ve = train_config.get('gradient_routing_ve', False)
+            gradient_routing_ve = train_config.get('gradient_routing_ve', TRAINING_DEFAULTS['gradient_routing_ve'])
             param_tracking = train_config.get('param_tracking', False)
             param_tracking_interval = train_config.get('param_tracking_interval', 100)
 

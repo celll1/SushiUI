@@ -30606,6 +30606,7 @@ components:
         gradient_routing_ve:
           type: 'boolean'
           default: false
+          description: Block text-encoder parameter gradients for batches with active reference images. Iris requires use_reference_images and preserves Vision and RGB-model gradients through the Qwen decoder; decoder checkpoint recomputation is bypassed for those forwards. CFG-null batches without active images retain normal decoder learning. Changing this policy is refused on reference checkpoint resume.
         param_tracking:
           type: 'boolean'
           default: false

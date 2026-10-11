@@ -3858,3 +3858,12 @@ stop/latest continuation with priority repeat2 and MNT2/GAS2. Four cases verify
 actual condition RGB, crop windows, phase canvases, frozen base and persistent
 metrics through12 worker launches. See [receipt](../audits/IRIS_3B_PRIORITY_CONTROL_TRANSFORMS_WORKER_CPU_AUDIT_2026_10.md).
 Live WebSocket, official-weight GPU and broader compositions remain separate.
+
+### Public reference gradient routing (2026-10-12)
+
+Full/LoRA/ReLoRA/native Control now accept gradient_routing_ve with references.
+Production batch-wide decoder freezing retains Vision/RGB/Control gradients;
+plain/CFG-null batches retain decoder learning. Semantic receipt v2 records the
+policy, treating legacy v1 as false. Frontend checkbox/submission and API defaults
+are wired. See [CPU acceptance](../audits/IRIS_3B_GRADIENT_ROUTING_TRAINING_CPU_AUDIT_2026_10.md) for the tested scope,
+checkpoint recomputation memory constraint and remaining worker/GPU/UI gates.

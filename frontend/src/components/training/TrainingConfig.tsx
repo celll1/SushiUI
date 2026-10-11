@@ -413,7 +413,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   // SigLIP2 Vision Encoder — Phase 3k: migrated to params
   const visionEncoderPath = params.vision_encoder_path ?? "";
   const trainVisionEncoder = params.train_vision_encoder ?? false;
-  const gradientRoutingVE = params.gradient_routing_ve ?? false;
+  const gradientRoutingVE = params.gradient_routing_ve ?? schemaTrainingDefaults?.gradient_routing_ve;
   const [localVisionEncoderLrText, setLocalVisionEncoderLrText] = useState<string>("");
   const visionEncoderLr = localVisionEncoderLrText;
 
@@ -1135,7 +1135,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
         ? params.train_vision_encoder
         : false,
       vision_encoder_lr: localVisionEncoderLrText ? parseFloat(localVisionEncoderLrText) : null,
-      gradient_routing_ve: isSDOrSDXLModel(baseModelPath)
+      gradient_routing_ve: isSDOrSDXLModel(baseModelPath) || (isIris3BModel && params.use_reference_images)
         ? params.gradient_routing_ve
         : false,
       timestep_sampling: {
@@ -5176,7 +5176,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     <input
                       type="checkbox"
                       id="gradient-routing-ve"
-                      checked={gradientRoutingVE}
+                      checked={!!gradientRoutingVE}
                       onChange={(e) => updateParam("gradient_routing_ve", e.target.checked)}
                       className="w-4 h-4 text-blue-600 bg-gray-700 border-gray-600 rounded focus:ring-blue-500"
                     />
@@ -8249,6 +8249,13 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   updateParam("vision_encoder_lr", Number.isFinite(value) && value >= 0 ? value : null); }}
                 className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200" />
               <p className="text-xs text-gray-500 mt-1">Dense Vision updates require Full training and referenced, non-null items. LoRA/ReLoRA/Control keep Vision frozen.</p>
+              <label className="flex items-center gap-2 text-xs text-gray-400 mt-2">
+                <input type="checkbox" checked={!!gradientRoutingVE}
+                  disabled={loading || !useReferenceImages}
+                  onChange={event => updateParam("gradient_routing_ve", event.target.checked)} />
+                Freeze text decoder gradients in reference batches
+              </label>
+              <p className="text-xs text-gray-500 mt-1">Keeps Vision and RGB/Control gradients. The whole batch uses this policy when any active reference remains after CFG dropout. Decoder-only reference updates have no gradient path. Decoder checkpoint recomputation is bypassed in these forwards, which can increase memory use. Keep this setting unchanged when resuming.</p>
               {trainingMethod === "controlnet" && useReferenceImages && (
                 <p className="text-xs text-gray-500 mt-1">Reference Control checkpoints require the matching Qwen Vision source or learned reference model. Keep that source and the complete checkpoint set for generation and resume.</p>
               )}

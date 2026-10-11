@@ -75,7 +75,7 @@ warning. This proves the tested CPU subset, not public reference conditioning.
 | `use_reference_images` | Public for Full/LoRA/ReLoRA/native Control | Dedicated reference encoder, image-prefix/DeepStack, dataset and preview/generation transport are implemented; each later receipt specifies its acceptance scope. |
 | `train_vision_encoder` | Public dense Vision updates for Full with references; frozen in LoRA/ReLoRA/Control | Dedicated Vision optimizer/LR, bundle, EMA and continuation have bounded CPU evidence in iris_3b_full_vision_training_test.py. Official-weight compositions remain separate. |
 | `vision_encoder_path` | Nonempty values rejected | Define an explicit Qwen-compatible tower/processor contract. Existing shared loading accepts SigLIP2 only for SD1.5/SDXL; passing an Iris path into it is not sufficient. |
-| `gradient_routing_ve` | Rejected before component loading | Route/detach the Vision branch per reference-bearing exposure without dropping caption/DiT gradients; cover MNT, GAS, CFG dropout and mixed batches. Later gradient-routing feasibility tests preserve Vision/DiT while blocking decoder gradients, including checkpointing; public lifecycle integration remains pending. |
+| `gradient_routing_ve` | Public Full/LoRA/ReLoRA/native Control with references | Batch-wide decoder freezing retains Vision/RGB/Control gradients; MNT, sigma-null, checkpointing and resume policy have CPU evidence in IRIS_3B_GRADIENT_ROUTING_TRAINING_CPU_AUDIT_2026_10.md. Worker/GPU/owner UI remain pending. |
 | `vision_encoder_lr` | Preserved but dormant without a Vision component | Full owns a real independent Vision optimizer group; the central default is reused. Frozen-Vision methods have no trainable Vision group. |
 | `train_image_encoder` / `image_encoder_lr` | Training flag rejected; LR dormant | No native separate component; evaluate an explicit conditioning extension rather than treating the Iris patch embedder as a new encoder. |
 | VAE bundle/override/tiling/swap | Native RGB model has no codec; active requests rejected | Ordinary VAE options have no native component. Pixel-to-codec migration would change architecture/objective/artifacts and remains a separate unimplemented extension, not a proven impossibility. |
@@ -155,3 +155,7 @@ for Iris; unsupported state is reset. Vision path/training/routing submission is
 currently SD1.5/SDXL-only. Those branches must change together with the future
 Iris public contract; the CPU prototype alone does not justify enabling controls.
 No frontend build/type-check was run, as required by repository instructions.
+
+Public routing follow-up (2026-10-12): [IRIS_3B_GRADIENT_ROUTING_TRAINING_CPU_AUDIT_2026_10.md](IRIS_3B_GRADIENT_ROUTING_TRAINING_CPU_AUDIT_2026_10.md) supersedes the
+previous routing-refusal boundary. Prototype evidence above remains historical;
+worker/GPU and broader compositions are separate gates.

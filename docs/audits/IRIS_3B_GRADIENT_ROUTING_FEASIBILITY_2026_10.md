@@ -1,6 +1,7 @@
 # Iris reference gradient routing feasibility (2026-10-11)
 
-The public gradient_routing_ve option remains refused. Its intended shared
+At this historical prototype stage, the public gradient_routing_ve option was refused.
+The later public-training receipt below supersedes that boundary. Its intended shared
 behavior is batch-wide: if the batch has reference images, block text-encoder
 parameter gradients while retaining the vision and denoiser learning paths.
 Iris Qwen combines Vision and decoder in one forward; detaching its output would
@@ -35,3 +36,7 @@ for Full/LoRA/ReLoRA/native Control, and dense Vision training is Full-only;
 LoRA/ReLoRA/Control freeze Vision. Independent external vision_encoder_path and
 train_image_encoder remain refused. VAE bundling/swapping is non-native to the
 RGB objective. The exhaustive option census distinguishes these boundaries.
+
+Public routing follow-up (2026-10-12): [IRIS_3B_GRADIENT_ROUTING_TRAINING_CPU_AUDIT_2026_10.md](IRIS_3B_GRADIENT_ROUTING_TRAINING_CPU_AUDIT_2026_10.md) supersedes the
+previous routing-refusal boundary. Prototype evidence above remains historical;
+worker/GPU and broader compositions are separate gates.

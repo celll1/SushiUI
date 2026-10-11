@@ -18,6 +18,7 @@ import sys
 import os
 import torch
 import torch.nn.functional as F
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Optional, Callable, Dict, Any, List, Mapping, Tuple, Union, Sequence
 from io import BytesIO
@@ -16001,7 +16002,7 @@ class BaseTrainer(ABC):
         train_vision_encoder: bool = False,
         vision_encoder_path: Optional[str] = None,
         vision_encoder_lr: Optional[float] = None,
-        gradient_routing_ve: bool = False,
+        gradient_routing_ve: bool = _TRAINING_DEFAULTS["gradient_routing_ve"],
         param_tracking: bool = _TRAINING_DEFAULTS["param_tracking"],
         param_tracking_interval: int = _TRAINING_DEFAULTS["param_tracking_interval"],
         priority_training: Optional[Dict] = _TRAINING_DEFAULTS["priority_training"],
@@ -16250,6 +16251,12 @@ class BaseTrainer(ABC):
             use_reference_images = True
 
         if self.is_iris_3b:
+            if type(gradient_routing_ve) is not bool:
+                raise ValueError("Iris gradient_routing_ve requires a boolean")
+            self._iris_gradient_routing_ve = gradient_routing_ve or self.config.get(
+                "gradient_routing_ve", _TRAINING_DEFAULTS["gradient_routing_ve"])
+            if self._iris_gradient_routing_ve and not use_reference_images:
+                raise ValueError("Iris gradient_routing_ve requires use_reference_images=true")
             self._iris_reference_enabled = use_reference_images
         if self.is_iris_3b and use_reference_images:
             from core.models.iris_3b.training_references import reference_capable
@@ -19450,9 +19457,14 @@ class BaseTrainer(ABC):
                     # SenseNova is excluded: its prefix takes a separate branch that
                     # never fills these lists, and _sensenova_mnt_conditioning reuses
                     # the assembly prefix for iteration 0.
+                    # Iris routing defers single passes until aligned nulls are known.
+                    _iris_routing_live = False
+                    if self.is_iris_3b and use_reference_images:
+                        from core.models.iris_3b.training_references import routing_enabled
+                        _iris_routing_live = routing_enabled(self)
                     _te_recompute_per_mnt = (
                         text_encoder_trainable
-                        and multi_noise_timesteps > 1
+                        and (multi_noise_timesteps > 1 or _iris_routing_live)
                         and text_encoding_mode == "onthefly_gpu"
                         and not self.is_sensenova
                     )
@@ -20359,7 +20371,7 @@ class BaseTrainer(ABC):
                     # everywhere this one is read.
                     need_recompute_text_embeddings = (
                         text_encoder_trainable and
-                        multi_noise_timesteps > 1 and
+                        (multi_noise_timesteps > 1 or _iris_routing_live) and
                         text_encoding_mode == "onthefly_gpu"
                     )
 
@@ -20484,6 +20496,10 @@ class BaseTrainer(ABC):
                         # SDXL time_ids are per-item (size/crop), timestep-independent.
                         mnt_time_ids = time_ids_batch
 
+                        _iris_route_mnt = False
+                        if self.is_iris_3b and use_reference_images:
+                            from core.models.iris_3b.training_references import batch_routing_enabled, route_decoder_gradients
+                            _iris_route_mnt = batch_routing_enabled(self, batch, mnt_cfg_drop_mask)
                         mnt_sensenova_prefix = None
                         if ming_prepared is not None:
                             from core.models.ming_image_01.dataset import shared_inputs_for_mnt
@@ -20528,17 +20544,18 @@ class BaseTrainer(ABC):
                             # `caption`-only (no per-item lyrics) here is therefore never a lyrics gap.
                             mnt_text_embeddings_list = []
                             mnt_auxiliary_data_list = []
-                            for item_index, caption in enumerate(batch_captions):
-                                if (self.arch.cfg_null_stage == "caption"
-                                        and mnt_cfg_drop_mask is not None
-                                        and bool(mnt_cfg_drop_mask[item_index])):
-                                    caption = ""
-                                embeddings, auxiliary = self.encode_caption(caption, requires_grad=True,
-                                    **({"reference_image_paths": batch[item_index][0].get("reference_images")}
-                                       if self.is_iris_3b and use_reference_images and not (
-                                           mnt_cfg_drop_mask is not None and bool(mnt_cfg_drop_mask[item_index])) else {}))
-                                mnt_text_embeddings_list.append(embeddings)
-                                mnt_auxiliary_data_list.append(auxiliary)
+                            with route_decoder_gradients(self, True) if _iris_route_mnt else nullcontext():
+                                for item_index, caption in enumerate(batch_captions):
+                                    if (self.arch.cfg_null_stage == "caption"
+                                            and mnt_cfg_drop_mask is not None
+                                            and bool(mnt_cfg_drop_mask[item_index])):
+                                        caption = ""
+                                    embeddings, auxiliary = self.encode_caption(caption, requires_grad=True,
+                                        **({"reference_image_paths": batch[item_index][0].get("reference_images")}
+                                           if self.is_iris_3b and use_reference_images and not (
+                                               mnt_cfg_drop_mask is not None and bool(mnt_cfg_drop_mask[item_index])) else {}))
+                                    mnt_text_embeddings_list.append(embeddings)
+                                    mnt_auxiliary_data_list.append(auxiliary)
 
                             # Stack embeddings (handle variable sequence lengths).
                             # Normalize 2D [L, D] per-item embeds (Anima/Z-Image drop
@@ -20622,6 +20639,10 @@ class BaseTrainer(ABC):
                                     mnt_attention_mask = attention_mask.detach() if attention_mask is not None else None
                                 mnt_pooled_embeddings = pooled_embeddings.detach() if pooled_embeddings is not None else None
 
+                        if _iris_route_mnt:
+                            from core.models.iris_3b.training_references import validate_routed_gradient_path
+                            validate_routed_gradient_path(self, mnt_text_embeddings)
+
                         if self._qwen_sigma_null_enabled and (self.is_qwen_image_21 or self.is_iris_3b):
                             if self.is_iris_3b:
                                 from core.models.iris_3b.training_guidance import apply_null_condition as apply_sigma_null_condition
@@ -20629,7 +20650,8 @@ class BaseTrainer(ABC):
                                 from core.training.ops.qwen_image_21_ops import apply_sigma_null_condition
                             sigma_null_encoding = self._qwen_guidance_blank_encoding
                             if self.is_iris_3b and text_encoder_trainable and bool(mnt_cfg_drop_mask.any()):
-                                sigma_null_encoding = self.encode_caption("", requires_grad=True)
+                                with route_decoder_gradients(self, True) if _iris_route_mnt else nullcontext():
+                                    sigma_null_encoding = self.encode_caption("", requires_grad=True)
                             mnt_text_embeddings, mnt_attention_mask = apply_sigma_null_condition(
                                 mnt_text_embeddings, mnt_attention_mask,
                                 mnt_cfg_drop_mask, sigma_null_encoding,

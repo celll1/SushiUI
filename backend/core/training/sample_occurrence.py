@@ -99,7 +99,7 @@ def text_buffer_key(item):
     return (*exposure["source"], exposure["id"])
 
 
-def occurrence_batches(batches, device):
+def occurrence_batches(batches, device, *, rng_owner=None):
     """Isolate exposure draws from encoder prefill and resume preparation."""
     import numpy as np
     import torch
@@ -112,6 +112,11 @@ def occurrence_batches(batches, device):
             continue
         seed = stable_seed("training-exposure-v1", exposures)
         python_state, numpy_state = random.getstate(), np.random.get_state()
+        missing=object()
+        previous=getattr(rng_owner,'_occurrence_outer_rng',missing) if rng_owner is not None else missing
+        if rng_owner is not None:
+            rng_owner._occurrence_outer_rng=dict(cpu=torch.get_rng_state(),
+                cuda=torch.cuda.get_rng_state(target) if target.type=='cuda' else None,python=python_state)
         try:
             with torch.random.fork_rng(devices=devices):
                 torch.random.default_generator.manual_seed(seed)
@@ -121,5 +126,8 @@ def occurrence_batches(batches, device):
                 np.random.seed(seed % (2**32))
                 yield batch
         finally:
+            if rng_owner is not None:
+                if previous is missing:rng_owner.__dict__.pop('_occurrence_outer_rng',None)
+                else:rng_owner._occurrence_outer_rng=previous
             random.setstate(python_state)
             np.random.set_state(numpy_state)

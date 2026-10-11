@@ -50,9 +50,10 @@ def _digest(path):
     return result.hexdigest()
 
 
-def _members(path,ema):
+def _members(path,ema,gradients=False):
     path=Path(path);stem=path.stem
     names={path.name,stem+'_state.json',stem+'_optimizer.pt'}
+    if gradients:names.add(stem+"_gradients.pt")
     if ema:
         run,step=stem.rsplit('_step_',1)
         names|={stem+'_ema_state.pt',run+'_ema_step_'+step+'.safetensors'}
@@ -134,10 +135,22 @@ def _contents(path,trainer,record):
         raise ValueError('Iris Control bundle counters disagree with training state')
     if type(state.get('iris_control_condition_seed')) is not int or state['iris_control_condition_seed']<0:
         raise ValueError('Iris Control bundle requires its conditioning seed')
-    if state.get('occurrence_gradients') is not None:
-        raise ValueError('Iris Control TE pending occurrence gradients require an extended bundle contract')
     _rng(state,trainer.device)
     params=_parameters(trainer)
+    reference=state.get('occurrence_gradients')
+    if bool(reference is not None)!=bool(record.get('gradients',False)):
+        raise ValueError('Iris Control bundle pending gradients declaration disagrees')
+    if reference is not None:
+        from core.training.occurrence_checkpoint import validate_pending
+        from core.training.concept_batch_order import ConceptOrderConfig
+        concept=ConceptOrderConfig.parse(trainer.config.get('concept_batch_order'))
+        if concept is None or not concept.multiplied:
+            raise ValueError('Iris Control pending gradients require exposure multiplier selection')
+        expected=path.stem+'_gradients.pt'
+        if not isinstance(reference,dict) or reference.get('file')!=expected or reference.get('step')!=record['step']:
+            raise ValueError('Invalid Iris Control pending gradient member')
+        validate_pending(params,reference,path.parent/expected,
+                         gas=trainer.config.get("gradient_accumulation_steps"),use_grad_scaler=bool(getattr(trainer,'use_grad_scaler',False)))
     _optimizer(path.with_name(path.stem+'_optimizer.pt'),params)
     if record['ema']:
         ema=torch.load(path.with_name(path.stem+'_ema_state.pt'),map_location='cpu',weights_only=True)
@@ -163,11 +176,12 @@ def validate_bundle(path,trainer):
     if not manifest.is_file():raise ValueError('Iris Control TE resume requires a complete bundle receipt')
     if manifest.stat().st_size>65536:raise ValueError('Oversized Iris Control bundle receipt')
     record=json.loads(manifest.read_text(encoding='utf-8'),object_pairs_hook=_object)
-    if (not isinstance(record,dict) or set(record)!={'schema_version','step','epoch','train_text_encoder','ema','files'}
-            or type(record['schema_version']) is not int or record['schema_version']!=1
+    if (not isinstance(record,dict) or set(record)!={'schema_version','step','epoch','train_text_encoder','ema','files'}|({'gradients'} if record.get('schema_version')==2 else set())
+            or type(record['schema_version']) is not int or record['schema_version'] not in (1,2)
             or any(type(record[key]) is not int or record[key]<0 for key in ('step','epoch'))
             or record['train_text_encoder'] is not True or type(record['ema']) is not bool
-            or not isinstance(record['files'],dict) or set(record['files'])!=_members(path,record['ema'])):
+            or record['schema_version']==2 and type(record['gradients']) is not bool
+            or not isinstance(record['files'],dict) or set(record['files'])!=_members(path,record['ema'],record.get('gradients',False))):
         raise ValueError('Invalid Iris Control bundle receipt')
     if not trainer.train_text_encoder or record['ema']!=_ema_enabled(trainer):
         raise ValueError('Iris Control TE/EMA resume selection disagrees with saved bundle')
@@ -184,9 +198,12 @@ def validate_bundle(path,trainer):
 
 def publish_bundle(path,trainer,step,epoch):
     path=Path(path)
-    record=dict(schema_version=1,step=int(step),epoch=int(epoch),train_text_encoder=True,
-                ema=_ema_enabled(trainer),files={})
-    names=_members(path,record['ema'])
+    state_path=path.with_name(path.stem+'_state.json')
+    if not state_path.is_file():return False
+    state=json.loads(state_path.read_text(encoding='utf-8'),object_pairs_hook=_object)
+    record=dict(schema_version=2,step=int(step),epoch=int(epoch),train_text_encoder=True,
+                ema=_ema_enabled(trainer),gradients=state.get('occurrence_gradients') is not None,files={})
+    names=_members(path,record['ema'],record['gradients'])
     if not all((path.parent/name).is_file() for name in names):return False
     _contents(path,trainer,record)
     record['files']={name:_digest(path.parent/name) for name in sorted(names)}

@@ -5581,13 +5581,17 @@ class BaseTrainer(ABC):
         if getattr(self, "is_iris_3b", False):
             if self.config.get("training_method") == "controlnet":
                 state_serializable["iris_control_condition_seed"] = self.run_seed
-            live_random = random.getstate()
+            outer_rng=getattr(self,"_occurrence_outer_rng",None)
+            live_random = outer_rng["python"] if outer_rng is not None else random.getstate()
             state_serializable["iris_step_python_random_state"] = {
                 "version": live_random[0], "state": list(live_random[1]),
                 "gauss_next": live_random[2],
             }
             from core.models.iris_3b.training_rng import capture
-            state_serializable["iris_stochastic_rng_state"] = capture(self.device)
+            state_serializable["iris_stochastic_rng_state"] = (
+                dict(version=1,cpu=outer_rng['cpu'].tolist(),
+                     cuda=outer_rng['cuda'].tolist() if outer_rng['cuda'] is not None else None)
+                if outer_rng is not None else capture(self.device))
         temporary_state = state_file.with_suffix(".json.tmp")
         with open(temporary_state, 'w') as f:
             json.dump(state_serializable, f, indent=2)
@@ -18846,7 +18850,7 @@ class BaseTrainer(ABC):
                     self._iris_pending_stochastic_rng = None
 
                 for batch_idx, batch in enumerate(tqdm(
-                        occurrence_batches(batches, self.device), total=len(batches),
+                        occurrence_batches(batches, self.device, rng_owner=self if self.is_iris_3b else None), total=len(batches),
                         desc=f"Epoch {epoch+1}/{num_epochs} ({epoch_steps} steps)")):
                     _exposure_items = batch
                     self._current_batch_position = (

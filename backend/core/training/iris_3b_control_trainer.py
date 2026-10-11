@@ -149,12 +149,14 @@ class Iris3BControlTrainer(ControlNetTrainer):
 
     def _estimate_checkpoint_set_bytes(self,parts):
         """Include frozen bundled components in the first-save budget."""
-        measured=max((weights for weights,_ in parts),default=0)+max((state for _,state in parts),default=0)
-        if measured:return measured
         from .base_trainer import all_optimizers
         from .checkpoint_space import estimate_set_bytes
         parameters={id(p):p for optimizer in all_optimizers(self)
                     for group in optimizer.param_groups for p in group['params']}
+        pending=(sum(p.grad.numel()*p.grad.element_size() for p in parameters.values() if p.grad is not None)
+                 if getattr(self,'_concept_multiplier_active',False) else 0)
+        measured=max((weights for weights,_ in parts),default=0)+max((state for _,state in parts),default=0)
+        if measured:return measured+pending
         state_bytes=estimate_set_bytes(sum(p.numel() for p in parameters.values()),0,self.config.get('optimizer'))
         weights=sum(value.numel()*value.element_size() for value in self.controlnet.state_dict().values())
         owned={id(p) for p in self.controlnet.parameters()}
@@ -163,7 +165,7 @@ class Iris3BControlTrainer(ControlNetTrainer):
             weights+=sum(value.numel()*value.element_size() for value in encoder.decoder.state_dict().values())
             owned.update(id(p) for p in encoder.decoder.parameters())
         weights+=sum(p.numel()*p.element_size() for key,p in parameters.items() if key not in owned)
-        total=weights+state_bytes+1024**2
+        total=weights+state_bytes+pending+1024**2
         if self.use_ema:
             total+=weights+sum(value.numel()*value.element_size() for value in self.ema_shadow.values())
         return total

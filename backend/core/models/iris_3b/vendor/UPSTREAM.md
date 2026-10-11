@@ -80,3 +80,9 @@ controlled pass captures all declared image-block outputs without gradients;
 replay replaces middle outputs with trainable captures and preserves full-pass
 RNG. The detached prefix/suffix keep identity gradient bridges, including the
 Control contributions. PiT and inference retain complete native execution.
+
+
+The Qwen text encoder exposes one optional component-retention hook. The native
+language-only encoder still discards Vision; the separate reference encoder
+retains the shared multimodal parent without loading a second decoder. Public
+Vision/reference training remains gated until artifact and runner integration.

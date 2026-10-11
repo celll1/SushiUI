@@ -6235,3 +6235,16 @@ Changed backend/test files compiled and real production imports kept CUDA
 uninitialized. A partial-graph list.append warning occurs in the composed
 reference path; exact output/ownership tests still pass. OpenAPI and385-option
 census checks agree. GPU Inductor and owner frontend gates remain open.
+
+
+### Reference encoder foundation (2026-10-11)
+
+The actual local Qwen image-prefix encoder is implemented separately from the
+public native text loader. It preserves native no-reference output and exposes
+ordered image conditioning, mixed rows, masked caption/suffix states, dense
+Vision gradient connectivity, token/context guards and scoped rope restoration.
+The 92-case CPU receipt and limits are in
+[the encoder audit](../audits/IRIS_3B_REFERENCE_ENCODER_CPU_AUDIT_2026_10.md).
+No public reference/Vision training or generation flag is enabled by this slice.
+Complete artifact/optimizer/EMA/resume and operation/frontend wiring remain
+required before promoting the corresponding implementation-table rows.

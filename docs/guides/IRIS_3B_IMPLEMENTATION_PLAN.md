@@ -271,3 +271,16 @@ false-like flags before loading. The ranked remaining implementation plan and
 option table are in
 [the feasibility audit](../audits/IRIS_3B_VISION_REFERENCE_FEASIBILITY_2026_10.md).
 The full requested integration remains active.
+
+
+### Actual reference encoder update (2026-10-11)
+
+The image-prefix route is now implemented in a separate IrisReferenceTextEncoder
+using actual local processor assets and one shared Qwen multimodal parent.
+Native no-reference batching is preserved; ordered RGB references, mixed rows,
+caption/suffix masks, token/context limits, cancellation cleanup and semantic
+recipe hashing have bounded CPU evidence. Final encoder/native regression is
+92 passed with CUDA untouched. Public reference flags remain refused until
+artifacts, dataset/runner, preview/generation and frontend contracts are wired.
+See [the encoder audit](../audits/IRIS_3B_REFERENCE_ENCODER_CPU_AUDIT_2026_10.md).
+The next required step is complete Vision/conditioning artifact restoration.

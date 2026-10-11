@@ -89,6 +89,7 @@ class Qwen3VLTextEncoder(TextEncoder):
             attn_implementation=cfg.attn_implementation,
         )
         decoder = model.get_decoder()
+        self._retain_components(model)
         del model
 
         hidden_size = getattr(decoder.config, "hidden_size", None)
@@ -112,6 +113,9 @@ class Qwen3VLTextEncoder(TextEncoder):
         self.decoder.requires_grad_(False)
         if cfg.compile:
             self.decoder.compile()
+
+    def _retain_components(self, model):
+        pass
 
     def _tokenize_captions(self, prompts: list[str]) -> list[list[int]]:
         """Tokenize captions alone and account for anything past the budget."""

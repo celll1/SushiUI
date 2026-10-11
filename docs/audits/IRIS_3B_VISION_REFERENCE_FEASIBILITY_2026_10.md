@@ -1,5 +1,9 @@
 # Iris Vision/reference training feasibility (2026-10-11)
 
+See the later [actual reference encoder foundation](IRIS_3B_REFERENCE_ENCODER_CPU_AUDIT_2026_10.md)
+for processor/encoder implementation evidence. Public reference training is still
+not wired. The prepared-patch prototype below is the earlier feasibility stage.
+
 ## Verdict and shipped boundary
 
 **Viable with caveats:** retain the Qwen3-VL multimodal model, encode an image

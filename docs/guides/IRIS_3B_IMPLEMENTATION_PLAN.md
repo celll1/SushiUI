@@ -283,4 +283,18 @@ recipe hashing have bounded CPU evidence. Final encoder/native regression is
 92 passed with CUDA untouched. Public reference flags remain refused until
 artifacts, dataset/runner, preview/generation and frontend contracts are wired.
 See [the encoder audit](../audits/IRIS_3B_REFERENCE_ENCODER_CPU_AUDIT_2026_10.md).
-The next required step is complete Vision/conditioning artifact restoration.
+Vision/conditioning artifact restoration is covered by the later artifact update below; public operation wiring remains required.
+
+
+### Vision/reference artifact update (2026-10-11)
+
+Dense Vision, dense decoder and the strict versioned image-prefix recipe now
+round-trip through the internal single/sharded writer and reference loader.
+Joint restoration validates before either component mutates and rolls both back
+on failure; re-export cannot silently discard Vision or rebind conditioning.
+Actual RGB sampling, next optimizer updates and residual/hybrid topology have
+bounded CPU evidence: 135 combined cases passed with CUDA untouched. See
+[the artifact audit](../audits/IRIS_3B_REFERENCE_ARTIFACT_CPU_AUDIT_2026_10.md).
+Public reference/Vision flags remain refused. The next required work is dataset
+and shared-trainer ownership, complete continuation/EMA, public generation and
+frontend wiring; the overall user objective remains active.

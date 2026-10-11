@@ -128,7 +128,7 @@ def restore_component(encoder, artifact):
     encoder._iris_decoder_checkpoint_identity=identity
 
 
-def read_decoder_artifact(path):
+def read_component_tensors(path, *, prefix, flag, declarations):
     from pathlib import Path
     from safetensors import safe_open
     from core.models.common.single_file_format import read_metadata
@@ -156,12 +156,17 @@ def read_decoder_artifact(path):
         with safe_open(str(shard), framework="pt", device="cpu") as handle:
             shard_metadata = handle.metadata() or {}
             if any(shard_metadata.get(key) != metadata.get(key)
-                   for key in ("has_text_encoder", CONFIG_KEY)):
+                   for key in declarations):
                 raise ValueError("Iris decoder checkpoint index and shard declarations disagree")
             keys = set(handle.keys())
             if declared is not None and keys != declared:
                 raise ValueError("Iris decoder checkpoint index and shard tensor keys disagree")
             for key in keys:
-                if key.startswith(PREFIX):
-                    state[key] = handle.get_tensor(key) if metadata.get("has_text_encoder") == "true" else None
-    return component(state, metadata)
+                if key.startswith(prefix):
+                    state[key] = handle.get_tensor(key) if metadata.get(flag) == "true" else None
+    return state, metadata
+
+
+def read_decoder_artifact(path):
+    return component(*read_component_tensors(path, prefix=PREFIX, flag='has_text_encoder',
+                     declarations=('has_text_encoder', CONFIG_KEY)))

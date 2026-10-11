@@ -68,7 +68,7 @@ class IrisReferenceTextEncoder(IrisTextEncoder):
         visual = self.reference_model.config.vision_config.to_dict()
         for key in ('_name_or_path', 'transformers_version', 'torch_dtype', 'dtype'):
             visual.pop(key, None)
-        return dict(schema_version=1, recipe='qwen3_vl_image_prefix_caption_suffix_v1',
+        value = dict(schema_version=1, recipe='qwen3_vl_image_prefix_caption_suffix_v1',
                     native_text=conditioning_contract(self),
                     image_processor=image.to_dict(), vision_config=visual,
                     image_token_id=self.processor.image_token_id,
@@ -76,6 +76,7 @@ class IrisReferenceTextEncoder(IrisTextEncoder):
                     vision_end_token_id=self.processor.vision_end_token_id,
                     max_reference_tokens=self.max_reference_tokens,
                     null_policy='text_only_negative_or_empty', order='per_row_prefix')
+        return json.loads(json.dumps(value, sort_keys=True, ensure_ascii=False, allow_nan=False))
 
     def conditioning_recipe_sha256(self):
         raw = json.dumps(self.conditioning_recipe(), sort_keys=True, ensure_ascii=False,

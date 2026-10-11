@@ -99,7 +99,11 @@ def load_model(path, *, dtype=torch.bfloat16):
         tensors, metadata = read_state_dict(str(weights))
         from .text_artifacts import component
         component(tensors, metadata)
-        if any(not key.startswith(("transformer.", "text_encoder.")) for key in tensors):
+        from .reference_artifacts import component as reference_component, export_component as export_reference
+        reference = reference_component(tensors, metadata)
+        if reference is not None:
+            export_reference(reference)
+        if any(not key.startswith(("transformer.", "text_encoder.", "vision_encoder.")) for key in tensors):
             raise ValueError("Unexpected Iris checkpoint component")
         source = {key.removeprefix("transformer."): value for key, value in tensors.items()
                   if key.startswith("transformer.")}
@@ -147,18 +151,42 @@ def load_model(path, *, dtype=torch.bfloat16):
         if "iris_relora_completed_merges" in metadata:
             from .relora_artifacts import file_digest
             model._iris_relora_base_sha256=file_digest(weights)
+    if prefixed and reference is not None:
+        from .conditioning_contract import validate_model_conditioning
+        validate_model_conditioning(model, reference[1]['native_text'])
+        model._iris_reference_conditioning_recipe = reference[1]
     return model, cfg
 
 
-def save_model(model, cfg, path, *, max_shard_bytes=None, extra_metadata=None, dtype=None, text_decoder=None):
+def save_model(model, cfg, path, *, max_shard_bytes=None, extra_metadata=None, dtype=None, text_decoder=None, reference_encoder=None):
     if dtype not in (None, torch.float32, torch.float16, torch.bfloat16):
         raise ValueError("Iris checkpoint export requires fp32, fp16 or bf16")
     packed = any(value.dtype in (torch.int8, torch.uint8, torch.float8_e4m3fn, torch.float8_e5m2)
                  for value in model.state_dict().values())
     if packed and dtype is not None:
         raise ValueError("Iris packed export must preserve stored dtypes")
+    inherited_reference = getattr(model, '_iris_reference_conditioning_recipe', None)
+    if inherited_reference is not None and reference_encoder is None:
+        raise ValueError('Iris reference model export requires its reference encoder; Vision cannot be discarded')
+    reference_state = {}
+    from .reference_artifacts import RECIPE_KEY, FLAG_KEY
+    if reference_encoder is not None:
+        if text_decoder is not None:
+            raise ValueError('Iris reference encoder owns its dense decoder; do not supply both components')
+        from .reference_artifacts import reference_artifact, export_component as export_reference
+        from .text_artifacts import decoder_artifact
+        from .conditioning_contract import validate_model_conditioning
+        reference = reference_artifact(reference_encoder)
+        if inherited_reference is not None and reference[1] != inherited_reference:
+            raise ValueError('Iris reference model export cannot change its conditioning recipe')
+        validate_model_conditioning(model, reference[1]['native_text'])
+        reference_state, reference_metadata = export_reference(reference, dtype)
+        text_decoder = decoder_artifact(reference_encoder.decoder)
+        cfg = replace(cfg, text_encoder=reference_encoder.cfg)
     metadata = {"model_type": MODEL_TYPE, "format": "pt", CONFIG_KEY: json.dumps(configuration(cfg)),
                 "has_text_encoder": "false", "has_vae": "false"}
+    if reference_encoder is not None:
+        metadata.update(reference_metadata)
     text_state = {}
     if text_decoder is not None:
         from .text_artifacts import export_component
@@ -172,28 +200,38 @@ def save_model(model, cfg, path, *, max_shard_bytes=None, extra_metadata=None, d
     if initialization is not None:
         metadata["iris_full_initialization"]=json.dumps(initialization,sort_keys=True)
     from .text_artifacts import CONFIG_KEY as TEXT_CONFIG_KEY
-    if set(extra_metadata or {}) & (set(metadata) | {TEXT_CONFIG_KEY}):
+    if set(extra_metadata or {}) & (set(metadata) | {TEXT_CONFIG_KEY, RECIPE_KEY, FLAG_KEY}):
         raise ValueError("Iris checkpoint metadata cannot override architecture declarations")
     metadata.update(extra_metadata or {})
     state = {"transformer." + key: value.detach().to(device="cpu", dtype=dtype or value.dtype).contiguous()
              for key, value in model.state_dict().items()}
     state.update(text_state)
+    state.update(reference_state)
     kwargs = {} if max_shard_bytes is None else {"max_shard_bytes": max_shard_bytes}
     return save_single_file_state(state, metadata, str(path), **kwargs)
 
 
-def load_text_encoder(cfg, model_path, text_encoder_path=None):
-    from .text_encoder import IrisTextEncoder
+def _local_text_config(cfg, model_path, text_encoder_path):
     base = Path(model_path)
     sibling = (base if base.is_dir() else base.parent) / "text_encoder"
     declared = Path(cfg.text_encoder.pretrained)
     selected = Path(text_encoder_path) if text_encoder_path else (sibling if sibling.is_dir() else declared)
     if not selected.is_dir() or not (selected / "config.json").is_file():
         raise ValueError("Iris requires a local Qwen3-VL text_encoder directory or explicit override")
-    return IrisTextEncoder(replace(cfg.text_encoder, pretrained=str(selected)), device="cpu")
+    return replace(cfg.text_encoder, pretrained=str(selected))
+
+
+def load_text_encoder(cfg, model_path, text_encoder_path=None):
+    from .text_encoder import IrisTextEncoder
+    return IrisTextEncoder(_local_text_config(cfg, model_path, text_encoder_path), device='cpu')
 
 
 def load_components(path, *, dtype=torch.bfloat16, text_encoder_path=None, text_encoder_base_path=None):
+    from core.models.common.single_file_format import read_metadata
+    from .reference_artifacts import FLAG_KEY
+    _, weights, prefixed = inspect_package(path)
+    if prefixed and read_metadata(str(weights)).get(FLAG_KEY) == 'true':
+        raise ValueError('Iris reference checkpoint requires the reference-capable loader; public operation wiring is pending')
     model, cfg = load_model(path, dtype=dtype)
     encoder = load_text_encoder(cfg, text_encoder_base_path or path, text_encoder_path)
     _, weights, prefixed = inspect_package(path)
@@ -208,3 +246,25 @@ def load_components(path, *, dtype=torch.bfloat16, text_encoder_path=None, text_
     return {"type": MODEL_TYPE, "transformer": model.eval().requires_grad_(False),
             "config": cfg, "text_encoder": encoder, "tokenizer": encoder.tokenizer,
             "vae": None, "vae_type": "none", "vae_scale_factor": 1}
+
+
+def load_reference_components(path, *, dtype=torch.bfloat16, text_encoder_path=None, text_encoder_base_path=None):
+    from .reference_artifacts import read_reference_artifact, restore_components
+    from .text_artifacts import read_decoder_artifact
+    from .reference_encoder import IrisReferenceTextEncoder
+    cfg, weights, prefixed = inspect_package(path)
+    reference = read_reference_artifact(weights) if prefixed else None
+    if reference is None:
+        raise ValueError('Iris reference loader requires a declared Vision bundle')
+    decoder = read_decoder_artifact(weights)
+    if decoder is None:
+        raise ValueError('Iris reference bundle requires its dense decoder component')
+    model, cfg = load_model(path, dtype=dtype)
+    encoder = IrisReferenceTextEncoder(
+        _local_text_config(cfg, text_encoder_base_path or path, text_encoder_path),
+        max_reference_tokens=reference[1]['max_reference_tokens'], device='cpu')
+    restore_components(encoder, reference, decoder)
+    cfg.text_encoder = encoder.cfg
+    return dict(type=MODEL_TYPE, transformer=model.eval().requires_grad_(False), config=cfg,
+                text_encoder=encoder, tokenizer=encoder.tokenizer, reference_recipe=reference[1],
+                vae=None, vae_type='none', vae_scale_factor=1)

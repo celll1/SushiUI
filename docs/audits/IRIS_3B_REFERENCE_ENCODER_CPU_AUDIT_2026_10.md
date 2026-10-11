@@ -1,5 +1,8 @@
 # Iris reference encoder CPU foundation (2026-10-11)
 
+Later internal bundle restoration is recorded in [the artifact audit](IRIS_3B_REFERENCE_ARTIFACT_CPU_AUDIT_2026_10.md).
+The boundary below describes this earlier encoder slice; public wiring remains pending.
+
 ## Current boundary
 
 [IrisReferenceTextEncoder](../../backend/core/models/iris_3b/reference_encoder.py)

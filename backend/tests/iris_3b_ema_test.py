@@ -13,7 +13,7 @@ from core.training.lora_trainer import LoRATrainer
 
 
 @pytest.mark.parametrize('method,hybrid',[('full',False),('full',True),('lora',False)])
-def test_real_trainer_ema_periodic_exports_and_resume_cadence(tmp_path,monkeypatch,method,hybrid):
+def test_real_trainer_ema_periodic_exports_and_resume_cadence(tmp_path,monkeypatch,method,hybrid,extra_options=None,optimizer=None):
     initial,data,_=setup(tmp_path,monkeypatch,'pre_encoded_cache');initial.cleanup()
     model,cfg,spec=fixture();root=save_model(model,cfg,tmp_path/'native.safetensors')
     if hybrid:spec=default_hybrid_spec(spec,stream_widths(cfg.model))
@@ -21,8 +21,12 @@ def test_real_trainer_ema_periodic_exports_and_resume_cadence(tmp_path,monkeypat
     options=dict(model_path=str(root),output_dir=str(tmp_path/'run'),device='cpu',
         weight_dtype='fp32',training_dtype='fp32',vae_dtype='fp32',mixed_precision=False,
         attention_backend='native')
-    owner=kind(**options,train_config=dict(seed=17,use_ema=True,ema_decay=.5,
-        ema_update_every=2,ema_device='cpu',dit_rewiring_mode='configure',dit_rewiring_spec=spec))
+    if extra_options and 'blocks_to_swap' in extra_options:options['blocks_to_swap']=extra_options['blocks_to_swap']
+    config=dict(seed=17,use_ema=True,ema_decay=.5,ema_update_every=2,ema_device='cpu',
+        dit_rewiring_mode='configure',dit_rewiring_spec=spec)
+    config.update(extra_options or {})
+    if optimizer is not None:config['optimizer']=optimizer
+    owner=kind(**options,train_config=config)
     initialized={}
     original_setup=owner._setup_ema
     def capture_initial():
@@ -32,7 +36,8 @@ def test_real_trainer_ema_periodic_exports_and_resume_cadence(tmp_path,monkeypat
         trainer.train([data],num_epochs=steps,total_steps=steps,batch_size=1,
             resume_from_checkpoint=trainer.resume_from_checkpoint,
             save_every_n_steps=1,sample_every_n_steps=0,enable_bucketing=False,
-            base_resolutions=[32],text_encoding_mode='pre_encoded_cache',latent_encoding_mode='onthefly_gpu')
+            base_resolutions=[32],text_encoding_mode='pre_encoded_cache',latent_encoding_mode='onthefly_gpu',
+            **({'optimizer_type':optimizer} if optimizer is not None else {}))
     try:
         run(owner,1)
         assert owner._ema_step_counter==1 and initialized
@@ -43,7 +48,8 @@ def test_real_trainer_ema_periodic_exports_and_resume_cadence(tmp_path,monkeypat
         state=torch.load(owner.output_dir/'run_step_000001_ema_state.pt',map_location='cpu',weights_only=True)
         assert state['step_counter']==1
         resumed=kind(**options,resume_from_checkpoint=str(path),
-            train_config=dict(use_ema=True,ema_decay=.5,ema_update_every=2,ema_device='cpu'))
+            train_config=dict(dict(extra_options or {}),use_ema=True,ema_decay=.5,ema_update_every=2,ema_device='cpu',
+                **({'optimizer':optimizer} if optimizer is not None else {})))
         try:
             run(resumed,2)
             assert resumed._ema_step_counter==2

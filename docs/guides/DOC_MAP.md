@@ -273,3 +273,5 @@ and must not be referenced as current contracts.
 - [Iris accumulated Adafactor](../audits/IRIS_3B_ACCUMULATED_ADAFACTOR_CPU_AUDIT_2026_10.md) — whole-optimizer updates, floating CPU alignment, actual continuation and clipping guidance.
 
 - [Iris patch-only default CPU attention](../audits/IRIS_3B_PATCH_ONLY_DEFAULT_CPU_AUDIT_2026_10.md) — strict continuation and saved RGB samplers after floating Linear alignment, including hybrid Swap.
+
+- [Iris hybrid conventional Swap EMA](../audits/IRIS_3B_HYBRID_SWAP_EMA_CPU_AUDIT_2026_10.md) — applied-update cadence, shadow-backed generation and numeric Control continuation.

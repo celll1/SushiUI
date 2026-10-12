@@ -9,9 +9,11 @@ from iris_3b_partition_swap_test import emulate_cuda_contract
 
 
 def snapshot(owner):
-    return dict(control=deepcopy(owner.controlnet.state_dict()),projector=deepcopy(owner.repa_projector.state_dict()),
+    result=dict(control=deepcopy(owner.controlnet.state_dict()),projector=deepcopy(owner.repa_projector.state_dict()),
         optimizer=deepcopy(owner.optimizer.state_dict()),scheduler=deepcopy(owner.lr_scheduler.state_dict()),
         rng=torch.get_rng_state().clone(),python=random.getstate())
+    if owner.use_ema:result.update(ema=deepcopy(owner.ema_shadow),ema_counter=owner._ema_step_counter)
+    return result
 
 
 def close(actual,expected):

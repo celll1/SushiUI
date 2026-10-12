@@ -4231,3 +4231,13 @@ The combined default/inspection/rewiring suite passes45 tests. No Math SDPA is
 forced, and production defaults remain unchanged. Physical CUDA, extended
 compositions and owner UI/build remain pending.
 See [patch-only default CPU audit](../audits/IRIS_3B_PATCH_ONLY_DEFAULT_CPU_AUDIT_2026_10.md).
+
+## Hybrid conventional Swap EMA (2026-10-12)
+
+AdamW/Adafactor with region off/on now has19 EMA CPU cases across Full/LoRA and
+public Standard/LLLite Control. Update cadence, named FP32 shadows, complete
+EMA generation artifacts and shadow/counter optimizer continuation are checked
+with unchanged bounds. Control uses ConvRot, MNT2/GAS2 and auxiliary losses.
+This adds scoped evidence; production EMA/default/API/frontend are unchanged.
+Physical CUDA/precision, other formats/components and owner UI/build remain open.
+See [hybrid Swap EMA CPU audit](../audits/IRIS_3B_HYBRID_SWAP_EMA_CPU_AUDIT_2026_10.md).

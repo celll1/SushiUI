@@ -53,7 +53,11 @@ def test_served_iris_control_capabilities_reach_frontend_without_stale_pins(tmp_
     if not typescript.is_dir():typescript=Path(_shared_repo_path('frontend/node_modules/typescript'))
     assert typescript.is_dir()
     environment=dict(os.environ,SUSHIUI_IRIS_CAPABILITIES_JSON=str(fixture),SUSHIUI_TEST_TYPESCRIPT_PATH=str(typescript.resolve()),SUSHIUI_IRIS_DEFAULTS_JSON=str(default_fixture))
-    result=subprocess.run([node,"--test","frontend/tests/iris-control-capability-contract.test.cjs","frontend/tests/iris-block-swap-recovery.test.cjs"],
+    frontend_tests=sorted(str(path) for path in Path("frontend/tests").glob("iris-*.test.cjs"))
+    assert frontend_tests
+    result=subprocess.run([node,"--test",*frontend_tests],
         env=environment,text=True,capture_output=True,timeout=60)
     assert result.returncode==0,result.stdout+result.stderr
-    assert "# pass 16" in result.stdout and "# skipped 0" in result.stdout
+    assert "# fail 0" in result.stdout and "# skipped 0" in result.stdout
+    assert "served Iris Control schema preserves supported recipe" in result.stdout
+    assert "Iris inherited H2D-only recovery" in result.stdout

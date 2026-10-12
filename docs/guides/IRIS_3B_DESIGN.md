@@ -49,7 +49,7 @@ The plan is [IRIS_3B_IMPLEMENTATION_PLAN.md](IRIS_3B_IMPLEMENTATION_PLAN.md).
 | Training options | 387 central-default fields individually evaluated with evidence and refusal scope | [Option census](IRIS_3B_TRAINING_OPTION_CENSUS.md), [machine-readable review](IRIS_3B_TRAINING_OPTION_REVIEW.json) |
 | Frozen Vision recovery | Same run retries after exact source restoration; LoRA/ReLoRA/Standard/LLLite workers stop at4, resume latest to6 with contiguous loss history and cleared error | [Recovery worker CPU](../audits/IRIS_3B_VISION_SOURCE_RECOVERY_WORKER_CPU_AUDIT_2026_10.md) |
 | Failure diagnostics | Worker reason retained through process monitoring and detail/status APIs; Control latest includes rejected-bundle cause; new start clears stale error | [Source-change worker CPU](../audits/IRIS_3B_VISION_SOURCE_CHANGE_WORKER_CPU_AUDIT_2026_10.md) |
-| Frontend | Types, capabilities/defaults, generation panels, ordered reference transport and failed-run diagnostics statically reviewed | Owner build/type-check/browser acceptance pending |
+| Frontend | Static review plus 125 passing AST/VM cases across eleven suites, using fresh branch ASGI capabilities/defaults | [Completion audit](../audits/IRIS_3B_COMPLETION_AUDIT_2026_10.md); owner build/type-check/browser acceptance pending |
 
 Dense Vision remains Full-only. Complete content/window receipts, broad worker
 scopes, official-weight reference/GPU compositions and

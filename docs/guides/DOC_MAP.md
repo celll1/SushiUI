@@ -43,6 +43,7 @@ machine-local working material.
 | [docs/guides/IRIS_3B_DESIGN.md](IRIS_3B_DESIGN.md) | Iris generation/training contracts, implementation tables, bounded evidence and remaining acceptance gates. |
 | [docs/guides/IRIS_3B_TRAINING_OPTION_CENSUS.md](IRIS_3B_TRAINING_OPTION_CENSUS.md) | Exhaustive central training-default inventory with bounded Iris evidence and outstanding individual reviews. |
 | [docs/guides/IRIS_3B_IMPLEMENTATION_PLAN.md](IRIS_3B_IMPLEMENTATION_PLAN.md) | Iris generation/training/UI plan and option feasibility evaluation. |
+| [docs/audits/IRIS_3B_COMPLETION_AUDIT_2026_10.md](../audits/IRIS_3B_COMPLETION_AUDIT_2026_10.md) | P0–P8 reconciliation, aggregate frontend contract evidence and finite remaining acceptance gates. |
 | [docs/audits/IRIS_3B_VISION_REFERENCE_FEASIBILITY_2026_10.md](../audits/IRIS_3B_VISION_REFERENCE_FEASIBILITY_2026_10.md) | Real tiny Qwen Vision/DeepStack-to-Iris flow feasibility, component guards and remaining reference-training implementation plan. |
 | [docs/audits/IRIS_3B_REFERENCE_ENCODER_CPU_AUDIT_2026_10.md](../audits/IRIS_3B_REFERENCE_ENCODER_CPU_AUDIT_2026_10.md) | Actual Iris image-prefix processor/encoder foundation, CPU/native regression and open public artifact/training/generation gates. |
 | [docs/audits/IRIS_3B_REFERENCE_ARTIFACT_CPU_AUDIT_2026_10.md](../audits/IRIS_3B_REFERENCE_ARTIFACT_CPU_AUDIT_2026_10.md) | Strict Iris Vision/decoder reference bundles, rollback, private CPU continuation and open public wiring gates. |

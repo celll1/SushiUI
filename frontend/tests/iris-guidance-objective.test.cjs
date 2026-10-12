@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const ts = require('../node_modules/typescript');
+const ts = require(process.env.SUSHIUI_TEST_TYPESCRIPT_PATH || '../node_modules/typescript');
 const root = path.resolve(__dirname, '../src/components/training');
 const source = fs.readFileSync(path.join(root, 'QwenTrainingObjective.tsx'), 'utf8');
 const jsx = (type, props) => ({ type, props });

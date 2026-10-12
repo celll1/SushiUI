@@ -28265,8 +28265,7 @@ components:
             Iris Full and LoRA support residual/hybrid structures, including RGB region
             and global-summary training; full-frame and region REPA are supported. Iris Standard/LLLite
             Control inherits saved structures and accepts matching explicit inherited specs;
-            create and save a new Full base before Control training. Hybrid Iris Block Swap
-            and token/block skipping remain refused.
+            create and save a new Full base before Control training. Hybrid Iris region Block Swap supports Full/LoRA and Standard/LLLite Control with conventional backward and zero optimizer groups; encoder replay and token/block skipping remain refused.
             SenseNova residual training requires batch_size 1. Resume requires the same topology.
             Incompatible with token/block skipping and positive stochastic block dropout.
             Ming-Image 0.1 supports combined partition/global-adapter training;
@@ -28284,7 +28283,7 @@ components:
             spec asserts the required checkpoint topology instead of replacing it.
             Schema-2 hybrid training Block Swap is supported for Anima full-frame
             training without EMA, with gradient_checkpointing=true. Swapped Anima tail blocks are always checkpointed,
-            in addition to any configured native prefix. Ming/Qwen hybrid graphs
+            in addition to any configured native prefix. Iris hybrid region training supports Full/LoRA and Standard/LLLite Control with a conventional CPU-capable optimizer and zero optimizer groups; encoder replay is refused. Ming/Qwen hybrid graphs
             require blocks_to_swap=0; activation offload remains supported.
         dit_partition_training_enabled:
           type: boolean
@@ -28299,7 +28298,7 @@ components:
             outpaint seam-gradient loss includes region boundaries. Nonzero seam
             weights add a second forward pass per region. SNR/Energy regularization uses full-canvas statistics and a second forward pass per region. Native RGB crop loss chooses one full-image crop with the existing metric and SNR band. Both auxiliary paths share a second forward pass per region. Native stochastic depth shares one mask across regions and Control branches, including seam replay. Sampling remains full-frame.
             Local attention changes the objective relative to full-frame attention. Iris native folded BlockSkip supports Full/LoRA and Standard/LLLite Control, including full-canvas auxiliary replay and region Block Swap with host gradient accumulation and a conventional CPU-capable optimizer with zero groups; residual/hybrid folded combinations remain refused.
-            Native Iris TREAD selects one local route per region and reuses it through Control and auxiliary replay; stochastic depth excludes active routed spans. Region REPA uses one full-image teacher grid and area-weighted core alignment for native/residual/hybrid Full/LoRA and Standard/LLLite Control. Iris region Block Swap supports native/residual Full/LoRA and Standard/LLLite Control with CUDA, checkpointing, mutable H2D/D2H policy and a conventional CPU-capable optimizer with zero optimizer groups. Streamed gradients accumulate on CPU before one optimizer update; this requires additional host memory and blocking gradient transfers. Token-threshold full-frame fallback retains the original full-frame objective. Hybrid Block Swap and fused backward remain refused. Physical CUDA Block Swap acceptance is pending.
+            Native Iris TREAD selects one local route per region and reuses it through Control and auxiliary replay; stochastic depth excludes active routed spans. Region REPA uses one full-image teacher grid and area-weighted core alignment for native/residual/hybrid Full/LoRA and Standard/LLLite Control. Iris region Block Swap supports native/residual/hybrid Full/LoRA and Standard/LLLite Control with CUDA, checkpointing, mutable H2D/D2H policy and a conventional CPU-capable optimizer with zero optimizer groups. Streamed gradients accumulate on CPU before one optimizer update; this requires additional host memory and blocking gradient transfers. Token-threshold full-frame fallback retains the original full-frame objective. Hybrid Block Swap requires region training (token-threshold full-frame fallback is supported); encoder replay, ReLoRA and fused backward remain refused. Physical CUDA Block Swap acceptance is pending.
         dit_partition_mode:
           type: string
           enum: [fixed, token_threshold]

@@ -239,6 +239,9 @@ preserved both CPU and CUDA RNG state. The benchmark resets exposure RNG explici
 per update, so this isolation does not change its measured inputs.
 
 Training Block Swap is supported for Anima full-frame execution without EMA.
+Iris hybrid region training supports Full/LoRA and Standard/LLLite Control with
+conventional backward, zero optimizer groups and no encoder replay; token-threshold
+full-frame fallback is supported. See [Iris hybrid swap CPU audit](../audits/IRIS_3B_PARTITION_HYBRID_BLOCK_SWAP_CPU_AUDIT_2026_10.md).
 Ming/Qwen hybrid training still requires zero swapped blocks. The earlier Anima
 failure after five fused updates was quarantined without overwriting consistent
 state. Its fix coordinates native checkpoint coverage, internal recomputation

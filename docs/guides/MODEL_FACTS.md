@@ -4174,3 +4174,15 @@ ConvRot activation rounding, copying only affected packed-artifact CPU Linears.
 The combined export suite passes162 tests plus12 subtests. Official CUDA, memory
 measurements and owner UI/build remain open.
 See [packed export topology audit](../audits/IRIS_3B_PACKED_EXPORT_TOPOLOGY_CPU_AUDIT_2026_10.md).
+
+## Hybrid region Block Swap (2026-10-12)
+
+Full/LoRA and inherited Standard/LLLite hybrid region recipes now admit Block
+Swap with conventional backward/groups0 and no encoder replay. CPU gradient,
+MNT/GAS/optimizer latest, REPA/crop/regularizer and four-format packed subsets
+pass121 tests across the stated runs;14 frontend inspection/recovery tests pass.
+Legacy aliases are preserved through API/YAML/edit without injecting omitted
+canonical defaults. Earlier hybrid refusal notes are superseded for this scope.
+Standalone non-region swap, replay/ReLoRA/folding/fused updates remain refused.
+Physical CUDA and owner UI/build remain open.
+See [hybrid swap CPU audit](../audits/IRIS_3B_PARTITION_HYBRID_BLOCK_SWAP_CPU_AUDIT_2026_10.md).

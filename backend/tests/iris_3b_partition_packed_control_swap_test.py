@@ -22,7 +22,12 @@ def sources(monkeypatch,format):
     def saved(tmp_path,patch,profile):
         donor,data,root=setup(tmp_path,patch,'cpu_prefetch')
         model,cfg=load_model(root,dtype=torch.float32)
-        _,_,spec=topology.fixture();restore_topology(model,spec)
+        _,_,spec=topology.fixture()
+        if profile=='hybrid':
+            from core.models.iris_3b.residual_unet import stream_widths
+            from core.rewiring.hybrid_spec import default_hybrid_spec
+            spec=default_hybrid_spec(spec,stream_widths(cfg.model))
+        restore_topology(model,spec)
         root=save_model(model,cfg,tmp_path/'base.safetensors')
         return root,data,deepcopy(spec)
     monkeypatch.setattr(full,'setup',setup)

@@ -1005,3 +1005,14 @@ cases pass. Actual clipping guidance, inherited topology and old fused policies
 are preserved. CPU-copy cost and physical CUDA/precision/owner UI acceptance
 remain open.
 See [accumulated Adafactor CPU audit](../audits/IRIS_3B_ACCUMULATED_ADAFACTOR_CPU_AUDIT_2026_10.md).
+
+## Patch-only default CPU attention (2026-10-12)
+
+The floating CPU Linear alignment repair also resolves the earlier default
+attention hybrid Full continuation gap at the unchanged3e-7 bound.14 Full/LoRA
+patch-only default-attention cases include hybrid Swap, positive crop/SNR/Energy,
+MNT2/GAS2, saved generation with three samplers, masks and cancellation/rollback.
+The combined default/inspection/rewiring suite passes45 tests. No Math SDPA is
+forced, and production defaults remain unchanged. Physical CUDA, extended
+compositions and owner UI/build remain pending.
+See [patch-only default CPU audit](../audits/IRIS_3B_PATCH_ONLY_DEFAULT_CPU_AUDIT_2026_10.md).

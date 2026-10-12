@@ -271,3 +271,5 @@ and must not be referenced as current contracts.
 - [Iris full-frame hybrid Block Swap](../audits/IRIS_3B_FULLFRAME_HYBRID_BLOCK_SWAP_CPU_AUDIT_2026_10.md) — host gradients without regions, inherited Control preflight and matching-inspection recovery UI.
 
 - [Iris accumulated Adafactor](../audits/IRIS_3B_ACCUMULATED_ADAFACTOR_CPU_AUDIT_2026_10.md) — whole-optimizer updates, floating CPU alignment, actual continuation and clipping guidance.
+
+- [Iris patch-only default CPU attention](../audits/IRIS_3B_PATCH_ONLY_DEFAULT_CPU_AUDIT_2026_10.md) — strict continuation and saved RGB samplers after floating Linear alignment, including hybrid Swap.

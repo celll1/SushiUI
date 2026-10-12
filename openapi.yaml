@@ -14145,7 +14145,7 @@ components:
         output_kind:
           type: string
           enum: [single_file, native_package]
-          description: Native package directory for Ming; single-file layout for other architectures.
+          description: Native package directory for Ming; single-file layout for other architectures. Iris uses its strict native writer with a new destination, embedded component ownership and external text paths; sibling linking is unused and overwrite is refused.
         job_id:
           type: string
           example: "61944768f00c"
@@ -14213,12 +14213,15 @@ components:
       properties:
         int8:
           type: integer
-          description: "`Int8Linear` modules (int8 weight + per-row float32 scale)."
+          description: "INT8 modules, including Iris ConvRot; int8 weights and floating scales."
           example: 231
         e4m3:
           type: integer
           description: "`Fp8Linear` modules (float8_e4m3fn weight + per-row float32 scale)."
           example: 1
+        e5m2:
+          type: integer
+          description: Optional Iris FP8 E5M2 module count.
         plain:
           type: integer
           description: Unquantized `nn.Linear` modules.

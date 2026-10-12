@@ -257,3 +257,5 @@ and must not be referenced as current contracts.
 - [Iris resident-region optimizer UI](../audits/IRIS_3B_RESIDENT_REGION_OPTIMIZER_UI_AUDIT_2026_10.md) — swap-scoped CPU requirements and preserved GPU-optimizer admission.
 
 - [Iris short native inspection](../audits/IRIS_3B_SMALL_NATIVE_INSPECTION_CPU_AUDIT_2026_10.md) — physical metadata without a U-Net template, nullable contract and editor guards.
+
+- [Iris loaded quantized export job](../audits/IRIS_3B_QUANTIZED_EXPORT_JOB_CPU_AUDIT_2026_10.md) — strict native publication, learned bundles and API/job/UI CPU evidence.

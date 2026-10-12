@@ -5382,6 +5382,8 @@ export interface QuantizedExportInventory {
   int8: number;
   /** Fp8Linear modules (float8_e4m3fn weight + per-row float32 scale). */
   e4m3: number;
+  /** Optional Iris FP8 E5M2 count. */
+  e5m2?: number;
   /** Unquantized nn.Linear modules. */
   plain: number;
   total: number;

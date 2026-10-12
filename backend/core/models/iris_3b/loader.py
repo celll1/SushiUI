@@ -100,7 +100,7 @@ def load_model(path, *, dtype=torch.bfloat16):
     if prefixed:
         tensors, metadata = read_state_dict(str(weights))
         from .text_artifacts import component
-        component(tensors, metadata)
+        model._iris_has_bundled_text_decoder = component(tensors, metadata) is not None
         from .reference_artifacts import component as reference_component, export_component as export_reference
         reference = reference_component(tensors, metadata)
         if reference is not None:

@@ -4143,3 +4143,12 @@ with pixel on/off, actual header responses and TSX logic pass58 regressions.
 See [small inspection audit](../audits/IRIS_3B_SMALL_NATIVE_INSPECTION_CPU_AUDIT_2026_10.md).
 Owner UI/build and broader runtime/GPU acceptance remain open; topology minimum
 and protected boundaries are unchanged.
+
+## Iris loaded quantized export job (2026-10-12)
+
+The shared API job now uses the strict Iris native writer for all four packed
+formats, retains owned learned conditioner bundles and publishes only new
+destinations. CPU API/round-trip/failure evidence passes135 tests plus12 subtests;
+five actual TSX callback/count/error tests pass. Earlier UI export job pending
+notes are superseded. Owner UI/build and official-weight GPU export remain open.
+See [export job CPU audit](../audits/IRIS_3B_QUANTIZED_EXPORT_JOB_CPU_AUDIT_2026_10.md).

@@ -148,3 +148,70 @@ def test_public_busy_guard_does_not_start_an_iris_export(tmp_path,monkeypatch):
             return await client.post('/api/v1/models/export-quantized',json={'output_path':str(tmp_path/'export'/'model.safetensors')})
     response=asyncio.run(request())
     assert response.status_code==409 and job._job_snapshot()['state']=='idle'
+
+
+@pytest.mark.parametrize('reference',[False,True])
+@pytest.mark.parametrize('selection',['fp8_e4m3fn','fp8_e5m2'])
+@pytest.mark.parametrize('dtype',[torch.float32,torch.bfloat16])
+def test_owned_runtime_fp8_decoder_exports_effective_weights_without_live_mutation(tmp_path,monkeypatch,reference,selection,dtype):
+    import json
+    from api import quantized_export_job as job
+    from core.models.iris_3b.loader import load_components,save_model
+    from core.models.iris_3b.generation_quantization import apply_runtime
+    from core.models.iris_3b.quantization import convert_model
+    from core.models.iris_3b.text_artifacts import decoder_artifact
+    if reference:
+        from iris_3b_reference_artifacts_test import fixture
+    else:
+        from iris_3b_text_artifacts_test import fixture
+    model,cfg,encoder=fixture(tmp_path)
+    (tmp_path/'source').mkdir()
+    kwargs=dict(reference_encoder=encoder) if reference else dict(text_decoder=decoder_artifact(encoder.decoder))
+    source=save_model(model,cfg,tmp_path/'source'/'base.safetensors',**kwargs)
+    components=load_components(source,dtype=dtype)
+    encoder=components['text_encoder'];encoder.decoder.to(dtype).eval()
+    convert_model(components['transformer'],'int8')
+    report=apply_runtime(encoder.decoder,selection,component='text_encoder',cancelled=lambda:False,warn=lambda *a:None)
+    assert report['converted']>0
+    before={key:value.detach().cpu().clone() for key,value in encoder.decoder.state_dict().items()}
+    modules=tuple(encoder.decoder.modules())
+    # Decoder output is compared independently of Iris and Vision sampling.
+    ids=torch.tensor([[1,2,3]])
+    with torch.no_grad():expected=encoder.decoder(input_ids=ids).last_hidden_state
+    loaded=SimpleNamespace(current_model_info=dict(type='iris_3b',source=str(source)),iris_3b_components=components,_load_model_lock=threading.RLock())
+    monkeypatch.setattr(job,'_job',None)
+    job.start_export(loaded,str(tmp_path/'export'/'model.safetensors'),link_siblings=False)
+    result=wait(job);restored=load_components(result['output_path'],dtype=dtype)
+    restored['text_encoder'].decoder.to(dtype).eval()
+    with torch.no_grad():actual=restored['text_encoder'].decoder(input_ids=ids).last_hidden_state
+    torch.testing.assert_close(actual,expected,rtol=0,atol=0)
+    assert tuple(encoder.decoder.modules())==modules
+    for key,value in encoder.decoder.state_dict().items():
+        assert torch.equal(value.detach().cpu().reshape(-1).view(torch.uint8),before[key].reshape(-1).view(torch.uint8)),key
+    audit=json.loads(open(result['quantization_metadata_path'],encoding='utf-8').read())
+    assert len(audit['decoder_materialization'])==report['converted']
+    assert all(row['dtype']==str(dtype) for row in audit['decoder_materialization'])
+    assert not torch.cuda.is_initialized()
+
+
+@pytest.mark.parametrize('fault',['scaled_mm','negative_scale','nan_scale'])
+def test_decoder_snapshot_failure_does_not_publish_or_mutate(tmp_path,fault):
+    from iris_3b_text_artifacts_test import fixture
+    from core.models.iris_3b.quantization import convert_model
+    from core.models.iris_3b.training_quantization import pin_dequantized
+    from core.models.iris_3b.quantized_export import export_loaded
+    from core.models.ideogram4.vendor.fp8_linear import Fp8Linear
+    model,cfg,encoder=fixture(tmp_path)
+    convert_model(model,'int8');convert_model(encoder.decoder,'fp8',component='text_encoder');pin_dequantized(encoder.decoder)
+    model._iris_has_bundled_text_decoder=True
+    layer=next(module for module in encoder.decoder.modules() if isinstance(module,Fp8Linear))
+    if fault=='scaled_mm':layer._allow_scaled_mm=True
+    elif fault=='negative_scale':layer.weight_scale[0]=-1
+    else:layer.weight_scale[0]=float('nan')
+    before=layer.weight.detach().clone()
+    components=dict(transformer=model,config=cfg,text_encoder=encoder)
+    target=tmp_path/'export'/'model.safetensors'
+    with pytest.raises(ValueError,match='dequantized runtime policy|FP8 scales'):
+        export_loaded(components,str(target),None,None,lambda *args:None)
+    assert not target.parent.exists()
+    assert torch.equal(before.view(torch.uint8),layer.weight.view(torch.uint8))

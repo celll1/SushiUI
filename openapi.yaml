@@ -14145,7 +14145,7 @@ components:
         output_kind:
           type: string
           enum: [single_file, native_package]
-          description: Native package directory for Ming; single-file layout for other architectures. Iris uses its strict native writer with a new destination, embedded component ownership and external text paths; sibling linking is unused and overwrite is refused.
+          description: Native package directory for Ming; single-file layout for other architectures. Iris uses its strict native writer with a new destination, embedded component ownership and external text paths; sibling linking is unused and overwrite is refused. Owned runtime FP8 decoders are saved as floating effective-weight snapshots without changing live modules.
         job_id:
           type: string
           example: "61944768f00c"

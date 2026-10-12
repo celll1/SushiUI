@@ -143,7 +143,7 @@ export default function QuantizedExportSection({
       <p className="text-xs text-gray-400">
         {nativePackage
           ? "Writes a complete Ming package directory containing the quantized DiT, conditioner, RGBA VAE, processor and scheduler. Load the resulting manifest.json to restore this model. A new destination is required."
-          : irisNative ? "Writes an Iris native checkpoint with packed DiT weights, topology and any owned learned conditioner bundle. External Qwen assets remain at their declared local paths. Iris has no VAE. A new destination is required."
+          : irisNative ? "Writes an Iris native checkpoint with packed DiT weights, topology and any owned learned conditioner bundle. Owned runtime FP8 decoder weights are materialized into a larger floating snapshot. External Qwen assets remain at their declared local paths. Iris has no VAE. A new destination is required."
           : "Writes the loaded transformer's quantized weights to a file that this backend can load directly. Transformer only; text encoder and VAE are resolved separately."}
         {status.has_runtime_audit
           ? (nativePackage ? " The runtime audit is saved in quantization.json." : " The runtime audit is written next to the file.")

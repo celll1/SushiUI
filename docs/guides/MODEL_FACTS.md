@@ -4152,3 +4152,14 @@ destinations. CPU API/round-trip/failure evidence passes135 tests plus12 subtest
 five actual TSX callback/count/error tests pass. Earlier UI export job pending
 notes are superseded. Owner UI/build and official-weight GPU export remain open.
 See [export job CPU audit](../audits/IRIS_3B_QUANTIZED_EXPORT_JOB_CPU_AUDIT_2026_10.md).
+
+## Owned runtime FP8 decoder export (2026-10-12)
+
+Ordinary and reference learned bundles now export a floating snapshot of the
+runtime E4M3/E5M2 decoder without changing live packed modules. Eight FP32/BF16
+CPU job reloads preserve exact decoder outputs; three policy/scale failures leave
+no artifact. The combined suite passes146 tests plus12 subtests. The earlier
+packed-decoder export refusal is superseded for this dequantized runtime scope.
+Larger floating bundles and CPU staging are explicit; official CUDA/resource
+measurements and owner UI/build remain pending.
+See [runtime decoder export audit](../audits/IRIS_3B_RUNTIME_DECODER_EXPORT_CPU_AUDIT_2026_10.md).

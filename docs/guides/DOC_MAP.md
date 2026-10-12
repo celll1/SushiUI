@@ -259,3 +259,5 @@ and must not be referenced as current contracts.
 - [Iris short native inspection](../audits/IRIS_3B_SMALL_NATIVE_INSPECTION_CPU_AUDIT_2026_10.md) — physical metadata without a U-Net template, nullable contract and editor guards.
 
 - [Iris loaded quantized export job](../audits/IRIS_3B_QUANTIZED_EXPORT_JOB_CPU_AUDIT_2026_10.md) — strict native publication, learned bundles and API/job/UI CPU evidence.
+
+- [Iris owned runtime FP8 decoder export](../audits/IRIS_3B_RUNTIME_DECODER_EXPORT_CPU_AUDIT_2026_10.md) — floating effective-weight snapshots with exact CPU outputs and no live mutation.

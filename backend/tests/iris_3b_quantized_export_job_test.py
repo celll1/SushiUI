@@ -11,16 +11,28 @@ from fastapi import FastAPI
 from iris_3b_full_trainer_test import cpu_threads
 
 
-def manager(tmp_path,format,profile):
+def manager(tmp_path,format,profile,summary=False):
     from iris_3b_rewiring_test import fixture
     from core.models.iris_3b.vendor.models import IrisDiT
-    from core.models.iris_3b.residual_unet import streams,restore_topology
+    from core.models.iris_3b.residual_unet import streams,restore_topology,stream_widths
     from core.rewiring.spec import build_spec
     from core.models.iris_3b.quantization import convert_model
     from core.models.iris_3b.loader import save_model
     _,cfg,spec=fixture();cfg.model.hidden_size=256;cfg.model.num_heads=8;cfg.model.num_kv_heads=2
     model=IrisDiT(cfg.model);torch.nn.init.normal_(model.final_layer.linear.weight,std=.03)
-    if profile=='residual':restore_topology(model,build_spec('iris_3b',streams(cfg.model),spec['regions'],asdict(cfg.model)))
+    if summary:
+        from core.models.iris_3b.partition_global import install,declaration
+        adapter=install(model,declaration(model,rank=256,summary_tokens=2))
+        torch.nn.init.normal_(adapter.out.weight,std=.002)
+    if profile!='native':
+        spec=build_spec('iris_3b',streams(cfg.model),spec['regions'],asdict(cfg.model))
+        if profile=='hybrid':
+            from core.rewiring.hybrid_spec import default_hybrid_spec
+            spec=default_hybrid_spec(spec,stream_widths(cfg.model))
+        restore_topology(model,spec)
+        if profile=='hybrid':
+            for parameter in model.rewiring_modules.parameters():
+                if parameter.ndim>=2:torch.nn.init.normal_(parameter,std=.01)
     assert convert_model(model,format)['converted']>0
     (tmp_path/'source').mkdir()
     source=save_model(model,cfg,tmp_path/'source'/'base.safetensors')
@@ -38,13 +50,14 @@ def wait(job):
 
 
 @pytest.mark.parametrize('format',['int8','int8_convrot','fp8','fp8_e5m2'])
-@pytest.mark.parametrize('profile',['native','residual'])
-def test_public_job_loaded_packed_state_roundtrip(tmp_path,monkeypatch,format,profile):
+@pytest.mark.parametrize('profile',['native','residual','hybrid'])
+@pytest.mark.parametrize('summary',[False,True])
+def test_public_job_loaded_packed_state_roundtrip(tmp_path,monkeypatch,record_property,format,profile,summary):
     import api.routes as routes
     from api import quantized_export_job as job
     from core.models.iris_3b.loader import load_model
     monkeypatch.setattr(job,'_job',None)
-    loaded=manager(tmp_path,format,profile);monkeypatch.setattr(routes,'pipeline_manager',loaded)
+    loaded=manager(tmp_path,format,profile,summary);monkeypatch.setattr(routes,'pipeline_manager',loaded)
     monkeypatch.setattr(routes,'_fp8_scaled_mm_busy_reason',lambda:None)
     app=FastAPI();app.include_router(routes.router,prefix='/api/v1')
     target=tmp_path/'export'/'model.safetensors'
@@ -64,6 +77,25 @@ def test_public_job_loaded_packed_state_roundtrip(tmp_path,monkeypatch,format,pr
     assert cfg.text_encoder.pretrained==loaded.iris_3b_components['config'].text_encoder.pretrained
     assert getattr(restored,'_residual_unet_spec',None)==getattr(loaded.iris_3b_components['transformer'],'_residual_unet_spec',None)
     assert result['linked_siblings']==[]
+    from core.models.iris_3b.partition_global import metadata,base_identity
+    model=loaded.iris_3b_components['transformer'];restored.eval()
+    for layer in restored.modules():
+        if isinstance(layer,torch.nn.Linear):
+            assert layer.weight.data_ptr()%64==0
+            if layer.bias is not None:assert layer.bias.data_ptr()%64==0
+    assert metadata(restored)==metadata(model)
+    if summary:assert base_identity(restored)==base_identity(model)
+    # Actual RGB sampling must survive restoration of nonzero learned topology.
+    from core.models.iris_3b.runtime import sample
+    positive=SimpleNamespace(embeddings=torch.randn(1,8,2,32),mask=torch.tensor([[1]*6+[0]*2]))
+    negative=SimpleNamespace(embeddings=torch.randn(1,8,2,32),mask=torch.ones(1,8,dtype=torch.long))
+    for sampler in ('euler','heun','dpmpp_2m'):
+        options=dict(height=16,width=16,steps=2,cfg_scale=3.,seed=71,device='cpu',sampler=sampler)
+        expected=sample(model,cfg,positive,negative,**options)
+        actual=sample(restored,cfg,positive,negative,**options)
+        assert torch.isfinite(actual).all()
+        record_property(sampler+'_max_abs_error',float((actual-expected).abs().max()))
+        torch.testing.assert_close(actual,expected,rtol=1e-6,atol=1e-7)
     assert not torch.cuda.is_initialized()
 
 

@@ -261,3 +261,5 @@ and must not be referenced as current contracts.
 - [Iris loaded quantized export job](../audits/IRIS_3B_QUANTIZED_EXPORT_JOB_CPU_AUDIT_2026_10.md) — strict native publication, learned bundles and API/job/UI CPU evidence.
 
 - [Iris owned runtime FP8 decoder export](../audits/IRIS_3B_RUNTIME_DECODER_EXPORT_CPU_AUDIT_2026_10.md) — floating effective-weight snapshots with exact CPU outputs and no live mutation.
+
+- [Iris packed export topology and CPU alignment](../audits/IRIS_3B_PACKED_EXPORT_TOPOLOGY_CPU_AUDIT_2026_10.md) — actual RGB reloads, nonzero hybrid/summary state and alignment repair.

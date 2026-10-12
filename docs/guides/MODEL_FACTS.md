@@ -4163,3 +4163,14 @@ packed-decoder export refusal is superseded for this dequantized runtime scope.
 Larger floating bundles and CPU staging are explicit; official CUDA/resource
 measurements and owner UI/build remain pending.
 See [runtime decoder export audit](../audits/IRIS_3B_RUNTIME_DECODER_EXPORT_CPU_AUDIT_2026_10.md).
+
+## Packed export topology and CPU alignment (2026-10-12)
+
+Actual API exports now cover native/residual/hybrid, four packed formats and
+learned global summary on/off. Exact stored state/declarations and72 sampler
+comparisons pass, with measured zero output difference in these CPU fixtures.
+The loader repairs an unaligned floating Linear view discrepancy amplified by
+ConvRot activation rounding, copying only affected packed-artifact CPU Linears.
+The combined export suite passes162 tests plus12 subtests. Official CUDA, memory
+measurements and owner UI/build remain open.
+See [packed export topology audit](../audits/IRIS_3B_PACKED_EXPORT_TOPOLOGY_CPU_AUDIT_2026_10.md).

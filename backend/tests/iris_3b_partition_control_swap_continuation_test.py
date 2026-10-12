@@ -29,7 +29,7 @@ def close(actual,expected):
 
 @pytest.mark.parametrize('format',['int8','int8_convrot','fp8','fp8_e5m2'])
 @pytest.mark.parametrize('kind',['standard','lllite'])
-@pytest.mark.parametrize('profile,folded',[('native',False),('native',True),('residual',False)])
+@pytest.mark.parametrize('profile,folded',[('native',False),('native',True),('residual',False),('hybrid',False)])
 def test_packed_control_swap_repa_crop_optimizer_rng_continuation(tmp_path,monkeypatch,format,kind,profile,folded):
     from iris_3b_control_runner_test import prepare,runner_constructor
     from iris_3b_partition_repa_test import Teacher

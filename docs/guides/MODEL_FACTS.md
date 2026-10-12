@@ -4186,3 +4186,13 @@ canonical defaults. Earlier hybrid refusal notes are superseded for this scope.
 Standalone non-region swap, replay/ReLoRA/folding/fused updates remain refused.
 Physical CUDA and owner UI/build remain open.
 See [hybrid swap CPU audit](../audits/IRIS_3B_PARTITION_HYBRID_BLOCK_SWAP_CPU_AUDIT_2026_10.md).
+
+## Hybrid packed Control numerical continuation (2026-10-12)
+
+Eight Standard/LLLite hybrid cases cover four packed formats, MNT2/GAS2,
+REPA/crop/SNR/Energy and six streamed blocks. Step2 explicit cross-directory
+resume to4 matches continuous step4 Control/projector/optimizer/scheduler at
+the existing3e-7 bound; Python/PyTorch RNG and frozen base bytes match exactly.
+The earlier hybrid numeric-continuation pending note is superseded. Physical
+CUDA, official-weight quality/resources and owner UI/build remain pending.
+See [hybrid Control continuation audit](../audits/IRIS_3B_HYBRID_CONTROL_SWAP_CONTINUATION_CPU_AUDIT_2026_10.md).

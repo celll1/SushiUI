@@ -1,4 +1,4 @@
-import type { DiTRewiringModelInfo } from "@/utils/api";
+import type { DiTRewiringModelInfo, DiTRewiringSpec } from "@/utils/api";
 
 export interface IrisBlockInspection {
   modelPath: string;
@@ -24,4 +24,20 @@ export function irisBlockSwapLayerCount(
     count += stream.block_count;
   }
   return names.has("main") && Number.isSafeInteger(count) ? count : null;
+}
+
+
+export function irisHybridBlockSwapActive(
+  inspection: IrisBlockInspection | null,
+  modelPath: string,
+  method: string,
+  mode: string | undefined,
+  spec: DiTRewiringSpec | null | undefined,
+  blocks: number,
+): boolean {
+  if (!Number.isSafeInteger(blocks) || blocks <= 0) return false;
+  if (spec) return spec.architecture === "iris_3b" && spec.method === "hybrid_unet_ssdit";
+  if (mode === "configure" || irisBlockSwapLayerCount(inspection, modelPath, method) === null) return false;
+  return inspection?.info.topology?.architecture === "iris_3b"
+    && inspection.info.topology.method === "hybrid_unet_ssdit";
 }

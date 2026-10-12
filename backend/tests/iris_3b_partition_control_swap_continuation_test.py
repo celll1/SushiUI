@@ -30,7 +30,7 @@ def close(actual,expected):
 @pytest.mark.parametrize('format',['int8','int8_convrot','fp8','fp8_e5m2'])
 @pytest.mark.parametrize('kind',['standard','lllite'])
 @pytest.mark.parametrize('profile,folded',[('native',False),('native',True),('residual',False),('hybrid',False)])
-def test_packed_control_swap_repa_crop_optimizer_rng_continuation(tmp_path,monkeypatch,format,kind,profile,folded):
+def test_packed_control_swap_repa_crop_optimizer_rng_continuation(tmp_path,monkeypatch,format,kind,profile,folded,extra_options=None):
     from iris_3b_control_runner_test import prepare,runner_constructor
     from iris_3b_partition_repa_test import Teacher
     from core.training import repa
@@ -54,6 +54,7 @@ def test_packed_control_swap_repa_crop_optimizer_rng_continuation(tmp_path,monke
         dit_partition_halo_tokens=2,regularization_type='both',snr_penalty_mode='abs',energy_penalty_mode='abs',crop_decode_loss_enable=True,
         crop_decode_loss_weight=.2,crop_decode_loss_metric='mse',crop_decode_loss_out_cells=8,crop_decode_loss_snr_range='')
     if folded:settings.update(blockskip_enable=True,blockskip_front=1,blockskip_back=0)
+    settings.update(extra_options or {})
     options=dict(num_epochs=4,batch_size=1,multi_noise_timesteps=2,gradient_accumulation_steps=2,
         save_every_n_steps=2,sample_every_n_steps=0,max_step_saves_to_keep=20,max_optimizer_saves_to_keep=20,enable_bucketing=False,base_resolutions=[32],
         text_encoding_mode='cpu_prefetch',latent_encoding_mode='onthefly_gpu')

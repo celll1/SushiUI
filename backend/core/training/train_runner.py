@@ -1726,7 +1726,13 @@ def _prepare_training_process_config(
         if network_type == "controlnet":
             from core.training.iris_3b_control_trainer import validate_control_configuration
             control = network_config.get("controlnet") or {}
-            validate_control_configuration(train_config, control)
+            base_topology=None
+            if train_config.get('blocks_to_swap',TRAINING_DEFAULTS['blocks_to_swap']):
+                from core.models.iris_3b.loader import inspect_package
+                from core.rewiring.artifacts import read_artifact_topology
+                _,weights,prefixed=inspect_package(base_model_path)
+                base_topology=read_artifact_topology(weights) if prefixed else None
+            validate_control_configuration(train_config, control,topology=base_topology)
     mode, topology = validate_training_rewiring(
         train_config, ModelLoader.detect_model_type(base_model_path))
     train_config["dit_rewiring_mode"] = mode

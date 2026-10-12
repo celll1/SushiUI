@@ -76,9 +76,14 @@ function initializer(name) {
   }
   find(source); assert.ok(found); return found;
 }
+const blockExports = {};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.resolve(__dirname,
+  '../src/components/training/irisBlockSwap.ts'), 'utf8'), { compilerOptions: {
+  target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS } }).outputText,
+  { exports: blockExports });
 function scopeFor(params, options = {}) {
-  const scope = { isIris3BModel: true, blocksToSwap: 3, params, schemaTrainingDefaults: defaults, loading: false, ...options };
-  for (const name of ['irisRegionTraining', 'irisGradientCheckpointing', 'numOptimizerGroups']) {
+  const scope = { isIris3BModel: true, blocksToSwap: 3, baseModelPath: 'iris.safetensors', trainingMethod: 'full_finetune', rewiringInspection: null, irisHybridBlockSwapActive: blockExports.irisHybridBlockSwapActive, params, schemaTrainingDefaults: defaults, loading: false, ...options };
+  for (const name of ['irisRegionTraining', 'irisHybridSwap', 'irisConventionalBackward', 'irisGradientCheckpointing', 'numOptimizerGroups']) {
     scope[name] = evaluate(initializer(name), scope);
   }
   return scope;
@@ -129,11 +134,44 @@ test('Iris region optimizer help describes conventional updates and preserves fu
   const help = opening('iris-block-swap-optimizer-help').parent.children.find(child =>
     ts.isJsxExpression(child) && ts.isConditionalExpression(child.expression)).expression.getText(source);
   for (const field of ['dit_partition_training_enabled', 'qwen_partition_training_enabled']) {
-    assert.match(evaluate(help, scopeFor({ [field]: true })), /conventional CPU-capable optimizer with zero optimizer groups/);
+    for (const phrase of [/conventional/, /CPU-capable/, /zero optimizer groups/]) assert.match(evaluate(help, scopeFor({ [field]: true })), phrase);
     const resident = evaluate(help, scopeFor({ [field]: true }, { blocksToSwap: 0 }));
     assert.match(resident, /conventional accumulated updates with zero optimizer groups/);
     assert.doesNotMatch(resident, /CPU-capable/);
   }
   assert.match(evaluate(help, scopeFor({ dit_partition_training_enabled: false })), /supported fused-backward updates/);
   assert.match(evaluate(help, scopeFor({ dit_partition_training_enabled: true }, { isIris3BModel: false })), /supported fused-backward updates/);
+});
+
+
+const hybrid = { architecture: 'iris_3b', method: 'hybrid_unet_ssdit' };
+function inspection(modelPath='iris.safetensors', method='full_finetune', architecture='iris_3b') {
+  return { modelPath, method, info: { architecture, streams: [{ name:'main',block_count:4 }], topology:hybrid } };
+}
+test('explicit full-frame hybrid swap exposes conventional group recovery', () => {
+  const scope=scopeFor({ dit_partition_training_enabled:false, dit_rewiring_mode:'configure', dit_rewiring_spec:hybrid, num_optimizer_groups:3 });
+  assert.equal(scope.irisRegionTraining,false); assert.equal(scope.irisHybridSwap,true);
+  assert.equal(evaluate(visibility(groups),scope),true);
+});
+test('inherited hybrid guidance requires current model and method inspection', () => {
+  for (const info of [inspection(),inspection('old'),inspection('iris.safetensors','lora'),inspection('iris.safetensors','full_finetune','anima')]) {
+    const scope=scopeFor({ dit_rewiring_mode:'inherit', dit_partition_training_enabled:false },{rewiringInspection:info});
+    assert.equal(scope.irisHybridSwap,info.modelPath==='iris.safetensors'&&info.method==='full_finetune'&&info.info.architecture==='iris_3b');
+  }
+});
+test('invalid or inactive full-frame recipes never imply hybrid swap', () => {
+  for(const blocksToSwap of [0,-1,NaN,1.5]) {
+    assert.equal(scopeFor({dit_rewiring_spec:hybrid},{blocksToSwap}).irisHybridSwap,false);
+  }
+  assert.equal(scopeFor({dit_rewiring_mode:'configure'},{rewiringInspection:inspection()}).irisHybridSwap,false);
+  assert.equal(scopeFor({dit_rewiring_spec:{architecture:'iris_3b',method:'residual_unet'}},{rewiringInspection:inspection()}).irisHybridSwap,false);
+});
+test('full-frame hybrid recovery preserves topology and waits for schema/readiness', () => {
+  for (const [schemaTrainingDefaults,loading] of [[defaults,false],[null,false],[defaults,true]]) {
+    const updates=[],params={dit_rewiring_spec:hybrid,dit_partition_training_enabled:false,num_optimizer_groups:3};
+    const scope=scopeFor(params,{schemaTrainingDefaults,loading,updateParam:(name,value)=>updates.push([name,value])});
+    evaluate(attribute('onClick',groups),scope)();
+    assert.deepEqual(updates,!schemaTrainingDefaults||loading?[]:[['num_optimizer_groups',defaults.num_optimizer_groups]]);
+    assert.equal(params.num_optimizer_groups,3);assert.equal(params.dit_rewiring_spec,hybrid);assert.equal(params.dit_partition_training_enabled,false);
+  }
 });

@@ -45,3 +45,9 @@ def accumulated_blocks(trainer):
             conductor.invalidate_cached_weights()
         for key,parameter in parameters.items():
             parameter.grad=buffers.get(key) if success else initial[key]
+
+
+def hybrid_swap_enabled(options, topology=None):
+    specification=topology if topology is not None else options.get('dit_rewiring_spec')
+    return bool(options.get('blocks_to_swap') and isinstance(specification,dict) and
+        specification.get('method')=='hybrid_unet_ssdit')

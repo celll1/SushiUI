@@ -4196,3 +4196,15 @@ the existing3e-7 bound; Python/PyTorch RNG and frozen base bytes match exactly.
 The earlier hybrid numeric-continuation pending note is superseded. Physical
 CUDA, official-weight quality/resources and owner UI/build remain pending.
 See [hybrid Control continuation audit](../audits/IRIS_3B_HYBRID_CONTROL_SWAP_CONTINUATION_CPU_AUDIT_2026_10.md).
+
+## Full-frame hybrid Block Swap (2026-10-12)
+
+Full/LoRA and inherited Standard/LLLite now use host gradient accumulation with
+region disabled, conventional CPU-capable optimizers and groups0. Four packed
+formats have actual update/continuation evidence.116 unique backend cases and18
+frontend helper/callback cases pass across the stated runs. Saved topology is
+resolved during Control preflight and UI inspection; default/readiness/error
+guards retain valid recipes. The old region-enable requirement is superseded.
+Replay/ReLoRA/folding/fused updates, physical CUDA and owner UI/build remain
+refused or pending as specified.
+See [full-frame hybrid swap CPU audit](../audits/IRIS_3B_FULLFRAME_HYBRID_BLOCK_SWAP_CPU_AUDIT_2026_10.md).

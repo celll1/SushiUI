@@ -15,7 +15,7 @@ import QwenTrainingObjective from "./QwenTrainingObjective";
 import MingConditionerTraining from "./MingConditionerTraining";
 import AdapterOptionsEditor from "./AdapterOptionsEditor";
 import DiTRewiringEditor from "./DiTRewiringEditor";
-import { irisBlockSwapLayerCount } from "./irisBlockSwap";
+import { irisBlockSwapLayerCount, irisHybridBlockSwapActive } from "./irisBlockSwap";
 import type { DiTRewiringSpec, DiTRewiringModelInfo } from "@/utils/api";
 import GpuSelect from "./GpuSelect";
 import VaeSwapSourceSelector from "./VaeSwapSourceSelector";
@@ -1027,6 +1027,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const irisRegionTraining = isIris3BModel && Boolean(
     (params.dit_partition_training_enabled ?? schemaTrainingDefaults?.dit_partition_training_enabled)
       || params.qwen_partition_training_enabled);
+  const irisHybridSwap = isIris3BModel && irisHybridBlockSwapActive(rewiringInspection,
+    baseModelPath, trainingMethod, params.dit_rewiring_mode, params.dit_rewiring_spec, blocksToSwap);
+  const irisConventionalBackward = irisRegionTraining || irisHybridSwap;
   const irisGradientCheckpointing = params.gradient_checkpointing ?? schemaTrainingDefaults?.gradient_checkpointing;
   const [nativeConditionProcessors, setNativeConditionProcessors] = useState<string[]>([]);
   const [nativeConditionProcessorError, setNativeConditionProcessorError] = useState<string | null>(null);
@@ -6872,9 +6875,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     }}>Enable gradient checkpointing</button>.
                 </p>
               )}
-              {irisRegionTraining && numOptimizerGroups !== undefined && numOptimizerGroups > 0 && (
+              {irisConventionalBackward && numOptimizerGroups !== undefined && numOptimizerGroups > 0 && (
                 <p className="text-xs text-amber-400">
-                  Iris region training requires zero optimizer groups.
+                  Iris region or hybrid Block Swap requires zero optimizer groups.
                   <button id="iris-region-optimizer-groups-reset" type="button" className="underline ml-1"
                     disabled={!schemaTrainingDefaults || loading}
                     onClick={() => {
@@ -7174,7 +7177,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <p className="text-xs text-gray-500">
                   Shares full-image noise and timesteps; each pixel contributes once through its core.
                   Local attention changes the training objective. CUDA memory, speed and quality remain unmeasured.
-                  Requires conventional backward. Native/residual/hybrid region Block Swap uses CUDA, checkpointing, mutable H2D/D2H policy and a CPU-capable conventional optimizer with zero optimizer groups. Streamed gradients accumulate on CPU, requiring additional host memory and blocking transfers; physical CUDA acceptance is pending. Token-threshold full-frame fallback keeps the original full-frame objective. Hybrid Block Swap requires region training without encoder replay; ReLoRA and fused backward remain refused. REPA uses one full-image teacher grid and area-weighted core alignment on native/residual/hybrid Full/LoRA and Standard/LLLite Control; taps must satisfy routing, folding and dropout constraints. Native TREAD caches one local token set per region for Control and auxiliary replay; active routed spans are excluded from stochastic depth. Native folded BlockSkip supports Full/LoRA and Standard/LLLite Control, including auxiliary replay and region Block Swap with host gradient accumulation and zero optimizer groups; residual/hybrid folded combinations remain refused. Native RGB crop loss chooses one full-image crop with the selected metric and SNR band; it uses a second forward pass per region shared with seam and regularization replay. SNR/Energy regularization preserves full-image statistics with a second forward pass per region. Native stochastic depth shares one mask across all regions and Control branches, including seam replay.
+                  Requires conventional backward. Native/residual/hybrid region Block Swap uses CUDA, checkpointing, mutable H2D/D2H policy and a CPU-capable conventional optimizer with zero optimizer groups. Streamed gradients accumulate on CPU, requiring additional host memory and blocking transfers; physical CUDA acceptance is pending. Token-threshold full-frame fallback keeps the original full-frame objective. Hybrid Block Swap supports full-frame or region training without encoder replay; ReLoRA and fused backward remain refused. REPA uses one full-image teacher grid and area-weighted core alignment on native/residual/hybrid Full/LoRA and Standard/LLLite Control; taps must satisfy routing, folding and dropout constraints. Native TREAD caches one local token set per region for Control and auxiliary replay; active routed spans are excluded from stochastic depth. Native folded BlockSkip supports Full/LoRA and Standard/LLLite Control, including auxiliary replay and region Block Swap with host gradient accumulation and zero optimizer groups; residual/hybrid folded combinations remain refused. Native RGB crop loss chooses one full-image crop with the selected metric and SNR band; it uses a second forward pass per region shared with seam and regularization replay. SNR/Energy regularization preserves full-image statistics with a second forward pass per region. Native stochastic depth shares one mask across all regions and Control branches, including seam replay.
                   Standard and LLLite Control support aligned conditions and full-image outpaint loss normalization.
                   Outpaint seam-gradient loss includes region boundaries. Nonzero seam weights add a second forward pass per region.
                 </p>
@@ -8205,9 +8208,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             <p><strong>Pinned Memory:</strong> Uses CUDA pinned memory for faster transfer between CPU and GPU. Recommended if you have sufficient system RAM.</p>
             <p><strong>Fused Optimizer Groups:</strong> Divides parameters into ownership groups for supported optimizers. Required group counts depend on the architecture and streamed blocks.</p>
             <p id="iris-block-swap-optimizer-help" className="text-blue-500"><strong>Optimizer Compatibility:</strong>{" "}
-              {irisRegionTraining
+              {irisConventionalBackward
                 ? blocksToSwap > 0
-                  ? "Iris region Block Swap uses a conventional CPU-capable optimizer with zero optimizer groups. AdamW has bounded CPU acceptance with native/residual/hybrid region Block Swap; physical CUDA memory and speed remain unverified. Fused updates, hybrid encoder replay and hybrid ReLoRA Block Swap are refused."
+                  ? "Iris region training and full-frame hybrid Block Swap use conventional backward with zero optimizer groups; active Block Swap requires a CPU-capable optimizer. AdamW has bounded CPU acceptance with native/residual/hybrid region and full-frame hybrid Block Swap; physical CUDA memory and speed remain unverified. Fused updates, hybrid encoder replay and hybrid ReLoRA Block Swap are refused."
                   : "Iris region training uses conventional accumulated updates with zero optimizer groups. With Block Swap disabled, optimizer device compatibility follows the selected optimizer. Fused backward remains refused."
                 : "Streamed trainable weights require supported fused-backward updates or fused optimizer groups. Fused groups reject 8-bit optimizers. Resident-only Iris LLLite parameters can use a regular optimizer with zero groups."}
             </p>

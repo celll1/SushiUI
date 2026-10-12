@@ -267,3 +267,5 @@ and must not be referenced as current contracts.
 - [Iris hybrid region Block Swap](../audits/IRIS_3B_PARTITION_HYBRID_BLOCK_SWAP_CPU_AUDIT_2026_10.md) — resident spatial and streamed block ownership, public alias recovery and packed lifecycle subsets.
 
 - [Iris hybrid packed Control numeric continuation](../audits/IRIS_3B_HYBRID_CONTROL_SWAP_CONTINUATION_CPU_AUDIT_2026_10.md) — cross-directory resume versus continuous optimizer/projector/control/RNG state.
+
+- [Iris full-frame hybrid Block Swap](../audits/IRIS_3B_FULLFRAME_HYBRID_BLOCK_SWAP_CPU_AUDIT_2026_10.md) — host gradients without regions, inherited Control preflight and matching-inspection recovery UI.

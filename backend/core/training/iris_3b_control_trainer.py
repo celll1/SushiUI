@@ -11,7 +11,7 @@ from .controlnet_trainer import ControlNetTrainer
 from .adapters.iris_3b_control_adapter import Iris3BControlAdapter
 
 
-def validate_control_configuration(train, control):
+def validate_control_configuration(train, control, *, topology=None):
     """Run before loading the base for both generated YAML and direct construction."""
     if control.get("type", TRAINING_DEFAULTS["controlnet_type"]) not in ("lllite","standard"):
         raise ValueError("Iris control type requires standard or lllite")
@@ -27,7 +27,8 @@ def validate_control_configuration(train, control):
         if type(value) is not int or value < 0:
             raise ValueError(f"Iris control {key} requires a nonnegative integer")
     from core.models.iris_3b.partition_training import config_value
-    if (not config_value(train,"training_enabled")
+    from core.models.iris_3b.partition_memory import hybrid_swap_enabled
+    if (not config_value(train,"training_enabled") and not hybrid_swap_enabled(train,topology)
             and control.get("type",TRAINING_DEFAULTS["controlnet_type"])=="standard"
             and train.get("blocks_to_swap",TRAINING_DEFAULTS["blocks_to_swap"])
             and not train.get("num_optimizer_groups",TRAINING_DEFAULTS["num_optimizer_groups"])
@@ -71,7 +72,13 @@ class Iris3BControlTrainer(ControlNetTrainer):
                     "dit_partition_training_enabled", "qwen_partition_training_enabled"):
             if key in kwargs: checked[key] = kwargs[key]
         control=dict(kwargs, type=kwargs.get("controlnet_type",TRAINING_DEFAULTS["controlnet_type"]))
-        validate_control_configuration(checked,control)
+        topology=None
+        if checked.get('blocks_to_swap',TRAINING_DEFAULTS['blocks_to_swap']):
+            from core.models.iris_3b.loader import inspect_package
+            from core.rewiring.artifacts import read_artifact_topology
+            _,weights,prefixed=inspect_package(kwargs['model_path'])
+            topology=read_artifact_topology(weights) if prefixed else None
+        validate_control_configuration(checked,control,topology=topology)
         if (checked.get("tread_enable",TRAINING_DEFAULTS["tread_enable"]) and checked.get("tread_drop_ratio",TRAINING_DEFAULTS["tread_drop_ratio"])
                 or checked.get("block_skip_rate",TRAINING_DEFAULTS["block_skip_rate"])
                 or checked.get("blockskip_enable",TRAINING_DEFAULTS["blockskip_enable"])):

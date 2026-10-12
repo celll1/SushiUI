@@ -44,7 +44,9 @@ def constructors(monkeypatch,method,format,folded):
     name='FullParameterTrainer' if method=='full_finetune' else 'LoRATrainer';original=getattr(module,name)
     observed=[]
     def create(**kwargs):
-        enabled=kwargs.get('train_config',{}).get('dit_partition_training_enabled')
+        from core.models.iris_3b.partition_memory import hybrid_swap_enabled
+        settings=kwargs.get('train_config',{})
+        enabled=settings.get('dit_partition_training_enabled') or hybrid_swap_enabled(settings)
         if enabled:kwargs['blocks_to_swap']=6
         owner=original(**kwargs)
         if not enabled:return owner

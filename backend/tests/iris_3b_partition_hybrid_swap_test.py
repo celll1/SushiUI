@@ -98,7 +98,6 @@ def test_hybrid_swap_public_request_yaml_restoration(tmp_path,method,source):
 
 
 @pytest.mark.parametrize('changes,message',[
-    ({'dit_partition_training_enabled':False},'requires region training'),
     ({'dit_partition_training_enabled':False,'qwen_partition_training_enabled':True},'conflicts with'),
     ({'num_optimizer_groups':2},'zero optimizer groups'),
     ({'training_method':'relora'},'Full, LoRA and Control'),

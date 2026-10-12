@@ -8699,6 +8699,13 @@ class BaseTrainer(ABC):
             total_steps: Total training steps
         """
         from core.training.adapters.base_adapter import resolve_component_lr
+        if getattr(self,'is_iris_3b',False):
+            from core.models.iris_3b.partition_memory import hybrid_swap_enabled
+            if hybrid_swap_enabled(dict(self.config,blocks_to_swap=self.blocks_to_swap),
+                    getattr(self.transformer,'_residual_unet_spec',None)):
+                if (self.num_optimizer_groups or optimizer_type.lower() in
+                        (*FUSED_BACKWARD_OPTIMIZERS,*self._BLOCK_SWAP_UNSUPPORTED_OPTIMIZERS)):
+                    raise ValueError('Iris hybrid Block Swap requires a conventional CPU-capable optimizer and zero groups')
 
         param_groups = self.setup_trainable_parameters()
 
@@ -12642,7 +12649,10 @@ class BaseTrainer(ABC):
             )
             if self.is_iris_3b:
                 from core.models.iris_3b.partition_training import region_count,config_value
-                if region_count(self,mnt_latents)>1 or (getattr(self,"blocks_to_swap",0) and config_value(self.config,"training_enabled")):
+                from core.models.iris_3b.partition_memory import hybrid_swap_enabled
+                hybrid_swap=hybrid_swap_enabled(dict(self.config,blocks_to_swap=self.blocks_to_swap),
+                    getattr(self.transformer,"_residual_unet_spec",None))
+                if region_count(self,mnt_latents)>1 or (getattr(self,"blocks_to_swap",0) and config_value(self.config,"training_enabled")) or hybrid_swap:
                     return self._execute_iris_partitioned_forward_backward(ctx,loss_scale=loss_scale)
             loss, pred_loss, recon_loss = self.arch.train_step(self, ctx)
         elif self.is_flux2:

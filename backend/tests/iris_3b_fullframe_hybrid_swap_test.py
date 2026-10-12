@@ -33,7 +33,7 @@ def test_fullframe_packed_hybrid_control_continuation(tmp_path,monkeypatch,kind,
         extra_options=dict(dit_partition_training_enabled=False))
 
 
-@pytest.mark.parametrize('optimizer',['adafactor','adamw8bit','adamw8bit_ringbuffer','lion8bit_ringbuffer','lion8bit','paged_adamw','paged_adamw8bit','paged_lion8bit'])
+@pytest.mark.parametrize('optimizer',['adamw8bit','adamw8bit_ringbuffer','lion8bit_ringbuffer','lion8bit','paged_adamw','paged_adamw8bit','paged_lion8bit'])
 def test_hybrid_swap_refuses_incompatible_optimizer_before_factory(optimizer):
     from types import SimpleNamespace
     from core.training.base_trainer import BaseTrainer

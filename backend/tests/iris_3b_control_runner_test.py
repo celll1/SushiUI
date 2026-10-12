@@ -36,12 +36,12 @@ def runner_constructor(process,train,network,root,output,resume=None):
     return scope["trainer"],seen[0]
 
 
-def prepare(root,output,mode,text_mode,resume=None,control_type="lllite",init_from_base=True,**settings):
+def prepare(root,output,mode,text_mode,resume=None,control_type="lllite",init_from_base=True,optimizer="adamw",**settings):
     req=TrainingRunCreateRequest(training_method="controlnet",base_model_path=str(root),
         controlnet_type=control_type,controlnet_init_from_unet=init_from_base,lllite_conditioning_channels=5,lllite_rank=3,
         conditioning_mode="outpaint" if mode=="outpaint_rgb" else mode,outpaint_mask_channel=mode!="outpaint_rgb",bucket_strategy="resize",base_resolutions=[32],
         train_text_encoder=False,weight_dtype="fp32",training_dtype="fp32",output_dtype="fp32",
-        mixed_precision=False,optimizer="adamw",attention_backend="native",attention_impl="conduit",
+        mixed_precision=False,optimizer=optimizer,attention_backend="native",attention_impl="conduit",
         text_encoding_mode=text_mode,latent_encoding_mode="swap_onthefly",total_steps=4 if resume else 2,
         multi_noise_timesteps=2,gradient_accumulation_steps=2,resume_from_checkpoint=resume,
         outpaint_crop_min_area=.25,outpaint_crop_max_area=.55,outpaint_edge_anchor_prob=.7,outpaint_corner_anchor_prob=.2,

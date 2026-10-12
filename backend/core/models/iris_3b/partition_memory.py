@@ -51,3 +51,23 @@ def hybrid_swap_enabled(options, topology=None):
     specification=topology if topology is not None else options.get('dit_rewiring_spec')
     return bool(options.get('blocks_to_swap') and isinstance(specification,dict) and
         specification.get('method')=='hybrid_unet_ssdit')
+
+
+def accumulation_swap_enabled(options, topology=None):
+    if not options.get('blocks_to_swap'):return False
+    from .partition_training import config_value
+    return bool(config_value(options,'training_enabled') or hybrid_swap_enabled(options,topology))
+
+
+def conventional_adafactor_requested(options, *, model_path=None, topology=None):
+    if str(options.get('optimizer','')).lower()!='adafactor' or options.get('num_optimizer_groups'):
+        return False
+    if model_path is not None:
+        from core.model_loader import ModelLoader
+        if ModelLoader.detect_model_type(model_path)!='iris_3b':return False
+    if accumulation_swap_enabled(options,topology):return True
+    if model_path is None or not options.get('blocks_to_swap'):return False
+    from .loader import inspect_package
+    from core.rewiring.artifacts import read_artifact_topology
+    _,weights,prefixed=inspect_package(model_path)
+    return bool(prefixed and accumulation_swap_enabled(options,read_artifact_topology(weights)))

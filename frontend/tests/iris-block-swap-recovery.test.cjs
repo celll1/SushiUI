@@ -82,8 +82,8 @@ vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.resolve(__dirname,
   target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS } }).outputText,
   { exports: blockExports });
 function scopeFor(params, options = {}) {
-  const scope = { isIris3BModel: true, blocksToSwap: 3, baseModelPath: 'iris.safetensors', trainingMethod: 'full_finetune', rewiringInspection: null, irisHybridBlockSwapActive: blockExports.irisHybridBlockSwapActive, params, schemaTrainingDefaults: defaults, loading: false, ...options };
-  for (const name of ['irisRegionTraining', 'irisHybridSwap', 'irisConventionalBackward', 'irisGradientCheckpointing', 'numOptimizerGroups']) {
+  const scope = { isIris3BModel: true, blocksToSwap: 3, baseModelPath: 'iris.safetensors', trainingMethod: 'full_finetune', optimizer: params.optimizer ?? '', rewiringInspection: null, irisHybridBlockSwapActive: blockExports.irisHybridBlockSwapActive, params, schemaTrainingDefaults: defaults, loading: false, ...options };
+  for (const name of ['numOptimizerGroups', 'irisRegionTraining', 'irisHybridSwap', 'irisConventionalBackward', 'irisConventionalAdafactor', 'irisGradientCheckpointing']) {
     scope[name] = evaluate(initializer(name), scope);
   }
   return scope;
@@ -174,4 +174,24 @@ test('full-frame hybrid recovery preserves topology and waits for schema/readine
     assert.deepEqual(updates,!schemaTrainingDefaults||loading?[]:[['num_optimizer_groups',defaults.num_optimizer_groups]]);
     assert.equal(params.num_optimizer_groups,3);assert.equal(params.dit_rewiring_spec,hybrid);assert.equal(params.dit_partition_training_enabled,false);
   }
+});
+
+
+test('Adafactor accumulated swap preserves global clipping while native fused swap warns', () => {
+  for (const params of [{optimizer:'adafactor',dit_partition_training_enabled:true},
+    {optimizer:'adafactor',dit_partition_training_enabled:false,dit_rewiring_spec:hybrid}]) {
+    const scope=scopeFor(params,{maxGradNorm:1,isSenseNovaModel:()=>false});
+    assert.equal(scope.irisConventionalAdafactor,true);
+    assert.equal(evaluate(initializer('gradClippingIgnoredReason'),scope),undefined);
+  }
+  const native=scopeFor({optimizer:'adafactor',dit_partition_training_enabled:false},
+    {maxGradNorm:1,isSenseNovaModel:()=>false});
+  assert.equal(native.irisConventionalAdafactor,false);
+  assert.match(evaluate(initializer('gradClippingIgnoredReason'),native),/NOT APPLIED/);
+});
+test('Adafactor clipping guidance follows actual swap and group requirements', () => {
+  const scope=scopeFor({optimizer:'adafactor',dit_rewiring_spec:hybrid,num_optimizer_groups:2},
+    {maxGradNorm:1,isSenseNovaModel:()=>false});
+  assert.equal(scope.irisConventionalAdafactor,false);
+  assert.match(evaluate(initializer('gradClippingIgnoredReason'),scope),/fused optimizer groups/);
 });

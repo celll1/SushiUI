@@ -993,3 +993,15 @@ guards retain valid recipes. The old region-enable requirement is superseded.
 Replay/ReLoRA/folding/fused updates, physical CUDA and owner UI/build remain
 refused or pending as specified.
 See [full-frame hybrid swap CPU audit](../audits/IRIS_3B_FULLFRAME_HYBRID_BLOCK_SWAP_CPU_AUDIT_2026_10.md).
+
+## Accumulated Adafactor and floating CPU alignment (2026-10-12)
+
+Iris region and full-frame hybrid Swap now use ordinary Adafactor updates with
+groups0; automatic fused selection no longer rejects this CPU-capable optimizer.
+Floating CPU Linear checkpoint views receive the same alignment repair as
+packed loads, resolving a residual Full continuation discrepancy without changing
+optimizer algebra, attention or numerical bounds.83 backend and20 frontend
+cases pass. Actual clipping guidance, inherited topology and old fused policies
+are preserved. CPU-copy cost and physical CUDA/precision/owner UI acceptance
+remain open.
+See [accumulated Adafactor CPU audit](../audits/IRIS_3B_ACCUMULATED_ADAFACTOR_CPU_AUDIT_2026_10.md).

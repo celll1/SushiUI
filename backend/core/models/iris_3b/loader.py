@@ -116,7 +116,7 @@ def load_model(path, *, dtype=torch.bfloat16):
         from .quantization import prepare_packed
         expected = prepare_packed(model, source, dtype)
     aligned_linear_keys = {f'{name}.{slot}' for name, layer in model.named_modules()
-        if packed and isinstance(layer, torch.nn.Linear) for slot in ('weight', 'bias')}
+        if isinstance(layer, torch.nn.Linear) for slot in ('weight', 'bias')}
     state = {}
     def accept(key, value):
         if key not in expected or tuple(value.shape) != tuple(expected[key].shape):
@@ -133,7 +133,7 @@ def load_model(path, *, dtype=torch.bfloat16):
             converted = value.to(dtype=dtype)
             if not torch.isfinite(converted).all():
                 raise ValueError(f"Iris tensor overflows requested dtype: {key}")
-        # Packed activation rounding can amplify unaligned CPU Linear roundoff.
+        # CPU Linear roundoff is amplified by packed activations and Adafactor.
         if key in aligned_linear_keys and converted.device.type == 'cpu' and converted.data_ptr() % 64:
             converted = converted.clone(memory_format=torch.contiguous_format)
         state[key] = converted

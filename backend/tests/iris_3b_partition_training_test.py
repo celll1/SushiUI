@@ -213,7 +213,7 @@ def test_real_iris_partition_updates_checkpoint_and_optimizer_resume(tmp_path,mo
         run(reference,4)
         for name,value in reference.transformer.state_dict().items():
             if value.dtype in (torch.float8_e4m3fn,torch.float8_e5m2):assert torch.equal(value.view(torch.uint8),final[name].view(torch.uint8))
-            else:torch.testing.assert_close(value,final[name],rtol=0,atol=3e-7)
+            else:torch.testing.assert_close(value,final[name],rtol=0,atol=3e-7,msg=name)
     finally:reference.cleanup()
     assert not torch.cuda.is_initialized()
 

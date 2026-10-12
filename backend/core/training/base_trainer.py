@@ -3105,11 +3105,17 @@ class BaseTrainer(ABC):
         # the latent/text caching that setup_optimizer sits behind. The calls in
         # the two _setup_fused_* methods stay as the backstop.
         if self.use_grad_scaler and self.blocks_to_swap > 0:
-            _optimizer_type = str(self.config.get("optimizer", "adamw8bit")).lower()
+            _optimizer_type = str(self.config.get("optimizer", _TRAINING_DEFAULTS["optimizer"])).lower()
+            _iris_accumulated_adafactor = False
+            if _optimizer_type == 'adafactor' and not self.num_optimizer_groups:
+                from core.models.iris_3b.partition_memory import conventional_adafactor_requested
+                _iris_accumulated_adafactor = conventional_adafactor_requested(
+                    dict(self.config,optimizer=_optimizer_type,blocks_to_swap=self.blocks_to_swap,
+                        num_optimizer_groups=self.num_optimizer_groups),model_path=self.model_path)
             if self.num_optimizer_groups > 0:
                 refuse_grad_scaler_under_fused_path(
                     self, _optimizer_type, "fused optimizer groups")
-            elif _optimizer_type in FUSED_BACKWARD_OPTIMIZERS:
+            elif _optimizer_type in FUSED_BACKWARD_OPTIMIZERS and not _iris_accumulated_adafactor:
                 refuse_grad_scaler_under_fused_path(
                     self, _optimizer_type, "fused backward pass")
 
@@ -8699,12 +8705,17 @@ class BaseTrainer(ABC):
             total_steps: Total training steps
         """
         from core.training.adapters.base_adapter import resolve_component_lr
+        _iris_conventional_adafactor = False
         if getattr(self,'is_iris_3b',False):
-            from core.models.iris_3b.partition_memory import hybrid_swap_enabled
+            from core.models.iris_3b.partition_memory import hybrid_swap_enabled,conventional_adafactor_requested
+            _iris_conventional_adafactor = conventional_adafactor_requested(
+                dict(self.config,optimizer=optimizer_type,blocks_to_swap=self.blocks_to_swap,
+                    num_optimizer_groups=self.num_optimizer_groups),
+                topology=getattr(self.transformer,'_residual_unet_spec',None))
             if hybrid_swap_enabled(dict(self.config,blocks_to_swap=self.blocks_to_swap),
                     getattr(self.transformer,'_residual_unet_spec',None)):
-                if (self.num_optimizer_groups or optimizer_type.lower() in
-                        (*FUSED_BACKWARD_OPTIMIZERS,*self._BLOCK_SWAP_UNSUPPORTED_OPTIMIZERS)):
+                if (self.num_optimizer_groups or optimizer_type.lower() in self._BLOCK_SWAP_UNSUPPORTED_OPTIMIZERS
+                        or optimizer_type.lower() in FUSED_BACKWARD_OPTIMIZERS and not _iris_conventional_adafactor):
                     raise ValueError('Iris hybrid Block Swap requires a conventional CPU-capable optimizer and zero groups')
 
         param_groups = self.setup_trainable_parameters()
@@ -8941,7 +8952,7 @@ class BaseTrainer(ABC):
 
                 # Fused optimizer groups: works with non-8bit optimizers only
                 self._setup_fused_optimizer_groups(optimizer_type, total_steps, lr_scheduler_type)
-            elif optimizer_type.lower() in FUSED_BACKWARD_OPTIMIZERS:
+            elif optimizer_type.lower() in FUSED_BACKWARD_OPTIMIZERS and not _iris_conventional_adafactor:
                 if getattr(self, "use_ema", False) and not self._supports_fused_ema():
                     raise NotImplementedError(
                         "use_ema is not yet supported together with the fused backward "

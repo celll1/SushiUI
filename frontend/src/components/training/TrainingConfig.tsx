@@ -833,10 +833,19 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     ? schemaTrainingDefaults?.torch_compile_dynamic : params.torch_compile_dynamic;
   const gradientCosineProbe = params.grad_timestep_cosine_probe ?? schemaTrainingDefaults?.grad_timestep_cosine_probe;
   const gradientCosineSketchDim = params.grad_timestep_cosine_sketch_dim ?? schemaTrainingDefaults?.grad_timestep_cosine_sketch_dim;
+  const isIris3BModel = getModelArchitecture(baseModelPath) === "iris_3b";
+  const irisRegionTraining = isIris3BModel && Boolean(
+    (params.dit_partition_training_enabled ?? schemaTrainingDefaults?.dit_partition_training_enabled)
+      || params.qwen_partition_training_enabled);
+  const irisHybridSwap = isIris3BModel && irisHybridBlockSwapActive(rewiringInspection,
+    baseModelPath, trainingMethod, params.dit_rewiring_mode, params.dit_rewiring_spec, blocksToSwap);
+  const irisConventionalBackward = irisRegionTraining || irisHybridSwap;
+  const irisConventionalAdafactor = irisConventionalBackward && blocksToSwap > 0
+    && numOptimizerGroups === 0 && optimizer === "adafactor";
   const gradClippingIgnoredReason: string | undefined = (() => {
     if (maxGradNorm == null || maxGradNorm <= 0) return undefined;
     const fusedOptimizer = ["adafactor", "adamw8bit", "adamw8bit_ringbuffer",
-      "lion8bit_ringbuffer"].includes(optimizer);
+      "lion8bit_ringbuffer"].includes(optimizer) && !irisConventionalAdafactor;
     const route =
       blocksToSwap > 0 && numOptimizerGroups !== undefined && numOptimizerGroups > 0
         ? "Block Swap with fused optimizer groups"
@@ -1023,13 +1032,6 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const isMiniMaxH3Model = getModelArchitecture(baseModelPath) === "minimax_h3";
   const isQwenImage21Model = getModelArchitecture(baseModelPath) === "qwen_image_21";
   const isMingImageModel = getModelArchitecture(baseModelPath) === "ming_image_01";
-  const isIris3BModel = getModelArchitecture(baseModelPath) === "iris_3b";
-  const irisRegionTraining = isIris3BModel && Boolean(
-    (params.dit_partition_training_enabled ?? schemaTrainingDefaults?.dit_partition_training_enabled)
-      || params.qwen_partition_training_enabled);
-  const irisHybridSwap = isIris3BModel && irisHybridBlockSwapActive(rewiringInspection,
-    baseModelPath, trainingMethod, params.dit_rewiring_mode, params.dit_rewiring_spec, blocksToSwap);
-  const irisConventionalBackward = irisRegionTraining || irisHybridSwap;
   const irisGradientCheckpointing = params.gradient_checkpointing ?? schemaTrainingDefaults?.gradient_checkpointing;
   const [nativeConditionProcessors, setNativeConditionProcessors] = useState<string[]>([]);
   const [nativeConditionProcessorError, setNativeConditionProcessorError] = useState<string | null>(null);
@@ -8210,7 +8212,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             <p id="iris-block-swap-optimizer-help" className="text-blue-500"><strong>Optimizer Compatibility:</strong>{" "}
               {irisConventionalBackward
                 ? blocksToSwap > 0
-                  ? "Iris region training and full-frame hybrid Block Swap use conventional backward with zero optimizer groups; active Block Swap requires a CPU-capable optimizer. AdamW has bounded CPU acceptance with native/residual/hybrid region and full-frame hybrid Block Swap; physical CUDA memory and speed remain unverified. Fused updates, hybrid encoder replay and hybrid ReLoRA Block Swap are refused."
+                  ? "Iris region training and full-frame hybrid Block Swap use conventional backward with zero optimizer groups; active Block Swap requires a CPU-capable optimizer. AdamW and non-fused Adafactor have bounded CPU acceptance with native/residual/hybrid region and full-frame hybrid Block Swap; physical CUDA memory and speed remain unverified. Fused updates, hybrid encoder replay and hybrid ReLoRA Block Swap are refused."
                   : "Iris region training uses conventional accumulated updates with zero optimizer groups. With Block Swap disabled, optimizer device compatibility follows the selected optimizer. Fused backward remains refused."
                 : "Streamed trainable weights require supported fused-backward updates or fused optimizer groups. Fused groups reject 8-bit optimizers. Resident-only Iris LLLite parameters can use a regular optimizer with zero groups."}
             </p>

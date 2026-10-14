@@ -3,7 +3,7 @@
 Verdict: **ready for main integration within the verified CPU/API scope**.
 The original Iris head was `81f24aac`; the implementation merge incorporates
 main `3a790393`. The subsequent main `43533044` adds only an Anima GPU receipt
-and can be merged without changing the validated implementation.
+and is incorporated without changing the validated implementation.
 
 ## Repairs
 

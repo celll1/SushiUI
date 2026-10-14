@@ -101,7 +101,7 @@ def test_real_full_vision_updates_ema_and_latest_rng_optimizer_continuation(refe
                 else:
                     assert value == restored_state[index][key]
         assert {float(item['step']) for item in resumed.optimizer.state.values()} == {float(4 // gas)}
-        assert list((tmp_path / 'run').rglob('step_*_sample_*.png'))
+        assert list((tmp_path / 'run').rglob('step_*_sample_*.webp'))
     finally:
         for current in (resumed, owner, expected):
             if current is not None: current.cleanup()

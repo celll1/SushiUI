@@ -132,7 +132,7 @@ def actual_folded_lifecycle(tmp_path,monkeypatch,kind,mode,front,back,*,accumula
         owner.train([data],**options);wanted_inputs=inputs.copy()
         # Scheduled sampling is labelled by the first target step in each MNT window.
         sample_step=3 if accumulated else 4
-        assert (owner.output_dir/f'samples/step_{sample_step:06d}_sample_0.png').is_file()
+        assert (owner.output_dir/f'samples/step_{sample_step:06d}_sample_0.webp').is_file()
         for i in range(4):
             assert any(index==i for index,_ in seen)
             if i<front or i>=4-back:assert not any(index==i and grad for index,grad in seen)

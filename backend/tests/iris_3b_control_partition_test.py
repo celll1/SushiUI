@@ -187,7 +187,7 @@ def test_actual_partition_control_update_sample_save_and_resume(tmp_path,monkeyp
         owner.train([data],total_steps=2,**options)
         assert (owner.output_dir/"run_step_000002.safetensors").is_file()
         assert any(not torch.equal(value,owner.controlnet.state_dict()[name]) for name,value in initial.items())
-        assert list((owner.output_dir/"samples").glob("*.png"))
+        assert list((owner.output_dir/"samples").glob("*.webp"))
         for name,value in frozen.items():assert torch.equal(value,owner.transformer.state_dict()[name]),name
         resumed=trainer("latest")
         try:

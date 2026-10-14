@@ -75,7 +75,7 @@ def restored_image_codec(module, resolved, declaration):
 
 def initialize_image_swap(trainer, resolved, *, handler, model, old_channels,
                           source_wiring, patch_size, resize, pending_key, topology_config=None,
-                          noise_policy=None):
+                          noise_policy=None, passthrough=None):
     """Install target-native bridges before optimizer construction; geometry stays arch-owned."""
     from core.models.common.module_identity import module_fingerprint
     from core.models.common.vae_source import normalization_config
@@ -87,7 +87,8 @@ def initialize_image_swap(trainer, resolved, *, handler, model, old_channels,
     if identity == module_fingerprint(target) and normalization_config(old.config) == normalization_config(target.config):
         return ResizeReport((), old_channels, old_channels, old_channels, 0, 0)
     declaration = codec.declaration(source=resolved.source, source_identity=identity,
-        target_identity=resolved.latent_hash, old_channels=old_channels, old_scale=source_wiring.vae_scale_factor)
+        target_identity=resolved.latent_hash, old_channels=old_channels, old_scale=source_wiring.vae_scale_factor,
+        passthrough=passthrough)
     if noise_policy is not None:
         declaration["noise_policy"] = noise_policy
         validate_declaration(declaration)
@@ -146,14 +147,14 @@ def calibrate_images(trainer, datasets, *, model, pending_key,
     pending = getattr(trainer, pending_key, None)
     if pending is None:
         return
-    from api.param_defaults import TRAINING_DEFAULTS
+    from api.param_defaults import TRAINING_DEFAULTS, VAE_SWAP_CALIBRATION_RESOLUTIONS
     from PIL import Image, ImageOps
     import numpy as np
     from core.training.optimizer_residency import encoder_refill_residency, park_optimizer_state
     from core.training.base_trainer import all_optimizers
     count = trainer.config.get("vae_swap_calibration_samples", TRAINING_DEFAULTS["vae_swap_calibration_samples"])
     side = trainer.config.get("vae_swap_calibration_resolution", TRAINING_DEFAULTS["vae_swap_calibration_resolution"])
-    if type(count) is not int or not 2 <= count <= 256 or side not in (128, 256, 512):
+    if type(count) is not int or not 2 <= count <= 256 or side not in VAE_SWAP_CALIBRATION_RESOLUTIONS:
         raise ValueError("Invalid VAE spatial calibration count/resolution")
     paths = list(dict.fromkeys(item["image_path"] for dataset in datasets for item in dataset.items
                                if item.get("image_path")))

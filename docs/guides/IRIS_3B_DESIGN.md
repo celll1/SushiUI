@@ -1,9 +1,11 @@
 # Iris-3B integration
 
-Current acceptance overview (2026-10-12). Later audit sections supersede earlier
+Current acceptance overview (2026-10-14). Later audit sections supersede earlier
 phase-specific pending/refusal notes. CPU receipts cover their stated fixtures
 and combinations; official-weight GPU receipts are separate bounded runs.
 The plan is [IRIS_3B_IMPLEMENTATION_PLAN.md](IRIS_3B_IMPLEMENTATION_PLAN.md).
+The [2026-10-14 main integration re-audit](../audits/IRIS_3B_MAIN_INTEGRATION_REAUDIT_2026_10.md)
+records the repaired test contracts, shared guidance migration and current merge acceptance.
 
 | Surface | Current implementation / acceptance | Authoritative receipt |
 |---|---|---|
@@ -46,7 +48,7 @@ The plan is [IRIS_3B_IMPLEMENTATION_PLAN.md](IRIS_3B_IMPLEMENTATION_PLAN.md).
 | Full-frame hybrid Block Swap | Region disabled: Full/LoRA and inherited Standard/LLLite, four formats, host accumulated gradients/groups0, actual continuation and matching-inspection UI | [Full-frame hybrid CPU](../audits/IRIS_3B_FULLFRAME_HYBRID_BLOCK_SWAP_CPU_AUDIT_2026_10.md); replay/ReLoRA/folding/fused refused, physical CUDA / owner UI pending |
 | Accumulated Adafactor / floating CPU alignment | Conventional Adafactor for region and full-frame hybrid Swap; Full/LoRA/Control continuation, preserved clipping UI; unaligned floating Linear repair | [Adafactor CPU](../audits/IRIS_3B_ACCUMULATED_ADAFACTOR_CPU_AUDIT_2026_10.md); CPU-copy cost, physical CUDA / low precision / owner UI pending |
 | Hybrid Swap EMA | AdamW/Adafactor Full/LoRA and inherited Standard/LLLite, region off/on; actual cadence/shadow/export/resume CPU cases | [Hybrid EMA CPU](../audits/IRIS_3B_HYBRID_SWAP_EMA_CPU_AUDIT_2026_10.md); physical CUDA / precision / broader components and owner UI pending |
-| Training options | 387 central-default fields individually evaluated with evidence and refusal scope | [Option census](IRIS_3B_TRAINING_OPTION_CENSUS.md), [machine-readable review](IRIS_3B_TRAINING_OPTION_REVIEW.json) |
+| Training options | 398 central-default fields individually evaluated with evidence and refusal scope | [Option census](IRIS_3B_TRAINING_OPTION_CENSUS.md), [machine-readable review](IRIS_3B_TRAINING_OPTION_REVIEW.json) |
 | Frozen Vision recovery | Same run retries after exact source restoration; LoRA/ReLoRA/Standard/LLLite workers stop at4, resume latest to6 with contiguous loss history and cleared error | [Recovery worker CPU](../audits/IRIS_3B_VISION_SOURCE_RECOVERY_WORKER_CPU_AUDIT_2026_10.md) |
 | Failure diagnostics | Worker reason retained through process monitoring and detail/status APIs; Control latest includes rejected-bundle cause; new start clears stale error | [Source-change worker CPU](../audits/IRIS_3B_VISION_SOURCE_CHANGE_WORKER_CPU_AUDIT_2026_10.md) |
 | Frontend | Static review plus 125 passing AST/VM cases across eleven suites, using fresh branch ASGI capabilities/defaults | [Completion audit](../audits/IRIS_3B_COMPLETION_AUDIT_2026_10.md); owner build/type-check/browser acceptance pending |
@@ -2508,8 +2510,7 @@ census consistency check passes. Current385-option counts:159 bounded CPU,
 Twelve trainer cases train to4, retain real step2 weight/optimizer/state files,
 and resume to the same target. All optimizer-owned weights and moments restore
 exactly at the first resumed update. BF16 full/LoRA and FP32 LoRA match the
-uninterrupted final weights and moments bitwise. None/off do not attach the
-rounding seam; Iris leaves unspecified rounding off. FP32 On can attach the
+uninterrupted final weights and moments bitwise. After main integration, None/on attach the rounding seam; only explicit Off disables it. FP32 On can attach the
 Adafactor implementation but makes no stochastic BF16 write. These checks use
 actual native gradients and a frozen deterministic CPU encoder fixture.
 

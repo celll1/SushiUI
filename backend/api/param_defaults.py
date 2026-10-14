@@ -2606,6 +2606,9 @@ DATASET_DEFAULTS: Dict[str, Any] = {
 # Authoritative source: backend Pydantic model.
 # Frontend DEFAULT_PARAMS is aligned to these values.
 
+# Accepted vae_swap_calibration_resolution values (target crop side in pixels).
+VAE_SWAP_CALIBRATION_RESOLUTIONS = (128, 256, 512, 768, 1024, 1536)
+
 TRAINING_DEFAULTS: Dict[str, Any] = {
     # Dataset
     "dataset_configs": [],
@@ -2735,8 +2738,9 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     "optimizer_schedule_free_r": 0.0,
     "optimizer_schedule_free_weight_lr_power": 2.0,
     "optimizer_use_radam": False,
-    # Tri-state: None ("not specified") lets the architecture decide (e.g.
-    # SenseNova full fine-tune forces it on, but refuses an explicit False).
+    # Tri-state: None ("not specified") resolves to on for every route (see
+    # resolve_stochastic_rounding); only an explicit False turns it off, and
+    # SenseNova/YuE2 full fine-tunes refuse that.
     "optimizer_stochastic_rounding": None,
     # Ring-buffer optimizers only (adamw8bit_ringbuffer, lion8bit_ringbuffer):
     # allocate their 8-bit state as pinned host memory instead of on the GPU
@@ -3046,16 +3050,27 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     "qwen_convrot_training_forward": "auto",
     "qwen_convrot_backward_cache_blocks": 2,
     "qwen_convrot_backward_prefetch_depth": 1,
-    "qwen_guidance_loss_weight": 0.0,
-    "qwen_guidance_loss_mix_mode": "stochastic",
+    # Guidance-target loss (core/training/guidance_loss.py), any supported arch.
+    "guidance_loss_weight": 0.0,
+    "guidance_loss_mix_mode": "stochastic",
+    "guidance_loss_scale": 3.0,
+    "guidance_loss_extrapolation_max_rms": 0.0,
+    "guidance_loss_schedule": "sigma",
+    "guidance_loss_weight_schedule": "constant",
+    "guidance_loss_high_noise_weight": 1.0,
+    "guidance_loss_ramp_start": 0.5,
+    "guidance_loss_ramp_end": 0.8,
+    # Legacy aliases of the guidance_loss_* keys (None = not given).
+    "qwen_guidance_loss_weight": None,
+    "qwen_guidance_loss_mix_mode": None,
+    "qwen_guidance_loss_scale": None,
+    "qwen_guidance_loss_extrapolation_max_rms": None,
+    "qwen_guidance_loss_schedule": None,
+    "qwen_guidance_loss_weight_schedule": None,
+    "qwen_guidance_loss_high_noise_weight": None,
+    "qwen_guidance_loss_ramp_start": None,
+    "qwen_guidance_loss_ramp_end": None,
     "qwen_cfg_null_sigma_schedule": False,
-    "qwen_guidance_loss_scale": 3.0,
-    "qwen_guidance_loss_extrapolation_max_rms": 0.0,
-    "qwen_guidance_loss_schedule": "sigma",
-    "qwen_guidance_loss_weight_schedule": "constant",
-    "qwen_guidance_loss_high_noise_weight": 1.0,
-    "qwen_guidance_loss_ramp_start": 0.5,
-    "qwen_guidance_loss_ramp_end": 0.8,
     # TREAD token routing (arXiv 2501.04765) — training-only acceleration.
     # Routes a random subset of tokens through a span of transformer blocks;
     # dropped tokens bypass the span (identity transport) and are restored at
@@ -3196,6 +3211,10 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     "vae_swap_new_channel_init": "auto",
     "vae_swap_calibration_samples": 32,
     "vae_swap_calibration_resolution": 256,
+    # Full-passthrough spatial swaps (Anima): LR multipliers on the body LR for the
+    # zero-initialized latent IO rows/columns and for the codec bridges.
+    "vae_swap_io_lr_factor": 10.0,
+    "vae_swap_bridge_lr_factor": 1.0,
     # SenseNova VAE swap only: the generation patch in LATENT cells. 0 = inherit
     # (keep the base checkpoint's own patch; 4 for a pixel-space base), which is
     # the default because a positive value REBUILDS the generation ViT's patch
@@ -3633,13 +3652,12 @@ TRAINING_SAMPLE_DEFAULTS_BY_ARCH: Dict[str, Dict[str, Any]] = {
     },
 }
 
-# Only Qwen currently implements the guidance/contrastive target. Other
-# architectures retain ordinary MSE; a future distilled model must first have
-# a validated guidance-loss implementation before it can enter this table.
+# New-run guidance_loss_weight per architecture. Only Qwen defaults to the
+# guidance target; every other architecture starts with ordinary MSE.
 TRAINING_GUIDANCE_LOSS_DEFAULTS_BY_ARCH: Dict[str, float] = {
-    "_default": TRAINING_DEFAULTS["qwen_guidance_loss_weight"],
+    "_default": TRAINING_DEFAULTS["guidance_loss_weight"],
     "qwen_image_21": 1.0,
-    "ming_image_01": TRAINING_DEFAULTS["qwen_guidance_loss_weight"],
+    "ming_image_01": TRAINING_DEFAULTS["guidance_loss_weight"],
 }
 
 
@@ -3649,8 +3667,8 @@ def resolve_training_guidance_loss_defaults(
     """Resolve a new run's loss without changing explicit or legacy YAML values."""
     resolved = dict(params)
     explicit = set(explicit_fields) if explicit_fields is not None else set(params)
-    if "qwen_guidance_loss_weight" not in explicit:
-        resolved["qwen_guidance_loss_weight"] = (
+    if "guidance_loss_weight" not in explicit and "qwen_guidance_loss_weight" not in explicit:
+        resolved["guidance_loss_weight"] = (
             TRAINING_GUIDANCE_LOSS_DEFAULTS_BY_ARCH.get(
                 arch, TRAINING_GUIDANCE_LOSS_DEFAULTS_BY_ARCH["_default"]
             )
@@ -3757,6 +3775,11 @@ FULL_FINETUNE_FORCED_STOCHASTIC_ROUNDING_BY_ARCH: Dict[str, bool] = {
     "sensenova": True,
     "yue2": True,
 }
+
+
+def resolve_stochastic_rounding(value) -> bool:
+    """BF16 updates use stochastic rounding unless the run explicitly sets it off."""
+    return value is not False
 
 
 def full_finetune_forces_stochastic_rounding(arch: str) -> bool:

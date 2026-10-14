@@ -31,6 +31,7 @@ from core.extensions.controlnet_manager import controlnet_manager
 from core.extensions.controlnet_preprocessor import controlnet_preprocessor
 from core.extensions.tipo_manager import tipo_manager
 from core.extensions.tagger_manager import tagger_manager
+from core.training.guidance_loss import NAMES as GUIDANCE_LOSS_SETTING_NAMES
 from core.training.training_config import TrainingConfigGenerator
 from core.training.training_process import training_process_manager
 from core.utils.tensorboard_manager import tensorboard_manager
@@ -15438,7 +15439,7 @@ class TrainingRunCreateRequest(BaseModel):
 
     # Crop Decode Auxiliary Loss (Phase 3)
     crop_decode_loss_enable: bool = Field(default=TRAINING_DEFAULTS["crop_decode_loss_enable"],
-        description="Enable crop reconstruction auxiliary loss. Iris uses native RGB without a VAE.")
+        description="Enable crop reconstruction auxiliary loss. Iris uses native RGB without a VAE; Anima supports full-frame and partition decode with VAE swap.")
     crop_decode_loss_weight: float = Field(default=TRAINING_DEFAULTS["crop_decode_loss_weight"], ge=0.0)
     crop_decode_loss_margin_cells: int = Field(default=TRAINING_DEFAULTS["crop_decode_loss_margin_cells"], ge=0,
         description="VAE decode context in latent cells; has no effect on Iris native RGB crops.")
@@ -15956,51 +15957,87 @@ class TrainingRunCreateRequest(BaseModel):
     qwen_convrot_backward_prefetch_depth: int = Field(
         default=TRAINING_DEFAULTS["qwen_convrot_backward_prefetch_depth"], ge=0, le=7
     )
-    qwen_guidance_loss_weight: float = Field(
-        default=TRAINING_DEFAULTS["qwen_guidance_loss_weight"], ge=0, le=1, description="Qwen-Image 2.1, Ming-Image 0.1 and Iris-3B. Probability of selecting guidance-target MSE in stochastic mode, or guided-loss fraction in blend mode, for conditional items. Zero disables the extra null forward. Ming zeros both native conditioning streams and preserves reference latents; Layer loss follows frame supervision weights. Iris uses a fresh empty-caption forward through its updated text prefix and native RGB velocity; schedules use the shifted discrete model sigma, not sampled index density. CFG-null items always retain ordinary MSE. Omission resolves to 1.0 for a new Qwen run and 0.0 for other architectures; explicit 0.0 remains ordinary MSE. Existing YAML values are preserved."
+    guidance_loss_weight: float = Field(
+        default=TRAINING_DEFAULTS["guidance_loss_weight"], ge=0, le=1
     )
-    qwen_guidance_loss_mix_mode: Literal["stochastic", "blend"] = Field(
-        default=TRAINING_DEFAULTS["qwen_guidance_loss_mix_mode"], description="Choose guided or ordinary loss independently per logical image, or blend both losses as in earlier Qwen training runs."
+    guidance_loss_mix_mode: Literal["stochastic", "blend"] = TRAINING_DEFAULTS[
+        "guidance_loss_mix_mode"
+    ]
+    guidance_loss_scale: float = Field(
+        default=TRAINING_DEFAULTS["guidance_loss_scale"], ge=1, le=10
     )
-    qwen_cfg_null_sigma_schedule: bool = Field(
-        default=TRAINING_DEFAULTS["qwen_cfg_null_sigma_schedule"], description="Qwen, Ming and Iris. First select guided loss with probability p(sigma), then apply cfg_uncond_drop_rate=q_max only among ordinary-MSE choices. The marginal native-null probability is (1-p(sigma))*q_max. Requires stochastic loss selection, a positive guidance weight, and a positive CFG-null drop rate. For MNT>1, cfg_uncond_drop_per_mnt must be true."
+    guidance_loss_extrapolation_max_rms: float = Field(
+        default=TRAINING_DEFAULTS["guidance_loss_extrapolation_max_rms"],
+        ge=0, allow_inf_nan=False,
     )
-    qwen_guidance_loss_scale: float = Field(
-        default=TRAINING_DEFAULTS["qwen_guidance_loss_scale"], ge=1, le=10, description="Extrapolation factor from current empty-prompt velocity toward the ordinary flow target."
-    )
-    qwen_guidance_loss_extrapolation_max_rms: float = Field(
-        default=TRAINING_DEFAULTS["qwen_guidance_loss_extrapolation_max_rms"], ge=0, allow_inf_nan=False, description="Guidance-only cap on the per-image clean-space RMS distance (native RGB for Iris) of the extrapolated target from the ordinary target. Zero disables the cap. Positive tau uses g_eff = 1 + min(g_base - 1, tau / d), where d is the detached RMS error of the empty-prompt clean estimate. Partitioned training measures d across all non-overlapping cores before backward and uses one factor per image. Ordinary MSE and CFG-null training samples are unaffected; no extra model forwards."
-    )
-    qwen_guidance_loss_schedule: Literal["constant", "sigma"] = Field(
-        default=TRAINING_DEFAULTS["qwen_guidance_loss_schedule"], description="Sigma schedule uses effective scale 1 + (scale - 1) * sigma, avoiding full extrapolation at nearly clean timesteps."
-    )
-    qwen_guidance_loss_weight_schedule: Literal[
+    guidance_loss_schedule: Literal["constant", "sigma"] = TRAINING_DEFAULTS[
+        "guidance_loss_schedule"
+    ]
+    guidance_loss_weight_schedule: Literal[
         "constant", "high_noise_smoothstep"
-    ] = Field(
-        default=TRAINING_DEFAULTS["qwen_guidance_loss_weight_schedule"], description="Qwen/Ming/Iris guidance probability/weight schedule. Constant keeps the low-noise value; high_noise_smoothstep transitions from it at low sigma to qwen_guidance_loss_high_noise_weight at high sigma."
+    ] = TRAINING_DEFAULTS["guidance_loss_weight_schedule"]
+    guidance_loss_high_noise_weight: float = Field(
+        default=TRAINING_DEFAULTS["guidance_loss_high_noise_weight"], ge=0, le=1
     )
-    qwen_guidance_loss_high_noise_weight: float = Field(
-        default=TRAINING_DEFAULTS["qwen_guidance_loss_high_noise_weight"], ge=0, le=1, description="Guided-loss probability or blend fraction at and above the high-noise ramp end."
+    guidance_loss_ramp_start: float = Field(
+        default=TRAINING_DEFAULTS["guidance_loss_ramp_start"], ge=0, le=1
     )
-    qwen_guidance_loss_ramp_start: float = Field(
-        default=TRAINING_DEFAULTS["qwen_guidance_loss_ramp_start"], ge=0, le=1, description="Sigma below which the configured low-noise probability/weight applies unchanged."
+    guidance_loss_ramp_end: float = Field(
+        default=TRAINING_DEFAULTS["guidance_loss_ramp_end"], ge=0, le=1
     )
-    qwen_guidance_loss_ramp_end: float = Field(
-        default=TRAINING_DEFAULTS["qwen_guidance_loss_ramp_end"], ge=0, le=1, description="Sigma at or above which the high-noise probability/weight applies."
+    # Legacy aliases of the guidance_loss_* fields.
+    qwen_guidance_loss_weight: Optional[float] = Field(
+        default=TRAINING_DEFAULTS["qwen_guidance_loss_weight"], ge=0, le=1
     )
+    qwen_guidance_loss_mix_mode: Optional[Literal["stochastic", "blend"]] = TRAINING_DEFAULTS[
+        "qwen_guidance_loss_mix_mode"
+    ]
+    qwen_guidance_loss_scale: Optional[float] = Field(
+        default=TRAINING_DEFAULTS["qwen_guidance_loss_scale"], ge=1, le=10
+    )
+    qwen_guidance_loss_extrapolation_max_rms: Optional[float] = Field(
+        default=TRAINING_DEFAULTS["qwen_guidance_loss_extrapolation_max_rms"],
+        ge=0, allow_inf_nan=False,
+    )
+    qwen_guidance_loss_schedule: Optional[Literal["constant", "sigma"]] = TRAINING_DEFAULTS[
+        "qwen_guidance_loss_schedule"
+    ]
+    qwen_guidance_loss_weight_schedule: Optional[Literal[
+        "constant", "high_noise_smoothstep"
+    ]] = TRAINING_DEFAULTS["qwen_guidance_loss_weight_schedule"]
+    qwen_guidance_loss_high_noise_weight: Optional[float] = Field(
+        default=TRAINING_DEFAULTS["qwen_guidance_loss_high_noise_weight"], ge=0, le=1
+    )
+    qwen_guidance_loss_ramp_start: Optional[float] = Field(
+        default=TRAINING_DEFAULTS["qwen_guidance_loss_ramp_start"], ge=0, le=1
+    )
+    qwen_guidance_loss_ramp_end: Optional[float] = Field(
+        default=TRAINING_DEFAULTS["qwen_guidance_loss_ramp_end"], ge=0, le=1
+    )
+    qwen_cfg_null_sigma_schedule: bool = TRAINING_DEFAULTS["qwen_cfg_null_sigma_schedule"]
 
     @model_validator(mode="after")
-    def _qwen_guidance_ramp_valid(self):
-        if self.qwen_guidance_loss_ramp_start >= self.qwen_guidance_loss_ramp_end:
-            raise ValueError("Qwen guidance ramp start must be below ramp end")
+    def _guidance_loss_valid(self):
+        explicit = self.model_fields_set
+        for name in GUIDANCE_LOSS_SETTING_NAMES:
+            canonical, legacy = "guidance_loss_" + name, "qwen_guidance_loss_" + name
+            legacy_value = getattr(self, legacy)
+            if legacy_value is None:
+                continue
+            if canonical in explicit and getattr(self, canonical) != legacy_value:
+                raise ValueError(f"{canonical} conflicts with {legacy}")
+            setattr(self, canonical, legacy_value)
+            setattr(self, legacy, None)
+        if self.guidance_loss_ramp_start >= self.guidance_loss_ramp_end:
+            raise ValueError("Guidance loss ramp start must be below ramp end")
         if (
-            self.qwen_guidance_loss_weight_schedule == "high_noise_smoothstep"
-            and self.qwen_guidance_loss_high_noise_weight < self.qwen_guidance_loss_weight
+            self.guidance_loss_weight_schedule == "high_noise_smoothstep"
+            and self.guidance_loss_high_noise_weight < self.guidance_loss_weight
         ):
-            raise ValueError("Qwen high-noise guidance weight must be at least the low-noise weight")
+            raise ValueError("Guidance loss high-noise weight must be at least the low-noise weight")
         if (
             self.qwen_cfg_null_sigma_schedule
-            and self.qwen_guidance_loss_mix_mode != "stochastic"
+            and self.guidance_loss_mix_mode != "stochastic"
         ):
             raise ValueError(
                 "Qwen sigma-dependent CFG-null drop requires stochastic guidance loss selection"
@@ -16127,7 +16164,9 @@ class TrainingRunCreateRequest(BaseModel):
         "vae_swap_new_channel_init"
     ]
     vae_swap_calibration_samples: int = Field(TRAINING_DEFAULTS["vae_swap_calibration_samples"], ge=2, le=256)
-    vae_swap_calibration_resolution: Literal[128, 256, 512] = TRAINING_DEFAULTS["vae_swap_calibration_resolution"]
+    vae_swap_calibration_resolution: Literal[128, 256, 512, 768, 1024, 1536] = TRAINING_DEFAULTS["vae_swap_calibration_resolution"]
+    vae_swap_io_lr_factor: float = Field(TRAINING_DEFAULTS["vae_swap_io_lr_factor"], gt=0, le=1000)
+    vae_swap_bridge_lr_factor: float = Field(TRAINING_DEFAULTS["vae_swap_bridge_lr_factor"], gt=0, le=1000)
     # 0 = inherit the base checkpoint's own generation patch (4 for a
     # pixel-space base); a positive multiple of 4 rebuilds the grid.
     sensenova_gen_patch: int = Field(
@@ -17088,8 +17127,15 @@ def _extract_request_params_from_yaml(process_config: dict, job: str) -> Dict[st
             # Legacy recipes omit exposure fields; preserve every saved value.
             value = {**default, **value}
 
-        if field_name == "qwen_guidance_loss_mix_mode" and field_name not in train:
-            value = "blend"
+        if field_name.startswith("guidance_loss_") and field_name not in train:
+            legacy_value = train.get("qwen_" + field_name)
+            if legacy_value is not None:
+                value = legacy_value
+            elif field_name == "guidance_loss_mix_mode":
+                # A YAML without a mix-mode key predates stochastic selection.
+                value = "blend"
+        if field_name.startswith("qwen_guidance_loss_"):
+            value = None
 
         # An explicit `key:` with no value reads as null, which a non-nullable
         # field rejects. Treat it as the absent key it is written like.
@@ -20729,13 +20775,14 @@ async def get_training_samples(
     if not samples_dir.exists():
         return {"samples": []}
 
-    # Scheduled: step_{step:06d}_sample_{i}.png
+    # Scheduled: step_{step:06d}_sample_{i}.webp (.png in older runs)
     # On-demand ("sample now"): the same plus _ondemand_{request_id}, so the two
     # cannot overwrite each other at the same step.
-    sample_files = list(samples_dir.glob("step_*_sample_*.png"))
+    from api.training_media import SAMPLE_SUFFIXES
+    sample_files = [file for suffix in SAMPLE_SUFFIXES for file in samples_dir.glob(f"step_*_sample_*{suffix}")]
 
     samples_by_step = {}
-    pattern = re.compile(r"step_(\d+)_sample_(\d+)(?:_ondemand_([0-9a-fA-F]+))?\.png$")
+    pattern = re.compile(r"step_(\d+)_sample_(\d+)(?:_ondemand_([0-9a-fA-F]+))?\.(?:png|webp)$")
 
     # Build sample file list using run.output_dir (not UserSettings.training_dir)
     for file in sample_files:
@@ -20761,8 +20808,8 @@ async def get_training_samples(
 
             img_params = None
             try:
-                from api.training_media import cached_png_text
-                img_params = cached_png_text(file)
+                from api.training_media import cached_sample_params
+                img_params = cached_sample_params(file)
             except Exception:
                 pass
 
@@ -20827,7 +20874,8 @@ async def get_training_sample_image(
     headers = immutable_headers(etag)
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers=headers)
-    return FileResponse(file_path, media_type="image/png", headers=headers)
+    media_type = "image/webp" if file_path.suffix.lower() == ".webp" else "image/png"
+    return FileResponse(file_path, media_type=media_type, headers=headers)
 
 
 @router.get("/training/runs/{run_id}/samples/{filename}/preview")

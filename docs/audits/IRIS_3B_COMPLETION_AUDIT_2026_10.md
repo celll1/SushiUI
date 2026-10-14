@@ -2,9 +2,11 @@
 
 This audit reconciles the initial P0–P8 plan with the current implementation.
 The [implementation table](../guides/IRIS_3B_DESIGN.md) and
-[387-field option census](../guides/IRIS_3B_TRAINING_OPTION_CENSUS.md)
+[current option census](../guides/IRIS_3B_TRAINING_OPTION_CENSUS.md)
 remain authoritative for individual capabilities and refusals.
 CPU evidence accepts the stated fixtures, not every possible option composition.
+The [2026-10-14 main integration re-audit](IRIS_3B_MAIN_INTEGRATION_REAUDIT_2026_10.md)
+supersedes the earlier main-merge and test-contract status.
 
 | Phase | Evidence / status |
 |---|---|

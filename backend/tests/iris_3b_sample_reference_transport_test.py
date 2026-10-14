@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import httpx
 from fastapi import FastAPI
 from PIL import Image
+from api.training_media import _params_from_xmp as sample_metadata
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -146,9 +147,9 @@ def test_real_create_edit_live_upload_ownership_and_internal_preview(reference_p
             sample_every_n_steps=2,sample_prompts=live['prompts'],sample_width=32,sample_height=32,
             sample_steps=2,sample_guidance_scale=3.,sample_seed=17,enable_bucketing=False,base_resolutions=[32],
             text_encoding_mode='cpu_prefetch',latent_encoding_mode='onthefly_gpu',use_reference_images=True,train_vision_encoder=method=='full_finetune')
-        outputs=list((owner.output_dir/'samples').glob('*.png'));assert len(outputs)>=2
+        outputs=list((owner.output_dir/'samples').glob('*.webp'));assert len(outputs)>=2
         for path in outputs:
-            with Image.open(path) as image:assert json.loads(image.info['reference_image_paths'])==paths
+            with Image.open(path) as image:assert json.loads(sample_metadata(image.info.get("xmp"))['reference_image_paths'])==paths
     finally:
         if owner is not None:owner.cleanup()
         engine.dispose()

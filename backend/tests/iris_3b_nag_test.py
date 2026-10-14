@@ -80,7 +80,7 @@ def test_actual_training_sample_nag(tmp_path,monkeypatch,method):
     try:
         owner.train([data],num_epochs=1,total_steps=1,batch_size=1,save_every_n_steps=1,sample_every_n_steps=1,sample_prompts=[dict(positive="fox",negative="blue cat")],sample_width=32,sample_height=32,sample_steps=2,sample_sampler="heun",sample_nag_enable=True,sample_nag_negative_prompt="bad fox",enable_bucketing=False,base_resolutions=[32],text_encoding_mode="pre_encoded_cache",latent_encoding_mode="onthefly_gpu")
         assert "bad fox" in seen
-        assert list(owner.output_dir.rglob("step_*_sample_*.png"))
+        assert list(owner.output_dir.rglob("step_*_sample_*.webp"))
         assert owner.transformer.training
     finally:owner.cleanup()
 

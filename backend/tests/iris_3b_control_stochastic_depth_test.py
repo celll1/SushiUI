@@ -61,7 +61,7 @@ def test_control_stochastic_updates_samples_and_exact_rng_resume(tmp_path,monkey
         else:assert not routes and all(eligible==(0,1) for _,eligible in expected)
         assert any(n==64 for _,_,n in executed)
         sample_step=3 if accumulated else 4
-        assert (owner.output_dir/f'samples/step_{sample_step:06d}_sample_0.png').is_file()
+        assert (owner.output_dir/f'samples/step_{sample_step:06d}_sample_0.webp').is_file()
         assert any(not torch.equal(v,owner.controlnet.state_dict()[k]) for k,v in initial.items())
         for k,v in frozen.items():assert torch.equal(v,owner.transformer.state_dict()[k]),k
         dest=tmp_path/'resumed/run';dest.mkdir(parents=True)

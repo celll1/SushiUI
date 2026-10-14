@@ -239,6 +239,8 @@ def _build_train_section(
                                            _TD["vae_swap_new_channel_init"]),
         "vae_swap_calibration_samples": p.get("vae_swap_calibration_samples", _TD["vae_swap_calibration_samples"]),
         "vae_swap_calibration_resolution": p.get("vae_swap_calibration_resolution", _TD["vae_swap_calibration_resolution"]),
+        "vae_swap_io_lr_factor": p.get("vae_swap_io_lr_factor", _TD["vae_swap_io_lr_factor"]),
+        "vae_swap_bridge_lr_factor": p.get("vae_swap_bridge_lr_factor", _TD["vae_swap_bridge_lr_factor"]),
         "sensenova_gen_patch": p.get("sensenova_gen_patch",
                                      _TD["sensenova_gen_patch"]),
         "sensenova_latent_refiner": p.get(
@@ -559,15 +561,23 @@ def _build_train_section(
         "iris_reference_max_tokens",
         "qwen_full_kv_query_chunk_tokens", "qwen_convrot_training_forward",
         "qwen_convrot_backward_cache_blocks",
-        "qwen_convrot_backward_prefetch_depth",
-        "qwen_guidance_loss_weight", "qwen_guidance_loss_mix_mode",
-        "qwen_cfg_null_sigma_schedule", "qwen_guidance_loss_scale",
-        "qwen_guidance_loss_extrapolation_max_rms",
-        "qwen_guidance_loss_schedule",
-        "qwen_guidance_loss_weight_schedule", "qwen_guidance_loss_high_noise_weight",
-        "qwen_guidance_loss_ramp_start", "qwen_guidance_loss_ramp_end",
+        "qwen_convrot_backward_prefetch_depth", "qwen_cfg_null_sigma_schedule",
     ):
         train[key] = p.get(key, _TD[key])
+
+    # Only canonical keys are written; a legacy qwen_ alias fills a missing one.
+    for key in (
+        "guidance_loss_weight", "guidance_loss_mix_mode", "guidance_loss_scale",
+        "guidance_loss_extrapolation_max_rms", "guidance_loss_schedule",
+        "guidance_loss_weight_schedule", "guidance_loss_high_noise_weight",
+        "guidance_loss_ramp_start", "guidance_loss_ramp_end",
+    ):
+        for source in (key, "qwen_" + key):
+            if p.get(source) is not None:
+                train[key] = p[source]
+                break
+        else:
+            train[key] = _TD[key]
 
     # Text/Latent encoding
     train["text_encoding_mode"] = p.get("text_encoding_mode", "swap_onthefly")

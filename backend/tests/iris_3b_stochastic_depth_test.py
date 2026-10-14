@@ -101,7 +101,7 @@ def test_actual_trainer_samples_save_resume_stochastic_depth(tmp_path,monkeypatc
         for name,p in owner.transformer.named_parameters():
             if name in before:assert torch.equal(before[name],p),name
         assert (owner.output_dir/'run_step_000002.safetensors').is_file()
-        assert list(owner.output_dir.rglob('step_*_sample_*.png'))
+        assert list(owner.output_dir.rglob('step_*_sample_*.webp'))
         assert owner.transformer.training
         resumed=trainer('latest')
         resumed_calls=[]

@@ -2,10 +2,12 @@
 import torch
 from torch import nn
 
+from core.models.components.global_summary_attention import global_summary_attention
 from core.training.partition import PartitionBox
 
 NAME = "anima_partition_global_adapter"
 METADATA_KEY = "sushi.anima.partition_global"
+APPLICATION_METADATA_KEY = "sushi.anima.partition_global_application"
 
 
 class AnimaPartitionGlobalAdapter(nn.Module):
@@ -54,13 +56,8 @@ class AnimaPartitionGlobalAdapter(nn.Module):
         if not torch.is_autocast_enabled(full.device.type):
             full, local = full.to(self.key.weight.dtype), local.to(self.key.weight.dtype)
         keys, values = self.key(full), self.value(full)
-        weights = torch.softmax(torch.einsum("sr,bnr->bsn", self.summary_queries, keys) * self.rank**-.5,
-                                dim=-1, dtype=torch.float32).to(values.dtype)
-        summaries = torch.einsum("bsn,bnr->bsr", weights, values)
         queries = self.query(local)
-        weights = torch.softmax(torch.einsum("bnr,bsr->bns", queries, summaries) * self.rank**-.5,
-                                dim=-1, dtype=torch.float32).to(summaries.dtype)
-        result = self.out(torch.einsum("bns,bsr->bnr", weights, summaries))
+        result = self.out(global_summary_attention(self.summary_queries, keys, values, queries))
         return result.reshape(batch, 1, box.height, box.width, self.hidden_dim)
 
     def metadata(self):
@@ -88,7 +85,10 @@ def install(model, declaration, *, dtype=None):
 def metadata(model):
     import json
     adapter = getattr(model, NAME, None)
-    return {} if adapter is None else {METADATA_KEY: json.dumps(adapter.metadata(), sort_keys=True)}
+    return {} if adapter is None else {
+        METADATA_KEY: json.dumps(adapter.metadata(), sort_keys=True),
+        APPLICATION_METADATA_KEY: "partition_only",
+    }
 
 
 def validate_loaded(model, missing, unexpected):

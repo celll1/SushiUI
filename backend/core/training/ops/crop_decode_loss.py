@@ -20,6 +20,7 @@ Measures and logs:
 from __future__ import annotations
 
 import math
+from contextlib import contextmanager
 from typing import Any, Dict, Optional, Tuple
 
 import torch
@@ -47,6 +48,28 @@ def parse_snr_range(snr_str: str) -> Tuple[Optional[float], Optional[float]]:
         snr_max = float(parts[1]) if parts[1].lower() not in ("none", "") else None
         return snr_min, snr_max
     return None, None
+
+
+def crop_decode_loss_active(trainer: Any) -> bool:
+    from api.param_defaults import TRAINING_DEFAULTS
+    config = getattr(trainer, "config", {})
+    value = lambda name: getattr(trainer, name, config.get(name, TRAINING_DEFAULTS[name]))
+    return bool(value("crop_decode_loss_enable")) and float(value("crop_decode_loss_weight") or 0.) > 0
+
+
+@contextmanager
+def preserve_crop_vae_residency(trainer: Any):
+    """Keep the decoder on its original device after region backward completes."""
+    vae = getattr(trainer, "vae", None)
+    parameter = next(vae.parameters(), None) if vae is not None else None
+    original = (parameter.device, parameter.dtype) if parameter is not None else None
+    try:
+        yield
+    finally:
+        if original is not None:
+            parameter = next(vae.parameters())
+            if (parameter.device, parameter.dtype) != original:
+                vae.to(device=original[0], dtype=original[1])
 
 
 class CropDecodeLossModule(nn.Module):
@@ -182,6 +205,7 @@ def compute_crop_decode_loss(
     predicted_latent: Optional[torch.Tensor] = None,
     main_loss: Optional[torch.Tensor] = None,
     pixel_space: bool = False,
+    crop_bounds: Optional[Tuple[int, int, int, int]] = None,
 ) -> Tuple[Optional[torch.Tensor], float]:
     """Compute crop decode auxiliary loss and log gradient norm diagnostics (Phase 3-2 & 3-3).
 
@@ -204,12 +228,6 @@ def compute_crop_decode_loss(
     if not crop_on:
         return None, 0.0
 
-    pixel_band_mask = None
-    if pixel_space:
-        lo,hi = parse_snr_range(getattr(trainer,"crop_decode_loss_snr_range",TRAINING_DEFAULTS["crop_decode_loss_snr_range"]))
-        if lo is not None or hi is not None:
-            pixel_band_mask = snr_band_mask(noise_process,timesteps,noise_scheduler,lo,hi)
-            if not pixel_band_mask.any():return None,0.0
     vae = getattr(trainer, "vae", None)
     if vae is None and not pixel_space:
         return None, 0.0
@@ -218,6 +236,15 @@ def compute_crop_decode_loss(
             raise ValueError("Native RGB crop loss requires predicted x0")
         if getattr(trainer, "crop_decode_loss_metric", TRAINING_DEFAULTS["crop_decode_loss_metric"]) == "lpips" and min(predicted_latent.shape[-2:]) < 32:
             raise ValueError("Iris LPIPS crop loss requires images at least 32 pixels per side")
+
+    snr_min, snr_max = parse_snr_range(getattr(trainer, "crop_decode_loss_snr_range", TRAINING_DEFAULTS["crop_decode_loss_snr_range"]))
+    mask = None
+    if snr_min is not None or snr_max is not None:
+        mask = snr_band_mask(noise_process=noise_process, timesteps=timesteps,
+            noise_scheduler=noise_scheduler, snr_min=snr_min, snr_max=snr_max,
+            alphas_cumprod_cached=alphas_cumprod_cached)
+        if not mask.any():
+            return None, 0.0
 
     # Lazy initialization of module on trainer (or re-init if VAE instance changed via VAE swap)
     loss_module: Optional[CropDecodeLossModule] = getattr(trainer, "_crop_decode_loss_module", None)
@@ -242,17 +269,7 @@ def compute_crop_decode_loss(
             loss_module.vae.to(device=trainer.device, dtype=getattr(trainer, "vae_dtype", None))
 
     # SNR Band Filtering
-    if loss_module.snr_min is not None or loss_module.snr_max is not None:
-        mask = pixel_band_mask if pixel_space else snr_band_mask(
-            noise_process=noise_process,
-            timesteps=timesteps,
-            noise_scheduler=noise_scheduler,
-            snr_min=loss_module.snr_min,
-            snr_max=loss_module.snr_max,
-            alphas_cumprod_cached=alphas_cumprod_cached,
-        )
-        if not mask.any():
-            return None, 0.0
+    if mask is not None:
         # Subset batch to samples in band
         model_pred_sub = model_pred[mask]
         noisy_latents_sub = noisy_latents[mask]
@@ -305,14 +322,17 @@ def compute_crop_decode_loss(
     out_c = loss_module.out_cells
     margin = loss_module.margin_cells
 
-    c_h = min(out_c, lat_h)
-    c_w = min(out_c, lat_w)
+    by0, by1, bx0, bx1 = crop_bounds if crop_bounds is not None else (0, lat_h, 0, lat_w)
+    if not (0 <= by0 < by1 <= lat_h and 0 <= bx0 < bx1 <= lat_w):
+        raise ValueError("Crop decode bounds must be nonempty and inside the supplied latent grid")
+    c_h = min(out_c, by1 - by0)
+    c_w = min(out_c, bx1 - bx0)
 
     # Random crop location (consistent across batch elements for efficient decode)
-    max_y = max(0, lat_h - c_h)
-    max_x = max(0, lat_w - c_w)
-    y0 = int(torch.randint(0, max_y + 1, (1,)).item()) if max_y > 0 else 0
-    x0 = int(torch.randint(0, max_x + 1, (1,)).item()) if max_x > 0 else 0
+    max_y = by1 - by0 - c_h
+    max_x = bx1 - bx0 - c_w
+    y0 = by0 + (int(torch.randint(0, max_y + 1, (1,)).item()) if max_y > 0 else 0)
+    x0 = bx0 + (int(torch.randint(0, max_x + 1, (1,)).item()) if max_x > 0 else 0)
     y1 = y0 + c_h
     x1 = x0 + c_w
     if pixel_space:

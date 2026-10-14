@@ -131,7 +131,7 @@ def test_reference_control_real_stop_latest_and_generation(reference_package,tmp
         close(resumed.optimizer.state_dict(),expected.optimizer.state_dict())
         close(resumed.ema_shadow,expected.ema_shadow)
         assert resumed._ema_step_counter==expected._ema_step_counter and torch.equal(rng,torch.get_rng_state())
-        assert list(owner.output_dir.rglob('step_*_sample_*.png'))
+        assert list(owner.output_dir.rglob('step_*_sample_*.webp'))
     finally:
         for current in (resumed,owner,expected):
             if current is not None:current.cleanup()

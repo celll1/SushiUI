@@ -72,7 +72,7 @@ def test_actual_relora_te_merge_preview_and_continuation(tmp_path,monkeypatch,pu
                    for key,value in original_decoder.items() if ".original_module." in key)
         if not denoiser:
             assert all(torch.equal(value,owner.transformer.state_dict()[key]) for key,value in original_dit.items())
-        assert list(owner.output_dir.rglob("step_*_sample_*.png"))
+        assert list(owner.output_dir.rglob("step_*_sample_*.webp"))
         reference = deepcopy(traces)
         final_rng = torch.get_rng_state().clone()
         final_weights = [{key:value.clone() for key,value in module.state_dict().items()}

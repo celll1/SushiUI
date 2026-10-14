@@ -22,7 +22,7 @@ from contextlib import nullcontext
 from pathlib import Path
 from typing import Optional, Callable, Dict, Any, List, Mapping, Tuple, Union, Sequence
 from io import BytesIO
-from PIL import Image, PngImagePlugin
+from PIL import Image
 from tqdm import tqdm
 from diffusers import AutoencoderKL, UNet2DConditionModel, DDPMScheduler, StableDiffusionPipeline, StableDiffusionXLPipeline
 from transformers import CLIPTextModel, CLIPTextModelWithProjection, CLIPTokenizer
@@ -2611,8 +2611,8 @@ class BaseTrainer(ABC):
         optimizer_schedule_free_r: float = 0.0,
         optimizer_schedule_free_weight_lr_power: float = 2.0,
         optimizer_use_radam: bool = False,
-        # Stochastic rounding for BF16 parameter updates (RingBuffer optimizers only)
-        optimizer_stochastic_rounding: bool = False,
+        # Stochastic rounding for BF16 parameter updates; None (unset) means on
+        optimizer_stochastic_rounding: Optional[bool] = True,
         # Resume training
         resume_from_checkpoint: Optional[str] = None,
         # The full train_config dict from the YAML. Stored as self.config so
@@ -2926,8 +2926,9 @@ class BaseTrainer(ABC):
         # Stochastic rounding for BF16 parameter updates. BF16 round-to-nearest
         # drops every update below half a ULP, so with a BF16 weight_dtype most
         # elements never move; stochastic rounding keeps those updates alive in
-        # expectation. Honoured by the RingBuffer optimizers only.
-        self.optimizer_stochastic_rounding = optimizer_stochastic_rounding
+        # expectation. On unless explicitly False.
+        from api.param_defaults import resolve_stochastic_rounding
+        self.optimizer_stochastic_rounding = resolve_stochastic_rounding(optimizer_stochastic_rounding)
 
         # Two diagnostics/mode switches with NO API surface, deliberately: they
         # are config-channel only (this dict), so the UI and the OpenAPI schema
@@ -8646,6 +8647,10 @@ class BaseTrainer(ABC):
 
         groups = getattr(self, "fused_optimizer_groups", None)
         optimizers = list(groups.optimizers) if groups is not None else [self.optimizer]
+        # Attachment is harmless for other dtypes (each update checks its own
+        # parameter); only the coverage messages need BF16 parameters to matter.
+        has_bf16 = any(parameter.dtype == torch.bfloat16 for optimizer in optimizers if optimizer is not None
+                       for group in optimizer.param_groups for parameter in group["params"])
 
         # transformers' Adafactor updates every parameter inside one step() with
         # no per-parameter entry point, but the fused variant this repo already
@@ -8673,11 +8678,11 @@ class BaseTrainer(ABC):
         for optimizer in optimizers:
             covered.extend(attach_stochastic_rounding(optimizer))
 
-        if covered:
+        if has_bf16 and covered:
             print(f"{self.log_prefix} Stochastic rounding attached to '{optimizer_type}' "
                   f"({', '.join(sorted(set(covered)))}); BF16 parameter updates below "
                   f"half a ULP are now carried in expectation instead of discarded")
-        else:
+        elif has_bf16:
             print(f"{self.log_prefix} WARNING: optimizer_stochastic_rounding is NOT applied: "
                   f"'{optimizer_type}' updates all of its parameters inside one call and "
                   f"exposes no per-parameter seam to interpose on. Its BF16 updates below "
@@ -8685,7 +8690,7 @@ class BaseTrainer(ABC):
                   f"Choose adamw8bit, lion8bit, adafactor, adamw8bit_ringbuffer or "
                   f"lion8bit_ringbuffer for a covered optimizer.")
 
-        if self.weight_dtype != torch.bfloat16:
+        if has_bf16 and self.weight_dtype != torch.bfloat16:
             print(f"{self.log_prefix} NOTE: stochastic rounding applies to BF16 parameters "
                   f"only; weight dtype is {self.weight_dtype}, so parameters in that dtype "
                   f"are updated unchanged")
@@ -10202,6 +10207,27 @@ class BaseTrainer(ABC):
             text_emb = self.encode_prompt(caption, requires_grad=requires_grad)
             return text_emb, None
 
+    def _encode_cfg_null_on_gpu(self):
+        """Encode the inference CFG null condition once, as a CPU (embedding, aux) pair.
+
+        A text encoder parked on CPU is staged to the GPU for this encode and
+        parked again afterwards.
+        """
+        encoder = getattr(self, "text_encoder", None)
+        parameter = next(encoder.parameters(), None) if encoder is not None else None
+        staged = parameter is not None and parameter.device.type != self.device.type
+        if staged:
+            self.move_text_encoder_to_gpu()
+        try:
+            with torch.no_grad():
+                embedding, auxiliary = self.encode_caption("", cfg_null=True)
+        finally:
+            if staged:
+                self.move_text_encoder_to_cpu()
+        if isinstance(embedding, torch.Tensor):
+            embedding = embedding.detach().cpu()
+        return embedding, self._aux_to_cpu(auxiliary)
+
     @staticmethod
     def _aux_to_cpu(auxiliary_data):
         """Move caption auxiliary data to CPU, tolerating every arch's shape.
@@ -11550,9 +11576,9 @@ class BaseTrainer(ABC):
             l, p, r = self._execute_forward_backward(
                 mnt_latents=leaves["mnt_latents"],
                 mnt_noise=(b["mnt_noise"][lo:hi] if b.get("mnt_noise") is not None else None),
-                qwen_guidance_draw=(
-                    b["qwen_guidance_draw"][lo:hi]
-                    if b.get("qwen_guidance_draw") is not None else None
+                guidance_draw=(
+                    b["guidance_draw"][lo:hi]
+                    if b.get("guidance_draw") is not None else None
                 ),
                 mnt_text_embeddings=leaves["mnt_text_embeddings"],
                 mnt_attention_mask=self._slice_aux(b["mnt_attention_mask"], lo, hi),
@@ -11670,24 +11696,20 @@ class BaseTrainer(ABC):
         # All _execute_forward_backward args in one dict, so the micro-batch helper
         # (used by both the proactive escalate decision and the reactive OOM retry)
         # can slice them uniformly.
-        qwen_guidance_draw = (
-            getattr(self, "_qwen_guidance_draw_for_step", None)
-            if (self.is_qwen_image_21 or self.is_ming_image_01 or self.is_iris_3b) else None
-        )
+        # One stochastic guidance draw per batch, so OOM retries and micro-batch
+        # slices see the same selection.
+        from core.training import guidance_loss as _guidance
+        guidance_draw = getattr(self, "_guidance_draw_for_step", None)
         if (
-            qwen_guidance_draw is None
-            and (self.is_qwen_image_21 or self.is_ming_image_01 or self.is_iris_3b)
-            and self.config.get("qwen_guidance_loss_mix_mode", _TRAINING_DEFAULTS["qwen_guidance_loss_mix_mode"]) == "stochastic"
-            and (float(self.config.get(
-                "qwen_guidance_loss_weight", _TRAINING_DEFAULTS["qwen_guidance_loss_weight"]
-            ) or 0.0) > 0 or ((self.is_ming_image_01 or self.is_iris_3b)
-                and self.config.get("qwen_guidance_loss_weight_schedule", _TRAINING_DEFAULTS["qwen_guidance_loss_weight_schedule"]) == "high_noise_smoothstep"
-                and float(self.config.get("qwen_guidance_loss_high_noise_weight", _TRAINING_DEFAULTS["qwen_guidance_loss_high_noise_weight"])) > 0))
+            guidance_draw is None
+            and (self.is_iris_3b or _guidance._has_mode(self.config))
+            and _guidance.mix_mode(self.config) == "stochastic"
+            and _guidance.active(self.config)
         ):
-            qwen_guidance_draw = torch.rand(batch_size, device=timesteps.device)
+            guidance_draw = torch.rand(batch_size, device=timesteps.device)
         _batch = dict(
             mnt_latents=mnt_latents, mnt_noise=mnt_noise,
-            qwen_guidance_draw=qwen_guidance_draw,
+            guidance_draw=guidance_draw,
             mnt_text_embeddings=mnt_text_embeddings,
             mnt_attention_mask=mnt_attention_mask, mnt_pooled_embeddings=mnt_pooled_embeddings,
             timesteps=timesteps, debug_save_path=debug_save_path,
@@ -12389,7 +12411,7 @@ class BaseTrainer(ABC):
         cfg_drop_mask: Optional[torch.Tensor] = None,
         loss_scale: float = 1.0,
         mnt_noise: Optional[torch.Tensor] = None,
-        qwen_guidance_draw: Optional[torch.Tensor] = None,
+        guidance_draw: Optional[torch.Tensor] = None,
     ) -> Tuple[float, float, float]:
         """
         Execute forward pass (train_step_xxx) and backward pass for a batch.
@@ -12405,7 +12427,7 @@ class BaseTrainer(ABC):
         """
         self._active_mnt_noise = mnt_noise
         self._pending_concept_sample_loss = None
-        self._qwen_guidance_draw = qwen_guidance_draw
+        self._guidance_draw = guidance_draw
         self._begin_repa_profile_call(mnt_repa_pixels)
         if self.is_qwen_image_21:
             from core.training.ops import qwen_image_21_ops
@@ -12453,6 +12475,7 @@ class BaseTrainer(ABC):
                 debug_reference_image_paths=batch_reference_paths if debug_save_path else None,
                 profile_vram=self.debug_vram,
                 repa_pixels=mnt_repa_pixels,
+                cfg_drop_mask=cfg_drop_mask,
             )
             loss, pred_loss, recon_loss = self.arch.train_step(self, ctx)
         elif self.is_sensenova_sdxl_chimera:
@@ -12486,6 +12509,7 @@ class BaseTrainer(ABC):
                 debug_reference_image_paths=batch_reference_paths if debug_save_path else None,
                 profile_vram=self.debug_vram,
                 alphas_cumprod_cached=alphas_cumprod_cached,
+                cfg_drop_mask=cfg_drop_mask,
             )
             loss, pred_loss, recon_loss = self.arch.train_step(self, ctx)
         elif self.is_anima:
@@ -12513,6 +12537,7 @@ class BaseTrainer(ABC):
                 profile_vram=self.debug_vram,
                 alphas_cumprod_cached=alphas_cumprod_cached,
                 repa_pixels=mnt_repa_pixels,
+                cfg_drop_mask=cfg_drop_mask,
             )
             loss, pred_loss, recon_loss = self.arch.train_step(self, ctx)
         elif self.is_ltx2:
@@ -12531,6 +12556,7 @@ class BaseTrainer(ABC):
                 debug_reference_image_paths=batch_reference_paths if debug_save_path else None,
                 profile_vram=self.debug_vram,
                 alphas_cumprod_cached=alphas_cumprod_cached,
+                cfg_drop_mask=cfg_drop_mask,
             )
             loss, pred_loss, recon_loss = self.arch.train_step(self, ctx)
         elif self.is_minimax_h3:
@@ -12618,6 +12644,7 @@ class BaseTrainer(ABC):
                 latent_h=_lh,
                 latent_w=_lw,
                 repa_pixels=mnt_repa_pixels,
+                cfg_drop_mask=cfg_drop_mask,
             )
             loss, pred_loss, recon_loss = self.arch.train_step(self, ctx)
         elif self.is_qwen_image_21:
@@ -12696,6 +12723,7 @@ class BaseTrainer(ABC):
                 debug_reference_image_paths=batch_reference_paths if debug_save_path else None,
                 profile_vram=self.debug_vram,
                 alphas_cumprod_cached=alphas_cumprod_cached,
+                cfg_drop_mask=cfg_drop_mask,
             )
             loss, pred_loss, recon_loss = self.arch.train_step(self, ctx)
         elif use_condition_images and condition_images_batch is not None:
@@ -12729,6 +12757,7 @@ class BaseTrainer(ABC):
                 profile_vram=self.debug_vram,
                 alphas_cumprod_cached=alphas_cumprod_cached,
                 repa_pixels=mnt_repa_pixels,
+                cfg_drop_mask=cfg_drop_mask,
             )
             loss, pred_loss, recon_loss = self.arch.train_step(self, ctx)
 
@@ -14293,7 +14322,8 @@ class BaseTrainer(ABC):
         from api.arch_capabilities import training_sample_key_supported
         _arch_name = getattr(getattr(self, "arch", None), "name", None)
 
-        metadata = PngImagePlugin.PngInfo()
+        from api.training_media import SampleMetadata
+        metadata = SampleMetadata()
         for key, value in {
             "prompt": prompt,
             "negative_prompt": negative_prompt,
@@ -14339,8 +14369,8 @@ class BaseTrainer(ABC):
                 metadata.add_text(key, value)
             publish_training_sample(sample, sample_path, metadata)
         else:
-            from api.training_media import publish_sample_png
-            publish_sample_png(sample, sample_path, metadata)
+            from api.training_media import publish_sample_image
+            publish_sample_image(sample, sample_path, metadata)
 
     def _run_step0_sample_if_due(
         self,
@@ -14381,7 +14411,7 @@ class BaseTrainer(ABC):
         """
         if not (sample_every_n_steps > 0 and global_step == 0):
             return
-        step0_sample_path = self.output_dir / "samples" / f"step_{0:06d}_sample_0.png"
+        step0_sample_path = self.output_dir / "samples" / sample_rpc.sample_filename(0, 0)
         if self._step0_sample_done_for_this_run(step0_sample_path):
             print(f"{self.log_prefix} [Step 0] Skipping sample: {step0_sample_path.name} "
                   f"was already produced by this run (run_id={self.run_id}; marker matches).")
@@ -16621,13 +16651,10 @@ class BaseTrainer(ABC):
         _cfg_null_rate = self.cfg_null_drop_rate()
         self._cfg_null_blank_encoding = None
         self._qwen_guidance_blank_encoding = None
-        _guidance_weight = float(self.config.get(
-            "qwen_guidance_loss_weight", _TRAINING_DEFAULTS["qwen_guidance_loss_weight"]
-        ) or 0.0)
-        _high_noise_guidance_ramp = ((self.is_ming_image_01 or self.is_iris_3b)
-            and self.config.get("qwen_guidance_loss_weight_schedule", _TRAINING_DEFAULTS["qwen_guidance_loss_weight_schedule"]) == "high_noise_smoothstep"
-            and float(self.config.get("qwen_guidance_loss_high_noise_weight", _TRAINING_DEFAULTS["qwen_guidance_loss_high_noise_weight"])) > 0)
-        _guidance_active = _guidance_weight > 0 or _high_noise_guidance_ramp
+        self._guidance_null_encoding = None
+        from core.training import guidance_loss as _guidance
+        _guidance_weight = _guidance.weight(self.config)
+        _guidance_active = _guidance.active(self.config)
         self._qwen_sigma_null_enabled = bool(self.config.get(
             "qwen_cfg_null_sigma_schedule", _TRAINING_DEFAULTS["qwen_cfg_null_sigma_schedule"]
         ))
@@ -16637,9 +16664,7 @@ class BaseTrainer(ABC):
                     "Qwen sigma-dependent CFG-null drop requires Qwen, Ming or Iris training, "
                     "positive guidance loss weight, and positive cfg_uncond_drop_rate"
                 )
-            if self.config.get(
-                "qwen_guidance_loss_mix_mode", _TRAINING_DEFAULTS["qwen_guidance_loss_mix_mode"]
-            ) != "stochastic":
+            if _guidance.mix_mode(self.config) != "stochastic":
                 raise ValueError(
                     "Qwen sigma-dependent CFG-null drop requires stochastic guidance loss selection"
                 )
@@ -16647,34 +16672,29 @@ class BaseTrainer(ABC):
                 "cfg_uncond_drop_per_mnt", _TRAINING_DEFAULTS["cfg_uncond_drop_per_mnt"]
             ):
                 raise ValueError("Qwen sigma-dependent CFG-null drop requires cfg_uncond_drop_per_mnt=true with MNT > 1")
-        if not 0 <= _guidance_weight <= 1:
-            raise ValueError("qwen_guidance_loss_weight must be between 0 and 1")
         if _guidance_active:
-            if not (self.is_qwen_image_21 or self.is_ming_image_01 or self.is_iris_3b):
-                raise ValueError("qwen_guidance_loss_weight requires Qwen-Image 2.1, Ming-Image 0.1 or Iris-3B training")
-            _guidance_mode = str(self.config.get(
-                "qwen_guidance_loss_mix_mode", _TRAINING_DEFAULTS["qwen_guidance_loss_mix_mode"]
-            ))
-            if _guidance_mode not in {"stochastic", "blend"}:
-                raise ValueError("Qwen guidance loss mix mode must be stochastic or blend")
+            from api.arch_capabilities import training_feature_unsupported_reason
+            _guidance_refusal = (training_feature_unsupported_reason(self.arch.name, "guidance_loss")
+                                 or ("ControlNet training runs its own step without a guidance teacher"
+                                     if getattr(self, "use_condition_images", False) and not self.is_iris_3b else None)
+                                 or self.arch.guidance_loss_refusal(self))
+            if _guidance_refusal:
+                raise ValueError(f"Guidance loss is not available for {self.arch.name}: {_guidance_refusal}")
+            _guidance_mode = (_guidance.mix_mode(self.config)
+                              if self.is_iris_3b or _guidance._has_mode(self.config) else "blend")
             if text_encoder_trainable and not self.is_iris_3b:
-                raise ValueError("Qwen guidance loss requires a frozen text encoder")
-            _guidance_scale = float(self.config.get(
-                "qwen_guidance_loss_scale", _TRAINING_DEFAULTS["qwen_guidance_loss_scale"]
-            ))
-            _guidance_schedule = str(self.config.get(
-                "qwen_guidance_loss_schedule", _TRAINING_DEFAULTS["qwen_guidance_loss_schedule"]
-            ))
-            if not 1 <= _guidance_scale <= 10 or _guidance_schedule not in {"constant", "sigma"}:
-                raise ValueError("Qwen guidance loss requires scale in [1, 10] and schedule constant/sigma")
-            from core.training.ops.qwen_image_21_ops import resolve_guidance_weight_schedule
-            _weight_schedule = resolve_guidance_weight_schedule(self.config, _guidance_weight)
+                raise ValueError("Guidance loss requires a frozen text encoder")
+            _guidance_scale, _guidance_schedule = _guidance.scale_and_schedule(self.config)
+            _weight_schedule = _guidance.resolve_weight_schedule(self.config, _guidance_weight)
+            _guidance.extrapolation_cap(self.config)
+            if not (self.is_qwen_image_21 or self.is_iris_3b) and self.arch.cfg_null_stage in ("caption", "encode"):
+                self._guidance_null_encoding = self._encode_cfg_null_on_gpu()
             if self.is_qwen_image_21 or self.is_iris_3b:
                 blank_emb, blank_mask = self.encode_caption("")
                 self._qwen_guidance_blank_encoding = (
                     blank_emb.detach().cpu(), blank_mask.detach().cpu()
                 )
-            print(f"{self.log_prefix} Qwen guidance loss: mode={_guidance_mode}, weight={_guidance_weight}, "
+            print(f"{self.log_prefix} Guidance loss: mode={_guidance_mode}, weight={_guidance_weight}, "
                   f"scale={_guidance_scale}, schedule={_guidance_schedule}, "
                   f"weight_schedule={_weight_schedule}")
         if _cfg_null_rate:
@@ -19464,6 +19484,7 @@ class BaseTrainer(ABC):
                         raise RuntimeError(
                             f"SenseNova batch is not task-homogeneous: {sorted(_sensenova_tasks)}"
                         )
+                    self._sensenova_batch_task = next(iter(_sensenova_tasks), None)
                     _sensenova_task_batch_started = (
                         time.perf_counter()
                         if self.is_sensenova and _sensenova_tasks else None
@@ -20479,7 +20500,7 @@ class BaseTrainer(ABC):
                         else:
                             timesteps = timestep_sampler.sample(current_batch_size, self.device)
 
-                        self._qwen_guidance_draw_for_step = None
+                        self._guidance_draw_for_step = None
                         if self._qwen_sigma_null_enabled:
                             if self.is_iris_3b:
                                 from core.models.iris_3b.training_guidance import sigma_null_drop_mask,model_sigma
@@ -20487,7 +20508,7 @@ class BaseTrainer(ABC):
                             else:
                                 from core.training.ops.qwen_image_21_ops import sigma_null_drop_mask
                                 null_sigma=timesteps
-                            mnt_cfg_drop_mask, self._qwen_guidance_draw_for_step = sigma_null_drop_mask(
+                            mnt_cfg_drop_mask, self._guidance_draw_for_step = sigma_null_drop_mask(
                                 self.config, null_sigma, float(_cfg_null_rate)
                             )
 
@@ -21414,13 +21435,29 @@ class BaseTrainer(ABC):
                                 else:
                                     # Normal flow without GradScaler
                                     grad_norm_total, grad_norm_te, grad_norm_te1, grad_norm_te2, grad_norm_unet, grad_norm_ve = self._calculate_grad_norms()
-                                    self._clip_nonfused_parameters()
-                                    if max_grad_norm > 0:
-                                        self._clip_global_grad_norm(max_grad_norm)
-                                    self.optimizer.step()
-                                    self.optimizer.zero_grad()
-                                    self._update_ema()
-                                    _weights_updated = True
+                                    if not math.isfinite(float(grad_norm_total)):
+                                        # A non-finite gradient would write NaN into every
+                                        # parameter whose optimizer state is not quantized.
+                                        self.optimizer.zero_grad()
+                                        self._nonfinite_steps_skipped = getattr(self, "_nonfinite_steps_skipped", 0) + 1
+                                        message = (f"Step {global_step}: gradient norm is {grad_norm_total}; the "
+                                                   f"optimizer update was skipped "
+                                                   f"({self._nonfinite_steps_skipped} skipped in this process)")
+                                        if self._nonfinite_steps_skipped <= 3:
+                                            # Module-qualified: train() imports this name locally further down.
+                                            from core.training import training_events
+                                            training_events.emit_training_warning(
+                                                message, code="nonfinite_gradient_step_skipped", prefix=self.log_prefix)
+                                        else:
+                                            print(f"{self.log_prefix} {message}")
+                                    else:
+                                        self._clip_nonfused_parameters()
+                                        if max_grad_norm > 0:
+                                            self._clip_global_grad_norm(max_grad_norm)
+                                        self.optimizer.step()
+                                        self.optimizer.zero_grad()
+                                        self._update_ema()
+                                        _weights_updated = True
                             else:
                                 # Fused backward/groups flow: the hooks have already
                                 # stepped and cleared the grads, so the norms come
@@ -21638,7 +21675,7 @@ class BaseTrainer(ABC):
                         # pre-loop call so this can't re-overwrite THIS run's
                         # own already-saved step-0 sample.
                         if batch_start_step <= 0:
-                            step0_sample_path = self.output_dir / "samples" / f"step_{0:06d}_sample_0.png"
+                            step0_sample_path = self.output_dir / "samples" / sample_rpc.sample_filename(0, 0)
                             if not self._step0_sample_done_for_this_run(step0_sample_path):
                                 should_generate_sample = True
                                 sample_step = 0
@@ -21793,7 +21830,7 @@ class BaseTrainer(ABC):
                                         f"returned no image")
                                     continue
 
-                                # Save sample with format matching API expectations: step_{step:06d}_sample_{i}.png
+                                # Save sample with format matching API expectations: step_{step:06d}_sample_{i}.webp
                                 # Use sample_step (which accounts for MNT batch range) for consistent naming
                                 sample_name = sample_rpc.sample_filename(
                                     sample_step, sample_idx, on_demand_id)

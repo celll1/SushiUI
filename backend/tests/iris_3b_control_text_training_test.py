@@ -100,7 +100,7 @@ def test_shared_control_decoder_updates_preview_and_resume(tmp_path,monkeypatch,
         assert loaded._iris_text_conditioning_contract==conditioning_contract(owner.iris_3b_encoder)
         encoder=load_text_encoder(owner.iris_3b_config,tmp_path);restore_component(encoder,loaded._iris_text_decoder_artifact)
         close(encoder.decoder.state_dict(),owner.text_encoder.state_dict())
-        assert list((owner.output_dir/'samples').glob('*.png'))
+        assert list((owner.output_dir/'samples').glob('*.webp'))
         resumed=make(root,tmp_path/'resume/run',kind,mode,str(checkpoint))
         run(resumed,data,4,mode,mnt,gas)
         close(dict(control=deepcopy(resumed.controlnet.state_dict()),text=deepcopy(resumed.text_encoder.state_dict()),

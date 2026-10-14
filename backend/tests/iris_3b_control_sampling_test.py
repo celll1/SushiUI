@@ -3,6 +3,7 @@ from copy import deepcopy
 from dataclasses import replace
 from types import SimpleNamespace
 import numpy as np
+from api.training_media import _params_from_xmp as sample_metadata
 import pytest
 import torch
 import torch.nn.functional as F
@@ -226,12 +227,12 @@ def test_actual_training_loop_saves_conditioned_preview_pngs(tmp_path,monkeypatc
             sample_prompts=[dict(positive="red fox",negative="cat",condition_image_path=path)],
             enable_bucketing=False,base_resolutions=[32],latent_encoding_mode="onthefly_gpu",text_encoding_mode=text_mode)
         assert calls and calls[-1]>0
-        files=list(owner.output_dir.rglob("step_*_sample_*.png"))
+        files=list(owner.output_dir.rglob("step_*_sample_*.webp"))
         assert files
         for file in files:
             with Image.open(file) as image:
-                assert image.size==(32,32) and image.info["condition_image_path"]==path
-                assert image.info["cfg_schedule_type"]=="linear" and image.info["sampler"]=="heun"
+                assert image.size==(32,32) and sample_metadata(image.info.get("xmp"))["condition_image_path"]==path
+                assert sample_metadata(image.info.get("xmp"))["cfg_schedule_type"]=="linear" and sample_metadata(image.info.get("xmp"))["sampler"]=="heun"
         assert (owner.output_dir/"run_step_000001.safetensors").is_file()
         assert not any(p.requires_grad or p.grad is not None for p in owner.transformer.parameters())
     finally:owner.cleanup()

@@ -526,6 +526,14 @@ class ArchHandler(ABC):
     #: ``ops/sd_sdxl_ops.py`` use opposite ends of the sampler range).
     timestep_convention: str = "t0"
 
+    def guidance_loss_refusal(self, trainer: Any) -> Optional[str]:
+        """Why the loaded checkpoint cannot take the guidance-target loss, else None.
+
+        The capability table answers per architecture; this answers for a
+        variant only known after loading (e.g. a guidance-distilled checkpoint).
+        """
+        return None
+
     def resolve_timestep_convention(self, trainer: Any = None) -> str:
         """Returns ``"t0"`` or ``"t1"`` -- see ``timestep_convention``.
 
@@ -819,6 +827,20 @@ class ArchHandler(ABC):
         ``cfg_null_stage == "collated"`` may override it.
         """
         self._reject_cfg_null("apply_cfg_null_collated", "collated")
+
+    def guidance_null_condition(self, trainer):
+        """For the guidance-target teacher: ``(conditioning, auxiliary)`` rows ->
+        the same rows as the inference null, through this stage's own rewrite.
+        None when guidance is off, so the ops body skips the teacher.
+        """
+        from core.training import guidance_loss
+        if not guidance_loss.active(trainer.config):
+            return None
+
+        def null(conditioning, auxiliary):
+            every_row = torch.ones(conditioning.shape[0], dtype=torch.bool, device=conditioning.device)
+            return self.apply_cfg_null_collated(trainer, conditioning, auxiliary, every_row)
+        return null
 
     def apply_cfg_null_step(self, trainer, ctx, conditioning, auxiliary):
         """THE call site of the collated hook: a handler's own ``train_step``.

@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 from PIL import Image
+from api.training_media import _params_from_xmp as sample_metadata
 import pytest
 import torch
 
@@ -123,13 +124,13 @@ def test_actual_scheduled_and_step_zero_prefix_previews_publish_ordered_metadata
             sample_width=32, sample_height=32, sample_steps=2, sample_guidance_scale=3., sample_seed=17,
             enable_bucketing=False, base_resolutions=[32], text_encoding_mode='cpu_prefetch',
             latent_encoding_mode='onthefly_gpu', use_reference_images=True, train_vision_encoder=True)
-        outputs = list((owner.output_dir/'samples').glob('*.png'))
+        outputs = list((owner.output_dir/'samples').glob('*.webp'))
         assert len(outputs) >= 2
         for path in outputs:
             with Image.open(path) as image:
                 assert image.size == (32,32)
-                assert json.loads(image.info['reference_image_paths']) == paths
-                assert image.info['iris_reference_recipe_sha256'] == owner.iris_3b_encoder.conditioning_recipe_sha256()
+                assert json.loads(sample_metadata(image.info.get("xmp"))['reference_image_paths']) == paths
+                assert sample_metadata(image.info.get("xmp"))['iris_reference_recipe_sha256'] == owner.iris_3b_encoder.conditioning_recipe_sha256()
         assert not torch.cuda.is_initialized()
     finally: owner.cleanup()
 

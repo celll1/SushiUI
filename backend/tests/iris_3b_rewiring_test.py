@@ -137,7 +137,7 @@ def test_shared_trainer_configure_save_resume_sample(tmp_path,monkeypatch,method
         new_before={key:value.detach().clone() for key,value in owner.transformer.rewiring_modules.named_parameters()} if hybrid else {}
         run(owner,1)
         path=owner.output_dir/'run_step_000001.safetensors'
-        assert path.is_file() and list(owner.output_dir.rglob('step_*_sample_*.png'))
+        assert path.is_file() and list(owner.output_dir.rglob('step_*_sample_*.webp'))
         if hybrid:
             assert any(not torch.equal(value,new_before[key]) for key,value in owner.transformer.rewiring_modules.named_parameters())
         resumed=kind(**options,resume_from_checkpoint=str(path))

@@ -11,7 +11,7 @@ import NumberInput from "../common/NumberInput";
 import VisionEncoderSelector from "../common/VisionEncoderSelector";
 import OrderedSampleReferences from "./OrderedSampleReferences";
 import TimestepDistributionGraph from "./TimestepDistributionGraph";
-import QwenTrainingObjective from "./QwenTrainingObjective";
+import TrainingObjective from "./TrainingObjective";
 import MingConditionerTraining from "./MingConditionerTraining";
 import AdapterOptionsEditor from "./AdapterOptionsEditor";
 import DiTRewiringEditor from "./DiTRewiringEditor";
@@ -339,7 +339,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const optimizerScheduleFreeR = localScheduleFreeRText;
   const optimizerScheduleFreeWeightLrPower = localScheduleFreeWeightLrPowerText;
   const optimizerUseRadam = params.optimizer_use_radam ?? false;
-  // Tri-state: "auto" (null/undefined, architecture decides), "on", "off".
+  // Tri-state: "auto" (null/undefined, resolves to on), "on", "off".
   const optimizerStochasticRounding: "auto" | "on" | "off" =
     params.optimizer_stochastic_rounding === true ? "on"
     : params.optimizer_stochastic_rounding === false ? "off"
@@ -728,6 +728,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     ((isFlux2Model(baseModelPath) || isSenseNovaModel(baseModelPath)) && useReferenceImages)
   );
   const textEncoderTrainingUnsupported = unsupportedTrainingFeature("text_encoder_training");
+  const guidanceLossUnsupported = unsupportedTrainingFeature("guidance_loss");
   const repaUnsupported = unsupportedTrainingFeature("repa");
   const trainingSamplesUnsupported = unsupportedTrainingFeature("training_samples");
   const trainingSampleArch = getModelArchitecture(baseModelPath);
@@ -1112,7 +1113,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       training_export_format: (isQwenImage21Model || isMingImageModel || isIris3BModel) && trainingMethod === "full_finetune"
         ? params.training_export_format : undefined,
       train_text_encoder: textEncoderTrainingUnsupported ? false : params.train_text_encoder,
-      qwen_guidance_loss_weight: (isQwenImage21Model || isMingImageModel || isIris3BModel) ? params.qwen_guidance_loss_weight : 0,
+      guidance_loss_weight: guidanceLossUnsupported ? 0 : params.guidance_loss_weight,
+      guidance_loss_weight_schedule: guidanceLossUnsupported ? "constant" : params.guidance_loss_weight_schedule,
       qwen_cfg_null_sigma_schedule: isIris3BModel ? params.qwen_cfg_null_sigma_schedule : (isQwenImage21Model || isMingImageModel) &&
         (params.cfg_uncond_drop_rate ?? cfgUncondDropDefaultRate ?? 0) > 0
         ? params.qwen_cfg_null_sigma_schedule : false,
@@ -1267,7 +1269,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     params,
     // Non-params form state
     datasetConfigs, runName, trainingMethod, baseModelPath, availableModels,
-    textEncoderTrainingUnsupported, cfgUncondDropDefaultRate, useEpochs,
+    textEncoderTrainingUnsupported, guidanceLossUnsupported, cfgUncondDropDefaultRate, useEpochs,
     // Local text states (numeric-input helpers; written on blur but read here)
     localLrText,
     localBeta1Text, localBeta2Text, localEpsilonText, localWeightDecayText,
@@ -1720,7 +1722,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       ?? trainingGuidanceLossDefaultsByArch["_default"];
     lastGuidanceLossModelRef.current = baseModelPath;
     if (weight !== undefined) {
-      setParams(prev => ({ ...prev, qwen_guidance_loss_weight: weight }));
+      setParams(prev => ({ ...prev, guidance_loss_weight: weight }));
     }
   }, [baseModelPath, trainingGuidanceLossDefaultsByArch, trainingDefaults, availableModels]);
 
@@ -4867,12 +4869,28 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                         Target calibration resolution
                         <select value={params.vae_swap_calibration_resolution ?? ""}
                           onChange={(e) => updateParam("vae_swap_calibration_resolution",
-                            e.target.value === "" ? undefined : Number(e.target.value) as 128 | 256 | 512)}
+                            e.target.value === "" ? undefined : Number(e.target.value) as 128 | 256 | 512 | 768 | 1024 | 1536)}
                           className="ml-2 bg-gray-800 border border-gray-600 rounded px-2 py-1">
                           <option value="">Default</option>
-                          {[128, 256, 512].map(size => <option key={size} value={size}>{size}</option>)}
+                          {[128, 256, 512, 768, 1024, 1536].map(size => <option key={size} value={size}>{size}</option>)}
                         </select>
                       </label>}
+                      {baseModelArch === "anima" && (["vae_swap_io_lr_factor", "vae_swap_bridge_lr_factor"] as const).map(key => (
+                        <label key={key} className="block text-xs text-gray-400">
+                          {key === "vae_swap_io_lr_factor" ? "New latent IO LR factor" : "Codec bridge LR factor"}
+                          <input type="number" min={0} step={0.1}
+                            value={params[key] ?? ""}
+                            placeholder="Default"
+                            onChange={(e) => updateParam(key, e.target.value === "" ? undefined : Number(e.target.value))}
+                            className="ml-2 w-24 bg-gray-800 border border-gray-600 rounded px-2 py-1" />
+                        </label>
+                      ))}
+                      {baseModelArch === "anima" && (
+                        <p className="text-xs text-gray-400">
+                          Applies when the target VAE has more latent channels than the source: every target
+                          channel gets a direct input/output path, and these factors multiply the transformer LR.
+                        </p>
+                      )}
                     </div>
                   )}
 
@@ -5796,17 +5814,17 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                         }}
                         className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs"
                       >
-                        <option value="auto">Not specified (architecture decides)</option>
+                        <option value="auto">Default (On)</option>
                         <option value="on">On</option>
                         <option value="off">Off</option>
                       </select>
                       <p className="text-xs text-gray-500 mt-1">
                         {iris
                           ? bf16Params
-                            ? "Rounds BF16 trainable updates stochastically. Iris leaves Not specified off. Mixed base/LoRA dtypes require compatible autocast. Adafactor uses the shared per-parameter implementation when On. Running rounding consumes RNG; new Iris checkpoints restore its stream on resume."
+                            ? "Rounds BF16 trainable updates stochastically. Iris enables BF16 rounding unless explicitly Off. Mixed base/LoRA dtypes require compatible autocast. Adafactor uses the shared per-parameter implementation when On. Running rounding consumes RNG; new Iris checkpoints restore its stream on resume."
                             : `Unavailable for ${parameterDtype?.toUpperCase() ?? "unset"} trainable parameters. Iris LoRA uses LoRA dtype; full fine-tuning uses weight dtype. Set that dtype to BF16 to enable rounding.`
                           : bf16Params
-                            ? "Rounds each BF16 parameter update up or down with probability equal to its fractional part. Without it, an update smaller than half a BF16 step is rounded away every step and the weight never changes. Some full fine-tune routes force this on when not specified and refuse an explicit Off."
+                            ? "Rounds each BF16 parameter update up or down with probability equal to its fractional part. Without it, an update smaller than half a BF16 step is rounded away every step and the weight never changes. On unless set to Off; SenseNova and YuE2 full fine-tunes refuse Off."
                             : `Unavailable: this run's parameters are ${weightDtype.toUpperCase()}. Stochastic rounding applies to BF16 parameters only. Set the weight or training dtype to BF16 to enable it.`}
                       </p>
                     </div>
@@ -6177,9 +6195,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       qwen_cfg_null_sigma_schedule: (isQwenImage21Model || isMingImageModel) &&
                         (prev.cfg_uncond_drop_rate ?? cfgUncondDropDefaultRate ?? 0) <= 0 &&
                         (rate ?? cfgUncondDropDefaultRate ?? 0) > 0 &&
-                        prev.qwen_guidance_loss_mix_mode === "stochastic" &&
-                        (prev.qwen_guidance_loss_weight ?? 0) > 0 &&
-                        (prev.qwen_guidance_loss_weight ?? 0) < 1
+                        prev.guidance_loss_mix_mode === "stochastic" &&
+                        (prev.guidance_loss_weight ?? 0) > 0 &&
+                        (prev.guidance_loss_weight ?? 0) < 1
                         ? true : prev.qwen_cfg_null_sigma_schedule,
                     }));
                   }}
@@ -6797,10 +6815,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
           </div>
         )}
 
-        {(isQwenImage21Model || isMingImageModel || isIris3BModel) && (
-          <QwenTrainingObjective
-            ming={isMingImageModel}
-            iris={isIris3BModel}
+        {baseModelPath && !guidanceLossUnsupported && (
+          <TrainingObjective
+            arch={getModelArchitecture(baseModelPath) ?? ""}
+            archLabel={archDisplayName(archCapabilities, getModelArchitecture(baseModelPath) ?? "")}
             params={params}
             defaults={trainingDefaults}
             onChange={(patch) => setParams(prev => ({ ...prev, ...patch }))}
@@ -7476,7 +7494,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                           />
                         </div>
                         <p className="col-span-2 text-xs text-gray-500">
-                          Carries learned global content into each tile. {isAnimaModel(baseModelPath) ? "Saved with full-parameter checkpoints and restored for full-frame generation." : isMingImageModel ? "Saved with LoRA or full-parameter checkpoints; Layer summaries include every target layer. Full-frame generation ignores the summary branch." : "Saved with the LoRA checkpoint; full-frame generation ignores this training-only branch."}
+                          Carries learned global content into each tile, only when the batch is split. {isAnimaModel(baseModelPath) ? "Saved with full-parameter checkpoints. Non-partitioned training and full-frame generation bypass the adapter." : isMingImageModel ? "Saved with LoRA or full-parameter checkpoints; Layer summaries include every target layer. Full-frame generation ignores the summary branch." : "Saved with the LoRA checkpoint; full-frame generation ignores this training-only branch."}
                         </p>
                       </>
                     )}

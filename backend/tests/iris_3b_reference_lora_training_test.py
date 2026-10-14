@@ -59,7 +59,7 @@ def test_shared_reference_lora_families_sample_ema_and_latest(reference_package,
         saved=json.loads(checkpoint.with_name('run_step_000002_state.json').read_text())
         assert saved[STATE_KEY]['method']=='lora'
         assert saved[STATE_KEY]['reference_adapter']['vision_sha256']
-        assert list(owner.output_dir.rglob('step_*_sample_*.png'))
+        assert list(owner.output_dir.rglob('step_*_sample_*.webp'))
         resumed=construct(root,tmp_path/'run',algorithm=algorithm,decompose=decompose,resume='latest')
         train(resumed,data,4)
         assert torch.equal(rng,torch.get_rng_state())
@@ -89,7 +89,7 @@ def test_shared_reference_lora_component_only_scopes(reference_package,tmp_path,
         train(owner,data,2,mnt=1,gas=1)
         assert set(group['component'] for group in owner.optimizer.param_groups)==({'unet'} if mode=='transformer' else {'text_encoder_1'})
         assert capture(owner)['method']=='lora'
-        assert list(owner.output_dir.rglob('step_*_sample_*.png'))
+        assert list(owner.output_dir.rglob('step_*_sample_*.webp'))
     finally:owner.cleanup()
     assert not torch.cuda.is_initialized()
 

@@ -190,7 +190,7 @@ def test_actual_aot_control_training_sampling_and_latest_resume(tmp_path,monkeyp
         compiled.train([data],**options);final_rng=torch.random.get_rng_state()
         assert graphs and compiled._transformer_compiled
         assert torch.equal(eager_rng,final_rng)
-        assert (compiled.output_dir/'samples/step_000003_sample_0.png').is_file()
+        assert (compiled.output_dir/'samples/step_000003_sample_0.webp').is_file()
         for k,v in eager.controlnet.state_dict().items():
             torch.testing.assert_close(v,compiled.controlnet.state_dict()[k],rtol=1e-5,atol=3e-7,msg=k)
         assert any(not torch.equal(v,compiled.controlnet.state_dict()[k]) for k,v in initial.items())

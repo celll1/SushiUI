@@ -68,7 +68,7 @@ def test_bf16_dense_reference_full_resume_and_generation(reference_package,tmp_p
                     torch.testing.assert_close(value,right[index][name],rtol=0,atol=0)
                 else:assert value==right[index][name]
         assert {float(item['step']) for item in resumed.optimizer.state.values()}=={2.}
-        assert list((tmp_path/'run').rglob('step_*_sample_*.png'))
+        assert list((tmp_path/'run').rglob('step_*_sample_*.webp'))
         checkpoint=tmp_path/'run'/'run_step_000004.safetensors'
         with safe_open(str(checkpoint),framework='pt',device='cpu') as handle:
             dtypes={handle.get_slice(name).get_dtype() for name in handle.keys()}

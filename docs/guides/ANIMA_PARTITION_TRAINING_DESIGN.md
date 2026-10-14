@@ -37,12 +37,52 @@ Dataset, optimizer, sample, exposure and dropout settings inherit #173 at creati
 5. Compute the global summary from the same full noisy canvas. Map through the
    VAE bridge with the actual full exposure noise before native-channel processing.
    A zero-initialized output projection adds a patch-embedding residual without
-   altering the initial native prediction.
+   altering the initial native prediction. Apply it only on the partition path
+   (`partition_box` present); full-frame training and generation bypass it.
 6. Recompute the small global-adapter graph per tile. Backpropagate sequentially,
    weighting each core loss by its area / full canvas area. Preserve batch means,
    gradient accumulation, GradScaler and the shared conditioning graph lifetime.
 7. Stitch detached core predictions only when debug output requires a full canvas.
    Normal training must not retain full tile activation graphs or predictions.
+
+Global-summary attention uses the shared
+`core.models.components.global_summary_attention` implementation with autocast
+disabled for QK, softmax, PV and the intermediate summaries. Linear projections
+retain their configured dtype; the local context returns to that dtype before
+the output projection. Anima, Qwen 2.1 and Ming use this same precision policy.
+It preserves adapter weights, metadata, optimizer parameter identities and
+zero-start behavior, so existing checkpoints resume without conversion.
+See [the attention precision audit](../audits/ANIMA_OWNER176_ATTENTION_PRECISION_2026-10.md)
+for the BF16 cancellation measurements that motivated the change.
+
+Saved Anima artifacts declare `sushi.anima.partition_global_application=partition_only`.
+Earlier artifacts without this marker remain loadable and use the same new
+partition-only execution policy. This intentionally changes their full-frame
+predictions: an already-trained always-on adapter is now bypassed. Its weights
+and optimizer moments remain available for partitioned batches. Non-partitioned
+backward leaves adapter gradients unset, preventing momentum/weight-decay updates
+when no accumulated partition gradient exists. Switching an existing run requires
+owner authorization to accept adaptation; #176 was explicitly authorized.
+
+The 2026-10-12 change passed 63 CPU regressions, including unchanged full-frame
+outputs with a nonzero installed adapter in train/eval, no adapter invocation or
+momentum/weight-decay update without a partition gradient, legacy artifact load,
+partitioned U-Net/swapped-codec backward and checkpoint optimizer restoration.
+New artifacts carry the application marker; old adapter tensor names are retained.
+Frontend helper text now states that summaries apply only when a batch is split;
+types/defaults/config restoration are unchanged. Owner frontend build/type-check
+was not run.
+
+#176 was saved/stopped at step 129414 and resumed through a backend API restart.
+Only `timestep_sampling.distribution` changed, from `logit_normal` to `uniform`;
+the existing interval is [0,1], morph is disabled and adaptive mode is off. A
+regression verifies that resume keeps the newly configured uniform law rather
+than the checkpoint's old law when morph is disabled. Model/optimizer state,
+dataset, seed/order, LR, exposure/dropout, partition threshold and crop settings
+were preserved. No quality acceptance is inferred from this policy change.
+The live timestep-distribution endpoint reports effective `uniform`, bounds
+[0,1], optimizer update 129414 and no active morph after the restart.
+Deployment record（非公開証跡）.
 
 Reconstruction metrics always report latent-space predicted-x0 MSE, including
 when `reconstruction_loss_weight=0`; only a positive weight adds its gradient
@@ -51,7 +91,116 @@ weight supervised cores by area. Debug `recon_loss` describes the first image,
 while `recon_loss_batch_mean` matches the training metric. This is independent
 of VAE preview decoding. Historical zero metrics are not backfilled.
 
+### Swapped-codec fine-detail diagnostic (2026-10-12)
+
+Run #176 was cooperatively saved/stopped at step 122404. This is **native Anima,
+not residual/hybrid U-Net**, with Qwen 2.1 64-channel/16x VAE, paired-spatial
+bridges and global summaries. Current DiT LR was `5e-6`. Diagnostics did not
+change training settings or weights. Numeric evidence is in
+`<PRIVATE_EVIDENCE>/anima_owner176_detail_2026-10.json`; images remain private in
+`local/verification/owner176_detail_diagnostic/`.
+
+- `components.wiring.ANIMA_LATENT_IO` preserves the channel-major input order and
+  position-major output order used by native patchify/unpatchify. A token
+  spans 2x2 external latents (32x32 pixels), but independently predicts
+  4x64 values. The saved output head is 256x2048, numerical rank 256 at
+  relative tolerance 1e-5; added-channel rows have nonzero norm 1.101.
+  Learned input/output bridge matrices have rank 64 at DC and checkerboard
+  spatial frequencies. These probes exclude a forced channel/phase collapse;
+  they do not prove uniform conditioning or easy optimization at every frequency.
+- The actual decoder contains spatial upsampling/residual convolutions and a
+  final 3x3 convolution; it does not assign a constant RGB block per latent.
+  Synthetic 1/2/4/8px lines and one revalidated rating:general illustration
+  reconstruct sharply through the checkpoint-declared Qwen codec. Posterior
+  sampling adds normalized-latent RMS 3.29e-5 on that illustration; it does not
+  produce the reported jaggies in the training targets.
+- Fixed-seed 1472x896 Euler samples retain jaggies at CFG 1/3/7, 40/80 steps,
+  and CFG 3 with 160 steps and an FP32 integration state. The latter preserves
+  the original BF16 initial noise, BF16 DiT inputs and timestep precision.
+  BF16 full/tiled decode of the **same** latent retains the same defects
+  (pixel MSE 11.24 on 0..255 RGB); FP32 tiled decode also retains them.
+  These are bounded comparisons, not an exhaustive sampler/attention audit.
+- Known-target denoising through the same trained DiT/bridges preserves fine
+  lines at sigma .02. At sigma .1/.5/.9, latent x0 MSE is
+  .00904/.08260/.27908, with progressively poorer detail. This supports an
+  upstream denoiser/latent-distribution problem during noise-to-image generation,
+  rather than inability of the codec/head to express sub-16px detail.
+  At sigma .02 the input still contains 98% of the clean latent; this test
+  demonstrates compatibility, not learning to invent or repair fine lines.
+
+The configured logit-normal mean 1/std 1.5 devotes only 1.65% probability to
+sigma < .1, and 5.58% to sigma < .2. Stratification preserves this distribution;
+it does not give low-noise intervals equal exposure. Increasing low-noise
+coverage and assessing decoder-sensitive detail loss are candidates for a
+controlled continuation, not verified fixes. Do not infer a single root cause
+from one target/prompt or simply increase reconstruction-loss mixing: for this
+flow, x0 MSE = sigma squared times velocity MSE, so that mix further discounts
+low-noise velocity errors. Direct composition of learned input/output bridges
+also need not be identity; its poor synthetic roundtrip is not evidence of an
+unavoidable bottleneck because the trained backbone sits between them.
+
+### Known-target denoising loops (2026-10-12 follow-up)
+
+The step-122519 checkpoint was tested using **production `sample_img2img`**,
+not a single-step reconstruction. One revalidated general target (512x768),
+its tag conditioning and the same seed-73 BF16 noise were held fixed. Exact
+start sigmas .02/.05/.1/.2/.35/.5/.7/.9/1 were prepended to suffixes of one
+resolution-shifted 200-step Euler grid. The low-noise grid was also refined
+to maximum spacing .0025 at sigma <= .2; every arm ended at exactly zero.
+CFG 1 and 7 were tested. Noise correction and codec normalization use the
+same production paths as training samples. UI denoising strength selects an
+index in a shifted schedule and is not numerically identical to start sigma.
+
+The visual onset is gradual: .02 stays close to the codec reference, .05-.1
+starts disturbing fine lines, .2 has clear angular/polygonal contours, and
+.35-.5 and above lose considerably more detail. CFG 1 already exhibits this;
+CFG 7 can amplify it. Changes in pose or reference pixel MSE at high noise
+are not by themselves failures: the contour artifacts were inspected separately.
+
+Fine integration with BF16 state adds numerical drift. A control retaining
+the identical BF16 initial state/noise and BF16 model boundary but integrating
+in FP32 reduced final latent MSE at start .1/.2/.5/.9 from
+.01858/.04747/.13724/.42210 to .01443/.03395/.12091/.39863. It does **not**
+remove the visible artifacts. In the FP32 start-.5 trajectory, predicted x0
+MSE rises from .08482 initially to .11160 near sigma .1 and .12091 at clean.
+Distortion is already present at intermediate noise and is not repaired by
+the tail; this is not evidence that only the extreme low-noise band is deficient.
+Increasing low-noise coverage remains an untested remedy, not a diagnosed
+single cause. All settings/weights were preserved and the owner run resumed.
+
+Numeric checkpoints and precision controls:
+`<PRIVATE_EVIDENCE>/anima_owner176_loop_2026-10.json`.
+Private full traces, final/snapshot images and plots:
+`local/verification/owner176_loop_{diagnostic,refined,fp32}/`.
+
 ## Wiring and persistence
+
+Anima crop decode auxiliary loss now supports partition training. One region
+is sampled in proportion to its supervised core area and evaluated last.
+Its auxiliary loss is added once, without a second area factor; ordinary
+velocity/reconstruction terms still sum with their existing core weights.
+The output crop is sampled inside that core, while predicted/target decode
+uses the region's real halo. The halo expands to cover the configured decoder
+margin in external VAE latent cells and retains topology alignment. These
+geometric contracts also apply to target-native VAE swaps and hybrid U-Net.
+
+Region backward restores the VAE's original device/dtype after consuming its
+decode graph, including on errors. Weight zero skips the new region RNG and
+halo expansion. SNR-ineligible batches skip loss-bank initialization and VAE
+placement. Torch RNG checkpoint restoration reproduces region/crop selection;
+there is no new persistent state. The existing UI fields, `/params` restoration
+and request pass-through cover all six crop options; OpenAPI now documents them.
+Ming's current native region path does not consume this shared crop-decode loss;
+this change does not advertise Ming support or enable the loss on owner runs.
+
+Verification includes real small-model U-Net/global/VAE-swap backward and a
+GPU step using owner #176's step-123218 Anima/Qwen21 artifact, frozen VAE and
+synthetic [1,64,32,32] latents, four regions, 28 checkpointed blocks, 8-cell
+output crop and 4-cell margin. At sigma .2, MSE auxiliary raw loss was .03554;
+weight .1 added .00355 to total loss and changed the output-head gradient by
+L2 .40083. Peak allocated VRAM was 7.73 GiB without auxiliary / 11.22 GiB with
+auxiliary, **without optimizer state**. The VAE returned to CPU. These are
+function/gradient checks, not evidence that contour quality improves in training.
 
 - Install the adapter before optimizer construction; include its parameters in
   Full FT and preserve the existing trainable-component learning-rate ownership.

@@ -182,7 +182,7 @@ def test_real_control_tread_update_sample_and_rng_resume(tmp_path,monkeypatch,ki
         owner.train([data],**options);expected=masks.copy()
         assert len(expected)==3 and all(m.numel()==32 for m in expected)
         assert 32 in lengths and 64 in lengths
-        assert (owner.output_dir/'samples/step_000003_sample_0.png').is_file()
+        assert (owner.output_dir/'samples/step_000003_sample_0.webp').is_file()
         for k,v in frozen.items():assert torch.equal(v,owner.transformer.state_dict()[k]),k
         dest=tmp_path/'resumed/run';dest.mkdir(parents=True)
         for path in owner.output_dir.glob('run_step_000002*'):shutil.copy2(path,dest/path.name)

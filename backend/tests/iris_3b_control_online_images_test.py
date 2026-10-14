@@ -119,7 +119,7 @@ def test_real_injected_images_conditions_update_and_resume(tmp_path,monkeypatch,
         owner.train([data],total_steps=2,**options)
         assert seen and clients and collectors[0].get_metrics()["total_injected_batches"]>=1
         assert (owner.output_dir/"run_step_000002.safetensors").is_file()
-        assert (owner.output_dir/"samples/step_000002_sample_0.png").is_file()
+        assert (owner.output_dir/"samples/step_000002_sample_0.webp").is_file()
         assert any(not torch.equal(value,owner.controlnet.state_dict()[name]) for name,value in initial.items())
         for name,value in frozen.items():assert torch.equal(value,owner.transformer.state_dict()[name]),name
         if recipe=="generated_cache":assert list(owner.condition_provider().folder.glob("*.png"))

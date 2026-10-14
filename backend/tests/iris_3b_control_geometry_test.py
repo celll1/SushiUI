@@ -87,7 +87,7 @@ def test_native_control_crop_update_sample_save_resume(tmp_path,monkeypatch,kind
         latent_encoding_mode="pre_encoded_cache",text_encoding_mode="cpu_prefetch")
     try:
         owner.train([data],total_steps=1,**options)
-        assert seen and (owner.output_dir/"samples/step_000001_sample_0.png").is_file()
+        assert seen and (owner.output_dir/"samples/step_000001_sample_0.webp").is_file()
         assert any(not torch.equal(value,owner.controlnet.state_dict()[key]) for key,value in initial.items())
         for key,value in frozen.items():assert torch.equal(value,owner.transformer.state_dict()[key]),key
         resumed=trainer("latest")

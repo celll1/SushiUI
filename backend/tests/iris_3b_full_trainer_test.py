@@ -129,7 +129,7 @@ def test_batched_cfg_null_shared_mnt_accumulation_and_scheduled_samples(tmp_path
             latent_encoding_mode='onthefly_gpu',multi_noise_timesteps=2,multi_noise_mode='shared',
             gradient_accumulation_steps=2)
         assert (owner.output_dir/'run_step_000002.safetensors').is_file()
-        assert list(owner.output_dir.rglob('step_*_sample_*.png'))
+        assert list(owner.output_dir.rglob('step_*_sample_*.webp'))
         assert owner.transformer.training and next(owner.text_encoder.parameters()).device.type=='cpu'
     finally:
         owner.cleanup()

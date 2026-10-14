@@ -1,5 +1,6 @@
 """Schedule math and actual native Iris preview consumers."""
 import math
+from api.training_media import _params_from_xmp as sample_metadata
 import pytest
 import torch
 from PIL import Image
@@ -54,10 +55,10 @@ def test_actual_training_preview_schedule_and_png(tmp_path,monkeypatch,method,ki
             enable_bucketing=False,base_resolutions=[32],text_encoding_mode="pre_encoded_cache",
             latent_encoding_mode="onthefly_gpu")
         assert calls and all(choice==kind and len(values)==4 for choice,values in calls)
-        paths=list(owner.output_dir.rglob("step_*_sample_*.png"));assert paths
+        paths=list(owner.output_dir.rglob("step_*_sample_*.webp"));assert paths
         for path in paths:
             with Image.open(path) as image:
-                assert image.info["schedule_type"]==kind and image.size==(32,32)
+                assert sample_metadata(image.info.get("xmp"))["schedule_type"]==kind and image.size==(32,32)
         assert owner.transformer.training
         from core.training.arch.base_arch import SampleContext
         progress=[]

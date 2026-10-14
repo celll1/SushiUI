@@ -252,7 +252,7 @@ def test_public_control_swap_constructor_update_sample_and_resume(tmp_path, monk
         if groups:
             assert all(optimizer.param_groups[0]["lr"]==owner.unet_lr for optimizer in owner.fused_optimizer_groups.optimizers)
         assert (owner.output_dir/"run_step_000002.safetensors").is_file()
-        assert list((owner.output_dir/"samples").glob("*.png"))
+        assert list((owner.output_dir/"samples").glob("*.webp"))
         assert all(value._closed for value in created)
         for name,value in frozen.items():assert torch.equal(owner.transformer.state_dict()[name],value),name
         resumed=trainer("latest")

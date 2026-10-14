@@ -3465,8 +3465,8 @@ def main():
             optimizer_schedule_free_r = train_config.get('optimizer_schedule_free_r', 0.0)
             optimizer_schedule_free_weight_lr_power = train_config.get('optimizer_schedule_free_weight_lr_power', 2.0)
             optimizer_use_radam = train_config.get('optimizer_use_radam', False)
-            # Stochastic rounding for BF16 parameter updates (RingBuffer optimizers)
-            optimizer_stochastic_rounding = train_config.get('optimizer_stochastic_rounding', False)
+            # Stochastic rounding for BF16 parameter updates; on unless explicitly off.
+            optimizer_stochastic_rounding = train_config.get('optimizer_stochastic_rounding', True)
 
             # Prompt chunking settings (SD/SDXL only, for long prompts >75 tokens)
             prompt_chunking_mode = train_config.get('prompt_chunking_mode', 'a1111')
@@ -3890,8 +3890,8 @@ def main():
             optimizer_schedule_free_r = train_config.get('optimizer_schedule_free_r', 0.0)
             optimizer_schedule_free_weight_lr_power = train_config.get('optimizer_schedule_free_weight_lr_power', 2.0)
             optimizer_use_radam = train_config.get('optimizer_use_radam', False)
-            # Stochastic rounding for BF16 parameter updates (RingBuffer optimizers)
-            optimizer_stochastic_rounding = train_config.get('optimizer_stochastic_rounding', False)
+            # Stochastic rounding for BF16 parameter updates; on unless explicitly off.
+            optimizer_stochastic_rounding = train_config.get('optimizer_stochastic_rounding', True)
 
             # Prompt chunking settings (SD/SDXL only, for long prompts >75 tokens)
             prompt_chunking_mode = train_config.get('prompt_chunking_mode', 'a1111')
@@ -4234,18 +4234,25 @@ def main():
             training_dtype = dtype_config.get('training', 'fp16')
             output_dtype = dtype_config.get('save', 'fp32')
             vae_dtype = dtype_config.get('vae', 'fp16')
+            # These architectures need BF16 compute; their trainable weights are plain
+            # Parameters, so an explicit FP32 weight request is kept as FP32 storage
+            # (an FP32 master copy updated exactly) while compute stays BF16.
+            fp32_weights_requested = dtype_config.get('weight') == 'fp32'
+            fp32_weights_supported = False
 
             # Z-Image requires BFloat16 for numerical stability (trained with bf16)
             if 'z-image' in run.base_model_path.lower() or 'zimage' in run.base_model_path.lower():
                 print("[TrainRunner] Z-Image model detected: forcing training_dtype=bf16 for numerical stability")
                 training_dtype = 'bf16'
                 weight_dtype = 'bf16'
+                fp32_weights_supported = True
             # Anima (Cosmos-Predict2 DiT) is also trained in bf16 — force it
             # whenever the model path or arch metadata says so.
             if 'anima' in run.base_model_path.lower():
                 print("[TrainRunner] Anima model detected: forcing training_dtype=bf16 for numerical stability")
                 training_dtype = 'bf16'
                 weight_dtype = 'bf16'
+                fp32_weights_supported = True
             # Ideogram 4 (flow-matching DiT, fp8 base) is trained in bf16.
             if 'ideogram4' in run.base_model_path.lower() or 'ideogram-4' in run.base_model_path.lower():
                 print("[TrainRunner] Ideogram 4 model detected: forcing training_dtype=bf16")
@@ -4256,11 +4263,13 @@ def main():
                 print("[TrainRunner] MiniT2I model detected: forcing training_dtype=bf16")
                 training_dtype = 'bf16'
                 weight_dtype = 'bf16'
+                fp32_weights_supported = True
             # Krea 2 (single-stream flow-matching MMDiT) is trained in bf16.
             if _is_krea2_base_model(run.base_model_path):
                 print("[TrainRunner] Krea 2 model detected: forcing training_dtype=bf16")
                 training_dtype = 'bf16'
                 weight_dtype = 'bf16'
+                fp32_weights_supported = True
             # Lens / LTX-2.3 / ACE-Step (bf16-native DiT / audio) are trained in bf16 too
             # -- backend enforcement so API-created runs (not just the frontend preset)
             # get bf16, avoiding the fp16 Full-FT rejection.
@@ -4268,6 +4277,10 @@ def main():
                 print("[TrainRunner] bf16-native model detected: forcing training_dtype=bf16")
                 training_dtype = 'bf16'
                 weight_dtype = 'bf16'
+                fp32_weights_supported = False
+            if fp32_weights_requested and fp32_weights_supported:
+                print("[TrainRunner] Keeping requested weight_dtype=fp32 (FP32 weights, BF16 compute)")
+                weight_dtype = 'fp32'
 
             mixed_precision = train_config.get('mixed_precision', True)
             debug_vram = train_config.get('debug_vram', False)  # Debug VRAM profiling (default: False)
@@ -4322,7 +4335,7 @@ def main():
             optimizer_schedule_free_weight_lr_power = train_config.get('optimizer_schedule_free_weight_lr_power', 2.0)
             optimizer_use_radam = train_config.get('optimizer_use_radam', False)
 
-            # Stochastic rounding for BF16 parameter updates (RingBuffer optimizers).
+            # Stochastic rounding for BF16 parameter updates; on unless explicitly off.
             # Full fine-tuning is where this matters: the block above forces
             # weight_dtype=bf16 for Z-Image, Anima, Ideogram 4, MiniT2I, Krea 2
             # and the bf16-native models (Lens / LTX-2.3 / ACE-Step), and BF16
@@ -4332,7 +4345,7 @@ def main():
             # keep the configured weight dtype (fp16 by default). fp16 has the
             # same failure with a threshold of |w| <= 2048*lr, but stochastic
             # rounding as implemented applies to bf16 parameters only.
-            optimizer_stochastic_rounding = train_config.get('optimizer_stochastic_rounding', False)
+            optimizer_stochastic_rounding = train_config.get('optimizer_stochastic_rounding', True)
 
             trainer = FullParameterTrainer(
                 model_path=run.base_model_path,
@@ -4747,8 +4760,8 @@ def main():
             optimizer_schedule_free_r = train_config.get('optimizer_schedule_free_r', 0.0)
             optimizer_schedule_free_weight_lr_power = train_config.get('optimizer_schedule_free_weight_lr_power', 2.0)
             optimizer_use_radam = train_config.get('optimizer_use_radam', False)
-            # Stochastic rounding for BF16 parameter updates (RingBuffer optimizers)
-            optimizer_stochastic_rounding = train_config.get('optimizer_stochastic_rounding', False)
+            # Stochastic rounding for BF16 parameter updates; on unless explicitly off.
+            optimizer_stochastic_rounding = train_config.get('optimizer_stochastic_rounding', True)
 
             trainer = create_controlnet_trainer(
                 model_path=run.base_model_path,

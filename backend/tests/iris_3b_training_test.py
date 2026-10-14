@@ -29,8 +29,10 @@ def fixture():
         training_dtype=torch.float32, weight_dtype=torch.float32, mixed_precision=False, attention_backend="native",
         _active_mnt_noise=noise, reconstruction_loss_weight=0., repa_enable=False,
         train_unet=True, train_text_encoder=False, learning_rate=.0001, config={},
-        text_encoder=torch.nn.Linear(32,32), convergence_diagnostics_enable=False,
+        text_encoder=torch.nn.Linear(32,32).requires_grad_(False), convergence_diagnostics_enable=False,
         stash_cfg_null_per_sample_loss=lambda *a:None, _check_stop_requested=lambda:None)
+    trainer.iris_3b_encoder=SimpleNamespace(decoder=trainer.text_encoder, cfg=cfg.text_encoder)
+    trainer.blocks_to_swap=0
     ctx=TrainStepContext(latents=pixels, text_embeddings=positive.embeddings,
         attention_mask=positive.mask, timesteps=torch.tensor([.125,.775]))
     return trainer, ctx, positive, negative
@@ -140,6 +142,7 @@ def test_sample_progress_and_stop_restore_modes_and_devices():
     class Encoder:
         def __init__(self):
             self.decoder=trainer.text_encoder
+            self.cfg=trainer.iris_3b_config.text_encoder
         def to(self,device):
             self.decoder.to(device)
         def encode(self,prompts):

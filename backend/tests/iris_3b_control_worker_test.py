@@ -117,7 +117,7 @@ def test_real_worker_db_training_save_and_resume(tmp_path,kind,mode):
     assert checkpoint.is_file() and checkpoint.with_name(checkpoint.stem+"_optimizer.pt").is_file()
     from safetensors.torch import load_file
     weights=load_file(str(checkpoint))
-    with Image.open(root/"run"/"samples"/"step_000000_sample_0.png") as sample:assert sample.size==(32,32)
+    with Image.open(root/"run"/"samples"/"step_000000_sample_0.webp") as sample:assert sample.size==(32,32)
     invoke(root,config(root,base,dataset_id,kind,mode,"latest"),run_id)
     with sessions() as db:
         run=db.get(TrainingRun,run_id)

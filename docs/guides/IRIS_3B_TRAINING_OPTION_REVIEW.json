@@ -1082,7 +1082,7 @@
   "optimizer_stochastic_rounding": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_stochastic_rounding_test.py",
-    "scope": "tiny native full/LoRA×FP32/BF16×None/False/True、ordinary Adafactor、body/bridge group、step2→4。BF16の実更新を独立random-word carryと照合、scratch上限2×最大parameter、再開直前weights/moments完全復元。BF16 full/LoRAとFP32 LoRAは継続結果完全一致。FP32 fullは有限更新のみ受入、最大weight差2.643466e-5/state差3.725290e-8を記録し連続実行一致は未受入。mixed base/LoRA dtype2 caseはBF16 autocast下でtrainable dtype判定を確認、autocastなしは非対応。AdamW未適用通知2 case、API/YAML/edit tri-state6 case。Irisの未指定はoff。公式weight/GPU/fused/mutable/offload/MNT/他adapter family/長期品質・性能は未受入。"
+    "scope": "tiny native full/LoRA×FP32/BF16×None/False/True、ordinary Adafactor、body/bridge group、step2→4。BF16の実更新を独立random-word carryと照合、scratch上限2×最大parameter、再開直前weights/moments完全復元。BF16 full/LoRAとFP32 LoRAは継続結果完全一致。FP32 fullは有限更新のみ受入、最大weight差2.643466e-5/state差3.725290e-8を記録し連続実行一致は未受入。mixed base/LoRA dtype2 caseはBF16 autocast下でtrainable dtype判定を確認、autocastなしは非対応。AdamW未適用通知2 case、API/YAML/edit tri-state6 case。main統合後はBF16更新の未指定がon、明示Falseだけoff。公式weight/GPU/fused/mutable/offload/MNT/他adapter family/長期品質・性能は未受入。"
   },
   "grad_timestep_cosine_probe": {
     "status": "CPU 一部検証",
@@ -1777,12 +1777,12 @@
   "qwen_guidance_loss_weight": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_guidance_public_test.py",
-    "scope": "Central Iris default0 retains original ordinary MSE; active conditional items use a fresh detached empty-caption teacher. A zero low-noise weight can remain active through a positive high-noise ramp. Bounded CPU evidence: 87 public tests and 68 math tests; native/residual/hybrid, Full/LoRA, full-frame/partition, summaries, MNT2/GAS2 continuation, FP8 frozen LoRA subset. UI unit/static review passes; official-weight guidance CUDA/performance/quality, live REST/browser, owner build/type-check and wider auxiliary/swap/fused combinations remain unverified. See docs/guides/IRIS_3B_DESIGN.md public RGB guidance receipt. 2026-10-11 Full TE extension: iris_3b_full_text_training_test.py covers the actual tiny local Qwen decoder, decoder-only/DiT+decoder selection, .0003 and fallback/zero decoder LR, mode-to-live resolution, MNT/GAS/latest RNG continuation, live teacher/sigma null and retained bundled decoder artifacts. Official 4B GPU and untested combinations remain pending."
+    "scope": "Legacy nullable alias; omitted values resolve through the canonical guidance_loss_* defaults. Central Iris default0 retains original ordinary MSE; active conditional items use a fresh detached empty-caption teacher. A zero low-noise weight can remain active through a positive high-noise ramp. Bounded CPU evidence: 87 public tests and 68 math tests; native/residual/hybrid, Full/LoRA, full-frame/partition, summaries, MNT2/GAS2 continuation, FP8 frozen LoRA subset. UI unit/static review passes; official-weight guidance CUDA/performance/quality, live REST/browser, owner build/type-check and wider auxiliary/swap/fused combinations remain unverified. See docs/guides/IRIS_3B_DESIGN.md public RGB guidance receipt. 2026-10-11 Full TE extension: iris_3b_full_text_training_test.py covers the actual tiny local Qwen decoder, decoder-only/DiT+decoder selection, .0003 and fallback/zero decoder LR, mode-to-live resolution, MNT/GAS/latest RNG continuation, live teacher/sigma null and retained bundled decoder artifacts. Official 4B GPU and untested combinations remain pending."
   },
   "qwen_guidance_loss_mix_mode": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_guidance_public_test.py",
-    "scope": "Stochastic chooses one per-image loss using the shared batch draw; blend combines ordinary/guided per-item MSE. Only selected items execute the detached teacher; native-null labels are excluded. Draws survive two-stage micro-batch slicing. Bounded CPU evidence: 87 public tests and 68 math tests; native/residual/hybrid, Full/LoRA, full-frame/partition, summaries, MNT2/GAS2 continuation, FP8 frozen LoRA subset. UI unit/static review passes; official-weight guidance CUDA/performance/quality, live REST/browser, owner build/type-check and wider auxiliary/swap/fused combinations remain unverified. See docs/guides/IRIS_3B_DESIGN.md public RGB guidance receipt."
+    "scope": "Legacy nullable alias; omitted values resolve through the canonical guidance_loss_* defaults. Stochastic chooses one per-image loss using the shared batch draw; blend combines ordinary/guided per-item MSE. Only selected items execute the detached teacher; native-null labels are excluded. Draws survive two-stage micro-batch slicing. Bounded CPU evidence: 87 public tests and 68 math tests; native/residual/hybrid, Full/LoRA, full-frame/partition, summaries, MNT2/GAS2 continuation, FP8 frozen LoRA subset. UI unit/static review passes; official-weight guidance CUDA/performance/quality, live REST/browser, owner build/type-check and wider auxiliary/swap/fused combinations remain unverified. See docs/guides/IRIS_3B_DESIGN.md public RGB guidance receipt."
   },
   "qwen_cfg_null_sigma_schedule": {
     "status": "CPU 一部検証",
@@ -1792,37 +1792,37 @@
   "qwen_guidance_loss_scale": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_guidance_public_test.py",
-    "scope": "Finite scale1..10 extrapolates from detached current null RGB velocity toward the ordinary noise-minus-clean target. The positive path alone owns prediction gradients; BF16 teacher autocast ends before its forward. Bounded CPU evidence: 87 public tests and 68 math tests; native/residual/hybrid, Full/LoRA, full-frame/partition, summaries, MNT2/GAS2 continuation, FP8 frozen LoRA subset. UI unit/static review passes; official-weight guidance CUDA/performance/quality, live REST/browser, owner build/type-check and wider auxiliary/swap/fused combinations remain unverified. See docs/guides/IRIS_3B_DESIGN.md public RGB guidance receipt."
+    "scope": "Legacy nullable alias; omitted values resolve through the canonical guidance_loss_* defaults. Finite scale1..10 extrapolates from detached current null RGB velocity toward the ordinary noise-minus-clean target. The positive path alone owns prediction gradients; BF16 teacher autocast ends before its forward. Bounded CPU evidence: 87 public tests and 68 math tests; native/residual/hybrid, Full/LoRA, full-frame/partition, summaries, MNT2/GAS2 continuation, FP8 frozen LoRA subset. UI unit/static review passes; official-weight guidance CUDA/performance/quality, live REST/browser, owner build/type-check and wider auxiliary/swap/fused combinations remain unverified. See docs/guides/IRIS_3B_DESIGN.md public RGB guidance receipt."
   },
   "qwen_guidance_loss_extrapolation_max_rms": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_guidance_public_test.py",
-    "scope": "Cap0 disables clipping; positive cap limits per-image clean RGB RMS shift. Partition teacher cores supply one complete-image distance and one scale before positive backward; unequal regions preserve the objective and gradients. Bounded CPU evidence: 87 public tests and 68 math tests; native/residual/hybrid, Full/LoRA, full-frame/partition, summaries, MNT2/GAS2 continuation, FP8 frozen LoRA subset. UI unit/static review passes; official-weight guidance CUDA/performance/quality, live REST/browser, owner build/type-check and wider auxiliary/swap/fused combinations remain unverified. See docs/guides/IRIS_3B_DESIGN.md public RGB guidance receipt."
+    "scope": "Legacy nullable alias; omitted values resolve through the canonical guidance_loss_* defaults. Cap0 disables clipping; positive cap limits per-image clean RGB RMS shift. Partition teacher cores supply one complete-image distance and one scale before positive backward; unequal regions preserve the objective and gradients. Bounded CPU evidence: 87 public tests and 68 math tests; native/residual/hybrid, Full/LoRA, full-frame/partition, summaries, MNT2/GAS2 continuation, FP8 frozen LoRA subset. UI unit/static review passes; official-weight guidance CUDA/performance/quality, live REST/browser, owner build/type-check and wider auxiliary/swap/fused combinations remain unverified. See docs/guides/IRIS_3B_DESIGN.md public RGB guidance receipt."
   },
   "qwen_guidance_loss_schedule": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_guidance_public_test.py",
-    "scope": "Constant uses the requested scale; sigma uses 1+(scale-1)*native shifted discrete model sigma. Independent targets/gradients and public sigma-scheduled actual forwards are verified; sampled index density is not used as model sigma. Bounded CPU evidence: 87 public tests and 68 math tests; native/residual/hybrid, Full/LoRA, full-frame/partition, summaries, MNT2/GAS2 continuation, FP8 frozen LoRA subset. UI unit/static review passes; official-weight guidance CUDA/performance/quality, live REST/browser, owner build/type-check and wider auxiliary/swap/fused combinations remain unverified. See docs/guides/IRIS_3B_DESIGN.md public RGB guidance receipt."
+    "scope": "Legacy nullable alias; omitted values resolve through the canonical guidance_loss_* defaults. Constant uses the requested scale; sigma uses 1+(scale-1)*native shifted discrete model sigma. Independent targets/gradients and public sigma-scheduled actual forwards are verified; sampled index density is not used as model sigma. Bounded CPU evidence: 87 public tests and 68 math tests; native/residual/hybrid, Full/LoRA, full-frame/partition, summaries, MNT2/GAS2 continuation, FP8 frozen LoRA subset. UI unit/static review passes; official-weight guidance CUDA/performance/quality, live REST/browser, owner build/type-check and wider auxiliary/swap/fused combinations remain unverified. See docs/guides/IRIS_3B_DESIGN.md public RGB guidance receipt."
   },
   "qwen_guidance_loss_weight_schedule": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_guidance_public_test.py",
-    "scope": "Constant and high_noise_smoothstep select probability/blend weight using actual model sigma. Raw/API validation checks modes, finite bounds, start<end and high>=low; schedules traverse YAML and edit restoration. Bounded CPU evidence: 87 public tests and 68 math tests; native/residual/hybrid, Full/LoRA, full-frame/partition, summaries, MNT2/GAS2 continuation, FP8 frozen LoRA subset. UI unit/static review passes; official-weight guidance CUDA/performance/quality, live REST/browser, owner build/type-check and wider auxiliary/swap/fused combinations remain unverified. See docs/guides/IRIS_3B_DESIGN.md public RGB guidance receipt."
+    "scope": "Legacy nullable alias; omitted values resolve through the canonical guidance_loss_* defaults. Constant and high_noise_smoothstep select probability/blend weight using actual model sigma. Raw/API validation checks modes, finite bounds, start<end and high>=low; schedules traverse YAML and edit restoration. Bounded CPU evidence: 87 public tests and 68 math tests; native/residual/hybrid, Full/LoRA, full-frame/partition, summaries, MNT2/GAS2 continuation, FP8 frozen LoRA subset. UI unit/static review passes; official-weight guidance CUDA/performance/quality, live REST/browser, owner build/type-check and wider auxiliary/swap/fused combinations remain unverified. See docs/guides/IRIS_3B_DESIGN.md public RGB guidance receipt."
   },
   "qwen_guidance_loss_high_noise_weight": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_guidance_public_test.py",
-    "scope": "The high-noise probability/blend fraction is bounded0..1 and at least the low weight for a ramp. Actual Full/LoRA high-noise-only low0/high1 training initializes the blank teacher and resumes versus uninterrupted weights. Bounded CPU evidence: 87 public tests and 68 math tests; native/residual/hybrid, Full/LoRA, full-frame/partition, summaries, MNT2/GAS2 continuation, FP8 frozen LoRA subset. UI unit/static review passes; official-weight guidance CUDA/performance/quality, live REST/browser, owner build/type-check and wider auxiliary/swap/fused combinations remain unverified. See docs/guides/IRIS_3B_DESIGN.md public RGB guidance receipt."
+    "scope": "Legacy nullable alias; omitted values resolve through the canonical guidance_loss_* defaults. The high-noise probability/blend fraction is bounded0..1 and at least the low weight for a ramp. Actual Full/LoRA high-noise-only low0/high1 training initializes the blank teacher and resumes versus uninterrupted weights. Bounded CPU evidence: 87 public tests and 68 math tests; native/residual/hybrid, Full/LoRA, full-frame/partition, summaries, MNT2/GAS2 continuation, FP8 frozen LoRA subset. UI unit/static review passes; official-weight guidance CUDA/performance/quality, live REST/browser, owner build/type-check and wider auxiliary/swap/fused combinations remain unverified. See docs/guides/IRIS_3B_DESIGN.md public RGB guidance receipt."
   },
   "qwen_guidance_loss_ramp_start": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_guidance_public_test.py",
-    "scope": "Native shifted discrete sigma at/below start retains the low weight; smoothstep transitions between start and end. Finite0..1 and start<end are validated. Independent two-resolution/three-shift-law math and public option transport cover the field. Bounded CPU evidence: 87 public tests and 68 math tests; native/residual/hybrid, Full/LoRA, full-frame/partition, summaries, MNT2/GAS2 continuation, FP8 frozen LoRA subset. UI unit/static review passes; official-weight guidance CUDA/performance/quality, live REST/browser, owner build/type-check and wider auxiliary/swap/fused combinations remain unverified. See docs/guides/IRIS_3B_DESIGN.md public RGB guidance receipt."
+    "scope": "Legacy nullable alias; omitted values resolve through the canonical guidance_loss_* defaults. Native shifted discrete sigma at/below start retains the low weight; smoothstep transitions between start and end. Finite0..1 and start<end are validated. Independent two-resolution/three-shift-law math and public option transport cover the field. Bounded CPU evidence: 87 public tests and 68 math tests; native/residual/hybrid, Full/LoRA, full-frame/partition, summaries, MNT2/GAS2 continuation, FP8 frozen LoRA subset. UI unit/static review passes; official-weight guidance CUDA/performance/quality, live REST/browser, owner build/type-check and wider auxiliary/swap/fused combinations remain unverified. See docs/guides/IRIS_3B_DESIGN.md public RGB guidance receipt."
   },
   "qwen_guidance_loss_ramp_end": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_guidance_public_test.py",
-    "scope": "Native shifted discrete sigma at/above end uses the high-noise weight. Finite0..1 and end>start are validated; independent RGB math, high-noise-only selection and request/YAML/edit restoration cover the field. Bounded CPU evidence: 87 public tests and 68 math tests; native/residual/hybrid, Full/LoRA, full-frame/partition, summaries, MNT2/GAS2 continuation, FP8 frozen LoRA subset. UI unit/static review passes; official-weight guidance CUDA/performance/quality, live REST/browser, owner build/type-check and wider auxiliary/swap/fused combinations remain unverified. See docs/guides/IRIS_3B_DESIGN.md public RGB guidance receipt."
+    "scope": "Legacy nullable alias; omitted values resolve through the canonical guidance_loss_* defaults. Native shifted discrete sigma at/above end uses the high-noise weight. Finite0..1 and end>start are validated; independent RGB math, high-noise-only selection and request/YAML/edit restoration cover the field. Bounded CPU evidence: 87 public tests and 68 math tests; native/residual/hybrid, Full/LoRA, full-frame/partition, summaries, MNT2/GAS2 continuation, FP8 frozen LoRA subset. UI unit/static review passes; official-weight guidance CUDA/performance/quality, live REST/browser, owner build/type-check and wider auxiliary/swap/fused combinations remain unverified. See docs/guides/IRIS_3B_DESIGN.md public RGB guidance receipt."
   },
   "controlnet_type": {
     "status": "CPU 一部検証",
@@ -1933,5 +1933,60 @@
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_priority_curriculum_test.py",
     "scope": "Native Iris Full/LoRA priority has bounded CPU evidence for no-bucket and ordinary bucket/crop epoch counts and continuation, including variable bucket rounding at batch2. Native Standard/LLLite Control public manager/worker stop/latest continuation with tracking has CPU receipts for reference on/off and selected decoder training; see the Control priority/tracking and bucket/crop audits. Fixed-dataset Full/LoRA curriculum includes repeated phase counts, MNT-scaled warmup rounding, exact targets and max/random phase/input continuation.  Additional bounded CPU receipt: fixed-dataset native Iris Full/LoRA priority curriculum now counts each repeated warmup/normal partition before scheduling, rounds warmup using MNT-scaled repeated batches and compares resume against saved-epoch count. Max/random resolution selection shares a path-seeded canvas law with phase rebucketing. Max12 + random4 cases cover epoch/step bounds and warmup/boundary/normal checkpoint suffixes; Full weights match atol3e-8, rtol0. See iris_3b_priority_curriculum_test.py and IRIS_3B_PRIORITY_CURRICULUM_CPU_AUDIT_2026_10.md. This supersedes that fixed-dataset accounting gap; Control/ReLoRA workers, changed recipes, reference/Vision/hybrid, new OOM exclusions, GPU and owner UI compositions remain pending. Randomized captions, online augmentation, changed dataset/multiplier/crop/MNT/curriculum recipes and uninterrupted adapter numerical parity require broader acceptance. Additional bounded CPU receipt: native Standard/LLLite Control priority crop/bucket (8 cases) and max/random resolution curriculum (16 cases) compare actual condition RGB/masks with training targets, verify branch updates with exact frozen-base state, and match resumed Control weights at atol3e-8. Constructor checkpoint requests now propagate into train when not explicitly overridden; real saved step/optimizer/cursor restore uses that inherited request. See IRIS_3B_PRIORITY_CONTROL_TRANSFORMS_CPU_AUDIT_2026_10.md and the expanded iris_3b_priority_crop_test.py / iris_3b_priority_curriculum_test.py. Worker/TCP/WebSocket transforms, decoder/reference/Vision/hybrid, ReLoRA and physical GPU/owner UI remain pending. Native ReLoRA priority continuation: 4 crop/bucket and 8 resolution-curriculum CPU cases match exact RGB suffix, positive merge count, merged base and adapter weights (rtol0/atol3e-8), using step merge interval4, restart warmup2 and full_reset. Five frontend ReLoRA defaults now read the startup schema. Epoch merges/pruning and reference/worker/GPU/UI compositions remain unverified by this receipt. See docs/audits/IRIS_3B_PRIORITY_RELORA_CPU_AUDIT_2026_10.md. Native Control worker transform acceptance: Standard/LLLite × crop/curriculum (4 CPU cases,12 real worker launches) pass public stop2/stop4/latest→12 with fixed total, exact caption priority suffix, actual RGB/mask conditioning, frozen base, positive Control tracking and SQL metrics. Crop windows use PIL oracle; curriculum switches64→128 at epoch boundary. This supersedes the native worker gap only; live WebSocket, reference/decoder, numerical worker equivalence and official GPU remain pending. Extending total changes crop-plan fingerprint and restarts the epoch. See docs/audits/IRIS_3B_PRIORITY_CONTROL_TRANSFORMS_WORKER_CPU_AUDIT_2026_10.md. Native Standard/LLLite real public ASGI/DB/manager worker routing subset: 2 cases/6 workers preserve exact decoder weights at reference priority steps2/4 and restore updates on ordinary step6; TE metrics 0/0/positive and latest v2 routing policy are verified. Routing-disabled regressions pass2/6workers. Live WebSocket, Full/LoRA/ReLoRA routing workers, worker numerical parity, transform compositions, official GPU and owner UI remain pending. docs/audits/IRIS_3B_GRADIENT_ROUTING_CONTROL_WORKER_CPU_AUDIT_2026_10.md. All-method routing worker follow-up: Full/LoRA/ReLoRA/Standard/LLLite, five unique cases across runs, exact priority decoder freeze and normal recovery with TE metrics0/0/positive, public ASGI/DB/manager stop/latest and ordered PNG previews. ReLoRA runner now initializes priority/concept settings; corrected ReLoRA merges once at6 and saves its base companion. Control routing-off regressions pass2 and shared regressions pass21. Default concept_batch_order=None is exercised; its active modes/legacy priority paths are not inferred from this matrix. Live TCP/WebSocket, dense Vision worker, numerical worker parity, broader compositions, official GPU and owner UI remain pending. docs/audits/IRIS_3B_GRADIENT_ROUTING_ALL_WORKER_CPU_AUDIT_2026_10.md."
+  },
+  "guidance_loss_extrapolation_max_rms": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_training_guidance_test.py",
+    "scope": "Canonical shared guidance setting after main integration. Independent native-sigma RGB loss/gradient oracles cover canonical and legacy spellings; public request/YAML/edit tests preserve resolved values. Iris retains live decoder teachers, native Control and region guidance. Physical CUDA and owner UI remain separate gates."
+  },
+  "guidance_loss_high_noise_weight": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_training_guidance_test.py",
+    "scope": "Canonical shared guidance setting after main integration. Independent native-sigma RGB loss/gradient oracles cover canonical and legacy spellings; public request/YAML/edit tests preserve resolved values. Iris retains live decoder teachers, native Control and region guidance. Physical CUDA and owner UI remain separate gates."
+  },
+  "guidance_loss_mix_mode": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_training_guidance_test.py",
+    "scope": "Canonical shared guidance setting after main integration. Independent native-sigma RGB loss/gradient oracles cover canonical and legacy spellings; public request/YAML/edit tests preserve resolved values. Iris retains live decoder teachers, native Control and region guidance. Physical CUDA and owner UI remain separate gates."
+  },
+  "guidance_loss_ramp_end": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_training_guidance_test.py",
+    "scope": "Canonical shared guidance setting after main integration. Independent native-sigma RGB loss/gradient oracles cover canonical and legacy spellings; public request/YAML/edit tests preserve resolved values. Iris retains live decoder teachers, native Control and region guidance. Physical CUDA and owner UI remain separate gates."
+  },
+  "guidance_loss_ramp_start": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_training_guidance_test.py",
+    "scope": "Canonical shared guidance setting after main integration. Independent native-sigma RGB loss/gradient oracles cover canonical and legacy spellings; public request/YAML/edit tests preserve resolved values. Iris retains live decoder teachers, native Control and region guidance. Physical CUDA and owner UI remain separate gates."
+  },
+  "guidance_loss_scale": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_training_guidance_test.py",
+    "scope": "Canonical shared guidance setting after main integration. Independent native-sigma RGB loss/gradient oracles cover canonical and legacy spellings; public request/YAML/edit tests preserve resolved values. Iris retains live decoder teachers, native Control and region guidance. Physical CUDA and owner UI remain separate gates."
+  },
+  "guidance_loss_schedule": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_training_guidance_test.py",
+    "scope": "Canonical shared guidance setting after main integration. Independent native-sigma RGB loss/gradient oracles cover canonical and legacy spellings; public request/YAML/edit tests preserve resolved values. Iris retains live decoder teachers, native Control and region guidance. Physical CUDA and owner UI remain separate gates."
+  },
+  "guidance_loss_weight": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_training_guidance_test.py",
+    "scope": "Canonical shared guidance setting after main integration. Independent native-sigma RGB loss/gradient oracles cover canonical and legacy spellings; public request/YAML/edit tests preserve resolved values. Iris retains live decoder teachers, native Control and region guidance. Physical CUDA and owner UI remain separate gates."
+  },
+  "guidance_loss_weight_schedule": {
+    "status": "CPU 一部検証",
+    "evidence": "backend/tests/iris_3b_training_guidance_test.py",
+    "scope": "Canonical shared guidance setting after main integration. Independent native-sigma RGB loss/gradient oracles cover canonical and legacy spellings; public request/YAML/edit tests preserve resolved values. Iris retains live decoder teachers, native Control and region guidance. Physical CUDA and owner UI remain separate gates."
+  },
+  "vae_swap_bridge_lr_factor": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/models/iris_3b/training_contract.py",
+    "scope": "Iris uses native RGB and refuses VAE swap. Target-codec I/O and latent-bridge learning rates have no Iris component to update."
+  },
+  "vae_swap_io_lr_factor": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/models/iris_3b/training_contract.py",
+    "scope": "Iris uses native RGB and refuses VAE swap. Target-codec I/O and latent-bridge learning rates have no Iris component to update."
   }
 }

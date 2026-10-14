@@ -77,6 +77,7 @@ machine-local working material.
 | [docs/legal/MING_IMAGE_01_PROVENANCE.md](../legal/MING_IMAGE_01_PROVENANCE.md) | File-level Ming vendoring licenses, upstream hashes and local modifications. |
 | [docs/guides/QWEN_IMAGE_21_DESIGN.md](QWEN_IMAGE_21_DESIGN.md) | Qwen-Image 2.1 artifacts, generation/editing, training, quantization, and implementation gates. |
 | [docs/guides/QWEN_IMAGE_21_GUIDANCE_LOSS.md](QWEN_IMAGE_21_GUIDANCE_LOSS.md) | Experimental mixed ordinary/guidance-target Qwen training objective and validation gate. |
+| [docs/decisions/GUIDANCE_LOSS_GENERALIZATION.md](../decisions/GUIDANCE_LOSS_GENERALIZATION.md) | Architecture-independent guidance-target loss: core module, arch contract, canonical keys and per-arch rollout. |
 | [docs/guides/QWEN_IMAGE_21_BRANCH_LORA_DESIGN.md](QWEN_IMAGE_21_BRANCH_LORA_DESIGN.md) | Proposed Qwen conditional/empty-branch LoRA separation, loss routing, negative-prompt policy, and checkpoint contract. |
 | [docs/guides/QWEN_IMAGE_21_BRANCH_LORA_EVALUATION.md](QWEN_IMAGE_21_BRANCH_LORA_EVALUATION.md) | Paired Run 156 CFG branch-rollout plan and subsequent split-adapter acceptance gates. |
 | [docs/guides/QWEN_IMAGE_21_PARTITIONED_TRAINING_DESIGN.md](QWEN_IMAGE_21_PARTITIONED_TRAINING_DESIGN.md) | Proposed complete-coverage partitioned training for Qwen-Image 2.1, including adaptive feasibility, optional halo, and validation gates. |
@@ -129,6 +130,11 @@ Shared training memory/iteration audit and equivalent snapshot fixes:
 | [docs/guides/VAE_DECODE_BEHAVIOR.md](VAE_DECODE_BEHAVIOR.md) | VAE tiled-decode behavior and measured non-locality. |
 | [docs/guides/VAE_TRAINING_RESOLUTION.md](VAE_TRAINING_RESOLUTION.md) | VAE crop/resolution semantics and measurements. |
 | [docs/guides/VAE_SWAP_MIGRATION_DESIGN.md](VAE_SWAP_MIGRATION_DESIGN.md) | Implemented VAE replacement and compatibility contract. |
+| [docs/decisions/VAE_SWAP_SAMPLING_METHOD.md](../decisions/VAE_SWAP_SAMPLING_METHOD.md) | Proposed sampling profiles after VAE replacement; separates integration error from learned-field quality. |
+| [docs/decisions/VAE_SWAP_BRIDGE_REDESIGN.md](../decisions/VAE_SWAP_BRIDGE_REDESIGN.md) | Proposed invertible-basis bridge, learnable latent IO and training-scale calibration; primary fix for swap jaggies. |
+| [docs/audits/VAE_SWAP_SAMPLING_METHOD_VALIDATION_2026-10.md](../audits/VAE_SWAP_SAMPLING_METHOD_VALIDATION_2026-10.md) | CPU oracle and bounded Anima/Qwen VAE inference validation; long-training acceptance deferred. |
+| [docs/audits/ANIMA_OWNER176_BRIDGE_CAPACITY_2026-10.md](../audits/ANIMA_OWNER176_BRIDGE_CAPACITY_2026-10.md) | Actual learned bridge updates, fixed convolution capacity and normalized output-head limitations. |
+| [docs/audits/ANIMA_OWNER176_FULL_PASSTHROUGH_LEARNING_2026-10.md](../audits/ANIMA_OWNER176_FULL_PASSTHROUGH_LEARNING_2026-10.md) | New direct-path gradient/update evidence and a measured BF16 bridge-bias stagnation case. |
 | [backend/core/training/API_REFERENCE.md](../../backend/core/training/API_REFERENCE.md) | Training API reference. |
 | [backend/core/training/TRAINING_PARAMS_GUIDE.md](../../backend/core/training/TRAINING_PARAMS_GUIDE.md) | Training parameters and configuration. |
 | [backend/core/training/MODEL_ARCHITECTURES.md](../../backend/core/training/MODEL_ARCHITECTURES.md) | Per-architecture training internals. |
@@ -145,6 +151,7 @@ Shared training memory/iteration audit and equivalent snapshot fixes:
 | [docs/plans/DIT_PARTITION_MEMORY_EXECUTION_PLAN_2026-09.md](../plans/DIT_PARTITION_MEMORY_EXECUTION_PLAN_2026-09.md) | Separates activation prediction, offload, batch reduction, checkpoint depth, and quantized-base prefetch. |
 | [backend/core/training/optimizers/RINGBUFFER_OPTIMIZERS.md](../../backend/core/training/optimizers/RINGBUFFER_OPTIMIZERS.md) | Ring-buffer optimizer contracts. |
 | [docs/audits/ATTENTION_ARCHITECTURE_RESEARCH_2026-09.md](../audits/ATTENTION_ARCHITECTURE_RESEARCH_2026-09.md) | Attention control-plane audit and dense/sparse acceleration roadmap through 2026-09. |
+| [docs/audits/ANIMA_OWNER176_ATTENTION_PRECISION_2026-10.md](../audits/ANIMA_OWNER176_ATTENTION_PRECISION_2026-10.md) | Real Anima partition-loss attention gradients against FP64; FA2/SDPA and global-adapter BF16 precision. |
 | [docs/audits/SOL_ATTN_GPU_VALIDATION_2026-09.md](../audits/SOL_ATTN_GPU_VALIDATION_2026-09.md) | Sol-Attn correctness, synthetic GPU measurements, and remaining full-H3 quality gate. |
 | [docs/audits/ACTIVATION_DISPATCH_ARCH_COVERAGE_REPORT_2026-09.md](../audits/ACTIVATION_DISPATCH_ARCH_COVERAGE_REPORT_2026-09.md) | Static coverage and architecture boundaries. |
 | [docs/audits/ACTIVATION_DISPATCH_GPU_VALIDATION_SUMMARY_2026-09.md](../audits/ACTIVATION_DISPATCH_GPU_VALIDATION_SUMMARY_2026-09.md) | Scope of completed GPU validation. |

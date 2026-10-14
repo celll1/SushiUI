@@ -7521,8 +7521,8 @@ paths:
         takes at most one request per batch.
 
         The image appears in `GET /training/runs/{run_id}/samples` under a
-        filename of the form `step_{step:06d}_sample_{i}_ondemand_{request_id}.png`,
-        which cannot collide with the scheduled `step_{step:06d}_sample_{i}.png`
+        filename of the form `step_{step:06d}_sample_{i}_ondemand_{request_id}.webp`,
+        which cannot collide with the scheduled `step_{step:06d}_sample_{i}.webp`
         at the same step.
       parameters:
         - name: run_id
@@ -7605,7 +7605,7 @@ paths:
                   - request_id: "0ac31b77f9d24e80"
                     ok: true
                     step: 4210
-                    files: ["step_004210_sample_0_ondemand_0ac31b77f9d24e80.png"]
+                    files: ["step_004210_sample_0_ondemand_0ac31b77f9d24e80.webp"]
                     seeds: [1188223401]
                     architecture: sdxl
                     error: null
@@ -8459,7 +8459,7 @@ paths:
     get:
       tags: [training]
       summary: Get a training sample image
-      description: Returns the immutable original PNG; panel views should use the sized WebP preview endpoint.
+      description: Returns the immutable original sample (WebP; PNG for samples written before WebP storage). Generation parameters are embedded as XMP in WebP and as text chunks in PNG. Panel views should use the sized WebP preview endpoint.
       parameters:
         - name: run_id
           in: path
@@ -8480,6 +8480,10 @@ paths:
         '200':
           description: Sample image file
           content:
+            image/webp:
+              schema:
+                type: string
+                format: binary
             image/png:
               schema:
                 type: string
@@ -28490,7 +28494,7 @@ components:
           maximum: 7
           default: 1
           description: Number of earlier backward blocks scheduled ahead; must be smaller than cache blocks.
-        qwen_guidance_loss_weight:
+        guidance_loss_weight:
           type: number
           format: float
           minimum: 0
@@ -28498,20 +28502,92 @@ components:
           default: 0.0
           example: 0.25
           description: >-
-            Qwen-Image 2.1, Ming-Image 0.1 and Iris-3B. Probability of selecting guidance-target MSE
-            in stochastic mode, or guided-loss fraction in blend mode, for
-            conditional items. Zero disables the extra null forward. Ming zeros both native conditioning streams and preserves reference latents; Layer loss follows frame supervision weights.
-            Iris uses a fresh empty-caption forward through its updated text prefix and native RGB velocity; schedules use the shifted discrete model sigma, not sampled index density. CFG-null items always retain ordinary MSE. Omission resolves to
-            1.0 for a new Qwen run and 0.0 for other architectures; explicit
-            0.0 remains ordinary MSE. Existing YAML values are preserved.
-        qwen_guidance_loss_mix_mode:
+            Guidance-target loss on architectures without a guidance_loss entry
+            in GET /schema/arch-capabilities training_feature_unsupported.
+            Probability of selecting guidance-target MSE in stochastic mode, or
+            guided-loss fraction in blend mode, for conditional items. Selected
+            items add one no-gradient forward under the inference null
+            condition. Ming zeros both native conditioning streams and
+            preserves reference latents; Layer loss follows frame supervision
+            weights. CFG-null items always retain ordinary MSE. Omission
+            resolves to 1.0 for a new Qwen run and 0.0 for other
+            architectures; explicit 0.0 remains ordinary MSE. Existing YAML
+            values are preserved. Requires a frozen text encoder except Iris, which recomputes its empty-caption teacher through the current decoder. Iris uses clean RGB space and shifted discrete model sigma.
+        guidance_loss_mix_mode:
           type: string
           enum: [stochastic, blend]
           default: stochastic
           example: stochastic
           description: >-
             Choose guided or ordinary loss independently per logical image,
-            or blend both losses as in earlier Qwen training runs.
+            or blend both losses. A saved config without this key uses blend.
+        guidance_loss_scale:
+          type: number
+          format: float
+          minimum: 1
+          maximum: 10
+          default: 3.0
+          example: 3.0
+          description: >-
+            Extrapolation factor g of the guided target u + g * (v - u), where u
+            is the no-gradient null-condition prediction and v the ordinary
+            training target, in the architecture's own prediction space.
+        guidance_loss_schedule:
+          type: string
+          enum: [constant, sigma]
+          default: sigma
+          example: sigma
+          description: >-
+            Sigma schedule uses effective scale 1 + (scale - 1) * sigma
+            (sigma = noise level in [0, 1]), avoiding full extrapolation at
+            nearly clean timesteps.
+        guidance_loss_extrapolation_max_rms:
+          type: number
+          format: float
+          minimum: 0
+          default: 0.0
+          example: 0.5
+          description: >-
+            Cap on the per-image clean-latent RMS distance of the extrapolated
+            target from the ordinary target. Zero disables the cap. Positive
+            tau uses g_eff = 1 + min(g_base - 1, tau / d), where d is the
+            detached RMS error of the null-condition clean estimate.
+            Partitioned training measures d across all non-overlapping cores
+            before backward and uses one factor per image. Ordinary MSE and
+            CFG-null training samples are unaffected; no extra model forwards.
+        guidance_loss_weight_schedule:
+          type: string
+          enum: [constant, high_noise_smoothstep]
+          default: constant
+          example: high_noise_smoothstep
+          description: >-
+            Guidance probability/weight schedule. Constant keeps the low-noise
+            value; high_noise_smoothstep transitions from it at low sigma to
+            guidance_loss_high_noise_weight at high sigma.
+        guidance_loss_high_noise_weight:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+          default: 1.0
+          example: 1.0
+          description: Guided-loss probability or blend fraction at and above the high-noise ramp end.
+        guidance_loss_ramp_start:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+          default: 0.5
+          example: 0.5
+          description: Sigma below which the configured low-noise probability/weight applies unchanged.
+        guidance_loss_ramp_end:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+          default: 0.8
+          example: 0.8
+          description: Sigma at or above which the high-noise probability/weight applies.
         qwen_cfg_null_sigma_schedule:
           type: boolean
           default: false
@@ -28523,69 +28599,80 @@ components:
             (1-p(sigma))*q_max. Requires stochastic loss selection, a positive
             guidance weight, and a positive CFG-null drop rate. For MNT>1,
             cfg_uncond_drop_per_mnt must be true.
+        qwen_guidance_loss_weight:
+          type: number
+          format: float
+          nullable: true
+          minimum: 0
+          maximum: 1
+          default: null
+          deprecated: true
+          description: Legacy alias of guidance_loss_weight; fills it when that field is not given. A different explicit value is rejected.
+        qwen_guidance_loss_mix_mode:
+          type: string
+          nullable: true
+          enum: [stochastic, blend, null]
+          default: null
+          deprecated: true
+          description: Legacy alias of guidance_loss_mix_mode; fills it when that field is not given. A different explicit value is rejected.
         qwen_guidance_loss_scale:
           type: number
           format: float
+          nullable: true
           minimum: 1
           maximum: 10
-          default: 3.0
-          example: 3.0
-          description: Extrapolation factor from current empty-prompt velocity toward the ordinary flow target.
-        qwen_guidance_loss_schedule:
-          type: string
-          enum: [constant, sigma]
-          default: sigma
-          example: sigma
-          description: >-
-            Sigma schedule uses effective scale 1 + (scale - 1) * sigma,
-            avoiding full extrapolation at nearly clean timesteps.
+          default: null
+          deprecated: true
+          description: Legacy alias of guidance_loss_scale; fills it when that field is not given. A different explicit value is rejected.
         qwen_guidance_loss_extrapolation_max_rms:
           type: number
           format: float
+          nullable: true
           minimum: 0
-          default: 0.0
-          example: 0.5
-          description: >-
-            Guidance-only cap on the per-image clean-space RMS distance (native RGB for Iris)
-            of the extrapolated target from the ordinary target. Zero disables
-            the cap. Positive tau uses g_eff = 1 + min(g_base - 1, tau / d),
-            where d is the detached RMS error of the empty-prompt clean estimate.
-            Partitioned training measures d across all non-overlapping cores
-            before backward and uses one factor per image. Ordinary MSE and
-            CFG-null training samples are unaffected; no extra model forwards.
+          default: null
+          deprecated: true
+          description: Legacy alias of guidance_loss_extrapolation_max_rms; fills it when that field is not given. A different explicit value is rejected.
+        qwen_guidance_loss_schedule:
+          type: string
+          nullable: true
+          enum: [constant, sigma, null]
+          default: null
+          deprecated: true
+          description: Legacy alias of guidance_loss_schedule; fills it when that field is not given. A different explicit value is rejected.
         qwen_guidance_loss_weight_schedule:
           type: string
-          enum: [constant, high_noise_smoothstep]
-          default: constant
-          example: high_noise_smoothstep
-          description: >-
-            Qwen/Ming/Iris guidance probability/weight schedule. Constant keeps the
-            low-noise value; high_noise_smoothstep transitions from it at low
-            sigma to qwen_guidance_loss_high_noise_weight at high sigma.
+          nullable: true
+          enum: [constant, high_noise_smoothstep, null]
+          default: null
+          deprecated: true
+          description: Legacy alias of guidance_loss_weight_schedule; fills it when that field is not given. A different explicit value is rejected.
         qwen_guidance_loss_high_noise_weight:
           type: number
           format: float
+          nullable: true
           minimum: 0
           maximum: 1
-          default: 1.0
-          example: 1.0
-          description: Guided-loss probability or blend fraction at and above the high-noise ramp end.
+          default: null
+          deprecated: true
+          description: Legacy alias of guidance_loss_high_noise_weight; fills it when that field is not given. A different explicit value is rejected.
         qwen_guidance_loss_ramp_start:
           type: number
           format: float
+          nullable: true
           minimum: 0
           maximum: 1
-          default: 0.5
-          example: 0.5
-          description: Sigma below which the configured low-noise probability/weight applies unchanged.
+          default: null
+          deprecated: true
+          description: Legacy alias of guidance_loss_ramp_start; fills it when that field is not given. A different explicit value is rejected.
         qwen_guidance_loss_ramp_end:
           type: number
           format: float
+          nullable: true
           minimum: 0
           maximum: 1
-          default: 0.8
-          example: 0.8
-          description: Sigma at or above which the high-noise probability/weight applies.
+          default: null
+          deprecated: true
+          description: Legacy alias of guidance_loss_ramp_end; fills it when that field is not given. A different explicit value is rejected.
         krea2_lora_scope:
           type: string
           default: "attn,mlp"
@@ -28777,18 +28864,13 @@ components:
           nullable: true
           default: null
           description: |
-            Tri-state. `true`/`false` are explicit user choices; `null` (the
-            default, or an omitted field) means "not specified", letting the
-            architecture decide -- some full fine-tune routes (e.g. SenseNova)
-            force this on by themselves when unspecified, because their
-            trainable weights are bf16 with no fp32 master and
-            round-to-nearest leaves a measured 84.5% of elements frozen at any
-            step count. An explicit `false` on such a route is refused rather
-            than silently overridden. Iris leaves unspecified rounding off;
-            explicit true rounds only BF16 trainable tensors (LoRA uses
-            lora_dtype, full fine-tuning uses weight_dtype). Adafactor uses
-            the shared per-parameter implementation when true. Ordinary
-            torch AdamW has no supported seam and reports the option unapplied.
+            Tri-state. `null` (the default, or an omitted field) and `true`
+            enable stochastic rounding of BF16 parameter updates; only an
+            explicit `false` disables it. Trainable weights stored in BF16 have
+            no FP32 master, and round-to-nearest discards every update below
+            half a BF16 step, so those elements never change. Parameters in
+            other dtypes are unaffected. SenseNova and YuE2 full fine-tunes
+            refuse an explicit `false`.
           example: null
         optimizer_state_host_resident:
           type: 'boolean'
@@ -28917,7 +28999,7 @@ components:
         crop_decode_loss_enable:
           type: boolean
           default: false
-          description: Enable crop reconstruction auxiliary loss. Iris applies it directly to predicted and target native RGB without a VAE.
+          description: Enable crop reconstruction auxiliary loss. Iris applies it directly to native RGB without a VAE. Anima supports full-frame and partition training with VAE swap and U-Net topology; partition crops retain decoder context and restore the VAE device after backward.
           example: true
         crop_decode_loss_weight:
           type: number
@@ -28929,7 +29011,7 @@ components:
           type: integer
           default: 16
           minimum: 0
-          description: Context padding in latent cells for VAE decoding. Iris has no decoder and this field has no effect.
+          description: Context padding in target-codec latent cells for VAE decoding; Anima partition halos retain this margin. Iris has no decoder and this field has no effect.
         crop_decode_loss_out_cells:
           type: integer
           default: 32
@@ -30533,9 +30615,25 @@ components:
           description: Dataset samples used for first-swap paired calibration (images or clips for LTX; audio clips for ACE-Step). ACE auto selects paired_temporal with three taps on the target codec grid and keeps RVQ conditioning on the original codec. ACE requires unquantized full_finetune, train_unet=true and a bundled 48kHz stereo Oobleck codec; explicit zero and paired_spatial are refused. Calibration audio uses the native timbre window and is read only up to that duration. Calibration media are not embedded in checkpoints; resume does not recalibrate. Official full-weight quality and throughput acceptance remains pending.
         vae_swap_calibration_resolution:
           type: integer
-          enum: [128, 256, 512]
+          enum: [128, 256, 512, 768, 1024, 1536]
           default: 256
           description: Target image/video calibration crop size; unused for ACE-Step audio calibration. The target VAE grid owns the token count. Image VAE teachers with stronger target spatial compression encode a smaller image at target crop size multiplied by source scale divided by target scale, preserving their native latent grid instead of pooling encoded features. Equal-scale, expanded-grid, RGB pixel and video teacher paths retain latent resampling as needed. Saved calibrated bridges restore without recalibration.
+        vae_swap_io_lr_factor:
+          type: number
+          exclusiveMinimum: true
+          minimum: 0
+          maximum: 1000
+          default: 10.0
+          example: 10.0
+          description: Full fine-tune only, Anima full-passthrough spatial swaps (more target than source channels). Multiplies the transformer learning rate for the latent input columns and output rows that carry the target codec channels; these start at zero. Other swaps and architectures ignore it. Checkpoints keep the merged weight layout.
+        vae_swap_bridge_lr_factor:
+          type: number
+          exclusiveMinimum: true
+          minimum: 0
+          maximum: 1000
+          default: 1.0
+          example: 1.0
+          description: Full fine-tune only, Anima full-passthrough spatial swaps. Multiplies the transformer learning rate for the trainable codec bridge convolutions. Other swaps and architectures ignore it.
         sensenova_gen_patch:
           type: 'integer'
           minimum: 0

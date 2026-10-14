@@ -45,7 +45,7 @@ def verify_lifecycle(tmp_path, monkeypatch, mode, denoiser, mnt, gas, algorithm=
         groups = {group["component"]:group for group in owner.optimizer.param_groups}
         assert set(groups) == ({"unet","text_encoder_1"} if denoiser else {"text_encoder_1"})
         assert groups["text_encoder_1"]["lr"] == pytest.approx(.0003)
-        assert list(owner.output_dir.rglob("step_*_sample_*.png"))
+        assert list(owner.output_dir.rglob("step_*_sample_*.webp"))
         assert owner.text_encoder.training and owner.text_encoder.is_gradient_checkpointing
         from core.models.iris_3b.loader import load_components
         from core.models.iris_3b.lora import generation_adapters

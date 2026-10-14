@@ -8,6 +8,9 @@ from core.training.ops.qwen_image_21_ops import (
 
 
 def value(options, name):
+    if name.startswith("guidance_loss_"):
+        from core.training.guidance_loss import setting
+        return setting(options, name.removeprefix("guidance_loss_"))
     key = "qwen_" + name
     supplied = options.get(key)
     return TRAINING_DEFAULTS[key] if supplied is None else supplied
@@ -75,7 +78,8 @@ def condition(trainer, sigma, drop_mask=None):
     declaration=(None,None,eligible,low,value(trainer.config,"guidance_loss_scale"),
                  value(trainer.config,"guidance_loss_schedule"),*ramp)
     if value(trainer.config,"guidance_loss_mix_mode")=="blend":return declaration,probability,probability>0
-    draw=getattr(trainer,"_qwen_guidance_draw",None)
+    draw=getattr(trainer,"_guidance_draw",None)
+    if draw is None:draw=getattr(trainer,"_qwen_guidance_draw",None)
     if draw is None:
         if value(trainer.config,"cfg_null_sigma_schedule"):
             raise ValueError("Iris sigma-null guidance requires the shared batch draw")

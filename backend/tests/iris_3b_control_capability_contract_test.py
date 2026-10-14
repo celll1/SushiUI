@@ -33,6 +33,7 @@ def test_served_iris_control_capabilities_reach_frontend_without_stale_pins(tmp_
             assert defaults.status_code==200
             return response.json(),defaults.json()
     payload,defaults=asyncio.run(request())
+    assert "guidance_loss" not in payload["training_feature_unsupported"]["iris_3b"]
     entries=payload["training_required_values"]["iris_3b"]
     spec=yaml.safe_load(Path("openapi.yaml").read_text(encoding="utf-8"))
     assert spec["components"]["schemas"]["ArchCapabilities"]["properties"]["training_required_values"]["example"]["iris_3b"]==entries

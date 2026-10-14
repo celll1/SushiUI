@@ -125,7 +125,7 @@ def test_reference_relora_merge_generation_ema_and_latest(reference_package,tmp_
             for name,value in state.items():
                 if torch.is_tensor(value):torch.testing.assert_close(lhs[key][name],value,rtol=2e-5,atol=1e-6)
                 else:assert lhs[key][name]==value
-        assert list(owner.output_dir.rglob('step_*_sample_*.png'))
+        assert list(owner.output_dir.rglob('step_*_sample_*.webp'))
     finally:
         for current in (resumed,owner,expected):
             if current is not None:current.cleanup()

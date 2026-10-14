@@ -1,5 +1,6 @@
 """Training CFG controls through YAML, shared dispatch and saved previews."""
 from dataclasses import replace
+from api.training_media import _params_from_xmp as sample_metadata
 import pytest
 import torch
 from PIL import Image
@@ -39,7 +40,7 @@ def test_yaml_runner_roundtrip_preserves_guidance_and_zero_bounds(kind):
 
 @pytest.mark.parametrize("method", ["full", "lora"])
 @pytest.mark.parametrize("kind", ["constant", "linear", "quadratic", "cosine", "exponential", "snr_based"])
-def test_real_training_preview_consumes_controls_and_records_png(tmp_path, monkeypatch, method, kind):
+def test_real_training_preview_consumes_controls_and_records_webp(tmp_path, monkeypatch, method, kind):
     from core.training.lora_trainer import LoRATrainer
     owner, data, root = setup(tmp_path, monkeypatch, "pre_encoded_cache")
     if method == "lora":
@@ -68,18 +69,18 @@ def test_real_training_preview_consumes_controls_and_records_png(tmp_path, monke
             sample_guidance_scale=1., sample_seed=17, **{"sample_"+key:value for key,value in values.items()},
             enable_bucketing=False, base_resolutions=[32], text_encoding_mode="pre_encoded_cache",
             latent_encoding_mode="onthefly_gpu")
-        paths = list(owner.output_dir.rglob("step_*_sample_*.png"))
+        paths = list(owner.output_dir.rglob("step_*_sample_*.webp"))
         assert calls and paths
         for path in paths:
             with Image.open(path) as image:
                 assert image.size == (32,32) and image.mode == "RGB"
                 for key,value in values.items():
-                    assert image.info[key] == str(value)
-                assert image.info["sampler"] == "heun"
-                assert image.info["prompt"] == "red fox"
-                assert image.info["negative_prompt"] == "blue cat"
-                assert image.info["schedule_type"] == "sgm_uniform"
-                assert image.info["nag_enable"] == "False"
+                    assert sample_metadata(image.info.get("xmp"))[key] == str(value)
+                assert sample_metadata(image.info.get("xmp"))["sampler"] == "heun"
+                assert sample_metadata(image.info.get("xmp"))["prompt"] == "red fox"
+                assert sample_metadata(image.info.get("xmp"))["negative_prompt"] == "blue cat"
+                assert sample_metadata(image.info.get("xmp"))["schedule_type"] == "sgm_uniform"
+                assert sample_metadata(image.info.get("xmp"))["nag_enable"] == "False"
         assert owner.transformer.training
         assert next(owner.iris_3b_encoder.decoder.parameters()).device.type == "cpu"
         assert list(owner.output_dir.glob("*step_000001.safetensors"))

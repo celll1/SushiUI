@@ -95,7 +95,7 @@ def test_actual_full_te_updates_preview_save_latest_and_rng_continuation(tmp_pat
         groups = {g['component']: g for g in owner.optimizer.param_groups}
         assert set(groups) == ({'unet', 'text_encoder_1'} if denoiser else {'text_encoder_1'})
         assert groups['text_encoder_1']['lr'] == pytest.approx(.0003)
-        assert list(owner.output_dir.rglob('step_*_sample_*.png'))
+        assert list(owner.output_dir.rglob('step_*_sample_*.webp'))
         checkpoint = owner.output_dir / 'run_step_000002.safetensors'
         if sharded:
             assert Path(str(checkpoint)+'.index.json').is_file() and not checkpoint.is_file()

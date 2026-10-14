@@ -9,17 +9,21 @@ from core.models.iris_3b.training_guidance import (
 from core.training.ops.iris_3b_ops import prepare_training_pair
 
 
+@pytest.mark.parametrize('canonical',[False,True])
 @pytest.mark.parametrize('mode',['blend','stochastic'])
 @pytest.mark.parametrize('schedule',['constant','sigma'])
 @pytest.mark.parametrize('ramp',['constant','high_noise_smoothstep'])
 @pytest.mark.parametrize('cap',[0.,.05,10.])
-def test_loss_target_per_item_and_gradients_against_independent_rgb_math(mode,schedule,ramp,cap):
+def test_loss_target_per_item_and_gradients_against_independent_rgb_math(mode,schedule,ramp,cap,canonical):
     config=dict(qwen_guidance_loss_weight=.2,qwen_guidance_loss_high_noise_weight=.8,
         qwen_guidance_loss_ramp_start=.2,qwen_guidance_loss_ramp_end=.8,
         qwen_guidance_loss_mix_mode=mode,qwen_guidance_loss_schedule=schedule,
         qwen_guidance_loss_weight_schedule=ramp,qwen_guidance_loss_scale=4.,
         qwen_guidance_loss_extrapolation_max_rms=cap)
-    owner=SimpleNamespace(config=config,_qwen_guidance_draw=torch.tensor([.0,.9,.4,.3]))
+    if canonical:
+        config={key.removeprefix("qwen_"):value for key,value in config.items()}
+    draw=torch.tensor([.0,.9,.4,.3])
+    owner=SimpleNamespace(config=config,**{"_guidance_draw" if canonical else "_qwen_guidance_draw":draw})
     sigma=torch.tensor([0.,.3,.7,1.]);null_labels=torch.tensor([False,False,False,True])
     torch.manual_seed(93)
     prediction=torch.randn(4,3,4,6,requires_grad=True);reference=prediction.detach().clone().requires_grad_()
@@ -28,7 +32,7 @@ def test_loss_target_per_item_and_gradients_against_independent_rgb_math(mode,sc
     loss,per_item,metrics=objective(owner,prediction,target,null,sigma,declaration,mix,selected)
     t=((sigma-.2)/.6).clamp(0,1)
     probability=(torch.full_like(sigma,.2) if ramp=='constant' else .2+.6*t*t*(3-2*t))*(~null_labels)
-    selection=probability if mode=='blend' else ((owner._qwen_guidance_draw<probability)&~null_labels).float()
+    selection=probability if mode=='blend' else ((draw<probability)&~null_labels).float()
     scale=torch.full_like(sigma,4.) if schedule=='constant' else 1+3*sigma
     rms=(sigma[:,None,None,None]*(target-null.detach())).square().mean((1,2,3)).sqrt()
     if cap:scale=1+torch.minimum(scale-1,cap/rms.clamp_min(torch.finfo(torch.float32).tiny))

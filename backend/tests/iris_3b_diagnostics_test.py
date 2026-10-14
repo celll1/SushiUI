@@ -125,6 +125,6 @@ def test_runtime_diagnostic_interval_is_consumed(tmp_path,monkeypatch,interval,e
         actual=sorted(int(path.name.split('_')[1]) for path in
                       (owner.output_dir/'samples').glob('step_*_diag_rollout.png'))
         assert actual==expected
-        assert len(list((owner.output_dir/'samples').glob('step_*_sample_*.png')))>=4
+        assert len(list((owner.output_dir/'samples').glob('step_*_sample_*.webp')))>=4
         if not expected:assert not any(key.startswith('diag_') for key,value in metrics)
     finally:owner.cleanup()

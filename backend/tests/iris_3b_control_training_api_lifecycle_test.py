@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import sys
 import httpx
+from api.training_media import _params_from_xmp as sample_metadata
 import pytest
 import torch
 from fastapi import FastAPI
@@ -341,7 +342,7 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
                 response=await client.get(sample['path']);assert response.status_code==200,response.text
                 with Image.open(io.BytesIO(response.content)) as image:
                     assert image.size==(32,32)
-                    assert json.loads(image.info['reference_image_paths'])==payload['sample_prompts'][0]['reference_image_paths']
+                    assert json.loads(sample_metadata(image.info.get("xmp"))['reference_image_paths'])==payload['sample_prompts'][0]['reference_image_paths']
             if te and method=="controlnet":
                 from safetensors import safe_open
                 from core.models.iris_3b.control_artifacts import inspect_control
@@ -363,7 +364,7 @@ def test_public_create_start_stop_resume_manager(tmp_path, monkeypatch, kind, te
                 response=await client.get(sample['path']);assert response.status_code==200,response.text
                 with Image.open(io.BytesIO(response.content)) as image:
                     assert image.size==(32,32)
-                    assert json.loads(image.info['reference_image_paths'])==payload['sample_prompts'][0]['reference_image_paths']
+                    assert json.loads(sample_metadata(image.info.get("xmp"))['reference_image_paths'])==payload['sample_prompts'][0]['reference_image_paths']
     async def run():
         try:await scenario()
         finally:

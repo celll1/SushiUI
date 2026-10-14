@@ -28,6 +28,7 @@ def test_real_adafactor_rounding_and_resume(tmp_path, monkeypatch, method, dtype
         save_every_n_steps=2, max_optimizer_saves_to_keep=3, sample_every_n_steps=0,
         enable_bucketing=False, base_resolutions=[32], text_encoding_mode="pre_encoded_cache",
         latent_encoding_mode="onthefly_gpu")
+    rounding = enabled is not False
     original_copy = sr.copy_stochastic_bf16
     calls = []
     def copy(target, source):
@@ -74,10 +75,10 @@ def test_real_adafactor_rounding_and_resume(tmp_path, monkeypatch, method, dtype
         assert owner.optimizer._opt_called
         assert owner.lr_scheduler.last_epoch == 4
         assert isinstance(owner.optimizer, Adafactor)
-        assert bool(getattr(getattr(owner.optimizer, "step_param", None), sr.WRAPPED_ATTR, False)) is bool(enabled)
+        assert bool(getattr(getattr(owner.optimizer, "step_param", None), sr.WRAPPED_ATTR, False)) is rounding
         checkpoint = owner.output_dir / "round_step_000002.safetensors"
         assert checkpoint.is_file() and checkpoint.with_name("round_step_000002_optimizer.pt").is_file()
-        if dtype == "bf16" and enabled:
+        if dtype == "bf16" and rounding:
             assert calls and sum(calls) > 0
             pool = getattr(owner.optimizer, sr._POOL_ATTR)
             biggest = max(p.numel() for group in owner.optimizer.param_groups for p in group["params"])
@@ -129,7 +130,7 @@ def test_real_adafactor_rounding_and_resume(tmp_path, monkeypatch, method, dtype
                                       for left, right in zip(boundaries[2], boundaries[4])
                                       if left[1] is not None and right[1] is not None)
             print("Iris FP32 full resume drift", enabled, max_weight_difference, max_state_difference, gradient_difference)
-        assert bool(calls) is bool(dtype == "bf16" and enabled)
+        assert bool(calls) is bool(dtype == "bf16" and rounding)
     finally:
         resumed.cleanup()
 

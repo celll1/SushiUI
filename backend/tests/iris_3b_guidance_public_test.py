@@ -43,7 +43,7 @@ def test_actual_teacher_loss_all_parameter_and_input_gradients(profile,count,mod
     owner.config=settings(mode,dit_partition_training_enabled=count>1,dit_partition_mode="fixed",
         dit_partition_fixed_count=max(2,count),dit_partition_halo_tokens=2,dit_partition_gradient_checkpointing_blocks=1)
     cfg.flow.shift=3.
-    owner._qwen_guidance_draw=torch.tensor([0.,.9])
+    owner._guidance_draw=torch.tensor([0.,.9])
     owner.reconstruction_loss_weight=.35;owner._collect_concept_sample_loss=True
     owner.use_grad_scaler=False
     ctx.latents=torch.randn(2,3,16,24).requires_grad_()
@@ -60,7 +60,7 @@ def test_actual_teacher_loss_all_parameter_and_input_gradients(profile,count,mod
     crop=lambda v,b:v[...,p*b.top:p*b.bottom,p*b.left:p*b.right]
     plan=training_plan(owner,pixels) if count>1 else None
     t=((sigma.flatten()-.1)/.7).clamp(0,1);probability=(.4+.45*t*t*(3-2*t))*torch.tensor([1.,0.])
-    mix=probability if mode=="blend" else (owner._qwen_guidance_draw<probability).float()
+    mix=probability if mode=="blend" else (owner._guidance_draw<probability).float()
     predictions=[];nulls=[];fractions=[];targets=[];noisy_cores=[];clean_cores=[]
     regions=[None] if plan is None else plan.regions
     for r in regions:
@@ -153,7 +153,7 @@ def test_sigma_null_guidance_across_real_text_residency_modes(tmp_path,monkeypat
     records=[];original=training_guidance.condition
     def capture(trainer,sigma,labels=None):
         declaration,mix,selected=original(trainer,sigma,labels)
-        draw=trainer._qwen_guidance_draw
+        draw=trainer._guidance_draw
         t=((sigma-.1)/.7).clamp(0,1);probability=.4+.45*t*t*(3-2*t)
         assert torch.equal(labels,(draw>=probability)&(draw<probability+(1-probability)*.6))
         assert torch.equal(selected,draw<probability) if declaration is not None else not bool((draw<probability).any())
@@ -187,7 +187,8 @@ def test_actual_teacher_autocast_scope_preserves_positive_parameter_gradients():
 
 
 @pytest.mark.parametrize("method",["full_finetune","lora"])
-def test_guidance_request_yaml_runner_edit_and_openapi_preserve_all_ten_options(tmp_path,monkeypatch,method):
+@pytest.mark.parametrize("canonical",[False,True])
+def test_guidance_request_yaml_runner_edit_and_openapi_preserve_all_ten_options(tmp_path,monkeypatch,method,canonical):
     import yaml
     from api.routes import TrainingRunCreateRequest,_extract_request_params_from_yaml
     from api.param_defaults import TRAINING_DEFAULTS
@@ -195,17 +196,22 @@ def test_guidance_request_yaml_runner_edit_and_openapi_preserve_all_ten_options(
     from core.models.iris_3b.training_contract import validate_training_options
     initial,_,root=setup(tmp_path,monkeypatch,"pre_encoded_cache");initial.cleanup()
     options=settings(qwen_cfg_null_sigma_schedule=True,cfg_uncond_drop_rate=.5,cfg_uncond_drop_per_mnt=True)
+    if canonical:
+        options={key.removeprefix("qwen_") if key.startswith("qwen_guidance_loss_") else key:value for key,value in options.items()}
     request=TrainingRunCreateRequest(base_model_path=str(root),training_method=method,total_steps=4,multi_noise_timesteps=2,**options)
     generate=getattr(TrainingConfigGenerator,"generate_"+method+"_config")
     process=yaml.safe_load(generate(request.model_dump(),run_name="guided",base_model_path=str(root),output_dir=str(tmp_path)))["config"]["process"][0]
     validate_training_options(process["train"])
     restored=_extract_request_params_from_yaml(process,job=method)
     properties=yaml.safe_load(open("openapi.yaml",encoding="utf-8"))["components"]["schemas"]["TrainingRunCreateRequest"]["properties"]
-    keys=[key for key in options if key.startswith("qwen_")]
+    keys=[key for key in options if key.startswith(("qwen_","guidance_loss_"))]
     assert len(keys)==10
     for key in keys:
-        assert process["train"][key]==restored[key]==options[key],key
-        assert properties[key]["description"]==TrainingRunCreateRequest.model_fields[key].description
+        field=key.removeprefix("qwen_") if key.startswith("qwen_guidance_loss_") else key
+        assert process["train"][field]==restored[field]==options[key],field
+        assert properties[key]["description"]
+        if key.startswith("qwen_guidance_loss_"):
+            assert properties[key]["deprecated"] is True
         assert properties[key]["default"]==TrainingRunCreateRequest.model_fields[key].default==TRAINING_DEFAULTS[key]
 
 
@@ -223,7 +229,7 @@ def test_real_two_stage_microbatch_slices_draw_null_labels_and_shared_input_grad
     source=torch.randn(4,3,16,24,requires_grad=True);text_source=torch.randn(4,8,2,32,requires_grad=True)
     pixels=source*.8;text=text_source*1.1
     noise=torch.randn_like(pixels);time=torch.tensor([.2,.4,.6,.8]);draw=torch.tensor([0.,.9,.99,.1]);labels=torch.tensor([False,False,True,False])
-    owner._active_mnt_noise=noise;owner._qwen_guidance_draw=draw
+    owner._active_mnt_noise=noise;owner._guidance_draw=draw
     full=TrainStepContext(latents=pixels,text_embeddings=text,attention_mask=torch.ones(4,8,dtype=torch.long),timesteps=time,cfg_drop_mask=labels)
     reference=deepcopy(model);original=model
     owner.transformer=reference
@@ -234,11 +240,11 @@ def test_real_two_stage_microbatch_slices_draw_null_labels_and_shared_input_grad
     owner.transformer=original
     batch=_micro_batch(4,labels)
     batch.update(mnt_latents=source*.8,mnt_text_embeddings=text_source*1.1,mnt_attention_mask=full.attention_mask,
-        timesteps=time,mnt_noise=noise,qwen_guidance_draw=draw)
+        timesteps=time,mnt_noise=noise,guidance_draw=draw)
     seen=[]
     def execute(**kw):
-        owner._qwen_guidance_draw=kw["qwen_guidance_draw"];owner._active_mnt_noise=kw["mnt_noise"]
-        seen.append((kw["qwen_guidance_draw"].clone(),kw["cfg_drop_mask"].clone()))
+        owner._guidance_draw=kw["guidance_draw"];owner._active_mnt_noise=kw["mnt_noise"]
+        seen.append((kw["guidance_draw"].clone(),kw["cfg_drop_mask"].clone()))
         context=TrainStepContext(latents=kw["mnt_latents"],text_embeddings=kw["mnt_text_embeddings"],
             attention_mask=kw["mnt_attention_mask"],timesteps=kw["timesteps"],cfg_drop_mask=kw["cfg_drop_mask"])
         if count==1:
@@ -299,5 +305,30 @@ def test_public_guidance_accepts_trainable_text_encoder(tmp_path,monkeypatch):
     initial,_,root=setup(tmp_path,monkeypatch,"pre_encoded_cache");initial.cleanup()
     options=settings(train_text_encoder=True,text_encoding_mode="onthefly_gpu")
     request=TrainingRunCreateRequest(base_model_path=str(root),training_method="full_finetune",**options)
-    assert request.train_text_encoder and request.qwen_guidance_loss_weight==.4
+    assert request.train_text_encoder and request.guidance_loss_weight==.4
     validate_training_options(options)
+
+
+def test_implicit_iris_mix_mode_keeps_shared_batch_draw(tmp_path,monkeypatch):
+    from core.training.full_parameter_trainer import FullParameterTrainer
+    from core.models.iris_3b import training_guidance
+    initial,data,root=setup(tmp_path,monkeypatch,"pre_encoded_cache")
+    initial.cleanup()
+    owner=FullParameterTrainer(model_path=str(root),output_dir=str(tmp_path/"implicit"),device="cpu",
+        weight_dtype="fp32",training_dtype="fp32",mixed_precision=False,attention_backend="native",
+        train_config={"seed":17,"guidance_loss_weight":.5})
+    original=training_guidance.condition
+    draws=[]
+    def capture(trainer,sigma,labels=None):
+        assert trainer._guidance_draw is not None
+        draws.append(trainer._guidance_draw.clone())
+        return original(trainer,sigma,labels)
+    monkeypatch.setattr(training_guidance,"condition",capture)
+    try:
+        owner.train([data],num_epochs=4,total_steps=2,batch_size=1,multi_noise_timesteps=2,
+            gradient_accumulation_steps=2,save_every_n_steps=0,sample_every_n_steps=0,
+            enable_bucketing=False,base_resolutions=[32],text_encoding_mode="pre_encoded_cache",
+            latent_encoding_mode="onthefly_gpu")
+        assert len(draws)==2
+    finally:
+        owner.cleanup()

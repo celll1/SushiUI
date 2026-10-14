@@ -35,7 +35,9 @@ Dataset, optimizer, sample, exposure and dropout settings inherit #173 at creati
 4. Keep each tile's full-canvas RoPE coordinates. At a nested downsample use coarse
    integer coordinates, with the tile origin divided by the cumulative factor.
 5. Compute the global summary from the same full noisy canvas. Map through the
-   VAE bridge with the actual full exposure noise before native-channel processing.
+   VAE bridge with the noise estimate from that current canvas before native-channel
+   processing; the revised output residual also uses current-state estimation
+   ([noise contract](../decisions/VAE_SWAP_NOISE_LEAK.md)).
    A zero-initialized output projection adds a patch-embedding residual without
    altering the initial native prediction. Apply it only on the partition path
    (`partition_box` present); full-frame training and generation bypass it.

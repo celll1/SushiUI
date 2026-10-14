@@ -75,7 +75,7 @@ def restored_image_codec(module, resolved, declaration):
 
 def initialize_image_swap(trainer, resolved, *, handler, model, old_channels,
                           source_wiring, patch_size, resize, pending_key, topology_config=None,
-                          noise_policy=None, passthrough=None, noise_estimate=None):
+                          noise_policy=None, passthrough=None, noise_estimate=None, noise_output=None):
     """Install target-native bridges before optimizer construction; geometry stays arch-owned."""
     from core.models.common.module_identity import module_fingerprint
     from core.models.common.vae_source import normalization_config
@@ -93,6 +93,9 @@ def initialize_image_swap(trainer, resolved, *, handler, model, old_channels,
         declaration["noise_policy"] = noise_policy
         if noise_estimate is not None:
             declaration["noise_estimate"] = noise_estimate
+        if noise_output is not None:
+            declaration["noise_output"] = noise_output
+            declaration["version"] = 2
         validate_declaration(declaration)
     plan = SpatialSwapPlan.build(declaration, patch_size=patch_size)
     finish_topology = None
@@ -116,7 +119,7 @@ def initialize_image_swap(trainer, resolved, *, handler, model, old_channels,
 
 
 def map_packed_image(pair, states, grid, *, sigma=None, output=False, patch_size=2,
-                     channel_order="outer", convention="eps_minus_x0", noise=None):
+                     channel_order="outer", convention="eps_minus_x0", noise=None, x_t=None):
     """The spatial bridge changes neither grid size nor packing order."""
     height, width = grid
     batch, tokens, packed = states.shape
@@ -129,14 +132,18 @@ def map_packed_image(pair, states, grid, *, sigma=None, output=False, patch_size
         states = states.reshape(batch,tokens,p,p,-1).permute(0,1,4,2,3).reshape(batch,tokens,packed)
     image = states.reshape(batch,height,width,packed//(p*p),p,p).permute(0,3,1,4,2,5)
     image = image.reshape(batch,packed//(p*p),height*p,width*p)
-    if noise is not None:
-        if noise.ndim != 3 or noise.shape[:2] != (batch,tokens) or noise.shape[-1] != pair.declaration["new_channels"]*p*p:
-            raise ValueError("Packed alignment noise must share the external image grid")
+    def external_image(value, label):
+        if value is None:
+            return None
+        if value.ndim != 3 or value.shape[:2] != (batch,tokens) or value.shape[-1] != pair.declaration["new_channels"]*p*p:
+            raise ValueError(f"Packed alignment {label} must share the external image grid")
         if channel_order == "inner":
-            noise = noise.reshape(batch,tokens,p,p,-1).permute(0,1,4,2,3).reshape(batch,tokens,-1)
-        noise = noise.reshape(batch,height,width,-1,p,p).permute(0,3,1,4,2,5)
-        noise = noise.reshape(batch,pair.declaration["new_channels"],height*p,width*p)
-    image = (pair.flow_velocity(image, convention=convention, noise=noise) if output
+            value = value.reshape(batch,tokens,p,p,-1).permute(0,1,4,2,3).reshape(batch,tokens,-1)
+        value = value.reshape(batch,height,width,-1,p,p).permute(0,3,1,4,2,5)
+        return value.reshape(batch,pair.declaration["new_channels"],height*p,width*p)
+    noise = external_image(noise, "noise")
+    x_t = external_image(x_t, "x_t")
+    image = (pair.flow_velocity(image, convention=convention, noise=noise, x_t=x_t, sigma=sigma) if output
              else pair.flow_state(image, sigma, noise=noise))
     states = image.reshape(batch,image.shape[1],height,p,width,p).permute(0,2,4,1,3,5)
     if channel_order == "inner":

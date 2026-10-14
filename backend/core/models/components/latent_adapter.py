@@ -68,20 +68,25 @@ def backbone_width(declaration):
 
 
 from .noise_prior import POLICY as NOISE_ESTIMATE
+NOISE_OUTPUT_ESTIMATE = "estimated_residual_v1"
 
 
 def leaks_exposure_noise(declaration):
-    """Gaussian noise alignment fed the exposure noise beside a second view of x_t
-    (copy or passthrough channels) lets the backbone read that noise, and with it
-    the clean latent (docs/decisions/VAE_SWAP_NOISE_LEAK.md)."""
+    """Legacy wide inputs expose the noise beside x_t (VAE_SWAP_NOISE_LEAK.md)."""
     return (declaration.get("noise_policy") is not None
             and declaration.get("noise_estimate") is None
             and backbone_width(declaration) > declaration["old_channels"])
 
 
+def uses_exposure_noise(declaration):
+    """Legacy Gaussian contracts use unavailable noise in the input or final prediction."""
+    return (declaration.get("noise_policy") is not None and
+            (declaration.get("noise_estimate") is None or
+             declaration.get("noise_output") != NOISE_OUTPUT_ESTIMATE))
+
 
 def validate_declaration(value):
-    if not isinstance(value, dict) or value.get("version") != 1 or value.get("method") != "paired_spatial":
+    if not isinstance(value, dict) or value.get("version") not in (1, 2) or value.get("method") != "paired_spatial":
         raise ValueError("Unsupported VAE alignment declaration")
     if value.get("token_policy") != "target_native":
         raise ValueError("VAE alignment must use the target VAE token grid")
@@ -91,6 +96,13 @@ def validate_declaration(value):
     if value.get("noise_estimate") not in (None, NOISE_ESTIMATE) or (
             value.get("noise_estimate") is not None and value.get("noise_policy") is None):
         raise ValueError("A noise estimate requires the Gaussian noise policy")
+    if value.get("noise_output") not in (None, NOISE_OUTPUT_ESTIMATE) or (
+            value.get("noise_output") is not None and value.get("noise_estimate") is None):
+        raise ValueError("Estimated output noise requires a calibrated noise estimate")
+    if value.get("noise_output") is not None and value["version"] != 2:
+        raise ValueError("Estimated output noise requires alignment version 2")
+    if value["version"] == 2 and value.get("noise_output") != NOISE_OUTPUT_ESTIMATE:
+        raise ValueError("Unsupported VAE alignment version 2 noise contract")
     for key in ("old_channels", "new_channels", "old_scale", "new_scale", "input_channels", "norm_pack"):
         if type(value.get(key)) is not int or value[key] < 1:
             raise ValueError(f"Invalid VAE alignment {key}")
@@ -179,14 +191,16 @@ class SpatialAlignmentPair(nn.Module):
 
     def diffusion_state(self, value, *, alpha, sigma=None, noise=None):
         mapped = self.input.diffusion_state(value,alpha=alpha)
-        return self._correct_input_noise(mapped,value,sigma,noise)
+        return self._correct_input_noise(mapped,value,sigma,noise,alpha=alpha)
 
-    def _correct_input_noise(self, mapped, value, sigma, noise):
+    def _correct_input_noise(self, mapped, value, sigma, noise, *, alpha=None):
         correction = getattr(self, "noise_alignment", None)
         if correction is None:
             return mapped
         if sigma is None:
             raise ValueError("Gaussian alignment requires the actual diffusion noise coefficient")
+        if self.declaration.get("noise_estimate") is not None:
+            noise = self.noise_prior.estimate(value, sigma, alpha=alpha)
         self._check_noise(value, noise)
         delta = correction.input_delta(noise)
         padded = torch.zeros_like(mapped, dtype=torch.float32)
@@ -194,12 +208,24 @@ class SpatialAlignmentPair(nn.Module):
         fraction = self.input._sigma(sigma, mapped).float()
         return (mapped.float() + fraction * padded).to(mapped.dtype)
 
-    def prediction(self, value, *, kind, sigma=None, alpha=None, noise=None):
+    def _output_noise(self, mapped, noise, *, x_t, sigma, alpha=None):
+        if self.declaration.get("noise_output") == NOISE_OUTPUT_ESTIMATE:
+            if x_t is None or sigma is None:
+                raise ValueError("Estimated output noise requires the current external x_t and noise coefficient")
+            self._check_noise(mapped, x_t)
+            noise = self.noise_prior.estimate(x_t, sigma, alpha=alpha)
+        self._check_noise(mapped, noise)
+        return noise
+
+    def prediction(self, value, *, kind, sigma=None, alpha=None, noise=None, x_t=None):
         mapped = self.output.prediction(value,kind=kind,sigma=sigma)
         correction = getattr(self,"noise_alignment",None)
         if correction is None or kind=="x0":
             return mapped
-        self._check_noise(mapped,noise)
+        if (self.declaration.get("noise_output") == NOISE_OUTPUT_ESTIMATE and
+                kind in ("epsilon", "v") and alpha is None):
+            raise ValueError("Estimated diffusion output noise requires the actual clean coefficient")
+        noise = self._output_noise(mapped, noise, x_t=x_t, sigma=sigma, alpha=alpha)
         residual = correction.residual(noise)
         if kind=="v":
             if alpha is None:
@@ -209,27 +235,31 @@ class SpatialAlignmentPair(nn.Module):
             residual = -residual
         return (mapped.float()+residual).to(mapped.dtype)
 
-    def flow_velocity(self, value, *, convention, noise=None):
+    def flow_velocity(self, value, *, convention, noise=None, x_t=None, sigma=None):
         mapped = self.output.flow_velocity(value, convention=convention)
         correction = getattr(self, "noise_alignment", None)
         if correction is None:
             return mapped
-        self._check_noise(mapped, noise)
+        noise = self._output_noise(mapped, noise, x_t=x_t, sigma=sigma)
         residual = correction.residual(noise)
         sign = 1 if convention == "eps_minus_x0" else -1
         return (mapped.float() + sign * residual).to(mapped.dtype)
 
-    def correct_diffusion_velocity(self, mapped, *, noise_derivative, noise):
+    def correct_diffusion_velocity(self, mapped, *, noise_derivative, noise=None,
+                                   x_t=None, sigma=None, alpha=None):
         correction = getattr(self, "noise_alignment", None)
         if correction is None:
             return mapped
-        self._check_noise(mapped, noise)
+        if self.declaration.get("noise_output") == NOISE_OUTPUT_ESTIMATE and alpha is None:
+            raise ValueError("Estimated diffusion output noise requires the actual clean coefficient")
+        noise = self._output_noise(mapped, noise, x_t=x_t, sigma=sigma, alpha=alpha)
         coefficient = self.output._sigma(noise_derivative, mapped).float()
         return (mapped.float() + coefficient * correction.residual(noise)).to(mapped.dtype)
 
     def _check_noise(self, value, noise):
-        if noise is None or noise.ndim != value.ndim or noise.shape[0] != value.shape[0] or noise.shape[2:] != value.shape[2:]:
-            raise ValueError("Aligned flow requires this exposure's noise on the same external grid")
+        if (noise is None or noise.ndim != value.ndim or noise.shape[0] != value.shape[0] or
+                noise.shape[1] != self.declaration["new_channels"] or noise.shape[2:] != value.shape[2:]):
+            raise ValueError("Aligned flow requires matching noise/state on this exposure's external grid")
 
     @torch.no_grad()
     def untrained_flow_noise_residual(self, noise, *, convention):

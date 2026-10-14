@@ -84,7 +84,7 @@ def test_native_grid_sigma_mask_and_gradients(old,new,rewired):
     assert not torch.cuda.is_initialized()
 
 
-@pytest.mark.parametrize("old_c,new_c",[(4,8),(8,4)])
+@pytest.mark.parametrize("old_c,new_c",[(4,8),(8,4),(4,4)])
 @pytest.mark.parametrize("explicit_topology",[False,True])
 def test_native_teacher_calibration_and_coarse_training_encode(tmp_path,old_c,new_c,explicit_topology):
     from types import SimpleNamespace
@@ -143,6 +143,12 @@ def test_native_teacher_calibration_and_coarse_training_encode(tmp_path,old_c,ne
         with pytest.raises(ValueError):
             configure_training_topology(value,dict(resume_config,dit_rewiring_spec=edited),resuming=True)
     assert trainer.wiring.vae_scale_factor==16 and trainer.wiring.latent_channels==new_c
+    if new_c>=old_c:
+        from core.models.components.latent_adapter import NOISE_ESTIMATE,NOISE_OUTPUT_ESTIMATE
+        assert value.vae_latent_bridge.declaration["version"]==2
+        assert value.vae_latent_bridge.declaration["noise_estimate"]==NOISE_ESTIMATE
+        assert value.vae_latent_bridge.declaration["noise_output"]==NOISE_OUTPUT_ESTIMATE
+        assert noise_kwargs(value,None)=={}
     assert BaseTrainer._arch_pixel_align(trainer)==64
     trainer.arch=AnimaArchHandler(trainer)
     assert BaseTrainer._arch_pixel_align(trainer)==64
@@ -155,6 +161,8 @@ def test_native_teacher_calibration_and_coarse_training_encode(tmp_path,old_c,ne
         images.append({"image_path":str(path)})
     trainer.arch.calibrate_before_training(trainer,[SimpleNamespace(items=images)],None)
     assert value.vae_latent_bridge.ready
+    if new_c>=old_c:
+        assert value.vae_latent_bridge.noise_prior._ready
     latent=vae_encode(trainer,torch.randn(1,3,128,192))
     assert latent.shape==(1,new_c,8,12)
     assert trainer.vae.decode(latent).sample.shape==(1,3,128,192)

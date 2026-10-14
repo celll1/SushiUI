@@ -16436,14 +16436,19 @@ class BaseTrainer(ABC):
         print(f"{self.log_prefix} Multi Noise-Timesteps (MNT): {multi_noise_timesteps}")
 
         from core.training.vae_swap import latent_alignment_pair
-        from core.models.components.latent_adapter import leaks_exposure_noise
+        from core.models.components.latent_adapter import uses_exposure_noise
         _alignment = (latent_alignment_pair(self)
                       or latent_alignment_pair(getattr(self, "transformer_original", None)))
-        if _alignment is not None and leaks_exposure_noise(getattr(_alignment, "declaration", {})):
+        _alignment_declaration = getattr(_alignment, "declaration", {})
+        if uses_exposure_noise(_alignment_declaration):
             raise ValueError(
-                "This VAE swap feeds the exposure noise to a backbone that also sees x_t, "
-                "so training would learn to read the noise (docs/decisions/VAE_SWAP_NOISE_LEAK.md). "
-                "Restart from the original base model with a fresh vae_swap_source initialization.")
+                "This VAE swap uses exposure noise in its input or output; the final prediction "
+                "must depend only on x_t, timestep and conditioning (docs/decisions/VAE_SWAP_NOISE_LEAK.md). "
+                "Legacy contracts are inference-only. Restart from the original base model with "
+                "a fresh vae_swap_source initialization after this architecture's noise contract is ported.")
+        if _alignment_declaration.get("noise_policy") is not None:
+            print(f"{self.log_prefix} VAE noise contract: input/output from current x_t "
+                  f"({_alignment_declaration['noise_output']})")
 
         # Resolve (and refuse) the aligned CFG null rate before the first batch,
         # not at the first draw inside the loop.

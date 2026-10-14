@@ -17,8 +17,8 @@ def _radial_index(height, width, device):
 class RadialNoisePrior(nn.Module):
     """Per-channel mean and radially averaged power spectrum of clean latents.
 
-    ``estimate`` is E[eps | x_t] for x_t = (1 - sigma) x0 + sigma eps under that Gaussian
-    prior: a fixed linear filter of x_t, so it carries no information x_t does not.
+    ``estimate`` is E[eps | x_t] for x_t = alpha x0 + sigma eps under that Gaussian
+    prior; alpha defaults to 1 - sigma for flow. The filter sees only x_t.
     """
 
     def __init__(self, channels):
@@ -66,15 +66,20 @@ class RadialNoisePrior(nn.Module):
         self.calibrated.fill_(True)
         self._ready = True
 
-    def estimate(self, x_t, sigma):
+    def estimate(self, x_t, sigma, *, alpha=None):
         if not self._ready:
             raise RuntimeError("Noise prior has no calibrated statistics")
+        if (x_t.ndim not in (4, 5) or x_t.shape[1] != self.mean.numel() or
+                (x_t.ndim == 5 and x_t.shape[2] != 1)):
+            raise ValueError("Noise prior requires the declared external channels and a single image frame")
         frame = x_t.ndim == 5
         value = x_t.squeeze(2) if frame else x_t
-        level = sigma.float().reshape(-1, 1, 1, 1)
+        level = torch.as_tensor(sigma, device=value.device, dtype=torch.float32).reshape(-1, 1, 1, 1)
+        clean = (1 - level if alpha is None else
+                 torch.as_tensor(alpha, device=value.device, dtype=torch.float32).reshape(-1, 1, 1, 1))
         with torch.autocast(device_type=value.device.type, enabled=False):
-            centered = value.float() - (1 - level) * self.mean[None, :, None, None]
+            centered = value.float() - clean * self.mean[None, :, None, None]
             power = self.power[:, _radial_index(value.shape[-2], value.shape[-1], value.device)]
-            gain = level / ((1 - level).square() * power[None] + level.square())
+            gain = level / (clean.square() * power[None] + level.square())
             result = torch.fft.ifft2(torch.fft.fft2(centered) * gain).real
         return result.unsqueeze(2) if frame else result

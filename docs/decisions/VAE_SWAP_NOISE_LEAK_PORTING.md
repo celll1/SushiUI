@@ -4,6 +4,12 @@ Status: revised plan, 2026-10-15. Anima implements both-side estimation; this is
 brief for the remaining architectures. Background and evidence:
 [VAE_SWAP_NOISE_LEAK.md](VAE_SWAP_NOISE_LEAK.md).
 
+2026-10-17: the next VAE-swap design keeps the original token grid and hidden width,
+then applies U-Net/coarse-middle optimization separately. See the implemented
+[original-grid initialization experiment](VAE_SWAP_ORIGINAL_GRID_INITIALIZATION.md).
+This document remains the leak-fix contract for the current target-native paths;
+its reduced-token geometry is not the starting requirement for the new design.
+
 ## Invariant
 
 The final prediction, including alignment input, learned output and frozen residual,

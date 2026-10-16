@@ -41,7 +41,7 @@ output contract. Do not port their output-noise behavior. The revised Anima refe
 is `1d9d9a7b`, including version 2 and the estimated final-output residual.
 
 The [architecture/codec-neutral local refiner proposal](LOCAL_LATENT_REFINER_DESIGN.md)
-is a separate, unimplemented capacity experiment. It adds a residual to a declared
+is a separate capacity experiment, now implemented experimentally for Anima. It adds a residual to a declared
 external prediction component, preserving the host's prediction/clock and any
 analytic preconditioning. This noise-leak port remains a prerequisite for affected
 bridges and does not implicitly install or enable a refiner on other architectures.

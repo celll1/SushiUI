@@ -1,8 +1,10 @@
 # Architecture・codec非依存の局所latent精緻化枝
 
-状態: **未実装の設計、2026-10-16**。所有者の設計・commit指定に基づくtracked decision。
+状態: **共通core・初回Anima接続をexperimental実装、2026-10-16**。
+CPU回帰・実checkpointのGPU数値検証は通過。長期の品質受入P4は未了。
+実装範囲と測定条件は[検証記録](../audits/LOCAL_LATENT_REFINER_IMPLEMENTATION.md)に記載する。
 本書が共通契約を所有し、[Anima接続例](ANIMA_LOCAL_LATENT_REFINER_DESIGN.md)はその一適用である。
-実装済みの対応表や画質の受入記録ではない。コード、run、checkpointは変更しない。
+他architectureの有効化は各portの接続・受入を要する。
 
 ## 1. 目的と適用原則
 
@@ -37,7 +39,8 @@ target VAEの表現能力そのものは変更せず、本文中の計算量も�
 既存の[component wiring](../../backend/core/models/components/wiring.py)と
 [ArchHandler](../../backend/core/training/arch/base_arch.py)の責務分担に沿い、
 生成と学習の両方から使うmoduleを`backend/core/models/components/`配下に置く。
-以下の型名・metadata/API keyは**提案**であり、既存の実装済みsymbolではない。
+CodecGridSpec、StepSpec、PredictionPort、RefinerSpecとmetadata/API keyは初回実装に対応する。
+FeaturePortの責務はRefinerSpecのtap/配置宣言とproject_contextで表現し、独立した同名classは設けていない。
 
 ### CodecGridSpec
 
@@ -249,7 +252,7 @@ modeと別に本体のeval/train規約を宣言し、凍結比較のdropout等�
 
 ## 7. Artifact契約と互換性
 
-提案metadata keyは`sushi.latent_refiner`。既存SenseNova固有宣言を自動的に同じ形式とは扱わない。
+metadata keyは`sushi.latent_refiner`。既存SenseNova固有宣言を自動的に同じ形式とは扱わない。
 共通manifestにversionとstream別entryを置き、物理tensor prefixはarchitecture所有rootから解決する。
 prefixの推測や未知tensorの黙殺を禁止し、各entryに次を保存する。
 
@@ -323,10 +326,11 @@ DiTの式をU-NetやMoTへ流用しない。解析MAC比はstep時間・VRAM増�
 
 ## 10. API・UIと実装の配置
 
-提案する共通設定は`latent_refiner`（inherit/attach）、`latent_refiner_profile`、
+共通設定は`latent_refiner`（inherit/attach）、`latent_refiner_profile`、
 `latent_refiner_training_mode`、`latent_refiner_lr_factor`である。
 profileがk/L/kernel/step embedding等を定義し、任意値を無検証で組み合わせるAPIにはしない。
 複数streamは安定したstream IDでentryを指定する。単一streamの値を全streamへ暗黙broadcastしない。
+初回APIはAnimaの単一image streamだけを公開し、複数streamの設定transportは各portの統合時に追加する。
 inheritは有無と構造をartifactに従わせ、明示attachだけが新規枝を作る。
 SenseNova等の既存専用keyを置換する場合は別の互換移行として設計する。
 
@@ -354,6 +358,8 @@ ownerによるfrontend build/type-checkとagentの静的確認は別々に記録
 
 共通coreを先に作り、CPUの合成portで形式差を検証してから、実architectureを一つずつ接続する。
 Animaは最初の候補であり、共通契約の定義元や唯一の対応形式にはしない。
+初回実装はこのAnima portまで。一般の1D/2D/3D演算とprediction宣言はCPU合成検証済みだが、
+動画・音声・他画像architectureの実forwardへ接続済みという意味ではない。
 各integrationは実装・CPU・GPU・品質の状態を個別に記録し、smoke成功から全対応へ広げない。
 
 | 段階 | 合格条件 |

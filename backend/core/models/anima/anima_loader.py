@@ -238,6 +238,8 @@ def load_anima_dit(dit_path: str, device: str = "cpu",
         install(model,alignment)
         install_global(model, global_declaration, dtype=dtype)
         restore_topology(model, topology)
+        from .local_refiner import install_from_metadata
+        install_from_metadata(model, artifact_metadata, config, alignment, topology=topology)
         model.to(dtype)
 
     if state_dict is not None:
@@ -249,6 +251,8 @@ def load_anima_dit(dit_path: str, device: str = "cpu",
     # Strip net. prefix if present
     if any(k.startswith("net.") for k in sd.keys()):
         sd = {(k[len("net."):] if k.startswith("net.") else k): v for k, v in sd.items()}
+    from core.models.components.local_refiner import read_manifest
+    read_manifest(artifact_metadata, sd)
 
     # Detected and verified around the swap: the report fires on EITHER a
     # ``.weight_scale`` key or an int8/float8 ``.weight``, while the swap helpers
@@ -268,6 +272,8 @@ def load_anima_dit(dit_path: str, device: str = "cpu",
     census = quantized_state_dict_report(sd)
     quant_report = scaled_quantization_report(
         census, arch="Anima", path=dit_path, label="DiT")
+    if getattr(model, "latent_detail_refiner", None) is not None and census is not None:
+        raise ValueError("Anima local refiner does not support a quantized backbone")
     if census is not None and quant_report is None:
         # The pure-cast case, and the one place it needs help: the load below
         # uses ``assign=True`` (the module is built on the meta device, so there

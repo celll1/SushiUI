@@ -1,8 +1,9 @@
 # VAE差し替えフルFT（latent移行）設計
 
-本体のtoken数・hidden幅を維持して局所処理を追加する未実装案は
+本体のtoken数・hidden幅を維持して局所処理を追加する共通契約は
 [architecture・codec非依存の局所latent精緻化枝](../decisions/LOCAL_LATENT_REFINER_DESIGN.md)に分離した。
 [Anima接続例](../decisions/ANIMA_LOCAL_LATENT_REFINER_DESIGN.md)は共通契約の一適用である。
+共通coreと初回Anima portはexperimental実装済み。品質受入は別gateとする。
 既存VAE swapの受入範囲や、他architectureへのnoise-leak修正を変更するものではない。
 
 ## 現在の受け入れ範囲（2026-10-07照合）

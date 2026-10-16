@@ -1,9 +1,10 @@
 # 局所latent精緻化枝: Animaへの適用例
 
-状態: **未実装の接続例、2026-10-16**。
+状態: **experimental実装済み、2026-10-16**。CPU回帰・実checkpoint GPU数値検証を通過。
+品質受入P4とownerのfrontend build/type-checkは未了。
 [architecture・codec非依存の共通設計](LOCAL_LATENT_REFINER_DESIGN.md)が規範を所有する。
 本書の数値や接続位置は一例で、他architectureやcodec pairの制約ではない。
-この文書変更ではrun 184、学習設定、checkpointを変更しない。
+検証条件は[実装記録](../audits/LOCAL_LATENT_REFINER_IMPLEMENTATION.md)を参照する。
 
 ## 1. 例の寸法と動機
 
@@ -59,7 +60,7 @@ flowchart LR
 
 ## 3. 最初のprofile候補
 
-profile ID候補は`anima_image_p2_local_dense_v1`。
+profile IDは`image_p2_k128_l4`と`image_p2_k256_l4`。
 この適用の初期値を他architectureのdefaultにしない。
 
 | field | 候補値 |
@@ -102,8 +103,9 @@ reference-style、LoRA/ReLoRA/ControlNet、外部adapter、compile、量子化�
 partition設定があっても全予定bucketでfull-grid fallbackを保証できる場合だけ受理する。
 他architectureの共通core利用を、このAnima固有の拒否一覧で制限しない。
 
-共通metadata `sushi.latent_refiner`と共通API案を使い、`sushi.anima.local_refiner`や
-`anima_refiner_*`を新規導入する設計は取り下げる。既存コードにそれらの新機能keyは実装していない。
+共通metadata `sushi.latent_refiner`と共通APIを使う。
+tensor prefixはAnima DiT rootに対する`latent_detail_refiner.`で、単一ファイル内では`net.`が付く。
+training modeは`sushi.latent_refiner.training_mode`に保存し、明示指定がない継続では保存値を使う。
 
 ## 5. この寸法での解析費用
 

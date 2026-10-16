@@ -1685,6 +1685,8 @@ def _prepare_training_process_config(
     from core.rewiring.training import validate_training_rewiring
     from core.model_loader import ModelLoader
     from core.training.concept_support import validate_concept_order
+    from core.training.local_refiner import preflight_config as preflight_local_refiner
+    preflight_local_refiner(train_config, base_model_path, method=network_type)
     if concept_order is not None:
         validate_concept_order(ModelLoader.detect_model_type(base_model_path), concept_order,
             text_encoding_mode=train_config.get("text_encoding_mode", TRAINING_DEFAULTS["text_encoding_mode"]),

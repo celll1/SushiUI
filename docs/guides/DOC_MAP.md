@@ -94,8 +94,9 @@ Shared training memory/iteration audit and equivalent snapshot fixes:
 | [docs/guides/ADAPTIVE_TIMESTEP_DESIGN.md](ADAPTIVE_TIMESTEP_DESIGN.md) | Metric-driven flow-timestep adaptation: log-SNR bins, safety bounds, resume state, and support boundary. |
 | [docs/guides/CONVERGENCE_PHASE1_SENSENOVA.md](CONVERGENCE_PHASE1_SENSENOVA.md) | SenseNova diagnostic measurements. |
 | [docs/guides/SENSENOVA_LATENT_REFINER_DESIGN.md](SENSENOVA_LATENT_REFINER_DESIGN.md) | Implemented local refiner for latent SenseNova: attach/resume and generation contracts; matched quality/convergence gate remains pending. |
-| [docs/decisions/LOCAL_LATENT_REFINER_DESIGN.md](../decisions/LOCAL_LATENT_REFINER_DESIGN.md) | Proposed architecture/codec-neutral target-grid residual branch: native prediction and clock ports, image/video/audio axes, leak-free inputs, checkpoint/resume, analytical cost and per-integration gates; unimplemented. |
-| [docs/decisions/ANIMA_LOCAL_LATENT_REFINER_DESIGN.md](../decisions/ANIMA_LOCAL_LATENT_REFINER_DESIGN.md) | Anima application of the common refiner proposal: external velocity port, patch-2 image profile, numerical cost example and evaluation budget; unimplemented. |
+| [docs/decisions/LOCAL_LATENT_REFINER_DESIGN.md](../decisions/LOCAL_LATENT_REFINER_DESIGN.md) | Common target-grid residual contract: native prediction/clock ports, image/video/audio axes, leak-free inputs and resume; common core and first Anima port implemented experimentally. |
+| [docs/decisions/ANIMA_LOCAL_LATENT_REFINER_DESIGN.md](../decisions/ANIMA_LOCAL_LATENT_REFINER_DESIGN.md) | Experimental Anima external-velocity port, patch-2 profiles, numerical costs and pending matched quality gate. |
+| [docs/audits/LOCAL_LATENT_REFINER_IMPLEMENTATION.md](../audits/LOCAL_LATENT_REFINER_IMPLEMENTATION.md) | Local-refiner implementation scope, CPU/GPU verification, measured overhead and remaining acceptance limits. |
 | [docs/guides/LYCORIS_ADAPTER_DESIGN.md](LYCORIS_ADAPTER_DESIGN.md) | Current adapter subsystem contract. |
 | [docs/guides/CONDITIONING_ADAPTER_TRAINING.md](CONDITIONING_ADAPTER_TRAINING.md) | Shared conditioning-bridge train/LR controls, architecture inventory, and exclusions. |
 | [docs/guides/VAE_TRAINING.md](VAE_TRAINING.md) | VAE decoder training contract. |

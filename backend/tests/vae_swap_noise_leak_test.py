@@ -98,10 +98,12 @@ def test_input_only_and_unestimated_contracts_remain_inference_only(old, new, pa
             passthrough=passthrough, estimate=True, output_estimate=True), version=1))
 
 
-def _estimated_pair(old=1, new=2, *, output_estimate=True):
+def _estimated_pair(old=1, new=2, *, output_estimate=True, codec_identities=None):
     from core.models.components.vae_alignment import SpatialLatentBridge
-    pair = SpatialAlignmentPair(_declaration(old, new, noise=True, passthrough="full",
-        estimate=True, output_estimate=output_estimate))
+    declaration = _declaration(old, new, noise=True, passthrough="full",
+        estimate=True, output_estimate=output_estimate)
+    declaration.update(codec_identities or {})
+    pair = SpatialAlignmentPair(declaration)
     def identity(source, target):
         bridge = SpatialLatentBridge(source, target)
         weight = torch.zeros(source * 9, target)

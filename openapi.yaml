@@ -29750,6 +29750,31 @@ components:
             checkpoint's `gen_patch_size`, and the generation loader rebuilds
             the tree from it, so a checkpoint trained at 8 reloads at 8.
           example: 0
+        latent_refiner:
+          type: string
+          enum: [inherit, attach]
+          default: inherit
+          example: attach
+          description: Inherit the artifact's target-grid residual branch or explicitly attach one. Initially supported on native Anima v2 full-passthrough Full FT only; unsupported paths are refused.
+        latent_refiner_profile:
+          type: string
+          enum: ['', image_p2_k128_l4, image_p2_k256_l4]
+          default: ''
+          example: image_p2_k128_l4
+          description: Empty inherits the saved structure. First attach requires an explicit profile; saved width/depth cannot change on resume.
+        latent_refiner_training_mode:
+          type: string
+          enum: [joint, refiner_only, base_only]
+          default: joint
+          example: refiner_only
+          description: Update both existing scope and branch, only the branch, or only the existing scope. Structural/mode transitions require an optimizer boundary and preserve inactive moments.
+        latent_refiner_lr_factor:
+          type: number
+          minimum: 0
+          exclusiveMinimum: true
+          default: 1.0
+          example: 1.0
+          description: Branch LR relative to its owner component LR. Does not change checkpoint structure.
         sensenova_latent_refiner:
           type: 'string'
           enum: ['inherit', 'attach', 'detach']

@@ -1317,6 +1317,29 @@ class Anima(nn.Module):
                                 fps=None, padding_mask=None, source_attention_mask=None,
                                 t5_input_ids=None, t5_attn_mask=None, alignment_noise=None,
                                 partition_box=None, partition_full_latents=None, partition_full_noise=None):
+        from contextlib import nullcontext
+        refiner = getattr(self, "latent_detail_refiner", None)
+        if refiner is not None:
+            if partition_box is not None or getattr(self, "_residual_unet_spec", None):
+                raise ValueError("Anima local refiner requires full-grid native execution")
+            for name in ("_fbcache", "_style_ctx", "_tread_config", "_blockskip_config", "_block_skip_config"):
+                if getattr(self, name, None):
+                    raise ValueError(f"Anima local refiner does not support {name}")
+        frozen = refiner is not None and getattr(self, "local_refiner_training_mode", None) == "refiner_only"
+        with torch.no_grad() if frozen else nullcontext():
+            result = self._forward_mini_train_dit_base(
+                x_B_C_T_H_W, timesteps_B_T, crossattn_emb, fps, padding_mask, source_attention_mask,
+                t5_input_ids, t5_attn_mask, alignment_noise, partition_box, partition_full_latents, partition_full_noise)
+        if refiner is None:
+            return result
+        from .local_refiner import refine
+        prediction, hidden = result
+        return refine(self, x_B_C_T_H_W, prediction, hidden, timesteps_B_T)
+
+    def _forward_mini_train_dit_base(self, x_B_C_T_H_W, timesteps_B_T, crossattn_emb,
+                                fps=None, padding_mask=None, source_attention_mask=None,
+                                t5_input_ids=None, t5_attn_mask=None, alignment_noise=None,
+                                partition_box=None, partition_full_latents=None, partition_full_noise=None):
         from .vae_alignment import map_image, partition_noise_estimate
         external_x_t = x_B_C_T_H_W
         tile_estimate = partition_noise_estimate(self, partition_full_latents, partition_box, timesteps_B_T)
@@ -1585,8 +1608,9 @@ class Anima(nn.Module):
             x_B_T_H_W_D, t_embedding_B_T_D,
             adaln_lora_B_T_3D=adaln_lora_B_T_3D, use_fp32=use_fp32,
         )
-        return map_image(self,self.unpatchify(x_B_T_H_W_O),output=True,noise=alignment_noise,
-                         x_t=external_x_t,sigma=timesteps_B_T,estimate=tile_estimate)
+        prediction = map_image(self,self.unpatchify(x_B_T_H_W_O),output=True,noise=alignment_noise,
+                               x_t=external_x_t,sigma=timesteps_B_T,estimate=tile_estimate)
+        return (prediction, x_B_T_H_W_D) if getattr(self, "latent_detail_refiner", None) is not None else prediction
 
     def forward(self, x, timesteps, context=None, fps=None, padding_mask=None,
                 target_input_ids=None, target_attention_mask=None, source_attention_mask=None,

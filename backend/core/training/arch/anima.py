@@ -54,6 +54,8 @@ class AnimaArchHandler(ArchHandler):
         return getattr(trainer,"wiring",None) or self.wiring
 
     def calibrate_before_training(self,trainer,datasets,bucket_manager):
+        from core.models.anima.local_refiner import validate_buckets
+        validate_buckets(trainer,bucket_manager)
         from core.models.anima.vae_alignment import calibrate
         calibrate(trainer,datasets)
 

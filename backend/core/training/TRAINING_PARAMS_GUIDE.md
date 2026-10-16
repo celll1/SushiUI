@@ -4,6 +4,16 @@
 
 ## パラメータの2分類
 
+### 共通局所latent refiner（experimental）
+
+run-levelの`latent_refiner`（inherit/attach）、`latent_refiner_profile`、
+`latent_refiner_training_mode`（joint/refiner_only/base_only）、`latent_refiner_lr_factor`を使う。
+初回portはnative Animaのv2 full-passthrough Full FTで、profileは
+`image_p2_k128_l4` / `image_p2_k256_l4`。defaultは`api/param_defaults.py`が所有する。
+inheritでは保存構造を保持し、初回attachは明示profileとpending勾配のないoptimizer境界を要する。
+[共通契約](../../../docs/decisions/LOCAL_LATENT_REFINER_DESIGN.md)と
+[検証範囲](../../../docs/audits/LOCAL_LATENT_REFINER_IMPLEMENTATION.md)を参照する。
+
 トレーニングパラメータは構造的に2種類に分かれます。追加する前にどちらに属するか判断してください。
 
 | 種類 | スコープ | YAML上の位置 | 例 |

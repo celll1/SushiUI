@@ -601,6 +601,10 @@ def sample_txt2img(
     negative prompt's signed per-token weights) so NegPip scales the negative
     context V too. None (default) => uncond uses the raw ``transformer``.
     """
+    from .local_refiner import validate_inference
+    validate_inference(_unwrap_transformer(transformer), spectrum_params,
+        wrapped=nag_transformer is not None or negpip_uncond_transformer is not None,
+        reference=style_cfg is not None or bool(style_refs))
     cond_transformer = nag_transformer if nag_transformer is not None else transformer
     uncond_transformer = negpip_uncond_transformer if negpip_uncond_transformer is not None else transformer
     from core.inference.custom_sampling import cfg_schedule_peak
@@ -879,6 +883,10 @@ def sample_img2img(
     ``sample_txt2img``'s docstring; only consulted when ``style_refs`` has 2+
     entries.
     """
+    from .local_refiner import validate_inference
+    validate_inference(_unwrap_transformer(transformer), spectrum_params,
+        wrapped=nag_transformer is not None or negpip_uncond_transformer is not None,
+        reference=style_cfg is not None or bool(style_refs))
     cond_transformer = nag_transformer if nag_transformer is not None else transformer
     uncond_transformer = negpip_uncond_transformer if negpip_uncond_transformer is not None else transformer
     from core.inference.custom_sampling import cfg_schedule_peak
@@ -1103,6 +1111,10 @@ def sample_inpaint(
     ``sample_txt2img``'s docstring; only consulted when ``style_refs`` has 2+
     entries.
     """
+    from .local_refiner import validate_inference
+    validate_inference(_unwrap_transformer(transformer), spectrum_params,
+        wrapped=nag_transformer is not None or negpip_uncond_transformer is not None,
+        reference=style_cfg is not None or bool(style_refs))
     cond_transformer = nag_transformer if nag_transformer is not None else transformer
     uncond_transformer = negpip_uncond_transformer if negpip_uncond_transformer is not None else transformer
     from core.inference.custom_sampling import cfg_schedule_peak

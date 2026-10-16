@@ -88,7 +88,8 @@ per final-layer projection. This is not changed here.
 The separate [architecture/codec-neutral local refiner design](LOCAL_LATENT_REFINER_DESIGN.md)
 proposes a target-grid residual in the host's declared prediction coordinates,
 while retaining its main token/hidden geometry. The [Anima application](ANIMA_LOCAL_LATENT_REFINER_DESIGN.md)
-uses external velocity. Both are unimplemented and retain the revised noise-leak contract.
+uses external velocity. The common core and Anima port are now experimental implementations;
+matched quality acceptance remains pending, and the revised noise-leak contract still applies.
 
 ## Design
 

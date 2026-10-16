@@ -243,6 +243,12 @@ def _build_train_section(
         "vae_swap_bridge_lr_factor": p.get("vae_swap_bridge_lr_factor", _TD["vae_swap_bridge_lr_factor"]),
         "sensenova_gen_patch": p.get("sensenova_gen_patch",
                                      _TD["sensenova_gen_patch"]),
+        "latent_refiner": p.get("latent_refiner", _TD["latent_refiner"]),
+        "latent_refiner_profile": p.get("latent_refiner_profile", _TD["latent_refiner_profile"]),
+        "latent_refiner_training_mode": p.get("latent_refiner_training_mode", _TD["latent_refiner_training_mode"]),
+        "_local_refiner_mode_explicit": "latent_refiner_training_mode" in (
+            p["_explicit_fields"] if p.get("_explicit_fields") is not None else p.keys()),
+        "latent_refiner_lr_factor": p.get("latent_refiner_lr_factor", _TD["latent_refiner_lr_factor"]),
         "sensenova_latent_refiner": p.get(
             "sensenova_latent_refiner", _TD["sensenova_latent_refiner"]),
         "sensenova_refiner_width": p.get(

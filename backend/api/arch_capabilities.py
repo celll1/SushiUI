@@ -326,6 +326,8 @@ TRAINING_FEATURE_PARAMS: Dict[str, List[str]] = {
     # relation to the eviction keys above.
     "sensenova_train_fm_modules": ["sensenova_train_fm_modules"],
     "sensenova_train_generation_norms": ["sensenova_train_generation_norms"],
+    "latent_refiner": ["latent_refiner", "latent_refiner_profile",
+                       "latent_refiner_training_mode", "latent_refiner_lr_factor"],
     "sensenova_latent_refiner": [
         "sensenova_latent_refiner", "sensenova_refiner_width",
         "sensenova_refiner_depth", "sensenova_refiner_training_mode",
@@ -366,6 +368,7 @@ TRAINING_FEATURE_LABELS: Dict[str, str] = {
     "sensenova_mot_overlap_transfer": "SenseNova MoT phase eviction overlapped half swap",
     "sensenova_train_fm_modules": "SenseNova flow-matching module training (fm_modules)",
     "sensenova_train_generation_norms": "SenseNova generation RMSNorm training",
+    "latent_refiner": "Target-grid local latent refiner",
     "sensenova_latent_refiner": "SenseNova latent-grid refiner",
     "cfg_uncond_drop": "aligned CFG unconditional (null-condition) training",
     "guidance_loss": "guidance-target loss (train toward a CFG-extrapolated target)",
@@ -1326,6 +1329,15 @@ _add_training_feature_unsupported(
     methods=["lora", "relora", "controlnet"])
 
 # --- SenseNova latent refiner ----------------------------------------------
+for _a in sorted(TRAINING_DECLARED_ARCHS - {"anima"}):
+    _add_training_feature_unsupported(_a, "latent_refiner",
+        "the common refiner's prediction/feature port is not integrated for this architecture")
+_add_training_feature_unsupported("anima", "latent_refiner",
+    "the initial target-grid refiner supports full-fine-tune only",
+    methods=["lora", "relora", "controlnet"])
+_add_training_feature_advisory("anima", "latent_refiner", "experimental",
+    "Native full-grid v2 full-passthrough swap only; matched quality acceptance remains pending.",
+    methods=["full_finetune"])
 for _a in sorted(TRAINING_DECLARED_ARCHS - {"sensenova"}):
     _add_training_feature_unsupported(
         _a, "sensenova_latent_refiner",

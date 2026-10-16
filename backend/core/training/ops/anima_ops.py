@@ -90,6 +90,8 @@ def load_components(trainer) -> None:
     configure_global(trainer.transformer, trainer.config)
     from core.models.anima.partition_training import validate_training_options
     validate_training_options(trainer.config)
+    from core.models.anima.local_refiner import configure_training as configure_local_refiner
+    configure_local_refiner(trainer)
 
     # A training process is DEQUANT-ONLY (see ideogram4_ops.load_components for
     # the full reasoning). An Anima DiT loaded from a weight-only int8/fp8

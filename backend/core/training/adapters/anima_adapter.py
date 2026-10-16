@@ -267,6 +267,9 @@ class AnimaFullParameterAdapter(BaseFullParameterAdapter):
             if train_adapter_only and hasattr(trainer.transformer, "llm_adapter"):
                 trainer.transformer.llm_adapter.requires_grad_(True).train()
 
+        from core.models.anima.local_refiner import prepare_training
+        prepare_training(trainer.transformer)
+
         # Text encoder (Qwen3): always frozen.
         if trainer.text_encoder is not None:
             trainer.text_encoder.requires_grad_(False)
@@ -308,10 +311,13 @@ class AnimaFullParameterAdapter(BaseFullParameterAdapter):
         adapter_params: List[nn.Parameter] = []
         io_params: List[nn.Parameter] = []
         bridge_params: List[nn.Parameter] = []
+        refiner_params: List[nn.Parameter] = []
         for name, p in trainer.transformer.named_parameters():
             if not p.requires_grad:
                 continue
-            if passthrough and name.endswith(".weight_fresh"):
+            if name.startswith("latent_detail_refiner."):
+                refiner_params.append(p)
+            elif passthrough and name.endswith(".weight_fresh"):
                 io_params.append(p)
             elif passthrough and name.startswith("vae_latent_bridge."):
                 bridge_params.append(p)
@@ -348,6 +354,10 @@ class AnimaFullParameterAdapter(BaseFullParameterAdapter):
             groups.append({"params": bridge_params, "lr": base_lr * bridge_factor,
                            "name": "vae_swap_bridge", "component": "unet"})
 
+        if refiner_params:
+            groups.append({"params": refiner_params, "lr": base_lr * float(trainer.config.get(
+                "latent_refiner_lr_factor", TRAINING_DEFAULTS["latent_refiner_lr_factor"])),
+                "name": "latent_detail_refiner", "component": "unet"})
         total = sum(sum(p.numel() for p in g["params"]) for g in groups)
         print(f"[AnimaFullParameterAdapter] {len(groups)} param group(s), "
               f"{total:,} trainable params total "
@@ -412,6 +422,8 @@ class AnimaFullParameterAdapter(BaseFullParameterAdapter):
         }
         from core.models.components.spatial_swap import artifact_metadata
         metadata.update(artifact_metadata(trainer.transformer))
+        from core.models.components.local_refiner import metadata_for
+        metadata.update(metadata_for(trainer.transformer))
 
         # Transformer config JSON (declarative) + component hints. The TE is never
         # embedded (resolved out-of-band by anima_loader); the VAE is embedded only

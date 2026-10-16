@@ -3178,8 +3178,12 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     # tokens. Nothing recalibrates the noise-scale schedule for a patch other
     # than 4 (warned at swap time).
     "sensenova_gen_patch": 0,
-    # Optional latent-cell correction branch. "inherit" never removes a
-    # checkpoint-declared branch; attach/detach are full-fine-tune transitions.
+    # External target-grid branch; attach is an explicit full-FT transition.
+    "latent_refiner": "inherit",
+    "latent_refiner_profile": "",
+    "latent_refiner_training_mode": "joint",
+    "latent_refiner_lr_factor": 1.0,
+    # SenseNova's separate internal-coordinate refiner keeps its own contract.
     "sensenova_latent_refiner": "inherit",
     "sensenova_refiner_width": 0,
     "sensenova_refiner_depth": 0,

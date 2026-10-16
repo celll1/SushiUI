@@ -1394,6 +1394,10 @@ def generate_full_finetune_config(
 
 Generate full fine-tuning configuration YAML (`network.type: full_finetune`).
 Same call shape and same `legacy_kwargs` merge as `generate_lora_config`.
+The optional `latent_refiner`, `latent_refiner_profile`, `latent_refiner_training_mode`
+and `latent_refiner_lr_factor` fields configure the experimental common target-grid branch.
+The initial Anima port and strict attach/resume boundary are defined in the
+[local refiner contract](../../../docs/decisions/LOCAL_LATENT_REFINER_DESIGN.md).
 Differences in what it writes:
 
 - `learning_rate` default `1e-6` (vs `1e-4` for LoRA)

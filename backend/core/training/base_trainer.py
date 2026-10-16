@@ -5599,6 +5599,8 @@ class BaseTrainer(ABC):
         if getattr(self, "_concept_multiplier_active", False):
             from core.training.occurrence_checkpoint import save_pending
             state["occurrence_gradients"] = save_pending(self, all_optimizers(self), step)
+        from core.training.local_refiner import training_state as local_refiner_training_state
+        state["local_refiner_state"] = local_refiner_training_state(self)
         state_serializable = state.copy()
         random_state = state["random_state"]
         state_serializable["random_state"] = {
@@ -5663,6 +5665,8 @@ class BaseTrainer(ABC):
 
         with open(state_file, 'r') as f:
             state = json.load(f)
+        from core.training.local_refiner import guard_resume_state
+        guard_resume_state(self, state)
 
         # Captured here rather than in train()'s two resume branches: both call
         # this, and both then reach the fast-forward through the same helper.
@@ -5844,6 +5848,9 @@ class BaseTrainer(ABC):
         if getattr(self, "is_ming_image_01", False):
             from core.models.ming_image_01.training_resume import capture_runtime, RUNTIME_KEY
             payload[RUNTIME_KEY] = capture_runtime(self)
+        if getattr(self, "_local_refiner_parked", None) is not None:
+            from core.training.local_refiner import PARKED_KEY
+            payload[PARKED_KEY] = self._local_refiner_parked
         # Written to a sidecar and renamed into place: torch.save truncates its
         # target before it writes, so an in-place failure destroys the previous
         # bytes AND leaves a stump -- and a half-written .pt is fatal on resume
@@ -5926,6 +5933,9 @@ class BaseTrainer(ABC):
         except Exception as e:
             if is_cuda_oom_error(e):
                 raise_optimizer_state_load_oom(self, e, optimizer_file.name)
+            from core.training.local_refiner import active_model
+            if active_model(self) is not None:
+                raise OptimizerStateFileUnreadable("Local refiner continuation refuses unreadable optimizer state") from e
             if getattr(self, "optimizer_state_host_resident", False):
                 # The file EXISTS and could not be read. Starting fresh here
                 # discards every moment of the resumed run behind one stdout
@@ -5950,6 +5960,8 @@ class BaseTrainer(ABC):
             queue_runtime(self, payload)
 
         saved_states, fused_save = self._split_saved_optimizer_states(payload)
+        from core.training.local_refiner import prepare_optimizer_states, PARKED_KEY
+        saved_states = prepare_optimizer_states(self, optimizers, saved_states, payload.get(PARKED_KEY))
 
         if len(optimizers) == 1 and len(saved_states) == 1:
             return self._load_one_optimizer_state(
@@ -6324,6 +6336,10 @@ class BaseTrainer(ABC):
             getattr(self, "_optimizer_state_partially_fresh", False) or fresh > 0
         )
         if kept == 0:
+            from core.training.local_refiner import active_model
+            if active_model(self) is not None:
+                optimizer.load_state_dict({"state": {}, "param_groups": live["param_groups"]})
+                return True
             print(f"{self.log_prefix} Named optimizer state load from {label}: "
                   f"no tensor matched; {fresh} start fresh")
             return False
@@ -6527,6 +6543,9 @@ class BaseTrainer(ABC):
         except Exception as e:
             if is_cuda_oom_error(e):
                 raise_optimizer_state_load_oom(self, e, label)
+            from core.training.local_refiner import active_model
+            if active_model(self) is not None:
+                raise RuntimeError("Local refiner continuation refuses an optimizer reset") from e
             print(f"{self.log_prefix} ERROR: Failed to restore optimizer state from {label}: {e}")
             print(f"{self.log_prefix} Continuing with fresh optimizer state")
             return False
@@ -9685,6 +9704,8 @@ class BaseTrainer(ABC):
         cuda_shadow = (self.ema_device == "cuda")
         with torch.no_grad():
             for name, param in self._ema_param_order:
+                if not param.requires_grad:
+                    continue
                 shadow = self.ema_shadow[name]
                 if cuda_shadow:
                     new_val = param.detach().to(dtype=torch.float32, non_blocking=True)
@@ -9700,7 +9721,8 @@ class BaseTrainer(ABC):
         if not getattr(self, "use_ema", False):
             return
         ema_state_file = self.output_dir / f"{self.run_name}_step_{step:06d}_ema_state.pt"
-        torch.save({"decay": self.ema_decay, "shadow": self.ema_shadow}, ema_state_file)
+        torch.save({"decay": self.ema_decay, "shadow": self.ema_shadow,
+                    "step_counter": self._ema_step_counter}, ema_state_file)
         print(f"{self.log_prefix} Saved EMA shadow state to {ema_state_file.name}")
 
     def load_ema_state(self, step: int) -> bool:
@@ -9733,6 +9755,10 @@ class BaseTrainer(ABC):
         try:
             saved = torch.load(ema_state_file, map_location="cpu")
             shadow = saved.get("shadow", {}) if isinstance(saved, dict) else {}
+            from core.training.local_refiner import restore_ema
+            restore_ema(self, shadow)
+            if getattr(getattr(self, "transformer", None), "latent_detail_refiner", None) is not None:
+                self._ema_step_counter = int(saved.get("step_counter", 0))
             restored = 0
             for name, param in self._ema_param_order:
                 if name in shadow:
@@ -9743,6 +9769,9 @@ class BaseTrainer(ABC):
                   f"tensors) from {ema_state_file.name}")
             return True
         except Exception as e:
+            from core.training.local_refiner import active_model
+            if active_model(self) is not None:
+                raise RuntimeError("Local refiner continuation refuses an EMA reset") from e
             print(f"{self.log_prefix} WARNING: Failed to load EMA state: {e} -- "
                   f"re-initializing EMA shadow from current weights")
             return False

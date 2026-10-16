@@ -96,7 +96,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   useEffect(() => {
     if (!trainingDefaults || editRunId) return;
     lastGuidanceLossModelRef.current = null;
-    setParams(prev => ({ ...DEFAULT_PARAMS, ...(trainingDefaults as Partial<TrainingRunCreateRequest>) }));
+    setParams(prev => ({ ...DEFAULT_PARAMS, ...(trainingDefaults as Partial<TrainingRunCreateRequest>),
+      ...Object.fromEntries(Object.entries(prev).filter(([key]) => key.startsWith("latent_refiner"))) }));
   }, [trainingDefaults, editRunId]);
 
   // Back-fill absent preview/topology keys from API defaults; saved values win.
@@ -741,6 +742,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   // refusing, so this is a note next to the control, not a disable.
   const fmModulesUnsupported = unsupportedTrainingFeature("sensenova_train_fm_modules");
   const latentRefinerUnsupported = unsupportedTrainingFeature("sensenova_latent_refiner");
+  const commonRefinerAdvisory = featureAdvisory("latent_refiner");
+  const commonRefinerUnsupported = unsupportedTrainingFeature("latent_refiner");
+  const commonRefinerDefaults = trainingDefaults as Partial<TrainingRunCreateRequest> | null;
   const fmModulesInertReason: string | undefined =
     !trainUnet
       ? "Train U-Net is off, so this run trains the understanding half only. fm_modules is generation-side: the backend warns and trains the decoder Linears alone."
@@ -6194,6 +6198,50 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 </label>
               );
             })}
+          </div>
+        )}
+
+        {commonRefinerAdvisory && trainingMethod === "full_finetune" && (
+          <div className="break-inside-avoid border border-gray-700 rounded p-4 space-y-3">
+            <h3 className="text-sm font-medium text-gray-300">Target-grid Local Refiner</h3>
+            {commonRefinerUnsupported ? <p className="text-xs text-yellow-500">{commonRefinerUnsupported}</p> : (
+              <>
+                <p className="text-xs text-gray-500">Inherit keeps the saved branch. Attach requires a profile and a stopped optimizer boundary.</p>
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="text-xs text-gray-400">State
+                    <select value={params.latent_refiner ?? commonRefinerDefaults?.latent_refiner}
+                      onChange={(e) => updateParam("latent_refiner", e.target.value as TrainingRunCreateRequest["latent_refiner"])}
+                      className="w-full px-2 py-1 bg-gray-700 rounded">
+                      <option value="inherit">Inherit checkpoint</option><option value="attach">Attach / continue</option>
+                    </select>
+                  </label>
+                  <label className="text-xs text-gray-400">Profile
+                    <select value={params.latent_refiner_profile ?? commonRefinerDefaults?.latent_refiner_profile}
+                      onChange={(e) => updateParam("latent_refiner_profile", e.target.value as TrainingRunCreateRequest["latent_refiner_profile"])}
+                      className="w-full px-2 py-1 bg-gray-700 rounded">
+                      <option value="">Inherit saved structure</option>
+                      <option value="image_p2_k128_l4">Image patch 2 · width 128 · depth 4</option>
+                      <option value="image_p2_k256_l4">Image patch 2 · width 256 · depth 4</option>
+                    </select>
+                  </label>
+                  <label className="text-xs text-gray-400">Update scope
+                    <select value={params.latent_refiner_training_mode ?? commonRefinerDefaults?.latent_refiner_training_mode}
+                      onChange={(e) => updateParam("latent_refiner_training_mode", e.target.value as TrainingRunCreateRequest["latent_refiner_training_mode"])}
+                      className="w-full px-2 py-1 bg-gray-700 rounded">
+                      <option value="joint">Existing scope + branch</option><option value="refiner_only">Branch only</option>
+                      <option value="base_only">Existing scope only</option>
+                    </select>
+                  </label>
+                  <label className="text-xs text-gray-400">Branch LR factor
+                    <input type="number" min="0" step="any"
+                      value={params.latent_refiner_lr_factor ?? commonRefinerDefaults?.latent_refiner_lr_factor ?? ""}
+                      onChange={(e) => updateParam("latent_refiner_lr_factor", e.target.value === "" ? undefined : Number(e.target.value))}
+                      className="w-full px-2 py-1 bg-gray-700 rounded" />
+                  </label>
+                </div>
+                <p className="text-xs text-yellow-500">Experimental: native full-grid swap only. Quality acceptance is pending.</p>
+              </>
+            )}
           </div>
         )}
 

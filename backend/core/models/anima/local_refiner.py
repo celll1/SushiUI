@@ -155,7 +155,7 @@ def prepare_training(model):
         raise ValueError("Unknown local refiner training mode")
 
 
-def refine(model, x_t, prediction, hidden, timesteps):
+def refine(model, x_t, prediction, hidden, timesteps, *, tile_shape=None, cancelled=None):
     module = getattr(model, MODULE_NAME, None)
     if module is None:
         return prediction
@@ -164,5 +164,6 @@ def refine(model, x_t, prediction, hidden, timesteps):
     batch = x_t.shape[0]
     if timesteps.shape not in ((batch,), (batch, 1)):
         raise ValueError("Anima local refiner requires the current sigma for every batch item")
-    return module(x_t.squeeze(2), prediction.squeeze(2), hidden.squeeze(1), timesteps.reshape(batch, 1),
+    return module.predict(x_t.squeeze(2), prediction.squeeze(2), hidden.squeeze(1), timesteps.reshape(batch, 1),
+        tile_shape=tile_shape, cancelled=cancelled,
         checkpoint_blocks=any(getattr(b, "gradient_checkpoint_mode", "none") != "none" for b in model.blocks)).unsqueeze(2)

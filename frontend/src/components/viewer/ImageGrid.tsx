@@ -588,6 +588,10 @@ export default function ImageGrid() {
     if (p.sensenova_kv_cache_streaming !== undefined) target.sensenova_kv_cache_streaming = p.sensenova_kv_cache_streaming;
     const mingLayers = Number(p.ming_image_01_layers);
     if (Number.isInteger(mingLayers) && mingLayers >= 1) target.ming_image_01_layers = mingLayers;
+    if (p.anima_partition !== undefined) {
+      try { target.anima_partition = typeof p.anima_partition === "string"
+        ? JSON.parse(p.anima_partition) : p.anima_partition; } catch { /* Ignore malformed external metadata. */ }
+    }
     if (p.ming_image_01_partition !== undefined) {
       try { target.ming_image_01_partition = typeof p.ming_image_01_partition === "string"
         ? JSON.parse(p.ming_image_01_partition) : p.ming_image_01_partition; } catch { /* Ignore malformed external metadata. */ }
@@ -1709,6 +1713,14 @@ export default function ImageGrid() {
                     <pre className="mt-2 whitespace-pre-wrap break-all">{typeof selectedImage.parameters.qwen_image_21_partition_actual === "string"
                       ? selectedImage.parameters.qwen_image_21_partition_actual
                       : JSON.stringify(selectedImage.parameters.qwen_image_21_partition_actual, null, 2)}</pre>
+                  </div>
+                )}
+                {selectedImage.parameters?.anima_partition_actual && (
+                  <div className="border-t border-gray-700 pt-3 text-xs">
+                    <span className="text-gray-400 font-medium">Anima partition layout:</span>
+                    <pre className="mt-2 whitespace-pre-wrap break-all">{typeof selectedImage.parameters.anima_partition_actual === "string"
+                      ? selectedImage.parameters.anima_partition_actual
+                      : JSON.stringify(selectedImage.parameters.anima_partition_actual, null, 2)}</pre>
                   </div>
                 )}
                 {selectedImage.parameters?.ming_image_01_partition_actual && (

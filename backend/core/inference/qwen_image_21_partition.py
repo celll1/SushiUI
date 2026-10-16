@@ -99,20 +99,22 @@ class GenerationPlan:
                             for core, box in zip(self.cores, self.inputs)]}
 
 
-def resolve_partition_plan(value, height, width, *, defaults=None):
+def resolve_partition_plan(value, height, width, *, defaults=None, grid_multiple=2):
     settings = normalize_partition_config(value, defaults=defaults)
     if settings["mode"] == "off":
         return None
-    if height < 2 or width < 2 or height % 2 or width % 2:
-        raise ValueError("Qwen partition canvas requires positive even latent sides")
+    if type(grid_multiple) is not int or grid_multiple < 1:
+        raise ValueError("Partition grid multiple must be a positive integer")
+    if height < grid_multiple or width < grid_multiple or height % grid_multiple or width % grid_multiple:
+        raise ValueError("Partition canvas must align with its positive grid multiple")
     full = Bounds(0, 0, height, width)
     halo = settings["halo_tokens"]
 
     def split(box, axis, ratio):
         length = box.width if axis == "x" else box.height
-        cut = int(math.floor(length * ratio / 2 + 0.5)) * 2
-        if cut < 2 or cut > length - 2:
-            raise ValueError("Qwen partition boundary collapses after 32-pixel snapping")
+        cut = int(math.floor(length * ratio / grid_multiple + 0.5)) * grid_multiple
+        if cut < grid_multiple or cut > length - grid_multiple:
+            raise ValueError("Partition boundary collapses after grid snapping")
         if axis == "x":
             cut += box.left
             return (Bounds(box.top, box.left, box.bottom, cut),

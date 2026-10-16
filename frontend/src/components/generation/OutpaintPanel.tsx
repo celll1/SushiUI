@@ -35,6 +35,7 @@ import MingPromptUpsample from "../common/MingPromptUpsample";
 import { maybeUpsampleMingPrompt } from "@/utils/mingPromptUpsample";
 import QwenPartitionControls from "../common/QwenPartitionControls";
 import MingPartitionControls from "../common/MingPartitionControls";
+import AnimaPartitionControls from "../common/AnimaPartitionControls";
 import { imageDefaultsArchKey } from "@/utils/archConstraints";
 import MingOutputGroups from "../common/MingOutputGroups";
 import MingLayerControls from "../common/MingLayerControls";
@@ -183,6 +184,7 @@ const DEFAULT_PARAMS: OutpaintPanelParams = {
   prompt: "",
   ming_image_01_layers: undefined,
   ming_image_01_partition: undefined,
+  anima_partition: undefined,
   qwen_image_21_partition: undefined,
   negative_prompt: "",
   steps: 20,
@@ -3152,6 +3154,8 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
           width={params.canvas_width} height={params.canvas_height}
           onChange={(qwen_image_21_partition) => setParams(previous => ({ ...previous, qwen_image_21_partition }))} />
       )}
+      <AnimaPartitionControls value={params.anima_partition} width={params.canvas_width} height={params.canvas_height}
+        onChange={anima_partition => setParams(previous => ({ ...previous, anima_partition }))} />
       <MingPartitionControls value={params.ming_image_01_partition} layers={params.ming_image_01_layers}
         width={params.canvas_width} height={params.canvas_height}
         onChange={ming_image_01_partition => setParams(previous => ({ ...previous, ming_image_01_partition }))} />

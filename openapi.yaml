@@ -15302,6 +15302,13 @@ components:
           default: 3
           example: 3
           description: Requested ordered RGBA layers for Ming Layer. The native output also includes one auxiliary canvas, making N+1 frames. Ignored by Design and other architectures; requires a Layer profile and reference image for decomposition.
+        anima_partition:
+          allOf:
+            - $ref: '#/components/schemas/QwenImage21Partition'
+          nullable: true
+          description: Anima-only native partition generation for txt2img, img2img, inpaint and outpaint. Multipart requests encode JSON. Token ceiling and halo use the active target codec's spatial patch grid (2 latent cells per token). Off preserves full-frame execution. Each CFG side assembles tile predictions and hidden context before applying the optional local refiner with exact receptive-field halos. Full-frame attention equivalence is not implied. Prediction caches, guidance wrappers, reference style and rewired backbones are refused.
+          default: {version: 1, mode: 'off', max_target_tokens: 4096, layout: null, halo_tokens: 16}
+          example: {version: 1, mode: manual, max_target_tokens: 4096, layout: {axis: x, ratio: 0.5, first: null, second: null}, halo_tokens: 16}
         ming_image_01_partition:
           allOf:
             - $ref: '#/components/schemas/MingImage01Partition'

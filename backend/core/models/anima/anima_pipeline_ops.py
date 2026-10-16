@@ -607,6 +607,12 @@ def sample_txt2img(
         reference=style_cfg is not None or bool(style_refs))
     cond_transformer = nag_transformer if nag_transformer is not None else transformer
     uncond_transformer = negpip_uncond_transformer if negpip_uncond_transformer is not None else transformer
+    from .partition_generation import generation_model
+    partition_options = dict(cancelled=raise_if_cancelled,
+        wrapped=nag_transformer is not None or negpip_uncond_transformer is not None,
+        reference=style_cfg is not None or bool(style_refs))
+    cond_transformer = generation_model(cond_transformer, spectrum_params, **partition_options)
+    uncond_transformer = generation_model(uncond_transformer, spectrum_params, **partition_options)
     from core.inference.custom_sampling import cfg_schedule_peak
     cfg_peak = cfg_schedule_peak(
         guidance_scale if guidance_scale is not None else 1.0, (advanced_cfg or {}).get("cfg_schedule_type", "constant"),
@@ -889,6 +895,12 @@ def sample_img2img(
         reference=style_cfg is not None or bool(style_refs))
     cond_transformer = nag_transformer if nag_transformer is not None else transformer
     uncond_transformer = negpip_uncond_transformer if negpip_uncond_transformer is not None else transformer
+    from .partition_generation import generation_model
+    partition_options = dict(cancelled=raise_if_cancelled,
+        wrapped=nag_transformer is not None or negpip_uncond_transformer is not None,
+        reference=style_cfg is not None or bool(style_refs))
+    cond_transformer = generation_model(cond_transformer, spectrum_params, **partition_options)
+    uncond_transformer = generation_model(uncond_transformer, spectrum_params, **partition_options)
     from core.inference.custom_sampling import cfg_schedule_peak
     cfg_peak = cfg_schedule_peak(
         guidance_scale if guidance_scale is not None else 1.0, (advanced_cfg or {}).get("cfg_schedule_type", "constant"),
@@ -1117,6 +1129,12 @@ def sample_inpaint(
         reference=style_cfg is not None or bool(style_refs))
     cond_transformer = nag_transformer if nag_transformer is not None else transformer
     uncond_transformer = negpip_uncond_transformer if negpip_uncond_transformer is not None else transformer
+    from .partition_generation import generation_model
+    partition_options = dict(cancelled=raise_if_cancelled,
+        wrapped=nag_transformer is not None or negpip_uncond_transformer is not None,
+        reference=style_cfg is not None or bool(style_refs))
+    cond_transformer = generation_model(cond_transformer, spectrum_params, **partition_options)
+    uncond_transformer = generation_model(uncond_transformer, spectrum_params, **partition_options)
     from core.inference.custom_sampling import cfg_schedule_peak
     cfg_peak = cfg_schedule_peak(
         guidance_scale if guidance_scale is not None else 1.0, (advanced_cfg or {}).get("cfg_schedule_type", "constant"),

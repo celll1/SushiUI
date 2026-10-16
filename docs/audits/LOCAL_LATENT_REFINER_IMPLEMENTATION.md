@@ -11,7 +11,7 @@
 - [Anima port](../../backend/core/models/anima/local_refiner.py): 外部x_tと外部velocity、最後のhidden、
   現在のsigmaだけを受け取る。旧latent座標へ戻す補正経路や教師入力は追加しない。
 - profileは`image_p2_k128_l4` / `image_p2_k256_l4`。native、単一画像、v2 full passthroughに限定する。
-  枝幅k>=target Cを検証する。実partition、rewiring、予測cache、外部adapter等は拒否する。
+  枝幅k>=target Cを検証する。分割学習、rewiring、予測cache、外部adapter等は拒否する。
   source/target codec identityの欠損をchannel形状で代用せず、REPA併用も初回profileでは拒否する。
 - [学習lifecycle](../../backend/core/training/local_refiner.py): refiner_only/joint/base_only、
   named optimizer継続、非active momentsのCPU sidecar保存、shape/class/group照合、EMA保持、pending勾配の遷移拒否。
@@ -74,3 +74,36 @@ frontendは型、送信対象key、保存/編集復元、非同期defaultの保�
 ownerによるbuild/type-checkは未実施。
 P4のmatched品質・production費用評価は別途受入を要する。
 この段階の画質改善や全execution modeのGPU受入を主張しない。
+
+## 追加監査: 非velocity・分割生成
+
+初回実装の不足は、共通prediction宣言に対するloss/sampler試験の浅さと、Animaで実partitionを
+全面拒否していた点だった。共通`predict`を追加し、q補正後のidentity/affine合成を一箇所に集めた。
+affineは係数の有限性を検証し、gain=0のendpointで除算や残差加算を作らない。
+
+| 対象 | 確認・対応範囲 |
+|---|---|
+| epsilon / VP-v / flow両符号 / x0 | 共通枝を更新後、既存`x0_recovery.predict_x0`と独立した解析式の一致を確認 |
+| t=1 clean、noise scale付きx0 | 明示clockを渡し、native x0補正と既存の分母付きvelocity loss/sampler変換を分離して確認 |
+| affine residual | 非ゼロ補正、zero-gain endpoint、非有限係数の拒否 |
+| 共通枝の分割 | 固定されたq/Hに対し、1D/2D/3D、非対称patch、因果軸、mask、FP32/BF16で全体実行と数値一致 |
+| Anima生成 | 新規`anima_partition`でtxt2img/img2img/inpaint。outpaintにも同設定を伝播。CFG各側のtile q/Hを組立後に共通枝を一度適用 |
+| Qwen/Ming生成 | 既存native分割生成を回帰確認。共通refinerの実portは未実装 |
+| その他のarchitecture | 共通refinerの実port・同一canvasのDiT分割生成は本変更の対応範囲に含めない。宣言だけで対応済みとは判定しない |
+| diffusion tile upscale | 既存のpixel cropごとの`generate_img2img`委譲を静的確認。各tileが独立したcanvasで、Animaでは通常のrefiner付きimg2imgへ到達する。全体attentionとの同値性はない |
+
+主回帰184件、GPU staging前の拒否を追加した集中回帰35件が通過（重複を除いて185件）。
+Animaでは非ゼロ枝、oddなpatch canvas、true noise変更への不変性、
+full-canvas noise推定の両bridgeへの切出し、条件側hidden分離、cancel、API/default/OpenAPIを確認した。
+変更backendの構文検証と実importはCUDA未初期化のまま通過した。
+
+追加の小型Anima GPU試験でも、BF16本体＋FP32枝でzero-attachが完全一致し、非ゼロ枝で
+出力が更新され、公開txt2imgの2 step・CFG両側が通過した。共通6 prediction形式の
+全体/halo分割の最大絶対差は2.39e-7。試験processのallocated peakは20,302,336 bytesで、
+公式weight全体の費用測定ではない。run 184は停止せず継続した。
+frontendの型・4経路のmultipart・queue/loop・gallery復元・target格子previewを静的確認し、
+ownerのbuild/type-checkは未実施。稼働backendのrestartは行わず、配信への反映は次回restart時となる。
+
+本体のtile attentionは全体attentionと異なり、分割生成の画質同等性は未受入。
+共通枝の分割はfull q/Hを保持するため、全体canvasのmemoryをゼロにする方式ではない。
+Animaのrefiner付き分割学習は引き続き拒否し、通常学習の経路・run 184の設定は変更しない。

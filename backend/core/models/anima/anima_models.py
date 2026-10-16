@@ -1316,21 +1316,24 @@ class Anima(nn.Module):
     def forward_mini_train_dit(self, x_B_C_T_H_W, timesteps_B_T, crossattn_emb,
                                 fps=None, padding_mask=None, source_attention_mask=None,
                                 t5_input_ids=None, t5_attn_mask=None, alignment_noise=None,
-                                partition_box=None, partition_full_latents=None, partition_full_noise=None):
+                                partition_box=None, partition_full_latents=None, partition_full_noise=None,
+                                return_refiner_inputs=False):
         from contextlib import nullcontext
         refiner = getattr(self, "latent_detail_refiner", None)
         if refiner is not None:
-            if partition_box is not None or getattr(self, "_residual_unet_spec", None):
+            if (partition_box is not None and not return_refiner_inputs) or getattr(self, "_residual_unet_spec", None):
                 raise ValueError("Anima local refiner requires full-grid native execution")
             for name in ("_fbcache", "_style_ctx", "_tread_config", "_blockskip_config", "_block_skip_config"):
                 if getattr(self, name, None):
                     raise ValueError(f"Anima local refiner does not support {name}")
+        if return_refiner_inputs and torch.is_grad_enabled():
+            raise ValueError("Anima refiner input assembly is generation-only")
         frozen = refiner is not None and getattr(self, "local_refiner_training_mode", None) == "refiner_only"
         with torch.no_grad() if frozen else nullcontext():
             result = self._forward_mini_train_dit_base(
                 x_B_C_T_H_W, timesteps_B_T, crossattn_emb, fps, padding_mask, source_attention_mask,
                 t5_input_ids, t5_attn_mask, alignment_noise, partition_box, partition_full_latents, partition_full_noise)
-        if refiner is None:
+        if refiner is None or return_refiner_inputs:
             return result
         from .local_refiner import refine
         prediction, hidden = result

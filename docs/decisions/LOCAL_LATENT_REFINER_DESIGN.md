@@ -83,6 +83,7 @@ sampler_output = prediction_port.to_sampler(q_final, P_final, step)
 
 `q_base`はportが宣言した外部境界までのbridge・noise補完を終えた値である。
 `assemble`は既存のpreconditioning等を一度だけ適用し、出力bridgeを再適用しない。
+実装では`forward`/`forward_tiled`がq_final、`predict`がassembleまでを返す。
 既存の出力補完をqと解析項のどちらが所有するかもportで固定し、二重加算を拒否する。
 loss、reconstruction/debug、定期sample、公開生成が同じ`q_final`から派生することを必須とする。
 `project_context`は枝の学習可能部分であり、本体凍結時もそのno_grad範囲の外で実行する。
@@ -288,14 +289,31 @@ generation一覧とtraining registryを根拠にし、固定されたモデル�
 | img2img/inpaint/reference | 既存condition、既知領域合成、mask、loss対象を維持。t2iへreference入力を追加しない |
 | codec/TE cache、学習buffer | codec/TE出力だけをcache。x_t依存のfeature/q/deltaを再利用しない |
 | checkpointing/block swap/offload | feature lifetime、mixed dtype、枝のbackwardを検証。枝checkpointはnon-reentrant |
-| partition/tiling | 初期profileはfull-grid。実partitionは拒否。full-grid fallbackが全予定bucketで保証される場合だけ受理 |
+| partition/tiling | 共通枝は固定canvasのq/Hと受容野haloで1D/2D/3D分割。Anima生成は各条件側のtile q/Hを組立後に適用。分割学習は初回profileで拒否 |
 | hidden reuse / block skip / prediction cache | bypass、近似、異条件のfeature reuseを個別検証するまで拒否 |
 | LoRA/ReLoRA/ControlNet、外部adapter、compile、量子化本体 | 初回Full FT統合とは別gate。無関係な既存capabilityを変更しない |
 
 非対応はGPUロード前に理由付き拒否し、枝なしへのsilent fallbackは作らない。
 既知のunsupported設定は明示列挙し、新しいforward経路は対応を宣言するまで有効化しない。
-枝だけの将来tilingは固定contextと宣言済みhalo/maskでfull-grid一致を検証する。
-本体をtileごとに再実行して同値とはみなさない。
+共通枝の`tile_shape`は外部latent cell単位、patchの整数倍とする。
+対称軸の必要haloは各側`depth*(kernel-1)`、因果軸は左だけ`2*depth*(kernel-1)`。
+feature切出しもpatch境界へ外向きに揃え、実canvas端以外でpadding値を参照しないcoreだけを採用する。
+固定q/H・同じmaskで、非ゼロ枝の全体実行と数値誤差内の一致を試験する。
+1D/2D/3D、非対称patch、端数tile、BF16入出力、mask、因果性を含む。
+
+本体をtileごとに再実行したattentionと全体attentionの同値性は主張しない。
+Anima生成は現在のfull x_tから推定したnoiseを両bridge境界へ切出し、各tileのq/Hのcoreを
+一つのcanvasへ組み立て、その条件側のrefinerを一度適用する。隣接tileのhiddenもこのcanvasから読む。
+CFG条件間・solver評価間でHを共有しない。全体q/Hの保持分は必要であり、全体attentionの費用削減と
+枝の一時activationの削減を別々に評価する。tileのqへ既に精緻化した値を混ぜて再度補正しない。
+
+`anima_partition`はoff/auto/manualを持つ生成API設定で、token ceiling/haloはswap先のpatch格子単位。
+txt2img/img2img/inpaintと、そのinpaint経路を使うoutpaintへ伝播する。defaultはoffで既存runを変えない。
+同じnoisy canvasを一つのsolver評価内で分割する画像DiT入口は現時点でAnima/Qwen/Mingであり、
+他architectureへ追加された意味ではない。
+Qwen/Mingの既存分割生成には共通refiner portをまだ接続していない。
+既存のdiffusion tile upscaleはpixel cropごとの独立したimg2imgとfeather blendで、
+対応img2img architectureへ委譲する。VAEのtiled encode/decodeとも別経路である。
 
 ## 9. 一般の計算量
 

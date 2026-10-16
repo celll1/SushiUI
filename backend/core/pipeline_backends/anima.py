@@ -311,6 +311,21 @@ class AnimaMixin:
                     "lora_unload_failed")
         return restored
 
+    def _anima_partition_preflight(self, params):
+        from api.param_defaults import GENERATION_DEFAULTS
+        from api.error_handlers import ValidationError
+        from core.models.anima.partition_generation import generation_model, normalize_partition_config
+        if normalize_partition_config(params.get("anima_partition"))["mode"] == "off":
+            return
+        nag_text = params.get("nag_negative_prompt") or params.get("negative_prompt")
+        wrapped = self._anima_negpip_active(params) or (params.get("nag_enable") and nag_text
+            and abs(float(params.get("nag_scale", GENERATION_DEFAULTS["nag_scale"]))-1.) > 1e-5)
+        try:
+            generation_model(self.anima_components["transformer"], params, wrapped=bool(wrapped),
+                reference=bool(params.get("style_transfer") or params.get("style_transfers")))
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from exc
+
     def _anima_rewiring_metadata(self, params, transformer, height, width):
         from api.error_handlers import ValidationError
         from core.inference.fbcache import fbcache_active
@@ -859,6 +874,7 @@ class AnimaMixin:
             raise RuntimeError("Anima components not loaded. Please load an Anima model first.")
 
         print("[Anima] Starting txt2img generation")
+        self._anima_partition_preflight(params)
         self._anima_set_attention_backend(params)
         from core.models.anima.anima_pipeline_ops import (
             sample_txt2img, vae_decode_latents,
@@ -1125,6 +1141,7 @@ class AnimaMixin:
             raise RuntimeError("Anima components not loaded.")
 
         print("[Anima] Starting img2img generation")
+        self._anima_partition_preflight(params)
         self._anima_set_attention_backend(params)
         from core.models.anima.anima_pipeline_ops import (
             sample_img2img, vae_encode_image, vae_decode_latents,
@@ -1389,6 +1406,7 @@ class AnimaMixin:
             raise RuntimeError("Anima components not loaded.")
 
         print("[Anima] Starting inpaint generation")
+        self._anima_partition_preflight(params)
         self._anima_set_attention_backend(params)
         from core.models.anima.anima_pipeline_ops import (
             sample_inpaint, vae_encode_image, vae_decode_latents,

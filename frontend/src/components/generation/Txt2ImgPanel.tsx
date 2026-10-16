@@ -38,6 +38,7 @@ import MingPromptUpsample from "../common/MingPromptUpsample";
 import { maybeUpsampleMingPrompt } from "@/utils/mingPromptUpsample";
 import QwenPartitionControls from "../common/QwenPartitionControls";
 import MingPartitionControls from "../common/MingPartitionControls";
+import AnimaPartitionControls from "../common/AnimaPartitionControls";
 import MingLayerControls from "../common/MingLayerControls";
 import MingOutputGroups from "../common/MingOutputGroups";
 import { imageDefaultsArchKey } from "@/utils/archConstraints";
@@ -102,6 +103,7 @@ const DEFAULT_PARAMS: GenerationParams = {
   prompt: "",
   ming_image_01_layers: undefined,
   ming_image_01_partition: undefined,
+  anima_partition: undefined,
   qwen_image_21_partition: undefined,
   negative_prompt: "",
   steps: 20,
@@ -2412,6 +2414,7 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
         sensenova_kv_cache_streaming: mainParams.sensenova_kv_cache_streaming, // Inherit SenseNova U1.5 per-layer KV cache CPU streaming
         ming_image_01_layers: mainParams.ming_image_01_layers,
         ming_image_01_partition: mainParams.ming_image_01_partition,
+        anima_partition: mainParams.anima_partition,
         qwen_image_21_partition: mainParams.qwen_image_21_partition,
         qwen_image_21_kv_cache: mainParams.qwen_image_21_kv_cache,
         original_size_w: mainParams.original_size_w,
@@ -3527,6 +3530,8 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
           width={params.width} height={params.height}
           onChange={(qwen_image_21_partition) => setParams(previous => ({ ...previous, qwen_image_21_partition }))} />
       )}
+      <AnimaPartitionControls value={params.anima_partition} width={params.width} height={params.height}
+        onChange={anima_partition => setParams(previous => ({ ...previous, anima_partition }))} />
       <MingPartitionControls value={params.ming_image_01_partition} layers={params.ming_image_01_layers}
         width={params.width} height={params.height}
         onChange={ming_image_01_partition => setParams(previous => ({ ...previous, ming_image_01_partition }))} />

@@ -5,16 +5,16 @@ export type Region = { core: Box; input: Box; path: string };
 export type Divider = { box: Box; axis: "x" | "y"; cut: number; path: string };
 export const area = (b: Box) => (b.bottom - b.top) * (b.right - b.left);
 
-function split(b: Box, axis: "x" | "y", ratio: number): [Box, Box, number] {
+function split(b: Box, axis: "x" | "y", ratio: number, multiple: number): [Box, Box, number] {
   const length = axis === "x" ? b.right - b.left : b.bottom - b.top;
-  const offset = Math.floor(length * ratio / 2 + 0.5) * 2;
-  if (offset < 2 || offset > length - 2) throw new Error("Boundary collapses after 32-pixel snapping.");
+  const offset = Math.floor(length * ratio / multiple + 0.5) * multiple;
+  if (offset < multiple || offset > length - multiple) throw new Error("Boundary collapses after grid snapping.");
   const cut = offset + (axis === "x" ? b.left : b.top);
   return axis === "x" ? [{ ...b, right: cut }, { ...b, left: cut }, cut]
     : [{ ...b, bottom: cut }, { ...b, top: cut }, cut];
 }
 
-export function partitionPreview(config: QwenPartitionConfig, height: number, width: number) {
+export function partitionPreview(config: QwenPartitionConfig, height: number, width: number, multiple = 2) {
   if (!Number.isInteger(config.halo_tokens) || config.halo_tokens < 0 || config.halo_tokens % 2) throw new Error("Halo must be a nonnegative even integer.");
   const full: Box = { top: 0, left: 0, bottom: height, right: width };
   const expand = (b: Box): Box => ({ top: Math.max(0, b.top - config.halo_tokens),
@@ -25,7 +25,7 @@ export function partitionPreview(config: QwenPartitionConfig, height: number, wi
   const visit = (b: Box, node: QwenPartitionSplit | null, path: string, depth: number) => {
     if (!node) { regions.push({ core: b, input: expand(b), path }); return; }
     if (depth > 8 || dividers.length >= 63) throw new Error("Layout exceeds 64 regions / depth 8.");
-    const [first, second, cut] = split(b, node.axis, node.ratio);
+    const [first, second, cut] = split(b, node.axis, node.ratio, multiple);
     dividers.push({ box: b, axis: node.axis, cut, path });
     visit(first, node.first, path + "0", depth + 1);
     visit(second, node.second, path + "1", depth + 1);
@@ -44,8 +44,8 @@ export function partitionPreview(config: QwenPartitionConfig, height: number, wi
         const b = region.core;
         const axis = b.right - b.left >= b.bottom - b.top ? "x" : "y";
         let pair: [Box, Box, number];
-        try { pair = split(b, axis, 0.5); }
-        catch { pair = split(b, axis === "x" ? "y" : "x", 0.5); }
+        try { pair = split(b, axis, 0.5, multiple); }
+        catch { pair = split(b, axis === "x" ? "y" : "x", 0.5, multiple); }
         regions.splice(index, 1, ...pair.slice(0, 2).map((core, i) => ({ core: core as Box,
           input: expand(core as Box), path: region.path + i })));
       }

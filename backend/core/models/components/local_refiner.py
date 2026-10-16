@@ -5,6 +5,7 @@ from dataclasses import asdict, dataclass
 import hashlib
 import json
 import math
+from itertools import product
 from typing import Mapping
 
 import torch
@@ -83,6 +84,8 @@ class PredictionPort:
             value = torch.as_tensor(value, device=x_t.device, dtype=torch.float32)
             if value.shape != (x_t.shape[0],):
                 raise ValueError("Affine coefficients must have one value per batch item")
+            if not torch.isfinite(value).all():
+                raise ValueError("Affine coefficients must be finite")
             coefficients.append(value.reshape(-1, *([1] * (x_t.ndim - 1))))
         return (coefficients[0] * x_t.float() + coefficients[1] * q.float()).to(q.dtype)
 
@@ -235,6 +238,49 @@ class LocalLatentRefiner(nn.Module):
                          if checkpoint_blocks and torch.is_grad_enabled() else block(value, embedding, mask))
             delta = self.out(value) * mask
             return (q_base.float() + delta).to(q_base.dtype)
+
+    def forward_tiled(self, x_t, q_base, hidden, step_context, *, tile_shape, valid_mask=None,
+                      cancelled=None):
+        """Refine fixed full-canvas inputs with patch-aligned receptive-field halos."""
+        s, grid = self.spec, x_t.shape[2:]
+        if (len(tile_shape) != len(s.patch) or len(grid) != len(s.patch)
+                or any(type(n) is not int or n < 1 or n % p for n, p in zip(tile_shape, s.patch))):
+            raise ValueError("Local refiner tile shape must use positive patch-aligned cells")
+        if (x_t.shape != q_base.shape or x_t.shape[1] != s.grid.channels
+                or hidden.shape != (x_t.shape[0], *(n//p for n, p in zip(grid, s.patch)), s.feature_width)
+                or any(n < 1 or n % p for n, p in zip(grid, s.patch))):
+            raise ValueError("Local refiner tiled inputs must match the full target canvas")
+        if valid_mask is not None and (valid_mask.shape != (x_t.shape[0], 1, *grid)
+                or valid_mask.dtype != torch.bool or valid_mask.device != x_t.device):
+            raise ValueError("Local refiner valid mask must be boolean [B,1,*grid]")
+        output = torch.empty_like(q_base)
+        for start in product(*(range(0, n, size) for n, size in zip(grid, tile_shape))):
+            if cancelled is not None:
+                cancelled()
+            end = tuple(min(n, a+size) for n, a, size in zip(grid, start, tile_shape))
+            lo, hi = [], []
+            for axis, (a, b, n, p, kernel) in enumerate(zip(start, end, grid, s.patch, s.kernel)):
+                radius = s.depth * (kernel-1)
+                left, right = (2*radius, 0) if axis == s.causal_axis else (radius, radius)
+                lo.append(max(0, a-left)//p*p)
+                hi.append(min(n, (b+right+p-1)//p*p))
+            box = (slice(None), slice(None), *(slice(a, b) for a, b in zip(lo, hi)))
+            features = (slice(None), *(slice(a//p, b//p) for a, b, p in zip(lo, hi, s.patch)), slice(None))
+            value = self(x_t[box], q_base[box], hidden[features], step_context,
+                         None if valid_mask is None else valid_mask[box])
+            core = (slice(None), slice(None), *(slice(a, b) for a, b in zip(start, end)))
+            crop = (slice(None), slice(None), *(slice(a-l, b-l) for a, b, l in zip(start, end, lo)))
+            output[core] = value[crop]
+        return output
+
+    def predict(self, x_t, q_base, hidden, step_context, valid_mask=None, *, tile_shape=None,
+                skip=None, gain=None, cancelled=None, checkpoint_blocks=False):
+        if tile_shape is None:
+            q = self(x_t, q_base, hidden, step_context, valid_mask, checkpoint_blocks=checkpoint_blocks)
+        else:
+            q = self.forward_tiled(x_t, q_base, hidden, step_context, tile_shape=tile_shape,
+                                   valid_mask=valid_mask, cancelled=cancelled)
+        return self.spec.prediction.assemble(x_t, q, skip=skip, gain=gain)
 
 
 def create_refiner(spec, *, seed):

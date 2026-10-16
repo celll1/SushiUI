@@ -18,6 +18,17 @@ def component_paths(path, *, text_encoder_path=None, vae_path=None):
     if root.name=='transformer' and (root.parent/'transformer/config.json').is_file():root=root.parent
     if not (root/'transformer/config.json').is_file() and not path.is_file():
         raise ValueError('Select a MOSS Base/SFT package, not the shared model container')
+    sidecar=path.with_name(path.name+'.components.json')
+    if path.is_file() and sidecar.is_file():
+        locators=json.loads(sidecar.read_text(encoding='utf-8-sig'))
+        if set(locators)!={'format','text_encoder','vae'} or locators['format']!='moss-components-v1':
+            raise ValueError('Invalid MOSS saved component locator schema')
+        def resolve(value):
+            if not isinstance(value,str) or not value:raise ValueError('Invalid MOSS component locator')
+            locator=Path(value)
+            return locator if locator.is_absolute() else path.parent/locator
+        if text_encoder_path is None:text_encoder_path=resolve(locators['text_encoder'])
+        if vae_path is None:vae_path=resolve(locators['vae'])
     local_te=root/'text_encoder'
     shared=root.parent/'shared'
     te=Path(text_encoder_path).resolve() if text_encoder_path else (local_te if local_te.is_dir() else shared/'text_encoder')

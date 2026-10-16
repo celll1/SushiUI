@@ -181,3 +181,28 @@ def test_saved_png_retains_moss_options_and_effective_metadata(manager,tmp_path,
         replay=json.loads(saved.info['sushi_parameters'])
         assert replay['moss_image_options']==values['moss_image_options']
         assert replay['seed']==14 and replay['width']==48
+
+
+def test_production_lora_strength_step_range_and_cancel_restoration(manager,tmp_path):
+    from safetensors.torch import save_file
+    from core.adapters import CompositeAdapterLayer,LoRALinearLayer
+    from core.models.moss_image.lora import flatten_to_key
+    target=manager.moss_image_components['transformer'].layers[0].proj['q']
+    stem=flatten_to_key('layers.0.proj.q')
+    file=tmp_path/'probe.safetensors'
+    torch.manual_seed(8)
+    save_file({stem+'.lora_down.weight':torch.randn(4,target.in_features),
+               stem+'.lora_up.weight':torch.randn(target.out_features,4),
+               stem+'.alpha':torch.tensor(4.)},str(file),metadata={'model_type':'moss_image'})
+    original,_,_=manager.generate_txt2img(params())
+    off,_,_=manager.generate_txt2img(params(loras=[{'path':str(file),'strength':0.}]))
+    on,_,_=manager.generate_txt2img(params(loras=[{'path':str(file),'strength':.8}]))
+    weighted,_,_=manager.generate_txt2img(params(loras=[{'path':str(file),'strength':.8,'unet_layer_weights':{'MMB00':0.}}]))
+    ranged,_,_=manager.generate_txt2img(params(loras=[{'path':str(file),'strength':.8,'step_range':[1000,1000]}]))
+    assert original[0].tobytes()==off[0].tobytes()==ranged[0].tobytes()==weighted[0].tobytes()
+    assert original[0].tobytes()!=on[0].tobytes()
+    def progress(*event):manager.cancel_requested=True
+    with pytest.raises(RuntimeError,match='cancelled'):
+        manager.generate_txt2img(params(loras=[{'path':str(file),'strength':.8}]),progress_callback=progress)
+    assert not any(isinstance(layer,(CompositeAdapterLayer,LoRALinearLayer))
+                   for layer in manager.moss_image_components['transformer'].modules())

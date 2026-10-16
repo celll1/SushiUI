@@ -91,6 +91,12 @@ def _attention(q, k, v, rope, heads):
     return F.scaled_dot_product_attention(q.to(v.dtype), k.to(v.dtype), v).transpose(1, 2).flatten(2)
 
 
+def _activation_dtype(module):
+    while hasattr(module, 'original_module'):
+        module = module.original_module
+    return getattr(module, 'compute_dtype', module.weight.dtype)
+
+
 class _TextBlock(nn.Module):
     def __init__(self, dim, ffn_dim, heads):
         super().__init__()
@@ -118,7 +124,7 @@ class _TextProjection(nn.Module):
         self.blocks = nn.ModuleList([_TextBlock(dim, ffn_dim, heads) for _ in range(2)])
 
     def forward(self, x, rope):
-        x = self.proj(x.to(self.proj.weight.dtype))
+        x = self.proj(x.to(_activation_dtype(self.proj)))
         for block in self.blocks:
             x = block(x, rope)
         return x
@@ -139,7 +145,7 @@ class _Block(nn.Module):
     def forward(self, x, rope, modulation):
         shift_a, scale_a, gate_a, shift_f, scale_f, gate_f = modulation.unbind(1)
         y = self.norm1(x) * (1 + scale_a[:, None]) + shift_a[:, None]
-        dtype = getattr(self.proj['q'], 'compute_dtype', self.proj['q'].weight.dtype)
+        dtype = _activation_dtype(self.proj['q'])
         y = y.to(dtype)
         q = self.q_norm(self.proj['q'](y).unflatten(-1, (self.heads, -1))).flatten(2)
         k = self.k_norm(self.proj['k'](y).unflatten(-1, (self.heads, -1))).flatten(2)
@@ -205,9 +211,18 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
         self.time_embedding = nn.Sequential(nn.Linear(freq_dim, dim), nn.SiLU(), nn.Linear(dim, dim))
         self.shared_block_modulation = nn.Linear(dim, 6 * dim)
         self.layers = nn.ModuleList([_Block(dim, ffn_dim, num_heads) for _ in range(num_layers)])
+        self.gradient_checkpointing = False
         self.final_norm_video = _RMSNorm(dim)
         self.final_linear_video = nn.Linear(dim, latent_channels, bias=False)
         self.video_head_modulation = nn.Linear(dim, 2 * dim)
+
+    def enable_gradient_checkpointing(self, gradient_checkpointing_func=None):
+        if gradient_checkpointing_func is not None:
+            raise ValueError('MOSS uses non-reentrant joint-block checkpointing')
+        self.gradient_checkpointing = True
+
+    def disable_gradient_checkpointing(self):
+        self.gradient_checkpointing = False
 
     def load_training_state_dict(self, state_dict, *, prefix=''):
         """Load a consolidated raw/EMA model mapping, strictly; no silent key drops."""
@@ -237,26 +252,30 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
         freq = 10000 ** (-torch.arange(half, device=times.device, dtype=torch.float64) / half)
         phase = times.double()[:, None] * freq
         embedding = torch.cat((phase.cos(), phase.sin()), -1).float()
-        time = self.time_embedding(embedding.to(self.time_embedding[0].weight.dtype)).float()
-        mod = self.shared_block_modulation(time.to(self.shared_block_modulation.weight.dtype)).view(batch, 6, -1)
-        head = self.video_head_modulation(time.to(self.video_head_modulation.weight.dtype)).view(batch, 2, -1)
+        time = self.time_embedding(embedding.to(_activation_dtype(self.time_embedding[0]))).float()
+        mod = self.shared_block_modulation(time.to(_activation_dtype(self.shared_block_modulation))).view(batch, 6, -1)
+        head = self.video_head_modulation(time.to(_activation_dtype(self.video_head_modulation))).view(batch, 2, -1)
         outputs = []
         for index in range(batch):
             context = encoder_hidden_states[index:index + 1, mask[index].bool()]
             if context.shape[1] == 0:
                 raise ValueError('Each sample needs at least one valid text token.')
             video = hidden_states[index:index + 1].flatten(2).transpose(1, 2)
-            video = self.video_embedder(video.to(self.video_embedder.weight.dtype).contiguous())
+            video = self.video_embedder(video.to(_activation_dtype(self.video_embedder)).contiguous())
             # Match the reference activation dtype under fp32 weights + autocast.
             rope = self.rope(height, width, context.shape[1], hidden_states.device).to(video.dtype)
             text = self.text_embedder(context, rope[:, height * width:])
             x = torch.cat((video, text), 1)
             for layer_index, layer in enumerate(self.layers):
                 if layer_index not in skip_layers:
-                    x = layer(x, rope, mod[index:index + 1])
+                    if self.training and self.gradient_checkpointing and torch.is_grad_enabled():
+                        from torch.utils.checkpoint import checkpoint
+                        x = checkpoint(layer, x, rope, mod[index:index + 1], use_reentrant=False)
+                    else:
+                        x = layer(x, rope, mod[index:index + 1])
             x = self.final_norm_video(x[:, :height * width].to(self.final_norm_video.weight.dtype))
             x = x * (1 + head[index:index + 1, 1, None]) + head[index:index + 1, 0, None]
-            x = self.final_linear_video(x.to(self.final_linear_video.weight.dtype))
+            x = self.final_linear_video(x.to(_activation_dtype(self.final_linear_video)))
             outputs.append(x.transpose(1, 2).reshape(1, -1, height, width))
         sample = torch.cat(outputs)
         return Transformer2DModelOutput(sample=sample) if return_dict else (sample,)

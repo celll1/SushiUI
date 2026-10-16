@@ -108,6 +108,14 @@ def classify_lora_keys(keys, metadata=None) -> Dict[str, Any]:
             blocks.add("BASE")
         return {"arch": arch, "blocks": _sort_lora_blocks(blocks)}
 
+    if any(re.match(r'lora_unet_layers__\d+__proj__',key) or key.startswith('lora_unet_text_embedder__') for key in keys):
+        from core.models.moss_image.lora import block_name
+        for key in keys:
+            stem=key.split('.',1)[0]
+            path=stem.removeprefix('lora_unet_').replace('__','.')
+            blocks.add(block_name(path))
+        return classified('moss_image')
+
     # Qwen-Image 2.1 intentionally targets the same main-block attention
     # leaves as Krea 2, so its trainer metadata is the only unambiguous tag.
     declared_arch = str((metadata or {}).get("model_type", "")).strip().lower()

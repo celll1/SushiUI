@@ -469,6 +469,7 @@ ARCH_DISPLAY_NAMES: Dict[str, str] = {
     "sensenova_sdxl_chimera": "SenseNova SDXL Chimera",
     "qwen_image_21": "Qwen-Image 2.1",
     "ming_image_01": "Ming-Image 0.1",
+    "moss_image": "MOSS-Image",
 }
 
 

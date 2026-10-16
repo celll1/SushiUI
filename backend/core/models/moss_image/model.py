@@ -65,8 +65,10 @@ def _package_files(path: Path):
         index = root / "diffusion_pytorch_model.safetensors.index.json"
         return root, config, index if index.is_file() else root / "diffusion_pytorch_model.safetensors"
     if path.name.endswith(".index.json"):
-        config = validate_config(json.loads((path.parent / "config.json").read_text(encoding="utf-8-sig")))
-        return path.parent, config, path
+        index = json.loads(path.read_text(encoding="utf-8-sig"))
+        declared = index.get("metadata", {}).get("moss_image_config")
+        value = json.loads(declared) if declared is not None else json.loads((path.parent / "config.json").read_text(encoding="utf-8-sig"))
+        return path.parent, validate_config(value), path
     with safe_open(str(path), framework="pt", device="cpu") as handle:
         metadata = handle.metadata() or {}
     if metadata.get("model_type") != "moss_image":

@@ -12,7 +12,7 @@ from .vendor.pipeline_moss_image import _validate_skip_layers
 def sample_latents(model, scheduler, positive, positive_mask, *, negative, negative_mask,
                    height, width, steps, cfg, generator, uncond_skip_layers,
                    slg_layers, slg_scale, slg_start, slg_stop, source=None,
-                   strength=None, mask=None, progress=None, cancel_check=None):
+                   strength=None, mask=None, progress=None, cancel_check=None, before_step=None):
     if any(type(value) is not int or value < 1 for value in (height,width,steps)) or height%16 or width%16:
         raise ValueError('MOSS dimensions/steps must be positive integers; dimensions aligned to16')
     if isinstance(cfg,bool) or not isinstance(cfg,(int,float)) or not math.isfinite(cfg) or cfg<0:
@@ -53,6 +53,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
     latents=noise if source is None else (1-sigmas[0])*source+sigmas[0]*noise
     for index,time in enumerate(times):
         cancel_check()
+        if before_step is not None:before_step(index,len(times))
         fraction=(start+index)/len(scheduler.timesteps)
         active=slg_start<=fraction<slg_stop
         conditional=model(latents,time,positive,positive_mask).sample.float()

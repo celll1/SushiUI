@@ -10,9 +10,9 @@ Pinned sources and the full intended scope are in
 | Native DiT / schedule | Strict native loader,42 joint blocks, SiTU, exact nearest-grid Euler and centered FP32 RoPE | Broader numerical/quality comparisons |
 | INT8 ConvRot / acquisition | Base/SFT each262 eligible Linears, verified sharded readback/strict CPU load; shared packed Qwen, tokenizer and VAE complete; source staging removed | Broader quantization quality comparison without retaining complete originals |
 | Conditioning | Real Qwen3.5 unpadded thinking-template encoding, shared FLUX.2 BN/outer-pack codec, local-only assembly | Prompt cache and optional TE training integration |
-| Generation | Production ModelLoader/manager, txt2img/img2img/inpaint/outpaint; native CFG/negative skip/positive SLG, seed/batch, previews/cancel, phase CPU offload and VAE tiling | Additional shared samplers, adapters/control/reference, caches, attention/memory/topology features |
+| Generation | Production ModelLoader/manager, txt2img/img2img/inpaint/outpaint; native CFG/negative skip/positive SLG, ordinary LoRA, seed/batch, previews/cancel, phase CPU offload and VAE tiling | Additional shared samplers, Control/reference, caches, attention/memory/topology features |
 | API / metadata | Schema-owned native defaults/overlay; all four multipart endpoints and OpenAPI; PNG effective settings/provenance and gallery replay | Live branch REST/UI acceptance; shared feature expansion |
-| Training / options | No accidental SD fallback: API refuses MOSS training before run creation | Full/LoRA/ReLoRA/Control, per-field census, shared spine, auxiliaries/memory/topology and stochastic resume proof |
+| Training / options | LoRA/Full adapter updates and single/sharded export foundations verified; official Base GPU LoRA update/restore/frozen hash proof; API still refuses MOSS training before run creation | Shared trainer/dataset wiring, ReLoRA/Control, per-field census, auxiliaries/memory/topology and stochastic resume proof |
 | Frontend | Four panels, native controls with validation, schema defaults, transport/queue/replay and model-switch static review | Owner build/type-check and interactive acceptance |
 
 ## Production generation wiring
@@ -40,6 +40,17 @@ The official-weight GPU probes and their precise scope are recorded in
 The server is never restarted or loaded by the standalone probes. Main's
 uncommitted Anima/U-Net development remains separate; topology is still a later
 MOSS integration task.
+
+## Adapter / full-checkpoint foundation
+
+[Adapter audit](../audits/MOSS_IMAGE_ADAPTER_FOUNDATION_2026_10.md) records91
+passing Python cases, generation strength/ranges/block weights/cancel restoration,
+native and packed adapter updates, single/sharded Full checkpoints and the bounded
+actual Base GPU gradient proof. MOSS reuses the existing shared mixed-activation
+LoRA branch; no alternate adapter algebra is introduced. This opens ordinary
+adapter generation, while the public training API remains gated until shared
+spine integration. Full packed-base training requires the existing explicit
+`full_finetune_dequantize_int8_base` option; it never attempts to train INT8 codes.
 
 ## Foundation verification
 

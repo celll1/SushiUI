@@ -33,8 +33,8 @@ class MossImageMixin:
         options=normalize_options(values['moss_image_options'],depth=len(model.layers))
         if values['sampler']!='euler':raise ValidationError('MOSS currently accepts its native Euler sampler')
         if values['schedule_type']!='uniform':raise ValidationError('MOSS uses its shifted nearest-training-grid schedule')
-        if values.get('loras') or values.get('controlnets') or values.get('ref_images'):
-            raise ValidationError('MOSS adapter/reference generation integration is pending')
+        if values.get('controlnets') or values.get('ref_images'):
+            raise ValidationError('MOSS control/reference generation integration is pending')
         width,height,batch,steps=(values[key] for key in ('width','height','batch_size','steps'))
         if any(type(value) is not int or value<1 for value in (width,height,batch,steps)) or width%16 or height%16:
             raise ValidationError('MOSS dimensions/steps/batch must be positive integers; dimensions aligned to16')
@@ -64,7 +64,14 @@ class MossImageMixin:
         device=torch.device(self.device)
         components=self.moss_image_components
         te,vae=components['text_encoder'],components['vae']
+        from core.models.moss_image.lora import make_session,component
+        from core.extensions.lora_manager import lora_manager
+        def warn(message,code):
+            from api.generation_status import add_warning
+            add_warning(message,code=code)
+        session=make_session(lora_manager._resolve_lora_path,warn)
         try:
+            session.load(values.get('loras'),[component(model)])
             if values['vae_tiling']:vae.enable_tiling()
             else:vae.disable_tiling()
             te_device='cpu' if values['cpu_text_encoding'] else device
@@ -101,7 +108,8 @@ class MossImageMixin:
                 height=height,width=width,steps=steps,cfg=cfg,generator=generators,
                 uncond_skip_layers=options['uncond_skip_layers'],slg_layers=options['slg_layers'],
                 slg_scale=options['slg_scale'],slg_start=options['slg_start'],slg_stop=options['slg_stop'],
-                source=source,strength=strength,mask=mask,progress=progress,cancel_check=cancel)
+                source=source,strength=strength,mask=mask,progress=progress,cancel_check=cancel,
+                before_step=session.set_step)
             model.to('cpu')
             cancel()
             vae.to(device)
@@ -111,7 +119,8 @@ class MossImageMixin:
             if mask_image is not None:images=[Image.composite(image,init_image,mask_image) for image in images]
             return images,seed,seed
         finally:
-            for component in (model,te,vae):component.to('cpu')
+            session.release()
+            for item in (model,te,vae):item.to('cpu')
             if device.type=='cuda':torch.cuda.empty_cache()
 
     def _generate_txt2img_moss_image(self,params,progress_callback=None,step_callback=None):

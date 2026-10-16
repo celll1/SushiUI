@@ -1,0 +1,100 @@
+"""MOSS adapters own trainable branches and checkpoint serialization."""
+import torch.nn as nn
+from core.models.moss_image.lora import iter_targets,flatten_to_key
+from core.adapters import is_adapter_covered, MiniMaxH3LoRALinearLayer
+from .base_adapter import (BaseLoRAAdapter, BaseFullParameterAdapter, LORA_COMPONENT_UNET,LORA_COMPONENT_ADAPTER,
+    resolve_component_lr)
+
+
+class MossImageLoRAAdapter(BaseLoRAAdapter):
+    LORA_LAYER_CLS=MiniMaxH3LoRALinearLayer
+    def apply_lora_to_unet(self,lora_layers):
+        from core.models.common.quantized_frozen_training import enable_frozen_training_fused
+        enable_frozen_training_fused(self.trainer.transformer,label='MOSS frozen ConvRot')
+        count=0
+        train_dit=bool(self.trainer.train_unet)
+        choice=self.trainer.config.get('train_adapter')
+        train_bridge=train_dit if choice is None else bool(choice)
+        for path,parent,slot,current in iter_targets(self.trainer.transformer):
+            bridge=path.startswith('text_embedder.')
+            if not (train_bridge if bridge else train_dit) or is_adapter_covered(current):continue
+            name=flatten_to_key(path)
+            branch=self.build_branch(current,name)
+            if isinstance(parent,nn.ModuleDict):parent[slot]=branch
+            else:setattr(parent,slot,branch)
+            self.register_lora_layer(lora_layers,name,branch,LORA_COMPONENT_ADAPTER if bridge else LORA_COMPONENT_UNET)
+            count+=1
+        return count
+
+    def apply_lora_to_text_encoders(self,lora_layers):
+        if self.trainer.train_text_encoder:
+            raise ValueError('MOSS Qwen encoder training is not connected yet')
+        return 0
+
+    def arch_param_groups(self,lora_layers):
+        def dit_lr():return resolve_component_lr(self.trainer,'unet_lr',label='MOSS DiT')
+        def bridge_lr():
+            value=self.trainer.config.get('adapter_lr')
+            return dit_lr() if value is None else float(value)
+        return self.component_param_groups(lora_layers,{LORA_COMPONENT_UNET:dit_lr,LORA_COMPONENT_ADAPTER:bridge_lr})
+
+    def checkpoint_metadata(self,lora_layers,step,epoch):
+        return {'model_type':'moss_image','moss_lora_layout':'paths-v1','step':str(step),'epoch':str(epoch),
+                'format':'pt','lora_rank':str(self.lora_rank),'lora_alpha':str(self.lora_alpha)}
+
+
+class MossImageFullParameterAdapter(BaseFullParameterAdapter):
+    def prepare_models_for_training(self):
+        from core.models.common.convrot_int8_linear import materialize_convrot_linears
+        from .base_adapter import reject_quantized_base
+        trainer=self.trainer
+        if trainer.train_text_encoder:
+            raise ValueError('MOSS Qwen encoder training is not connected yet')
+        if trainer.config.get('full_finetune_dequantize_int8_base'):
+            count=materialize_convrot_linears(trainer.transformer,trainer.weight_dtype)
+            trainer.moss_full_dequantized_from_int8=bool(count)
+        reject_quantized_base(trainer.transformer,model_label='MOSS full fine-tuning')
+        train_dit=bool(trainer.train_unet)
+        choice=trainer.config.get('train_adapter')
+        trainer.transformer.to(dtype=trainer.weight_dtype).requires_grad_(train_dit).train()
+        trainer.transformer.text_embedder.requires_grad_(train_dit if choice is None else bool(choice))
+        trainer.text_encoder.requires_grad_(False).eval()
+        trainer.vae.requires_grad_(False).eval()
+        if trainer.gradient_checkpointing:trainer.transformer.enable_gradient_checkpointing()
+
+    def arch_param_groups(self):
+        from .base_adapter import reject_quantized_base
+        reject_quantized_base(self.trainer.transformer,model_label='MOSS full fine-tuning')
+        bridge=self.trainer.transformer.text_embedder
+        bridge_ids={id(p) for p in bridge.parameters()}
+        dit=[p for p in self.trainer.transformer.parameters() if p.requires_grad and id(p) not in bridge_ids]
+        text=[p for p in bridge.parameters() if p.requires_grad]
+        lr=resolve_component_lr(self.trainer,'unet_lr',label='MOSS DiT')
+        bridge_lr=self.trainer.config.get('adapter_lr')
+        return [dict(params=params,lr=rate,name=name,component=name)
+            for params,rate,name in ((dit,lr,'unet'),(text,lr if bridge_lr is None else float(bridge_lr),'adapter')) if params]
+
+    def write_checkpoint(self,step,epoch,output_path):
+        import json
+        from pathlib import Path
+        from core.models.common.quantized_export import ShardWriter,DEFAULT_EXPORT_SHARD_BYTES
+        from core.models.moss_image.model import CONFIG_FIELDS
+        from .base_adapter import reject_quantized_base
+        model=self.trainer.transformer
+        reject_quantized_base(model,model_label='MOSS full export')
+        paths=self.trainer.moss_image_component_paths
+        locators={key:str(Path(paths[key]).resolve()) for key in ('text_encoder','vae')}
+        if not all(Path(value).is_dir() for value in locators.values()):
+            raise ValueError('MOSS full checkpoint requires resolvable local TE/VAE component locators')
+        config={key:model.config[key] for key in CONFIG_FIELDS}
+        metadata=dict(model_type='moss_image',moss_image_config=json.dumps(config),step=str(step),epoch=str(epoch),
+            moss_full_dequantized_from_int8=str(bool(getattr(self.trainer,'moss_full_dequantized_from_int8',False))).lower())
+        writer=ShardWriter(str(output_path),metadata,DEFAULT_EXPORT_SHARD_BYTES)
+        try:
+            for key,value in model.state_dict().items():writer.add(key,value.detach().to('cpu',copy=True).contiguous())
+            written=Path(writer.close())
+        except BaseException:
+            writer.abort()
+            raise
+        written.with_name(written.name+'.components.json').write_text(json.dumps({'format':'moss-components-v1',**locators},indent=2)+'\n')
+        return written

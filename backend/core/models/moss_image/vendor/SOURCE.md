@@ -9,5 +9,5 @@ Apache-2.0. LICENSE is retained from OpenMOSS/MOSS-Image code revision
 `c1355e6b1986dfe8fba3c0455783a05899212342`.
 Source: https://github.com/OpenMOSS/MOSS-Image/blob/c1355e6b1986dfe8fba3c0455783a05899212342/LICENSE
 
-Modification: `_Block.forward` uses the packed Linear `compute_dtype` when present instead of casting activations to INT8 storage dtype. Floating execution is unchanged.
+Modifications: activation casts resolve the original Linear compute dtype through shared adapter wrappers, preserving floating behavior and avoiding INT8 activation casts. Optional non-reentrant joint-block gradient checkpointing is disabled for inference and by default.
 The supplied pipeline is a reference, not a registered SushiUI backend.

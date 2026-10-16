@@ -1,0 +1,37 @@
+# MOSS-Image integration status
+
+Updated 2026-10-17. This is an implementation table, not a completion claim.
+Pinned sources and the full intended scope are in
+[MOSS_IMAGE_IMPLEMENTATION_PLAN.md](MOSS_IMAGE_IMPLEMENTATION_PLAN.md).
+
+| Surface | Implemented / verified | Remaining work |
+|---|---|---|
+| Source and licenses | Dedicated `codex/moss-image` from committed main `d97dd767`; code and both weight LICENSE files inspected as Apache-2.0 | Retain per-artifact licenses/provenance in deployment |
+| Native DiT / schedule | Pinned upstream 42-block architecture and nearest-grid Euler; strict config, local single/sharded loader and tensor signature | Production model-type detection and component loader wiring |
+| Model contracts | Tiny actual forward/backward, variable-length mask exclusion, layer skip/invalid indices, derived FP32 RoPE, native state reload and scheduler reference | Actual-weight inference and broader numerical acceptance |
+| INT8 ConvRot | Actual Linear inventory; joint/text-refinement layers with K divisible by256; keep IO/time/modulation floating; strict marker/shape/positive-scale validation and FP32 scales | Official Base/SFT conversion and actual GPU validation |
+| Streaming acquisition | Revision/LFS SHA verification, task-owned staging, converted readback/hash, original deletion after replacement; idempotent rerun/corruption refusal tested against in-memory HTTP fixtures | Official download/deployment receipt |
+| TE / tokenizer / VAE | Qwen3.5 / AutoencoderKLFlux2 available in installed venv; published Base/SFT shared components have matching blob/LFS identities | Shared local resolution, TE quantization/module inventory, prompt cache and codec wiring |
+| Generation / metadata | Native reference pipeline vendored for comparison | Shared generation backend, operations, preview/cancel, metadata replay and UI |
+| Training / options | Shared-spine integration and all-field feasibility review planned | Full/LoRA/ReLoRA/Control, per-field census, auxiliaries/memory/topology and restore evidence |
+| Frontend | No production capability declarations opened prematurely | Types/defaults/panels/training controls/static review; owner build/type-check |
+
+## Foundation verification
+
+`backend/tests/moss_image_native_test.py`: **26 passed**. Python compilation and
+real `core.models.moss_image.model`, `conversion` and `api.routes` imports pass;
+the CPU harness asserts CUDA remains uninitialized. The loaded native state is
+byte-equal; FP32 CPU forward reload and per-sample/batched comparisons use
+absolute tolerance1e-6 due to CPU GEMM layout/batch rounding. Masked-token
+mutations within an unchanged batch have exact output equality.
+
+The packed tiny fixture quantizes actual native layers, verifies reconstruction
+rel-L2 below0.02 and whole-model output rel-L2 below0.04, propagates nonzero finite
+input gradients and retains packed codes. These bounds describe a tiny random
+fixture, not official-weight image quality. Quantization rejects any eligible
+layer with reconstruction rel-L2 over0.05; official acceptance remains separate.
+
+The vendored source changes one activation cast: packed Linear compute dtype
+must replace INT8 storage dtype in `_Block.forward`. Original source provenance
+and the modification are recorded in `vendor/SOURCE.md`. The shared common
+ConvRot implementation is reused; no alternate adapter algebra is introduced.

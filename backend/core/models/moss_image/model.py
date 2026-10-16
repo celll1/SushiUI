@@ -1,0 +1,140 @@
+"""Strict native MOSS-Image config, signatures and transformer loading."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import torch
+from safetensors import safe_open
+
+from .vendor.pipeline_moss_image import MOSSImageTransformer, MOSSImageScheduler
+
+CONFIG_FIELDS = frozenset({
+    "dim", "ffn_dim", "freq_dim", "latent_channels", "num_heads", "num_layers",
+    "rope_base", "text_dim",
+})
+CONFIG_ANNOTATIONS = frozenset({"_class_name", "_diffusers_version", "_name_or_path"})
+
+
+def validate_config(value: dict) -> dict:
+    if not isinstance(value, dict):
+        raise ValueError("MOSS-Image config must be an object")
+    unknown = set(value) - CONFIG_FIELDS - CONFIG_ANNOTATIONS
+    if unknown:
+        raise ValueError(f"Unknown MOSS-Image config fields: {sorted(unknown)}")
+    if value.get("_class_name", "MOSSImageTransformer") != "MOSSImageTransformer":
+        raise ValueError("Expected MOSSImageTransformer config")
+    if CONFIG_FIELDS - value.keys():
+        raise ValueError(f"Incomplete MOSS-Image config: {sorted(CONFIG_FIELDS - value.keys())}")
+    config = {key: value[key] for key in CONFIG_FIELDS}
+    for key in CONFIG_FIELDS - {"rope_base"}:
+        if type(config[key]) is not int or config[key] <= 0:
+            raise ValueError(f"MOSS-Image {key} must be a positive integer")
+    base = config["rope_base"]
+    if isinstance(base, bool) or not isinstance(base, (float, int)) or not 1 < base < float("inf"):
+        raise ValueError("MOSS-Image rope_base must be finite and greater than one")
+    if config["dim"] % config["num_heads"] or (config["dim"] // config["num_heads"]) % 8:
+        raise ValueError("MOSS-Image head dimension must be divisible by eight")
+    if config["freq_dim"] % 2:
+        raise ValueError("MOSS-Image freq_dim must be even")
+    return config
+
+
+def is_moss_signature(keys) -> bool:
+    required = {
+        "video_embedder.weight", "text_embedder.proj.weight", "rope.bands",
+        "layers.0.proj.ffn_up_gate.weight", "shared_block_modulation.weight",
+        "final_linear_video.weight", "video_head_modulation.weight",
+    }
+    return required <= set(keys)
+
+
+def linear_shapes(config: dict) -> dict[str, tuple[int, int]]:
+    """Use actual module types; embeddings and non-Linears never become INT8."""
+    with torch.device("meta"):
+        model = MOSSImageTransformer(**validate_config(config))
+    return {name: (layer.out_features, layer.in_features)
+            for name, layer in model.named_modules() if isinstance(layer, torch.nn.Linear)}
+
+
+def _package_files(path: Path):
+    if path.is_dir():
+        root = path / "transformer" if (path / "transformer/config.json").is_file() else path
+        config = validate_config(json.loads((root / "config.json").read_text(encoding="utf-8-sig")))
+        index = root / "diffusion_pytorch_model.safetensors.index.json"
+        return root, config, index if index.is_file() else root / "diffusion_pytorch_model.safetensors"
+    if path.name.endswith(".index.json"):
+        config = validate_config(json.loads((path.parent / "config.json").read_text(encoding="utf-8-sig")))
+        return path.parent, config, path
+    with safe_open(str(path), framework="pt", device="cpu") as handle:
+        metadata = handle.metadata() or {}
+    if metadata.get("model_type") != "moss_image":
+        raise ValueError("Missing MOSS-Image model_type metadata")
+    return path.parent, validate_config(json.loads(metadata["moss_image_config"])), path
+
+
+def load_transformer(path, *, dtype=torch.bfloat16, device="cpu"):
+    """Load native or marker-validated packed weights without silently casting codes."""
+    from core.models.common.convrot_export import read_safetensors_header
+    from core.models.common.convrot_marker import int8_convrot_layers_from_markers
+    from core.models.common.convrot_int8_linear import swap_linears_to_convrot_int8
+
+    if dtype not in (torch.float32, torch.float16, torch.bfloat16):
+        raise ValueError("MOSS-Image compute dtype must be FP32, FP16 or BF16")
+    root, config, entry = _package_files(Path(path))
+    weight_map = None
+    if entry.name.endswith(".index.json"):
+        index = json.loads(entry.read_text(encoding="utf-8-sig"))
+        weight_map = index.get("weight_map")
+        if not isinstance(weight_map, dict) or not weight_map:
+            raise ValueError("Empty MOSS-Image weight map")
+        files = sorted(set(weight_map.values()))
+        if any(not isinstance(name, str) or Path(name).name != name or ":" in name for name in files):
+            raise ValueError("MOSS-Image shard names must be local basenames")
+        files = [root / name for name in files]
+    else:
+        files = [entry]
+    state, headers = {}, {}
+    for filename in files:
+        header, _ = read_safetensors_header(str(filename))
+        with safe_open(str(filename), framework="pt", device="cpu") as handle:
+            headers.update(header)
+            for key in handle.keys():
+                if key in state:
+                    raise ValueError(f"Duplicate MOSS-Image tensor: {key}")
+                if weight_map is not None and weight_map.get(key) != filename.name:
+                    raise ValueError(f"MOSS-Image weight map mismatch: {key}")
+                tensor = handle.get_tensor(key)
+                if tensor.is_floating_point():
+                    if tensor.dtype not in (torch.float32, torch.float16, torch.bfloat16):
+                        raise ValueError(f"Unsupported MOSS-Image floating codes: {key}")
+                    if not torch.isfinite(tensor).all():
+                        raise ValueError(f"Nonfinite MOSS-Image tensor: {key}")
+                    if not key.endswith(".weight_scale") and key != "rope.bands":
+                        tensor = tensor.to(dtype=dtype)
+                state[key] = tensor
+    if weight_map is not None and set(state) != set(weight_map):
+        raise ValueError("MOSS-Image weight map has missing tensors")
+    quant_layers = int8_convrot_layers_from_markers(
+        SimpleNamespace(get_tensor=state.__getitem__), headers, path=str(path))
+    for name in quant_layers:
+        scale = state[name + ".weight_scale"]
+        if not torch.all(scale > 0):
+            raise ValueError(f"MOSS-Image quantization scales must be positive: {name}")
+        state[name + ".weight_scale"] = scale.reshape(-1)
+    if not is_moss_signature(state):
+        raise ValueError("MOSS-Image native tensor signature missing")
+    for key, tensor in state.items():
+        stem = key.removesuffix(".weight")
+        if key.endswith(".comfy_quant") and key.removesuffix(".comfy_quant") not in quant_layers:
+            raise ValueError(f"Unsupported MOSS-Image quantization marker: {key}")
+        if key.endswith(".weight_scale") and key.removesuffix(".weight_scale") not in quant_layers:
+            raise ValueError(f"Unmarked MOSS-Image weight scale: {key}")
+        if key.endswith(".weight") and not tensor.is_floating_point() and stem not in quant_layers:
+            raise ValueError(f"Unmarked MOSS-Image quantized weight: {key}")
+    with torch.device("meta"):
+        model = MOSSImageTransformer(**config)
+    swap_linears_to_convrot_int8(model, state, quant_layers, dtype)
+    model.load_state_dict(state, strict=True, assign=True)
+    return model.to(device=device)

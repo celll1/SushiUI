@@ -1,0 +1,87 @@
+"""CPU, source-shard-bounded MOSS DiT ConvRot conversion and verification."""
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+
+import torch
+from safetensors import safe_open
+from safetensors.torch import save_file
+
+from .model import linear_shapes, validate_config
+
+
+def eligible_linears(config):
+    shapes = linear_shapes(config)
+    return {name: shape for name, shape in shapes.items()
+            if shape[1] % 256 == 0 and
+            (name.startswith('layers.') or name.startswith('text_embedder.blocks.'))}
+
+
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with open(path, 'rb') as stream:
+        while chunk := stream.read(8 * 1024 * 1024):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def convert_shard(source, output, config, *, expected_keys, provenance):
+    from core.models.common.convrot_export import rotate_and_quantize
+    from core.models.common.quantized_checkpoint_guard import encode_comfy_quant_marker
+    from comfy_kitchen.backends.eager.quantization import dequantize_int8_convrot_weight
+
+    source, output = Path(source), Path(output)
+    config = validate_config(config)
+    if output.exists():
+        raise FileExistsError(output)
+    candidates = eligible_linears(config)
+    marker = encode_comfy_quant_marker(dict(format='int8_tensorwise', convrot=True, convrot_groupsize=256))
+    state, audit = {}, []
+    with safe_open(str(source), framework='pt', device='cpu') as handle:
+        if set(handle.keys()) != set(expected_keys):
+            raise ValueError('MOSS source shard keys disagree with the pinned index')
+        for key in handle.keys():
+            tensor = handle.get_tensor(key)
+            if tensor.dtype not in (torch.float32, torch.float16, torch.bfloat16):
+                raise ValueError(f'Unexpected source dtype: {key} {tensor.dtype}')
+            if not torch.isfinite(tensor).all():
+                raise ValueError(f'Nonfinite source tensor: {key}')
+            name = key.removesuffix('.weight')
+            if key.endswith('.weight') and name in candidates:
+                if tuple(tensor.shape) != candidates[name]:
+                    raise ValueError(f'Unexpected MOSS Linear shape: {key}')
+                codes, scale = rotate_and_quantize(tensor)
+                recovered = dequantize_int8_convrot_weight(codes, scale, 256)
+                delta = recovered - tensor.float()
+                relative = float(delta.norm() / tensor.float().norm().clamp_min(1e-12))
+                if not torch.isfinite(scale).all() or not torch.all(scale > 0) or relative > .05:
+                    raise ValueError(f'MOSS ConvRot reconstruction check failed: {key}, rel_l2={relative}')
+                state[key] = codes.contiguous()
+                state[name+'.weight_scale'] = scale.reshape(-1).contiguous()
+                state[name+'.comfy_quant'] = marker.clone()
+                audit.append(dict(name=name, shape=list(tensor.shape), rel_l2=relative))
+            else:
+                state[key] = tensor.clone()
+    temporary = output.with_name(output.name+'.partial')
+    if temporary.exists():
+        raise FileExistsError(temporary)
+    metadata = dict(model_type='moss_image', moss_image_config=json.dumps(config, sort_keys=True),
+                    quant_format='int8_tensorwise_convrot', provenance=json.dumps(provenance, sort_keys=True))
+    try:
+        save_file(state, str(temporary), metadata=metadata)
+        with safe_open(str(temporary), framework='pt', device='cpu') as handle:
+            if set(handle.keys()) != set(state):
+                raise ValueError('MOSS converted shard keys differ')
+            for key, tensor in state.items():
+                if not torch.equal(handle.get_tensor(key), tensor):
+                    raise ValueError(f'MOSS converted shard readback differs: {key}')
+        digest = sha256_file(temporary)
+        temporary.replace(output)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+    return dict(file=output.name, bytes=output.stat().st_size, sha256=digest,
+                source_keys=sorted(expected_keys), keys=sorted(state), layers=audit,
+                source_bytes=source.stat().st_size)

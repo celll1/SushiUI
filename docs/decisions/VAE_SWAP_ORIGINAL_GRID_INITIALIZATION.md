@@ -1,8 +1,9 @@
 # 元のtoken格子を保つVAE swap初期化
 
-状態: **初期化の実験coreとAnima probeを実装、2026-10-17**。
+状態: **初期化の実験core、Anima probe、旧swapの関数を保つtoken展開を実装、2026-10-17**。
 通常のtraining/generation APIへは未接続。既存swapの移行仕様ではない。
 数値受入と制限は[検証記録](../audits/VAE_SWAP_ORIGINAL_GRID_INITIALIZATION_20261017.md)を参照する。
+生成破綻の切り分けと改良は[codec変換監査](../audits/VAE_SWAP_CODEC_REFINEMENT_20261017.md)を参照する。
 
 ## 方針
 
@@ -49,6 +50,8 @@ Q^T*Q = I, g > 0
 Qは同じ画像の対応tokenからProcrustesで求め、gは単一の正の倍率、bは平均差である。
 全方向の特異値がgなのでrankを落とさず、逆のcondition numberは1となる。
 ただしgが小さければ出力誤差を拡大するため、condition numberだけで受理しない。
+これはnoiseを保つ座標の初期値であり、実codecのclean表現が相似であることを意味しない。
+実測でcleanの逆変換が不適切だったため、以下の解析的逆写像だけを最終readoutには採用しない。
 
 通常のridge回帰はclean誤差を下げても、特異値が不揃いになりnoiseを着色する。
 その逆写像を出力へそのまま使うと弱い方向の誤差が増幅する。
@@ -97,7 +100,7 @@ Anima入力はchannel-major、出力headはphase-majorなので、head行を並�
 source clean biasの入力係数は`(1-sigma)/d`であり、通常の固定Linear biasへ畳み込まない。
 gのstate scaling、clock、出力のcurrent-state項は、重みの合成後も明示して残す。
 
-## 本体凍結でのhead校正
+## 初期baselineのhead校正
 
 paired cleanの写像だけでは、codecの非線形な差を解消できない。
 実装した第二段階は、Q/g/bと本体を凍結し、**targetの実noisingから作った特徴**で
@@ -113,6 +116,93 @@ noise endpointも校正に含め、開始時刻を未学習の外挿にしない
 held-outで初期化を確認した後、target lossで入出力と必要な本体scopeをwarmup/fine-tuneする。
 旧swap runのoptimizerやrefinerからの継続を、本方式の前提にしない。
 
+## 独立したcodec変換の試験（生成初期値として未受入）
+
+`vae_codec_refinement.py`の`RefinedAnimaProbe`は、元の本体・patch層・出力headを保つ。
+入力と出力に独立した空間CNNを置き、相似写像の逆をcodec decoderとみなさない。
+Animaの画像RFだけを接続した実験で、他architectureや通常APIへのportではない。
+
+入力補正Rのforwardは現在のtarget xとsigmaだけを受け取る。
+上記の相似stateをx_base、対応するsource clockをuとして、
+
+```text
+x_source = x_base + (1-u) * R(x, sigma)
+R_label  = source_clean - (g*target_clean*Q+b)
+```
+
+paired noisingから作ったlabelで、source stateのMSEに対応する`(1-u)^2`を掛けて校正する。
+sigma=1では補正係数が厳密に0となり、元モデルへの入力は白色Gaussianの回転だけになる。
+中間時刻は学習した近似であり、正確なcodec間RF同値性を主張しない。
+
+元モデルのvelocityからsource cleanを推定し、別に学習したGでtarget cleanを読む。
+
+```text
+source_clean_hat = x_source - u * source_velocity
+target_clean_hat = G(source_clean_hat)
+target_velocity  = (x - target_clean_hat) / sigma       # sigma > 0
+```
+
+Gは周辺tokenを使う空間線形回帰をpriorとし、非線形な残差を加える。
+clean pairでGを、実際にnoisingしたtarget stateでRを校正する。
+元画像のlatentや真のnoiseは校正データ・教師の作成に用いる。生成forwardには教師latent/noiseを渡さない。
+実験では本体と元headを凍結し、R/Gだけを学習する。N/Dやblock数は変えない。
+
+独立したGを使い始めたら、source側のnoise予測を回転してGの出力を引くだけでは不十分である。
+両者は一般に現在のtarget xを再構成せず、最後のEuler step後にも誤ったstateが残る。
+上記のcurrent-state式なら、sigmaから0へのEuler stepはGの予測に着地する。
+ただし、この整合だけで生成軌道の安定性は保証されず、入力補正と実生成も検証する。
+
+sigma=0の監査用forwardは、ゼロ除算を避ける有限なsource-noise readoutへfallbackする。
+独立したR/Gに対して、これが正確な0極限や真のnoiseを復元するとは主張しない。
+通常の生成は正のsigmaでのみモデルを評価し、最後はschedulerが0へ更新する。
+今後のjoint warmupでは、正のsigmaのclean loss、または等価な`sigma^2 * velocity_MSE`を使い、
+小さいsigmaでcodecのcycle誤差だけを過度に増幅しない。sigma=0のvelocity MSEを画質の基準にしない。
+
+clean変換、noised stateの校正、ノイズからの生成は別々に受入する。
+既知source latentの変換画像や元VAEでdecodeした診断画像を、新VAEのt2i生成結果と混同しない。
+入力補正は全payloadを受け、native Dを小さなCNN幅へ通す処理ではない。
+それでも、元VAEにない画像情報や新codecの細部が校正だけで獲得される保証はなく、target lossでの学習が必要である。
+cleanの変換は改善したが、現校正だけのt2iは破綻した。以下の旧経路を保つ方式を優先する。
+
+## 旧swapの予測を保つtoken展開
+
+`vae_token_lift.py`の`AnimaTokenLiftProbe`は、既にtarget VAEで動く旧swapをteacherにする。
+codec間の写像や旧headを置き換えず、native patch 2の1 tokenを2×2の子tokenへ展開する。
+今回の64ch / scale 16では、子tokenの間隔は16画像pixelとなり、元AnimaのN/Dに戻る。
+
+初期化は次を同時に行う。
+
+1. 旧patch embeddingのhを2×2へ複製し、全28 blockを子tokenの格子で実行する。
+2. RoPEも各親のものを4回使い、子token間に位置の差をまだ付けない。
+3. 元headのphase-major出力を各子で計算し、その子のphaseに対応する行だけを選ぶ。
+4. targetの各位置からDへの入力射影とphase embeddingはゼロ、fine RoPEの混合係数もゼロにする。
+
+Animaのself-attentionは画像tokenだけを読むので、各Key/Valueの重複数4はsoftmaxの分子・分母で相殺する。
+text cross-attention、tokenごとのMLP/norm/AdaLNも同じhを同じ値へ写す。
+したがって、実数演算では各子のhは親と同一で、phase選択後の外部target predictionも旧モデルと一致する。
+RoPEを最初からfine座標へ変更したり、headを平均したりすると、この性質は保てない。
+
+旧local refinerがある場合は、refinerのcontextだけを4子の平均から読む。
+初期状態では旧hと同一であり、全ての子を個別にheadへ渡す経路は残る。
+補正前後のprediction、x_t、clockは旧refinerの契約を維持する。
+
+N=5152 / D=2048でも、初期の4子は重複しており、独立した情報量が直ちに4倍になるわけではない。
+一方、ゼロ初期化したfine入力・phase・位置係数に勾配が流れ、更新後は子ごとの特徴を持てる。
+全28 blockがfine tokenを処理し、出力前に全体をcoarse hiddenへ平均して戻す構成ではない。
+この2点を、予測一致と別々に検証する。
+
+検証のteacherはrun 184の学習済みcheckpointで、追加token経路は0 stepで生成を比較した。
+新規baseからの旧swap初期化を再現した実生成ではない。構成上の同値性はteacherの重みの値に依存しないが、
+新規swap自体の品質や、子tokenを学習させた後の改善までは今回の結果から保証しない。
+
+probeは一時的なmethod差し替えを使う単独process用で、full canvasだけを受け付ける。
+通常API、artifact loader、分割生成、既存U-net、block swapへの接続は未実装である。
+production portでは専用geometry/phase/position宣言を保存し、通常Animaのpatch値だけで復元しない。
+
+joint image/text attentionでは、画像Keyだけを4倍にするとtextとの重み比が変わる。
+その場合は重複画像Keyへの`-log(4)`相当の補正などを別途設計・検証する。
+局所mask、可変の複製数、動画・音声のcausal境界も、Animaの証明だけで対応済みとしない。
+
 ## U-net化・中間patch調整との順序
 
 1. 元N/Dのflat構成で、VAE・noise・lossの一致を確認する。
@@ -124,6 +214,8 @@ held-outで初期化を確認した後、target lossで入出力と必要な本�
 既存の`hybrid_unet_ssdit`の境界補正・融合は追加の選択肢である。
 ゼロ初期化した局所補正は**rewired baseline**を保存するだけで、flat teacherとの一致を保証しない。
 VAEとtopologyを同時に変更して、両者の誤差を一つのcalibrationで隠さない。
+旧swapのtoken展開を基準にU-net化する場合も、既存のbilinear delta upが関数を保つとは限らない。
+親と同じ子特徴を保つ初期値にはnearestの複製などが必要で、下流の位置規約と合わせて別に検証する。
 
 ## 一般化の境界
 

@@ -6,6 +6,7 @@ from core.models.components.wiring import MOSS_IMAGE_WIRING
 
 class MossImageArchHandler(ArchHandler):
     name='moss_image'
+    training_runtime_contract='moss-image-v1'
     wiring=MOSS_IMAGE_WIRING
     adapter_capability=declare_adapter_capability('moss_image',additive_family=True,
         initial_dora='deferred',additive_reason=PHASE2_PENDING,quantized_base_reason=QUANTIZED_ADDITIVE_PENDING)
@@ -17,6 +18,10 @@ class MossImageArchHandler(ArchHandler):
     def __init__(self,trainer=None):
         super().__init__(trainer)
         if trainer is not None and hasattr(trainer,'wiring'):self.wiring=trainer.wiring
+
+    def validate_runtime_latent(self,trainer,value):
+        if value.ndim!=4 or value.shape[0]!=1 or value.shape[1]!=trainer.transformer.config.latent_channels:
+            raise ValueError('MOSS runtime latents must match the packed BCHW model channels')
 
     def lora_adapter_class(self):
         from core.training.adapters.moss_image_adapter import MossImageLoRAAdapter

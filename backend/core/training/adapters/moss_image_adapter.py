@@ -11,6 +11,7 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
     def apply_lora_to_unet(self,lora_layers):
         from core.models.common.quantized_frozen_training import enable_frozen_training_fused
         enable_frozen_training_fused(self.trainer.transformer,label='MOSS frozen ConvRot')
+        if getattr(self.trainer,'gradient_checkpointing',False):self.trainer.transformer.enable_gradient_checkpointing()
         count=0
         train_dit=bool(self.trainer.train_unet)
         choice=self.trainer.config.get('train_adapter')

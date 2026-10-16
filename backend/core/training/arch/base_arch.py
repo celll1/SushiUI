@@ -524,6 +524,9 @@ class ArchHandler(ABC):
     #: ``ops/sd_sdxl_ops.py`` use opposite ends of the sampler range).
     timestep_convention: str = "t0"
 
+    def validate_runtime_latent(self, trainer, value) -> None:
+        raise ValueError('This architecture has no checkpoint encoding-buffer geometry contract')
+
     def guidance_loss_refusal(self, trainer: Any) -> Optional[str]:
         """Why the loaded checkpoint cannot take the guidance-target loss, else None.
 
@@ -562,6 +565,9 @@ class ArchHandler(ABC):
     #: NaN, a tensor off by ``2*t*v``. Callers read it here instead of
     #: hardcoding a literal per call site.
     velocity_sign: Optional[str] = None
+
+    # Opt-in continuation of named gradients, RNG and encoding buffers.
+    training_runtime_contract: Optional[str] = None
 
     #: Whether this architecture's ``train_step`` folds
     #: ``trainer.reconstruction_loss_weight`` into the loss. ``False`` -- the

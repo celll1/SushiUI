@@ -12,7 +12,7 @@ Pinned sources and the full intended scope are in
 | Conditioning | Real Qwen3.5 unpadded thinking-template encoding, shared FLUX.2 BN/outer-pack codec, local-only assembly | Prompt cache and optional TE training integration |
 | Generation | Production ModelLoader/manager, txt2img/img2img/inpaint/outpaint; native CFG/negative skip/positive SLG, ordinary LoRA, seed/batch, previews/cancel, phase CPU offload and VAE tiling | Additional shared samplers, Control/reference, caches, attention/memory/topology features |
 | API / metadata | Schema-owned native defaults/overlay; all four multipart endpoints and OpenAPI; PNG effective settings/provenance and gallery replay | Live branch REST/UI acceptance; shared feature expansion |
-| Training / options | Staged shared LoRA/Full trainer, image dataset update/save, four encoding modes and optimizer continuation pass CPU tests; official Base GPU LoRA adapter proof; public methods remain refused | Native samples, exact stochastic resume, ReLoRA/Control, per-field census, auxiliaries/memory/topology and public API/UI acceptance |
+| Training / options | Staged shared LoRA/Full trainer, image dataset update/save, four encoding modes and optimizer continuation pass CPU tests; official Base GPU LoRA adapter proof; public methods remain refused | Native samples, broader stochastic-resume acceptance, ReLoRA/Control, per-field census, auxiliaries/memory/topology and public API/UI acceptance |
 | Frontend | Four panels, native controls with validation, schema defaults, transport/queue/replay and model-switch static review | Owner build/type-check and interactive acceptance |
 
 ## Production generation wiring
@@ -62,7 +62,7 @@ model time `1000*sigma`, shared MNT noise, reconstruction-loss mixing and per-it
 concept diagnostics. Independent formulas and parameter gradients match within
 FP32 tolerance1e-6. Conditioner/codec seams match the existing shared helpers.
 
-**109 Python cases plus54 training-capability/CFG-null cases pass**, with real
+**121 Python cases plus54 training-capability/CFG-null cases pass**, with real
 imports, compilation and CPU CUDA-uninitialized assertions. The native suite
 also includes11 Node cases.
 
@@ -70,9 +70,14 @@ The actual shared Full/LoRA trainers update and save from a two-image, unequal
 caption-length dataset with valid padded masks under four encoding combinations:
 GPU on-the-fly, swap, pre-encoded caches and CPU text prefetch. Both restore a
 step1 checkpoint's optimizer moments and continue to step2, retaining scheduler
-and applied-update counts. This proves functional continuation, **not exact
-stochastic trajectory equivalence**: torch/CUDA/NumPy RNG, pending gradients and
-batch-boundary cache state still need a complete contract and test.
+and applied-update counts. The opt-in runtime payload now also preserves RNG,
+pending gradients and the latent swap buffer/refill cursor. Mid-epoch CPU
+ordinary and MNT2/GAS4 traces have exact latent/noise/timestep equality with the
+uninterrupted run; model weights and optimizer moments agree within1e-6.
+CUDA restoration, epoch transitions and additional optimizer/cache/augmentation
+settings remain separate acceptance work. The actual official-weight512px GPU
+LoRA trainer also completes two dataset updates with an unchanged frozen DiT
+hash. See [training acceptance](../audits/MOSS_IMAGE_TRAINING_ACCEPTANCE_2026_10.md).
 The broad pre-existing velocity-declaration AST suite is not green for unrelated
 YuE2 native-loop imports (and, when that parser is adapted diagnostically,
 Chimera indirect target helpers). Those production modules and the test are left

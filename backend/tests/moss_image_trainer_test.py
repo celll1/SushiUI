@@ -23,6 +23,7 @@ def test_actual_shared_trainer_one_image_update_and_save(tmp_path,monkeypatch,me
         'text_encoding_mode':text_mode})
     owner=FullParameterTrainer(**options) if method=='full' else LoRATrainer(**options,lora_rank=2,lora_alpha=2)
     assert owner.is_moss_image and owner.arch.name=='moss_image'
+    assert owner.transformer.gradient_checkpointing==owner.gradient_checkpointing
     image=tmp_path/'target.png'
     Image.new('RGB',(32,32),(120,80,60)).save(image)
     second=tmp_path/'target_b.png'
@@ -46,8 +47,23 @@ def test_actual_shared_trainer_one_image_update_and_save(tmp_path,monkeypatch,me
 
 
 @pytest.mark.parametrize('method',['full','lora'])
-def test_shared_checkpoint_weight_and_optimizer_continuation(tmp_path,monkeypatch,method):
+@pytest.mark.parametrize('mnt,gas,total,checkpoint_step',[(1,1,2,1),(2,4,8,2)])
+def test_shared_checkpoint_weight_and_optimizer_continuation(tmp_path,monkeypatch,method,mnt,gas,total,checkpoint_step,rejection=None):
     import shutil
+    from core.training.ops import moss_image_ops
+    from core.training.checkpoint_runtime import RUNTIME_KEY
+    traces=[];noises=[]
+    original_step=moss_image_ops.train_step
+    original_noise=moss_image_ops.training_noise_like
+    def record_step(trainer,ctx):
+        traces.append((ctx.latents.detach().clone(),ctx.timesteps.detach().clone()))
+        return original_step(trainer,ctx)
+    def record_noise(trainer,reference):
+        noise=original_noise(trainer,reference)
+        noises.append(noise.detach().clone())
+        return noise
+    monkeypatch.setattr(moss_image_ops,'train_step',record_step)
+    monkeypatch.setattr(moss_image_ops,'training_noise_like',record_noise)
     from core.training import latent_cache
     monkeypatch.setattr(latent_cache,'get_cache_base_dir',lambda:str(tmp_path/'cache'))
     saved_components(tmp_path)
@@ -59,22 +75,45 @@ def test_shared_checkpoint_weight_and_optimizer_continuation(tmp_path,monkeypatc
             'latent_encoding_mode':'swap_onthefly','text_encoding_mode':'swap_onthefly'})
         return FullParameterTrainer(**options) if method=='full' else LoRATrainer(**options,lora_rank=2,lora_alpha=2)
     items=[]
-    for index in range(2):
+    for index in range(4 if mnt==2 else 2):
         image=tmp_path/f'image{index}.png'
         Image.new('RGB',(32,32),(80+index*40,60,40)).save(image)
         items.append({'image_path':str(image),'caption':'a cat','width':32,'height':32})
     dataset=SimpleNamespace(unique_id='moss-resume',dataset_root=tmp_path,items=items,reload_for_epoch=lambda **kwargs:None)
-    def train(trainer,resume=None):
-        trainer.train([dataset],num_epochs=1,total_steps=2,batch_size=1,save_every_n_steps=1,
+    def train(trainer,resume=None,accumulation=gas):
+        trainer.train([dataset],num_epochs=1,total_steps=total,batch_size=1,save_every_n_steps=checkpoint_step,
+            multi_noise_timesteps=mnt,gradient_accumulation_steps=accumulation,
             max_step_saves_to_keep=4,max_optimizer_saves_to_keep=4,sample_every_n_steps=0,sample_prompts=[],
             enable_bucketing=False,base_resolutions=[32],latent_encoding_mode='swap_onthefly',
             text_encoding_mode='swap_onthefly',resume_from_checkpoint=resume)
     baseline=owner(tmp_path/'baseline'/'run')
     train(baseline)
     destination=tmp_path/'resumed'/'run';destination.mkdir(parents=True)
-    for file in baseline.output_dir.glob('run_step_000001*'):
+    stem=f'run_step_{checkpoint_step:06d}'
+    payload=torch.load(baseline.output_dir/(stem+'_optimizer.pt'),map_location='cpu',weights_only=True)
+    assert bool(payload[RUNTIME_KEY]['gradients'])==(gas>1)
+    baseline_traces=traces.copy();baseline_noises=noises.copy()
+    traces.clear();noises.clear()
+    for file in baseline.output_dir.glob(stem+'*'):
         assert file.is_file()
         shutil.copy2(file,destination/file.name)
+    if rejection is not None:
+        import hashlib
+        optimizer_path=destination/(stem+'_optimizer.pt')
+        invalid=torch.load(optimizer_path,map_location='cpu',weights_only=True)
+        if rejection=='schema':invalid[RUNTIME_KEY]['schema_version']=True
+        elif rejection=='gradient':
+            key=next(iter(invalid[RUNTIME_KEY]['gradients']))
+            invalid[RUNTIME_KEY]['gradients'][key]=invalid[RUNTIME_KEY]['gradients'][key].flatten()[:1]
+        elif rejection=='rng':invalid[RUNTIME_KEY]['torch_cpu']=torch.zeros(1)
+        if rejection=='optimizer_missing':optimizer_path.unlink()
+        elif rejection!='gas':torch.save(invalid,optimizer_path)
+        def hashes():return {file.name:hashlib.sha256(file.read_bytes()).hexdigest() for file in destination.glob(stem+'*')}
+        before=hashes()
+        refused=owner(destination,'latest')
+        with pytest.raises(ValueError):train(refused,'latest',accumulation=gas*2 if rejection=='gas' else gas)
+        assert hashes()==before
+        return
     resumed=owner(destination,'latest')
     loaded=[]
     original=resumed._load_one_optimizer_state
@@ -84,7 +123,28 @@ def test_shared_checkpoint_weight_and_optimizer_continuation(tmp_path,monkeypatc
         return result
     monkeypatch.setattr(resumed,'_load_one_optimizer_state',record)
     train(resumed,'latest')
-    assert loaded and any(success and entries for success,entries in loaded)
+    assert loaded and all(success for success,_entries in loaded)
+    assert len(traces)==total-checkpoint_step
+    for expected,actual in zip(baseline_traces[checkpoint_step:],traces):
+        for index,(a,b) in enumerate(zip(expected,actual)):
+            assert torch.equal(a,b),(index,float((a-b).abs().max()))
+    assert all(torch.equal(a,b) for a,b in zip(baseline_noises[checkpoint_step:],noises))
+    for key,value in baseline.transformer.state_dict().items():
+        torch.testing.assert_close(value,resumed.transformer.state_dict()[key],atol=1e-6,rtol=1e-6)
+    expected_optimizer=baseline.optimizer.state_dict()['state']
+    actual_optimizer=resumed.optimizer.state_dict()['state']
+    assert expected_optimizer.keys()==actual_optimizer.keys()
+    for index,state in expected_optimizer.items():
+        assert state.keys()==actual_optimizer[index].keys()
+        for key,value in state.items():
+            if isinstance(value,torch.Tensor):torch.testing.assert_close(value,actual_optimizer[index][key],atol=1e-6,rtol=1e-6)
+            else:assert value==actual_optimizer[index][key]
     assert resumed._optimizer_update_step==baseline._optimizer_update_step==2
     assert resumed.lr_scheduler.last_epoch==baseline.lr_scheduler.last_epoch
-    assert list(destination.glob('*step_000002*.safetensors'))
+    assert list(destination.glob(f'*step_{total:06d}*.safetensors'))
+
+
+@pytest.mark.parametrize('method',['full','lora'])
+@pytest.mark.parametrize('rejection',['schema','gas','gradient','rng','optimizer_missing'])
+def test_rejected_runtime_does_not_overwrite_source_checkpoint(tmp_path,monkeypatch,method,rejection):
+    test_shared_checkpoint_weight_and_optimizer_continuation(tmp_path,monkeypatch,method,2,4,8,2,rejection=rejection)

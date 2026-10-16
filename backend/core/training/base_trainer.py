@@ -5859,6 +5859,9 @@ class BaseTrainer(ABC):
         if getattr(self, "is_ming_image_01", False):
             from core.models.ming_image_01.training_resume import capture_runtime, RUNTIME_KEY
             payload[RUNTIME_KEY] = capture_runtime(self)
+        from core.training import checkpoint_runtime
+        if checkpoint_runtime.enabled(self):
+            payload[checkpoint_runtime.RUNTIME_KEY]=checkpoint_runtime.capture_runtime(self,step=step)
         if getattr(self, "_local_refiner_parked", None) is not None:
             from core.training.local_refiner import PARKED_KEY
             payload[PARKED_KEY] = self._local_refiner_parked
@@ -5900,6 +5903,9 @@ class BaseTrainer(ABC):
         """
         import re
 
+        from core.training import checkpoint_runtime
+        if checkpoint_runtime.enabled(self):self._pending_training_runtime={'loading':True}
+
         self._optimizer_state_partially_fresh = False
         self._optimizer_fresh_param_group_indices = {}
         self._optimizer_fresh_param_ids = {}
@@ -5923,6 +5929,7 @@ class BaseTrainer(ABC):
                     print(f"{self.log_prefix} Using legacy optimizer state file: {optimizer_file.name}")
 
         if not optimizer_file.exists():
+            if checkpoint_runtime.enabled(self):raise ValueError('Stochastic continuation requires its optimizer checkpoint')
             print(f"{self.log_prefix} No optimizer state file found: {optimizer_file.name}")
             print(f"{self.log_prefix} Starting with fresh optimizer state")
             return False
@@ -5969,6 +5976,9 @@ class BaseTrainer(ABC):
         if getattr(self, "is_ming_image_01", False):
             from core.models.ming_image_01.training_resume import queue_runtime
             queue_runtime(self, payload)
+
+        from core.training import checkpoint_runtime
+        if checkpoint_runtime.enabled(self):checkpoint_runtime.queue_runtime(self,payload)
 
         saved_states, fused_save = self._split_saved_optimizer_states(payload)
         from core.training.local_refiner import prepare_optimizer_states, PARKED_KEY
@@ -13037,6 +13047,9 @@ class BaseTrainer(ABC):
 
     def _refuse_save_before_ming_runtime_restore(self) -> bool:
         """Keep the source checkpoint intact until its pending runtime is restored."""
+        if getattr(self,'_pending_training_runtime',None) is not None:
+            print(f"{self.log_prefix} [FAILED] Training runtime is not restored; checkpoint saves refused")
+            return True
         if (not getattr(self, "is_ming_image_01", False)
                 or getattr(self, "_ming_pending_runtime", None) is None):
             return False
@@ -18829,6 +18842,15 @@ class BaseTrainer(ABC):
                     from core.models.ming_image_01.training_memory import initialize_full_adamw_state
                     initialize_full_adamw_state(self)
 
+                from core.training import checkpoint_runtime
+                if checkpoint_runtime.enabled(self):
+                    checkpoint_runtime.bind_encoding_buffer(self,latent_swap_buffer,
+                        next_latent_swap_at_step+int(getattr(self,'_epoch_batch_offset',0) or 0))
+                    if getattr(self,'_pending_training_runtime',None) is not None:
+                        checkpoint_runtime.restore_runtime(self,optimizer_restored=optimizer_restored)
+                        if latent_swap_buffer is not None:
+                            next_latent_swap_at_step=self._runtime_next_latent_swap_batch-int(getattr(self,'_epoch_batch_offset',0) or 0)
+
                 if self._occurrence_pending_gradients is not None:
                     if not optimizer_restored:
                         raise ValueError("Pending exposure gradients require matching optimizer state")
@@ -19161,6 +19183,9 @@ class BaseTrainer(ABC):
 
 
                             next_latent_swap_at_step += latent_encoding_swap_interval
+                            if checkpoint_runtime.enabled(self):
+                                checkpoint_runtime.bind_encoding_buffer(self,latent_swap_buffer,
+                                    next_latent_swap_at_step+int(getattr(self,'_epoch_batch_offset',0) or 0))
                             print(f"{self.log_prefix} Latent buffer refilled with {len(latent_swap_buffer)} latents")
                             log_reuse(self)
 

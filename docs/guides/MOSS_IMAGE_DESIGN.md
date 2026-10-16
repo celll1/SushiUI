@@ -73,3 +73,23 @@ also passes encode-mode, seeded posterior sampling, packed 8-channel geometry,
 32x48 RGB decode and nonzero finite decoder-to-latent gradients. This exercises
 the actual codec class, independently of the BatchNorm formula fixture, while
 remaining distinct from official VAE-weight quality acceptance.
+## Qwen3.5 packed conditioner
+
+The shared TE loader constructs real Qwen3.5 empty parameters with initialized
+nonpersistent CPU buffers and reuses the strict DiT shard/marker reader. Eligible
+language Linears use ConvRot; embeddings, Vision, and recurrent time/gate
+projections `in_proj_a/b` stay floating. The actual small two-layer Qwen fixture
+contains GDN and full attention. Native state tensors restore exactly; its
+FP32 CPU output comparison allows absolute3e-6 (observed maximum1.32e-6).
+Packed output rel-L2 is below0.03 for this random fixture, input-embedding
+gradients remain finite/nonzero, and BF16 loads retain FP32 quantization scales.
+Official TE weights and prompt quality still require acceptance.
+
+All current suites: **54 CPU cases pass**, compilation/real imports included,
+CUDA uninitialized. Conversion now supports `--component text_encoder` into a
+shared local directory. Downloads validate Range offset/total and resume staged
+bytes after a read timeout. An exclusive artifact lock refuses a second writer
+and is removed on normal completion or exceptions; stale locks require diagnosis.
+The original Base converter exited after a network timeout; its process handles
+were confirmed absent before attempting continuation. SFT completed all three
+converted shards with readback/SHA receipts and no source staging remaining.

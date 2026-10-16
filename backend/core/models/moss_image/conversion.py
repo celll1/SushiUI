@@ -27,16 +27,25 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
-def convert_shard(source, output, config, *, expected_keys, provenance):
+def convert_shard(source, output, config, *, expected_keys, provenance, component="transformer"):
     from core.models.common.convrot_export import rotate_and_quantize
     from core.models.common.quantized_checkpoint_guard import encode_comfy_quant_marker
     from comfy_kitchen.backends.eager.quantization import dequantize_int8_convrot_weight
 
     source, output = Path(source), Path(output)
-    config = validate_config(config)
+    if component == 'text_encoder':
+        from .text import eligible_text_linears, text_config
+        text_config(config)
+        candidates = eligible_text_linears(config)
+        model_type, config_key = 'moss_image_text', 'moss_text_config'
+    elif component == 'transformer':
+        config = validate_config(config)
+        candidates = eligible_linears(config)
+        model_type, config_key = 'moss_image', 'moss_image_config'
+    else:
+        raise ValueError(f'Unsupported MOSS conversion component: {component}')
     if output.exists():
         raise FileExistsError(output)
-    candidates = eligible_linears(config)
     marker = encode_comfy_quant_marker(dict(format='int8_tensorwise', convrot=True, convrot_groupsize=256))
     state, audit = {}, []
     with safe_open(str(source), framework='pt', device='cpu') as handle:
@@ -67,7 +76,7 @@ def convert_shard(source, output, config, *, expected_keys, provenance):
     temporary = output.with_name(output.name+'.partial')
     if temporary.exists():
         raise FileExistsError(temporary)
-    metadata = dict(model_type='moss_image', moss_image_config=json.dumps(config, sort_keys=True),
+    metadata = dict(model_type=model_type, **{config_key:json.dumps(config, sort_keys=True)},
                     quant_format='int8_tensorwise_convrot', provenance=json.dumps(provenance, sort_keys=True))
     try:
         save_file(state, str(temporary), metadata=metadata)

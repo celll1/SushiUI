@@ -74,15 +74,14 @@ def _package_files(path: Path):
     return path.parent, validate_config(json.loads(metadata["moss_image_config"])), path
 
 
-def load_transformer(path, *, dtype=torch.bfloat16, device="cpu"):
-    """Load native or marker-validated packed weights without silently casting codes."""
+def read_weight_state(entry, *, dtype):
+    """Read and validate the shared MOSS DiT/TE floating and ConvRot contracts."""
     from core.models.common.convrot_export import read_safetensors_header
     from core.models.common.convrot_marker import int8_convrot_layers_from_markers
-    from core.models.common.convrot_int8_linear import swap_linears_to_convrot_int8
-
     if dtype not in (torch.float32, torch.float16, torch.bfloat16):
-        raise ValueError("MOSS-Image compute dtype must be FP32, FP16 or BF16")
-    root, config, entry = _package_files(Path(path))
+        raise ValueError("MOSS compute dtype must be FP32, FP16 or BF16")
+    entry = Path(entry)
+    root = entry.parent
     weight_map = None
     if entry.name.endswith(".index.json"):
         index = json.loads(entry.read_text(encoding="utf-8-sig"))
@@ -117,14 +116,12 @@ def load_transformer(path, *, dtype=torch.bfloat16, device="cpu"):
     if weight_map is not None and set(state) != set(weight_map):
         raise ValueError("MOSS-Image weight map has missing tensors")
     quant_layers = int8_convrot_layers_from_markers(
-        SimpleNamespace(get_tensor=state.__getitem__), headers, path=str(path))
+        SimpleNamespace(get_tensor=state.__getitem__), headers, path=str(entry))
     for name in quant_layers:
         scale = state[name + ".weight_scale"]
         if not torch.all(scale > 0):
             raise ValueError(f"MOSS-Image quantization scales must be positive: {name}")
         state[name + ".weight_scale"] = scale.reshape(-1)
-    if not is_moss_signature(state):
-        raise ValueError("MOSS-Image native tensor signature missing")
     for key, tensor in state.items():
         stem = key.removesuffix(".weight")
         if key.endswith(".comfy_quant") and key.removesuffix(".comfy_quant") not in quant_layers:
@@ -133,6 +130,16 @@ def load_transformer(path, *, dtype=torch.bfloat16, device="cpu"):
             raise ValueError(f"Unmarked MOSS-Image weight scale: {key}")
         if key.endswith(".weight") and not tensor.is_floating_point() and stem not in quant_layers:
             raise ValueError(f"Unmarked MOSS-Image quantized weight: {key}")
+    return state, quant_layers
+
+
+def load_transformer(path, *, dtype=torch.bfloat16, device="cpu"):
+    """Load native or marker-validated packed weights without silently casting codes."""
+    from core.models.common.convrot_int8_linear import swap_linears_to_convrot_int8
+    root, config, entry = _package_files(Path(path))
+    state, quant_layers = read_weight_state(entry, dtype=dtype)
+    if not is_moss_signature(state):
+        raise ValueError("MOSS-Image native tensor signature missing")
     with torch.device("meta"):
         model = MOSSImageTransformer(**config)
     swap_linears_to_convrot_int8(model, state, quant_layers, dtype)

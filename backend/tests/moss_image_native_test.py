@@ -250,3 +250,52 @@ def test_acquisition_verifies_deletes_source_and_resumes(tmp_path, monkeypatch):
         stream.write(b'corrupt')
     with pytest.raises(ValueError, match='converted shard differs'):
         tool.main()
+
+
+def test_download_resumes_only_matching_range(tmp_path,monkeypatch):
+    import importlib.util
+    import io
+    tool_path=Path(__file__).resolve().parents[2]/'tools/convert_moss_image.py'
+    spec=importlib.util.spec_from_file_location('moss_range_tool',tool_path)
+    tool=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    target=tmp_path/'partial'
+    target.write_bytes(b'abc')
+    class Response(io.BytesIO):
+        status=206
+        headers={'Content-Range':'bytes 3-5/6'}
+    requests=[]
+    def opener(request,**kwargs):
+        requests.append(request)
+        return Response(b'def')
+    monkeypatch.setattr(tool.urllib.request,'urlopen',opener)
+    tool.fetch('https://example.test/pinned',target,expected_size=6)
+    assert target.read_bytes()==b'abcdef'
+    assert requests[0].get_header('Range')=='bytes=3-'
+    target.write_bytes(b'abc')
+    Response.headers={'Content-Range':'bytes 2-5/6'}
+    with pytest.raises(ValueError,match='staged offset'):
+        tool.fetch('https://example.test/pinned',target,expected_size=6)
+    assert target.read_bytes()==b'abc'
+    Response.status=200
+    monkeypatch.setattr(tool.urllib.request,'urlopen',lambda *a,**k:Response(b'abcdef'))
+    tool.fetch('https://example.test/pinned',target,expected_size=6)
+    assert target.read_bytes()==b'abcdef'
+
+
+def test_conversion_lock_refuses_second_writer_and_cleans_up(tmp_path):
+    import importlib.util
+    tool_path=Path(__file__).resolve().parents[2]/'tools/convert_moss_image.py'
+    spec=importlib.util.spec_from_file_location('moss_lock_tool',tool_path)
+    tool=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    with tool.artifact_lock(tmp_path):
+        assert (tmp_path/'.conversion.lock').is_file()
+        with pytest.raises(FileExistsError):
+            with tool.artifact_lock(tmp_path):
+                raise AssertionError('Second writer entered the lock')
+    assert not (tmp_path/'.conversion.lock').exists()
+    with pytest.raises(RuntimeError):
+        with tool.artifact_lock(tmp_path):
+            raise RuntimeError('conversion failed')
+    assert not (tmp_path/'.conversion.lock').exists()

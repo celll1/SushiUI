@@ -106,4 +106,24 @@ ownerのbuild/type-checkは未実施。稼働backendのrestartは行わず、配
 
 本体のtile attentionは全体attentionと異なり、分割生成の画質同等性は未受入。
 共通枝の分割はfull q/Hを保持するため、全体canvasのmemoryをゼロにする方式ではない。
-Animaのrefiner付き分割学習は引き続き拒否し、通常学習の経路・run 184の設定は変更しない。
+Animaのrefiner付き分割学習は引き続き拒否し、この追加監査ではrun 184の設定を変更しなかった。
+
+## run 184への導入
+
+2026-10-16、ownerの指示で89045 stepにて正常停止し、optimizer境界かつpending勾配なしを確認して
+`image_p2_k128_l4`をattachした。幅128・深さ4、target 64ch、FP32の2,537,792 parameter、modeはjoint。
+LR倍率1.0、設定LR 7.5e-7とし、momentのないparameterには既存の200 step warmupを適用する。
+既存のLR・clip・dataset等は維持し、YAMLの差分はrefiner設定とmode明示フラグの5 keyだけだった。
+
+AdamW8bitの既存691 tensor分のstateを名前で復元し、48 tensorをfreshとして扱った
+（枝の43 tensorと、既存のmoment未生成5 tensor）。復元済みparameterへwarmupをかけ直していない。
+16:16 JSTに実学習へ入り、89268 stepまで進行を確認した。取得済み217 stepのDB lossは有限だった。
+適用stepのDB metricsでも`lr_latentdetailrefiner`が0から7.5e-7まで上がり、200 step warmupを完了した。
+以後の通常checkpoint保存では枝の重み・宣言も保存される。品質受入P4は引き続き未了。
+backendも指定のrestart APIで更新し、生成の`anima_partition`配信を確認した。
+
+この再開の初期化は約16分。読み取り専用profilerで、concept batch計画の20 epoch分のpreviewを
+新seedで作り、checkpoint seed復元後にもう一度20 epoch分作るCPU処理を確認した。
+16:08:47に後半のepoch 2、16:09:17に4、16:13:09に17で、refinerのGPU計算が主因ではなかった。
+残りは初回bufferのcaption/latent encode等。保存seedの早期復元、count専用計算、条件付きcache、
+preview進捗表示に改善余地がある。今回のrunではこれらのstartup最適化は変更していない。

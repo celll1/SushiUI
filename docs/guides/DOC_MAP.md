@@ -30,6 +30,7 @@ machine-local working material.
 | [docs/guides/DIT_REWIRING_DESIGN.md](DIT_REWIRING_DESIGN.md) | Implemented residual U-Net topology, artifact restoration, graph editor/acoustic export and GPU/CPU verification boundaries. |
 | [docs/decisions/VAE_SWAP_ORIGINAL_GRID_INITIALIZATION.md](../decisions/VAE_SWAP_ORIGINAL_GRID_INITIALIZATION.md) | Experimental original-grid VAE initialization, codec-map limitations and function-preserving Anima token lifting before U-Net optimization. |
 | [docs/audits/VAE_SWAP_CODEC_REFINEMENT_20261017.md](../audits/VAE_SWAP_CODEC_REFINEMENT_20261017.md) | Same-grid codec failure analysis, clean conversion vs generation controls, and GPU prediction/image parity for token lifting. |
+| [docs/audits/VAE_SWAP_LIFT_UNET_20261017.md](../audits/VAE_SWAP_LIFT_UNET_20261017.md) | Bilinear/position/depth ablations and prediction/image preservation with a parent-aligned, nearest-delta Anima U-Net probe. |
 
 ## Generation behavior
 

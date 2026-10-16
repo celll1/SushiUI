@@ -1,9 +1,10 @@
 # 元のtoken格子を保つVAE swap初期化
 
-状態: **初期化の実験core、Anima probe、旧swapの関数を保つtoken展開を実装、2026-10-17**。
+状態: **初期化core、関数を保つAnima token展開と1段U-netの実験probeを実装、2026-10-17**。
 通常のtraining/generation APIへは未接続。既存swapの移行仕様ではない。
 数値受入と制限は[検証記録](../audits/VAE_SWAP_ORIGINAL_GRID_INITIALIZATION_20261017.md)を参照する。
 生成破綻の切り分けと改良は[codec変換監査](../audits/VAE_SWAP_CODEC_REFINEMENT_20261017.md)を参照する。
+展開後のU-netの演算・位置・深さの比較は[U-net初期化監査](../audits/VAE_SWAP_LIFT_UNET_20261017.md)を参照する。
 
 ## 方針
 
@@ -196,7 +197,7 @@ N=5152 / D=2048でも、初期の4子は重複しており、独立した情報�
 新規swap自体の品質や、子tokenを学習させた後の改善までは今回の結果から保証しない。
 
 probeは一時的なmethod差し替えを使う単独process用で、full canvasだけを受け付ける。
-通常API、artifact loader、分割生成、既存U-net、block swapへの接続は未実装である。
+通常API、artifact loader、分割生成、production U-net、block swapへの接続は未実装である。
 production portでは専用geometry/phase/position宣言を保存し、通常Animaのpatch値だけで復元しない。
 
 joint image/text attentionでは、画像Keyだけを4倍にするとtextとの重み比が変わる。
@@ -205,17 +206,44 @@ joint image/text attentionでは、画像Keyだけを4倍にするとtextとの�
 
 ## U-net化・中間patch調整との順序
 
-1. 元N/Dのflat構成で、VAE・noise・lossの一致を確認する。
-2. そのtarget codecで動くflatモデルをteacherにし、既存rewiringで中間のNだけを減らす。
-3. 高密度skipを保持してteacher fittingし、targetのloss/生成も比較する。
+1. 元N/Dのflat構成で、VAE・noise・predictionの一致を確認する。
+2. そのtarget codecで動くflatモデルをteacherにし、中間のNだけを減らす。
+3. 初期値の予測・生成を確認してから、高密度skipを保持した学習のtarget loss/生成を比較する。
 
-現行`residual_delta_unet`のdown/upとidentity delta addを利用できる。
-外側がpatch 1相当になれば、その中間2×2縮小が、旧swapの通常Nに相当する。
-既存の`hybrid_unet_ssdit`の境界補正・融合は追加の選択肢である。
-ゼロ初期化した局所補正は**rewired baseline**を保存するだけで、flat teacherとの一致を保証しない。
+`AnimaLiftUNetProbe`はshared `residual_delta_unet` runtimeのskipを使い、
+up extensionでbilinearをnearestへ補正する。productionのoperator宣言は変更していない。
+外側のpatch 1相当の格子を2×2縮小すると、旧swapの通常Nに戻る。
+全28 blockのうち前後2 blockずつをfine、中央24 blockをcoarseとする構成を実生成で検証した。
+
+親を4子へ複製する演算をE、2×2平均をPとすると、`P E = I`である。
+縮小領域のblock列をFとし、復元は次の形にする。
+
+```text
+H_out = H + E(F(P H) - P H)
+```
+
+初期値は`H=E h`なので`H_out=E F(h)`となり、flatのtoken展開と同じ関数になる。
+coarse側のRoPEは入力fine格子の角度を2×2平均する。初期には元の親のRoPEと一致し、
+fine位置の混合係数を学習した後も同じ座標系から導出できる。
+headのphase選択、現在のtarget state、旧refinerのcontext規約を変更しない。
+
+bilinearで戻すと隣の親の更新を混ぜ、`E(F(h)-h)`にならない。
+今回の初期値ではRMS poolingへ替えるだけでも解決しなかった。
+nearest・親RoPEの1段構成はFP32のprediction差MSEが約1e-12、BF16実生成のSSIMが0.9968以上だった。
+これは初期値の保持であり、追加学習後のteacherとの一致や画質改善の保証ではない。
+
+学習で子が異なると`H=E(P H)+R, P R=0`となる。
+同じ復元は`H_out=E F(P H)+R`なので、高周波のRはskipを通り、後段fine blockで処理できる。
+中央24 blockは親の情報を処理し、全blockで子ごとの相互作用を学習する構成ではない。
+fine入力・phase・位置係数はゼロから開始し、実weightのbackwardで有限・非ゼロの勾配を確認した。
+fine RoPEを一度に通常のfine座標へ変更すると予測差が増えるため、固定の即時切替は初期化に採用しない。
+
+旧swapよりさらに小さい格子へ縮小する2段目は、既に異なる親を平均する。
+この場合のteacher特徴は縮小後の単純複製では元に戻らず、nearestでも初期生成は保てなかった。
+さらに圧縮する場合はteacher fittingと実生成を別に受け入れる必要がある。
+ゼロ初期化した局所補正は**rewired baseline**だけを保存する。
+初めから崩れたbilinear経路にゼロ補正を足しても、flat teacherとの一致にはならない。
 VAEとtopologyを同時に変更して、両者の誤差を一つのcalibrationで隠さない。
-旧swapのtoken展開を基準にU-net化する場合も、既存のbilinear delta upが関数を保つとは限らない。
-親と同じ子特徴を保つ初期値にはnearestの複製などが必要で、下流の位置規約と合わせて別に検証する。
 
 ## 一般化の境界
 

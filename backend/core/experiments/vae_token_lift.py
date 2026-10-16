@@ -56,6 +56,9 @@ class AnimaTokenLiftProbe(nn.Module):
         self.phase = nn.Parameter(torch.zeros(4, backbone.model_channels))
         self.position_mix = nn.Parameter(torch.zeros(()))
 
+    def _run_backbone(self, x, timesteps, context, **kwargs):
+        return self.backbone(x, timesteps, context, **kwargs)
+
     def forward(self, x, timesteps, context, **kwargs):
         model = self.backbone
         if (x.ndim != 5 or x.shape[1] != self.external_channels or x.shape[2] != 1
@@ -104,8 +107,8 @@ class AnimaTokenLiftProbe(nn.Module):
         try:
             with temporary_methods(model, dict(prepare_embedded_sequence=lifted_prepare, unpatchify=phase_output)):
                 if refiner is None:
-                    return model(x, timesteps, context, **kwargs)
+                    return self._run_backbone(x, timesteps, context, **kwargs)
                 with temporary_methods(refiner, dict(project_context=coarse_refiner_context)):
-                    return model(x, timesteps, context, **kwargs)
+                    return self._run_backbone(x, timesteps, context, **kwargs)
         finally:
             delattr(model, '_token_lift_active')

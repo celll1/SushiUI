@@ -137,7 +137,7 @@ def test_gaussian_target_boundary_matches_native_forward_and_trains(rewired):
     assert pair.input.projection.weight.grad.abs().sum()>0
     assert pair.output.projection.weight.grad.abs().sum()>0
     assert all(value.grad is None for value in pair.noise_alignment.buffers())
-    with pytest.raises(ValueError,match="exposure's noise"):
+    with pytest.raises(ValueError,match="matching noise/state"):
         m(hidden_states=x,**args)
     refs=torch.randn(1,8,8)
     joined=torch.cat([refs,x.detach()],1)

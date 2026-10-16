@@ -81,6 +81,12 @@ bridges and does not implicitly install or enable a refiner on other architectur
 5. **Global / partition canvases.** Any second map of a full canvas (Ming
    `partition_training.py`, `partition_generation.py`; Qwen global payloads) uses the
    estimate from that canvas.
+   - A tile's own input and output must use the full-canvas estimate cropped to the
+     tile, not an estimate from the tile alone. The FFT filter is circular, so a
+     tile-only estimate differs near tile edges from what unpartitioned training and
+     inference see (measured on run 184's bridge at sigma 0.9: edge difference 0.079
+     versus estimate error 0.050). Anima reference: `partition_noise_estimate` in
+     `anima/vae_alignment.py`, passed as `estimate=` to `flow_state`/`flow_velocity`.
    - Estimate independent frames/layers on BCHW grids (flatten batch/frame first,
      then restore the axis); the prior's 5-D convenience form accepts one image frame.
      Ming's layer axis denotes ordered RGBA image layers, not video.

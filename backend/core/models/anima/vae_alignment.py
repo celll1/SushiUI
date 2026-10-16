@@ -76,7 +76,21 @@ def noise_kwargs(model, noise):
     return {"alignment_noise":noise.unsqueeze(2) if noise.ndim==4 else noise}
 
 
-def map_image(model, value, *, sigma=None, output=False, noise=None, x_t=None):
+def partition_noise_estimate(model, full, box, sigma):
+    """A tile's noise estimate, cropped from the full canvas so it matches unpartitioned training."""
+    pair=getattr(model,"vae_latent_bridge",None)
+    if (getattr(pair,"noise_alignment",None) is None or
+            pair.declaration.get("noise_estimate") is None or box is None):
+        return None
+    if full is None:
+        raise ValueError("Estimated Anima partition noise requires the full noisy canvas")
+    if sigma.ndim==2 and sigma.shape[1]==1:
+        sigma=sigma[:,0]
+    estimate=pair.noise_prior.estimate(full,sigma)
+    return estimate[...,2*box.top:2*box.bottom,2*box.left:2*box.right]
+
+
+def map_image(model, value, *, sigma=None, output=False, noise=None, x_t=None, estimate=None):
     pair=getattr(model,"vae_latent_bridge",None)
     if pair is None:
         return value
@@ -89,12 +103,15 @@ def map_image(model, value, *, sigma=None, output=False, noise=None, x_t=None):
         if noise.ndim!=5 or noise.shape[2]!=1:
             raise ValueError("Aligned Anima noise requires a single image frame")
         noise=noise.squeeze(2)
+    if estimate is not None:
+        estimate=estimate.squeeze(2)
     if output:
         if x_t is not None:
             if x_t.ndim!=5 or x_t.shape[2]!=1:
                 raise ValueError("Aligned Anima output requires the current single-frame external x_t")
             x_t=x_t.squeeze(2)
-        image=pair.flow_velocity(image,convention="eps_minus_x0",noise=noise,x_t=x_t,sigma=sigma)
+        image=pair.flow_velocity(image,convention="eps_minus_x0",noise=noise,x_t=x_t,sigma=sigma,
+                                 estimate=estimate)
     else:
-        image=pair.flow_state(image,sigma,noise=noise)
+        image=pair.flow_state(image,sigma,noise=noise,estimate=estimate)
     return image.unsqueeze(2)

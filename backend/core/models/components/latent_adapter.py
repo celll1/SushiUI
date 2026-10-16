@@ -185,22 +185,22 @@ class SpatialAlignmentPair(nn.Module):
         return (self.input._ready and self.output._ready and (noise is None or noise._ready)
                 and (patch is None or patch._ready) and (prior is None or prior._ready))
 
-    def flow_state(self, value, sigma, *, noise=None):
+    def flow_state(self, value, sigma, *, noise=None, estimate=None):
         mapped = self.input.flow_state(value, sigma)
-        return self._correct_input_noise(mapped,value,sigma,noise)
+        return self._correct_input_noise(mapped,value,sigma,noise,estimate=estimate)
 
     def diffusion_state(self, value, *, alpha, sigma=None, noise=None):
         mapped = self.input.diffusion_state(value,alpha=alpha)
         return self._correct_input_noise(mapped,value,sigma,noise,alpha=alpha)
 
-    def _correct_input_noise(self, mapped, value, sigma, noise, *, alpha=None):
+    def _correct_input_noise(self, mapped, value, sigma, noise, *, alpha=None, estimate=None):
         correction = getattr(self, "noise_alignment", None)
         if correction is None:
             return mapped
         if sigma is None:
             raise ValueError("Gaussian alignment requires the actual diffusion noise coefficient")
         if self.declaration.get("noise_estimate") is not None:
-            noise = self.noise_prior.estimate(value, sigma, alpha=alpha)
+            noise = estimate if estimate is not None else self.noise_prior.estimate(value, sigma, alpha=alpha)
         self._check_noise(value, noise)
         delta = correction.input_delta(noise)
         padded = torch.zeros_like(mapped, dtype=torch.float32)
@@ -208,12 +208,12 @@ class SpatialAlignmentPair(nn.Module):
         fraction = self.input._sigma(sigma, mapped).float()
         return (mapped.float() + fraction * padded).to(mapped.dtype)
 
-    def _output_noise(self, mapped, noise, *, x_t, sigma, alpha=None):
+    def _output_noise(self, mapped, noise, *, x_t, sigma, alpha=None, estimate=None):
         if self.declaration.get("noise_output") == NOISE_OUTPUT_ESTIMATE:
             if x_t is None or sigma is None:
                 raise ValueError("Estimated output noise requires the current external x_t and noise coefficient")
             self._check_noise(mapped, x_t)
-            noise = self.noise_prior.estimate(x_t, sigma, alpha=alpha)
+            noise = estimate if estimate is not None else self.noise_prior.estimate(x_t, sigma, alpha=alpha)
         self._check_noise(mapped, noise)
         return noise
 
@@ -235,12 +235,12 @@ class SpatialAlignmentPair(nn.Module):
             residual = -residual
         return (mapped.float()+residual).to(mapped.dtype)
 
-    def flow_velocity(self, value, *, convention, noise=None, x_t=None, sigma=None):
+    def flow_velocity(self, value, *, convention, noise=None, x_t=None, sigma=None, estimate=None):
         mapped = self.output.flow_velocity(value, convention=convention)
         correction = getattr(self, "noise_alignment", None)
         if correction is None:
             return mapped
-        noise = self._output_noise(mapped, noise, x_t=x_t, sigma=sigma)
+        noise = self._output_noise(mapped, noise, x_t=x_t, sigma=sigma, estimate=estimate)
         residual = correction.residual(noise)
         sign = 1 if convention == "eps_minus_x0" else -1
         return (mapped.float() + sign * residual).to(mapped.dtype)

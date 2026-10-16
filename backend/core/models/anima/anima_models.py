@@ -1317,9 +1317,11 @@ class Anima(nn.Module):
                                 fps=None, padding_mask=None, source_attention_mask=None,
                                 t5_input_ids=None, t5_attn_mask=None, alignment_noise=None,
                                 partition_box=None, partition_full_latents=None, partition_full_noise=None):
-        from .vae_alignment import map_image
+        from .vae_alignment import map_image, partition_noise_estimate
         external_x_t = x_B_C_T_H_W
-        x_B_C_T_H_W=map_image(self,x_B_C_T_H_W,sigma=timesteps_B_T,noise=alignment_noise)
+        tile_estimate = partition_noise_estimate(self, partition_full_latents, partition_box, timesteps_B_T)
+        x_B_C_T_H_W=map_image(self,x_B_C_T_H_W,sigma=timesteps_B_T,noise=alignment_noise,
+                              estimate=tile_estimate)
         global_adapter = getattr(self, "anima_partition_global_adapter", None)
         if partition_box is None:
             global_adapter = None
@@ -1584,7 +1586,7 @@ class Anima(nn.Module):
             adaln_lora_B_T_3D=adaln_lora_B_T_3D, use_fp32=use_fp32,
         )
         return map_image(self,self.unpatchify(x_B_T_H_W_O),output=True,noise=alignment_noise,
-                         x_t=external_x_t,sigma=timesteps_B_T)
+                         x_t=external_x_t,sigma=timesteps_B_T,estimate=tile_estimate)
 
     def forward(self, x, timesteps, context=None, fps=None, padding_mask=None,
                 target_input_ids=None, target_attention_mask=None, source_attention_mask=None,

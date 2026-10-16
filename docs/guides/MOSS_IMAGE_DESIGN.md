@@ -11,7 +11,7 @@ Pinned sources and the full intended scope are in
 | Model contracts | Tiny actual forward/backward, variable-length mask exclusion, layer skip/invalid indices, derived FP32 RoPE, native state reload and scheduler reference | Actual-weight inference and broader numerical acceptance |
 | INT8 ConvRot | Actual Linear inventory; joint/text-refinement layers with K divisible by256; keep IO/time/modulation floating; strict marker/shape/positive-scale validation and FP32 scales | Official Base/SFT conversion and actual GPU validation |
 | Streaming acquisition | Revision/LFS SHA verification, task-owned staging, converted readback/hash, original deletion after replacement; idempotent rerun/corruption refusal tested against in-memory HTTP fixtures | Official download/deployment receipt |
-| TE / tokenizer / VAE | Qwen3.5 / AutoencoderKLFlux2 available in installed venv; published Base/SFT shared components have matching blob/LFS identities | Shared local resolution, TE quantization/module inventory, prompt cache and codec wiring |
+| TE / tokenizer / VAE | Qwen3.5 / AutoencoderKLFlux2 available; shared blob identities confirmed; unpadded thinking template and packed codec boundary match upstream with optional gradients | Shared local resolution, TE quantization/module inventory, prompt cache and production wiring |
 | Generation / metadata | Native reference pipeline vendored for comparison | Shared generation backend, operations, preview/cancel, metadata replay and UI |
 | Training / options | Shared-spine integration and all-field feasibility review planned | Full/LoRA/ReLoRA/Control, per-field census, auxiliaries/memory/topology and restore evidence |
 | Frontend | No production capability declarations opened prematurely | Types/defaults/panels/training controls/static review; owner build/type-check |
@@ -35,3 +35,19 @@ The vendored source changes one activation cast: packed Linear compute dtype
 must replace INT8 storage dtype in `_Block.forward`. Original source provenance
 and the modification are recorded in `vendor/SOURCE.md`. The shared common
 ConvRot implementation is reused; no alternate adapter algebra is introduced.
+
+
+## Shared conditioning boundary
+
+`conditioning.py` reuses the common VAE normalization implementation and packs
+32 raw channels into128 model channels in channel-outer 2x2 order. Decode applies
+the exact inverse. FP32/BF16 tests compare packed statistics/order against the
+upstream formula, including finite nonzero raw-latent gradients. `encode_prompts`
+retains thinking-enabled chat formatting, sequence truncation, one unpadded
+Qwen forward per prompt and the true-length mask. A reference comparison uses
+the upstream pipeline method; an optional differentiable path retains embedding
+gradients for future TE training rather than baking in upstream no_grad.
+
+Foundation plus conditioning: **35 CPU tests passed**, with compilation, actual
+production imports and an uninitialized CUDA assertion. This does not accept
+actual Qwen weights, training ownership or a production UI path yet.

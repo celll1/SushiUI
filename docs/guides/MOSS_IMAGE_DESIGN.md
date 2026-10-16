@@ -51,3 +51,18 @@ gradients for future TE training rather than baking in upstream no_grad.
 Foundation plus conditioning: **35 CPU tests passed**, with compilation, actual
 production imports and an uninitialized CUDA assertion. This does not accept
 actual Qwen weights, training ownership or a production UI path yet.
+## Generation runtime foundation
+
+`runtime.sample_latents` implements the official FP32-noise/FP32-CFG/Euler path,
+negative-branch block skipping and additional positive SLG with its timestep
+window. Six tiny actual-model recipes match upstream latent outputs exactly:
+CFG on/off, SLG off/on, CFG1/SLG1 identity and a bounded skip window. Source
+initialization uses the selected flow sigma and the original noise. Strength0
+and a black mask return source exactly; per-step masked source restoration also
+preserves keep-region previews. Shared cancellation unwinds before the next
+prediction. Nonfinite predictions and malformed dimensions/guidance are refused.
+
+Native/conditioning/runtime suites: **49 CPU cases pass**, with compilation,
+real imports and no initialized CUDA context. This is a callable runtime
+foundation; API/backend/UI registration remains pending. No official-weight
+image generation or additional sampler support is inferred from these tests.

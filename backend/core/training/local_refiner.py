@@ -21,10 +21,14 @@ def preflight_config(config, model_path, *, method):
     factor = config.get("latent_refiner_lr_factor", DEFAULTS["latent_refiner_lr_factor"])
     width = config.get("latent_refiner_width", DEFAULTS["latent_refiner_width"])
     policy = config.get("latent_refiner_resize_policy", DEFAULTS["latent_refiner_resize_policy"])
-    if (request not in ("inherit", "attach") or mode not in ("joint", "refiner_only", "base_only")
+    if (request not in ("off", "inherit", "attach", "detach") or mode not in ("joint", "refiner_only", "base_only")
             or not isinstance(factor, (int, float)) or not math.isfinite(factor) or factor <= 0
             or type(width) is not int or width < 0 or policy not in ("preserve", "truncate")):
         raise ValueError("Invalid local refiner request/mode/LR factor")
+    if request in ("off", "detach"):
+        if manifest is not None and method != 'full_finetune':
+            raise ValueError('Removing an equipped local refiner requires full_finetune export')
+        return
     active = request == "attach" or manifest is not None
     if not active:
         if (profile or width or mode != DEFAULTS["latent_refiner_training_mode"]) and not config.get("resume_from_checkpoint"):
@@ -38,7 +42,7 @@ def preflight_config(config, model_path, *, method):
     from core.models.anima.residual_unet import preflight_artifact
     from core.models.anima.local_refiner import make_spec
     topology, native, alignment = preflight_artifact(str(path), include_alignment=True)
-    if topology is not None and not topology.get('token_lift'):
+    if topology is not None and not (topology.get('token_lift') or topology.get('preserve_output')):
         raise ValueError("Local refiner requires native execution")
     saved_spec = RefinerSpec.from_dict(manifest["entries"][0]["spec"]) if manifest else None
     selected_profile, selected_width = resolve_profile(profile, width, saved=saved_spec)
@@ -62,6 +66,49 @@ def active_model(trainer):
 PARKED_KEY = "_sushi_local_refiner_parked"
 
 
+def detach(trainer, model):
+    """Remove the optional prediction branch before parameter groups are built."""
+    from core.models.components.local_refiner import MODULE_NAME
+    if getattr(model, MODULE_NAME, None) is None:
+        return
+    trainer.local_refiner_detached = dict(manifest=model.local_refiner_manifest)
+    source = Path(getattr(trainer, "model_path", ""))
+    state_file = source.with_name(source.name.split(".safetensors", 1)[0]+"_state.json") if source.name else None
+    if state_file is not None and state_file.is_file():
+        import json
+        guard_resume_state(trainer, json.loads(state_file.read_text(encoding="utf-8")))
+    delattr(model, MODULE_NAME)
+    for name in ("local_refiner_manifest", "local_refiner_saved_mode", "local_refiner_training_mode"):
+        model.__dict__.pop(name, None)
+    trainer.__dict__.pop("_local_refiner_parked", None)
+
+
+def _branch_name(name):
+    return "latent_detail_refiner" in name.split(".")
+
+
+def _without_branch(states):
+    result = []
+    for state in states:
+        names = state.get("_sushi_param_names")
+        groups = state.get("param_groups", [])
+        if names is None or len(names) != len(groups):
+            raise ValueError("Local refiner removal requires named optimizer state")
+        filtered, filtered_names, kept = [], [], set()
+        for group, group_names in zip(groups, names):
+            if len(group_names) != len(group["params"]):
+                raise ValueError("Malformed named optimizer state")
+            pairs = [(name, key) for name, key in zip(group_names, group["params"]) if not _branch_name(name)]
+            if pairs:
+                filtered.append(dict(group, params=[key for _, key in pairs]))
+                filtered_names.append([name for name, _ in pairs])
+                kept.update(key for _, key in pairs)
+        if filtered:
+            result.append(dict(state, param_groups=filtered, _sushi_param_names=filtered_names,
+                state={key: value for key, value in state.get("state", {}).items() if key in kept}))
+    return result
+
+
 def _cpu(value):
     if torch.is_tensor(value):
         return value.detach().to(device="cpu")
@@ -82,12 +129,20 @@ def _resize_names(trainer, names):
 
 def prepare_optimizer_states(trainer, optimizers, states, parked=None):
     """Separate inactive moments before any optimizer-state GPU relocation."""
-    if active_model(trainer) is None:
-        if parked:
+    if parked is not None and (not isinstance(parked, dict) or parked.get('version') != 1
+                              or not isinstance(parked.get('entries'), dict)):
+        raise ValueError('Unsupported parked local-refiner optimizer state')
+    detached = bool(getattr(trainer, "local_refiner_detached", None))
+    if detached:
+        states = _without_branch(states)
+        if parked is not None:
+            parked = dict(parked, entries={name:record for name,record in parked.get('entries', {}).items()
+                                          if not _branch_name(name)})
+    if active_model(trainer) is None and not detached:
+        if parked and any(_branch_name(name) for name in parked.get('entries', {})):
             raise ValueError("Parked local-refiner optimizer state requires its model component")
-        return states
-    if parked is not None and (parked.get("version") != 1 or not isinstance(parked.get("entries"), dict)):
-        raise ValueError("Unsupported parked local-refiner optimizer state")
+        if not parked:
+            return states
     names = trainer._build_ema_param_name_map()
     resize_names = _resize_names(trainer, names)
     all_parameters = {}
@@ -174,6 +229,15 @@ def training_state(trainer):
 
 
 def guard_resume_state(trainer, state):
+    detached = getattr(trainer, "local_refiner_detached", None)
+    if detached:
+        old = state.get("local_refiner_state")
+        if old and old.get("manifest") != detached["manifest"]:
+            raise ValueError("Detached local refiner differs from the saved training state")
+        gas = max(1, state.get("gradient_accumulation_steps", 1))
+        if state.get("occurrence_gradients") or state.get("global_step", 0) % gas:
+            raise ValueError("Local refiner removal requires an optimizer boundary without pending gradients")
+        return
     model = active_model(trainer)
     if model is None:
         if state.get("local_refiner_state"):
@@ -197,6 +261,11 @@ def guard_resume_state(trainer, state):
 
 
 def restore_ema(trainer, shadow):
+    if getattr(trainer, "local_refiner_detached", None):
+        for name in list(shadow):
+            if _branch_name(name):
+                del shadow[name]
+        return
     if active_model(trainer) is None:
         return
     live_names = trainer._build_ema_param_name_map()

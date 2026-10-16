@@ -27,7 +27,7 @@ def setup(tmp_path, new=4, rewired=True):
     target.save_pretrained(tmp_path / "target")
     resolved = resolve_vae_source(f"file:{tmp_path / 'target'}", load_weights=True)
     trainer = Trainer(transformer=model, vae=source, vae_dtype=torch.float32,
-        config={"vae_swap_new_channel_init": "auto", "vae_swap_calibration_samples": 2},
+        config={"vae_swap_token_policy":"target_native", "vae_swap_new_channel_init": "auto", "vae_swap_calibration_samples": 2},
         device=torch.device("cpu"), text_encoder=torch.nn.Linear(8, 8),
         events=[], checks=0, stop_at=None, optimizer=None, log_prefix="[CPU]",
         acestep_dit_config=model.config, acestep_source_vae=None)

@@ -8,9 +8,10 @@ import torch
 
 
 @pytest.mark.parametrize("channels", [2, 6])
+@pytest.mark.parametrize("policy", ["target_native", "preserve_nd"])
 @pytest.mark.parametrize("pixel_channels", [3, 4])
 @pytest.mark.parametrize("kind", ["flow_velocity", "endpoint_observable_velocity", "endpoint_observable_residual", "polar_tangent_flow", "destruction_coordinate_polar_flow"])
-def test_full_adapter_export_restore_and_optimizer_continuation(tmp_path, channels, kind, pixel_channels):
+def test_full_adapter_export_restore_and_optimizer_continuation(tmp_path, channels, kind, pixel_channels, policy):
     import numpy as np
     from PIL import Image
     from diffusers import AutoencoderKL
@@ -47,6 +48,7 @@ def test_full_adapter_export_restore_and_optimizer_continuation(tmp_path, channe
         chimera_manifest=native["manifest"], chimera_runtime_config=native["config"],
         chimera_frozen_vae_state=native["frozen_vae_state"], chimera_prediction=prediction,
         config=dict(training_method="full_finetune", chimera_training_stage="unet",
+            vae_swap_token_policy=policy,
             vae_swap_calibration_samples=2, vae_swap_calibration_resolution=128,
             chimera_max_shard_bytes=100_000 if channels == 6 else 10*1024**3),
         weight_dtype=torch.float32, vae_dtype=torch.float32, device="cpu", bundle_vae=True,
@@ -92,7 +94,8 @@ def test_full_adapter_export_restore_and_optimizer_continuation(tmp_path, channe
     adapter = SenseNovaSDXLChimeraFullParameterAdapter(trainer)
     saved = adapter.write_checkpoint(1, 0, tmp_path/"full.safetensors")
     header = preflight_chimera_artifact(str(saved))
-    assert header["vae_alignment"]["new_channels"] == channels
+    assert header["vae_alignment"]["new_channels"] == latent.shape[1]
+    assert latent.shape[-2:] == ((16, 24) if policy == 'preserve_nd' else (8, 12))
     restored = load_chimera_artifact(str(saved))
     assert restored["prediction"] == trainer.chimera_prediction
     assert restored["unet"]._chimera_source_prediction == trainer.unet._chimera_source_prediction
@@ -129,7 +132,7 @@ def test_full_adapter_export_restore_and_optimizer_continuation(tmp_path, channe
         generated = pipeline_ops.sample_txt2img_latents(restored["unet"], conditioning, conditioning,
             height=128, width=192, steps=2, cfg_scale=3., cfg_mode="batched", seed=14,
             prediction=restored["prediction"])
-        assert generated.shape == (1, channels, 8, 12)
+        assert generated.shape == latent.shape
         assert pipeline_ops.decode_latents(restored["vae"], generated).size == (192, 128)
         edited = pipeline_ops.sample_img2img_latents(restored["unet"], conditioning, conditioning, b,
             steps=2, denoising_strength=1., cfg_scale=3., cfg_mode="sequential", seed=14,
@@ -137,7 +140,7 @@ def test_full_adapter_export_restore_and_optimizer_continuation(tmp_path, channe
         assert edited.shape == generated.shape and torch.isfinite(edited).all()
         inpainted = pipeline_ops.sample_img2img_latents(restored["unet"], conditioning, conditioning, b,
             steps=3, denoising_strength=.7, cfg_scale=3., cfg_mode="batched", seed=14,
-            generate_mask=torch.zeros(1, 1, 8, 12), prediction=restored["prediction"])
+            generate_mask=torch.zeros(1, 1, *b.shape[-2:]), prediction=restored["prediction"])
         torch.testing.assert_close(inpainted, b)
         if correction is not None:
             expected_noise = torch.randn(b.shape, generator=torch.Generator().manual_seed(14), dtype=b.dtype)
@@ -158,12 +161,12 @@ def test_full_adapter_export_restore_and_optimizer_continuation(tmp_path, channe
                     manager, dict(width=192, height=128, steps=2, cfg_scale=1., seed=14),
                     source_image, Image.new("L", source_image.size, 0))
                 assert result.size == (192, 128)
-                assert mask.call_args.kwargs["latent_height"] == 8
-                assert mask.call_args.kwargs["latent_width"] == 12
+                assert mask.call_args.kwargs["latent_height"] == b.shape[-2]
+                assert mask.call_args.kwargs["latent_width"] == b.shape[-1]
             with patch.object(pipeline_ops, "build_conditioning", side_effect=AssertionError("must fail before caption encoding")):
-                with pytest.raises(ValueError, match="divisible by 32"):
+                with pytest.raises(ValueError, match="divisible by"):
                     SenseNovaSDXLChimeraMixin._generate_txt2img_sensenova_sdxl_chimera(
-                        manager, dict(width=192, height=144, steps=2, cfg_scale=1., seed=14))
+                        manager, dict(width=192, height=136, steps=2, cfg_scale=1., seed=14))
     finally:
         if noise_handle is not None:
             noise_handle.stop()
@@ -171,11 +174,11 @@ def test_full_adapter_export_restore_and_optimizer_continuation(tmp_path, channe
         restored["unet"].set_attn_processor(dict(original_processors))
     assert observed
     for shape, time_ids in observed:
-        assert shape[1:] == (max(4, channels), 8, 12)
+        assert shape[1:] == (restored['unet'].config.in_channels, *b.shape[-2:])
         assert torch.equal(time_ids[:, :2], torch.tensor([[128., 192.]]).expand(shape[0], -1))
-    with pytest.raises(ValueError, match="divisible by 32"):
+    with pytest.raises(ValueError, match="divisible by"):
         pipeline_ops.sample_txt2img_latents(restored["unet"], conditioning, None,
-            height=144, width=192, steps=1, cfg_scale=1., seed=14, prediction=restored["prediction"])
+            height=136, width=192, steps=1, cfg_scale=1., seed=14, prediction=restored["prediction"])
     optimizer = torch.optim.AdamW(restored["unet"].parameters(), lr=1e-4)
     optimizer.load_state_dict(torch.load(optimizer_path, weights_only=True))
     step(trainer.unet, trainer.chimera_prediction, trainer.optimizer)

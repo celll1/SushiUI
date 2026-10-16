@@ -61,8 +61,10 @@ def validate_spec(value):
     if isinstance(value, dict) and value.get("method") == "hybrid_unet_ssdit":
         from .hybrid_spec import validate_hybrid_spec
         return validate_hybrid_spec(value)
-    if not isinstance(value, dict) or set(value) not in (_SPEC_KEYS, _SPEC_KEYS | {'token_lift'}):
+    if not isinstance(value, dict) or not _SPEC_KEYS <= set(value) or set(value)-_SPEC_KEYS-{'token_lift', 'preserve_output'}:
         raise ValueError("Topology has missing or unsupported fields")
+    if 'preserve_output' in value and (value['preserve_output'] != 'gated_teacher_v1' or 'token_lift' in value):
+        raise ValueError('Unsupported output-preserving topology')
     if type(value["schema_version"]) is not int or value["schema_version"] != VERSION or value["method"] != METHOD:
         raise ValueError("Unsupported topology version or method")
     _name(value["architecture"], "architecture")
@@ -137,12 +139,22 @@ def validate_spec(value):
     return result
 
 
-def build_spec(architecture, streams, regions, base_config, *, token_lift=None):
+def build_spec(architecture, streams, regions, base_config, *, token_lift=None, preserve_output=None):
     extra = {} if token_lift is None else dict(token_lift=token_lift)
+    if preserve_output is not None:
+        extra['preserve_output'] = preserve_output
     return validate_spec(dict(schema_version=VERSION, method=METHOD,
         architecture=architecture, streams=streams, regions=regions,
         base_config_sha256=digest(base_config),
         block_layout_sha256=digest(sorted(streams, key=lambda s: s["name"])), **extra))
+
+
+def build_preset_spec(architecture, streams, regions, base_config, *, token_lift=None):
+    from api.param_defaults import DIT_REWIRING_PRESETS
+    preset = DIT_REWIRING_PRESETS[architecture]
+    regions = [dict(region, **preset.get('operators', {})) for region in regions]
+    return build_spec(architecture, streams, regions, base_config, token_lift=token_lift,
+                      preserve_output=None if token_lift else preset.get('preserve_output'))
 
 
 def preview_plan(spec, token_height, token_width):

@@ -119,7 +119,7 @@ class Flux2RuntimeContracts(unittest.TestCase):
         from api.routes import TrainingRunCreateRequest
         from core.training.training_config import _build_train_section
         model=type(self.model)(**native_config(dict(self.model.config,num_layers=5,num_single_layers=20)))
-        request=TrainingRunCreateRequest(training_method="lora",base_model_path="flux2",total_steps=1,
+        request=TrainingRunCreateRequest(training_method="full_finetune",base_model_path="flux2",total_steps=1,
                                         dit_rewiring_mode="configure")
         config=_build_train_section(request.model_dump(),total_steps=1,epochs=None,
                                    train_unet=True,train_text_encoder=False,arch="flux2")
@@ -138,7 +138,7 @@ class Flux2RuntimeContracts(unittest.TestCase):
         finally:
             for handle in handles:handle.remove()
         self.assertTrue(torch.isfinite(output).all())
-        self.assertEqual(seen,[96]*4+[24]*4+[6]*4+[24]*4+[96]*4)
+        self.assertEqual(seen,[96]*4+[24]*4+[6]*4+[24]*8+[96]*16)
         self.assertIsNone(default_topology(native_config(self.model)))
         with self.assertRaisesRegex(ValueError,"No rewiring preset"):
             configure_training_topology(self.model,{"dit_rewiring_mode":"configure"})

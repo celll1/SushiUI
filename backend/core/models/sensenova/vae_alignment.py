@@ -1,4 +1,6 @@
 """Target-grid boundaries and trained IO migration for SenseNova generation."""
+
+from core.rewiring.spec import rebase_spec
 import torch
 from torch import nn
 from torch.nn import functional as F
@@ -86,7 +88,11 @@ def initialize_swap(trainer, resolved, *, handler):
         trainer.vae = RGBPixelCodec()
 
     def resize(channels):
-        report = migrate_generation_io(model, channels=channels, patch=patch, scale=resolved.scale_factor)
+        from core.models.components.grid_transport import align_declaration
+        exposed = align_declaration(dict(old_scale=geometry.vae_scale_factor,
+            new_channels=resolved.latent_channels, new_scale=resolved.scale_factor), trainer.config,
+            source_patch=geometry.patch, target_patch=patch)
+        report = migrate_generation_io(model, channels=channels, patch=patch, scale=exposed["new_scale"])
         trainer.sensenova_config_dict = latent_config_dict(
             getattr(trainer, "sensenova_config_dict", None), channels=channels, patch=patch)
         return report
@@ -95,8 +101,9 @@ def initialize_swap(trainer, resolved, *, handler):
         report = initialize_image_swap(trainer, resolved, handler=handler, model=model,
             old_channels=geometry.channels, source_wiring=wiring, patch_size=patch,
             resize=resize, pending_key="_sensenova_vae_calibration_source",
-            topology_config=lambda:native_config(model.config))
-        if native_weight is not None:
+            topology_config=lambda:native_config(model.config), source_patch_size=geometry.patch,
+            input_projection=lambda:model.fm_modules['vision_model_mot_gen'].embeddings.patch_embedding)
+        if native_weight is not None and model.vae_latent_bridge.declaration.get("grid_transport") is None:
             from core.models.components.patch_noise_alignment import POLICY, PatchNoiseAlignment
             pair = model.vae_latent_bridge
             projection = model.fm_modules["vision_model_mot_gen"].embeddings.patch_embedding
@@ -263,9 +270,7 @@ def migrate_generation_io(model, *, channels, patch, scale):
         from core.rewiring.spec import build_spec
         from .residual_unet import native_config, restore_topology
         config = native_config(model.config)
-        restore_topology(model, build_spec("sensenova",
-            [{"name": "main", "block_count": config["llm_config"]["num_hidden_layers"]}],
-            topology["regions"], config))
+        restore_topology(model, rebase_spec(topology, config))
     return ResizeReport(
         replaced=tuple(replaced),
         old_in_channels=geometry.channels, old_out_channels=geometry.channels,

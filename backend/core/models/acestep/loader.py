@@ -250,6 +250,7 @@ def _build_dit(dit_path: str, torch_dtype: torch.dtype):
     model = AceStepConditionGenerationModel(config)
     if record is not None:
         prepare_restore(model, record)
+    restore_topology(model, topology)
     model = model.to(dtype=torch_dtype)
 
     with safe_open(dit_path, framework="pt") as f:

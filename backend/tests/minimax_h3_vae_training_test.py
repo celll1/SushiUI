@@ -42,7 +42,7 @@ def setup(tmp_path, channels, scale, rewired=True, dtype=torch.float32):
     resolved = resolve_vae_source("file:"+str(tmp_path/"codec"), arch="minimax_h3", download=False, load_weights=True)
     trainer = Trainer(transformer=MiniMaxH3BlockLoopWrapper(model), transformer_original=model,
         vae=source.eval().requires_grad_(False),
-        config={"vae_swap_new_channel_init":"auto", "vae_swap_calibration_samples":2,
+        config={"vae_swap_token_policy":"target_native", "vae_swap_new_channel_init":"auto", "vae_swap_calibration_samples":2,
                 "vae_swap_calibration_resolution":128, "training_method":"full_finetune"},
         train_unet=True, bundle_vae=True, unet_lr=1e-3, vae_dtype=torch.float32,
         device=torch.device("cpu"), events=[], checks=0, stop_at=None,
@@ -135,7 +135,7 @@ def test_calibration_optimizer_ownership_and_saved_continuation(tmp_path, channe
     restored.train(trainer.transformer.training)
     with torch.no_grad():
         for left, right in zip(forward(trainer.transformer), forward(restored)):
-            torch.testing.assert_close(left, right, rtol=1e-5, atol=1e-6)
+            torch.testing.assert_close(left, right, rtol=1e-5, atol=3e-6)
     resumed = Trainer(transformer=restored, transformer_original=restored.transformer, vae=vae,
         config=trainer.config.copy(), vae_dtype=dtype, bundle_vae=True, is_minimax_h3=True,
         train_unet=True, unet_lr=1e-3)

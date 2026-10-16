@@ -36,6 +36,10 @@ class AudioCodecContract:
                     prod(strides), "aligned_hop_v1")
         if codec.hop_length != value.hop_length:
             raise ValueError("Oobleck runtime hop differs from its config")
+        grid = getattr(codec, "_sushi_audio_grid_transport", None)
+        if grid is not None:
+            from dataclasses import replace
+            value = replace(value, latent_channels=grid.model_channels, hop_length=grid.model_scale)
         return value
 
     def latent_frames(self, samples):

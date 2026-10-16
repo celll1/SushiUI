@@ -1,5 +1,9 @@
 """LTX video-only target-grid boundary; audio retains its native geometry."""
 
+from core.models.components.latent_adapter import backbone_width as alignment_backbone_width
+
+from core.rewiring.spec import rebase_spec
+
 from core.models.components.latent_adapter import _Config
 from core.models.components.video_latent_adapter import map_video_tokens
 from core.models.ltx2_block_loop_wrapper import Ltx2BlockLoopWrapper
@@ -53,7 +57,11 @@ def install_video_alignment(model, alignment, contract):
             config["out_channels"] != declaration["old_channels"] or
             tuple(config["vae_scale_factors"][1:]) != (declaration["old_scale"],)*2):
         raise ValueError("LTX source geometry disagrees with the paired alignment")
-    if (contract.image.latent_channels != declaration["new_channels"] or
+    if declaration.get("video_transport") is not None:
+        from core.models.components.grid_transport import VideoGridTransport
+        if contract != VideoGridTransport.from_declaration(declaration).contract():
+            raise ValueError("LTX source-grid codec disagrees with its transport")
+    elif (contract.image.latent_channels != declaration["new_channels"] or
             contract.image.spatial_scale != declaration["new_scale"] or
             contract.image.latent_rank != declaration["ndim"] or
             contract.image.normalization != declaration["norm"] or
@@ -62,7 +70,9 @@ def install_video_alignment(model, alignment, contract):
         raise ValueError("LTX target codec disagrees with the paired alignment")
     graph = getattr(inner, "_residual_unet_spec", None)
     inner._video_resize_report = resize_latent_io(inner, LTX2_WIRING.latent_io,
-        max(declaration["old_channels"], declaration["new_channels"]))
+        alignment_backbone_width(declaration))
+    from core.models.components.latent_io import seed_passthrough_input
+    seed_passthrough_input(inner.proj_in,LTX2_WIRING.latent_io,declaration)
     scales = [contract.temporal_scale, contract.image.spatial_scale, contract.image.spatial_scale]
     inner.register_to_config(vae_scale_factors=scales)
     inner.rope.scale_factors = tuple(scales)
@@ -71,8 +81,7 @@ def install_video_alignment(model, alignment, contract):
     inner._video_codec_contract = contract
     inner._video_source_config = config
     if graph is not None:
-        graph = build_spec("ltx2", [{"name": "main", "block_count": config["num_layers"]}],
-                           graph["regions"], native_config(inner.config))
+        graph = rebase_spec(graph, native_config(inner.config))
         restore_topology(inner, graph)
     return aligned_wrapper(inner)
 

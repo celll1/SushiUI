@@ -45,6 +45,8 @@ def validate_topology_identity(spec, config):
 
 
 def restore_topology(model, spec):
+    from core.rewiring.preservation import install
+    install(model, spec)
     if spec is None:
         model.__dict__.pop("_residual_unet_spec", None)
     else:
@@ -66,7 +68,7 @@ def configure_training_topology(model, config, *, resuming=False, pending_adapte
 
 def default_topology(config):
     from api.param_defaults import DIT_REWIRING_PRESETS
-    from core.rewiring.spec import build_spec, OPERATORS
+    from core.rewiring.spec import build_preset_spec as build_spec, OPERATORS
     resolved = native_config(config)
     preset = DIT_REWIRING_PRESETS["lens"]
     if resolved["num_layers"] != preset["block_count"]:
@@ -208,6 +210,8 @@ def run_rewired_lens(model, hidden_states, encoder_hidden_states, encoder_hidden
         return context(h, w)
 
     offloader = getattr(model, "_block_offloader", None)
+    from core.rewiring.preservation import validate_execution
+    validate_execution(model, offloader)
     def execute(index, value, current):
         if offloader is not None:
             offloader.wait_for_block(index)
@@ -219,5 +223,6 @@ def run_rewired_lens(model, hidden_states, encoder_hidden_states, encoder_hidden
 
     initial = ((image_rotary, text_rotary), model._build_joint_attention_mask(encoder_hidden_states_mask, count))
     value = run_rewired_stream(torch.cat((text, image), dim=1), spec, "main", height, width, prefix,
-                               initial, execute, coarse_context)
+                               initial, execute, coarse_context,
+                               preservation=getattr(model, 'rewiring_preservation', None))
     return model.proj_out(model.norm_out(value[:, prefix:], temb))

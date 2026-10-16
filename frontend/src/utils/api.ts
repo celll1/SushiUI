@@ -7507,6 +7507,7 @@ export interface TrainingRunCreateRequest {
   // "file:<path>" | "model:<path>"; "" keeps the base model's own VAE.
   // Candidates come from GET /training/vae-sources; full_finetune only.
   vae_swap_source?: string;
+  vae_swap_token_policy?: "preserve_nd" | "target_native";
   vae_swap_new_channel_init?: "auto" | "zero" | "paired_spatial" | "paired_temporal";
   vae_swap_calibration_samples?: number;
   vae_swap_calibration_resolution?: 128 | 256 | 512 | 768 | 1024 | 1536;
@@ -7519,7 +7520,7 @@ export interface TrainingRunCreateRequest {
   // A token covers patch * vae_scale_factor pixels, so a coarser patch is the
   // only thing that reduces the token count.
   sensenova_gen_patch?: number;
-  latent_refiner?: "inherit" | "attach";
+  latent_refiner?: "off" | "inherit" | "attach" | "detach";
   latent_refiner_profile?: "" | "image_p2_l4" | "image_p2_k128_l4" | "image_p2_k256_l4";
   latent_refiner_width?: number;
   latent_refiner_resize_policy?: "preserve" | "truncate";
@@ -9944,6 +9945,7 @@ export interface ResidualDiTRewiringSpec {
   regions: DiTRewiringRegion[];
   base_config_sha256: string; block_layout_sha256: string;
   token_lift?: "anima_parent_2x2_v1";
+  preserve_output?: "gated_teacher_v1";
 }
 export interface HybridDiTRewiringSpec extends Omit<ResidualDiTRewiringSpec, "schema_version" | "method" | "token_lift"> {
   token_lift?: never;

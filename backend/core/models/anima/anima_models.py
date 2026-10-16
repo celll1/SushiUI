@@ -1326,7 +1326,7 @@ class Anima(nn.Module):
         if refiner is not None:
             topology = getattr(self, '_residual_unet_spec', None)
             if ((partition_box is not None and not return_refiner_inputs)
-                    or topology is not None and not topology.get('token_lift')):
+                    or topology is not None and not (topology.get('token_lift') or topology.get('preserve_output'))):
                 raise ValueError("Anima local refiner requires full-grid native execution")
             for name in ("_fbcache", "_style_ctx", "_tread_config", "_blockskip_config", "_block_skip_config"):
                 if getattr(self, name, None):

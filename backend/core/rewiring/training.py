@@ -21,15 +21,25 @@ def validate_training_rewiring(config, architecture, *, checkpoint_inheritance=F
 
 
 def validate_training_features(config, architecture=None):
-    from api.param_defaults import TRAINING_DEFAULTS
+    from api.param_defaults import TRAINING_DEFAULTS, DIT_REWIRING_PRESETS
     requested = config.get("dit_rewiring_spec")
     requested = None if requested is None else validate_spec(requested)
     hybrid = requested is not None and requested["method"] == "hybrid_unet_ssdit"
+    protected = requested.get('preserve_output') if requested is not None else (
+        config.get('dit_rewiring_mode') == 'configure' and DIT_REWIRING_PRESETS.get(architecture, {}).get('preserve_output'))
+    if protected:
+        method = config.get('_rewiring_training_method', config.get('training_method'))
+        if method not in (None, 'full', 'full_finetune'):
+            raise ValueError('Output-preserving U-Net requires full_finetune (full-parameter training)')
+        if int(config.get('blocks_to_swap', TRAINING_DEFAULTS['blocks_to_swap'])) > 0:
+            raise ValueError('Output-preserving teacher replay requires blocks_to_swap=0')
     if requested is not None and requested.get('token_lift'):
         if config.get('training_method') not in (None, 'full', 'full_finetune'):
             raise ValueError('Anima token-lift U-Net currently requires full-parameter training')
     if hybrid:
         from .hybrid_spec import skip_storage
+        if requested.get('preserve_output') and any(skip_storage(item) == 'recompute' for item in requested['skips']):
+            raise ValueError('Output-preserving U-Net does not support compressed-skip encoder replay')
         if (any(skip_storage(item) == "recompute" for item in requested["skips"])
                 and int(config.get("blocks_to_swap", TRAINING_DEFAULTS["blocks_to_swap"])) > 0):
             raise ValueError("Hybrid encoder replay is incompatible with Block Swap; use blocks_to_swap=0")
@@ -42,7 +52,7 @@ def validate_training_features(config, architecture=None):
     for key in ("dit_partition_training_enabled", "qwen_partition_training_enabled",
                 "dit_partition_global_adapter_enabled", "qwen_partition_global_adapter_enabled",
                 "tread_enable", "repa_enable", "blockskip_enable"):
-        if (architecture in {"ming_image_01", "anima"} or hybrid and architecture == "qwen_image_21") and key in {"dit_partition_training_enabled", "qwen_partition_training_enabled",
+        if (architecture in {"ming_image_01", "anima"} or architecture == "qwen_image_21" and (hybrid or protected)) and key in {"dit_partition_training_enabled", "qwen_partition_training_enabled",
                 "dit_partition_global_adapter_enabled", "qwen_partition_global_adapter_enabled"}:
             continue
         if config.get(key):

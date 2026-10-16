@@ -31,8 +31,9 @@ def resolve_profile(profile, width=0, *, saved=None):
 def make_spec(config, alignment, profile, *, width=0, normalization_channels=None, step_embedding_width=None):
     from core.models.components.latent_adapter import uses_exposure_noise
     profile, width = resolve_profile(profile, width)
-    if (alignment is None or alignment.get("version") != 2
-            or alignment.get("passthrough") != "full" or uses_exposure_noise(alignment)):
+    canonical = alignment is not None and alignment.get('grid_transport') is not None
+    if (alignment is None or not canonical and (alignment.get("version") != 2
+            or alignment.get("passthrough") != "full") or uses_exposure_noise(alignment)):
         raise ValueError("Local refiner requires a supported profile and leak-free v2 full-passthrough alignment")
     if config["patch_spatial"] != 2 or config["patch_temporal"] != 1:
         raise ValueError("Anima local refiner requires single-image spatial patch 2")
@@ -57,7 +58,7 @@ def install_from_metadata(model, metadata, config, alignment, *, state_dict=None
     manifest = read_manifest(metadata, state_dict)
     if manifest is None:
         return
-    if (topology is not None and not topology.get('token_lift')) or len(manifest["entries"]) != 1:
+    if (topology is not None and not (topology.get('token_lift') or topology.get('preserve_output'))) or len(manifest["entries"]) != 1:
         raise ValueError("Anima local refiner requires a native single image stream")
     entry = manifest["entries"][0]
     saved = RefinerSpec.from_dict(entry["spec"])
@@ -82,6 +83,14 @@ def configure_training(trainer):
     profile = config.get("latent_refiner_profile", defaults["latent_refiner_profile"])
     width = config.get("latent_refiner_width", defaults["latent_refiner_width"])
     module = getattr(model, MODULE_NAME, None)
+    if request in ("off", "detach"):
+        if module is not None:
+            from core.training.ops.training_method import is_full_finetune
+            if not is_full_finetune(trainer):
+                raise ValueError('Removing an equipped local refiner requires full_finetune export')
+        from core.training.local_refiner import detach
+        detach(trainer, model)
+        return
     if request == "inherit" and module is None:
         mode = config.get("latent_refiner_training_mode", defaults["latent_refiner_training_mode"])
         if profile or width or mode != defaults["latent_refiner_training_mode"]:
@@ -163,7 +172,7 @@ def validate_options(config):
     if config.get("torch_compile", "off") not in (None, False, "off") or config.get("block_skip_rate", 0) > 0:
         raise ValueError("Local refiner does not support compile or block dropout")
     topology = config.get('dit_rewiring_spec')
-    if (topology and not topology.get('token_lift')) or config.get("controlnets") or config.get("loras"):
+    if (topology and not (topology.get('token_lift') or topology.get('preserve_output'))) or config.get("controlnets") or config.get("loras"):
         raise ValueError("Local refiner requires a native forward without external adapters")
     if config.get("fp8_base_dtype") or config.get("unet_quantization") not in (None, "none"):
         raise ValueError("Local refiner does not support backbone quantization")

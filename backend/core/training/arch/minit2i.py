@@ -56,7 +56,7 @@ class MiniT2IArchHandler(ArchHandler):
         from core.models.components.latent_adapter import NormalizedImageVAE
         vae = getattr(trainer, "vae", None)
         if isinstance(vae, NormalizedImageVAE):
-            self.pixel_align = vae.spatial_scale_factor * patch
+            self.pixel_align = vae.pixel_alignment(patch)
             return self.wiring.replace(latent_channels=vae.config.latent_channels,
                 latent_ndim=4, vae_scale_factor=vae.spatial_scale_factor,
                 vae_norm="identity", vae_norm_pack=1, latent_io=latent_io)
@@ -122,8 +122,8 @@ class MiniT2IArchHandler(ArchHandler):
             return False, "MiniT2I swaps require a declared 4-D or independent-frame 5-D image codec"
         scale = facts.get("scale_factor")
         baseline = 1 if pixel else VAE_SCALE_FACTOR
-        if type(scale) is not int or scale < 1 or (scale % baseline and baseline % scale):
-            return False, f"MiniT2I swaps require integer spatial scale relative to {baseline}x"
+        if type(scale) is not int or scale < 1:
+            return False, "MiniT2I swaps require positive integer spatial compression"
         return True, None
 
     @staticmethod

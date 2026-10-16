@@ -384,7 +384,7 @@ class Ideogram4RuntimeContracts(unittest.TestCase):
         from core.pipeline import DiffusionPipelineManager
         from core.model_loader import ModelLoader
         model=type(self.model)(**dict(native_config(self.model),num_layers=34));uncond=deepcopy(model)
-        request=TrainingRunCreateRequest(training_method="lora",base_model_path="ideogram4",total_steps=1,
+        request=TrainingRunCreateRequest(training_method="full_finetune",base_model_path="ideogram4",total_steps=1,
                                         dit_rewiring_mode="configure")
         config=_build_train_section(request.model_dump(),total_steps=1,epochs=None,
                                    train_unet=True,train_text_encoder=False,arch="ideogram4")
@@ -397,7 +397,7 @@ class Ideogram4RuntimeContracts(unittest.TestCase):
             with patch.object(self,"model",model):self.assertTrue(torch.isfinite(self.forward()).all())
         finally:
             for handle in handles:handle.remove()
-        self.assertEqual(lengths,[96]*4+[24]*11+[6]*4+[24]*11+[96]*4)
+        self.assertEqual(lengths,[96]*4+[24]*11+[6]*4+[24]*15+[96]*30)
         self.assertIsNone(default_topology(native_config(self.model)))
         with self.assertRaisesRegex(ValueError,"No rewiring preset"):
             configure_training_topology(self.model,{"dit_rewiring_mode":"configure"})

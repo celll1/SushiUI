@@ -473,8 +473,6 @@ def load_ltx2_from_diffusers(
     overrides = {"transformer": quantized_transformer} if quantized_transformer is not None else {}
     if video_codec is not None:
         # from_pretrained type-checks ModelMixin; the normalized facade is installed after assembly.
-        video_codec.inner.spatial_compression_ratio = video_codec.spatial_compression_ratio
-        video_codec.inner.temporal_compression_ratio = video_codec.temporal_compression_ratio
         overrides["vae"] = video_codec.inner
 
     from .mapped_text_encoder import load_matching_mapped_encoder
@@ -489,6 +487,10 @@ def load_ltx2_from_diffusers(
     pipeline = LTX2Pipeline.from_pretrained(model_path, torch_dtype=torch_dtype, **overrides)
     if video_codec is not None:
         pipeline.register_modules(vae=video_codec)
+        pipeline.vae_spatial_compression_ratio = video_codec.spatial_compression_ratio
+        pipeline.vae_temporal_compression_ratio = video_codec.temporal_compression_ratio
+        from diffusers.video_processor import VideoProcessor
+        pipeline.video_processor = VideoProcessor(vae_scale_factor=video_codec.spatial_compression_ratio)
         from .codec_pipelines.geometry import install_pipeline_clock
         install_pipeline_clock(pipeline)
 
@@ -580,6 +582,8 @@ def load_ltx2_transformer_checkpoint(path: str, torch_dtype: torch.dtype = torch
         model = LTX2VideoTransformer3DModel.from_config(construction)
         if record is not None:
             prepare_restore(model, record)
+        from .residual_unet import restore_topology
+        restore_topology(model, graph)
         model.to(torch_dtype)
     swapped = _swap_ltx2_quantized_linears(model,state,torch_dtype)
     verify_quantized_swap(report,swapped,arch="LTX-2.3",path=path,label="transformer")

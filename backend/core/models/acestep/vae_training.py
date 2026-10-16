@@ -64,6 +64,9 @@ def apply_swap(trainer, resolved, *, handler, module=None):
     channels = model.decoder.config.audio_acoustic_hidden_dim
     if pair is not None:
         candidate = module or resolved.load_module(torch_dtype=trainer.vae_dtype)
+        if getattr(pair, "grid_transport", None) is not None:
+            from core.models.components.grid_transport import bind_audio_grid
+            bind_audio_grid(candidate, pair.grid_transport)
         if (AudioCodecContract.from_oobleck(candidate) != pair.target
                 or dict(candidate.config) != dict(trainer.vae.config)
                 or content_hash_for_state_dict(candidate.state_dict()) != content_hash_for_state_dict(trainer.vae.state_dict())):
@@ -84,8 +87,16 @@ def apply_swap(trainer, resolved, *, handler, module=None):
     source.check_pair(target_contract)
     if source == target_contract and content_hash_for_state_dict(old.state_dict()) == content_hash_for_state_dict(target.state_dict()):
         return ResizeReport((), channels, channels, channels, 0, 0)
+    from api.param_defaults import TRAINING_DEFAULTS
+    transport = None
+    if trainer.config.get("vae_swap_token_policy", TRAINING_DEFAULTS["vae_swap_token_policy"]) == "preserve_nd":
+        from core.models.components.grid_transport import TemporalGridTransport, bind_audio_grid
+        transport = TemporalGridTransport(target_contract.latent_channels, target_contract.hop_length, source.hop_length)
+        bind_audio_grid(target, transport)
+        target_contract = AudioCodecContract.from_oobleck(target)
     with torch.random.fork_rng(devices=[]):
         pair = AudioAlignmentPair(source, target_contract)
+    pair.grid_transport = transport
     from core.rewiring.training import prepare_topology_io_rebase
     from .residual_unet import native_config
     finish_topology = prepare_topology_io_rebase(trainer.config,"acestep",native_config(model.decoder.config))
@@ -135,13 +146,17 @@ def calibrate(trainer, datasets):
     parameters = tuple(text.parameters()) if text is not None else ()
     callback = getattr(trainer, "_vae_alignment_progress_callback", None)
     waveform_hashes = {}
+    from math import lcm
+    transport = getattr(pair, 'grid_transport', None)
+    sample_alignment = lcm(pair.source.hop_length, transport.native_scale) if transport is not None else 1
 
     def waveform(path, contract, dtype):
         value = calibration_waveform(path, seconds, contract)
         digest = hashlib.sha256(value.numpy().tobytes()).hexdigest()
         if waveform_hashes.setdefault(path, digest) != digest:
             raise ValueError("ACE calibration waveform changed between codec passes")
-        return F.pad(value[None], (0, (-value.shape[1]) % contract.hop_length)).to(device=trainer.device, dtype=dtype)
+        multiple = lcm(sample_alignment, contract.hop_length)
+        return F.pad(value[None], (0, (-value.shape[1]) % multiple)).to(device=trainer.device, dtype=dtype)
 
     with encoder_refill_residency(trainer, text=False, vae=True), park_optimizer_state(all_optimizers(trainer), parameters):
         if text is not None:

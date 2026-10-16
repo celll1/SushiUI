@@ -1,5 +1,11 @@
 # Animaの親token展開とU-net学習
 
+本書は互換v2 artifact向けの最適化経路を記録する。新規swapの既定値は
+`preserve_nd`、v3 source-grid変換であり、U-net presetは汎用の出力保持経路を使う。
+[全architecture共通の現行契約](VAE_SWAP_SOURCE_GRID.md)を参照する。
+以下の「他architectureのpresetは変更しない」「native Animaの同値性は保証しない」は
+親token方式を導入した時点の記録で、現行の新規presetには該当しない。
+
 2026-10-17。対応するVAE swapから**新規U-net変換を選んだ場合**、
 親token展開・1段平均縮小・nearest delta復元・親RoPEを使う。
 通常の`dit_rewiring_mode`の既定値は`inherit`のままで、既存artifactの構造はその宣言から復元する。

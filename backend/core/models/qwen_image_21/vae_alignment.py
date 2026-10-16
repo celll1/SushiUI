@@ -122,11 +122,15 @@ def configure_swap(trainer, components):
     if codec.spatial_scale > declaration["old_scale"] and codec.latent_channels >= declaration["old_channels"]:
         from core.models.components.gaussian_alignment import POLICY
         declaration["noise_policy"] = POLICY
+    from core.models.components.grid_transport import align_declaration
+    declaration = align_declaration(declaration, trainer.config, source_patch=1, target_patch=1)
     plan = SpatialSwapPlan.build(declaration,patch_size=2)
     from core.rewiring.training import prepare_topology_io_rebase
     finish_topology = prepare_topology_io_rebase(trainer.config,"qwen_image_21",native_config(dict(model.config)),declaration=declaration)
     topology = getattr(model,"_residual_unet_spec",None)
     resize_latent_io(model,QWEN_IMAGE_21_LATENT_IO,plan.backbone_channels)
+    from core.models.components.latent_io import seed_passthrough_input
+    seed_passthrough_input(model.img_in, QWEN_IMAGE_21_LATENT_IO, declaration)
     resize_global_payload(model,declaration["old_channels"],plan.backbone_channels)
     model.out_channels = plan.backbone_channels
     if finish_topology is not None:
@@ -139,8 +143,8 @@ def configure_swap(trainer, components):
     trainer.vae = components["vae"] = NormalizedFrameVAE(target,declaration)
     from dataclasses import replace
     trainer.vae_identity = replace(resolved,state_dict=None)
-    trainer.vae_latent_channels = codec.latent_channels
-    components.update(vae_scale_factor=codec.spatial_scale,latent_channels=codec.latent_channels,pixel_alignment=plan.pixel_alignment)
+    trainer.vae_latent_channels = declaration["new_channels"]
+    components.update(vae_scale_factor=declaration["new_scale"],latent_channels=declaration["new_channels"],pixel_alignment=plan.pixel_alignment)
 
 
 def calibrate(trainer,datasets):
@@ -164,6 +168,8 @@ def calibrate(trainer,datasets):
         raise ValueError("Qwen VAE calibration requires training images")
     paths = [paths[i] for i in torch.linspace(0,len(paths)-1,min(count,len(paths))).long().tolist()]
     pair = getattr(trainer.transformer,NAME)
+    from core.models.components.latent_adapter import calibration_canvas_side
+    side = calibration_canvas_side(side, pair.declaration, source_pack=trainer.arch.wiring.vae_norm_pack)
     source_side = calibration_source_side(side, pair.declaration)
     fit = PairedSpatialCalibration(pair,ridge=1e-2)
     text_device = next(trainer.text_encoder.parameters()).device
@@ -208,8 +214,10 @@ def load_saved_vae(path,declaration,dtype):
     resolved = load_declared_latent_io(path,arch="qwen_image_21")
     if resolved is None:
         raise ValueError("Aligned Qwen checkpoint has no declared target VAE")
+    from core.models.components.grid_transport import native_declaration
+    native = native_declaration(declaration)
     if (resolved.latent_channels,resolved.scale_factor,resolved.norm,resolved.norm_pack,resolved.ndim) != (
-        declaration["new_channels"],declaration["new_scale"],declaration["norm"],declaration["norm_pack"],declaration["ndim"]):
+        native["new_channels"],native["new_scale"],native["norm"],native["norm_pack"],native["ndim"]):
         raise ValueError("Saved Qwen VAE disagrees with its alignment contract")
     from dataclasses import replace
     return NormalizedFrameVAE(resolved.load_module(torch_dtype=dtype),declaration),replace(resolved,state_dict=None)

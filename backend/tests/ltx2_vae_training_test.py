@@ -59,7 +59,7 @@ def setup(tmp_path,new,scale=2):
     pipeline = LTX2Pipeline(scheduler=None,vae=source,audio_vae=None,text_encoder=None,
         tokenizer=None,connectors=None,transformer=model,vocoder=None)
     trainer = Trainer(transformer=wrap_transformer(model,graph),vae=source,ltx2_pipeline=pipeline,
-        config={'vae_swap_new_channel_init':'auto','vae_swap_calibration_samples':2,'vae_swap_calibration_resolution':128},
+        config={"vae_swap_token_policy":"target_native", 'vae_swap_new_channel_init':'auto','vae_swap_calibration_samples':2,'vae_swap_calibration_resolution':128},
         vae_dtype=torch.float32,device=torch.device('cpu'),events=[],checks=0,stop_at=None,
         text_encoder=None,connectors=None,optimizer=None,is_ltx2=True)
     trainer.transformer_original = model

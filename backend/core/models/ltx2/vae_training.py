@@ -56,6 +56,11 @@ def apply_swap(trainer, resolved, *, handler, module=None):
         return ResizeReport((), channels, channels, channels, 0, 0)
     declaration = image.declaration(source=resolved.source, source_identity=identity,
         target_identity=resolved.latent_hash, old_channels=channels, old_scale=source.vae_scale_factor)
+    from core.models.components.grid_transport import align_video_declaration
+    source_contract = VideoCodecContract(ImageCodecContract(channels, source.vae_scale_factor, 5,
+        source.vae_norm, source.vae_norm_pack, 3), source.vae_scale_temporal, "causal_first_frame_v1")
+    declaration, contract = align_video_declaration(declaration, trainer.config,
+        source=source_contract, native=contract, patch=1)
     from core.rewiring.training import prepare_topology_io_rebase
     from .residual_unet import native_config
     finish_topology = prepare_topology_io_rebase(trainer.config,"ltx2",native_config(inner.config))
@@ -71,7 +76,7 @@ def apply_swap(trainer, resolved, *, handler, module=None):
         finish_topology(native_config(inner.config))
     pipeline = trainer.ltx2_pipeline
     pipeline.transformer = wrapper
-    trainer.vae = NormalizedVideoVAE(target, contract)
+    trainer.vae = NormalizedVideoVAE(target, contract, declaration=declaration)
     pipeline.register_modules(vae=trainer.vae)
     from .codec_pipelines.geometry import install_pipeline_clock
     install_pipeline_clock(pipeline)
@@ -81,7 +86,7 @@ def apply_swap(trainer, resolved, *, handler, module=None):
     pipeline.video_processor = VideoProcessor(vae_scale_factor=contract.image.spatial_scale)
     setattr(trainer, PENDING, (old.to("cpu").requires_grad_(False).eval(), source))
     trainer.vae_identity = replace(resolved, state_dict=None)
-    trainer.vae_latent_channels = image.latent_channels
+    trainer.vae_latent_channels = declaration["new_channels"]
     trainer.wiring = handler.resolve_wiring(trainer)
     report = inner._video_resize_report
     return replace(report, replaced=(*report.replaced,"video_alignment"),
@@ -121,10 +126,11 @@ def calibrate(trainer, datasets):
         source_contract=source_contract, target_contract=target.contract)
     spatial = lcm(source.vae_scale_factor, target.spatial_compression_ratio)
     canvas = max(spatial, (side//spatial)*spatial)
-    from core.models.components.latent_adapter import calibration_source_side
+    from core.models.components.latent_adapter import calibration_source_side, calibration_canvas_side
+    canvas = calibration_canvas_side(canvas, alignment.declaration, source_pack=source.vae_norm_pack)
     teacher_canvas = calibration_source_side(canvas, alignment.declaration)
     from .video_clock import calibration_clip_frames
-    frames = calibration_clip_frames(source.vae_scale_temporal, target.contract)
+    frames = calibration_clip_frames(source.vae_scale_temporal, target.native_contract)
 
     def pixels(sample, size=canvas):
         video, path = sample

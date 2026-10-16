@@ -143,7 +143,9 @@ def load_saved_vae(directory, declaration, dtype):
     from dataclasses import replace
     from core.models.common.vae_source import resolve_vae_source
     resolved = resolve_vae_source(f"file:{directory}", load_weights=True)
-    if resolved.latent_channels != declaration["new_channels"] or resolved.scale_factor != declaration["new_scale"]:
+    from core.models.components.grid_transport import native_declaration
+    native = native_declaration(declaration)
+    if resolved.latent_channels != native["new_channels"] or resolved.scale_factor != native["new_scale"]:
         raise ValueError("Saved target VAE disagrees with alignment geometry")
     if (resolved.norm, resolved.norm_pack, resolved.ndim) != (declaration["norm"], declaration["norm_pack"], declaration["ndim"]):
         raise ValueError("Saved target VAE disagrees with alignment normalization/frame layout")
@@ -192,20 +194,25 @@ def configure_swap(trainer):
     if resolved.scale_factor > declaration["old_scale"] and resolved.latent_channels >= model.in_channels:
         from core.models.components.gaussian_alignment import POLICY
         declaration["noise_policy"] = POLICY
+    from core.models.components.grid_transport import align_declaration
+    declaration = align_declaration(declaration, trainer.config, source_patch=2, target_patch=2)
     plan = SpatialSwapPlan.build(declaration, patch_size=2)
     from core.rewiring.training import prepare_topology_io_rebase
     from .residual_unet import native_config
     finish_topology = prepare_topology_io_rebase(trainer.config,"ming_image_01",native_config(model),declaration=declaration)
     alignment = MingVAEAlignment(declaration).to(dtype=trainer.weight_dtype)
     resize_backbone(model, plan.backbone_channels)
+    from core.models.components.latent_io import seed_passthrough_input, _resolve
+    from core.models.components.wiring import MING_IMAGE_01_LATENT_IO
+    seed_passthrough_input(_resolve(model,MING_IMAGE_01_LATENT_IO.in_module)[2],MING_IMAGE_01_LATENT_IO,declaration)
     if finish_topology is not None:
         finish_topology(native_config(model))
     model.add_module(NAME, alignment)
     model.register_to_config(vae_alignment=declaration)
     trainer._ming_vae_calibration_source = old.to("cpu").requires_grad_(False).eval()
     trainer.vae = trainer.ming_image_01_components.vae = NormalizedFrameVAE(target, declaration)
-    trainer.wiring = handler.wiring.replace(latent_channels=resolved.latent_channels,
-        vae_scale_factor=resolved.scale_factor, vae_norm="shift_scale")
+    trainer.wiring = handler.wiring.replace(latent_channels=declaration["new_channels"],
+        vae_scale_factor=declaration["new_scale"], vae_norm="shift_scale")
     handler.pixel_align = plan.pixel_alignment
 
 
@@ -256,6 +263,8 @@ def calibrate(trainer, datasets):
     components, device = trainer.ming_image_01_components, trainer.device
     model = components.transformer
     alignment = getattr(model, NAME)
+    from core.models.components.latent_adapter import calibration_canvas_side
+    side = calibration_canvas_side(side, alignment.declaration)
     source_side = calibration_source_side(side, alignment.declaration)
     fit = PairedSpatialCalibration(alignment, ridge=1e-2)
     previous = execution_device(model)

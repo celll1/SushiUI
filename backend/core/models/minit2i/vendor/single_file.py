@@ -13,6 +13,8 @@ variant from transformer weight shapes (mirroring diffusers'
 
 from __future__ import annotations
 
+from core.models.components.latent_adapter import backbone_width as alignment_backbone_width
+
 import json
 from typing import Dict, Optional, Tuple
 
@@ -131,9 +133,10 @@ def load_single_file(path: str, torch_dtype: torch.dtype = torch.bfloat16):
     model = MiniT2IMMJiTModel(**config)
     if alignment is not None:
         if (model.mmjit_config.vae_type == "none" or int(model.mmjit_config.in_channels) !=
-                max(alignment["old_channels"], alignment["new_channels"])):
+                alignment_backbone_width(alignment)):
             raise ValueError("MiniT2I spatial alignment disagrees with native config")
         install(model, alignment)
+    restore_topology(model, topology)
     model.to(torch_dtype)
     missing, unexpected = model.load_state_dict(tf_sd, strict=False)
     if unexpected:

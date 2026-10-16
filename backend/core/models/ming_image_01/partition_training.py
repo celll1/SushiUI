@@ -150,6 +150,8 @@ def training_plan(trainer,clean):
     model = getattr(trainer.transformer, "module", trainer.transformer)
     topology = getattr(model, "_residual_unet_spec", None)
     halo = value("halo_tokens")
+    from core.rewiring.hybrid_partition import source_grid_codec_radius
+    halo = max(halo, max(source_grid_codec_radius(getattr(model, 'vae_latent_bridge', None), 2)))
     if (topology or {}).get("method") == "hybrid_unet_ssdit":
         from core.rewiring.hybrid_partition import resolved_partition_halo, spatial_codec_radius
         codec_radius = spatial_codec_radius(getattr(model, "vae_latent_bridge", None), 2)

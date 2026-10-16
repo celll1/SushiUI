@@ -304,7 +304,9 @@ def inspect_model(model_path):
         if template is not None:
             info['initial_spec'] = build_spec(architecture, streams,
                 [dict(initial['regions'][0], **{key: template['regions'][0][key] for key in OPERATORS})],
-                config, token_lift=template.get('token_lift'))
+                config, token_lift=template.get('token_lift'), preserve_output=template.get('preserve_output'))
+    elif (info['default_spec'] or {}).get('preserve_output'):
+        info['initial_spec'] = dict(initial, preserve_output=info['default_spec']['preserve_output'])
     if architecture in ("ltx2", "minimax_h3"):
         info["video_geometry"] = adapter.video_geometry(config)
     if architecture == "acestep":

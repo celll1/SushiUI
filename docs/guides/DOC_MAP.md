@@ -28,6 +28,7 @@ machine-local working material.
 | [docs/guides/DATABASE_MIGRATION.md](DATABASE_MIGRATION.md) | SQLite schema migration procedure. |
 | [docs/guides/GENERATION_QUEUE_PROCESSOR.md](GENERATION_QUEUE_PROCESSOR.md) | Frontend queue ownership and dispatch invariants. |
 | [docs/guides/DIT_REWIRING_DESIGN.md](DIT_REWIRING_DESIGN.md) | Implemented residual U-Net topology, artifact restoration, graph editor/acoustic export and GPU/CPU verification boundaries. |
+| [docs/guides/VAE_SWAP_SOURCE_GRID.md](VAE_SWAP_SOURCE_GRID.md) | Source-N/D VAE views across image/video/audio, output-preserving U-Net gates, refiner removal and new-port contracts. |
 | [docs/decisions/VAE_SWAP_ORIGINAL_GRID_INITIALIZATION.md](../decisions/VAE_SWAP_ORIGINAL_GRID_INITIALIZATION.md) | Experimental original-grid VAE initialization, codec-map limitations and function-preserving Anima token lifting before U-Net optimization. |
 | [docs/audits/VAE_SWAP_CODEC_REFINEMENT_20261017.md](../audits/VAE_SWAP_CODEC_REFINEMENT_20261017.md) | Same-grid codec failure analysis, clean conversion vs generation controls, and GPU prediction/image parity for token lifting. |
 | [docs/audits/VAE_SWAP_LIFT_UNET_20261017.md](../audits/VAE_SWAP_LIFT_UNET_20261017.md) | Bilinear/position/depth ablations and prediction/image preservation with a parent-aligned, nearest-delta Anima U-Net probe. |

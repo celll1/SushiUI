@@ -272,8 +272,10 @@ class ZImageRuntimeContracts(unittest.TestCase):
         from api.routes import TrainingRunCreateRequest
         from core.training.training_config import _build_train_section
         config = native_config({})
-        model = SimpleNamespace(**config, config=config)
-        request = TrainingRunCreateRequest(training_method="lora", base_model_path="zimage",
+        model = torch.nn.Module()
+        model.__dict__.update(config, config=config)
+        model.fixture = torch.nn.Parameter(torch.zeros(()))
+        request = TrainingRunCreateRequest(training_method="full_finetune", base_model_path="zimage",
                                           total_steps=1, dit_rewiring_mode="configure")
         section = _build_train_section(request.model_dump(), total_steps=1, epochs=None,
                                       train_unet=True, train_text_encoder=False, arch="zimage")

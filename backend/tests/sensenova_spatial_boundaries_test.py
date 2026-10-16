@@ -128,7 +128,7 @@ def test_real_training_boundary_keeps_external_noise_and_trains_both_bridges(ext
     torch.testing.assert_close(mapped[:, :min(external, internal)],
         image[:, :min(external, internal)] + .25 * model.vae_latent_bridge.input.projection.bias[:min(external, internal)][None, :, None, None])
     metrics = []
-    trainer = SimpleNamespace(transformer=model, device=torch.device("cpu"),
+    trainer = SimpleNamespace(transformer=model, device=torch.device("cpu"), config={},
         training_dtype=torch.float32, gradient_checkpointing=False,
         defer_extra_metric=lambda name, value: metrics.append((name, value)))
     loss, _, _ = train_step(trainer, images=image,
@@ -220,6 +220,7 @@ def test_shared_calibration_and_native_codec_full_export_round_trip(tmp_path):
     resolved = resolve_vae_source(f"file:{tmp_path / 'target'}", arch="sensenova")
     model = _PixelTree()
     trainer = SimpleNamespace(transformer=model, vae=None, config={"training_method":"full_finetune",
+        "vae_swap_token_policy":"target_native",
         "vae_swap_calibration_samples":2,"vae_swap_calibration_resolution":128},
         device=torch.device("cpu"), weight_dtype=torch.float32, vae_dtype=torch.float32,
         text_encoder=None, text_encoder_2=None, _check_stop_requested=lambda:None,
@@ -345,6 +346,7 @@ def test_actual_composite_model_public_loader_training_and_sampling(tmp_path, mo
     target.save_pretrained(tmp_path / "target")
     resolved = resolve_vae_source(f"file:{tmp_path / 'target'}", arch="sensenova")
     trainer = SimpleNamespace(transformer=model, vae=old_vae, is_sensenova=True, config={"training_method":"full_finetune",
+        "vae_swap_token_policy":"target_native",
         "vae_swap_source":f"file:{tmp_path / 'target'}",
         "sensenova_gen_patch":patch,
         "vae_swap_calibration_samples":2, "vae_swap_calibration_resolution":128},
@@ -416,7 +418,7 @@ def test_actual_composite_model_public_loader_training_and_sampling(tmp_path, mo
 
     torch.testing.assert_close(sample(model), sample(restored))
     restored.requires_grad_(True)
-    owner = SimpleNamespace(transformer=restored, device=torch.device("cpu"),
+    owner = SimpleNamespace(transformer=restored, device=torch.device("cpu"), config={},
         training_dtype=torch.float32, gradient_checkpointing=False, defer_extra_metric=lambda *args:None)
     loss, _, _ = train_step(owner, images=torch.randn(1,channels,patch*4,patch*4),
         prefix=SenseNovaTrainingPrefix(prefix_cache(restored), text_length=4), timesteps=torch.tensor([.25]))

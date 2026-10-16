@@ -1409,6 +1409,14 @@ reset branch moments only, migrate EMA and preserve the base schedule. Widths be
 channel count restrict correction rank. Custom/resized artifacts require reader v2.
 The initial Anima port and strict attach/resume boundary are defined in the
 [local refiner contract](../../../docs/decisions/LOCAL_LATENT_REFINER_DESIGN.md).
+`latent_refiner` defaults to `off`; off/detach removes an equipped optional branch
+before optimizer creation. Full FT at an optimizer boundary retains base moments
+and EMA while removing branch state. Explicit `inherit` retains the saved branch.
+`vae_swap_token_policy` defaults to `preserve_nd`: new swaps retain source N and D
+through a reversible codec-grid view. `target_native` selects the legacy grid;
+existing artifacts restore their saved policy. New pooled U-Net presets use
+`preserve_output: gated_teacher_v1`, initially costing native plus pooled compute.
+See the [shared contract](../../../docs/guides/VAE_SWAP_SOURCE_GRID.md).
 Differences in what it writes:
 
 - `learning_rate` default `1e-6` (vs `1e-4` for LoRA)

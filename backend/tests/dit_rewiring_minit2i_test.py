@@ -168,7 +168,7 @@ class MiniT2IRuntimeContracts(unittest.TestCase):
         from core.model_loader import ModelLoader
         for count,middle in ((17,5),(23,11)):
             model=type(self.model)(**dict(native_config(self.model),depth_double=count))
-            request=TrainingRunCreateRequest(training_method="lora",base_model_path="minit2i",total_steps=1,
+            request=TrainingRunCreateRequest(training_method="full_finetune",base_model_path="minit2i",total_steps=1,
                                             dit_rewiring_mode="configure")
             config=_build_train_section(request.model_dump(),total_steps=1,epochs=None,
                                        train_unet=True,train_text_encoder=False,arch="minit2i")

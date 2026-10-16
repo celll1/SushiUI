@@ -3115,6 +3115,8 @@ class BaseTrainer(ABC):
         # because Anima reads cpu_offload_checkpointing / fp8_base_dtype /
         # anima_lora_scope / etc. during those calls.
         self.config = dict(train_config) if train_config else {}
+        from core.training.ops.training_method import resolve_training_method
+        self.config['_rewiring_training_method'] = resolve_training_method(self)
 
         # FP16 + a Block Swap fused path: refuse here, before the model load and
         # the latent/text caching that setup_optimizer sits behind. The calls in
@@ -5934,7 +5936,7 @@ class BaseTrainer(ABC):
             if is_cuda_oom_error(e):
                 raise_optimizer_state_load_oom(self, e, optimizer_file.name)
             from core.training.local_refiner import active_model
-            if active_model(self) is not None:
+            if active_model(self) is not None or getattr(self, 'local_refiner_detached', None):
                 raise OptimizerStateFileUnreadable("Local refiner continuation refuses unreadable optimizer state") from e
             if getattr(self, "optimizer_state_host_resident", False):
                 # The file EXISTS and could not be read. Starting fresh here
@@ -9757,7 +9759,8 @@ class BaseTrainer(ABC):
             shadow = saved.get("shadow", {}) if isinstance(saved, dict) else {}
             from core.training.local_refiner import restore_ema
             restore_ema(self, shadow)
-            if getattr(getattr(self, "transformer", None), "latent_detail_refiner", None) is not None:
+            if (getattr(getattr(self, "transformer", None), "latent_detail_refiner", None) is not None
+                    or getattr(self, 'local_refiner_detached', None)):
                 self._ema_step_counter = int(saved.get("step_counter", 0))
             restored = 0
             for name, param in self._ema_param_order:
@@ -9770,7 +9773,7 @@ class BaseTrainer(ABC):
             return True
         except Exception as e:
             from core.training.local_refiner import active_model
-            if active_model(self) is not None:
+            if active_model(self) is not None or getattr(self, 'local_refiner_detached', None):
                 raise RuntimeError("Local refiner continuation refuses an EMA reset") from e
             print(f"{self.log_prefix} WARNING: Failed to load EMA state: {e} -- "
                   f"re-initializing EMA shadow from current weights")

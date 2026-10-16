@@ -106,7 +106,7 @@ def decoder_identity_config(model):
 
 def default_topology(config):
     from api.param_defaults import DIT_REWIRING_PRESETS
-    from core.rewiring.spec import OPERATORS, build_spec
+    from core.rewiring.spec import OPERATORS, build_preset_spec as build_spec
     resolved = native_config(config)
     preset = deepcopy(DIT_REWIRING_PRESETS["acestep"])
     if resolved["num_hidden_layers"] != preset["block_count"]:
@@ -198,6 +198,8 @@ def temporal_grid(spec, config, tokens):
 
 def restore_topology(model, spec):
     decoder = getattr(model, "decoder", model)
+    from core.rewiring.preservation import install
+    install(decoder, spec)
     if spec is None:
         for module in (model, decoder):
             module.__dict__.pop("_residual_unet_spec", None)
@@ -295,7 +297,8 @@ def run_rewired_decoder(model, hidden, positions, timestep_proj, encoder_hidden,
         return block(states)
 
     restored = run_rewired_stream(hidden, spec, "main", hidden.shape[1], 1, 0,
-                                  context, execute, coarse_context)
+                                  context, execute, coarse_context,
+                                  preservation=getattr(model, 'rewiring_preservation', None))
     return restored[:, :native_count]
 
 

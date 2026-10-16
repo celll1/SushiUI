@@ -1,4 +1,6 @@
 """SD U-Net codec boundaries with explicit VP or flow noise coefficients."""
+
+from core.models.components.latent_adapter import backbone_width as alignment_backbone_width
 def resolve_checkpoint_path(path):
     from pathlib import Path
     source=Path(path)
@@ -75,7 +77,7 @@ def restore_alignment(model,metadata,state):
     if not isinstance(raw,str) or len(raw.encode("utf-8"))>65536:
         raise ValueError("Aligned SD checkpoint requires bounded native U-Net config")
     config=json.loads(raw)
-    width=max(declaration["old_channels"],declaration["new_channels"])
+    width=alignment_backbone_width(declaration)
     if not isinstance(config,dict) or config.get("in_channels")!=width or config.get("out_channels")!=width:
         raise ValueError("Aligned SD native config disagrees with internal latent width")
     saved={key:value for key,value in config.items() if not key.startswith("_")}
@@ -109,7 +111,7 @@ def load_unet_artifact(path,*,dtype):
     config=json.loads(raw)
     if not isinstance(config,dict):
         raise ValueError("Native U-Net config must be an object")
-    width=max(declaration["old_channels"],declaration["new_channels"])
+    width=alignment_backbone_width(declaration)
     if config.get("in_channels")!=width or config.get("out_channels")!=width:
         raise ValueError("Aligned SD native config disagrees with internal latent width")
     with init_empty_weights():
@@ -195,7 +197,7 @@ def resolve_wiring(handler,trainer):
     from .latent_adapter import NormalizedImageVAE
     vae=getattr(trainer,"vae",None)
     if isinstance(vae,NormalizedImageVAE):
-        handler.pixel_align=vae.spatial_scale_factor
+        handler.pixel_align=vae.pixel_alignment(1)
         return handler.wiring.replace(latent_channels=vae.config.latent_channels,
             vae_scale_factor=vae.spatial_scale_factor,vae_norm="identity",vae_norm_pack=1)
     return getattr(trainer,"wiring",None) or handler.wiring
@@ -205,8 +207,6 @@ def check_codec_compatibility(facts):
     scale=facts.get("scale_factor")
     if facts.get("ndim") not in (4,5) or type(scale) is not int or scale<1:
         return False,"SD VAE swap requires declared image codec geometry"
-    if scale%8 and 8%scale:
-        return False,"SD VAE swap requires integer spatial scale relative to 8x"
     return True,None
 
 
@@ -243,7 +243,7 @@ def initialize_swap(trainer,resolved,*,handler):
         report=initialize_image_swap(trainer,resolved,handler=handler,model=model,
             old_channels=model.config.in_channels,source_wiring=source_wiring,
             patch_size=1,resize=lambda width:resize_latent_io(trainer,handler.wiring.latent_io,width),
-            pending_key="_sd_vae_calibration_source",noise_policy=noise_policy)
+            pending_key="_sd_vae_calibration_source",noise_policy=noise_policy,input_projection=lambda:model.conv_in)
         if isinstance(original,SDXLVAEWrapper) and trainer.vae is original.vae:
             trainer.vae=original
         return report

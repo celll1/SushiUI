@@ -17,6 +17,8 @@ Auto-complement env overrides: ``KREA2_TE_DIR`` (Qwen3-VL text encoder dir),
 
 from __future__ import annotations
 
+from core.models.components.latent_adapter import backbone_width as alignment_backbone_width
+
 import json
 import os
 from typing import Optional
@@ -253,7 +255,7 @@ def _build_transformer_from_dir(model_path: str, torch_dtype: torch.dtype):
     state_dict = _load_component_state_dict(transformer_dir, "diffusion_pytorch_model")
     reject_unsupported_quant(transformer_dir, {}, state_dict)
     diffusers_sd, _ = normalize_state_dict(state_dict, metadata={})
-    transformer = build_krea2_transformer(diffusers_sd, config, torch_dtype)
+    transformer = build_krea2_transformer(diffusers_sd, config, torch_dtype, topology=topology)
     restore_topology(transformer, topology)
     return transformer
 
@@ -310,7 +312,7 @@ def load_krea2_components(
         # in_channels is the PACKED width (C * patch^2), which is what
         # Krea2Transformer2DModel's config means and what the resize wrote back.
         pair = getattr(transformer,"vae_latent_bridge",None)
-        expected = (max(pair.declaration["old_channels"],pair.declaration["new_channels"])
+        expected = (alignment_backbone_width(pair.declaration)
             if pair is not None else declared_vae.latent_channels) * 4
         built = int(getattr(transformer.img_in, "in_features", 0))
         if built != expected:
@@ -383,7 +385,7 @@ def load_krea2_components(
     if declared_vae is None:
         from core.models.common.vae_store import vae_identity
         vae_source, vae_path = vae_identity(vae, embedded=vae_embedded)
-    vae_scale_factor = (declared_vae.scale_factor if declared_vae is not None else
+    vae_scale_factor = (vae.spatial_scale_factor if hasattr(vae, "spatial_scale_factor") else declared_vae.scale_factor if declared_vae is not None else
         (2 ** len(vae.temperal_downsample) if hasattr(vae, "temperal_downsample") else 8))
 
     select_layers = config.get("text_encoder_select_layers") or [2, 5, 8, 11, 14, 17, 20, 23, 26, 29, 32, 35]

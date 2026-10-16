@@ -27,6 +27,13 @@ needs on top of it**. Each step points at the existing file(s) to mirror; read
 the sibling implementation for the closest existing architecture before writing
 new code.
 
+Codec-swap ports should reuse the reversible grid view and shared factory in
+[VAE_SWAP_SOURCE_GRID.md](VAE_SWAP_SOURCE_GRID.md). Declare effective patch,
+latent IO layout and normalization; keep native codec identity separate from
+the model-facing view. Pooled ports install saved preservation gates before
+weight loading and supply their native block/position callbacks to the shared
+executor. Mutable auxiliary streams must implement capture/restore/blend.
+
 ## 1. Detection — `backend/core/model_loader.py`
 
 `ModelLoader.detect_model_type` is the single entry point that inspects a

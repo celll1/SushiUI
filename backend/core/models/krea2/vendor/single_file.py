@@ -39,6 +39,8 @@ Raw -> diffusers key remap summary (examples):
 
 from __future__ import annotations
 
+from core.models.components.latent_adapter import backbone_width as alignment_backbone_width
+
 import json
 import re
 from contextlib import nullcontext
@@ -382,7 +384,7 @@ def build_krea2_transformer(
     diffusers_sd: Dict[str, torch.Tensor],
     config: Dict,
     torch_dtype: torch.dtype = torch.bfloat16,
-    *, alignment_declaration=None,
+    *, alignment_declaration=None, topology=None,
 ) -> Krea2Transformer2DModel:
     """Instantiate a Krea2Transformer2DModel from config and load a diffusers-format
     state dict. Weight-only quantized checkpoints (per-row ``.weight_scale``) keep
@@ -407,10 +409,12 @@ def build_krea2_transformer(
     # Dense saves already own every parameter; avoid an extra FP32 model at resume.
     with (nullcontext() if has_int8 or has_fp8 else init_empty_weights(include_buffers=False)):
         model = Krea2Transformer2DModel.from_config(config)
+        from ..residual_unet import restore_topology
+        restore_topology(model, topology)
     if alignment_declaration is not None:
         from core.models.components.latent_adapter import validate_declaration
         declaration = validate_declaration(alignment_declaration)
-        if max(declaration["old_channels"], declaration["new_channels"])*4 != model.img_in.in_features:
+        if alignment_backbone_width(declaration)*4 != model.img_in.in_features:
             raise ValueError("Krea internal channels disagree with spatial alignment")
         from core.models.components.spatial_swap import install
         install(model, declaration)
@@ -511,7 +515,7 @@ def load_single_file(path: str, torch_dtype: torch.dtype = torch.bfloat16) -> di
 
     from core.models.components.spatial_swap import read_declaration
     declaration = read_declaration(metadata)
-    model = build_krea2_transformer(diffusers_sd, config, torch_dtype, alignment_declaration=declaration)
+    model = build_krea2_transformer(diffusers_sd, config, torch_dtype, alignment_declaration=declaration, topology=topology)
     restore_topology(model, topology)
     return {
         "transformer": model,

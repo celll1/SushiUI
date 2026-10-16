@@ -190,7 +190,7 @@ def _build_ideogram4_transformer(
         config = native_config(config)
         validate_topology_identity(topology,config)
     state_dict = _load_component_state_dict(component_dir, "diffusion_pytorch_model")
-    model = _build_ideogram4_transformer_from_state(config, state_dict, torch_dtype, subfolder)
+    model = _build_ideogram4_transformer_from_state(config, state_dict, torch_dtype, subfolder, topology=topology)
     restore_topology(model,topology)
     return model
 
@@ -201,6 +201,7 @@ def _build_ideogram4_transformer_from_state(
     torch_dtype: torch.dtype,
     label: str,
     alignment: dict = None,
+    topology: dict = None,
 ) -> Ideogram4Transformer2DModel:
     """Build an Ideogram4Transformer2DModel from an explicit config + state_dict.
 
@@ -234,6 +235,8 @@ def _build_ideogram4_transformer_from_state(
                 f"[Ideogram4Loader] {label}: nf4 (bitsandbytes) weights require a CUDA device."
             )
         model = Ideogram4Transformer2DModel.from_config(config)
+        from .residual_unet import restore_topology
+        restore_topology(model, topology)
         device = torch.device("cuda")
         swapped = swap_linears_to_bnb4bit(model, compute_dtype=torch_dtype)
         print(f"[Ideogram4Loader] {label}: swapped {swapped} Linear(s) to Linear4bit (nf4)")
@@ -264,6 +267,8 @@ def _build_ideogram4_transformer_from_state(
         quantized_state_dict_report(state_dict), arch="Ideogram 4", label=label)
     if quant_report is not None:
         model = Ideogram4Transformer2DModel.from_config(config)
+        from .residual_unet import restore_topology
+        restore_topology(model, topology)
         # Cast BEFORE the swap and skip any cast after it: ``nn.Module.to(dtype)``
         # rewrites every floating-point buffer, which would turn an e4m3 weight
         # buffer into bf16 -- value-preserving (all 256 codes convert exactly and
@@ -279,6 +284,8 @@ def _build_ideogram4_transformer_from_state(
         from accelerate import init_empty_weights
         with init_empty_weights():
             model = Ideogram4Transformer2DModel.from_config(config)
+            from .residual_unet import restore_topology
+            restore_topology(model, topology)
             model.to(dtype=torch_dtype)
         # Preserve aligned FP32 CPU storage; GEMM rounding can depend on mapped offsets.
         state_dict = {key: value.to(torch_dtype, copy=torch_dtype == torch.float32) if value.is_floating_point() else value
@@ -507,7 +514,7 @@ def load_ideogram4_single_file(
     print("[Ideogram4Loader] Building transformer (conditional) from single-file...")
     cond_cfg = saved_configs.get("transformer") or _config_for("transformer_config", "transformer")
     transformer = _build_ideogram4_transformer_from_state(
-        cond_cfg, cond_sd, torch_dtype, "transformer", alignment=alignment
+        cond_cfg, cond_sd, torch_dtype, "transformer", alignment=alignment, topology=topology
     )
 
     unconditional_transformer = None
@@ -515,7 +522,7 @@ def load_ideogram4_single_file(
         print("[Ideogram4Loader] Building unconditional_transformer from single-file...")
         uncond_cfg = saved_configs.get("unconditional_transformer") or _config_for("unconditional_transformer_config", "unconditional_transformer")
         unconditional_transformer = _build_ideogram4_transformer_from_state(
-            uncond_cfg, uncond_sd, torch_dtype, "unconditional_transformer", alignment=alignment
+            uncond_cfg, uncond_sd, torch_dtype, "unconditional_transformer", alignment=alignment, topology=topology
         )
     elif not uncond_sd:
         if alignment is not None:

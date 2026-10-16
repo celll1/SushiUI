@@ -254,7 +254,16 @@ DIT_REWIRING_PRESETS: Dict[str, Any] = {
     },
 }
 
+VAE_SWAP_ALIGNMENT_DEFAULTS = {"passthrough_input_gain": 0.01}
+
 # ---------------------------------------------------------------------------
+# New pooled presets retain a native teacher until their gates are retired.
+for _arch, _preset in DIT_REWIRING_PRESETS.items():
+    if _arch not in ("yue2", "minimax_music3"):
+        _preset["preserve_output"] = "gated_teacher_v1"
+        _preset["operators"] = dict(_preset.get("operators", {}), up="nearest")
+del _arch, _preset
+
 # MiniMax-H3 prompt assistant
 # ---------------------------------------------------------------------------
 
@@ -3165,6 +3174,7 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     "vae_swap_source": "",
     # Auto selects spatial calibration for Ming/Qwen/Z-Image/Krea/Lens/Flux2/Anima; others retain zero.
     "vae_swap_new_channel_init": "auto",
+    "vae_swap_token_policy": "preserve_nd",
     "vae_swap_calibration_samples": 32,
     "vae_swap_calibration_resolution": 256,
     # Full-passthrough spatial swaps (Anima): LR multipliers on the body LR for the
@@ -3183,7 +3193,7 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     # than 4 (warned at swap time).
     "sensenova_gen_patch": 0,
     # External target-grid branch; attach is an explicit full-FT transition.
-    "latent_refiner": "inherit",
+    "latent_refiner": "off",
     "latent_refiner_profile": "",
     "latent_refiner_width": 0,
     "latent_refiner_resize_policy": "preserve",

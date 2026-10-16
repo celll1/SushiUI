@@ -1,4 +1,4 @@
-"""Codec-independent spatial alignment on the replacement codec's native grid."""
+"""Codec-independent alignment on a declared native or reversible codec grid."""
 
 from dataclasses import dataclass
 import hashlib
@@ -23,6 +23,24 @@ def topology_alignment(spec):
         h, w = region["down_factor"]
         factors[region["id"]] = ph*h, pw*w
         height, width = lcm(height, ph*h), lcm(width, pw*w)
+    return height, width
+
+
+def model_grid_alignment(model, patch_size):
+    """Token boundaries must preserve both codec phases and pooled regions."""
+    height, width = topology_alignment(getattr(model, '_residual_unet_spec', None))
+    if (getattr(model, '_residual_unet_spec', None) or {}).get('token_lift'):
+        from math import gcd
+        height, width = height // gcd(height, 2), width // gcd(width, 2)
+    pair = getattr(model, 'vae_latent_bridge', None)
+    declaration = {} if pair is None else pair.declaration
+    grid = declaration.get('grid_transport')
+    if grid is not None:
+        from math import gcd
+        from .grid_transport import SpatialGridTransport
+        phase = SpatialGridTransport.from_declaration(grid).packing[1]
+        multiple = phase // gcd(phase, patch_size)
+        height, width = lcm(height, multiple), lcm(width, multiple)
     return height, width
 
 
@@ -86,10 +104,24 @@ def uses_exposure_noise(declaration):
 
 
 def validate_declaration(value):
-    if not isinstance(value, dict) or value.get("version") not in (1, 2) or value.get("method") != "paired_spatial":
+    if not isinstance(value, dict) or value.get("version") not in (1, 2, 3) or value.get("method") != "paired_spatial":
         raise ValueError("Unsupported VAE alignment declaration")
-    if value.get("token_policy") != "target_native":
-        raise ValueError("VAE alignment must use the target VAE token grid")
+    expected_policy = 'source_grid_v1' if value['version'] == 3 else 'target_native'
+    if value.get("token_policy") != expected_policy:
+        raise ValueError("VAE alignment token policy disagrees with its version")
+    if (value['version'] == 3) != (value.get('grid_transport') is not None):
+        raise ValueError('Source-grid alignment requires its versioned reversible transport')
+    if value['version'] == 3 and any(value.get(key) is not None for key in ('noise_policy','noise_estimate','noise_output','patch_noise')):
+        raise ValueError('Source-grid diffusion samples its own noise without exposure-noise corrections')
+    if value.get("grid_transport") is not None:
+        from .grid_transport import SpatialGridTransport
+        transport = SpatialGridTransport.from_declaration(value["grid_transport"])
+        channels = transport.model_channels
+        if value.get("video_transport") is not None:
+            from .grid_transport import VideoGridTransport
+            channels = VideoGridTransport.from_declaration(value).model_channels
+        if (value.get("new_channels"), value.get("new_scale")) != (channels, transport.model_scale):
+            raise ValueError("VAE alignment disagrees with its source-grid view")
     from .gaussian_alignment import POLICY
     if value.get("noise_policy") not in (None, POLICY):
         raise ValueError("Unsupported spatial VAE noise policy")
@@ -121,11 +153,11 @@ def validate_declaration(value):
     passthrough = value.get("passthrough")
     if passthrough not in (None, "full"):
         raise ValueError("Unsupported spatial VAE passthrough")
-    if passthrough == "full" and (patch_noise is not None or value["new_channels"] <= value["old_channels"]):
+    if passthrough == "full" and (patch_noise is not None or value['version'] != 3 and value["new_channels"] <= value["old_channels"]):
         raise ValueError("Full passthrough requires more target than source channels and no patch noise")
     if value["input_channels"] not in (3, 4) or value.get("ndim") not in (4, 5):
         raise ValueError("Spatial alignment requires an RGB/RGBA image-capable codec")
-    if value["old_scale"] % value["new_scale"] and value["new_scale"] % value["old_scale"]:
+    if value.get('noise_policy') is not None and value["old_scale"] % value["new_scale"] and value["new_scale"] % value["old_scale"]:
         raise ValueError("VAE alignment needs integer spatial packing")
     if not isinstance(value.get("source"), str) or not value["source"]:
         raise ValueError("VAE alignment source identity is missing")
@@ -155,8 +187,10 @@ class SpatialSwapPlan:
             raise ValueError("Patch/downsample factors must be positive integers")
         # Factors are cumulative grid divisors, not stage-local reductions.
         divisor = lcm(1, *downsample_factors)
-        return cls(value["new_channels"], backbone_width(value),
-                   value["new_scale"], value["new_scale"] * lcm(patch_size * divisor, value["norm_pack"]))
+        from .grid_transport import native_declaration
+        native = native_declaration(value)
+        alignment = lcm(value["new_scale"]*patch_size*divisor, native["new_scale"]*value["norm_pack"])
+        return cls(value["new_channels"], backbone_width(value), value["new_scale"], alignment)
 
 
 class SpatialAlignmentPair(nn.Module):
@@ -165,8 +199,12 @@ class SpatialAlignmentPair(nn.Module):
         self.declaration = dict(validate_declaration(declaration))
         old, new = declaration["old_channels"], declaration["new_channels"]
         width = backbone_width(self.declaration)
-        self.input = SpatialLatentBridge(new, width)
-        self.output = SpatialLatentBridge(width, new)
+        phase = 1
+        if declaration.get('grid_transport') is not None:
+            from .grid_transport import SpatialGridTransport
+            phase = SpatialGridTransport.from_declaration(declaration['grid_transport']).packing[1]
+        self.input = SpatialLatentBridge(new, width, source_pack=phase, target_pack=phase)
+        self.output = SpatialLatentBridge(width, new, source_pack=phase, target_pack=phase)
         if declaration.get("noise_policy") is not None:
             from .gaussian_alignment import GaussianNoiseAlignment
             self.noise_alignment = GaussianNoiseAlignment(self.declaration)
@@ -281,19 +319,22 @@ class SpatialAlignmentPair(nn.Module):
         old, new = self.declaration["old_channels"], self.declaration["new_channels"]
         if (incoming.source_channels, incoming.target_channels, outgoing.source_channels, outgoing.target_channels) != (new, old, old, new):
             raise ValueError("Calibration directions disagree with the alignment declaration")
-        if any(bridge.source_pack != 1 or bridge.target_pack != 1 for bridge in (incoming, outgoing)):
-            raise ValueError("Target-native calibration must not repack the token grid")
+        pack = self.input.source_pack
+        if any(bridge.source_pack != pack or bridge.target_pack != pack for bridge in (incoming, outgoing)):
+            raise ValueError("Calibration phase packing differs from its saved codec-grid view")
         width = backbone_width(self.declaration)
-        iw = incoming.projection.weight.new_zeros(width, new, 3, 3)
-        ow = outgoing.projection.weight.new_zeros(new, width, 3, 3)
-        ib = incoming.projection.bias.new_zeros(width)
-        iw[:old], ib[:old] = incoming.projection.weight, incoming.projection.bias
-        ow[:, :old] = outgoing.projection.weight
+        phases = pack**2
+        iw = incoming.projection.weight.new_zeros(width*phases, new*phases, 3, 3)
+        ow = outgoing.projection.weight.new_zeros(new*phases, width*phases, 3, 3)
+        ib = incoming.projection.bias.new_zeros(width*phases)
+        iw[:old*phases], ib[:old*phases] = incoming.projection.weight, incoming.projection.bias
+        ow[:, :old*phases] = outgoing.projection.weight
         # Full passthrough gives every target channel its own gain-1 path; the legacy
         # layout copies only target channels with index >= old.
         offset = old if self.declaration.get("passthrough") == "full" else 0
         for c in range(old, width):
-            iw[c, c-offset, 1, 1] = ow[c-offset, c, 1, 1] = 1
+            for phase in range(phases):
+                iw[c*phases+phase, (c-offset)*phases+phase, 1, 1] = ow[(c-offset)*phases+phase, c*phases+phase, 1, 1] = 1
         self.input.initialize(iw.flatten(1).T, ib)
         self.output.initialize(ow.flatten(1).T, outgoing.projection.bias)
         noise = getattr(self, "noise_alignment", None)
@@ -358,6 +399,8 @@ class SpatialFlowNoiseSnapshot(nn.Module):
 def calibration_source_side(side, declaration):
     if type(side) is not int or side < 1:
         raise ValueError("Calibration image side must be a positive integer")
+    if declaration.get("grid_transport") is not None:
+        return side
     old, new = declaration["old_scale"], declaration["new_scale"]
     if any(type(scale) is not int or scale < 1 for scale in (old, new)):
         raise ValueError("Calibration requires positive codec scales")
@@ -365,6 +408,16 @@ def calibration_source_side(side, declaration):
     if 1 < old < new and side % new == 0:
         return side // new * old
     return side
+
+
+def calibration_canvas_side(side, declaration, *, source_pack=1):
+    if declaration.get('grid_transport') is None:
+        return side
+    from .grid_transport import native_declaration
+    native = native_declaration(declaration)
+    multiple = lcm(declaration['old_scale']*source_pack, declaration['new_scale'],
+                   native['new_scale']*native['norm_pack'])
+    return (side + multiple - 1)//multiple*multiple
 
 
 def calibration_grid(latent, shape):
@@ -391,8 +444,9 @@ class PairedSpatialCalibration:
         d = alignment.declaration
         # Fitted scratch kernels must not advance the training RNG.
         with torch.random.fork_rng(devices=[]):
-            self.incoming = SpatialLatentBridge(d["new_channels"], d["old_channels"])
-            self.outgoing = SpatialLatentBridge(d["old_channels"], d["new_channels"])
+            pack = alignment.input.source_pack
+            self.incoming = SpatialLatentBridge(d["new_channels"], d["old_channels"], source_pack=pack, target_pack=pack)
+            self.outgoing = SpatialLatentBridge(d["old_channels"], d["new_channels"], source_pack=pack, target_pack=pack)
         self.input_fit = SpatialBridgeCalibrator(self.incoming, ridge=ridge)
         self.output_fit = SpatialBridgeCalibrator(self.outgoing, ridge=ridge)
 
@@ -428,10 +482,11 @@ class _FramePosterior:
                 if raw.shape[2] != 1:
                     raise ValueError("Image codec changed the independent frame count")
                 raw = raw.squeeze(2)
-            if raw.ndim != 4 or raw.shape[1] != self.codec.declaration["new_channels"]:
+            if raw.ndim != 4 or raw.shape[1] != self.codec.codec_declaration["new_channels"]:
                 raise ValueError("Image codec output disagrees with its declared latent channels")
             frames.append(normalize(raw, self.codec.inner, self.codec.norm_spec))
-        return torch.stack(frames, dim=2)
+        value = torch.stack(frames, dim=2)
+        return value if self.codec.grid_transport is None else self.codec.grid_transport.encode(value)
 
     def mode(self):
         return self._value("mode")
@@ -454,6 +509,10 @@ class NormalizedFrameVAE(nn.Module):
             parameter.kind == inspect.Parameter.VAR_KEYWORD for parameter in parameters.values())
         self.declaration = dict(validate_declaration(declaration))
         self.norm_spec = SimpleNamespace(vae_norm=declaration["norm"], vae_norm_pack=declaration["norm_pack"])
+        from .grid_transport import SpatialGridTransport, native_declaration
+        self.codec_declaration = native_declaration(declaration)
+        self.grid_transport = (SpatialGridTransport.from_declaration(declaration["grid_transport"])
+                               if declaration.get("grid_transport") is not None else None)
         self.spatial_scale_factor = declaration["new_scale"]
         self.input_channels = 4
         channels = declaration["new_channels"]
@@ -464,6 +523,10 @@ class NormalizedFrameVAE(nn.Module):
     @property
     def device(self):
         return next(self.inner.parameters()).device
+
+    def pixel_alignment(self, patch):
+        native = self.codec_declaration
+        return lcm(self.spatial_scale_factor*patch, native["new_scale"]*native["norm_pack"])
 
     @property
     def dtype(self):
@@ -492,6 +555,8 @@ class NormalizedFrameVAE(nn.Module):
     def decode(self, latents, return_dict=True, **kwargs):
         if latents.ndim != 5 or latents.shape[1] != self.declaration["new_channels"] or latents.shape[2] < 1:
             raise ValueError("Aligned image decode requires declared independent-frame latents")
+        if self.grid_transport is not None:
+            latents = self.grid_transport.decode(latents)
         # Diffusers image pipelines pass this even to deterministic frame codecs.
         if not self._decode_accepts_generator:
             kwargs.pop("generator", None)

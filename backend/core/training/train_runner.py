@@ -1676,6 +1676,7 @@ def _prepare_training_process_config(
     train_config = process_config['train']
     network_config = process_config.get('network', {})
     network_type = network_config.get('type', 'lora')
+    train_config['_rewiring_training_method'] = network_type
     from core.training.concept_batch_order import ConceptOrderConfig
     concept_order = ConceptOrderConfig.parse(train_config.get("concept_batch_order"))
     if concept_order is not None and concept_order.multiplied and train_config.get(

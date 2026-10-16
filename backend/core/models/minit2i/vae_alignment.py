@@ -1,5 +1,7 @@
 """MiniT2I target-native image boundaries for t=1-clean, x0 prediction."""
 
+from core.rewiring.spec import rebase_spec
+
 
 def latent_geometry(model):
     pair = getattr(model, "vae_latent_bridge", None)
@@ -88,9 +90,7 @@ def initialize_swap(trainer, resolved, *, handler):
         cfg.vae_type = "custom"
         model.register_to_config(vae_type="custom")
         if topology is not None:
-            restore_topology(model, build_spec("minit2i",
-                [{"name":"main", "block_count":cfg.depth_double}],
-                topology["regions"], native_config(model)))
+            restore_topology(model, rebase_spec(topology, native_config(model)))
         return report
 
     old_vae = trainer.vae
@@ -103,7 +103,7 @@ def initialize_swap(trainer, resolved, *, handler):
             old_channels=int(cfg.in_channels), source_wiring=wiring,
             patch_size=patch, resize=resize,
             pending_key="_minit2i_vae_calibration_source",topology_config=lambda:native_config(model))
-        if pixel:
+        if pixel and model.vae_latent_bridge.declaration.get("grid_transport") is None:
             from core.models.components.patch_noise_alignment import POLICY, PatchNoiseAlignment
             pair = model.vae_latent_bridge
             declaration = dict(policy=POLICY, channels=pair.declaration["new_channels"],

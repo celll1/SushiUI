@@ -49,6 +49,7 @@ def test_calibration_preserves_source_contract_and_trains_target_grid(tmp_path, 
         chimera_teacher=SimpleNamespace(text_encoder=torch.nn.Linear(6, 6), text_encoder_2=torch.nn.Linear(6, 6)),
         wiring=SENSENOVA_SDXL_CHIMERA_WIRING, config=dict(
             training_method="full_finetune", vae_swap_new_channel_init="paired_spatial",
+            vae_swap_token_policy="target_native",
             vae_swap_calibration_samples=2, vae_swap_calibration_resolution=128),
         weight_dtype=torch.float32, vae_dtype=torch.float32, device="cpu",
         text_encoder=None, text_encoder_2=None, _check_stop_requested=lambda: None,

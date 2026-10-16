@@ -64,6 +64,8 @@ def validate_topology_identity(spec, config):
 
 def restore_topology(model, spec):
     inner = getattr(model, 'transformer', model)
+    from core.rewiring.preservation import install
+    install(inner, spec)
     if spec is None:
         inner.__dict__.pop('_residual_unet_spec', None)
         return
@@ -125,6 +127,8 @@ def run_native_blocks(wrapper, hidden, temb, state):
     graph, layout = state
     inner = wrapper.transformer
     offloader = wrapper._block_offloader
+    from core.rewiring.preservation import validate_execution
+    validate_execution(inner, offloader)
     swap = offloader is not None and getattr(offloader, 'blocks_to_swap', 0) > 0
     checkpoint = torch.is_grad_enabled() and inner.gradient_checkpointing
 
@@ -148,7 +152,8 @@ def run_native_blocks(wrapper, hidden, temb, state):
         return result
 
     result = run_rewired_stream(layout.pack(hidden), graph, 'main', layout.frames*layout.height,
-        layout.width, layout.prefix, with_rotary(layout.context), execute, coarsen, grid_groups=layout.frames)
+        layout.width, layout.prefix, with_rotary(layout.context), execute, coarsen, grid_groups=layout.frames,
+        preservation=getattr(inner, 'rewiring_preservation', None))
     return layout.unpack(result)
 
 
@@ -248,7 +253,7 @@ def resolve_generation_topology(model, files):
 
 def default_topology(config):
     from api.param_defaults import DIT_REWIRING_PRESETS
-    from core.rewiring.spec import OPERATORS, build_spec
+    from core.rewiring.spec import OPERATORS, build_preset_spec as build_spec
     config = native_config(config)
     preset = DIT_REWIRING_PRESETS['minimax_h3']
     if config['num_layers'] != preset['block_count']:

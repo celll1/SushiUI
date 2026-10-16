@@ -44,6 +44,8 @@ def validate_topology_identity(spec, config):
 
 
 def restore_topology(model, spec):
+    from core.rewiring.preservation import install
+    install(model, spec)
     if spec is None:
         model.__dict__.pop("_residual_unet_spec", None)
     else:
@@ -80,7 +82,7 @@ def configure_training_topology(model, config, *, unconditional_transformer=None
 
 def default_topology(config):
     from api.param_defaults import DIT_REWIRING_PRESETS
-    from core.rewiring.spec import build_spec, OPERATORS
+    from core.rewiring.spec import build_preset_spec as build_spec, OPERATORS
     resolved = native_config(config)
     preset = DIT_REWIRING_PRESETS["ideogram4"]
     if resolved["num_layers"] != preset["block_count"]:
@@ -298,6 +300,8 @@ def run_rewired_ideogram4(model, hidden, position_ids, segment_ids, indicator, a
         return make_context(pos,segments)
 
     offloader = getattr(model,"_block_offloader",None)
+    from core.rewiring.preservation import validate_execution
+    validate_execution(model, offloader)
     def execute(index, value, context):
         _,segments,mask,rope = context
         block = model.layers[index]
@@ -309,4 +313,5 @@ def run_rewired_ideogram4(model, hidden, position_ids, segment_ids, indicator, a
         if offloader is not None:offloader.submit_move_blocks_forward(index)
         return output
     return run_rewired_stream(hidden,spec,"main",height,width,prefix,
-                              make_context(position_ids,segment_ids),execute,coarse_context)
+                              make_context(position_ids,segment_ids),execute,coarse_context,
+                              preservation=getattr(model, 'rewiring_preservation', None))

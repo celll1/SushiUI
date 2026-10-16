@@ -1,5 +1,11 @@
 # DiT residual rewiring contract
 
+New pooled training presets preserve the initial flat prediction through saved
+region gates and native-stream replay. The replay initially adds compute and is
+retired explicitly after evaluating the coarse-only output. See the current
+[source-grid and preservation contract](VAE_SWAP_SOURCE_GRID.md). Existing saved
+topologies retain their operators and hashes.
+
 Status: implemented experimental option; functional verification accepted by
 the owner on 2026-10-01. Qwen-Image 2.1 has actual GPU/API
 inference, LoRA/full training, checkpoint restore/resume and block-swap workflow

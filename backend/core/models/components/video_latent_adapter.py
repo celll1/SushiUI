@@ -106,9 +106,15 @@ def temporal_spec_for_codec(spec, contract):
         multiple,offset,floor = 17,5,22
     else:
         multiple,offset,floor = contract.temporal_scale,1,1
+    native = getattr(contract, "_native_grid_contract", None)
+    if native is not None:
+        floor = paired_calibration_frames(contract, native)
+        multiple = lcm(*(17 if c.temporal_policy == "minimax_h3_chunks_v1" else c.temporal_scale for c in (contract, native)))
+        offset = floor % multiple
     return replace(spec,frame_multiple=multiple,frame_offset=offset,min_decodable_frames=floor,
         latent_frames=contract.latent_frames,
-        pixel_align=lcm(spec.pixel_align,spec.latent_spatial_patch*contract.image.spatial_scale))
+        pixel_align=lcm(spec.pixel_align,spec.latent_spatial_patch*contract.image.spatial_scale,
+                        native.image.spatial_scale*native.image.normalization_pack if native is not None else 1))
 
 
 def paired_calibration_frames(source, target):
@@ -140,7 +146,8 @@ class _VideoPosterior:
             raw = raw.reshape(b, t, c, h, w).permute(0, 2, 1, 3, 4)
         if tuple(raw.shape) != self.expected:
             raise ValueError("Video codec returned unexpected latent geometry")
-        return normalize(raw, self.codec.inner, self.codec.norm_spec)
+        value = normalize(raw, self.codec.inner, self.codec.norm_spec)
+        return value if self.codec.grid_transport is None else self.codec.grid_transport.encode(value)
 
     def mode(self):
         return self._value("mode")
@@ -156,15 +163,21 @@ class _VideoPosterior:
 class NormalizedVideoVAE(nn.Module):
     """Normalize declared clip/frame codecs exactly once."""
 
-    def __init__(self, module, contract):
+    def __init__(self, module, contract, *, declaration=None):
         super().__init__()
         self.inner, self.contract = module, contract
-        if contract.temporal_policy == "minimax_h3_chunks_v1" and (
+        self.declaration = dict(declaration or {})
+        from .grid_transport import VideoGridTransport
+        self.grid_transport = (VideoGridTransport.from_declaration(declaration)
+                               if declaration and declaration.get("video_transport") is not None else None)
+        self.native_contract = self.grid_transport.native if self.grid_transport is not None else contract
+        native = self.native_contract
+        if native.temporal_policy == "minimax_h3_chunks_v1" and (
                 module.config.get("clip_length") != 17 or module.config.get("token_drop") != 3
                 or getattr(module, "temporal_compression_ratio", None) != 4):
             raise ValueError("H3 codec config disagrees with its chunk frame policy")
         image = contract.image
-        self.norm_spec = SimpleNamespace(vae_norm=image.normalization, vae_norm_pack=image.normalization_pack)
+        self.norm_spec = SimpleNamespace(vae_norm=native.image.normalization, vae_norm_pack=native.image.normalization_pack)
         self.spatial_compression_ratio = image.spatial_scale
         self.temporal_compression_ratio = contract.temporal_scale
         self.config = _Config(dict(module.config), in_channels=3, input_channels=3,
@@ -184,15 +197,16 @@ class NormalizedVideoVAE(nn.Module):
 
     @apply_forward_hook
     def encode(self, pixels, **kwargs):
-        image = self.contract.image
+        image = self.native_contract.image
         if pixels.ndim != 5 or pixels.shape[1] != 3 or any(n < 1 for n in pixels.shape):
             raise ValueError("Video encoding requires nonempty BCTHW RGB pixels")
         b, _, t, h, w = pixels.shape
         scale = image.spatial_scale
         if h % scale or w % scale:
             raise ValueError("Video dimensions are not divisible by the codec spatial compression")
-        expected = (b, image.latent_channels, self.contract.latent_frames(t), h//scale, w//scale)
-        if self.contract.temporal_policy == "minimax_h3_chunks_v1":
+        self.contract.latent_frames(t)
+        expected = (b, image.latent_channels, self.native_contract.latent_frames(t), h//scale, w//scale)
+        if self.native_contract.temporal_policy == "minimax_h3_chunks_v1":
             from core.models.minimax_h3.vae_contract import transform_pixels
             pixels = transform_pixels(pixels, encode=True)
         independent = image.latent_rank == 4
@@ -207,11 +221,13 @@ class NormalizedVideoVAE(nn.Module):
             if args and (len(args) != 1 or args[0] is not None):
                 raise ValueError("This video codec does not accept decode timesteps")
             args = ()
-        image = self.contract.image
-        if latents.ndim != 5 or latents.shape[1] != image.latent_channels or any(n < 1 for n in latents.shape):
+        if latents.ndim != 5 or latents.shape[1] != self.contract.image.latent_channels or any(n < 1 for n in latents.shape):
             raise ValueError("Video decoding requires nonempty declared BCTHW latents")
+        if self.grid_transport is not None:
+            latents = self.grid_transport.decode(latents)
+        image = self.native_contract.image
         b, c, t, h, w = latents.shape
-        expected = (b, 3, self.contract.pixel_frames(t), h*image.spatial_scale, w*image.spatial_scale)
+        expected = (b, 3, self.native_contract.pixel_frames(t), h*image.spatial_scale, w*image.spatial_scale)
         raw = denormalize(latents, self.inner, self.norm_spec)
         independent = image.latent_rank == 4
         if independent:
@@ -223,7 +239,7 @@ class NormalizedVideoVAE(nn.Module):
             result = result.reshape(b, t, 3, expected[-2], expected[-1]).permute(0, 2, 1, 3, 4)
         if tuple(result.shape) != expected:
             raise ValueError("Video codec returned unexpected pixel geometry")
-        if self.contract.temporal_policy == "minimax_h3_chunks_v1":
+        if self.native_contract.temporal_policy == "minimax_h3_chunks_v1":
             from core.models.minimax_h3.vae_contract import transform_pixels
             result = transform_pixels(result, encode=False)
         return SimpleNamespace(sample=result) if return_dict else (result,)
@@ -245,7 +261,7 @@ def map_video_tokens(bridge, tokens, *, grid, sigma=None, velocity=False):
     t, h, w = grid
     if tokens.ndim != 3 or tokens.shape[1:] != (t*h*w, bridge.source_channels):
         raise ValueError("Video token sequence disagrees with the declared grid")
-    if bridge.source_pack != 1 or bridge.target_pack != 1:
+    if bridge.source_pack != bridge.target_pack:
         raise ValueError("Video flow boundary must retain the target-native token grid")
     b = tokens.shape[0]
     latent = tokens.transpose(1, 2).reshape(b, bridge.source_channels, t, h, w)

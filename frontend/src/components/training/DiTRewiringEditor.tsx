@@ -208,6 +208,10 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, o
         }}>Start custom layout</button>}
     </div>
     <MingGlobalSummary info={info?.ming_partition_global} />
+    {current?.preserve_output && <p className="text-gray-400">
+      Native teacher retained: zero region gates preserve the initial prediction, including text and audio paths.
+      Both grids run until teacher retirement, so this mode initially adds computation. Full-parameter training requires Block Swap off.
+    </p>}
     {current?.token_lift && <p className="text-gray-400">
       Parent-token lift: fine blocks keep the original Anima token density; the middle region processes parent tokens.
       New fine inputs and phase/position paths start at zero. Full-parameter training is supported.

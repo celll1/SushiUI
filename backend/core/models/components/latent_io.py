@@ -111,6 +111,39 @@ def resize_latent_io(
     )
 
 
+@torch.no_grad()
+def seed_passthrough_input(module, spec, declaration):
+    """Make every target channel observable without changing native hidden width."""
+    if declaration.get('version') != 3 or declaration.get('passthrough') != 'full':
+        return
+    from api.param_defaults import VAE_SWAP_ALIGNMENT_DEFAULTS
+    from .latent_adapter import backbone_width
+    import hashlib
+    old, width = declaration['old_channels'], backbone_width(declaration)
+    repeat = spec.in_repeat if spec is not None else 1
+    extra = spec.extra_in_channels if spec is not None else 0
+    weight = module.weight
+    if isinstance(module, (nn.Conv1d, nn.Conv2d)):
+        values = weight.reshape(weight.shape[0],repeat,width+extra,*weight.shape[2:])
+        tail = values[:,:,old:width]
+    elif isinstance(module, nn.Linear) and spec is not None:
+        phases = spec.pack_elems
+        if spec.in_channel_order == 'outer':
+            values = weight.reshape(weight.shape[0],repeat,width+extra,phases)
+            tail = values[:,:,old:width]
+        else:
+            values = weight.reshape(weight.shape[0],repeat,phases,width+extra)
+            tail = values[:,:,:,old:width]
+    else:
+        raise ValueError('Source-grid passthrough requires a declared floating-point input projection')
+    deviation = float(weight.float().std(unbiased=False))
+    deviation = deviation or weight[0].numel()**-.5
+    seed = int.from_bytes(hashlib.sha256(str(declaration['target_identity']).encode()).digest()[:8], 'little') % 2**63
+    generator = torch.Generator(device='cpu').manual_seed(seed)
+    values = torch.randn(tail.shape, generator=generator)*deviation*VAE_SWAP_ALIGNMENT_DEFAULTS['passthrough_input_gain']
+    tail.copy_(values.to(device=weight.device,dtype=weight.dtype))
+
+
 def verify_latent_io(module_root: nn.Module, spec: LatentIOSpec,
                      channels: int) -> List[str]:
     """What is wrong with the latent-facing modules' widths; empty when they

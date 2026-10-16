@@ -8,9 +8,12 @@ from .spec import preview_plan, validate_spec
 
 
 def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
-                       execute_block, coarse_context, *, grid_groups=1, extensions=None, stop_after=None):
+                       execute_block, coarse_context, *, grid_groups=1, extensions=None, stop_after=None,
+                       preservation=None, auxiliary=None):
     """Callbacks own native attention, checkpointing, and block-swap execution."""
     spec = validate_spec(spec)
+    if bool(spec.get('preserve_output')) != (preservation is not None):
+        raise ValueError('Output-preserving topology requires its saved region gates')
     if spec["method"] != "residual_delta_unet":
         raise ValueError("Hybrid topology must execute through its installed learned modules")
     if type(height) is not int or type(grid_groups) is not int or grid_groups < 1 or height % grid_groups:
@@ -68,6 +71,21 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
             hidden = torch.cat((hidden[:, :prefix],
                                 (saved.float() + update).to(saved.dtype)), dim=1)
             context = entry["context"]
+            if preservation is not None:
+                gate = preservation.regions[entry['region']['id']]
+                if not bool(gate.coarse_only):
+                    coarse_auxiliary = auxiliary.capture() if auxiliary is not None else None
+                    if auxiliary is not None:
+                        auxiliary.restore(entry['auxiliary'])
+                    torch.set_rng_state(entry['rng'])
+                    if hidden.is_cuda:
+                        torch.cuda.set_rng_state(entry['cuda_rng'], hidden.device)
+                    teacher = entry['full_hidden']
+                    for replay in range(entry['region']['start_block'], entry['end']):
+                        teacher = execute_block(replay, teacher, context)
+                    hidden = gate(teacher, hidden)
+                    if auxiliary is not None:
+                        auxiliary.blend(coarse_auxiliary, gate)
         region = starts.get(index)
         if region is not None:
             saved = hidden[:, prefix:]
@@ -87,6 +105,10 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
             low_in = low_in.permute(0, 2, 1, 3, 4).flatten(2).transpose(1, 2)
             stack.append(dict(end=region["end_block"], saved=saved, low_in=low_in,
                               grid=(height, width), context=context, region=region))
+            if preservation is not None:
+                stack[-1].update(full_hidden=hidden, rng=torch.get_rng_state(),
+                    cuda_rng=torch.cuda.get_rng_state(hidden.device) if hidden.is_cuda else None,
+                    auxiliary=auxiliary.capture() if auxiliary is not None else None)
             height, width = height // factor[0], width // factor[1]
             hidden = torch.cat((hidden[:, :prefix], low_in), dim=1)
             kwargs = dict(region=region) if region['position_policy'] == 'parent_average' else {}

@@ -34,6 +34,7 @@ def test_shared_calibration_and_public_native_codec_round_trip(tmp_path,monkeypa
     resolved=resolve_vae_source(f"file:{tmp_path/'target'}",arch="ideogram4")
     trainer.vae=source;trainer.text_encoder=None;trainer.text_encoder_2=None
     trainer.config.update(training_method="full_finetune",vae_swap_calibration_samples=2,
+        vae_swap_token_policy="target_native",
         vae_swap_calibration_resolution=128)
     trainer.device=torch.device("cpu");trainer.vae_dtype=trainer.weight_dtype=torch.float32
     trainer._check_stop_requested=lambda:None

@@ -31,6 +31,8 @@ def restore_topology(model, spec):
     if spec is not None:
         spec = validate_topology_identity(spec, model)
     install(model, spec)
+    from core.rewiring.preservation import install as install_preservation
+    install_preservation(model, spec)
     if spec is None:
         model.__dict__.pop("_residual_unet_spec", None)
         model.__dict__.pop("_hybrid_initialization", None)
@@ -74,6 +76,8 @@ def run_rewired_anima(model, hidden, embedding, text, attention, use_fp32,
     if len(model.blocks) != spec["streams"][0]["block_count"]:
         raise ValueError("Anima rewiring block count mismatch")
     offloader = getattr(model, "_block_offloader", None)
+    from core.rewiring.preservation import validate_execution
+    validate_execution(model, offloader)
 
     def coarse_context(context, value, h, w, prefix, *, region=None):
         if region is not None and region['position_policy'] == 'parent_average':
@@ -106,10 +110,12 @@ def run_rewired_anima(model, hidden, embedding, text, attention, use_fp32,
             "main", height, width, 0, (rotary, height, width), execute, coarse_context,
             checkpoint_modules=any(getattr(block, "gradient_checkpoint_mode", "none") != "none" for block in model.blocks),
             checkpoint_offload=any(getattr(block, "gradient_checkpoint_mode", "none") in ("cpu_offload", "async_cpu_offload") for block in model.blocks),
-            allow_encoder_replay=offloader is None)
+            allow_encoder_replay=offloader is None,
+            preservation=getattr(model, 'rewiring_preservation', None))
     else:
         output = run_rewired_stream(hidden.reshape(batch, height*width, channels),
-            spec, "main", height, width, 0, (rotary, height, width), execute, coarse_context)
+            spec, "main", height, width, 0, (rotary, height, width), execute, coarse_context,
+            preservation=getattr(model, 'rewiring_preservation', None))
     return output.reshape(batch, 1, height, width, channels)
 
 
@@ -144,7 +150,8 @@ def preflight_artifact(path, latent_channels=None, *, include_alignment=False):
     if alignment is not None:
         if not declaration:
             raise ValueError("Aligned Anima requires native config metadata")
-        if latent_channels and int(latent_channels)!=alignment["new_channels"]:
+        from core.models.components.grid_transport import native_declaration
+        if latent_channels and int(latent_channels)!=native_declaration(alignment)["new_channels"]:
             raise ValueError("Anima codec declaration disagrees with spatial alignment")
         from core.models.components.latent_adapter import backbone_width
         width=backbone_width(alignment)
@@ -174,7 +181,7 @@ def configure_training_topology(model, config, *, resuming=False, pending_adapte
 def default_topology(config, *, alignment=None):
     from copy import deepcopy
     from api.param_defaults import DIT_REWIRING_PRESETS
-    from core.rewiring.spec import OPERATORS, build_spec
+    from core.rewiring.spec import OPERATORS, build_preset_spec as build_spec
     preset = deepcopy(DIT_REWIRING_PRESETS["anima"])
     resolved = native_config(config)
     if resolved["num_blocks"] != preset["block_count"]:

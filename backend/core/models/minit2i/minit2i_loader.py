@@ -356,6 +356,10 @@ def load_minit2i_components(
         # `is_latent_vae(vae_type)` is not the question here -- the declaration is.
         from core.models.minit2i.vae_alignment import latent_geometry
         expected = latent_geometry(transformer)[1]
+        pair = getattr(transformer, "vae_latent_bridge", None)
+        if pair is not None:
+            from core.models.components.grid_transport import native_declaration
+            expected = native_declaration(pair.declaration)["new_channels"]
         if declared_vae.latent_channels != expected:
             raise ValueError(
                 f"{model_path} declares {declared_vae.latent_channels} latent "

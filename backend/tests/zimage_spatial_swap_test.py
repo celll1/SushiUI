@@ -147,7 +147,7 @@ def test_real_image_codec_calibration_save_restore_and_resume_keeps_bridge(tmp_p
     value = model(4,4,True); del value.vae_latent_bridge
     wrapper = BatchedZImageWrapperOptimized(value)
     trainer = SimpleNamespace(transformer_original=value,transformer=wrapper,vae=source,
-        config={"training_method":"full_finetune","vae_swap_source":resolved.source,
+        config={"vae_swap_token_policy":"target_native", "training_method":"full_finetune","vae_swap_source":resolved.source,
             "vae_swap_calibration_samples":2,"vae_swap_calibration_resolution":128},
         weight_dtype=torch.float32,vae_dtype=torch.float32,device="cpu",train_unet=True,
         train_text_encoder=False,text_encoder=torch.nn.Linear(2,2),text_encoder_2=None,

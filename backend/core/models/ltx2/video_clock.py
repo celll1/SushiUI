@@ -46,6 +46,15 @@ def condition_clip_frames(contract, source_frames, available_frames):
     limit = min(source_frames, available_frames)
     if limit < 1:
         return 0
+    native = getattr(contract, "_native_grid_contract", None)
+    if native is not None:
+        from math import lcm
+        from core.models.components.video_latent_adapter import paired_calibration_frames
+        floor = paired_calibration_frames(contract, native)
+        period = lcm(*(17 if c.temporal_policy == "minimax_h3_chunks_v1" else c.temporal_scale for c in (contract, native)))
+        if source_frames > 1 and limit < floor:
+            raise ValueError("Condition clip is shorter than the shared source/native codec clock")
+        return 1 if limit < floor else floor+(limit-floor)//period*period
     if contract.temporal_policy == "minimax_h3_chunks_v1":
         if source_frames > 1 and limit < 22:
             raise ValueError("The remaining target timeline cannot hold an H3 moving condition clip")

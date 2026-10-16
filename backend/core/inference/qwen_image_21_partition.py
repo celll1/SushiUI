@@ -99,6 +99,20 @@ class GenerationPlan:
                             for core, box in zip(self.cores, self.inputs)]}
 
 
+def align_plan_inputs(plan, alignment, *, halo=0):
+    ah, aw = alignment
+    if plan.height % ah or plan.width % aw:
+        raise ValueError('Partition canvas must align with codec phases and U-Net factors')
+    inputs = []
+    for core, box in zip(plan.cores, plan.inputs, strict=True):
+        required = core.expanded(halo, plan.height, plan.width)
+        inputs.append(Bounds(min(box.top, required.top) // ah * ah,
+            min(box.left, required.left) // aw * aw,
+            min(plan.height, (max(box.bottom, required.bottom) + ah - 1) // ah * ah),
+            min(plan.width, (max(box.right, required.right) + aw - 1) // aw * aw)))
+    return replace(plan, inputs=tuple(inputs))
+
+
 def resolve_partition_plan(value, height, width, *, defaults=None, grid_multiple=2):
     settings = normalize_partition_config(value, defaults=defaults)
     if settings["mode"] == "off":
@@ -109,6 +123,11 @@ def resolve_partition_plan(value, height, width, *, defaults=None, grid_multiple
         raise ValueError("Partition canvas must align with its positive grid multiple")
     full = Bounds(0, 0, height, width)
     halo = settings["halo_tokens"]
+    def expanded(box):
+        box = box.expanded(halo, height, width)
+        return Bounds(box.top // grid_multiple * grid_multiple, box.left // grid_multiple * grid_multiple,
+            min(height, (box.bottom + grid_multiple - 1) // grid_multiple * grid_multiple),
+            min(width, (box.right + grid_multiple - 1) // grid_multiple * grid_multiple))
 
     def split(box, axis, ratio):
         length = box.width if axis == "x" else box.height
@@ -139,9 +158,9 @@ def resolve_partition_plan(value, height, width, *, defaults=None, grid_multiple
         cores = [full]
         limit = settings["max_target_tokens"]
         while True:
-            index = max(range(len(cores)), key=lambda i: cores[i].expanded(halo, height, width).tokens)
+            index = max(range(len(cores)), key=lambda i: expanded(cores[i]).tokens)
             box = cores[index]
-            if box.expanded(halo, height, width).tokens <= limit:
+            if expanded(box).tokens <= limit:
                 break
             if len(cores) >= MAX_REGIONS:
                 raise ValueError("Qwen Auto cannot satisfy the token ceiling within 64 regions")
@@ -158,7 +177,7 @@ def resolve_partition_plan(value, height, width, *, defaults=None, grid_multiple
     if len(cores) == 1:
         return None
     return GenerationPlan(height, width, tuple(cores),
-                          tuple(box.expanded(halo, height, width) for box in cores), settings["mode"])
+                          tuple(expanded(box) for box in cores), settings["mode"])
 
 
 class PartitionExecutor:
@@ -168,24 +187,21 @@ class PartitionExecutor:
         self.model = model
         self.payloads = list(payloads)
         topology = getattr(model, "_residual_unet_spec", None)
+        from core.models.components.latent_adapter import model_grid_alignment
+        from core.rewiring.hybrid_partition import source_grid_codec_radius
+        patch = getattr(model.config, 'patch_size', 2)
+        halo = max(source_grid_codec_radius(getattr(model, 'vae_latent_bridge', None), patch))
         if topology is not None:
             from core.rewiring.spec import preview_plan
-            if topology["method"] != "hybrid_unet_ssdit":
-                raise ValueError("Partition generation requires hybrid rather than residual U-Net topology")
+            if topology["method"] != "hybrid_unet_ssdit" and not topology.get('preserve_output'):
+                raise ValueError("Partition generation requires hybrid or output-preserving U-Net topology")
             from core.rewiring.hybrid_partition import resolved_partition_halo, spatial_codec_radius
-            from core.models.components.latent_adapter import topology_alignment
-            halo = resolved_partition_halo(topology, "main", 0,
-                codec_radius=spatial_codec_radius(getattr(model, "vae_latent_bridge", None), model.config.patch_size))
-            ah, aw = topology_alignment(topology)
+            if topology['method'] == 'hybrid_unet_ssdit':
+                halo = resolved_partition_halo(topology, "main", halo,
+                    codec_radius=spatial_codec_radius(getattr(model, "vae_latent_bridge", None), patch))
             preview_plan(topology, plan.height, plan.width)
-            inputs = []
-            for core, box in zip(plan.cores, plan.inputs, strict=True):
-                required = core.expanded(halo, plan.height, plan.width)
-                inputs.append(Bounds(min(box.top, required.top) // ah * ah,
-                    min(box.left, required.left) // aw * aw,
-                    min(plan.height, (max(box.bottom, required.bottom) + ah - 1) // ah * ah),
-                    min(plan.width, (max(box.right, required.right) + aw - 1) // aw * aw)))
-            plan = replace(plan, inputs=tuple(inputs))
+        plan = align_plan_inputs(plan, model_grid_alignment(model, patch), halo=halo)
+        if topology is not None:
             for box in plan.inputs:
                 preview_plan(topology, box.height, box.width)
         self.plan = plan

@@ -36,6 +36,8 @@ def validate_topology_identity(spec, config):
 
 def restore_topology(model, spec):
     model = native_model(model)
+    from core.rewiring.preservation import install
+    install(model, spec)
     if spec is None:
         model.__dict__.pop("_residual_unet_spec", None)
         saved = model.__dict__.pop("_residual_unet_forward_restore", None)
@@ -67,7 +69,7 @@ def configure_training_topology(model, config, *, resuming=False, pending_adapte
 def default_topology(config):
     from copy import deepcopy
     from api.param_defaults import DIT_REWIRING_PRESETS
-    from core.rewiring.spec import build_spec, OPERATORS
+    from core.rewiring.spec import build_preset_spec as build_spec, OPERATORS
     resolved = native_config(config)
     preset = deepcopy(DIT_REWIRING_PRESETS["flux2"])
     streams = [{"name": "double", "block_count": resolved["num_layers"]},
@@ -176,6 +178,8 @@ def run_rewired_flux2(model, hidden_states, encoder_hidden_states=None, timestep
     dual_count = len(model.transformer_blocks)
     if block_offloader is not None and getattr(block_offloader,"num_dual_blocks",dual_count) != dual_count:
         raise ValueError("Flux2 residual execution offloader layout mismatch")
+    from core.rewiring.preservation import validate_execution
+    validate_execution(model, block_offloader)
     temb = model.time_guidance_embed(timestep.to(hidden_states.dtype)*1000,
         None if guidance is None else guidance.to(hidden_states.dtype)*1000)
     image_mod = model.double_stream_modulation_img(temb)
@@ -210,6 +214,7 @@ def run_rewired_flux2(model, hidden_states, encoder_hidden_states=None, timestep
     hidden = torch.cat((text,image),dim=1)
     for stream in ("double","single"):
         hidden = run_rewired_stream(hidden,spec,stream,height,width,prefix,rotary(height,width),
-            lambda index,value,context: execute(index,value,context,stream),coarse_context)
+            lambda index,value,context: execute(index,value,context,stream),coarse_context,
+            preservation=getattr(model, 'rewiring_preservation', None))
     output = model.proj_out(model.norm_out(hidden[:,prefix:],temb))
     return Flux2Transformer2DModelOutput(sample=output) if return_dict else (output,)

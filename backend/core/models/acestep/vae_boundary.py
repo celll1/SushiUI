@@ -1,5 +1,7 @@
 """ACE decoder boundaries; the frozen conditioning codec remains independent."""
 
+from core.rewiring.spec import rebase_spec
+
 from copy import deepcopy
 
 import torch
@@ -13,8 +15,15 @@ def bind_encoding_contract(codec, alignment):
     from dataclasses import asdict
     if AudioCodecContract.from_oobleck(codec) != alignment.target:
         raise ValueError("ACE target codec differs from the audio encoding contract")
+    from math import lcm
+    transport = getattr(alignment, "grid_transport", None)
+    sample_alignment = alignment.target.hop_length
+    if transport is not None:
+        sample_alignment = lcm(sample_alignment, transport.native_scale)
     codec._sushi_audio_encoding_contract = dict(target=asdict(alignment.target),
-        sample_alignment=alignment.target.hop_length, policy="zero_tail_target_hop_v1")
+        sample_alignment=sample_alignment, policy="zero_tail_target_hop_v1")
+    if transport is not None:
+        codec._sushi_audio_encoding_contract["grid_transport"] = transport.declaration()
 
 
 def _uniform_mask(mask, channels):
@@ -125,8 +134,7 @@ def install_decoder_alignment(model, alignment, *, position_policy="source_hop_v
         setattr(target_config, AUDIO_TIME_KEY, dict(policy=position_policy, source_hop=alignment.source.hop_length))
     graph = getattr(decoder, "_residual_unet_spec", None)
     if graph is not None:
-        graph = build_spec("acestep", [{"name": "main", "block_count": config["num_hidden_layers"]}],
-                           deepcopy(graph["regions"]), native_config(target_config))
+        graph = rebase_spec(graph, native_config(target_config))
     if width != source:
         with torch.random.fork_rng(devices=[]):
             new_in = nn.Conv1d(3*width, inp.out_channels, inp.kernel_size, stride=inp.stride,

@@ -1,4 +1,6 @@
 """Krea packed-image boundaries for the shared target-native codec bridge."""
+
+from core.rewiring.spec import rebase_spec
 from dataclasses import replace
 
 import torch
@@ -46,8 +48,7 @@ def apply_swap(trainer, resolved, *, handler, module=None):
         report = resize_latent_io(model,KREA2_LATENT_IO,channels)
         model.out_channels = channels*4
         if topology is not None:
-            restore_topology(model,build_spec("krea2",[{"name":"main","block_count":len(model.transformer_blocks)}],
-                topology["regions"],native_config(dict(model.config))))
+            restore_topology(model,rebase_spec(topology, native_config(dict(model.config))))
         return report
     from core.models.components.gaussian_alignment import POLICY
     noise_policy = (POLICY if resolved.scale_factor > source_spec.vae_scale_factor

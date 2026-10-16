@@ -1,5 +1,9 @@
 # 元のtoken格子を保つVAE swap初期化
 
+追補: 新規swapの既定値と全portの実装契約は
+[VAE_SWAP_SOURCE_GRID.md](../guides/VAE_SWAP_SOURCE_GRID.md)へ移した。
+以下はAnimaでの初期検証・親token最適化の設計記録として保持する。
+
 状態: **初期化coreとAnima probe、親token展開＋1段U-netのFull FT/生成portを実装、2026-10-17**。
 解析的codec変換の初期化は実験段階。既存swapの親token展開は
 [通常学習の実装契約](../guides/ANIMA_PARENT_TOKEN_UNET_TRAINING.md)を参照する。

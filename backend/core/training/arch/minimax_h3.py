@@ -54,8 +54,6 @@ class MiniMaxH3ArchHandler(ArchHandler):
             codec_temporal_policy(rank, facts.get("vae_class"))
         except ValueError as exc:
             return False, str(exc)
-        if scale % self.wiring.vae_scale_factor and self.wiring.vae_scale_factor % scale:
-            return False, "H3 VAE swap requires integer spatial scale relative to its native codec"
         return True, None
 
     def calibrate_before_training(self, trainer, datasets, bucket_manager):

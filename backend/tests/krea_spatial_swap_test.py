@@ -162,7 +162,7 @@ def test_real_causal_source_codec_calibration_public_loader_and_resume(tmp_path)
     resolved = resolve_vae_source(f"file:{directory}",arch="krea2")
     value = model(4,True)
     trainer = SimpleNamespace(transformer=value,transformer_original=value,vae=old,
-        config={"training_method":"full_finetune","vae_swap_source":resolved.source,
+        config={"vae_swap_token_policy":"target_native", "training_method":"full_finetune","vae_swap_source":resolved.source,
             "vae_swap_calibration_samples":2,"vae_swap_calibration_resolution":128},
         weight_dtype=torch.float32,vae_dtype=torch.float32,device="cpu",train_unet=True,
         train_text_encoder=False,text_encoder=torch.nn.Linear(2,2),text_encoder_2=None,

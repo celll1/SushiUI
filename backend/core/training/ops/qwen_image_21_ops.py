@@ -146,6 +146,10 @@ def _partition_plan(trainer, latent_h: int, latent_w: int):
     model = getattr(transformer, "module", transformer)
     topology = getattr(model, "_residual_unet_spec", None)
     halo = int(_partition_config(trainer.config, "halo_tokens", 0))
+    from core.models.components.latent_adapter import model_grid_alignment
+    from core.rewiring.hybrid_partition import source_grid_codec_radius
+    halo = max(halo, max(source_grid_codec_radius(getattr(model, 'vae_latent_bridge', None),
+        getattr(getattr(model, 'config', None), 'patch_size', 2))))
     if (topology or {}).get("method") == "hybrid_unet_ssdit":
         from core.rewiring.hybrid_partition import resolved_partition_halo, spatial_codec_radius
         halo = resolved_partition_halo(topology, "main", halo,
@@ -177,12 +181,11 @@ def _partition_plan(trainer, latent_h: int, latent_w: int):
         split_ratio_min=float(_partition_config(trainer.config, "split_ratio_min", 0.35)),
         split_ratio_max=float(_partition_config(trainer.config, "split_ratio_max", 0.65)),
     )
-    if (topology or {}).get("method") == "hybrid_unet_ssdit":
+    if model is not None:
         from dataclasses import replace
-        from core.models.components.latent_adapter import topology_alignment
         from core.training.partition import PartitionBox, PartitionRegion
         from core.training.partition.core import validate_partition_regions
-        ah, aw = topology_alignment(topology)
+        ah, aw = model_grid_alignment(model, getattr(getattr(model, 'config', None), 'patch_size', 2))
         if plan.full_height % ah or plan.full_width % aw:
             raise ValueError("Qwen hybrid partition canvas must match cumulative U-Net alignment")
         regions = tuple(PartitionRegion(region.core, PartitionBox(

@@ -40,6 +40,66 @@ def step(optimizer):
     optimizer.zero_grad(set_to_none=True)
 
 
+@pytest.mark.parametrize('source_mode',['joint','refiner_only','base_only'])
+def test_detach_retains_base_moments_and_drops_branch_ema(source_mode):
+    from core.training.local_refiner import detach, training_state
+    trainer=Trainer()
+    base=list(trainer.transformer.base.parameters())
+    branch=list(trainer.transformer.latent_detail_refiner.parameters())
+    joint=torch.optim.AdamW([{'params':base},{'params':branch}],lr=1e-3)
+    step(joint)
+    saved=named_state(trainer,joint)
+    expected={id(p):deepcopy(joint.state[p]) for p in base}
+    if source_mode!='joint':
+        active=torch.optim.AdamW(branch if source_mode=='refiner_only' else base,lr=1e-3)
+        states=prepare_optimizer_states(trainer,[active],[saved])
+        assert trainer._load_optimizer_state_by_parameter_name(active,states[0],states[0]['_sushi_param_names'],states[0]['_sushi_param_names'],'test')
+        saved=named_state(trainer,active)
+    parked=deepcopy(getattr(trainer,'_local_refiner_parked',None))
+    shadow={name:torch.ones_like(p) for name,p in trainer.transformer.named_parameters()}
+    manifest=deepcopy(trainer.transformer.local_refiner_manifest)
+    detach(trainer,trainer.transformer)
+    assert not hasattr(trainer.transformer,'latent_detail_refiner')
+    assert training_state(trainer) is None
+    guard_resume_state(trainer,dict(global_step=4,gradient_accumulation_steps=2,
+        local_refiner_state=dict(manifest=manifest,mode=source_mode)))
+    with pytest.raises(ValueError,match='optimizer boundary'):
+        guard_resume_state(trainer,dict(global_step=3,gradient_accumulation_steps=2))
+    optimizer=torch.optim.AdamW(base,lr=1e-3)
+    states=prepare_optimizer_states(trainer,[optimizer],[saved],parked)
+    assert trainer._load_optimizer_state_by_parameter_name(optimizer,states[0],states[0]['_sushi_param_names'],states[0]['_sushi_param_names'],'test')
+    for p in base:
+        for key,value in expected[id(p)].items():
+            torch.testing.assert_close(optimizer.state[p][key],value,rtol=0,atol=0)
+    restore_ema(trainer,shadow)
+    assert all('latent_detail_refiner' not in name for name in shadow)
+    assert all('latent_detail_refiner' not in name for name in trainer.transformer.state_dict())
+
+
+def test_default_off_export_cannot_restore_the_removed_anima_branch(tmp_path):
+    import json
+    from safetensors.torch import save_file
+    from backend.tests.anima_local_refiner_test import tiny,equip,call
+    from core.models.anima.local_refiner import configure_training
+    from core.models.anima.residual_unet import native_config
+    from core.models.anima.anima_loader import load_anima_dit
+    from core.models.components.local_refiner import metadata_for
+    from core.models.components.spatial_swap import artifact_metadata
+    model=equip(tiny()).eval()
+    torch.nn.init.normal_(model.latent_detail_refiner.out.weight,std=.01)
+    trainer=SimpleNamespace(transformer=model,config={},trains_base_weights=True,
+        train_unet=True,model_path=str(tmp_path/'source.safetensors'))
+    configure_training(trainer)
+    assert not hasattr(model,'latent_detail_refiner') and metadata_for(model)=={}
+    path=tmp_path/'detached.safetensors'
+    save_file({'net.'+name:value.contiguous() for name,value in model.state_dict().items()},str(path),
+        metadata=dict(artifact_metadata(model),transformer_config=json.dumps(native_config(model))))
+    restored=load_anima_dit(str(path),dtype=torch.float32,device='cpu')
+    assert not hasattr(restored,'latent_detail_refiner')
+    args=(torch.randn(1,4,1,8,8),torch.tensor([.4]),torch.randn(1,3,12))
+    torch.testing.assert_close(call(restored,*args),call(model,*args),rtol=0,atol=0)
+
+
 def test_refiner_only_round_trip_restores_frozen_moments_and_counters(tmp_path):
     trainer = Trainer()
     base = list(trainer.transformer.base.parameters())

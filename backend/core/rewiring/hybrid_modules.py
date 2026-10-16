@@ -87,7 +87,8 @@ class HybridModules(nn.Module):
             self.skips[item["id"]] = CompressedSkip(widths[item["stream"]], item["rank"])
 
     def forward_stream(self, hidden, stream, height, width, prefix, context, execute_block, coarse_context, *,
-                       grid_groups=1, checkpoint_modules=False, checkpoint_offload=False, allow_encoder_replay=True):
+                       grid_groups=1, checkpoint_modules=False, checkpoint_offload=False, allow_encoder_replay=True,
+                       preservation=None):
         if hidden.shape[-1] != self.declaration["stream_widths"].get(stream):
             raise ValueError("Hybrid hidden width differs from declaration")
         if type(grid_groups) is not int or grid_groups < 1 or height % grid_groups:
@@ -97,11 +98,14 @@ class HybridModules(nn.Module):
         execution = HybridExecution(self, stream, grid_groups, checkpoint_modules, checkpoint_offload)
         if torch.is_grad_enabled() and any(item["stream"] == stream and skip_storage(item) == "recompute"
                                            for item in self.declaration["skips"]):
+            if preservation is not None:
+                raise ValueError('Output-preserving U-Net does not support compressed-skip encoder replay')
             if not allow_encoder_replay:
                 raise ValueError("Hybrid encoder replay is incompatible with Block Swap")
             execution.configure_replay(hidden, height, width, prefix, context, execute_block, coarse_context)
         return run_rewired_stream(hidden, legacy_topology(self.declaration), stream, height, width, prefix,
-            context, execute_block, coarse_context, grid_groups=grid_groups, extensions=execution)
+            context, execute_block, coarse_context, grid_groups=grid_groups, extensions=execution,
+            preservation=preservation)
 
 
 class HybridExecution:

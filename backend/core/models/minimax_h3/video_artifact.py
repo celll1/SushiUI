@@ -1,5 +1,7 @@
 """Native H3 Full checkpoint with an embedded target codec and spatial bridges."""
 
+from core.models.components.latent_adapter import backbone_width as alignment_backbone_width
+
 from dataclasses import asdict, replace
 import json
 import re
@@ -46,8 +48,12 @@ def constructor_config(config):
     return value
 
 
-def codec_contract(record):
+def codec_contract(record, *, native=False):
     d = validate_declaration(record["declaration"])
+    if d.get("video_transport") is not None:
+        from core.models.components.grid_transport import VideoGridTransport
+        grid = VideoGridTransport.from_declaration(d)
+        return grid.native if native else grid.contract()
     return VideoCodecContract(ImageCodecContract(d["new_channels"],d["new_scale"],d["ndim"],
         d["norm"],d["norm_pack"],d["input_channels"]),record["temporal_scale"],record["temporal_policy"])
 
@@ -72,15 +78,16 @@ def read_record(metadata, config):
     contract = codec_contract(record)
     if source["in_channels"] != d["old_channels"] or d["old_scale"] != 16 or source["patch_size"] != [1,2,2]:
         raise ValueError("H3 alignment source geometry disagrees")
-    expected = dict(source,in_channels=max(d["old_channels"],d["new_channels"]),
+    expected = dict(source,in_channels=alignment_backbone_width(d),
                     **{VIDEO_CODEC_KEY:asdict(contract),VIDEO_POSITION_POLICY_KEY:VIDEO_POSITION_POLICY})
     if canonical_config(expected) != canonical_config(config):
         raise ValueError("H3 alignment backbone geometry disagrees")
     if (metadata.get("component.vae.embedded") != "1" or metadata.get("component.vae.prefix") != "vae."
             or metadata.get("component.vae.identity_native") != "0"):
         raise ValueError("Aligned H3 checkpoint must bundle its changed video codec")
-    for key,value in (("channels",d["new_channels"]),("scale_factor",d["new_scale"]),
-                      ("scale_temporal",contract.temporal_scale),("norm_pack",d["norm_pack"])):
+    raw = codec_contract(record, native=True)
+    for key,value in (("channels",raw.image.latent_channels),("scale_factor",raw.image.spatial_scale),
+                      ("scale_temporal",raw.temporal_scale),("norm_pack",raw.image.normalization_pack)):
         if metadata.get("component.vae."+key) != str(value):
             raise ValueError("H3 codec metadata geometry disagrees")
     codec_config = json.loads(metadata.get("component.vae.config","null"))
@@ -224,6 +231,8 @@ def preflight_checkpoint(path):
     with init_empty_weights():
         model = MiniMaxH3Transformer3DModel(**constructor_config(config))
         prepare_restore(model,record)
+        from core.rewiring.preservation import install
+        install(model,graph)
     expected = {"net."+key:tuple(value.shape) for key,value in model.state_dict().items()}
     native = {key:shape for key,shape in shapes.items() if key.startswith("net.")}
     if native != expected or any(not key.startswith(("net.","vae.")) for key in shapes):
@@ -234,7 +243,8 @@ def preflight_checkpoint(path):
                 not value.is_floating_point() and dtype != {torch.bool:"BOOL",torch.int64:"I64"}.get(value.dtype)):
             raise ValueError("H3 Full checkpoint has unsupported native tensor dtypes")
     codec = load_declared_latent_io(str(path),arch="minimax_h3",load_weights=False,download=False)
-    if codec is None or VideoCodecContract.from_resolved(codec,temporal_policy=record["temporal_policy"]) != codec_contract(record):
+    native = codec_contract(record, native=True)
+    if codec is None or VideoCodecContract.from_resolved(codec,temporal_policy=native.temporal_policy) != native:
         raise ValueError("H3 bundled codec header geometry disagrees")
     return metadata,config,record,graph
 
@@ -244,13 +254,13 @@ def restored_codec(path,record):
     resolved = resolve_vae_source("model:"+str(path),arch="minimax_h3",load_weights=True,download=False,require_backbone=False)
     if resolved.latent_hash != record["declaration"]["target_identity"]:
         raise ValueError("H3 bundled codec weight identity disagrees")
-    contract = VideoCodecContract.from_resolved(resolved,temporal_policy=record["temporal_policy"])
-    if contract != codec_contract(record):
+    contract = VideoCodecContract.from_resolved(resolved,temporal_policy=codec_contract(record, native=True).temporal_policy)
+    if contract != codec_contract(record, native=True):
         raise ValueError("Restored H3 codec disagrees with its alignment")
     module = resolved.load_module(assign=True).requires_grad_(False).eval()
     if any(value.is_meta for value in list(module.parameters())+list(module.buffers())):
         raise ValueError("H3 restored codec left meta tensors")
-    return NormalizedVideoVAE(module,contract),replace(resolved,state_dict=None,identity_native=False)
+    return NormalizedVideoVAE(module,codec_contract(record),declaration=record["declaration"]),replace(resolved,state_dict=None,identity_native=False)
 
 
 def load_checkpoint(path,torch_dtype=torch.bfloat16):
@@ -273,6 +283,8 @@ def _restore_checkpoint(path,torch_dtype,preflight):
     with init_empty_weights():
         model = MiniMaxH3Transformer3DModel(**constructor_config(config))
         prepare_restore(model,record)
+        from core.rewiring.preservation import install
+        install(model,graph)
     state = {}
     for key in list(raw):
         value = raw.pop(key)

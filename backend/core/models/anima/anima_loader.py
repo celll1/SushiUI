@@ -310,6 +310,8 @@ def load_anima_dit(dit_path: str, device: str = "cpu",
     missing, unexpected = model.load_state_dict(sd, strict=False, assign=True)
     if any(key.startswith('token_lift_io.') for key in (*missing, *unexpected)):
         raise ValueError('Anima token-lift structural weights are missing or unexpected')
+    from core.rewiring.preservation import validate_loaded as validate_preservation
+    validate_preservation(model, missing, unexpected)
     if hasattr(model, 'token_lift_io') and any(not torch.isfinite(p).all() for p in model.token_lift_io.parameters()):
         raise ValueError('Anima token-lift structural weights must be finite')
     if any(key.startswith("rewiring_modules.") for key in (*missing, *unexpected)):
@@ -654,8 +656,8 @@ def load_anima_components(
         "vae_source": vae_source,
         "vae_path": vae_path,
         "scheduler": scheduler,
-        "vae_scale_factor": (declared_vae.scale_factor if declared_vae is not None else 8),
-        "latent_channels": latent_channels,
+        "vae_scale_factor": (alignment["new_scale"] if alignment is not None else declared_vae.scale_factor if declared_vae is not None else 8),
+        "latent_channels": alignment["new_channels"] if alignment is not None else latent_channels,
         "declared_vae": declared_vae,
         "vae_identity": (None if declared_vae is None else declared_vae.facts()),
         "paths": discovered,

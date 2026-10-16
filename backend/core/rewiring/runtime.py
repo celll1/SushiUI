@@ -36,7 +36,9 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
             delta = delta.reshape(batch, channels, grid_groups, height // grid_groups, width)
             delta = delta.permute(0, 2, 1, 3, 4).reshape(batch * grid_groups, channels, height // grid_groups, width)
             height, width = entry["grid"]
-            update = F.interpolate(delta, size=(height // grid_groups, width), mode="bilinear", align_corners=False)
+            mode = entry['region']['up']
+            kwargs = dict(align_corners=False) if mode == 'bilinear' else {}
+            update = F.interpolate(delta, size=(height // grid_groups, width), mode=mode, **kwargs)
             if extensions is not None:
                 update = extensions.up(entry["region"], update)
                 phase_up = getattr(extensions, "up_from_coarse", None)
@@ -87,7 +89,8 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
                               grid=(height, width), context=context, region=region))
             height, width = height // factor[0], width // factor[1]
             hidden = torch.cat((hidden[:, :prefix], low_in), dim=1)
-            context = coarse_context(context, hidden, height, width, prefix)
+            kwargs = dict(region=region) if region['position_policy'] == 'parent_average' else {}
+            context = coarse_context(context, hidden, height, width, prefix, **kwargs)
         if extensions is not None:
             hidden = extensions.before(index, hidden, prefix, height, width)
         hidden = execute_block(index, hidden, context)

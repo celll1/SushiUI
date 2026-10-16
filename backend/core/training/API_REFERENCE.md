@@ -29,6 +29,12 @@ same topology. Supported architectures are published by
 YuE2 or generation-only Music 3 training. Existing per-architecture training
 method gates still apply.
 
+New Anima presets use one `[2,26)` region with nearest delta restoration and
+parent-average RoPE. Compatible leak-free full-passthrough VAE swaps additionally
+save a parent-token lift; this path requires Full FT and a fresh optimizer for
+conversion. Ordinary resume retains the exact saved topology. See
+[Anima parent-token training](../../../docs/guides/ANIMA_PARENT_TOKEN_UNET_TRAINING.md).
+
 See [the residual topology contract](../../../docs/guides/DIT_REWIRING_DESIGN.md)
 for metadata, graphical editing, configuration refusals, measured Qwen behavior
 and the provisional non-Qwen verification boundary.

@@ -25,6 +25,9 @@ def validate_training_features(config, architecture=None):
     requested = config.get("dit_rewiring_spec")
     requested = None if requested is None else validate_spec(requested)
     hybrid = requested is not None and requested["method"] == "hybrid_unet_ssdit"
+    if requested is not None and requested.get('token_lift'):
+        if config.get('training_method') not in (None, 'full', 'full_finetune'):
+            raise ValueError('Anima token-lift U-Net currently requires full-parameter training')
     if hybrid:
         from .hybrid_spec import skip_storage
         if (any(skip_storage(item) == "recompute" for item in requested["skips"])

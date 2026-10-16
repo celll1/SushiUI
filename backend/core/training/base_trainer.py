@@ -15176,6 +15176,9 @@ class BaseTrainer(ABC):
             from core.models.components.latent_adapter import topology_alignment
             model = getattr(self, "transformer_original", None) if getattr(self, "is_zimage", False) else self.transformer
             h, w = topology_alignment(getattr(model, "_residual_unet_spec", None))
+            if getattr(self, 'is_anima', False):
+                from core.models.anima.token_lift import parent_alignment
+                h, w = parent_alignment(getattr(model, '_residual_unet_spec', None))
             alignment *= math.lcm(h, w)
         return alignment
 

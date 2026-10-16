@@ -760,8 +760,9 @@ class DiffusionPipelineManager(ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, I
                     "dit_rewiring_parameter_counts": parameter_counts(
                         "anima", native_config(self.anima_components["transformer"])),
                     "dit_rewiring_spec": getattr(self.anima_components["transformer"], "_residual_unet_spec", None),
-                    "dit_rewiring_token_stride": image_token_stride(model_result.get("vae"), "anima",
-                        self.anima_components["transformer"].patch_spatial),
+                    "dit_rewiring_token_stride": image_token_stride(model_result.get('vae'), 'anima',
+                        self.anima_components['transformer'].patch_spatial) // (
+                            2 if getattr(self.anima_components['transformer'], 'token_lift_io', None) is not None else 1),
                     "is_v_prediction": False,  # flow matching
                     "model_hash": model_hash,
                 }

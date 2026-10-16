@@ -307,7 +307,7 @@ class AnimaRuntimeContracts(unittest.TestCase):
         spec = configure_training_topology(model, section)
         self.assertEqual(spec, default_topology(model.config))
         self.assertEqual(Counter(b["tokens"] for b in preview_plan(spec, 64, 64)["blocks"]),
-                         {4096: 8, 1024: 16, 256: 4})
+                         {4096: 4, 1024: 24})
         self.assertIsNone(default_topology(dict(model.config, num_blocks=7)))
 
 

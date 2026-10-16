@@ -9934,8 +9934,8 @@ export const getTaggerVocabularyPreview = async (
 export interface DiTRewiringRegion {
   id: string; stream: string; parent: string | null;
   start_block: number; end_block: number; down_factor: [number, number];
-  down: "avg_pool" | "rms_pool"; up: "bilinear"; align_corners: false;
-  merge: "identity_delta_add"; position_policy: "coarse_integer";
+  down: "avg_pool" | "rms_pool"; up: "bilinear" | "nearest"; align_corners: false;
+  merge: "identity_delta_add"; position_policy: "coarse_integer" | "parent_average";
   grid_policy: "require_divisible"; delta_dtype: "float32";
 }
 export interface ResidualDiTRewiringSpec {
@@ -9943,8 +9943,10 @@ export interface ResidualDiTRewiringSpec {
   streams: { name: string; block_count: number }[];
   regions: DiTRewiringRegion[];
   base_config_sha256: string; block_layout_sha256: string;
+  token_lift?: "anima_parent_2x2_v1";
 }
-export interface HybridDiTRewiringSpec extends Omit<ResidualDiTRewiringSpec, "schema_version" | "method"> {
+export interface HybridDiTRewiringSpec extends Omit<ResidualDiTRewiringSpec, "schema_version" | "method" | "token_lift"> {
+  token_lift?: never;
   schema_version: 2; method: "hybrid_unet_ssdit";
   stream_widths: Record<string, number>; module_layout_sha256: string;
   boundaries: { id: string; region: string; rank: number; kernel: 3 | 5; fusion?: "none" | "full_rank" }[];

@@ -57,7 +57,7 @@ def install_from_metadata(model, metadata, config, alignment, *, state_dict=None
     manifest = read_manifest(metadata, state_dict)
     if manifest is None:
         return
-    if topology is not None or len(manifest["entries"]) != 1:
+    if (topology is not None and not topology.get('token_lift')) or len(manifest["entries"]) != 1:
         raise ValueError("Anima local refiner requires a native single image stream")
     entry = manifest["entries"][0]
     saved = RefinerSpec.from_dict(entry["spec"])
@@ -162,7 +162,8 @@ def validate_options(config):
             raise ValueError(f"Local refiner is not supported with {key}")
     if config.get("torch_compile", "off") not in (None, False, "off") or config.get("block_skip_rate", 0) > 0:
         raise ValueError("Local refiner does not support compile or block dropout")
-    if config.get("dit_rewiring_spec") or config.get("controlnets") or config.get("loras"):
+    topology = config.get('dit_rewiring_spec')
+    if (topology and not topology.get('token_lift')) or config.get("controlnets") or config.get("loras"):
         raise ValueError("Local refiner requires a native forward without external adapters")
     if config.get("fp8_base_dtype") or config.get("unet_quantization") not in (None, "none"):
         raise ValueError("Local refiner does not support backbone quantization")
@@ -178,11 +179,12 @@ def validate_buckets(trainer, bucket_manager):
     if config_value(trainer.config, "mode") != "token_threshold":
         raise ValueError("Local refiner requires full-grid fallback for every planned bucket")
     stride = model.vae_latent_bridge.declaration["new_scale"] * 2
+    lift = 2 if getattr(model, 'token_lift_io', None) is not None else 1
     threshold = config_value(trainer.config, "full_frame_max_tokens")
     for key in bucket_manager.buckets:
         bucket = key[0] if isinstance(key, tuple) else key
         width, height = bucket.width, bucket.height
-        if width % stride or height % stride or (width//stride)*(height//stride) > threshold:
+        if width % stride or height % stride or (width//stride)*(height//stride)*lift**2 > threshold:
             raise ValueError("Local refiner bucket would enter unsupported partition execution")
 
 

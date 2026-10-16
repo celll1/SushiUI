@@ -35,11 +35,19 @@ def initialize_swap(trainer,resolved,*,handler):
     from core.models.components.latent_adapter import NOISE_ESTIMATE, NOISE_OUTPUT_ESTIMATE
     noise_estimate=NOISE_ESTIMATE if noise_policy is not None else None
     noise_output=NOISE_OUTPUT_ESTIMATE if noise_policy is not None else None
-    return initialize_image_swap(trainer,resolved,handler=handler,model=model,
+    from .residual_unet import default_topology
+    preset_requested = (getattr(model, '_residual_unet_spec', None) is None
+        and trainer.config.get('dit_rewiring_mode') == 'configure'
+        and trainer.config.get('dit_rewiring_spec') == default_topology(native_config(model)))
+    report = initialize_image_swap(trainer,resolved,handler=handler,model=model,
         old_channels=model.in_channels,source_wiring=source_wiring,
         patch_size=2,resize=resize,pending_key="_anima_vae_calibration_source",
         topology_config=lambda:native_config(model),noise_policy=noise_policy,
         passthrough=passthrough,noise_estimate=noise_estimate,noise_output=noise_output)
+    if preset_requested and getattr(model, 'vae_latent_bridge', None) is not None:
+        trainer.config['dit_rewiring_spec'] = default_topology(native_config(model),
+            alignment=model.vae_latent_bridge.declaration)
+    return report
 
 
 def split_passthrough_io(model):

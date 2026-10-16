@@ -31,6 +31,7 @@ machine-local working material.
 | [docs/decisions/VAE_SWAP_ORIGINAL_GRID_INITIALIZATION.md](../decisions/VAE_SWAP_ORIGINAL_GRID_INITIALIZATION.md) | Experimental original-grid VAE initialization, codec-map limitations and function-preserving Anima token lifting before U-Net optimization. |
 | [docs/audits/VAE_SWAP_CODEC_REFINEMENT_20261017.md](../audits/VAE_SWAP_CODEC_REFINEMENT_20261017.md) | Same-grid codec failure analysis, clean conversion vs generation controls, and GPU prediction/image parity for token lifting. |
 | [docs/audits/VAE_SWAP_LIFT_UNET_20261017.md](../audits/VAE_SWAP_LIFT_UNET_20261017.md) | Bilinear/position/depth ablations and prediction/image preservation with a parent-aligned, nearest-delta Anima U-Net probe. |
+| [docs/guides/ANIMA_PARENT_TOKEN_UNET_TRAINING.md](ANIMA_PARENT_TOKEN_UNET_TRAINING.md) | Production Anima parent-token U-Net defaults, Full FT/save/resume/sample paths, partition geometry and GPU update/reload verification. |
 
 ## Generation behavior
 

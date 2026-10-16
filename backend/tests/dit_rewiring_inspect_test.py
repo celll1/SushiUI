@@ -168,7 +168,7 @@ class InspectionContracts(unittest.TestCase):
                             self.assertEqual(response.json(), info)
                         schema = (await client.get("/api/v1/schema/dit-rewiring")).json()
                         self.assertIn("anima", schema["runtime_architectures"])
-                        self.assertEqual(schema["presets"]["anima"]["regions"][1]["end_block"], 16)
+                        self.assertEqual(schema["presets"]["anima"]["regions"][0]["end_block"], 26)
                         invalid = root/"adapter.safetensors"
                         save_file({"lora_unet_blocks_0_self_attn_q_proj.lora_down.weight": torch.ones(2, 24)},
                             str(invalid), metadata={"model_type": "anima"})
@@ -276,7 +276,9 @@ with patch.object(safetensors, 'safe_open', HeaderOnly), \
 assert info['architecture'] == 'anima'
 assert info['parameter_counts']['total'] == 2091068928
 assert info['streams'][0]['block_count'] == 28
-assert info['default_spec']['regions'][1]['end_block'] == 16
+assert len(info['default_spec']['regions']) == 1
+assert info['default_spec']['regions'][0]['end_block'] == 26
+assert info['default_spec']['regions'][0]['up'] == 'nearest'
 assert len(info['hybrid_candidates']) == 1
 assert info['hybrid_candidates'][0]['spec']['skips'][0]['rank'] == 256
 assert 'core.models.anima.anima_models' not in sys.modules

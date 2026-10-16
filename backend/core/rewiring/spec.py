@@ -61,11 +61,14 @@ def validate_spec(value):
     if isinstance(value, dict) and value.get("method") == "hybrid_unet_ssdit":
         from .hybrid_spec import validate_hybrid_spec
         return validate_hybrid_spec(value)
-    if not isinstance(value, dict) or set(value) != _SPEC_KEYS:
+    if not isinstance(value, dict) or set(value) not in (_SPEC_KEYS, _SPEC_KEYS | {'token_lift'}):
         raise ValueError("Topology has missing or unsupported fields")
     if type(value["schema_version"]) is not int or value["schema_version"] != VERSION or value["method"] != METHOD:
         raise ValueError("Unsupported topology version or method")
     _name(value["architecture"], "architecture")
+    if 'token_lift' in value and (value['architecture'] != 'anima'
+            or value['token_lift'] != 'anima_parent_2x2_v1'):
+        raise ValueError('Unsupported topology token lift')
     streams = value["streams"]
     if not isinstance(streams, list) or not 1 <= len(streams) <= 16:
         raise ValueError("Topology requires 1 to 16 streams")
@@ -107,6 +110,10 @@ def validate_spec(value):
         for key, expected in OPERATORS.items():
             if key == "down" and region[key] in ("avg_pool", "rms_pool"):
                 continue
+            if key == 'up' and region[key] in ('bilinear', 'nearest'):
+                continue
+            if key == 'position_policy' and region[key] == 'parent_average' and value['architecture'] == 'anima':
+                continue
             if type(region[key]) is not type(expected) or region[key] != expected:
                 raise ValueError(f"Unsupported region {key}")
         if region["parent"] is not None:
@@ -130,11 +137,12 @@ def validate_spec(value):
     return result
 
 
-def build_spec(architecture, streams, regions, base_config):
+def build_spec(architecture, streams, regions, base_config, *, token_lift=None):
+    extra = {} if token_lift is None else dict(token_lift=token_lift)
     return validate_spec(dict(schema_version=VERSION, method=METHOD,
         architecture=architecture, streams=streams, regions=regions,
         base_config_sha256=digest(base_config),
-        block_layout_sha256=digest(sorted(streams, key=lambda s: s["name"]))))
+        block_layout_sha256=digest(sorted(streams, key=lambda s: s["name"])), **extra))
 
 
 def preview_plan(spec, token_height, token_width):

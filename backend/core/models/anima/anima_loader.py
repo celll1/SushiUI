@@ -308,6 +308,10 @@ def load_anima_dit(dit_path: str, device: str = "cpu",
             f"architecture but carries none of its keys (an adapter file?)")
 
     missing, unexpected = model.load_state_dict(sd, strict=False, assign=True)
+    if any(key.startswith('token_lift_io.') for key in (*missing, *unexpected)):
+        raise ValueError('Anima token-lift structural weights are missing or unexpected')
+    if hasattr(model, 'token_lift_io') and any(not torch.isfinite(p).all() for p in model.token_lift_io.parameters()):
+        raise ValueError('Anima token-lift structural weights must be finite')
     if any(key.startswith("rewiring_modules.") for key in (*missing, *unexpected)):
         raise ValueError("Anima hybrid module weights are missing or unexpected")
     if hasattr(model, "rewiring_modules") and any(

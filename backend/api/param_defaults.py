@@ -236,11 +236,11 @@ DIT_REWIRING_PRESETS: Dict[str, Any] = {
     },
     "anima": {
         "block_count": 28,
+        "operators": {"up": "nearest", "position_policy": "parent_average"},
+        "token_lift": "anima_parent_2x2_v1",
         "regions": [
             {"id": "r0", "stream": "main", "parent": None,
-             "start_block": 4, "end_block": 24, "down_factor": [2, 2]},
-            {"id": "r1", "stream": "main", "parent": "r0",
-             "start_block": 12, "end_block": 16, "down_factor": [2, 2]},
+             "start_block": 2, "end_block": 26, "down_factor": [2, 2]},
         ],
     },
     "krea2": {

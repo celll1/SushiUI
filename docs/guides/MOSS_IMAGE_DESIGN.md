@@ -9,16 +9,16 @@ Pinned sources and the full intended scope are in
 | Source and licenses | Dedicated `codex/moss-image` from committed main `d97dd767`; code and both weight LICENSE files inspected as Apache-2.0 | Retain per-artifact licenses/provenance in deployment |
 | Native DiT / schedule | Pinned upstream 42-block architecture and nearest-grid Euler; strict config, local single/sharded loader and tensor signature | Production model-type detection and component loader wiring |
 | Model contracts | Tiny actual forward/backward, variable-length mask exclusion, layer skip/invalid indices, derived FP32 RoPE, native state reload and scheduler reference | Actual-weight inference and broader numerical acceptance |
-| INT8 ConvRot | Actual Linear inventory; joint/text-refinement layers with K divisible by256; keep IO/time/modulation floating; strict marker/shape/positive-scale validation and FP32 scales | Official Base/SFT conversion and actual GPU validation |
-| Streaming acquisition | Revision/LFS SHA verification, task-owned staging, converted readback/hash, original deletion after replacement; idempotent rerun/corruption refusal tested against in-memory HTTP fixtures | Official download/deployment receipt |
-| TE / tokenizer / VAE | Qwen3.5 / AutoencoderKLFlux2 available; shared blob identities confirmed; unpadded thinking template and packed codec boundary match upstream with optional gradients | Shared local resolution, TE quantization/module inventory, prompt cache and production wiring |
+| INT8 ConvRot | Actual Linear inventory; joint/text-refinement layers with K divisible by256; keep IO/time/modulation floating; strict marker/shape/positive-scale validation and FP32 scales | Base/SFT conversion and strict full-artifact CPU loads complete; actual GPU/image validation pending |
+| Streaming acquisition | Both DiTs deployed; pinned SHA/readback receipts, source staging removed; Range continuation and exclusive writer lock | [Deployment receipt](../audits/MOSS_IMAGE_CONVROT_DEPLOYMENT_2026_10.md); shared TE conversion running |
+| TE / tokenizer / VAE | Qwen3.5 / AutoencoderKLFlux2 available; shared blob identities confirmed; unpadded thinking template and packed codec boundary match upstream with optional gradients | Shared local assembly and tiny Qwen ConvRot tested; official TE conversion, prompt cache and production wiring pending |
 | Generation / metadata | Native Euler/CFG/SLG runtime matches upstream; latent img2img/masks, previews and shared cancellation verified | Production backend/API/UI, metadata replay, more samplers and actual-weight acceptance |
 | Training / options | Shared-spine integration and all-field feasibility review planned | Full/LoRA/ReLoRA/Control, per-field census, auxiliaries/memory/topology and restore evidence |
 | Frontend | No production capability declarations opened prematurely | Types/defaults/panels/training controls/static review; owner build/type-check |
 
 ## Foundation verification
 
-`backend/tests/moss_image_native_test.py`: **26 passed**. Python compilation and
+`backend/tests/moss_image_native_test.py`: **28 passed**. Python compilation and
 real `core.models.moss_image.model`, `conversion` and `api.routes` imports pass;
 the CPU harness asserts CUDA remains uninitialized. The loaded native state is
 byte-equal; FP32 CPU forward reload and per-sample/batched comparisons use
@@ -85,7 +85,7 @@ Packed output rel-L2 is below0.03 for this random fixture, input-embedding
 gradients remain finite/nonzero, and BF16 loads retain FP32 quantization scales.
 Official TE weights and prompt quality still require acceptance.
 
-All current suites: **54 CPU cases pass**, compilation/real imports included,
+At the Qwen-converter phase: **54 CPU cases passed**, compilation/real imports included,
 CUDA uninitialized. Conversion now supports `--component text_encoder` into a
 shared local directory. Downloads validate Range offset/total and resume staged
 bytes after a read timeout. An exclusive artifact lock refuses a second writer
@@ -93,3 +93,20 @@ and is removed on normal completion or exceptions; stale locks require diagnosis
 The original Base converter exited after a network timeout; its process handles
 were confirmed absent before attempting continuation. SFT completed all three
 converted shards with readback/SHA receipts and no source staging remaining.
+
+
+## Local component assembly
+
+`loader.load_components` resolves variant-local or sibling-shared TE/tokenizer/VAE
+with explicit overrides and local-only loading. It validates TE/DiT hidden width
+and the codec packed channel count/8x geometry. The actual small-class fixture
+saves and reloads MOSS, Qwen3.5, a real tokenizer and FLUX.2 VAE, encodes positive
+and negative prompts and produces finite32x48 RGB with step previews. Shared
+asset acquisition tests cover both Git blob and LFS SHA verification, idempotent
+reuse and corrupt-file refusal without replacing existing bytes.
+
+**57 CPU tests pass** with compilation/real imports/CUDA-uninitialized checks.
+Official Base/SFT packed artifacts also pass strict CPU load; their bounded
+[deployment receipt](../audits/MOSS_IMAGE_CONVROT_DEPLOYMENT_2026_10.md) distinguishes
+this from pipeline quality or GPU acceptance. Generation/training/API/UI
+registration remains pending rather than being implied by the factory.

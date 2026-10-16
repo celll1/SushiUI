@@ -1,0 +1,49 @@
+"""Local MOSS Base/SFT component assembly; never downloads or executes remote code."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import torch
+from diffusers import AutoencoderKLFlux2
+from transformers import AutoTokenizer
+
+from .model import load_transformer, MOSSImageScheduler
+from .text import load_text_encoder
+
+
+def component_paths(path, *, text_encoder_path=None, vae_path=None):
+    path=Path(path).resolve()
+    root=path if path.is_dir() else path.parent
+    if root.name=='transformer' and (root.parent/'transformer/config.json').is_file():root=root.parent
+    if not (root/'transformer/config.json').is_file() and not path.is_file():
+        raise ValueError('Select a MOSS Base/SFT package, not the shared model container')
+    local_te=root/'text_encoder'
+    shared=root.parent/'shared'
+    te=Path(text_encoder_path).resolve() if text_encoder_path else (local_te if local_te.is_dir() else shared/'text_encoder')
+    tokenizer=te/'tokenizer'
+    if not tokenizer.is_dir():tokenizer=te.parent/'tokenizer'
+    local_vae=root/'vae'
+    vae=Path(vae_path).resolve() if vae_path else (local_vae if local_vae.is_dir() else shared/'vae')
+    for label,directory in (('text encoder',te),('tokenizer',tokenizer),('VAE',vae)):
+        if not directory.is_dir():raise ValueError(f'MOSS local {label} is missing: {directory}')
+    if not (te/'config.json').is_file():raise ValueError('MOSS text encoder config is missing')
+    if not (vae/'config.json').is_file():raise ValueError('MOSS VAE config is missing')
+    return dict(root=root,transformer=path,text_encoder=te,tokenizer=tokenizer,vae=vae)
+
+
+def load_components(path, *, torch_dtype=torch.bfloat16, text_encoder_path=None, vae_path=None):
+    paths=component_paths(path,text_encoder_path=text_encoder_path,vae_path=vae_path)
+    transformer=load_transformer(paths['transformer'],dtype=torch_dtype)
+    text_encoder=load_text_encoder(paths['text_encoder'],dtype=torch_dtype)
+    tokenizer=AutoTokenizer.from_pretrained(str(paths['tokenizer']),local_files_only=True,trust_remote_code=False)
+    vae=AutoencoderKLFlux2.from_pretrained(str(paths['vae']),torch_dtype=torch.float32,local_files_only=True).eval()
+    if text_encoder.config.text_config.hidden_size!=transformer.config.text_dim:
+        raise ValueError('MOSS text hidden width does not match the transformer')
+    if vae.config.latent_channels*4!=transformer.config.latent_channels or len(vae.config.block_out_channels)!=4:
+        raise ValueError('MOSS requires an 8x FLUX.2 codec matching its packed channel width')
+    manifest=paths['root']/'conversion_manifest.json'
+    provenance=json.loads(manifest.read_text())['provenance'] if manifest.is_file() else None
+    return dict(model_type='moss_image',transformer=transformer.eval(),text_encoder=text_encoder,
+                tokenizer=tokenizer,vae=vae,scheduler=MOSSImageScheduler(),provenance=provenance,
+                component_paths={key:str(value) for key,value in paths.items()})

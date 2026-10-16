@@ -93,7 +93,8 @@ Shared training memory/iteration audit and equivalent snapshot fixes:
 | [docs/guides/TIMESTEP_DISTRIBUTION_MORPH_DESIGN.md](TIMESTEP_DISTRIBUTION_MORPH_DESIGN.md) | Morphing the timestep distribution across a resume: design and where it lives. |
 | [docs/guides/ADAPTIVE_TIMESTEP_DESIGN.md](ADAPTIVE_TIMESTEP_DESIGN.md) | Metric-driven flow-timestep adaptation: log-SNR bins, safety bounds, resume state, and support boundary. |
 | [docs/guides/CONVERGENCE_PHASE1_SENSENOVA.md](CONVERGENCE_PHASE1_SENSENOVA.md) | SenseNova diagnostic measurements. |
-| [docs/guides/SENSENOVA_LATENT_REFINER_DESIGN.md](SENSENOVA_LATENT_REFINER_DESIGN.md) | Optional fine-grid refiner branch for latent SenseNova: design, attach/detach across resumes, generation parity (not implemented). |
+| [docs/guides/SENSENOVA_LATENT_REFINER_DESIGN.md](SENSENOVA_LATENT_REFINER_DESIGN.md) | Implemented local refiner for latent SenseNova: attach/resume and generation contracts; matched quality/convergence gate remains pending. |
+| [docs/decisions/ANIMA_LOCAL_LATENT_REFINER_DESIGN.md](../decisions/ANIMA_LOCAL_LATENT_REFINER_DESIGN.md) | Proposed Anima target-grid velocity residual branch: unchanged main token/hidden geometry, leak-free inputs, attach/resume contract, analytical cost and quality gates; unimplemented. |
 | [docs/guides/LYCORIS_ADAPTER_DESIGN.md](LYCORIS_ADAPTER_DESIGN.md) | Current adapter subsystem contract. |
 | [docs/guides/CONDITIONING_ADAPTER_TRAINING.md](CONDITIONING_ADAPTER_TRAINING.md) | Shared conditioning-bridge train/LR controls, architecture inventory, and exclusions. |
 | [docs/guides/VAE_TRAINING.md](VAE_TRAINING.md) | VAE decoder training contract. |
@@ -101,7 +102,9 @@ Shared training memory/iteration audit and equivalent snapshot fixes:
 | [docs/guides/VAE_TRAINING_RESOLUTION.md](VAE_TRAINING_RESOLUTION.md) | VAE crop/resolution semantics and measurements. |
 | [docs/guides/VAE_SWAP_MIGRATION_DESIGN.md](VAE_SWAP_MIGRATION_DESIGN.md) | Implemented VAE replacement and compatibility contract. |
 | [docs/decisions/VAE_SWAP_SAMPLING_METHOD.md](../decisions/VAE_SWAP_SAMPLING_METHOD.md) | Proposed sampling profiles after VAE replacement; separates integration error from learned-field quality. |
-| [docs/decisions/VAE_SWAP_BRIDGE_REDESIGN.md](../decisions/VAE_SWAP_BRIDGE_REDESIGN.md) | Proposed invertible-basis bridge, learnable latent IO and training-scale calibration; primary fix for swap jaggies. |
+| [docs/decisions/VAE_SWAP_BRIDGE_REDESIGN.md](../decisions/VAE_SWAP_BRIDGE_REDESIGN.md) | Full-passthrough bridge, learnable latent IO and training-scale calibration decision and validation record. |
+| [docs/decisions/VAE_SWAP_NOISE_LEAK.md](../decisions/VAE_SWAP_NOISE_LEAK.md) | Revised Anima Gaussian-alignment contract: input and output noise estimated from the current external noisy latent. |
+| [docs/decisions/VAE_SWAP_NOISE_LEAK_PORTING.md](../decisions/VAE_SWAP_NOISE_LEAK_PORTING.md) | Plan to port the revised two-sided noise contract to the remaining VAE-swap architectures. |
 | [docs/audits/VAE_SWAP_SAMPLING_METHOD_VALIDATION_2026-10.md](../audits/VAE_SWAP_SAMPLING_METHOD_VALIDATION_2026-10.md) | CPU oracle and bounded Anima/Qwen VAE inference validation; long-training acceptance deferred. |
 | [docs/audits/ANIMA_OWNER176_BRIDGE_CAPACITY_2026-10.md](../audits/ANIMA_OWNER176_BRIDGE_CAPACITY_2026-10.md) | Actual learned bridge updates, fixed convolution capacity and normalized output-head limitations. |
 | [docs/audits/ANIMA_OWNER176_FULL_PASSTHROUGH_LEARNING_2026-10.md](../audits/ANIMA_OWNER176_FULL_PASSTHROUGH_LEARNING_2026-10.md) | New direct-path gradient/update evidence and a measured BF16 bridge-bias stagnation case. |

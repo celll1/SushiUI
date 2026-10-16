@@ -85,6 +85,10 @@ Current construction is in `SpatialAlignmentPair.initialize_from_pair`
 Secondary: patch 2 on a 16x codec gives 32px tokens, four times the native area
 per final-layer projection. This is not changed here.
 
+The separate [Anima local latent refiner design](ANIMA_LOCAL_LATENT_REFINER_DESIGN.md)
+proposes a target-grid velocity residual branch while retaining that token count.
+It is unimplemented and does not replace the revised noise-leak contract.
+
 ## Design
 
 ### D1. Full passthrough (declaration field `passthrough: "full"`)

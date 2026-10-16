@@ -40,6 +40,11 @@ declared legacy behavior. Fresh calibration must create the revised contract.
 output contract. Do not port their output-noise behavior. The revised Anima reference
 is `1d9d9a7b`, including version 2 and the estimated final-output residual.
 
+The [Anima local latent refiner proposal](ANIMA_LOCAL_LATENT_REFINER_DESIGN.md)
+is a separate, unimplemented capacity experiment. It adds a residual only after the
+external prediction is complete; this port remains a prerequisite and does not
+implicitly install or enable a refiner on other architectures.
+
 ## Recipe per architecture
 
 1. **Declare.** Where the init sets `noise_policy`, also set

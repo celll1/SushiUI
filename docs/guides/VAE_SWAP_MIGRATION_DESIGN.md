@@ -1,5 +1,9 @@
 # VAE差し替えフルFT（latent移行）設計
 
+Animaで本体のtoken数・hidden幅を維持して局所処理を追加する未実装案は
+[局所latent精緻化枝の設計](../decisions/ANIMA_LOCAL_LATENT_REFINER_DESIGN.md)に分離した。
+既存VAE swapの受入範囲や、他architectureへのnoise-leak修正を変更するものではない。
+
 ## 現在の受け入れ範囲（2026-10-07照合）
 
 所有者の最新指定に基づく配線・学習継続・初期出力検査は完了した。

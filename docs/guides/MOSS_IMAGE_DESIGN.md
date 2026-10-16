@@ -6,15 +6,40 @@ Pinned sources and the full intended scope are in
 
 | Surface | Implemented / verified | Remaining work |
 |---|---|---|
-| Source and licenses | Dedicated `codex/moss-image` from committed main `d97dd767`; code and both weight LICENSE files inspected as Apache-2.0 | Retain per-artifact licenses/provenance in deployment |
-| Native DiT / schedule | Pinned upstream 42-block architecture and nearest-grid Euler; strict config, local single/sharded loader and tensor signature | Production model-type detection and component loader wiring |
-| Model contracts | Tiny actual forward/backward, variable-length mask exclusion, layer skip/invalid indices, derived FP32 RoPE, native state reload and scheduler reference | Actual-weight inference and broader numerical acceptance |
-| INT8 ConvRot | Actual Linear inventory; joint/text-refinement layers with K divisible by256; keep IO/time/modulation floating; strict marker/shape/positive-scale validation and FP32 scales | Base/SFT conversion and strict full-artifact CPU loads complete; actual GPU/image validation pending |
-| Streaming acquisition | Both DiTs deployed; pinned SHA/readback receipts, source staging removed; Range continuation and exclusive writer lock | [Deployment receipt](../audits/MOSS_IMAGE_CONVROT_DEPLOYMENT_2026_10.md); shared TE conversion running |
-| TE / tokenizer / VAE | Qwen3.5 / AutoencoderKLFlux2 available; shared blob identities confirmed; unpadded thinking template and packed codec boundary match upstream with optional gradients | Shared local assembly and tiny Qwen ConvRot tested; official TE conversion, prompt cache and production wiring pending |
-| Generation / metadata | Native Euler/CFG/SLG runtime matches upstream; latent img2img/masks, previews and shared cancellation verified | Production backend/API/UI, metadata replay, more samplers and actual-weight acceptance |
-| Training / options | Shared-spine integration and all-field feasibility review planned | Full/LoRA/ReLoRA/Control, per-field census, auxiliaries/memory/topology and restore evidence |
-| Frontend | No production capability declarations opened prematurely | Types/defaults/panels/training controls/static review; owner build/type-check |
+| Source and licenses | Pinned code and both weight LICENSE files inspected as Apache-2.0; dedicated branch, retained artifact provenance/licenses | Track later upstream changes explicitly |
+| Native DiT / schedule | Strict native loader,42 joint blocks, SiTU, exact nearest-grid Euler and centered FP32 RoPE | Broader numerical/quality comparisons |
+| INT8 ConvRot / acquisition | Base/SFT each262 eligible Linears, verified sharded readback/strict CPU load; shared packed Qwen, tokenizer and VAE complete; source staging removed | Broader quantization quality comparison without retaining complete originals |
+| Conditioning | Real Qwen3.5 unpadded thinking-template encoding, shared FLUX.2 BN/outer-pack codec, local-only assembly | Prompt cache and optional TE training integration |
+| Generation | Production ModelLoader/manager, txt2img/img2img/inpaint/outpaint; native CFG/negative skip/positive SLG, seed/batch, previews/cancel, phase CPU offload and VAE tiling | Additional shared samplers, adapters/control/reference, caches, attention/memory/topology features |
+| API / metadata | Schema-owned native defaults/overlay; all four multipart endpoints and OpenAPI; PNG effective settings/provenance and gallery replay | Live branch REST/UI acceptance; shared feature expansion |
+| Training / options | No accidental SD fallback: API refuses MOSS training before run creation | Full/LoRA/ReLoRA/Control, per-field census, shared spine, auxiliaries/memory/topology and stochastic resume proof |
+| Frontend | Four panels, native controls with validation, schema defaults, transport/queue/replay and model-switch static review | Owner build/type-check and interactive acceptance |
+
+## Production generation wiring
+
+**73 CPU Python tests and11 Node cases pass**, including real model/pipeline/API
+imports with CUDA uninitialized. The tests exercise the actual production manager
+on tiny real MOSS/Qwen/FLUX.2 classes, all four image dispatch paths, deterministic
+batch seeds, preserved mask pixels and outpaint placement, cancellation/offload,
+current-request tiling before source encoding, saved PNG metadata, served schema,
+Form/OpenAPI defaults and the temporary training refusal. Node cases execute
+transpiled native-control callbacks with served defaults; panel/queue/transport
+and gallery paths also receive static review. This is not an owner build or
+semantic frontend type-check.
+
+The native options are `max_sequence_length`, `shift`, `uncond_skip_layers`,
+`slg_layers`, `slg_scale`, `slg_start` and `slg_stop`, carried together as
+`moss_image_options`. Unknown fields, nonfinite values, duplicate/out-of-depth
+blocks and invalid windows are refused. Structured layout prompts pass through
+as text without JSON reinterpretation. Nondefault MOSS options on another
+architecture are refused. Unsupported shared features remain declared pending,
+rather than implied by this native path.
+
+The official-weight GPU probes and their precise scope are recorded in
+[GPU generation acceptance](../audits/MOSS_IMAGE_GPU_GENERATION_2026_10.md).
+The server is never restarted or loaded by the standalone probes. Main's
+uncommitted Anima/U-Net development remains separate; topology is still a later
+MOSS integration task.
 
 ## Foundation verification
 

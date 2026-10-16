@@ -39,6 +39,7 @@ import { maybeUpsampleMingPrompt } from "@/utils/mingPromptUpsample";
 import QwenPartitionControls from "../common/QwenPartitionControls";
 import MingPartitionControls from "../common/MingPartitionControls";
 import AnimaPartitionControls from "../common/AnimaPartitionControls";
+import MossImageControls from "../common/MossImageControls";
 import MingLayerControls from "../common/MingLayerControls";
 import MingOutputGroups from "../common/MingOutputGroups";
 import { imageDefaultsArchKey } from "@/utils/archConstraints";
@@ -102,6 +103,7 @@ const SENSENOVA_RESOLUTION_PRESETS: Array<{ label: string; width: number; height
 const DEFAULT_PARAMS: GenerationParams = {
   prompt: "",
   ming_image_01_layers: undefined,
+  moss_image_options: undefined,
   ming_image_01_partition: undefined,
   anima_partition: undefined,
   qwen_image_21_partition: undefined,
@@ -387,6 +389,11 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
   const { modelInfo, isBackendReady, generationDefaults, isVideo, isAudio, archCapabilities, resolveModality, refreshModelInfo, videoFrameSliderMax, sliderBounds } = useStartup();
   const pathname = usePathname();
   const [params, setParams] = useState<GenerationParams>(DEFAULT_PARAMS);
+  useEffect(() => {
+    if (modelInfo?.type && modelInfo.type !== "moss_image") {
+      setParams(previous => previous.moss_image_options === undefined ? previous : { ...previous, moss_image_options: undefined });
+    }
+  }, [modelInfo?.type]);
   const [isGenerating, setIsGenerating] = useState(false);
   const [generatedImage, setGeneratedImage] = useState<string | null>(null);
   // Video output (produced when a video model is loaded / txt2vid queue item).
@@ -2413,6 +2420,7 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
         sensenova_mot_phase_eviction: mainParams.sensenova_mot_phase_eviction, // Inherit SenseNova U1.5 per-phase weight-half CPU eviction
         sensenova_kv_cache_streaming: mainParams.sensenova_kv_cache_streaming, // Inherit SenseNova U1.5 per-layer KV cache CPU streaming
         ming_image_01_layers: mainParams.ming_image_01_layers,
+        moss_image_options: mainParams.moss_image_options,
         ming_image_01_partition: mainParams.ming_image_01_partition,
         anima_partition: mainParams.anima_partition,
         qwen_image_21_partition: mainParams.qwen_image_21_partition,
@@ -3523,6 +3531,8 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
           width={params.width} height={params.height} layers={params.ming_image_01_layers}
           onApply={prompt => setParams(previous => ({ ...previous, prompt }))} />
       )}
+      <MossImageControls value={params.moss_image_options}
+        onChange={moss_image_options => setParams(previous => ({ ...previous, moss_image_options }))} />
       <MingLayerControls value={params.ming_image_01_layers}
         onChange={ming_image_01_layers => setParams(previous => ({ ...previous, ming_image_01_layers }))} />
       {loadedArch === "qwen_image_21" && (

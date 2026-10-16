@@ -465,7 +465,7 @@ export interface ModelInfo {
   loaded_video_constraints?: VideoConstraints;
   source_type: string;
   source: string;
-  type: "sd15" | "sdxl" | "zimage" | "flux2" | "anima" | "lens" | "ideogram4" | "minit2i" | "krea2" | "qwen_image_21" | "ming_image_01" | "sensenova" | "sensenova_sdxl_chimera" | "ltx2" | "acestep" | "minimax_h3" | "minimax_music3" | "yue2";
+  type: "moss_image" | "sd15" | "sdxl" | "zimage" | "flux2" | "anima" | "lens" | "ideogram4" | "minit2i" | "krea2" | "qwen_image_21" | "ming_image_01" | "sensenova" | "sensenova_sdxl_chimera" | "ltx2" | "acestep" | "minimax_h3" | "minimax_music3" | "yue2";
   is_v_prediction: boolean;
   generation_available?: boolean;
   profile?: "generation_edit" | "layer_decompose";
@@ -720,6 +720,16 @@ export interface QwenPartitionConfig {
   halo_tokens: number;
 }
 
+export interface MossImageOptions {
+  max_sequence_length: number;
+  shift: number;
+  uncond_skip_layers: number[];
+  slg_layers: number[];
+  slg_scale: number;
+  slg_start: number;
+  slg_stop: number;
+}
+
 export interface GenerationParams {
   prompt: string;
   negative_prompt?: string;
@@ -742,6 +752,7 @@ export interface GenerationParams {
   sensenova_kv_cache_streaming?: boolean;
   qwen_image_21_kv_cache?: boolean;
   ming_image_01_layers?: number;
+  moss_image_options?: MossImageOptions;
   ming_image_01_partition?: QwenPartitionConfig | null;
   anima_partition?: QwenPartitionConfig | null;
   qwen_image_21_partition?: QwenPartitionConfig | null;
@@ -2878,6 +2889,9 @@ export const generateTxt2Img = async (params: GenerationParams) => {
   // SenseNova U1.5 per-layer prefix KV cache CPU streaming; every other architecture ignores it.
   formData.append("sensenova_kv_cache_streaming", String(paramsWithImages.sensenova_kv_cache_streaming ?? false));
   formData.append("qwen_image_21_kv_cache", String(paramsWithImages.qwen_image_21_kv_cache ?? true));
+  if (paramsWithImages.moss_image_options !== undefined) {
+    formData.append("moss_image_options", JSON.stringify(paramsWithImages.moss_image_options));
+  }
   if (paramsWithImages.ming_image_01_layers !== undefined) {
     formData.append("ming_image_01_layers", String(paramsWithImages.ming_image_01_layers));
   }
@@ -3261,6 +3275,9 @@ export const generateImg2Img = async (
   // SenseNova U1.5 per-layer prefix KV cache CPU streaming; every other architecture ignores it.
   formData.append("sensenova_kv_cache_streaming", String(paramsWithImages.sensenova_kv_cache_streaming ?? false));
   formData.append("qwen_image_21_kv_cache", String(paramsWithImages.qwen_image_21_kv_cache ?? true));
+  if (paramsWithImages.moss_image_options !== undefined) {
+    formData.append("moss_image_options", JSON.stringify(paramsWithImages.moss_image_options));
+  }
   if (paramsWithImages.ming_image_01_layers !== undefined) {
     formData.append("ming_image_01_layers", String(paramsWithImages.ming_image_01_layers));
   }
@@ -4202,6 +4219,9 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
   // SenseNova U1.5 per-layer prefix KV cache CPU streaming; every other architecture ignores it.
   formData.append("sensenova_kv_cache_streaming", String(paramsWithImages.sensenova_kv_cache_streaming ?? false));
   formData.append("qwen_image_21_kv_cache", String(paramsWithImages.qwen_image_21_kv_cache ?? true));
+  if (paramsWithImages.moss_image_options !== undefined) {
+    formData.append("moss_image_options", JSON.stringify(paramsWithImages.moss_image_options));
+  }
   if (paramsWithImages.ming_image_01_layers !== undefined) {
     formData.append("ming_image_01_layers", String(paramsWithImages.ming_image_01_layers));
   }
@@ -4415,6 +4435,9 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
   formData.append("denoising_strength", String(paramsWithImages.denoising_strength ?? 1.0));
   formData.append("img2img_fix_steps", String(paramsWithImages.img2img_fix_steps ?? true));
   formData.append("qwen_image_21_kv_cache", String(paramsWithImages.qwen_image_21_kv_cache ?? true));
+  if (paramsWithImages.moss_image_options !== undefined) {
+    formData.append("moss_image_options", JSON.stringify(paramsWithImages.moss_image_options));
+  }
   if (paramsWithImages.ming_image_01_layers !== undefined) {
     formData.append("ming_image_01_layers", String(paramsWithImages.ming_image_01_layers));
   }

@@ -32,12 +32,14 @@ an exclusive per-artifact lock, tested for success/failure cleanup and collision
 The tokenizer and native FLUX.2 VAE are shared once. Their acquisition verifies
 pinned Git blob IDs for small files and the publisher LFS SHA256 for VAE weights,
 and writes a separate assets manifest. The VAE is a required retained component,
-not a duplicate unquantized DiT. Shared Qwen3.5 ConvRot acquisition is still in
-progress and has its own manifest and staging; complete pipeline usability is
-not accepted by this DiT-only receipt.
+not a duplicate unquantized DiT. Shared Qwen3.5 ConvRot acquisition completed all
+four shards (9,879,039,720 converted bytes from16,785,478,992 source bytes), with
+verified manifests and no source staging retained. Actual official TE+DiT+VAE
+GPU generation is separately scoped in
+[MOSS_IMAGE_GPU_GENERATION_2026_10.md](MOSS_IMAGE_GPU_GENERATION_2026_10.md).
 
 CPU native/conditioning/runtime/text/component suites currently pass57 cases.
 The actual small-class assembly produces finite32x48 RGB through Qwen3.5,
 MOSS Euler denoising and FLUX.2 VAE decode. That random-weight fixture is not an
 actual-weight image-quality, live REST/UI, training or GPU acceptance receipt.
-Production generation/training/frontend wiring remains active work.
+Production generation/API/frontend wiring now has73 CPU cases; training and broader shared parity remain active work.

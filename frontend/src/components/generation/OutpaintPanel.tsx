@@ -38,6 +38,7 @@ import MingPartitionControls from "../common/MingPartitionControls";
 import AnimaPartitionControls from "../common/AnimaPartitionControls";
 import { imageDefaultsArchKey } from "@/utils/archConstraints";
 import MingOutputGroups from "../common/MingOutputGroups";
+import MossImageControls from "../common/MossImageControls";
 import MingLayerControls from "../common/MingLayerControls";
 import ImageViewer from "../common/ImageViewer";
 import PostEditControls from "../common/PostEditControls";
@@ -183,6 +184,7 @@ interface OutpaintPanelParams extends ApiOutpaintParams {
 const DEFAULT_PARAMS: OutpaintPanelParams = {
   prompt: "",
   ming_image_01_layers: undefined,
+  moss_image_options: undefined,
   ming_image_01_partition: undefined,
   anima_partition: undefined,
   qwen_image_21_partition: undefined,
@@ -519,6 +521,11 @@ interface OutpaintPanelProps {
 export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) {
   const { isBackendReady, modelInfo, generationDefaults, isVideo, isAudio, archCapabilities, resolveModality, refreshModelInfo, sliderBounds } = useStartup();
   const [params, setParams] = useState<OutpaintPanelParams>(DEFAULT_PARAMS);
+  useEffect(() => {
+    if (modelInfo?.type && modelInfo.type !== "moss_image") {
+      setParams(previous => previous.moss_image_options === undefined ? previous : { ...previous, moss_image_options: undefined });
+    }
+  }, [modelInfo?.type]);
   const [generatedImageParams, setGeneratedImageParams] = useState<OutpaintPanelParams | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [generatedImage, setGeneratedImage] = useState<string | null>(null);
@@ -3147,6 +3154,8 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
           width={params.canvas_width} height={params.canvas_height} layers={params.ming_image_01_layers}
           onApply={prompt => setParams(previous => ({ ...previous, prompt }))} />
       )}
+      <MossImageControls value={params.moss_image_options}
+        onChange={moss_image_options => setParams(previous => ({ ...previous, moss_image_options }))} />
       <MingLayerControls mode="outpaint" value={params.ming_image_01_layers}
         onChange={ming_image_01_layers => setParams(previous => ({ ...previous, ming_image_01_layers }))} />
       {loadedArchType === "qwen_image_21" && (

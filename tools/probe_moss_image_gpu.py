@@ -1,0 +1,86 @@
+"""Bounded official MOSS generation through the production backend, without server mutations."""
+from __future__ import annotations
+import argparse
+import gc
+import hashlib
+import json
+from pathlib import Path
+import sys
+import time
+import urllib.request
+
+
+def owner_state():
+    result={}
+    for name,path in (('generation','generation/status'),('training','training/active')):
+        with urllib.request.urlopen('http://localhost:8000/api/v1/'+path,timeout=15) as response:
+            result[name]=json.load(response)
+    if result['training'].get('is_running') or result['generation'].get('status') not in ('idle','completed','error','cancelled'):
+        raise RuntimeError('Owner backend became busy; stop this standalone probe')
+    return result
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--checkpoint',required=True)
+    parser.add_argument('--output',type=Path,required=True)
+    parser.add_argument('--steps',type=int,required=True)
+    parser.add_argument('--size',type=int,required=True)
+    parser.add_argument('--prompt',required=True)
+    parser.add_argument('--seed',type=int,required=True)
+    args=parser.parse_args()
+    before=owner_state()
+    sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'backend'))
+    import torch
+    from core.model_loader import ModelLoader
+    from core.pipeline_backends.moss_image import MossImageMixin
+    from api.param_defaults import image_defaults_for_arch
+    if not torch.cuda.is_available():raise RuntimeError('CUDA unavailable')
+    free,total=torch.cuda.mem_get_info()
+    if free<24*1024**3:raise RuntimeError('Probe requires at least24 GiB currently free')
+    output=args.output.resolve()
+    if output.exists():raise FileExistsError('Use a fresh probe output directory')
+    output.mkdir(parents=True)
+    class Owner(MossImageMixin):
+        device='cuda'
+        cancel_requested=False
+    owner=Owner()
+    loaded_at=time.monotonic()
+    components=ModelLoader.load_from_diffusers(args.checkpoint,device='cpu',torch_dtype=torch.bfloat16)
+    load_seconds=time.monotonic()-loaded_at
+    owner._install_moss_image(components,model_id='standalone-probe',source_type='diffusers',source=args.checkpoint)
+    records=[]
+    def progress(step,steps,*rest):
+        owner_state()
+        records.append(dict(step=step,total=steps))
+        print(f'step {step}/{steps}',flush=True)
+    params=image_defaults_for_arch('moss_image')
+    params.update(prompt=args.prompt,width=args.size,height=args.size,steps=args.steps,seed=args.seed)
+    torch.cuda.reset_peak_memory_stats()
+    started=time.monotonic()
+    try:
+        images,seed,ancestral=owner._generate_txt2img_moss_image(params,progress_callback=progress)
+        torch.cuda.synchronize()
+        generation_seconds=time.monotonic()-started
+        paths=[]
+        for index,image in enumerate(images):
+            path=output/f'image_{index:02d}.png'
+            image.save(path)
+            paths.append(dict(file=path.name,sha256=hashlib.sha256(path.read_bytes()).hexdigest(),width=image.width,height=image.height))
+        receipt=dict(scope='official packed DiT+Qwen TE production MOSS mixin standalone GPU generation; not live REST/UI',
+            provenance=components.get('provenance'),prompt=args.prompt,seed=seed,ancestral_seed=ancestral,
+            model_type=ModelLoader.detect_model_type(args.checkpoint),steps=args.steps,size=args.size,
+            actual=params.get('moss_image_actual'),images=paths,progress=records,
+            load_seconds=load_seconds,generation_seconds=generation_seconds,
+            peak_allocated=torch.cuda.max_memory_allocated(),peak_reserved=torch.cuda.max_memory_reserved(),
+            device=torch.cuda.get_device_name(),torch_version=torch.__version__,owner_before=before,owner_after=owner_state())
+        (output/'receipt.json').write_text(json.dumps(receipt,indent=2))
+        print(json.dumps(receipt),flush=True)
+    finally:
+        for key in ('transformer','text_encoder','vae'):
+            components[key].to('cpu')
+        del components
+        gc.collect();torch.cuda.empty_cache()
+
+
+if __name__=='__main__':main()

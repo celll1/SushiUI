@@ -161,7 +161,7 @@ def process_controlnet_configs(
 # model's current clean-image estimate from the very first step.
 _PRED_X0_PREVIEW_ARCHS = frozenset({
     "anima", "zimage", "flux2", "lens", "ideogram4", "minit2i", "krea2",
-    "qwen_image_21", "ming_image_01", "sensenova",
+    "qwen_image_21", "ming_image_01", "moss_image", "sensenova",
 })
 
 
@@ -247,7 +247,7 @@ def preview_arch_kwargs(
         "is_anima": model_type == "anima",
         # Lens and Ideogram 4 share FLUX.2's AutoencoderKLFlux2 latent; Ideogram 4
         # packs the 128 channels in a different order, hence the separate flag.
-        "is_lens": model_type == "lens",
+        "is_lens": model_type in {"lens", "moss_image"},
         "is_ideogram4": model_type == "ideogram4",
         # SenseNova is pixel-space (no VAE), same [-1,1] RGB [B,3,H,W] convention
         # as MiniT2I -- reuse decode_latent's is_minit2i raw-RGB passthrough

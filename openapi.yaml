@@ -15296,6 +15296,20 @@ components:
             may be combined or used alone. Ignored (accepted and warned) by
             every other architecture.
           example: false
+        moss_image_options:
+          type: object
+          additionalProperties: false
+          description: MOSS-Image native text budget, shifted nearest-grid Euler and skip guidance. Multipart transports encode this object as JSON. Nondefault values require MOSS-Image. Omitted members inherit schema-owned defaults.
+          properties:
+            max_sequence_length: {type: integer, minimum: 1, maximum: 4096, default: 4096}
+            shift: {type: number, exclusiveMinimum: true, minimum: 0, default: 5.0}
+            uncond_skip_layers: {type: array, items: {type: integer, minimum: 0}, default: [22]}
+            slg_layers: {type: array, items: {type: integer, minimum: 0}, default: []}
+            slg_scale: {type: number, minimum: 0, default: 0.0}
+            slg_start: {type: number, minimum: 0, maximum: 1, default: 0.0}
+            slg_stop: {type: number, minimum: 0, maximum: 1, default: 1.0}
+          default: {max_sequence_length: 4096, shift: 5.0, uncond_skip_layers: [22], slg_layers: [], slg_scale: 0.0, slg_start: 0.0, slg_stop: 1.0}
+          example: {max_sequence_length: 2048, shift: 5.0, uncond_skip_layers: [22], slg_layers: [24], slg_scale: 2.0, slg_start: 0.0, slg_stop: 1.0}
         ming_image_01_layers:
           type: integer
           minimum: 1
@@ -26691,6 +26705,7 @@ components:
           example: 3
 
     TrainingRunCreateRequest:
+      description: MOSS-Image artifacts are rejected before run creation while their training integration is pending.
       type: object
       required:
         - training_method

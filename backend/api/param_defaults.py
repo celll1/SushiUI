@@ -515,6 +515,14 @@ SENSENOVA_GENERATION_DEFAULTS: Dict[str, Any] = {
     "style_inject_all_cfg_branches": True,
 }
 
+MOSS_IMAGE_GENERATION_DEFAULTS: Dict[str, Any] = {
+    "steps": 50, "cfg_scale": 3.0,
+}
+MOSS_IMAGE_OPTIONS: Dict[str, Any] = {
+    "max_sequence_length": 4096, "shift": 5.0, "uncond_skip_layers": [22],
+    "slg_layers": [], "slg_scale": 0.0, "slg_start": 0.0, "slg_stop": 1.0,
+}
+
 MING_IMAGE_01_GENERATION_DEFAULTS: Dict[str, Any] = {
     "steps": 12, "cfg_scale": 1.0, "ming_image_01_layers": 3,
     "ming_image_01_partition": {
@@ -590,6 +598,7 @@ GENERATION_DEFAULTS: Dict[str, Any] = {
         "version": 1, "mode": "off", "max_target_tokens": 4096,
         "layout": None, "halo_tokens": 16,
     },
+    "moss_image_options": MOSS_IMAGE_OPTIONS,
     "ming_image_01_partition": MING_IMAGE_01_GENERATION_DEFAULTS["ming_image_01_partition"],
     "qwen_image_21_kv_cache": QWEN_IMAGE_21_GENERATION_DEFAULTS["qwen_image_21_kv_cache"],
     "qwen_image_21_partition": QWEN_IMAGE_21_GENERATION_DEFAULTS["qwen_image_21_partition"],
@@ -922,6 +931,7 @@ IMAGE_GEN_ARCH_OVERLAYS: Dict[str, Dict[str, Any]] = {
         "steps": SENSENOVA_GENERATION_DEFAULTS["steps"],
         "cfg_scale": SENSENOVA_GENERATION_DEFAULTS["cfg_scale"],
     },
+    "moss_image": dict(MOSS_IMAGE_GENERATION_DEFAULTS),
     "qwen_image_21": dict(QWEN_IMAGE_21_GENERATION_DEFAULTS),
     "ming_image_01": dict(MING_IMAGE_01_GENERATION_DEFAULTS),
     "ming_image_01_layer": dict(MING_IMAGE_01_LAYER_DEFAULTS),

@@ -592,6 +592,9 @@ export default function ImageGrid() {
       try { target.anima_partition = typeof p.anima_partition === "string"
         ? JSON.parse(p.anima_partition) : p.anima_partition; } catch { /* Ignore malformed external metadata. */ }
     }
+    if (p.moss_image_options !== undefined) {
+      try { target.moss_image_options = typeof p.moss_image_options === "string" ? JSON.parse(p.moss_image_options) : p.moss_image_options; } catch { /* Ignore malformed external metadata. */ }
+    }
     if (p.ming_image_01_partition !== undefined) {
       try { target.ming_image_01_partition = typeof p.ming_image_01_partition === "string"
         ? JSON.parse(p.ming_image_01_partition) : p.ming_image_01_partition; } catch { /* Ignore malformed external metadata. */ }
@@ -1698,6 +1701,10 @@ export default function ImageGrid() {
                       ? selectedImage.parameters.dit_rewiring_actual
                       : JSON.stringify(selectedImage.parameters.dit_rewiring_actual, null, 2)}</pre>
                   </details>
+                )}
+                {selectedImage.parameters?.moss_image_actual && (
+                  <pre className="mt-2 whitespace-pre-wrap break-all">{typeof selectedImage.parameters.moss_image_actual === "string"
+                    ? selectedImage.parameters.moss_image_actual : JSON.stringify(selectedImage.parameters.moss_image_actual, null, 2)}</pre>
                 )}
                 {selectedImage.parameters?.ming_image_01_actual && (
                   <details className="border-t border-gray-700 pt-3 text-xs">

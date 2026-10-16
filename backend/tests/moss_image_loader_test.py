@@ -18,7 +18,7 @@ from core.models.moss_image.text import text_config
 from moss_image_text_test import config as small_text_config
 
 
-def test_actual_local_component_assembly_and_rgb_generation(tmp_path):
+def saved_components(tmp_path):
     root=tmp_path/'base'
     transformer_dir=root/'transformer'
     shared=tmp_path/'shared'
@@ -27,7 +27,7 @@ def test_actual_local_component_assembly_and_rgb_generation(tmp_path):
     config=dict(dim=32,ffn_dim=64,freq_dim=8,latent_channels=8,num_heads=2,
                 num_layers=2,rope_base=10000.,text_dim=256)
     model=MOSSImageTransformer(**config)
-    (transformer_dir/'config.json').write_text(json.dumps(config))
+    (transformer_dir/'config.json').write_text(json.dumps({**config,'_class_name':'MOSSImageTransformer'}))
     save_file(model.state_dict(),str(transformer_dir/'diffusion_pytorch_model.safetensors'))
     text_value=small_text_config()
     text_model=Qwen3_5Model(text_config(text_value))
@@ -43,7 +43,13 @@ def test_actual_local_component_assembly_and_rgb_generation(tmp_path):
         block_out_channels=(8,8,8,8),decoder_block_out_channels=(8,8,8,8),layers_per_block=1,
         latent_channels=2,norm_num_groups=8,sample_size=32)
     vae.save_pretrained(shared/'vae')
-    components=load_components(root,torch_dtype=torch.float32)
+    return load_components(root,torch_dtype=torch.float32)
+
+
+def test_actual_local_component_assembly_and_rgb_generation(tmp_path):
+    components=saved_components(tmp_path)
+    root=tmp_path/'base'
+    transformer_dir=root/'transformer'
     assert components['model_type']=='moss_image'
     assert component_paths(transformer_dir)['root']==root
     positive,mask=encode_prompts(components['text_encoder'],components['tokenizer'],['a cat'],

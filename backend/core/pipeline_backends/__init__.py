@@ -32,6 +32,7 @@ __all__ = [
     "Krea2Mixin",
     "QwenImage21Mixin",
     "MingImage01Mixin",
+    "MossImageMixin",
     "LTX2Mixin",
     "AceStepMixin",
     "MiniMaxH3Mixin",
@@ -40,3 +41,5 @@ __all__ = [
     "SenseNovaSDXLChimeraMixin",
     "YuE2Mixin",
 ]
+
+from core.pipeline_backends.moss_image import MossImageMixin

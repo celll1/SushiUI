@@ -570,6 +570,7 @@ class GenerationParams(BaseModel):
     sensenova_kv_cache_streaming: bool = GENERATION_DEFAULTS["sensenova_kv_cache_streaming"]
     qwen_image_21_kv_cache: bool = GENERATION_DEFAULTS["qwen_image_21_kv_cache"]
     ming_image_01_layers: int = Field(GENERATION_DEFAULTS["ming_image_01_layers"], ge=1, strict=True)
+    moss_image_options: Optional[Dict[str, Any]] = GENERATION_DEFAULTS["moss_image_options"]
     ming_image_01_partition: Optional[Dict[str, Any]] = GENERATION_DEFAULTS["ming_image_01_partition"]
     anima_partition: Optional[Dict[str, Any]] = GENERATION_DEFAULTS["anima_partition"]
     qwen_image_21_partition: Optional[Dict[str, Any]] = GENERATION_DEFAULTS["qwen_image_21_partition"]
@@ -662,6 +663,12 @@ class GenerationParams(BaseModel):
         from core.models.anima.partition_generation import normalize_partition_config
         return normalize_partition_config(value)
 
+    @field_validator("moss_image_options", mode="before")
+    @classmethod
+    def validate_moss_image_options(cls,value):
+        from core.models.moss_image.options import normalize_options
+        return normalize_options(value)
+
     @field_validator("ming_image_01_partition", mode="before")
     @classmethod
     def _ming_partition_config(cls, value):
@@ -689,6 +696,18 @@ def _parse_anima_partition(value, *, arch=None):
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if arch is not None and config["mode"] != "off" and arch != "anima":
         raise HTTPException(status_code=400, detail="Partitioned generation requires Anima")
+    return config
+
+
+def _parse_moss_image_options(value, *, arch=None):
+    from core.models.moss_image.options import normalize_options
+    from api.param_defaults import MOSS_IMAGE_OPTIONS
+    try:
+        config=normalize_options(value)
+    except ValueError as exc:
+        raise HTTPException(status_code=400,detail=str(exc)) from exc
+    if arch is not None and arch!="moss_image" and config!=MOSS_IMAGE_OPTIONS:
+        raise HTTPException(status_code=400,detail="MOSS options require MOSS-Image")
     return config
 
 
@@ -1306,6 +1325,7 @@ async def generate_txt2img(
     sensenova_kv_cache_streaming: bool = Form(GENERATION_DEFAULTS["sensenova_kv_cache_streaming"]),  # SenseNova U1.5 per-phase KV cache CPU streaming; other archs ignore it
     qwen_image_21_kv_cache: bool = Form(GENERATION_DEFAULTS["qwen_image_21_kv_cache"]),
     ming_image_01_layers: int = Form(GENERATION_DEFAULTS["ming_image_01_layers"], ge=1),
+    moss_image_options: str = Form(json.dumps(GENERATION_DEFAULTS["moss_image_options"])),
     ming_image_01_partition: str = Form(json.dumps(GENERATION_DEFAULTS["ming_image_01_partition"])),
     anima_partition: str = Form(json.dumps(GENERATION_DEFAULTS["anima_partition"])),
     qwen_image_21_partition: str = Form(json.dumps(GENERATION_DEFAULTS["qwen_image_21_partition"])),
@@ -1541,6 +1561,7 @@ async def generate_txt2img(
             "sensenova_kv_cache_streaming": sensenova_kv_cache_streaming,
             "qwen_image_21_kv_cache": qwen_image_21_kv_cache,
             "ming_image_01_layers": ming_image_01_layers,
+            "moss_image_options": _parse_moss_image_options(moss_image_options),
             "ming_image_01_partition": _parse_ming_partition(ming_image_01_partition),
             "anima_partition": _parse_anima_partition(anima_partition),
             "qwen_image_21_partition": _parse_qwen_partition(qwen_image_21_partition),
@@ -1682,6 +1703,7 @@ async def generate_txt2img(
 
         # Warn about parameters the loaded architecture silently ignores
         _current_arch = pipeline_manager.current_model_info.get("type") if pipeline_manager.current_model_info else None
+        _parse_moss_image_options(params.get("moss_image_options"), arch=_current_arch)
         _parse_ming_partition(params.get("ming_image_01_partition"), arch=_current_arch)
         _parse_anima_partition(params.get("anima_partition"), arch=_current_arch)
         _parse_qwen_partition(params.get("qwen_image_21_partition"), arch=_current_arch)
@@ -2319,6 +2341,7 @@ async def generate_img2img(
     sensenova_kv_cache_streaming: bool = Form(GENERATION_DEFAULTS["sensenova_kv_cache_streaming"]),  # SenseNova U1.5 per-phase KV cache CPU streaming; other archs ignore it
     qwen_image_21_kv_cache: bool = Form(GENERATION_DEFAULTS["qwen_image_21_kv_cache"]),
     ming_image_01_layers: int = Form(GENERATION_DEFAULTS["ming_image_01_layers"], ge=1),
+    moss_image_options: str = Form(json.dumps(GENERATION_DEFAULTS["moss_image_options"])),
     ming_image_01_partition: str = Form(json.dumps(GENERATION_DEFAULTS["ming_image_01_partition"])),
     anima_partition: str = Form(json.dumps(GENERATION_DEFAULTS["anima_partition"])),
     qwen_image_21_partition: str = Form(json.dumps(GENERATION_DEFAULTS["qwen_image_21_partition"])),
@@ -2574,6 +2597,7 @@ async def generate_img2img(
             "sensenova_kv_cache_streaming": sensenova_kv_cache_streaming,
             "qwen_image_21_kv_cache": qwen_image_21_kv_cache,
             "ming_image_01_layers": ming_image_01_layers,
+            "moss_image_options": _parse_moss_image_options(moss_image_options),
             "ming_image_01_partition": _parse_ming_partition(ming_image_01_partition),
             "anima_partition": _parse_anima_partition(anima_partition),
             "qwen_image_21_partition": _parse_qwen_partition(qwen_image_21_partition),
@@ -2686,6 +2710,7 @@ async def generate_img2img(
 
         # Warn about parameters the loaded architecture silently ignores
         _current_arch = pipeline_manager.current_model_info.get("type") if pipeline_manager.current_model_info else None
+        _parse_moss_image_options(params.get("moss_image_options"), arch=_current_arch)
         _parse_ming_partition(params.get("ming_image_01_partition"), arch=_current_arch)
         _parse_anima_partition(params.get("anima_partition"), arch=_current_arch)
         _parse_qwen_partition(params.get("qwen_image_21_partition"), arch=_current_arch)
@@ -7790,6 +7815,7 @@ async def generate_inpaint(
     sensenova_kv_cache_streaming: bool = Form(GENERATION_DEFAULTS["sensenova_kv_cache_streaming"]),  # SenseNova U1.5 per-phase KV cache CPU streaming; other archs ignore it
     qwen_image_21_kv_cache: bool = Form(GENERATION_DEFAULTS["qwen_image_21_kv_cache"]),
     ming_image_01_layers: int = Form(GENERATION_DEFAULTS["ming_image_01_layers"], ge=1),
+    moss_image_options: str = Form(json.dumps(GENERATION_DEFAULTS["moss_image_options"])),
     ming_image_01_partition: str = Form(json.dumps(GENERATION_DEFAULTS["ming_image_01_partition"])),
     anima_partition: str = Form(json.dumps(GENERATION_DEFAULTS["anima_partition"])),
     qwen_image_21_partition: str = Form(json.dumps(GENERATION_DEFAULTS["qwen_image_21_partition"])),
@@ -8078,6 +8104,7 @@ async def generate_inpaint(
             "sensenova_kv_cache_streaming": sensenova_kv_cache_streaming,
             "qwen_image_21_kv_cache": qwen_image_21_kv_cache,
             "ming_image_01_layers": ming_image_01_layers,
+            "moss_image_options": _parse_moss_image_options(moss_image_options),
             "ming_image_01_partition": _parse_ming_partition(ming_image_01_partition),
             "anima_partition": _parse_anima_partition(anima_partition),
             "qwen_image_21_partition": _parse_qwen_partition(qwen_image_21_partition),
@@ -8217,6 +8244,7 @@ async def generate_inpaint(
 
         # Warn about parameters the loaded architecture silently ignores
         _current_arch = pipeline_manager.current_model_info.get("type") if pipeline_manager.current_model_info else None
+        _parse_moss_image_options(params.get("moss_image_options"), arch=_current_arch)
         _parse_ming_partition(params.get("ming_image_01_partition"), arch=_current_arch)
         _parse_anima_partition(params.get("anima_partition"), arch=_current_arch)
         _parse_qwen_partition(params.get("qwen_image_21_partition"), arch=_current_arch)
@@ -8408,6 +8436,7 @@ async def generate_outpaint(
     cfg_scale: Optional[float] = Form(None),
     qwen_image_21_kv_cache: bool = Form(OUTPAINT_DEFAULTS["qwen_image_21_kv_cache"]),
     ming_image_01_layers: int = Form(OUTPAINT_DEFAULTS["ming_image_01_layers"], ge=1),
+    moss_image_options: str = Form(json.dumps(OUTPAINT_DEFAULTS["moss_image_options"])),
     ming_image_01_partition: str = Form(json.dumps(OUTPAINT_DEFAULTS["ming_image_01_partition"])),
     anima_partition: str = Form(json.dumps(OUTPAINT_DEFAULTS["anima_partition"])),
     qwen_image_21_partition: str = Form(json.dumps(OUTPAINT_DEFAULTS["qwen_image_21_partition"])),
@@ -8760,6 +8789,7 @@ async def generate_outpaint(
             "cfg_scale": cfg_scale,
             "qwen_image_21_kv_cache": qwen_image_21_kv_cache,
             "ming_image_01_layers": ming_image_01_layers,
+            "moss_image_options": _parse_moss_image_options(moss_image_options),
             "ming_image_01_partition": _parse_ming_partition(ming_image_01_partition),
             "anima_partition": _parse_anima_partition(anima_partition),
             "qwen_image_21_partition": _parse_qwen_partition(qwen_image_21_partition),
@@ -8946,6 +8976,7 @@ async def generate_outpaint(
 
         # Warn about parameters the loaded architecture silently ignores
         _current_arch = pipeline_manager.current_model_info.get("type") if pipeline_manager.current_model_info else None
+        _parse_moss_image_options(params.get("moss_image_options"), arch=_current_arch)
         _parse_ming_partition(params.get("ming_image_01_partition"), arch=_current_arch)
         _parse_anima_partition(params.get("anima_partition"), arch=_current_arch)
         _parse_qwen_partition(params.get("qwen_image_21_partition"), arch=_current_arch)
@@ -10687,6 +10718,8 @@ async def switch_current_model_component(
 async def get_samplers():
     """Get samplers compatible with the currently loaded model."""
     try:
+        if getattr(pipeline_manager,"is_moss_image_model",False):
+            return {"samplers": [{"id": "euler", "name": "Euler (MOSS native flow)"}], "is_flow_matching": True}
         # Check if current model is Flow Matching (Z-Image, FLUX.2)
         is_flow_matching = (
             pipeline_manager.is_zimage_model or
@@ -15220,6 +15253,13 @@ class ConceptBatchOrderRequest(BaseModel):
         return self
 
 class TrainingRunCreateRequest(BaseModel):
+    @model_validator(mode="after")
+    def reject_pending_moss_training(self):
+        from core.models.moss_image.discovery import is_moss_artifact
+        if is_moss_artifact(self.base_model_path):
+            raise ValueError("MOSS training integration is pending; no run was created")
+        return self
+
     dataset_id: Optional[int] = None  # Deprecated - use dataset_configs instead
     dataset_configs: Optional[List[DatasetConfigItem]] = None  # Multiple datasets with filters
     run_name: Optional[str] = None  # Optional - will use UUID if not provided

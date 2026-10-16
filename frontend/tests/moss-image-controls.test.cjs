@@ -1,0 +1,84 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const ts = require(process.env.SUSHIUI_TEST_TYPESCRIPT_PATH);
+const root = path.resolve(__dirname, '..');
+const defaults = JSON.parse(fs.readFileSync(process.env.SUSHIUI_MOSS_DEFAULTS_JSON, 'utf8'));
+const source = fs.readFileSync(path.join(root, 'src/components/common/MossImageControls.tsx'), 'utf8');
+const result = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2021, jsx: ts.JsxEmit.ReactJSX }, reportDiagnostics: true });
+assert.equal((result.diagnostics || []).filter(entry => entry.category === ts.DiagnosticCategory.Error).length, 0);
+const jsx = (type, props) => ({ type, props });
+function controls({ arch = 'moss_image', value, schema = defaults } = {}) {
+  const submitted = [], errors = [];
+  const module = { exports: {} };
+  vm.runInNewContext(result.outputText, { module, exports: module.exports, require: name => {
+    if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx };
+    if (name === 'react') return { useState: () => ['', error => errors.push(error)] };
+    if (name === '@/contexts/StartupContext') return { useStartup: () => ({ modelInfo: { type: arch, main_blocks: 42 }, generationDefaults: { txt2img: { moss_image_options: schema } } }) };
+    throw Error(name);
+  } });
+  const view = module.exports.default({ value, onChange: value => submitted.push(JSON.parse(JSON.stringify(value))) });
+  const inputs = [];
+  function visit(node) {
+    if (Array.isArray(node)) return node.forEach(visit);
+    if (!node || typeof node !== 'object') return;
+    if (node.type === 'input') inputs.push(node);
+    visit(node.props?.children);
+  }
+  visit(view);
+  return { view, inputs, submitted, errors };
+}
+
+test('MOSS controls obtain all defaults from the served schema', () => {
+  const { inputs } = controls();
+  assert.equal(inputs.length, 7);
+  assert.equal(inputs[0].props.defaultValue, defaults.max_sequence_length);
+  assert.equal(inputs[1].props.defaultValue, defaults.shift);
+  assert.equal(inputs[5].props.defaultValue, defaults.uncond_skip_layers.join(','));
+});
+test('MOSS controls retain explicit shift and block choices', () => {
+  const { inputs, submitted } = controls();
+  inputs[1].props.onBlur({ target: { value: '2.5' } });
+  assert.equal(submitted.at(-1).shift, 2.5);
+  inputs[5].props.onBlur({ target: { value: '1,22' } });
+  assert.deepEqual(submitted.at(-1).uncond_skip_layers, [1,22]);
+  inputs[6].props.onBlur({ target: { value: '' } });
+  assert.deepEqual(submitted.at(-1).slg_layers, []);
+});
+test('MOSS controls reject malformed, duplicate and out-of-depth layers', () => {
+  const { inputs, submitted, errors } = controls();
+  for (const value of ['1.5', '1,1', '42', '-1']) inputs[5].props.onBlur({ target: { value } });
+  assert.equal(submitted.length, 0);
+  assert.equal(errors.length, 4);
+});
+test('MOSS controls reject invalid numeric/window updates', () => {
+  const { inputs, submitted } = controls({ value: { ...defaults, slg_start: 0.7 } });
+  inputs[0].props.onBlur({ target: { value: '0' } });
+  inputs[1].props.onBlur({ target: { value: 'NaN' } });
+  inputs[4].props.onBlur({ target: { value: '0.2' } });
+  assert.equal(submitted.length, 0);
+});
+test('MOSS controls are hidden for other models and wait for schema data', () => {
+  assert.equal(controls({ arch: 'sdxl' }).view, null);
+  assert.equal(controls({ schema: null }).inputs.length, 0);
+});
+for (const panel of ['Txt2Img', 'Img2Img', 'Inpaint', 'Outpaint']) {
+  test(`${panel} retains MOSS state and clears it on a known foreign model switch`, () => {
+    const body = fs.readFileSync(path.join(root, `src/components/generation/${panel}Panel.tsx`), 'utf8');
+    assert.match(body, /moss_image_options: undefined/);
+    assert.match(body, /<MossImageControls value=\{params\.moss_image_options\}/);
+    assert.match(body, /modelInfo\.type !== "moss_image"/);
+    if (panel !== 'Outpaint') assert.match(body, /moss_image_options: mainParams\.moss_image_options/);
+  });
+}
+test('all four multipart transports serialize MOSS options', () => {
+  const body = fs.readFileSync(path.join(root, 'src/utils/api.ts'), 'utf8');
+  assert.equal(body.split('formData.append("moss_image_options", JSON.stringify(paramsWithImages.moss_image_options))').length - 1, 4);
+});
+test('gallery replay and effective MOSS metadata remain reachable', () => {
+  const body = fs.readFileSync(path.join(root, 'src/components/viewer/ImageGrid.tsx'), 'utf8');
+  assert.match(body, /target\.moss_image_options/);
+  assert.match(body, /selectedImage\.parameters\?\.moss_image_actual/);
+});

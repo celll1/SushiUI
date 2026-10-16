@@ -1,0 +1,51 @@
+"use client";
+
+import { useStartup } from "@/contexts/StartupContext";
+import { useState } from "react";
+import type { MossImageOptions } from "@/utils/api";
+
+export default function MossImageControls({ value, onChange }: { value?: MossImageOptions; onChange: (value: MossImageOptions) => void }) {
+  const { modelInfo, generationDefaults } = useStartup();
+  const [error, setError] = useState("");
+  if (modelInfo?.type !== "moss_image") return null;
+  const defaults = generationDefaults?.txt2img.moss_image_options;
+  if (!defaults) return <p className="text-sm text-gray-400">Loading MOSS options…</p>;
+  const resolved = { ...defaults, ...value };
+  const numeric = (key: "max_sequence_length" | "shift" | "slg_scale" | "slg_start" | "slg_stop", raw: string) => {
+    const next = Number(raw);
+    if (!raw.trim() || !Number.isFinite(next) || (key === "max_sequence_length" && (!Number.isInteger(next) || next < 1 || next > 4096)) ||
+      (key === "shift" && next <= 0) || (key === "slg_scale" && next < 0) ||
+      ((key === "slg_start" || key === "slg_stop") && (next < 0 || next > 1))) {
+      setError(`Invalid ${key}. The last valid value is retained.`); return;
+    }
+    const candidate = { ...resolved, [key]: next };
+    if (candidate.slg_start > candidate.slg_stop) { setError("Skip guidance start must not exceed stop."); return; }
+    setError(""); onChange(candidate);
+  };
+  const layers = (key: "uncond_skip_layers" | "slg_layers", raw: string) => {
+    const entries = raw.trim() ? raw.split(",").map(part => part.trim()) : [];
+    if (entries.some(part => !/^\d+$/.test(part))) { setError("Use comma-separated nonnegative block indices."); return; }
+    const parsed = entries.map(Number);
+    if (modelInfo.main_blocks && parsed.some(index => index >= modelInfo.main_blocks!)) { setError("Block index exceeds the loaded model depth."); return; }
+    if (new Set(parsed).size !== parsed.length) { setError("Block indices must be unique."); return; }
+    setError(""); onChange({ ...resolved, [key]: parsed });
+  };
+  return <fieldset className="rounded border border-sky-800 p-3 text-sm">
+    <legend className="px-1 text-sky-300">MOSS-Image sampling</legend>
+    <div className="grid grid-cols-2 gap-3">
+      {(["max_sequence_length", "shift", "slg_scale", "slg_start", "slg_stop"] as const).map(key => <label key={key}>
+        {key.replaceAll("_", " ")}
+        <input key={`${key}:${resolved[key]}`} type="number" defaultValue={resolved[key]} step={key === "max_sequence_length" ? 1 : "any"}
+          className="mt-1 w-full rounded bg-gray-800 px-2 py-1" onBlur={event => numeric(key, event.target.value)} />
+      </label>)}
+      {(["uncond_skip_layers", "slg_layers"] as const).map(key => <label key={key}>
+        {key.replaceAll("_", " ")}
+        <input key={`${key}:${resolved[key].join(",")}`} defaultValue={resolved[key].join(",")}
+          className="mt-1 w-full rounded bg-gray-800 px-2 py-1" onBlur={event => layers(key, event.target.value)} />
+      </label>)}
+    </div>
+    <p className="mt-2 text-xs text-gray-400">Zero-based DiT block indices. Empty lists disable skipping. Layout JSON can be entered directly as the prompt.</p>
+    {error && <p role="alert" className="mt-2 text-amber-300">{error}</p>}
+    <button type="button" className="mt-2 text-sky-300" onClick={() => { setError(""); onChange({ ...defaults }); }}>Reset to model defaults</button>
+  </fieldset>;
+}

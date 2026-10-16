@@ -143,6 +143,7 @@ FEATURE_PARAMS: Dict[str, List[str]] = {
     # architecture has an equivalent knob at the API layer.
     "sensenova_kv_cache_streaming": ["sensenova_kv_cache_streaming"],
     "qwen_image_21_kv_cache": ["qwen_image_21_kv_cache"],
+    "moss_image_options": ["moss_image_options"],
     "ming_image_01_partition": ["ming_image_01_partition"],
     "qwen_image_21_partition": ["qwen_image_21_partition"],
     # Per-block CPU offload swap count. Enable-gated (see the file-header
@@ -197,6 +198,7 @@ FEATURE_LABELS: Dict[str, str] = {
     "sensenova_mot_phase_eviction": "sensenova_mot_phase_eviction (SenseNova U1.5 per-phase weight-half CPU eviction)",
     "sensenova_kv_cache_streaming": "sensenova_kv_cache_streaming (SenseNova U1.5 per-layer prefix KV cache CPU streaming)",
     "qwen_image_21_kv_cache": "qwen_image_21_kv_cache (Qwen-Image 2.1 condition KV cache)",
+    "moss_image_options": "MOSS-Image native sampling",
     "ming_image_01_partition": "Ming-Image 0.1 partition generation",
     "qwen_image_21_partition": "Qwen-Image 2.1 partition generation",
     "block_swap": "enable_block_swap/blocks_to_swap (per-block CPU offload)",
@@ -210,7 +212,7 @@ FEATURE_LABELS: Dict[str, str] = {
 # ARCH_UNSUPPORTED[arch][feature] = short factual reason the feature has no
 # effect on that architecture.
 # ---------------------------------------------------------------------------
-_DIT_ARCHS = ["zimage", "flux2", "ideogram4", "lens", "minit2i", "anima", "krea2", "qwen_image_21", "ming_image_01", "ltx2", "acestep",
+_DIT_ARCHS = ["moss_image", "zimage", "flux2", "ideogram4", "lens", "minit2i", "anima", "krea2", "qwen_image_21", "ming_image_01", "ltx2", "acestep",
               "minimax_h3", "minimax_music3", "sensenova", "yue2"]
 # Both Spectrum and FBCache are wired for every image DiT arch through the
 # same shared pattern (spectrum_params=params -> build_output_forecaster() /
@@ -889,6 +891,14 @@ _add("minimax_music3", "unet_quantization",
 # Int8Linear/Fp8Linear swap and it joined RUNTIME_INT8_ARCHS, and the next arch
 # to be wired must not need an edit here to stop lying to the panels.
 _ALL_ARCHS = ["sd15", "sdxl", "sensenova_sdxl_chimera"] + _DIT_ARCHS
+
+for _feature in FEATURE_PARAMS:
+    if _feature not in {"moss_image_options", "negative_prompt", "cpu_text_encoding", "vae_tiling"}:
+        _add("moss_image", _feature, "MOSS native generation wiring for this feature is pending")
+for _arch in _ALL_ARCHS:
+    if _arch != "moss_image":
+        _add(_arch, "moss_image_options", "MOSS native sampling options require MOSS-Image")
+
 _QUANTIZED_GEMM_SUPPORTED = set(QUANTIZED_LINEAR_ARCHS)
 for _a in [a for a in _ALL_ARCHS if a not in _QUANTIZED_GEMM_SUPPORTED]:
     _add(_a, "quantized_gemm",

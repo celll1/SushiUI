@@ -1,0 +1,135 @@
+"""MOSS native image operations, phase residency and generation metadata."""
+import math
+import random
+
+import numpy as np
+import torch
+from PIL import Image, ImageFilter
+
+
+class MossImageMixin:
+    def _install_moss_image(self,result,*,model_id,source_type,source):
+        self.moss_image_components=result
+        self.is_moss_image_model=True
+        self.current_model=model_id
+        self.current_attention_type='normal'
+        self.current_model_info=dict(type='moss_image',model_type='moss_image',source_type=source_type,
+            source=source,is_video=False,is_audio=False,is_v_prediction=False,generation_available=True,
+            latent_channels=result['vae'].config.latent_channels,vae_type='flux2',
+            provenance=result.get('provenance'),prediction_type='velocity',noise_process='flow',
+            main_blocks=len(result['transformer'].layers),
+            packed_latent_channels=result['transformer'].config.latent_channels)
+
+    def _moss_image_run(self,params,progress_callback=None,step_callback=None,*,init_image=None,mask_image=None):
+        from api.error_handlers import ValidationError
+        from api.param_defaults import image_defaults_for_arch
+        from core.models.moss_image.conditioning import encode_prompts,encode_images,decode_latents
+        from core.models.moss_image.options import normalize_options
+        from core.models.moss_image.model import MOSSImageScheduler
+        from core.models.moss_image.runtime import sample_latents
+        defaults=image_defaults_for_arch('moss_image')
+        values={**defaults,**params}
+        model=self.moss_image_components['transformer']
+        options=normalize_options(values['moss_image_options'],depth=len(model.layers))
+        if values['sampler']!='euler':raise ValidationError('MOSS currently accepts its native Euler sampler')
+        if values['schedule_type']!='uniform':raise ValidationError('MOSS uses its shifted nearest-training-grid schedule')
+        if values.get('loras') or values.get('controlnets') or values.get('ref_images'):
+            raise ValidationError('MOSS adapter/reference generation integration is pending')
+        width,height,batch,steps=(values[key] for key in ('width','height','batch_size','steps'))
+        if any(type(value) is not int or value<1 for value in (width,height,batch,steps)) or width%16 or height%16:
+            raise ValidationError('MOSS dimensions/steps/batch must be positive integers; dimensions aligned to16')
+        seed=values['seed']
+        if type(seed) is not int or not -1<=seed<2**63:raise ValidationError('Invalid MOSS seed')
+        if seed==-1:seed=random.SystemRandom().randrange(2**31)
+        cfg=values['cfg_scale']
+        if isinstance(cfg,bool) or not isinstance(cfg,(int,float)) or not math.isfinite(cfg) or cfg<0:
+            raise ValidationError('MOSS guidance must be finite and nonnegative')
+        strength=values.get('denoising_strength') if init_image is not None else None
+        if init_image is not None:
+            if not isinstance(init_image,Image.Image):raise ValidationError('MOSS editing requires a decoded image')
+            if not isinstance(strength,(int,float)) or isinstance(strength,bool) or not 0<=strength<=1:
+                raise ValidationError('MOSS editing strength must be in [0,1]')
+            init_image=init_image.convert('RGB').resize((width,height),Image.Resampling.LANCZOS)
+        if mask_image is not None:
+            if init_image is None or not isinstance(mask_image,Image.Image):raise ValidationError('MOSS inpaint requires an image/mask pair')
+            mask_image=mask_image.convert('L').resize((width,height),Image.Resampling.LANCZOS)
+            if values['mask_blur']>0:mask_image=mask_image.filter(ImageFilter.GaussianBlur(values['mask_blur']))
+        params['moss_image_actual']=dict(options=options,sampler='euler',steps=steps,cfg_scale=cfg,
+            provenance=self.moss_image_components.get('provenance'),batch_seeds=[seed+i for i in range(batch)])
+        def cancel():
+            if getattr(self,'cancel_requested',False):raise RuntimeError('Generation cancelled by user')
+        cancel()
+        if init_image is not None and (strength==0 or (mask_image is not None and mask_image.getbbox() is None)):
+            return [init_image.copy() for _ in range(batch)],seed,seed
+        device=torch.device(self.device)
+        components=self.moss_image_components
+        te,vae=components['text_encoder'],components['vae']
+        try:
+            if values['vae_tiling']:vae.enable_tiling()
+            else:vae.disable_tiling()
+            te_device='cpu' if values['cpu_text_encoding'] else device
+            te.to(te_device)
+            positive,positive_mask=encode_prompts(te,components['tokenizer'],[values['prompt']]*batch,
+                device=te_device,max_sequence_length=options['max_sequence_length'])
+            negative,negative_mask=None,None
+            if cfg!=1:
+                cancel()
+                negative,negative_mask=encode_prompts(te,components['tokenizer'],[values['negative_prompt']]*batch,
+                    device=te_device,max_sequence_length=options['max_sequence_length'])
+            te.to('cpu')
+            positive,positive_mask=positive.to(device),positive_mask.to(device)
+            if negative is not None:negative,negative_mask=negative.to(device),negative_mask.to(device)
+            source,mask=None,None
+            if init_image is not None:
+                cancel()
+                vae.to(device)
+                pixels=torch.from_numpy(np.array(init_image,dtype=np.float32)/127.5-1).permute(2,0,1)[None].to(device)
+                source=encode_images(vae,pixels,sample=False).repeat(batch,1,1,1)
+                vae.to('cpu')
+                if mask_image is not None:
+                    mask=torch.from_numpy(np.array(mask_image,dtype=np.float32)/255)[None,None]
+                    mask=torch.nn.functional.interpolate(mask,size=source.shape[-2:],mode='bilinear',align_corners=False).to(device).repeat(batch,1,1,1)
+            cancel()
+            model.to(device)
+            scheduler=MOSSImageScheduler(shift=options['shift'])
+            def progress(index,total,clean):
+                flat=clean.flatten(2).transpose(1,2)
+                if progress_callback is not None:progress_callback(index,total,flat,None,flat)
+                if step_callback is not None:step_callback(index,None,flat)
+            generators=[torch.Generator('cpu').manual_seed(seed+i) for i in range(batch)]
+            latent=sample_latents(model,scheduler,positive,positive_mask,negative=negative,negative_mask=negative_mask,
+                height=height,width=width,steps=steps,cfg=cfg,generator=generators,
+                uncond_skip_layers=options['uncond_skip_layers'],slg_layers=options['slg_layers'],
+                slg_scale=options['slg_scale'],slg_start=options['slg_start'],slg_stop=options['slg_stop'],
+                source=source,strength=strength,mask=mask,progress=progress,cancel_check=cancel)
+            model.to('cpu')
+            cancel()
+            vae.to(device)
+            with torch.no_grad():decoded=decode_latents(vae,latent).float().clamp(-1,1)
+            pixels=((decoded+1)*127.5).round().byte().permute(0,2,3,1).cpu().numpy()
+            images=[Image.fromarray(value) for value in pixels]
+            if mask_image is not None:images=[Image.composite(image,init_image,mask_image) for image in images]
+            return images,seed,seed
+        finally:
+            for component in (model,te,vae):component.to('cpu')
+            if device.type=='cuda':torch.cuda.empty_cache()
+
+    def _generate_txt2img_moss_image(self,params,progress_callback=None,step_callback=None):
+        return self._moss_image_run(params,progress_callback,step_callback)
+
+    def _generate_img2img_moss_image(self,params,init_image,progress_callback=None,step_callback=None):
+        return self._moss_image_run(params,progress_callback,step_callback,init_image=init_image)
+
+    def _generate_inpaint_moss_image(self,params,init_image,mask_image,progress_callback=None,step_callback=None):
+        return self._moss_image_run(params,progress_callback,step_callback,init_image=init_image,mask_image=mask_image)
+
+    def _generate_outpaint_moss_image(self,params,input_image,progress_callback=None,step_callback=None):
+        from api.param_defaults import OUTPAINT_DEFAULTS
+        from core.inference.outpaint_utils import build_outpaint_canvas,build_outpaint_mask
+        canvas,placed,rect=build_outpaint_canvas(input_image,params,align=16)
+        mask=build_outpaint_mask(canvas.size,rect,params.get('mask_blur',OUTPAINT_DEFAULTS['mask_blur']))
+        work={**params,'width':canvas.width,'height':canvas.height,'mask_blur':0}
+        images,seed,ancestral=self._moss_image_run(work,progress_callback,step_callback,init_image=canvas,mask_image=mask)
+        for image in images:image.paste(placed,rect[:2])
+        params['moss_image_actual']=work['moss_image_actual']
+        return images,seed,ancestral

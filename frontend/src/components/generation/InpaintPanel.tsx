@@ -36,6 +36,7 @@ import { maybeUpsampleMingPrompt } from "@/utils/mingPromptUpsample";
 import QwenPartitionControls from "../common/QwenPartitionControls";
 import MingPartitionControls from "../common/MingPartitionControls";
 import AnimaPartitionControls from "../common/AnimaPartitionControls";
+import MossImageControls from "../common/MossImageControls";
 import MingLayerControls from "../common/MingLayerControls";
 import MingOutputGroups from "../common/MingOutputGroups";
 import { imageDefaultsArchKey } from "@/utils/archConstraints";
@@ -111,6 +112,7 @@ import { maybeUpsampleQwen21Prompt } from "@/utils/qwen21PromptUpsample";
 
 interface InpaintParams {
   ming_image_01_layers?: number;
+  moss_image_options?: import("@/utils/api").MossImageOptions;
   ming_image_01_partition?: import("@/utils/api").QwenPartitionConfig | null;
   anima_partition?: import("@/utils/api").QwenPartitionConfig | null;
   qwen_image_21_partition?: import("@/utils/api").QwenPartitionConfig | null;
@@ -283,6 +285,7 @@ interface InpaintParams {
 const DEFAULT_PARAMS: InpaintParams = {
   prompt: "",
   ming_image_01_layers: undefined,
+  moss_image_options: undefined,
   ming_image_01_partition: undefined,
   anima_partition: undefined,
   qwen_image_21_partition: undefined,
@@ -688,6 +691,11 @@ interface InpaintPanelProps {
 export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
   const { modelInfo, isBackendReady, generationDefaults, archCapabilities, isVideo, resolveModality } = useStartup();
   const [params, setParams] = useState<InpaintParams>(DEFAULT_PARAMS);
+  useEffect(() => {
+    if (modelInfo?.type && modelInfo.type !== "moss_image") {
+      setParams(previous => previous.moss_image_options === undefined ? previous : { ...previous, moss_image_options: undefined });
+    }
+  }, [modelInfo?.type]);
   const [generatedImageParams, setGeneratedImageParams] = useState<InpaintParams | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [generatedImage, setGeneratedImage] = useState<string | null>(null);
@@ -3703,6 +3711,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
         sensenova_mot_phase_eviction: mainParams.sensenova_mot_phase_eviction, // Inherit SenseNova U1.5 per-phase weight-half CPU eviction
         sensenova_kv_cache_streaming: mainParams.sensenova_kv_cache_streaming, // Inherit SenseNova U1.5 per-layer KV cache CPU streaming
         ming_image_01_layers: mainParams.ming_image_01_layers,
+        moss_image_options: mainParams.moss_image_options,
         ming_image_01_partition: mainParams.ming_image_01_partition,
         anima_partition: mainParams.anima_partition,
         qwen_image_21_partition: mainParams.qwen_image_21_partition,
@@ -4989,6 +4998,8 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
           width={params.width} height={params.height} layers={params.ming_image_01_layers}
           onApply={prompt => setParams(previous => ({ ...previous, prompt }))} />
       )}
+      <MossImageControls value={params.moss_image_options}
+        onChange={moss_image_options => setParams(previous => ({ ...previous, moss_image_options }))} />
       <MingLayerControls mode="inpaint" value={params.ming_image_01_layers}
         onChange={ming_image_01_layers => setParams(previous => ({ ...previous, ming_image_01_layers }))} />
       {loadedArchType === "qwen_image_21" && (

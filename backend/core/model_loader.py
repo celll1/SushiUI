@@ -8,7 +8,7 @@ from safetensors.torch import load_file
 from pathlib import Path
 
 ModelSource = Literal["safetensors", "diffusers", "huggingface", "gguf"]
-ModelType = Literal["sd15", "sdxl", "zimage", "flux2", "anima", "lens", "ideogram4", "minit2i", "krea2", "qwen_image_21", "ming_image_01", "ltx2", "acestep", "minimax_h3", "minimax_music3", "sensenova", "sensenova_sdxl_chimera", "yue2"]
+ModelType = Literal["moss_image", "sd15", "sdxl", "zimage", "flux2", "anima", "lens", "ideogram4", "minit2i", "krea2", "qwen_image_21", "ming_image_01", "ltx2", "acestep", "minimax_h3", "minimax_music3", "sensenova", "sensenova_sdxl_chimera", "yue2"]
 
 class ModelLoader:
     """Handles loading models from various sources"""
@@ -211,7 +211,7 @@ class ModelLoader:
                     "prediction_target": "velocity",
                     "source": "inferred"
                 }
-            elif model_type in ("qwen_image_21", "ming_image_01"):
+            elif model_type in ("qwen_image_21", "ming_image_01", "moss_image"):
                 return {
                     "noise_process": "flow",
                     "prediction_target": "velocity",
@@ -611,6 +611,8 @@ class ModelLoader:
             return "zimage"
         if mt in ("minit2i", "krea2", "qwen_image_21", "anima", "lens", "ideogram4", "sensenova", "sensenova_sdxl_chimera", "ltx2", "minimax_h3"):
             return mt
+        if mt in ("moss_image", "moss-image"):
+            return "moss_image"
         if mt == "siglip2_vision_encoder":
             return "vision_encoder"
         return None
@@ -646,6 +648,10 @@ class ModelLoader:
         # not a filesystem path — handled by the in-memory build path in the loader.
         if isinstance(model_path, str) and model_path.startswith("scratch:minit2i:"):
             return "minit2i"
+
+        from core.models.moss_image.discovery import is_moss_artifact
+        if is_moss_artifact(model_path):
+            return "moss_image"
 
         from core.models.ming_image_01.discovery import discover_native_package
         if discover_native_package(model_path) is not None:
@@ -2342,6 +2348,10 @@ class ModelLoader:
             print(f"[ModelLoader] Loading as FLUX.2 Klein (Flux2Transformer2DModel)")
             return ModelLoader.load_flux2_from_safetensors(file_path, device, torch.bfloat16)
 
+        if model_type == "moss_image":
+            from core.models.moss_image.loader import load_components
+            return {"type": "moss_image", **load_components(file_path, torch_dtype=torch.bfloat16)}
+
         if model_type == "ming_image_01":
             return ModelLoader.load_ming_image_01_from_path(file_path, torch.bfloat16)
 
@@ -2868,6 +2878,10 @@ class ModelLoader:
         if model_type == "krea2":
             print(f"[ModelLoader] Loading as Krea 2 (diffusers directory)")
             return ModelLoader.load_krea2_from_path(model_path, torch.bfloat16)
+
+        if model_type == "moss_image":
+            from core.models.moss_image.loader import load_components
+            return {"type": "moss_image", **load_components(model_path, torch_dtype=torch.bfloat16)}
 
         if model_type == "ming_image_01":
             return ModelLoader.load_ming_image_01_from_path(model_path, torch.bfloat16)

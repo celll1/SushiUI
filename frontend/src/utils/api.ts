@@ -7520,7 +7520,9 @@ export interface TrainingRunCreateRequest {
   // only thing that reduces the token count.
   sensenova_gen_patch?: number;
   latent_refiner?: "inherit" | "attach";
-  latent_refiner_profile?: "" | "image_p2_k128_l4" | "image_p2_k256_l4";
+  latent_refiner_profile?: "" | "image_p2_l4" | "image_p2_k128_l4" | "image_p2_k256_l4";
+  latent_refiner_width?: number;
+  latent_refiner_resize_policy?: "preserve" | "truncate";
   latent_refiner_training_mode?: "joint" | "refiner_only" | "base_only";
   latent_refiner_lr_factor?: number;
   sensenova_latent_refiner?: "inherit" | "attach" | "detach";

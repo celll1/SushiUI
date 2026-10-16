@@ -60,7 +60,8 @@ flowchart LR
 
 ## 3. 最初のprofile候補
 
-profile IDは`image_p2_k128_l4`と`image_p2_k256_l4`。
+profile IDは`image_p2_l4`（任意幅）と旧presetの`image_p2_k128_l4` / `image_p2_k256_l4`。
+`latent_refiner_width`で任意の正整数幅を指定でき、0はpreset/保存幅を使用する。
 この適用の初期値を他architectureのdefaultにしない。
 
 | field | 候補値 |
@@ -69,7 +70,7 @@ profile IDは`image_p2_k128_l4`と`image_p2_k256_l4`。
 | x_sigma / q_base / delta_q | `[B,C,h,w]`、C/格子はtarget宣言から取得 |
 | H / U | `[B,1,h/2,w/2,D]` / `[B,k,h,w]`、Dは本体宣言から取得 |
 | local module | 共通local_dense_v1、L=4、kernel=(3,3)、対称zero padding 1 |
-| k | 最初128、比較候補256。target Cとのk>=Cを検証。最適値の主張ではない |
+| k | 任意の正整数。128/256はpreset。k<Cは出力補正が低rankになる。最適値の主張ではない |
 | context配置 | channel-major、`U[b,c,2i+r,2j+s]=P(norm(H))[b,i,j,4c+2r+s]` |
 | step embedding | Anima Timestepsと同じcos/sin順、max period=10000、物理sigmaのみ |
 | time MLP | Linear(k,4k) → SiLU → Linear(4k,k) |
@@ -109,6 +110,7 @@ reference-style、LoRA/ReLoRA/ControlNet、外部adapter、compile、量子化�
 
 共通metadata `sushi.latent_refiner`と共通APIを使う。
 tensor prefixはAnima DiT rootに対する`latent_detail_refiner.`で、単一ファイル内では`net.`が付く。
+幅の拡張・縮小は共通設計のreader v2 migrationを使い、codec・patch・深さは維持する。
 training modeは`sushi.latent_refiner.training_mode`に保存し、明示指定がない継続では保存値を使う。
 
 ## 5. この寸法での解析費用

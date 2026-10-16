@@ -132,7 +132,8 @@ export const PARAM_KEYS: (keyof TrainingRunCreateRequest)[] = [
   // run still restores its (read-only) alias.
   "vae_swap_source", "vae_swap_new_channel_init", "vae_swap_calibration_samples",
   "vae_swap_calibration_resolution", "vae_swap_io_lr_factor", "vae_swap_bridge_lr_factor", "sdxl_vae_type", "sensenova_gen_patch",
-  "latent_refiner", "latent_refiner_profile", "latent_refiner_training_mode", "latent_refiner_lr_factor",
+  "latent_refiner", "latent_refiner_profile", "latent_refiner_width", "latent_refiner_resize_policy",
+  "latent_refiner_training_mode", "latent_refiner_lr_factor",
   "sensenova_latent_refiner", "sensenova_refiner_width",
   "sensenova_refiner_depth", "sensenova_refiner_training_mode",
   "sensenova_refiner_lr_factor", "sensenova_refiner_detach_mode",

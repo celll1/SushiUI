@@ -15,7 +15,7 @@ from torch.utils.checkpoint import checkpoint
 
 
 METADATA_KEY = "sushi.latent_refiner"
-VERSION = 1
+VERSION = 2
 MODULE_NAME = "latent_detail_refiner"
 
 
@@ -105,6 +105,8 @@ class RefinerSpec:
     layout: str = "channel_phase_row_major_v1"
     norm: str = "channel_rms_v1"
     parameter_dtype: str = "float32"
+    normalization_channels: int | None = None
+    step_embedding_width: int | None = None
 
     def __post_init__(self):
         d = len(self.grid.axes)
@@ -112,10 +114,13 @@ class RefinerSpec:
                 or any(type(p) is not int or p < 1 for p in self.patch)
                 or any(type(k) is not int or k < 1 or k % 2 != 1 for k in self.kernel)):
             raise ValueError("Local refiner patch/kernel must match its declared axes")
-        if (type(self.width) is not int or self.width < self.grid.channels or self.width % 2
+        if (type(self.width) is not int or self.width < 1
                 or type(self.depth) is not int or not 1 <= self.depth <= 8
                 or type(self.feature_width) is not int or self.feature_width < 1):
-            raise ValueError("Local refiner requires even width >= target channels and depth in [1,8]")
+            raise ValueError("Local refiner requires positive width and depth in [1,8]")
+        if any(value is not None and (type(value) is not int or value < 1)
+               for value in (self.normalization_channels, self.step_embedding_width)):
+            raise ValueError("Local refiner normalization/clock dimensions must be positive")
         if self.causal_axis is not None:
             if type(self.causal_axis) is not int or not 0 <= self.causal_axis < d:
                 raise ValueError("Local refiner causal axis is invalid")
@@ -139,14 +144,18 @@ class RefinerSpec:
 
 
 class ChannelRMSNorm(nn.Module):
-    def __init__(self, channels):
+    def __init__(self, channels, *, reference_channels=None):
         super().__init__()
         self.weight = nn.Parameter(torch.ones(channels, dtype=torch.float32))
+        self.reference_channels = reference_channels or channels
 
     def forward(self, value):
         value = value.float()
         scale = self.weight.reshape(1, -1, *([1] * (value.ndim - 2)))
-        return value * torch.rsqrt(value.square().mean(1, keepdim=True) + 1e-6) * scale
+        power = value.square()
+        power = (power.mean(1, keepdim=True) if self.reference_channels == value.shape[1]
+                 else power.sum(1, keepdim=True) / self.reference_channels)
+        return value * torch.rsqrt(power + 1e-6) * scale
 
 
 class LocalBlock(nn.Module):
@@ -154,7 +163,8 @@ class LocalBlock(nn.Module):
         super().__init__()
         d, k = len(spec.kernel), spec.width
         conv = (nn.Conv1d, nn.Conv2d, nn.Conv3d)[d - 1]
-        self.norm1, self.norm2 = ChannelRMSNorm(k), ChannelRMSNorm(k)
+        self.norm1 = ChannelRMSNorm(k, reference_channels=spec.normalization_channels)
+        self.norm2 = ChannelRMSNorm(k, reference_channels=spec.normalization_channels)
         self.film = nn.Linear(k, 2*k, dtype=torch.float32)
         self.conv1 = conv(k, k, spec.kernel, dtype=torch.float32)
         self.conv2 = conv(k, k, spec.kernel, dtype=torch.float32)
@@ -182,7 +192,8 @@ class LocalLatentRefiner(nn.Module):
         self.context_norm = ChannelRMSNorm(spec.feature_width)
         self.context_proj = nn.Linear(spec.feature_width, math.prod(spec.patch)*k, dtype=torch.float32)
         self.stem = conv(2*c+k, k, 1, dtype=torch.float32)
-        self.time_mlp = nn.Sequential(nn.Linear(k*len(spec.prediction.clock.fields), 4*k, dtype=torch.float32),
+        clock_width = spec.step_embedding_width or k
+        self.time_mlp = nn.Sequential(nn.Linear(clock_width*len(spec.prediction.clock.fields), 4*k, dtype=torch.float32),
                                       nn.SiLU(), nn.Linear(4*k, k, dtype=torch.float32))
         self.blocks = nn.ModuleList(LocalBlock(spec) for _ in range(spec.depth))
         self.out = conv(k, c, 1, dtype=torch.float32)
@@ -229,10 +240,12 @@ class LocalLatentRefiner(nn.Module):
         with torch.autocast(device_type=x_t.device.type, enabled=False):
             context = self.project_context(hidden.float(), x_t.shape[2:]) * mask
             value = self.stem(torch.cat((x_t.float()*mask, q_base.float()*mask, context), 1)) * mask
-            half = s.width//2
+            clock_width = s.step_embedding_width or s.width
+            half = (clock_width+1)//2
             frequencies = torch.exp(-math.log(10000.) * torch.arange(half, device=x_t.device).float()/half)
             args = step_context.to(device=x_t.device, dtype=torch.float32)[..., None] * frequencies
-            embedding = self.time_mlp(torch.cat((args.cos(), args.sin()), -1).reshape(b, -1))
+            clock = torch.cat((args.cos(), args.sin()), -1)[..., :clock_width]
+            embedding = self.time_mlp(clock.reshape(b, -1))
             for block in self.blocks:
                 value = (checkpoint(block, value, embedding, mask, use_reentrant=False)
                          if checkpoint_blocks and torch.is_grad_enabled() else block(value, embedding, mask))
@@ -298,7 +311,20 @@ def expected_shapes(spec):
 
 
 def manifest_entry(spec, *, prefix, seed, stream="image", owner="unet"):
-    return dict(spec=asdict(spec), prefix=prefix, seed=seed, stream=stream, owner=owner)
+    declaration = {key: value for key, value in asdict(spec).items()
+                   if key not in ("normalization_channels", "step_embedding_width") or value is not None}
+    return dict(spec=declaration, prefix=prefix, seed=seed, stream=stream, owner=owner)
+
+
+def make_manifest(entries, *, resizes=None):
+    v2 = resizes is not None or any(
+        entry["spec"].get(key) is not None for entry in entries
+        for key in ("normalization_channels", "step_embedding_width"))
+    version = VERSION if v2 else 1
+    result = dict(version=version, minimum_reader=f"sushi_local_refiner_v{version}", entries=entries)
+    if resizes is not None:
+        result["resizes"] = resizes
+    return result
 
 
 def read_manifest(metadata, state_dict: Mapping | None = None):
@@ -309,16 +335,24 @@ def read_manifest(metadata, state_dict: Mapping | None = None):
         return None
     try:
         value = json.loads(raw)
-        if (set(value) != {"version", "minimum_reader", "entries"}
-                or type(value["version"]) is not int or value["version"] != VERSION):
+        if not isinstance(value, dict):
+            raise ValueError("Malformed local refiner manifest")
+        version = value.get("version")
+        required = {"version", "minimum_reader", "entries"}
+        allowed = required | ({"resizes"} if version == 2 else set())
+        if (not required <= set(value) <= allowed
+                or type(version) is not int or version not in (1, VERSION)):
             raise ValueError("Unsupported local refiner manifest version")
-        if value["minimum_reader"] != "sushi_local_refiner_v1" or not value["entries"]:
+        if value["minimum_reader"] != f"sushi_local_refiner_v{version}" or not value["entries"]:
             raise ValueError("Unsupported local refiner reader/entries")
         streams, prefixes = set(), set()
         for entry in value["entries"]:
             if set(entry) != {"spec", "prefix", "seed", "stream", "owner"}:
                 raise ValueError("Malformed local refiner entry")
             spec = RefinerSpec.from_dict(entry["spec"])
+            if version == 1 and (spec.normalization_channels is not None or spec.step_embedding_width is not None
+                                 or spec.width % 2 or spec.width < spec.grid.channels):
+                raise ValueError("Resized/custom local refiner requires reader v2")
             prefix = entry["prefix"]
             if (not isinstance(prefix, str) or not prefix.endswith(MODULE_NAME+".")
                     or prefix in prefixes or entry["stream"] in streams or not entry["owner"]
@@ -336,6 +370,9 @@ def read_manifest(metadata, state_dict: Mapping | None = None):
                         raise ValueError(f"Local refiner tensor shape/dtype mismatch: {prefix+key}")
                     if not torch.isfinite(tensor).all():
                         raise ValueError(f"Local refiner tensor must be finite: {prefix+key}")
+        if "resizes" in value:
+            from .local_refiner_resize import validate_resize_history
+            validate_resize_history(value)
         if state_dict is not None and any(MODULE_NAME+"." in key and not any(key.startswith(p) for p in prefixes)
                                           for key in state_dict):
             raise ValueError("Undeclared local refiner tensor namespace")

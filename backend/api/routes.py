@@ -16103,7 +16103,9 @@ class TrainingRunCreateRequest(BaseModel):
         default=TRAINING_DEFAULTS["sensenova_gen_patch"], ge=0
     )
     latent_refiner: Literal["inherit", "attach"] = TRAINING_DEFAULTS["latent_refiner"]
-    latent_refiner_profile: Literal["", "image_p2_k128_l4", "image_p2_k256_l4"] = TRAINING_DEFAULTS["latent_refiner_profile"]
+    latent_refiner_profile: Literal["", "image_p2_l4", "image_p2_k128_l4", "image_p2_k256_l4"] = TRAINING_DEFAULTS["latent_refiner_profile"]
+    latent_refiner_width: int = Field(default=TRAINING_DEFAULTS["latent_refiner_width"], ge=0, strict=True)
+    latent_refiner_resize_policy: Literal["preserve", "truncate"] = TRAINING_DEFAULTS["latent_refiner_resize_policy"]
     latent_refiner_training_mode: Literal["joint", "refiner_only", "base_only"] = TRAINING_DEFAULTS["latent_refiner_training_mode"]
     latent_refiner_lr_factor: float = Field(default=TRAINING_DEFAULTS["latent_refiner_lr_factor"], gt=0)
     sensenova_latent_refiner: Literal["inherit", "attach", "detach"] = (

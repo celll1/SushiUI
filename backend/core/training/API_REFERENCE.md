@@ -1394,8 +1394,13 @@ def generate_full_finetune_config(
 
 Generate full fine-tuning configuration YAML (`network.type: full_finetune`).
 Same call shape and same `legacy_kwargs` merge as `generate_lora_config`.
-The optional `latent_refiner`, `latent_refiner_profile`, `latent_refiner_training_mode`
-and `latent_refiner_lr_factor` fields configure the experimental common target-grid branch.
+The optional `latent_refiner`, `latent_refiner_profile`, `latent_refiner_width`,
+`latent_refiner_resize_policy`, `latent_refiner_training_mode` and `latent_refiner_lr_factor`
+fields configure the experimental common target-grid branch. Width zero inherits the saved
+width (or the preset on first attach); any positive integer overrides it. Expansion preserves the initial prediction within
+floating-point tolerance; reduction requires `truncate`. Both require a stopped optimizer boundary,
+reset branch moments only, migrate EMA and preserve the base schedule. Widths below the target
+channel count restrict correction rank. Custom/resized artifacts require reader v2.
 The initial Anima port and strict attach/resume boundary are defined in the
 [local refiner contract](../../../docs/decisions/LOCAL_LATENT_REFINER_DESIGN.md).
 Differences in what it writes:

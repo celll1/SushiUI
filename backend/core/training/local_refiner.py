@@ -19,28 +19,33 @@ def preflight_config(config, model_path, *, method):
     profile = config.get("latent_refiner_profile", DEFAULTS["latent_refiner_profile"])
     mode = config.get("latent_refiner_training_mode", DEFAULTS["latent_refiner_training_mode"])
     factor = config.get("latent_refiner_lr_factor", DEFAULTS["latent_refiner_lr_factor"])
+    width = config.get("latent_refiner_width", DEFAULTS["latent_refiner_width"])
+    policy = config.get("latent_refiner_resize_policy", DEFAULTS["latent_refiner_resize_policy"])
     if (request not in ("inherit", "attach") or mode not in ("joint", "refiner_only", "base_only")
-            or not isinstance(factor, (int, float)) or not math.isfinite(factor) or factor <= 0):
+            or not isinstance(factor, (int, float)) or not math.isfinite(factor) or factor <= 0
+            or type(width) is not int or width < 0 or policy not in ("preserve", "truncate")):
         raise ValueError("Invalid local refiner request/mode/LR factor")
     active = request == "attach" or manifest is not None
     if not active:
-        if (profile or mode != DEFAULTS["latent_refiner_training_mode"]) and not config.get("resume_from_checkpoint"):
+        if (profile or width or mode != DEFAULTS["latent_refiner_training_mode"]) and not config.get("resume_from_checkpoint"):
             raise ValueError("Local refiner options require an attached branch")
         return
     if ModelLoader.detect_model_type(model_path) != "anima" or method != "full_finetune":
         raise ValueError("The local refiner prediction port currently supports Anima full_finetune only")
-    from core.models.anima.local_refiner import validate_options, PROFILES
+    from core.models.anima.local_refiner import validate_options, resolve_profile
+    from core.models.components.local_refiner import RefinerSpec
     validate_options(dict(config, training_method=method))
     from core.models.anima.residual_unet import preflight_artifact
     from core.models.anima.local_refiner import make_spec
     topology, native, alignment = preflight_artifact(str(path), include_alignment=True)
     if topology is not None:
         raise ValueError("Local refiner requires native execution")
-    selected_profile = profile or (manifest["entries"][0]["spec"]["profile"] if manifest else None)
+    saved_spec = RefinerSpec.from_dict(manifest["entries"][0]["spec"]) if manifest else None
+    selected_profile, selected_width = resolve_profile(profile, width, saved=saved_spec)
     if alignment is not None:
-        make_spec(native, alignment, selected_profile)
-    if manifest is None and profile not in PROFILES:
-        raise ValueError("First local-refiner attach requires an explicit supported profile")
+        make_spec(native, alignment, selected_profile, width=selected_width)
+    if saved_spec is not None and selected_width < saved_spec.width and policy != "truncate":
+        raise ValueError("Local refiner width reduction requires resize policy 'truncate'")
     if manifest is None and mode == "base_only":
         raise ValueError("A new zero local refiner must be trained")
     config["_local_refiner_source_mode"] = metadata.get("sushi.latent_refiner.training_mode")
@@ -67,6 +72,14 @@ def _cpu(value):
     return value
 
 
+def _resize_names(trainer, names):
+    migration = getattr(trainer, "local_refiner_resize", None)
+    if migration is None:
+        return {}
+    return {names[id(parameter)]: migration["source_shapes"][name]
+            for name, parameter in active_model(trainer).latent_detail_refiner.named_parameters()}
+
+
 def prepare_optimizer_states(trainer, optimizers, states, parked=None):
     """Separate inactive moments before any optimizer-state GPU relocation."""
     if active_model(trainer) is None:
@@ -76,6 +89,7 @@ def prepare_optimizer_states(trainer, optimizers, states, parked=None):
     if parked is not None and (parked.get("version") != 1 or not isinstance(parked.get("entries"), dict)):
         raise ValueError("Unsupported parked local-refiner optimizer state")
     names = trainer._build_ema_param_name_map()
+    resize_names = _resize_names(trainer, names)
     all_parameters = {}
     for module in vars(trainer).values():
         if isinstance(module, torch.nn.Module):
@@ -97,7 +111,7 @@ def prepare_optimizer_states(trainer, optimizers, states, parked=None):
                 parameter = all_parameters.get(name)
                 if parameter is None:
                     raise ValueError(f"Saved local-refiner optimizer parameter disappeared: {name}")
-                records[name] = dict(shape=list(parameter.shape), optimizer_class=saved.get("_sushi_opt_class"),
+                records[name] = dict(shape=list(resize_names.get(name, parameter.shape)), optimizer_class=saved.get("_sushi_opt_class"),
                     group={k: v for k, v in group.items() if k != "params"},
                     state=saved.get("state", {}).get(parameter_id))
     active = {names[id(p)] for optimizer in optimizers for group in optimizer.param_groups for p in group["params"]}
@@ -106,11 +120,20 @@ def prepare_optimizer_states(trainer, optimizers, states, parked=None):
         if record.get("optimizer_class") not in optimizer_classes:
             raise ValueError("Local refiner continuation cannot change optimizer algorithm")
         parameter = all_parameters.get(name)
-        if parameter is None or list(parameter.shape) != record.get("shape"):
+        shape = resize_names.get(name, parameter.shape if parameter is not None else ())
+        if parameter is None or list(shape) != record.get("shape"):
             raise ValueError(f"Parked optimizer parameter shape changed: {name}")
         state = record.get("state")
-        if state is not None and not trainer._optimizer_state_entry_fits_param(state, parameter):
+        reference = torch.empty(shape, device="meta") if name in resize_names else parameter
+        if state is not None and not trainer._optimizer_state_entry_fits_param(state, reference):
             raise ValueError(f"Saved optimizer moments do not fit parameter: {name}")
+    for name in resize_names:
+        if name not in records:
+            migration = trainer.local_refiner_resize
+            if migration.get("source_mode") != "base_only" or len(optimizer_classes) != 1:
+                raise ValueError(f"Resized optimizer parameter is missing its source record: {name}")
+            records[name] = dict(optimizer_class=next(iter(optimizer_classes)), group={}, state=None)
+        records[name] = dict(records[name], shape=list(all_parameters[name].shape), state=None)
     trainer._local_refiner_parked = dict(version=1,
         entries={name: _cpu(record) for name, record in records.items() if name not in active})
     restored = []
@@ -157,11 +180,18 @@ def guard_resume_state(trainer, state):
             raise ValueError("Training state requires a local refiner")
         return
     old = state.get("local_refiner_state")
-    changing = getattr(trainer, "local_refiner_newly_attached", False) or old is None or old.get("mode") != model.local_refiner_training_mode
+    migration = getattr(trainer, "local_refiner_resize", None)
+    expected_manifest = migration["source_manifest"] if migration else model.local_refiner_manifest
+    if old is not None and old.get("manifest") != expected_manifest:
+        raise ValueError("Local refiner structure changed on resume")
+    if migration and old is None:
+        raise ValueError("Local refiner width change requires its saved training state")
+    changing = (getattr(trainer, "local_refiner_newly_attached", False) or migration is not None
+                or old is None or old.get("mode") != model.local_refiner_training_mode)
     if changing:
         gas = state.get("gradient_accumulation_steps", 1)
         if state.get("occurrence_gradients") or state.get("global_step", 0) % max(1, gas):
-            raise ValueError("Local refiner attach/mode change requires an optimizer boundary without pending gradients")
+            raise ValueError("Local refiner attach/width/mode change requires an optimizer boundary without pending gradients")
     elif old.get("manifest") != model.local_refiner_manifest:
         raise ValueError("Local refiner structure changed on resume")
 
@@ -170,6 +200,27 @@ def restore_ema(trainer, shadow):
     if active_model(trainer) is None:
         return
     live_names = trainer._build_ema_param_name_map()
+    migration = getattr(trainer, "local_refiner_resize", None)
+    resize_names = _resize_names(trainer, live_names)
+    module = active_model(trainer).latent_detail_refiner
+    already_resized = migration and all(name in shadow and tuple(shadow[name].shape) == tuple(parameter.shape)
+        for name, parameter in ((live_names[id(p)], p) for p in module.parameters()))
+    if migration and not already_resized and any(name in shadow for name in resize_names):
+        from core.models.components.local_refiner import create_refiner
+        from core.models.components.local_refiner_resize import resize_refiner
+        source = create_refiner(migration["source_spec"], seed=0)
+        source_state = {}
+        for name, parameter in module.named_parameters():
+            full_name = live_names[id(parameter)]
+            if full_name not in shadow:
+                raise ValueError("Local refiner resize requires a complete EMA branch")
+            source_state[name] = shadow[full_name]
+        source.load_state_dict(source_state, strict=True)
+        resized = resize_refiner(source, module.spec.width, seed=migration["seed"],
+                                 profile=module.spec.profile, allow_shrink=True)
+        resized_state = resized.state_dict()
+        for name, parameter in module.named_parameters():
+            shadow[live_names[id(parameter)]] = resized_state[name].detach().cpu()
     parameters = {live_names[id(p)]: p for module in vars(trainer).values() if isinstance(module, torch.nn.Module)
                   for p in module.parameters() if id(p) in live_names}
     for name, value in shadow.items():

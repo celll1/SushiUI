@@ -245,6 +245,8 @@ def _build_train_section(
                                      _TD["sensenova_gen_patch"]),
         "latent_refiner": p.get("latent_refiner", _TD["latent_refiner"]),
         "latent_refiner_profile": p.get("latent_refiner_profile", _TD["latent_refiner_profile"]),
+        "latent_refiner_width": p.get("latent_refiner_width", _TD["latent_refiner_width"]),
+        "latent_refiner_resize_policy": p.get("latent_refiner_resize_policy", _TD["latent_refiner_resize_policy"]),
         "latent_refiner_training_mode": p.get("latent_refiner_training_mode", _TD["latent_refiner_training_mode"]),
         "_local_refiner_mode_explicit": "latent_refiner_training_mode" in (
             p["_explicit_fields"] if p.get("_explicit_fields") is not None else p.keys()),

@@ -745,6 +745,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const commonRefinerAdvisory = featureAdvisory("latent_refiner");
   const commonRefinerUnsupported = unsupportedTrainingFeature("latent_refiner");
   const commonRefinerDefaults = trainingDefaults as Partial<TrainingRunCreateRequest> | null;
+  const commonRefinerResizeAvailable = typeof commonRefinerDefaults?.latent_refiner_width === "number"
+    && commonRefinerDefaults?.latent_refiner_resize_policy !== undefined;
   const fmModulesInertReason: string | undefined =
     !trainUnet
       ? "Train U-Net is off, so this run trains the understanding half only. fm_modules is generation-side: the backend warns and trains the decoder Linears alone."
@@ -2215,6 +2217,12 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       return;
     }
     e.preventDefault();
+
+    if (!commonRefinerResizeAvailable && ((params.latent_refiner_width ?? 0) > 0
+        || params.latent_refiner_profile === "image_p2_l4" || params.latent_refiner_resize_policy === "truncate")) {
+      setError("Width changes need updated backend defaults. Wait for them to load, or stop training and restart the backend.");
+      return;
+    }
 
     if (hybridSaveBlocked) {
       setError("Validate and apply the hybrid U-Net draft with full-parameter training before saving.");
@@ -6206,7 +6214,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             <h3 className="text-sm font-medium text-gray-300">Target-grid Local Refiner</h3>
             {commonRefinerUnsupported ? <p className="text-xs text-yellow-500">{commonRefinerUnsupported}</p> : (
               <>
-                <p className="text-xs text-gray-500">Inherit keeps the saved branch. Attach requires a profile and a stopped optimizer boundary.</p>
+                <p className="text-xs text-gray-500">Attach or resize at a stopped optimizer boundary. Expansion preserves the current prediction; reduction requires Truncate.</p>
                 <div className="grid grid-cols-2 gap-3">
                   <label className="text-xs text-gray-400">State
                     <select value={params.latent_refiner ?? commonRefinerDefaults?.latent_refiner}
@@ -6215,13 +6223,29 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       <option value="inherit">Inherit checkpoint</option><option value="attach">Attach / continue</option>
                     </select>
                   </label>
-                  <label className="text-xs text-gray-400">Profile
+                  <label className="text-xs text-gray-400">Initial profile / preset
                     <select value={params.latent_refiner_profile ?? commonRefinerDefaults?.latent_refiner_profile}
                       onChange={(e) => updateParam("latent_refiner_profile", e.target.value as TrainingRunCreateRequest["latent_refiner_profile"])}
                       className="w-full px-2 py-1 bg-gray-700 rounded">
                       <option value="">Inherit saved structure</option>
+                      <option value="image_p2_l4" disabled={!commonRefinerResizeAvailable}>Image patch 2 · custom width · depth 4</option>
                       <option value="image_p2_k128_l4">Image patch 2 · width 128 · depth 4</option>
                       <option value="image_p2_k256_l4">Image patch 2 · width 256 · depth 4</option>
+                    </select>
+                  </label>
+                  <label className="text-xs text-gray-400">Width override (0 = saved / initial preset)
+                    <input type="number" min="0" step="1" disabled={!commonRefinerResizeAvailable}
+                      value={params.latent_refiner_width ?? commonRefinerDefaults?.latent_refiner_width ?? ""}
+                      onChange={(e) => updateParam("latent_refiner_width", e.target.value === "" ? undefined : Number(e.target.value))}
+                      className="w-full px-2 py-1 bg-gray-700 rounded" />
+                  </label>
+                  <label className="text-xs text-gray-400">Width change
+                    <select value={params.latent_refiner_resize_policy ?? commonRefinerDefaults?.latent_refiner_resize_policy}
+                      disabled={!commonRefinerResizeAvailable}
+                      onChange={(e) => updateParam("latent_refiner_resize_policy", e.target.value as TrainingRunCreateRequest["latent_refiner_resize_policy"])}
+                      className="w-full px-2 py-1 bg-gray-700 rounded">
+                      <option value="preserve">Preserve · expand only</option>
+                      <option value="truncate">Truncate · allow lossy reduction</option>
                     </select>
                   </label>
                   <label className="text-xs text-gray-400">Update scope
@@ -6239,7 +6263,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       className="w-full px-2 py-1 bg-gray-700 rounded" />
                   </label>
                 </div>
-                <p className="text-xs text-yellow-500">Experimental: native full-grid swap only. Quality acceptance is pending.</p>
+                {!commonRefinerResizeAvailable && commonRefinerDefaults && (
+                  <p className="text-xs text-yellow-500">Width controls require an updated backend. Stop active training before restarting it.</p>
+                )}
+                <p className="text-xs text-yellow-500">Resizing resets only branch optimizer moments and reuses the configured warmup. A width below target channels limits correction rank. Quality acceptance is pending.</p>
               </>
             )}
           </div>

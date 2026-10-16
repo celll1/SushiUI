@@ -29765,10 +29765,22 @@ components:
           description: Inherit the artifact's target-grid residual branch or explicitly attach one. Initially supported on native Anima v2 full-passthrough Full FT only; unsupported paths are refused.
         latent_refiner_profile:
           type: string
-          enum: ['', image_p2_k128_l4, image_p2_k256_l4]
+          enum: ['', image_p2_l4, image_p2_k128_l4, image_p2_k256_l4]
           default: ''
           example: image_p2_k128_l4
-          description: Empty inherits the saved structure. First attach requires an explicit profile; saved width/depth cannot change on resume.
+          description: Empty inherits the saved structure. image_p2_l4 accepts an explicit width; the legacy 128/256 profiles remain first-attach presets. Existing branches keep their saved width unless latent_refiner_width is positive. Depth and codec cannot change on resume.
+        latent_refiner_width:
+          type: integer
+          minimum: 0
+          default: 0
+          example: 192
+          description: Any positive integer is an explicit branch width. Zero inherits an existing branch's saved width or uses the preset on first attach. Width changes require a stopped optimizer boundary; expansion preserves the initial prediction within floating-point tolerance. Width below target channels permits only a low-rank output correction.
+        latent_refiner_resize_policy:
+          type: string
+          enum: [preserve, truncate]
+          default: preserve
+          example: preserve
+          description: Preserve allows width expansion; truncate also explicitly permits lossy width reduction. Resizing retains mapped weights and EMA, resets only branch optimizer moments, and uses the configured fresh-parameter warmup without rewinding the base schedule.
         latent_refiner_training_mode:
           type: string
           enum: [joint, refiner_only, base_only]

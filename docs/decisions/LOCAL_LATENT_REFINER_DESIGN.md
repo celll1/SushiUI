@@ -175,9 +175,9 @@ packed sequenceのtext/reference/padding tokenを除き、生成tokenだけを�
 
 一つの整列済みcontext U、幅k、block数L、生成channel C、局所kernel tuple Kを宣言する。
 image/audio/videoで値を固定せず、profileがshapeと依存方向を選ぶ。
-最初のlocal_dense_v1は`k >= C`を要求する。最後の1×1射影のrank上限は`min(k,C)`なので、
-Cが増えてもk=128等に固定して補正方向を制限しない。k<Cの低rank枝は別profile・別評価とする。
-この条件はfull rankになり得るための必要条件で、枝全体の表現能力や実際のrankを保証しない。
+幅kは任意の正整数。最後の1×1射影のrank上限は`min(k,C)`なので、k<Cは明示した
+低rank補正として受理し、全channel方向を補正できる構成と同等には扱わない。
+k>=Cでも枝全体の表現能力や実際のrankを保証しない。
 
 ```text
 r = Conv1x1((2*C+k) -> k)(concat(x_t, q_base, U))
@@ -217,6 +217,23 @@ context/stem/body/timeは非ゼロ初期化、Norm scale=1、最終出力だけ�
 有限入力のzero-attachで既存出力との`torch.equal`一致を要求する。
 初回は出力層、次更新以降はstem/body/contextへ勾配が流れることを、合成係数が非ゼロの時刻で確認する。
 初期化専用seedを使い、data/noise/sampling RNGを進めず、seedと親artifactを記録する。
+
+### 幅の変更（artifact reader v2）
+
+`latent_refiner_width`は0で保存幅を継承し、初回attachだけpreset幅を使用する。正整数は明示override。
+`latent_refiner_resize_policy=preserve`は拡張を受理し、縮小には`truncate`を明示する。
+どちらもpendingなGAS/exposure勾配のない停止checkpointから再開する。codec・深さの変更は含めない。
+
+拡張では既存channel/patch-phase、時刻MLP、FiLMのscale/shiftを対応させてコピーする。
+追加channelの状態をゼロに保つ一方、非ゼロのreadoutを与え、初回更新から勾配を受けられるようにする。
+RMSの除数`normalization_channels`と時計の幅`step_embedding_width`を保存し、拡張前の値を維持する。
+これによりノイズ量の周波数や正規化を変えず、拡張直後の予測を浮動小数点誤差内で保持する。
+奇数の時計幅はcos/sinを連結後に宣言幅で切る。旧偶数幅の演算は維持する。
+
+縮小は先頭channelと対応するphase/FiLM/MLPを残す損失のある変換で、予測保持を保証しない。
+幅変更では枝のoptimizer momentsだけをリセットし、既存本体のmoments・LR位置・RNG・データ順を保つ。
+枝は設定済みfresh-parameter warmupへ接続し、EMAは同じ幅変換を適用する。
+変換履歴には親artifact・step・元/先の幅・spec digest・初期化seed・policyを保存する。
 
 ## 6. 学習・追加・再開
 
@@ -270,7 +287,8 @@ dtype変換で枝までBF16化しないよう分離して復元する。
 
 枝なしartifactの既存経路はそのまま維持する。
 装備済みartifactの構造をUI既定値で上書きしない。明示送信fieldとmaterializeされたdefaultを区別する。
-v1では枝の削除・幅変更・codec交換を通常resumeとして提供せず、attach元保存をrollback点とする。
+v1 artifactは変更せず読み込める。任意幅・幅変更はreader v2を要求し、旧readerへ黙って渡さない。
+幅変更は上記の明示migrationで提供し、枝の削除・codec交換は通常resumeとして提供しない。
 後のcodec交換では古い枝を黙って流用せず、別の明示migrationと受入試験を要する。
 
 ## 8. Capabilityと非対応経路

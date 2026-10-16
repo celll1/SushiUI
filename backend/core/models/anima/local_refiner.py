@@ -1,11 +1,14 @@
 """Anima's external-velocity port for the common local refiner."""
 import json
+from copy import deepcopy
+from dataclasses import asdict
+from pathlib import Path
 
 import torch
 
 from core.models.components.local_refiner import (
     CodecGridSpec, PredictionPort, RefinerSpec, StepSpec, MODULE_NAME,
-    canonical_digest, create_refiner, manifest_entry, read_manifest,
+    canonical_digest, create_refiner, manifest_entry, read_manifest, make_manifest, expected_shapes,
 )
 
 
@@ -13,9 +16,22 @@ PROFILES = {"image_p2_k128_l4": 128, "image_p2_k256_l4": 256}
 PREFIX = MODULE_NAME + "."
 
 
-def make_spec(config, alignment, profile):
+def resolve_profile(profile, width=0, *, saved=None):
+    if type(width) is not int or width < 0:
+        raise ValueError("Local refiner width must be a nonnegative integer")
+    if profile not in (None, "", "image_p2_l4", *PROFILES):
+        raise ValueError("Unsupported local refiner profile")
+    resolved = width or (saved.width if saved is not None else PROFILES.get(profile, 0))
+    if not resolved:
+        raise ValueError("First local-refiner attach requires an explicit profile or positive width")
+    selected = profile if PROFILES.get(profile) == resolved else "image_p2_l4"
+    return selected, resolved
+
+
+def make_spec(config, alignment, profile, *, width=0, normalization_channels=None, step_embedding_width=None):
     from core.models.components.latent_adapter import uses_exposure_noise
-    if (profile not in PROFILES or alignment is None or alignment.get("version") != 2
+    profile, width = resolve_profile(profile, width)
+    if (alignment is None or alignment.get("version") != 2
             or alignment.get("passthrough") != "full" or uses_exposure_noise(alignment)):
         raise ValueError("Local refiner requires a supported profile and leak-free v2 full-passthrough alignment")
     if config["patch_spatial"] != 2 or config["patch_temporal"] != 1:
@@ -27,9 +43,14 @@ def make_spec(config, alignment, profile):
         alignment["source_identity"], alignment["target_identity"], canonical_digest(alignment),
         json.dumps({k: alignment[k] for k in ("norm", "norm_pack")}, sort_keys=True),
         "target_native_image_scale_"+str(alignment["new_scale"]))
+    custom = profile == "image_p2_l4" or width % 2 or width < grid.channels
+    if custom:
+        normalization_channels = normalization_channels or width
+        step_embedding_width = step_embedding_width or width
     return RefinerSpec(grid, PredictionPort("eps_minus_x0", StepSpec(("sigma",), "t0_clean_physical_sigma")),
                        profile, "last_block_before_final_layer", config["model_channels"], (2, 2),
-                       PROFILES[profile], 4, (3, 3))
+                       width, 4, (3, 3), normalization_channels=normalization_channels,
+                       step_embedding_width=step_embedding_width)
 
 
 def install_from_metadata(model, metadata, config, alignment, *, state_dict=None, topology=None):
@@ -41,7 +62,9 @@ def install_from_metadata(model, metadata, config, alignment, *, state_dict=None
     entry = manifest["entries"][0]
     saved = RefinerSpec.from_dict(entry["spec"])
     if (entry["prefix"] != PREFIX or entry["stream"] != "image" or entry["owner"] != "unet"
-            or saved != make_spec(config, alignment, saved.profile)):
+            or saved != make_spec(config, alignment, saved.profile, width=saved.width,
+                                 normalization_channels=saved.normalization_channels,
+                                 step_embedding_width=saved.step_embedding_width)):
         raise ValueError("Anima local refiner codec/clock/feature/profile declaration mismatch")
     if getattr(model, MODULE_NAME, None) is None:
         model.add_module(MODULE_NAME, create_refiner(saved, seed=entry["seed"]))
@@ -57,10 +80,11 @@ def configure_training(trainer):
     model, config = trainer.transformer, trainer.config
     request = config.get("latent_refiner", defaults["latent_refiner"])
     profile = config.get("latent_refiner_profile", defaults["latent_refiner_profile"])
+    width = config.get("latent_refiner_width", defaults["latent_refiner_width"])
     module = getattr(model, MODULE_NAME, None)
     if request == "inherit" and module is None:
         mode = config.get("latent_refiner_training_mode", defaults["latent_refiner_training_mode"])
-        if profile or mode != defaults["latent_refiner_training_mode"]:
+        if profile or width or mode != defaults["latent_refiner_training_mode"]:
             raise ValueError("A local-refiner profile requires explicit attach or an equipped artifact")
         return
     from core.training.ops.training_method import is_full_finetune
@@ -72,23 +96,50 @@ def configure_training(trainer):
     if request == "attach" and module is None:
         from .residual_unet import native_config
         alignment = getattr(getattr(model, "vae_latent_bridge", None), "declaration", None)
-        resolved = make_spec(native_config(model), alignment, profile)
+        resolved = make_spec(native_config(model), alignment, profile, width=width)
         seed = (int(getattr(trainer, "seed", config.get("seed", 0)) or 0)
                 + int(canonical_digest({"spec": resolved.profile, "parent": str(trainer.model_path)})[:15], 16)) % (2**63)
         module = create_refiner(resolved, seed=seed).to(device=next(model.parameters()).device)
         model.add_module(MODULE_NAME, module)
-        model.local_refiner_manifest = dict(version=1, minimum_reader="sushi_local_refiner_v1",
-            entries=[manifest_entry(resolved, prefix=PREFIX, seed=seed)])
+        model.local_refiner_manifest = make_manifest([manifest_entry(resolved, prefix=PREFIX, seed=seed)])
         trainer.local_refiner_newly_attached = True
-    elif module is not None and profile and profile != module.spec.profile:
-        raise ValueError("Local refiner profile cannot change on resume")
+    elif module is not None and (profile or width):
+        selected, requested_width = resolve_profile(profile, width, saved=module.spec)
+        if requested_width != module.spec.width:
+            from core.models.components.local_refiner_resize import resize_refiner
+            source_manifest = deepcopy(model.local_refiner_manifest)
+            entry = source_manifest["entries"][0]
+            seed = (entry["seed"] + int(canonical_digest({"width": requested_width,
+                    "source": asdict(module.spec)})[:15], 16)) % (2**63)
+            policy = config.get("latent_refiner_resize_policy", defaults["latent_refiner_resize_policy"])
+            resized = resize_refiner(module, requested_width, seed=seed, profile=selected,
+                                     allow_shrink=policy == "truncate")
+            source = Path(trainer.model_path)
+            state_file = source.with_name(source.name.split(".safetensors", 1)[0]+"_state.json")
+            saved_state = json.loads(state_file.read_text(encoding="utf-8")) if state_file.is_file() else {}
+            saved_step = saved_state.get("global_step", 0)
+            source_mode = (saved_state.get("local_refiner_state") or {}).get("mode")
+            source_mode = source_mode or getattr(model, "local_refiner_saved_mode",
+                                                getattr(model, "local_refiner_training_mode", None))
+            record = dict(stream=entry["stream"], from_width=module.spec.width, to_width=requested_width,
+                policy=policy, seed=seed, step=saved_step, parent=str(source),
+                source_spec=canonical_digest(asdict(module.spec)), target_spec=canonical_digest(asdict(resized.spec)))
+            trainer.local_refiner_resize = dict(source_manifest=source_manifest, source_spec=module.spec,
+                source_shapes=expected_shapes(module.spec), seed=seed, record=record,
+                source_mode=source_mode)
+            model.add_module(MODULE_NAME, resized)
+            model.local_refiner_manifest = make_manifest(
+                [manifest_entry(resized.spec, prefix=PREFIX, seed=entry["seed"])],
+                resizes=[*source_manifest.get("resizes", []), record])
+            print(f"[LocalRefiner] Width {module.spec.width} -> {requested_width} ({policy}); "
+                  "preserving mapped weights/EMA and resetting branch optimizer moments only")
+            module = resized
     mode = config.get("latent_refiner_training_mode", defaults["latent_refiner_training_mode"])
     if not config.get("_local_refiner_mode_explicit", "latent_refiner_training_mode" in config):
         mode = getattr(model, "local_refiner_saved_mode", None) or mode
     if getattr(trainer, "local_refiner_newly_attached", False) and mode == "base_only":
         raise ValueError("A newly attached zero local refiner must be trained")
     model.local_refiner_training_mode = mode
-    from pathlib import Path
     source = Path(trainer.model_path)
     state_file = source.with_name(source.name.split(".safetensors", 1)[0]+"_state.json")
     if state_file.is_file():
@@ -97,6 +148,12 @@ def configure_training(trainer):
 
 
 def validate_options(config):
+    from api.param_defaults import TRAINING_DEFAULTS as defaults
+    width = config.get("latent_refiner_width", defaults["latent_refiner_width"])
+    if type(width) is not int or width < 0:
+        raise ValueError("Local refiner width must be a nonnegative integer")
+    if config.get("latent_refiner_resize_policy", defaults["latent_refiner_resize_policy"]) not in ("preserve", "truncate"):
+        raise ValueError("Unknown local refiner resize policy")
     if config.get("training_method", "full_finetune") != "full_finetune":
         raise ValueError("Local refiner requires full_finetune")
     for key in ("repa_enable", "tread_enable", "blockskip_enable", "dit_block_skip_enable", "fbcache_enable",

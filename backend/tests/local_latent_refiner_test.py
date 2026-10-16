@@ -156,8 +156,9 @@ def test_affine_preconditioning_keeps_zero_gain_endpoint_without_division():
 
 
 def test_rank_and_axis_declarations_are_enforced():
+    assert spec(channels=10, width=3).width == 3
     with pytest.raises(ValueError, match="width"):
-        spec(channels=10, width=8)
+        spec(width=0)
     with pytest.raises(ValueError, match="future phases"):
         replace(spec(1, causal=True), patch=(2,))
     model = create_refiner(spec(), seed=1)

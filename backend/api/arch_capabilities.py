@@ -327,6 +327,7 @@ TRAINING_FEATURE_PARAMS: Dict[str, List[str]] = {
     "sensenova_train_fm_modules": ["sensenova_train_fm_modules"],
     "sensenova_train_generation_norms": ["sensenova_train_generation_norms"],
     "latent_refiner": ["latent_refiner", "latent_refiner_profile",
+                       "latent_refiner_width", "latent_refiner_resize_policy",
                        "latent_refiner_training_mode", "latent_refiner_lr_factor"],
     "sensenova_latent_refiner": [
         "sensenova_latent_refiner", "sensenova_refiner_width",

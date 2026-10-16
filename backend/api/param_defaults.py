@@ -3185,6 +3185,8 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     # External target-grid branch; attach is an explicit full-FT transition.
     "latent_refiner": "inherit",
     "latent_refiner_profile": "",
+    "latent_refiner_width": 0,
+    "latent_refiner_resize_policy": "preserve",
     "latent_refiner_training_mode": "joint",
     "latent_refiner_lr_factor": 1.0,
     # SenseNova's separate internal-coordinate refiner keeps its own contract.

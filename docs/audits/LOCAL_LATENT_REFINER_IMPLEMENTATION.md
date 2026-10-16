@@ -127,3 +127,35 @@ backendも指定のrestart APIで更新し、生成の`anima_partition`配信を
 16:08:47に後半のepoch 2、16:09:17に4、16:13:09に17で、refinerのGPU計算が主因ではなかった。
 残りは初回bufferのcaption/latent encode等。保存seedの早期復元、count専用計算、条件付きcache、
 preview進捗表示に改善余地がある。今回のrunではこれらのstartup最適化は変更していない。
+
+## 任意幅と途中変更の追加受入（2026-10-16）
+
+`latent_refiner_width`は任意の正整数を受け付け、奇数・target channel数未満も使用できる。
+後者は補正の出力rankを幅で制限する。0（既定）は保存幅を継承し、初回attach時だけpreset幅を使う。
+古い128/256 presetが設定に残っていても、0指定で保存幅を上書きしない。
+
+停止保存からの幅拡張は、旧channel、RMSの除数、clock embeddingの周波数を保持して初期予測を保存する。
+追加channelは初期activationを0とし、非ゼロreadoutを通して初回更新から勾配を受ける。
+縮小は`latent_refiner_resize_policy: truncate`の明示が必要で、先頭channelを残す非可逆な変更となる。
+既定の`preserve`は縮小を拒否する。
+
+変更はpending勾配のないoptimizer境界で受け付ける。重みとEMAを同じ写像で移し、
+refinerの43 parameter tensorだけoptimizer momentsを初期化して既存のfresh-parameter warmupを適用する。
+本体moments、global step、scheduler、data/RNGの継続状態は保持する。
+保存形式v2に移行履歴と正規化・clock寸法を記録し、旧v1も読み込める。
+次回以降の通常resumeは移行済みの重み・momentsをそのまま復元する。
+
+- CPU回帰134件と6 subtestが通過。API/default/OpenAPI/YAML、v1/v2 loader、拡張・縮小、
+  1D/2D/3D、複数回移行、EMA、active/parked/frozen optimizer state、破損・pending勾配の拒否を含む。
+- 変更backendは`py_compile`と実importが通り、CPU検証中のCUDA未初期化を確認した。
+  schema HTTP検証はASGI transportで実行し、稼働serverは変更していない。
+- GPUではrun 184の92000 stepの枝を読み取り専用で使い、128→193を検証した。
+  拡張直後の出力差はBF16で0、FP32最大絶対差2.39e-7、CPU/CUDA RNGは不変だった。
+- 実AdamW8bitで本体の量子化momentsを保持し、枝の43 tensorをfreshとして更新した。
+  追加channelの勾配を確認し、保存・再開後の次更新の最大parameter差は2.39e-8だった。
+  小格子での試験processのallocated peakは177,244,672 bytes（約169 MiB）。
+  公式Anima全体のstep費用や画質改善を測定したものではない。
+
+frontendの型、default配信、保存/編集復元、送信key、旧backend時の拒否、数値入力を静的確認した。
+ownerによるbuild/type-checkは未実施。run 184の幅・設定・学習は変更せず、backendもrestartしていない。
+新機能の配信には、学習停止後に通常のbackend restartが必要となる。

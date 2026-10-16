@@ -6,10 +6,14 @@
 
 ### 共通局所latent refiner（experimental）
 
-run-levelの`latent_refiner`（inherit/attach）、`latent_refiner_profile`、
+run-levelの`latent_refiner`（inherit/attach）、`latent_refiner_profile`、`latent_refiner_width`、
+`latent_refiner_resize_policy`（preserve/truncate）、
 `latent_refiner_training_mode`（joint/refiner_only/base_only）、`latent_refiner_lr_factor`を使う。
 初回portはnative Animaのv2 full-passthrough Full FTで、profileは
-`image_p2_k128_l4` / `image_p2_k256_l4`。defaultは`api/param_defaults.py`が所有する。
+`image_p2_l4`（任意幅）と旧presetの`image_p2_k128_l4` / `image_p2_k256_l4`。
+幅0は保存値を継承し、初回attachだけpresetを使う。正整数はoverrideする。奇数・target channel未満の低rank幅も指定できる。
+停止境界から拡張でき、縮小はtruncateを明示する。幅変更時は枝momentsだけをリセットして
+設定済みwarmupを適用し、本体momentsとscheduler位置を保持する。defaultは`api/param_defaults.py`が所有する。
 inheritでは保存構造を保持し、初回attachは明示profileとpending勾配のないoptimizer境界を要する。
 [共通契約](../../../docs/decisions/LOCAL_LATENT_REFINER_DESIGN.md)と
 [検証範囲](../../../docs/audits/LOCAL_LATENT_REFINER_IMPLEMENTATION.md)を参照する。

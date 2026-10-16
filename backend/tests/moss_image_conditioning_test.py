@@ -82,3 +82,27 @@ def test_bad_codec_shapes_refused():
     vae=SimpleNamespace(bn=SimpleNamespace(running_mean=torch.zeros(12)))
     with pytest.raises(ValueError):pack_latents(torch.zeros(1,3,3,4),vae)
     with pytest.raises(ValueError):unpack_latents(torch.zeros(1,8,2,2),vae)
+
+
+def test_actual_flux2_vae_encode_decode_and_gradient():
+    from diffusers import AutoencoderKLFlux2
+    from core.models.moss_image.conditioning import encode_images, decode_latents
+    torch.manual_seed(145)
+    vae=AutoencoderKLFlux2(in_channels=3,out_channels=3,
+        down_block_types=('DownEncoderBlock2D',)*4,up_block_types=('UpDecoderBlock2D',)*4,
+        block_out_channels=(8,8,8,8),decoder_block_out_channels=(8,8,8,8),
+        layers_per_block=1,latent_channels=2,norm_num_groups=8,sample_size=32).eval()
+    images=torch.randn(1,3,32,48)
+    mode=encode_images(vae,images,sample=False)
+    assert mode.shape==(1,8,2,3)
+    raw=vae.encode(images).latent_dist.mode()
+    assert torch.equal(mode,pack_latents(raw,vae))
+    first=encode_images(vae,images,generator=torch.Generator().manual_seed(9))
+    second=encode_images(vae,images,generator=torch.Generator().manual_seed(9))
+    assert torch.equal(first,second) and not torch.equal(mode,first)
+    packed=mode.detach().requires_grad_(True)
+    decoded=decode_latents(vae,packed)
+    expected=vae.decode(unpack_latents(packed,vae),return_dict=False)[0]
+    assert decoded.shape==images.shape and torch.equal(decoded,expected)
+    decoded.square().mean().backward()
+    assert packed.grad.abs().sum()>0 and torch.isfinite(packed.grad).all()

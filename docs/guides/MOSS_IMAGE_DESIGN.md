@@ -12,7 +12,7 @@ Pinned sources and the full intended scope are in
 | INT8 ConvRot | Actual Linear inventory; joint/text-refinement layers with K divisible by256; keep IO/time/modulation floating; strict marker/shape/positive-scale validation and FP32 scales | Official Base/SFT conversion and actual GPU validation |
 | Streaming acquisition | Revision/LFS SHA verification, task-owned staging, converted readback/hash, original deletion after replacement; idempotent rerun/corruption refusal tested against in-memory HTTP fixtures | Official download/deployment receipt |
 | TE / tokenizer / VAE | Qwen3.5 / AutoencoderKLFlux2 available; shared blob identities confirmed; unpadded thinking template and packed codec boundary match upstream with optional gradients | Shared local resolution, TE quantization/module inventory, prompt cache and production wiring |
-| Generation / metadata | Native reference pipeline vendored for comparison | Shared generation backend, operations, preview/cancel, metadata replay and UI |
+| Generation / metadata | Native Euler/CFG/SLG runtime matches upstream; latent img2img/masks, previews and shared cancellation verified | Production backend/API/UI, metadata replay, more samplers and actual-weight acceptance |
 | Training / options | Shared-spine integration and all-field feasibility review planned | Full/LoRA/ReLoRA/Control, per-field census, auxiliaries/memory/topology and restore evidence |
 | Frontend | No production capability declarations opened prematurely | Types/defaults/panels/training controls/static review; owner build/type-check |
 
@@ -62,7 +62,14 @@ and a black mask return source exactly; per-step masked source restoration also
 preserves keep-region previews. Shared cancellation unwinds before the next
 prediction. Nonfinite predictions and malformed dimensions/guidance are refused.
 
-Native/conditioning/runtime suites: **49 CPU cases pass**, with compilation,
+Native/conditioning/runtime suites: **50 CPU cases pass**, with compilation,
 real imports and no initialized CUDA context. This is a callable runtime
 foundation; API/backend/UI registration remains pending. No official-weight
 image generation or additional sampler support is inferred from these tests.
+
+
+A real tiny `AutoencoderKLFlux2` (four down/up stages,8x ratio,2 raw channels)
+also passes encode-mode, seeded posterior sampling, packed 8-channel geometry,
+32x48 RGB decode and nonzero finite decoder-to-latent gradients. This exercises
+the actual codec class, independently of the BatchNorm formula fixture, while
+remaining distinct from official VAE-weight quality acceptance.

@@ -197,7 +197,10 @@ class FullParameterTrainer(BaseTrainer):
 
     def _create_adapter(self):
         """Create model-specific Full Parameter adapter based on detected model type."""
-        if getattr(self, "is_ming_image_01", False):
+        if getattr(self, "is_moss_image", False):
+            from core.training.adapters.moss_image_adapter import MossImageFullParameterAdapter
+            self.adapter=MossImageFullParameterAdapter(self)
+        elif getattr(self, "is_ming_image_01", False):
             from core.models.ming_image_01.training_options import resolve_ownership
             self.ming_conditioner_trainable_groups, self.ming_conditioner_lrs = resolve_ownership(self.config)
             self.adapter = MingImage01FullParameterAdapter(self,

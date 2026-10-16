@@ -12,7 +12,7 @@ Pinned sources and the full intended scope are in
 | Conditioning | Real Qwen3.5 unpadded thinking-template encoding, shared FLUX.2 BN/outer-pack codec, local-only assembly | Prompt cache and optional TE training integration |
 | Generation | Production ModelLoader/manager, txt2img/img2img/inpaint/outpaint; native CFG/negative skip/positive SLG, ordinary LoRA, seed/batch, previews/cancel, phase CPU offload and VAE tiling | Additional shared samplers, Control/reference, caches, attention/memory/topology features |
 | API / metadata | Schema-owned native defaults/overlay; all four multipart endpoints and OpenAPI; PNG effective settings/provenance and gallery replay | Live branch REST/UI acceptance; shared feature expansion |
-| Training / options | LoRA/Full adapter updates and single/sharded export foundations verified; official Base GPU LoRA update/restore/frozen hash proof; API still refuses MOSS training before run creation | Shared trainer/dataset wiring, ReLoRA/Control, per-field census, auxiliaries/memory/topology and stochastic resume proof |
+| Training / options | Staged shared LoRA/Full trainer, image dataset update/save, four encoding modes and optimizer continuation pass CPU tests; official Base GPU LoRA adapter proof; public methods remain refused | Native samples, exact stochastic resume, ReLoRA/Control, per-field census, auxiliaries/memory/topology and public API/UI acceptance |
 | Frontend | Four panels, native controls with validation, schema defaults, transport/queue/replay and model-switch static review | Owner build/type-check and interactive acceptance |
 
 ## Production generation wiring
@@ -51,6 +51,39 @@ LoRA branch; no alternate adapter algebra is introduced. This opens ordinary
 adapter generation, while the public training API remains gated until shared
 spine integration. Full packed-base training requires the existing explicit
 `full_finetune_dequantize_int8_base` option; it never attempts to train INT8 codes.
+
+## Staged shared training handler
+
+The registry now has18 handlers, including staged MOSS. Its public training
+methods remain closed in `TRAINING_UNSUPPORTED` and the request validator;
+CPU acceptance tests explicitly open only their local test instance.
+`moss_image_ops.train_step` uses FP32 flow mixing, target `noise-clean`, native
+model time `1000*sigma`, shared MNT noise, reconstruction-loss mixing and per-item
+concept diagnostics. Independent formulas and parameter gradients match within
+FP32 tolerance1e-6. Conditioner/codec seams match the existing shared helpers.
+
+**109 Python cases plus54 training-capability/CFG-null cases pass**, with real
+imports, compilation and CPU CUDA-uninitialized assertions. The native suite
+also includes11 Node cases.
+
+The actual shared Full/LoRA trainers update and save from a two-image, unequal
+caption-length dataset with valid padded masks under four encoding combinations:
+GPU on-the-fly, swap, pre-encoded caches and CPU text prefetch. Both restore a
+step1 checkpoint's optimizer moments and continue to step2, retaining scheduler
+and applied-update counts. This proves functional continuation, **not exact
+stochastic trajectory equivalence**: torch/CUDA/NumPy RNG, pending gradients and
+batch-boundary cache state still need a complete contract and test.
+The broad pre-existing velocity-declaration AST suite is not green for unrelated
+YuE2 native-loop imports (and, when that parser is adapted diagnostically,
+Chimera indirect target helpers). Those production modules and the test are left
+unchanged. The MOSS declaration is independently checked against its native
+target construction, and x0 recovery reads the handler sign through the common
+`predict_x0` helper.
+
+Scheduled training samples, non-native attention, block swap and concept ordering
+are still refused or staged. The existing common samplers, crop/REPA, guidance,
+VAE swaps and topology features must be wired/evaluated individually before the
+public methods open; the handler registration alone does not enable them.
 
 ## Foundation verification
 

@@ -1,0 +1,56 @@
+"""Staged MOSS shared-trainer handler; API methods remain closed until acceptance."""
+from core.training.arch.base_arch import (ArchHandler,declare_adapter_capability,
+    PHASE2_PENDING,QUANTIZED_ADDITIVE_PENDING)
+from core.models.components.wiring import MOSS_IMAGE_WIRING
+
+
+class MossImageArchHandler(ArchHandler):
+    name='moss_image'
+    wiring=MOSS_IMAGE_WIRING
+    adapter_capability=declare_adapter_capability('moss_image',additive_family=True,
+        initial_dora='deferred',additive_reason=PHASE2_PENDING,quantized_base_reason=QUANTIZED_ADDITIVE_PENDING)
+    pixel_align=16
+    timestep_convention='t0'
+    velocity_sign='eps_minus_x0'
+    consumes_reconstruction_loss_weight=True
+
+    def __init__(self,trainer=None):
+        super().__init__(trainer)
+        if trainer is not None and hasattr(trainer,'wiring'):self.wiring=trainer.wiring
+
+    def lora_adapter_class(self):
+        from core.training.adapters.moss_image_adapter import MossImageLoRAAdapter
+        return MossImageLoRAAdapter
+
+    def load_components(self,trainer):
+        from core.training.ops.moss_image_ops import load_components
+        return load_components(trainer)
+
+    def setup_block_swap(self,trainer):
+        from core.training.ops.moss_image_ops import setup_block_swap
+        return setup_block_swap(trainer)
+
+    def setup_attention_backend(self,trainer):
+        from core.training.ops.moss_image_ops import setup_attention_backend
+        return setup_attention_backend(trainer)
+
+    def depth_blocks(self,trainer):return trainer.transformer.layers
+
+    def encode_prompt(self,trainer,prompt,*,requires_grad=False):
+        from core.training.ops.moss_image_ops import encode_prompt
+        return encode_prompt(trainer,prompt,requires_grad=requires_grad)
+
+    def vae_encode(self,trainer,image_tensor,**kwargs):
+        from core.training.ops.moss_image_ops import vae_encode
+        return vae_encode(trainer,image_tensor,**kwargs)
+
+    def vae_decode(self,trainer,latents,**kwargs):
+        from core.training.ops.moss_image_ops import vae_decode
+        return vae_decode(trainer,latents,**kwargs)
+
+    def train_step(self,trainer,ctx):
+        from core.training.ops import moss_image_ops
+        return moss_image_ops.train_step(trainer,ctx)
+
+    def sample(self,trainer,sample_ctx):
+        raise ValueError('MOSS scheduled training samples are not connected yet')

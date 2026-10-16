@@ -24,6 +24,8 @@ for _arch in ("ltx2", "minimax_h3", "acestep"):
 CONCEPT_ORDER_SUPPORT["yue2"] = ConceptOrderSupport(False,
     "YuE2's token-native ABC loop has no occurrence-aware concept batch plan or caption encoder")
 
+CONCEPT_ORDER_SUPPORT['moss_image'] = ConceptOrderSupport(False,'MOSS shared-loop acceptance is pending')
+
 
 def validate_concept_order(arch, config, *, text_encoding_mode, datasets=(), dataset_configs=(), training_method=None):
     if config is None:

@@ -249,6 +249,8 @@ def _add_training_unsupported(arch: str, method: str, reason: str) -> None:
 # The training methods `training_method` can name (the vae_decoder form is a
 # separate config surface and is not filtered from these tables).
 TRAINING_METHODS = ("lora", "relora", "full_finetune", "controlnet")
+for _method in TRAINING_METHODS:
+    _add_training_unsupported('moss_image',_method,'MOSS shared training loop integration is pending')
 
 for _method in ("relora", "controlnet"):
     _add_training_unsupported("ming_image_01", _method,
@@ -262,7 +264,7 @@ for _method in ("relora", "controlnet"):
 TRAINING_DECLARED_ARCHS = frozenset({
     "sd15", "sdxl", "zimage", "anima", "lens", "ideogram4", "minit2i",
     "krea2", "qwen_image_21", "flux2", "ltx2", "minimax_h3", "acestep", "sensenova",
-    "sensenova_sdxl_chimera", "yue2", "ming_image_01",
+    "sensenova_sdxl_chimera", "yue2", "ming_image_01", "moss_image",
 })
 
 # ---------------------------------------------------------------------------

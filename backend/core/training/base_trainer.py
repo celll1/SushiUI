@@ -3367,6 +3367,7 @@ class BaseTrainer(ABC):
         self.is_krea2 = (model_type == "krea2")
         self.is_qwen_image_21 = (model_type == "qwen_image_21")
         self.is_ming_image_01 = (model_type == "ming_image_01")
+        self.is_moss_image = (model_type == "moss_image")
         self.is_ltx2 = (model_type == "ltx2")
         self.is_minimax_h3 = (model_type == "minimax_h3")
         self.is_acestep = (model_type == "acestep")
@@ -3388,7 +3389,10 @@ class BaseTrainer(ABC):
             minit2i_ops, krea2_ops, qwen_image_21_ops, flux2_ops, ltx2_ops, acestep_ops,
             minimax_h3_ops, sensenova_ops, sensenova_sdxl_chimera_ops, yue2_ops,
         )
-        if self.is_ming_image_01:
+        if self.is_moss_image:
+            from core.training.ops.moss_image_ops import load_components
+            load_components(self)
+        elif self.is_ming_image_01:
             from core.training.ops import ming_image_01_ops
             ming_image_01_ops.load_components(self)
         elif self.is_yue2:
@@ -4475,6 +4479,7 @@ class BaseTrainer(ABC):
         self.is_krea2 = (model_type == "krea2")
         self.is_qwen_image_21 = (model_type == "qwen_image_21")
         self.is_ming_image_01 = (model_type == "ming_image_01")
+        self.is_moss_image = (model_type == "moss_image")
         self.is_ltx2 = (model_type == "ltx2")
         self.is_minimax_h3 = (model_type == "minimax_h3")
         self.is_acestep = (model_type == "acestep")
@@ -4487,6 +4492,12 @@ class BaseTrainer(ABC):
             self.model_path = checkpoint_path
             from core.training.ops import ideogram4_ops
             ideogram4_ops.load_components(self)
+            return
+
+        if self.is_moss_image:
+            self.model_path=checkpoint_path
+            from core.training.ops.moss_image_ops import load_components
+            load_components(self)
             return
 
         if self.is_ming_image_01:
@@ -10077,6 +10088,8 @@ class BaseTrainer(ABC):
             return self.arch.encode_prompt(
                 self, caption, requires_grad=requires_grad
             )
+        elif self.is_moss_image:
+            return self.arch.encode_prompt(self,caption,requires_grad=requires_grad)
         elif self.is_lens:
             return self.encode_prompt_lens(caption)
         elif self.is_ideogram4:
@@ -10406,7 +10419,7 @@ class BaseTrainer(ABC):
         if move_with_mutable_conductors(
                 self._main_model_module(), self.device, self._layer_offload_conductors()):
             return
-        if self.is_zimage or self.is_anima or self.is_lens or self.is_ideogram4 or self.is_minit2i or self.is_krea2 or self.is_qwen_image_21 or self.is_ltx2 or self.is_acestep or self.is_minimax_h3 or self.is_sensenova:
+        if getattr(self,"is_moss_image",False) or self.is_zimage or self.is_anima or self.is_lens or self.is_ideogram4 or self.is_minit2i or self.is_krea2 or self.is_qwen_image_21 or self.is_ltx2 or self.is_acestep or self.is_minimax_h3 or self.is_sensenova:
             if self.transformer_original is not None:
                 self.transformer_original.to(self.device)
         else:
@@ -10432,7 +10445,7 @@ class BaseTrainer(ABC):
                 self._main_model_module(), "cpu", self._layer_offload_conductors()):
             torch.cuda.empty_cache()
             return
-        if self.is_zimage or self.is_anima or self.is_lens or self.is_ideogram4 or self.is_minit2i or self.is_krea2 or self.is_qwen_image_21 or self.is_ltx2 or self.is_acestep or self.is_minimax_h3 or self.is_sensenova:
+        if getattr(self,"is_moss_image",False) or self.is_zimage or self.is_anima or self.is_lens or self.is_ideogram4 or self.is_minit2i or self.is_krea2 or self.is_qwen_image_21 or self.is_ltx2 or self.is_acestep or self.is_minimax_h3 or self.is_sensenova:
             if self.transformer_original is not None:
                 self.transformer_original.to("cpu")
         else:
@@ -10483,7 +10496,7 @@ class BaseTrainer(ABC):
         """Return the main module for device and optimizer-state ownership."""
         if getattr(self, "is_ming_image_01", False):
             return self.ming_image_01_components.transformer
-        if self.is_zimage or self.is_anima or self.is_lens or self.is_ideogram4 or self.is_minit2i or self.is_krea2 or self.is_qwen_image_21 or self.is_ltx2 or self.is_acestep or self.is_minimax_h3 or self.is_sensenova:
+        if getattr(self,"is_moss_image",False) or self.is_zimage or self.is_anima or self.is_lens or self.is_ideogram4 or self.is_minit2i or self.is_krea2 or self.is_qwen_image_21 or self.is_ltx2 or self.is_acestep or self.is_minimax_h3 or self.is_sensenova:
             return getattr(self, "transformer_original", None)
         return getattr(self, "unet", None)
 
@@ -12343,7 +12356,12 @@ class BaseTrainer(ABC):
                     cfg_drop_mask=cfg_drop_mask,
                 )
         # Forward pass (architecture-specific)
-        if getattr(self, "is_ming_image_01", False):
+        if getattr(self, "is_moss_image", False):
+            from core.training.arch.base_arch import TrainStepContext
+            ctx=TrainStepContext(latents=mnt_latents,text_embeddings=mnt_text_embeddings,
+                attention_mask=mnt_attention_mask,timesteps=timesteps,cfg_drop_mask=cfg_drop_mask)
+            loss,pred_loss,recon_loss=self.arch.train_step(self,ctx)
+        elif getattr(self, "is_ming_image_01", False):
             from core.models.ming_image_01.training_data import native_step_batch
             from core.training.arch.base_arch import TrainStepContext
             native_batch = native_step_batch(mnt_latents, mnt_text_embeddings,
@@ -15544,7 +15562,7 @@ class BaseTrainer(ABC):
                     caption_hash = self._text_cache_key(caption, lyrics)
                     embeds_path = cache_dir / f"{caption_hash}_embeds.pt"
 
-                    if self.is_zimage or self.is_lens or self.is_ideogram4 or self.is_minit2i or self.is_krea2 or self.is_qwen_image_21:
+                    if getattr(self,"is_moss_image",False) or self.is_zimage or self.is_lens or self.is_ideogram4 or self.is_minit2i or self.is_krea2 or self.is_qwen_image_21:
                         auxiliary_path = cache_dir / f"{caption_hash}_mask.pt"
                     elif self.is_ltx2:
                         # LTX-2.3 aux is a dict {audio_text_embedding, mask, fps};
@@ -15604,7 +15622,7 @@ class BaseTrainer(ABC):
                         try:
                             torch.save(embeds_cpu, embeds_path)
 
-                            if (self.is_zimage or self.is_lens or self.is_ideogram4 or self.is_minit2i or self.is_krea2 or self.is_qwen_image_21) and auxiliary_cpu is not None:
+                            if (getattr(self,"is_moss_image",False) or self.is_zimage or self.is_lens or self.is_ideogram4 or self.is_minit2i or self.is_krea2 or self.is_qwen_image_21) and auxiliary_cpu is not None:
                                 mask_path = cache_dir / f"{caption_hash}_mask.pt"
                                 torch.save(auxiliary_cpu, mask_path)
                             elif self.is_ltx2 and auxiliary_cpu is not None:
@@ -15676,7 +15694,7 @@ class BaseTrainer(ABC):
         caption_hash = self._text_cache_key(caption, lyrics)
         embeds_path = cache_dir / f"{caption_hash}_embeds.pt"
 
-        if self.is_zimage or self.is_lens or self.is_ideogram4 or self.is_minit2i or self.is_krea2 or self.is_qwen_image_21:
+        if getattr(self,"is_moss_image",False) or self.is_zimage or self.is_lens or self.is_ideogram4 or self.is_minit2i or self.is_krea2 or self.is_qwen_image_21:
             auxiliary_path = cache_dir / f"{caption_hash}_mask.pt"
         elif self.is_ltx2:
             auxiliary_path = cache_dir / f"{caption_hash}_ltx2aux.pt"
@@ -19399,7 +19417,7 @@ class BaseTrainer(ABC):
                                         print(f"{self.log_prefix}   Expected: [1, 3, {height}, {width}]  Got: {list(latent.shape)}")
                                         print(f"{self.log_prefix}   Regenerating latent...")
                                         latent = self._regenerate_single_latent(item["image_path"], width, height, cache, latent_caches)
-                                elif self.is_flux2:
+                                elif self.is_flux2 or self.is_moss_image:
                                     stride=self.wiring.vae_scale_factor*2
                                     expected=(1,self.wiring.latent_channels*4,height//stride,width//stride)
                                     if tuple(latent.shape)!=expected:
@@ -19977,7 +19995,7 @@ class BaseTrainer(ABC):
                     if _te_recompute_per_mnt:
                         # Placeholders only -- the MNT loop rebuilds aux per iteration.
                         pass
-                    elif self.is_zimage or self.is_lens or self.is_ideogram4 or self.is_minit2i or self.is_krea2 or self.is_qwen_image_21:
+                    elif getattr(self,"is_moss_image",False) or self.is_zimage or self.is_lens or self.is_ideogram4 or self.is_minit2i or self.is_krea2 or self.is_qwen_image_21:
                         attention_mask = self._collate_text_masks(
                             auxiliary_data_list, text_seq_len
                         )
@@ -20317,7 +20335,7 @@ class BaseTrainer(ABC):
                                     mnt_auxiliary_data_list, mnt_text_seq_len
                                 )
                                 mnt_pooled_embeddings = None
-                            elif self.is_lens or self.is_ideogram4 or self.is_minit2i or self.is_krea2 or self.is_qwen_image_21:
+                            elif getattr(self,"is_moss_image",False) or self.is_lens or self.is_ideogram4 or self.is_minit2i or self.is_krea2 or self.is_qwen_image_21:
                                 # encoder_mask per sample: [L] → stacked to [B, L]
                                 mnt_attention_mask = self._collate_text_masks(
                                     mnt_auxiliary_data_list, mnt_text_seq_len

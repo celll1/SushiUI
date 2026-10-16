@@ -8,7 +8,7 @@ MiniMax Music 3, YuE2). `ModelType` in `backend/core/model_loader.py` is the
 authoritative generation list. `ARCH_REGISTRY` in
 `backend/core/training/arch/__init__.py` is the authoritative
 *training-capable* list (a module-level assertion pins it against the
-trainer's cache-namespace keys) — it has 17 entries; MiniMax Music 3 is
+trainer's cache-namespace keys) — it has 18 entries, including staged MOSS; MiniMax Music 3 is
 generation-only; MOSS training remains pending, while YuE2 exposes ABC-planner LoRA only. See
 `docs/guides/MINIMAX_MUSIC3_DESIGN.md` and the
 `yue2` row in `docs/guides/MODEL_FACTS.md` for those boundaries.
@@ -20,7 +20,7 @@ Ming-Image 0.1 has native Design/Layer generation and package inspection
 (`ModelType` has 19 entries). Native CPU integration is verified; official-weight
 GPU acceptance and the common trainer remain pending. See
 `docs/guides/MING_IMAGE_01_DESIGN.md`. Layer's frame axis denotes ordered RGBA
-image layers, not video; the training registry still has 16 handlers.
+image layers, not video; the training registry has 18 handlers, including staged MOSS.
 
 ## Directory tree (top 2 levels + key `backend/core` modules)
 

@@ -1,0 +1,98 @@
+"""MOSS native flow loss and encoding seams for the shared trainer."""
+from contextlib import nullcontext
+import torch
+from core.training.mnt import training_noise_like
+from core.models.moss_image.conditioning import encode_prompts,encode_images,decode_latents
+
+
+def encode_prompt(trainer,prompt,*,requires_grad=False):
+    device=next(trainer.text_encoder.parameters()).device
+    from api.param_defaults import MOSS_IMAGE_OPTIONS
+    embeds,mask=encode_prompts(trainer.text_encoder,trainer.tokenizer,[prompt],device=device,
+        max_sequence_length=MOSS_IMAGE_OPTIONS['max_sequence_length'],requires_grad=requires_grad)
+    return (embeds,mask[0]) if requires_grad else (embeds.detach().cpu(),mask[0].detach().cpu())
+
+
+def vae_encode(trainer,image_tensor,**_kwargs):
+    if image_tensor.ndim==3:image_tensor=image_tensor.unsqueeze(0)
+    return encode_images(trainer.vae,image_tensor,sample=True)
+
+
+def vae_decode(trainer,latents,**_kwargs):
+    return decode_latents(trainer.vae,latents)
+
+
+def train_step(trainer,ctx):
+    clean=ctx.latents.to(device=trainer.device,dtype=torch.float32)
+    if clean.ndim!=4 or clean.shape[1]!=trainer.transformer.config.latent_channels:
+        raise ValueError('MOSS training requires packed BCHW latents matching the model')
+    if not torch.isfinite(clean).all():raise ValueError('MOSS clean latents must be finite')
+    sigma=ctx.timesteps
+    if sigma is None:
+        sampler=getattr(trainer,'timestep_sampler',None)
+        sigma=sampler.sample(clean.shape[0],trainer.device) if sampler is not None else torch.rand(clean.shape[0],device=trainer.device)
+    sigma=sigma.to(device=trainer.device,dtype=torch.float32)
+    if sigma.shape!=(clean.shape[0],) or not torch.isfinite(sigma).all() or torch.any((sigma<0)|(sigma>1)):
+        raise ValueError('MOSS timesteps must be finite [B] noise fractions in [0,1]')
+    weight=float(trainer.reconstruction_loss_weight)
+    if not 0<=weight<=1:raise ValueError('MOSS reconstruction loss weight must be in [0,1]')
+    noise=training_noise_like(trainer,clean)
+    if not torch.isfinite(noise).all():raise ValueError('MOSS training noise must be finite')
+    fraction=sigma[:,None,None,None]
+    noisy=(1-fraction)*clean+fraction*noise
+    target=noise-clean
+    embeds=ctx.text_embeddings.to(device=trainer.device,dtype=trainer.training_dtype)
+    mask=ctx.attention_mask.to(device=trainer.device) if ctx.attention_mask is not None else None
+    precision=torch.autocast(device_type=torch.device(trainer.device).type,dtype=trainer.training_dtype) if trainer.mixed_precision else nullcontext()
+    # Native inference passes scheduler time (1000*sigma), not the unit noise fraction.
+    with precision:
+        prediction=trainer.transformer(noisy,sigma*1000,embeds,mask).sample.float()
+    if not torch.isfinite(prediction).all():raise ValueError('MOSS training prediction is nonfinite')
+    per_item=(prediction-target).square().flatten(1).mean(1)
+    prediction_loss=per_item.mean()
+    with torch.set_grad_enabled(weight>0):
+        from core.training.ops.x0_recovery import predict_x0
+        from core.training.arch.moss_image import MossImageArchHandler
+        recovered=predict_x0('flow','velocity',noisy,prediction,sigma,
+            velocity_sign=MossImageArchHandler.velocity_sign)
+        per_item_recon=(recovered-clean).square().flatten(1).mean(1)
+        reconstruction=per_item_recon.mean()
+    loss=(1-weight)*prediction_loss+weight*reconstruction
+    if getattr(trainer,'_collect_concept_sample_loss',False):
+        trainer._pending_concept_sample_loss=((1-weight)*per_item+weight*per_item_recon).detach()
+    trainer._last_loss_per_sample=per_item.detach()
+    return loss,prediction_loss.detach(),reconstruction.detach()
+
+
+def load_components(trainer):
+    from core.models.moss_image.loader import load_components as native_load
+    from core.models.components.wiring import MOSS_IMAGE_WIRING
+    components=native_load(trainer.model_path,torch_dtype=trainer.weight_dtype)
+    for name in ('transformer','text_encoder','tokenizer','vae','scheduler'):setattr(trainer,name,components[name])
+    trainer.transformer_original=trainer.transformer
+    trainer.transformer_uncond=None
+    trainer.unet=None
+    trainer.text_encoder_2=None
+    trainer.tokenizer_2=None
+    trainer.t5_tokenizer=None
+    trainer.noise_scheduler=trainer.scheduler
+    trainer.moss_image_component_paths=components['component_paths']
+    trainer.moss_image_provenance=components['provenance']
+    trainer.vae_dtype=torch.float32
+    trainer.vae_latent_channels=trainer.vae.config.latent_channels
+    trainer.wiring=MOSS_IMAGE_WIRING.replace(te_out_dim=trainer.transformer.config.text_dim,
+        latent_channels=trainer.vae_latent_channels)
+    for name in ('transformer','text_encoder','vae'):components[name].requires_grad_(False).eval()
+    trainer.layer_offload_conductor=None
+    setup_attention_backend(trainer)
+
+
+def setup_attention_backend(trainer):
+    if trainer._resolve_training_backend(trainer.attention_backend)!='native':
+        raise ValueError('MOSS training attention currently requires native SDPA')
+
+
+def setup_block_swap(trainer):
+    if trainer.blocks_to_swap:
+        raise ValueError('MOSS block swap is not connected yet')
+    trainer.layer_offload_conductor=None

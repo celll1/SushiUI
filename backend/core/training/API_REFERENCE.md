@@ -2025,3 +2025,17 @@ the existing `attention_type`, supports Sage inference, and records actual
 backend execution/fallback through the shared gallery metadata. The external
 Qwen encoder retains Transformers SDPA. See `docs/audits/MOSS_IMAGE_ATTENTION_2026_10.md`
 for measured CUDA dtype/topology coverage and remaining quality acceptance.
+
+
+MOSS `hybrid_unet_ssdit` supports fixed-width learned convolutions, boundary
+corrections/full-rank fusion and compressed skips on native and parent grids.
+The existing hybrid builder can retain the exact base topology with default
+modules. New final projections start at zero. Full and LoRA training own all
+selected structural parameters; LoRA artifacts carry the complete
+`rewiring_modules` payload. Parent LoRA and Control inherit an equipped checkpoint
+without topology edits. Structural adapters require strength1 with no step
+modulation. Shared GPU/CPU/recomputed skip storage and global module checkpointing
+are supported; joint-block checkpoint prefix semantics are retained. Training
+Block Swap, ReLoRA and native-teacher fitting remain refused/unconnected for this
+port. Generation block swap supports hybrid grids with correction modules
+resident. See `docs/audits/MOSS_IMAGE_HYBRID_2026_10.md`.

@@ -3978,7 +3978,7 @@ paths:
                   hybrid_default_spec:
                     allOf: [{$ref: '#/components/schemas/DiTRewiringSpec'}]
                     nullable: true
-                    description: Opt-in experimental hybrid preset for Anima, Ming and Qwen 2.1; does not replace an existing default or inherited checkpoint.
+                    description: Opt-in experimental hybrid preset for Anima, Ming, Qwen 2.1 and MOSS; does not replace an existing default or inherited checkpoint.
                   hybrid_candidates:
                     type: array
                     description: Explicit opt-in measured graph candidates for matching native layouts. These contain geometry only, not fitted weights or a quality guarantee; absent or empty when none matches. Existing defaults and inherited checkpoints are unchanged.
@@ -12536,7 +12536,7 @@ components:
             schema_version: {enum: [2]}
             method: {enum: [hybrid_unet_ssdit]}
             architecture: {enum: [anima, ming_image_01, qwen_image_21]}
-          description: Experimental fixed-width Anima/Ming/Qwen 2.1 hybrid for full-parameter training. Ming layer grids use independent spatial convolutions. Partition planning includes convolution context and full-canvas positions; full-frame attention equivalence is not promised. Editor integration remains under development.
+          description: Experimental fixed-width Anima/Ming/Qwen 2.1/MOSS hybrid for full-parameter and supported LoRA training. MOSS supports topology-preserving parent additions and equipped LoRA/Control inheritance; ReLoRA and training Block Swap remain refused. Ming layer grids use independent spatial convolutions. Partition planning includes convolution context and full-canvas positions; full-frame attention equivalence is not promised. Editor integration remains under development.
     HybridDiTBoundary:
       type: object
       additionalProperties: false

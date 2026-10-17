@@ -23,7 +23,8 @@ layers left resident by block swap.
 MOSS generation combines phase offload with immutable joint-block streaming through
 `FrozenModuleOffloadConductor`. It installs after LoRA/structural adapters and
 cleans up before adapter rollback, covering all four image operations and
-native/gated/parent grids. CUDA and a count below native depth are required;
+native/gated/parent and learned hybrid grids. Hybrid corrections remain resident;
+mutable hybrid training swap remains refused. CUDA and a count below native depth are required;
 zero is a no-op. Official SFT 1024px/50-step generation with 32 swapped blocks
 produced the resident PNG hash; the text-encoder phase still sets whole-run peak
 memory. See `docs/audits/MOSS_IMAGE_GPU_GENERATION_2026_10.md`.

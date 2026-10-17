@@ -48,6 +48,11 @@ def install(tmp_path,profile):
         source.write_bytes(packed.read_bytes())
     result=load_components(tmp_path/'base',torch_dtype=torch.float32)
     model=result['transformer']
+    if profile in ('hybrid','parent_hybrid'):
+        from moss_image_hybrid_test import graph
+        restore_topology(model,graph(model,profile=='parent_hybrid'))
+        with torch.no_grad():
+            for value in model.rewiring_modules.parameters():value.add_(torch.randn_like(value)*.001)
     if profile in ('gated','parent'):
         from moss_image_parent_grid_test import parent_spec
         restore_topology(model,parent_spec(model) if profile=='parent' else topology(model))
@@ -103,7 +108,7 @@ def assert_restored(owner,before,hooks):
     assert all(p.device.type=='cpu' for name in ('transformer','text_encoder','vae') for p in owner.moss_image_components[name].parameters())
 
 
-@pytest.mark.parametrize('profile',['native','gated','parent','packed'])
+@pytest.mark.parametrize('profile',['native','gated','parent','packed','hybrid','parent_hybrid'])
 @pytest.mark.parametrize('operation',['txt','img','mask','out'])
 @pytest.mark.parametrize('pinned',[False,True])
 def test_production_streaming_matches_resident_with_lora_control_and_cfg(tmp_path,monkeypatch,profile,operation,pinned,cuda=False):

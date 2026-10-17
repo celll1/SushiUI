@@ -65,6 +65,8 @@ class TopologyTransaction:
         self.base=getattr(model,'_residual_unet_spec',None)
         self.original=getattr(model,'rewiring_preservation',None)
         self.required=resolve_adapter_topology(model,files,validate_topology_identity,preservation_payload=True)
+        from core.rewiring.adapters import HybridPayloadTransaction
+        self.hybrid=HybridPayloadTransaction(model,files,self.required,restore_topology)
         self.prepared=None
         owners=[]
         for file in files:
@@ -93,6 +95,7 @@ class TopologyTransaction:
     def install(self):
         self.installed=True
         try:
+            self.hybrid.install()
             if self.prepared is not None:self.model.rewiring_preservation=self.prepared
             restore_topology(self.model,self.required)
         except BaseException:
@@ -103,6 +106,7 @@ class TopologyTransaction:
         if self.original is not None:self.model.rewiring_preservation=self.original
         elif hasattr(self.model,'rewiring_preservation'):del self.model.rewiring_preservation
         restore_topology(self.model,self.base)
+        self.hybrid.restore()
         self.installed=False
 
 

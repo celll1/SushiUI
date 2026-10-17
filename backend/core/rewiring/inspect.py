@@ -425,7 +425,9 @@ def _inspect_moss(path):
                 regions=[dict(region,down='avg_pool',up='nearest') for region in value['regions']],parent_grid=spec['parent_grid'])
         if initial is not None:initial=parent_template(initial)
         if default is not None:default=parent_template(default)
+    from .hybrid_spec import default_hybrid_spec
+    hybrid=default_hybrid_spec(spec or default or initial,{'main':config['dim']}) if spec or default or initial else None
     return dict(architecture='moss_image',streams=streams,base_config_sha256=digest(config),
         block_layout_sha256=digest(streams),topology=spec,topology_sha256=None if spec is None else digest(spec),
-        default_spec=default,initial_spec=initial,hybrid_default_spec=None,latent_scale_factor=16,pixel_alignment=16,
+        default_spec=default,initial_spec=initial,hybrid_default_spec=hybrid,latent_scale_factor=16,pixel_alignment=16,
         parameter_counts=adapter.parameter_counts(config,spec))

@@ -32,7 +32,7 @@ def main():
     torch.cuda.reset_peak_memory_stats();started=time.monotonic()
     result=pytest.main(['-q',str(root/'backend/tests/moss_image_generation_offload_test.py'),str(root/'backend/tests/moss_image_parent_context_test.py'),'-x'])
     assert all(conductor._closed and not conductor.hook_handles for conductor in conductors)
-    receipt=dict(scope='tiny actual MOSS/Qwen/Flux2 production txt2img/img2img/inpaint/outpaint, native/gated/parent/ConvRot, LoRA+Control+CFG/SLG, immutable streaming/resident parity, pinned/ring1/2, exception/cancellation rollback; not official-weight acceptance',
+    receipt=dict(scope='tiny actual MOSS/Qwen/Flux2 production txt2img/img2img/inpaint/outpaint, native/gated/parent/plain-hybrid/parent-hybrid/ConvRot, LoRA+Control+CFG/SLG, immutable streaming/resident parity, pinned/ring1/2, exception/cancellation rollback; not official-weight acceptance',
         pytest_exit=result,conductors=len(conductors),seconds=time.monotonic()-started,
         peak_allocated=torch.cuda.max_memory_allocated(),peak_reserved=torch.cuda.max_memory_reserved(),
         device=torch.cuda.get_device_name(),owner_before=before,owner_after=owner_state())

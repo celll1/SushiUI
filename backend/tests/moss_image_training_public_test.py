@@ -297,7 +297,8 @@ def test_topology_inspection_and_parameter_counts_use_headers_and_native_config(
     assert info['architecture']=='moss_image' and info['streams']==[dict(name='main',block_count=4)]
     assert info['parameter_counts']['total']==sum(value.numel() for value in model.parameters())
     assert info['initial_spec']['architecture']=='moss_image'
-    assert info['hybrid_default_spec'] is None
+    assert info['hybrid_default_spec']['method']=='hybrid_unet_ssdit'
+    assert info['hybrid_default_spec']['stream_widths']=={'main':model.config.dim}
     assert not torch.cuda.is_initialized()
 
 @pytest.mark.parametrize('rejection',[None,'missing','wrong_base','wrong_rank','wrong_artifact','wrong_state','zero_state','wrong_recipe'])

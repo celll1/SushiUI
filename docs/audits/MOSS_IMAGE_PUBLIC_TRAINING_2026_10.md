@@ -780,3 +780,11 @@ caption-refinement/joint blocks through the shared attention conduit. The
 FP16/BF16 cases, checkpointed backward and per-request observed-backend metadata.
 Sage training and structural SLA remain refused; the external Qwen encoder is
 unchanged. This supersedes the earlier non-native-attention refusal above.
+
+
+## Learned hybrid follow-up
+
+The [hybrid audit](MOSS_IMAGE_HYBRID_2026_10.md) supersedes the earlier learned
+module boundary. Shared-main parent additions now support MOSS native/parent
+Full and ordinary LoRA structural payloads, plus equipped Control inheritance.
+Training ReLoRA/Block Swap and official-weight hybrid quality remain pending.

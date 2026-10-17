@@ -14,8 +14,8 @@ def native_config(config):
 def validate_topology_identity(spec,config):
     config=native_config(config)
     spec=validate_model_identity(spec,'moss_image',[dict(name='main',block_count=config['num_layers'])],config)
-    if spec['method']!='residual_delta_unet':
-        raise ValueError('MOSS currently supports residual-delta U-Net; learned hybrid modules are pending')
+    if spec['method']=='hybrid_unet_ssdit' and spec['stream_widths']!={'main':config['dim']}:
+        raise ValueError('MOSS hybrid stream width differs from native blocks')
     if spec.get('parent_grid'):
         from core.models.components.parent_grid import ParentGrid
         if config['latent_channels']%4 or ParentGrid.read(spec['parent_grid']).dimensions!=2:
@@ -41,14 +41,31 @@ def restore_topology(model,spec):
     from core.rewiring.preservation import install
     if spec is not None:spec=validate_topology_identity(spec,model)
     install(model,spec)
-    if spec is None:model.__dict__.pop('_residual_unet_spec',None)
-    else:model._residual_unet_spec=spec
+    if spec is None:
+        model.__dict__.pop('_residual_unet_spec',None)
+        model.__dict__.pop('_hybrid_initialization',None)
+        if hasattr(model,'rewiring_modules'):del model.rewiring_modules
+    else:
+        if spec['method']=='hybrid_unet_ssdit':
+            from core.rewiring.hybrid_modules import HybridModules
+            existing=getattr(model,'rewiring_modules',None)
+            if existing is None:
+                reference=next(model.parameters())
+                with torch.device(reference.device):model.add_module('rewiring_modules',HybridModules(spec).to(dtype=reference.dtype))
+            elif existing.declaration['module_layout_sha256']!=spec['module_layout_sha256']:
+                raise ValueError('Changing MOSS hybrid modules requires an explicit fresh model')
+            else:existing.declaration=spec
+        elif hasattr(model,'rewiring_modules'):
+            del model.rewiring_modules
+            model.__dict__.pop('_hybrid_initialization',None)
+        model._residual_unet_spec=spec
 
 
 def model_topology_metadata(model):
     from core.rewiring.spec import checkpoint_metadata
     spec=getattr(model,'_residual_unet_spec',None)
-    return {} if spec is None else checkpoint_metadata(validate_topology_identity(spec,model))
+    from core.rewiring.provenance import model_metadata
+    return {} if spec is None else {**checkpoint_metadata(validate_topology_identity(spec,model)),**model_metadata(model)}
 
 
 def default_topology(config):
@@ -91,8 +108,14 @@ def run_joint(model,hidden,rope,modulation,height,width,skip_layers,*,control=No
         else:result=layer(native,current_rope,modulation)
         images=value.shape[1]-prefix
         return torch.cat((result[:,images:],result[:,:images]),1)
-    result=run_rewired_stream(transported,spec,'main',height,width,prefix,rope,execute,coarse_context,
-        preservation=getattr(model,'rewiring_preservation',None),owner=model,context_image_first=True,context_sequence_axis=1)
+    common=dict(preservation=getattr(model,'rewiring_preservation',None),owner=model,context_image_first=True,context_sequence_axis=1)
+    if spec['method']=='hybrid_unet_ssdit':
+        modules=getattr(model,'rewiring_modules',None)
+        if modules is None or modules.declaration!=spec:raise ValueError('MOSS hybrid modules disagree with the topology')
+        conductor=getattr(model,'_layer_offload_conductor',None)
+        result=modules.forward_stream(transported,'main',height,width,prefix,rope,execute,coarse_context,
+            checkpoint_modules=model.gradient_checkpointing,allow_encoder_replay=conductor is None or getattr(conductor,'_closed',False),**common)
+    else:result=run_rewired_stream(transported,spec,'main',height,width,prefix,rope,execute,coarse_context,**common)
     return torch.cat((result[:,prefix:],result[:,:prefix]),1)
 
 

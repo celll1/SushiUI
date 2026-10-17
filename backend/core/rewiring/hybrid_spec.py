@@ -46,8 +46,8 @@ def validate_hybrid_spec(value):
             or value.get("schema_version") != VERSION or value.get("method") != METHOD):
         raise ValueError("Unsupported hybrid topology version or method")
     base = legacy_topology(value)
-    if base["architecture"] not in ("anima", "ming_image_01", "qwen_image_21"):
-        raise ValueError("Hybrid native integration currently supports Anima, Ming and Qwen 2.1 only")
+    if base["architecture"] not in ("anima", "ming_image_01", "qwen_image_21", "moss_image"):
+        raise ValueError("Hybrid native integration currently supports Anima, Ming, Qwen 2.1 and MOSS")
     if set(value) != set(base) | EXTRA_KEYS:
         raise ValueError("Hybrid topology has missing or unsupported fields")
     result = deepcopy(value)

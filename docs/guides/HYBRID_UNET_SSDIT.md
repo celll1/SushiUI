@@ -1,6 +1,6 @@
 # Hybrid U-Net ssDiT foundation
 
-Status: experimental native Anima/Ming/Qwen 2.1 integration. The fixed-width
+Status: experimental native Anima/Ming/Qwen 2.1/MOSS integration. The fixed-width
 implementation, bounded functional verification, Anima compute matrix and
 training-trend assessment are complete. Actual Anima Full FT and all three
 official-weight LoRA save/resume/generation paths are verified within their
@@ -13,7 +13,7 @@ The requirement/evidence audit and remaining owner evaluation are recorded in
 
 ## Use from Training
 
-1. Select a native Anima, Ming or Qwen2.1 base checkpoint. In the topology
+1. Select a native Anima, Ming, Qwen2.1 or MOSS base checkpoint. In the topology
    editor choose **Configure a new U-Net**, then **Add SDXL-like modules (keep topology)**.
    Edit boundaries, local refiners, compressed skips and their storage in the
    graph/module controls. The standard preset uses rank64 branches and no
@@ -283,7 +283,7 @@ declared token streams. Architecture-owned callbacks own native blocks and posit
 
 ## Artifact and inspection boundary
 
-Native Anima, Ming and Qwen inspection returns a separate `hybrid_default_spec`.
+Native Anima, Ming, Qwen and MOSS inspection returns a separate `hybrid_default_spec`.
 The training editor offers an explicit experimental preset button; inherited
 graphs and existing defaults remain unchanged. Preset rank, kernel and placement
 intervals come from `DIT_HYBRID_DEFAULTS` in `api/param_defaults.py`. Mirror skips
@@ -2467,3 +2467,11 @@ remains; there is no consistent recovery over the independent control. It is
 still not a production default or Full FT acceptance. Moment matching is a
 useful initialization constraint, not sufficient evidence that limited native
 features span the target decoder's clean manifold.
+
+
+MOSS-Image now routes native and parent joint streams through these modules,
+including explicit image-first rotary token-axis transport. Full, complete
+structural LoRA payloads and equipped Control are verified on tiny CPU/CUDA.
+Parent LoRA/Control require unchanged equipped topology; MOSS hybrid ReLoRA and
+training Block Swap remain refused. See `MOSS_IMAGE_DESIGN.md` and
+`docs/audits/MOSS_IMAGE_HYBRID_2026_10.md` for scope and measured acceptance.

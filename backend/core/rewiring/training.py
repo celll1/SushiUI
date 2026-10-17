@@ -49,7 +49,8 @@ def validate_training_features(config, architecture=None):
         if (any(skip_storage(item) == "recompute" for item in requested["skips"])
                 and int(config.get("blocks_to_swap", TRAINING_DEFAULTS["blocks_to_swap"])) > 0):
             raise ValueError("Hybrid encoder replay is incompatible with Block Swap; use blocks_to_swap=0")
-        if config.get("training_method") not in (None, "full", "full_finetune", "lora"):
+        inherited_control=architecture=="moss_image" and config.get("training_method")=="controlnet" and config.get("dit_rewiring_mode")=="inherit"
+        if config.get("training_method") not in (None, "full", "full_finetune", "lora") and not inherited_control:
             raise ValueError("Hybrid U-Net supports full-parameter or LoRA training")
         if architecture != "anima" and int(config.get("blocks_to_swap", TRAINING_DEFAULTS["blocks_to_swap"])) > 0:
             raise ValueError("Hybrid U-Net training Block Swap currently supports Anima only; use blocks_to_swap=0 and activation offload for other architectures")

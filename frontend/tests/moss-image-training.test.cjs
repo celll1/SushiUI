@@ -236,3 +236,16 @@ test('MOSS refiner REPA/NAG combination survives presets and explains mode owner
   const compiled=ts.transpileModule(form,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2021},reportDiagnostics:true});
   assert.deepEqual((compiled.diagnostics||[]).filter(item=>item.category===ts.DiagnosticCategory.Error),[]);
 });
+
+
+test('MOSS TE-only preset preserves ownership and independent learning rate', () => {
+  const input={train_unet:false,train_adapter:false,train_text_encoder:true,text_encoder_lr:0.0003};
+  const preset=params.presetConfigToParams(input);
+  for (const [key,value] of Object.entries(input)) assert.equal(preset[key],value);
+  const request=params.passThroughParams(input);
+  for (const key of ['train_unet','train_adapter','train_text_encoder']) assert.equal(request[key],input[key]);
+  const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+  assert.match(form,/text_encoder_lr: localTextEncoderLrText \? parseFloat\(localTextEncoderLrText\) : null/);
+  const selector=fs.readFileSync(path.join(root,'src/components/common/LoRASelector.tsx'),'utf8');
+  assert.match(selector,/modelInfo\?\.type === "moss_image" && lora.apply_to_text_encoder/);
+});

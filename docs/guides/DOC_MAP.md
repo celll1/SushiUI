@@ -197,3 +197,5 @@ and must not be referenced as current contracts.
 - [MOSS outpaint edge Control and corner pin acceptance](../audits/MOSS_IMAGE_OUTPAINT_EDGE_PIN_2026_10.md)
 
 - [MOSS refiner REPA/NAG and shared pixel transport](../audits/MOSS_IMAGE_REFINER_REPA_NAG_2026_10.md)
+
+- [MOSS Qwen text LoRA acceptance](../audits/MOSS_IMAGE_TEXT_LORA_2026_10.md)

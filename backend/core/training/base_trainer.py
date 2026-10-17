@@ -16553,12 +16553,13 @@ class BaseTrainer(ABC):
                 raise ValueError(f"Guidance loss is not available for {self.arch.name}: {_guidance_refusal}")
             _guidance_mode = (_guidance.mix_mode(self.config)
                               if _guidance._has_mode(self.config) else "blend")
-            if text_encoder_trainable:
+            if text_encoder_trainable and not getattr(self.arch,"guidance_loss_live_text_encoder",False):
                 raise ValueError("Guidance loss requires a frozen text encoder")
             _guidance_scale, _guidance_schedule = _guidance.scale_and_schedule(self.config)
             _weight_schedule = _guidance.resolve_weight_schedule(self.config, _guidance_weight)
             _guidance.extrapolation_cap(self.config)
-            if not self.is_qwen_image_21 and self.arch.cfg_null_stage in ("caption", "encode"):
+            if (not self.is_qwen_image_21 and self.arch.cfg_null_stage in ("caption", "encode")
+                    and not (text_encoder_trainable and getattr(self.arch,"guidance_loss_live_text_encoder",False))):
                 self._guidance_null_encoding = self._encode_cfg_null_on_gpu()
             if self.is_qwen_image_21:
                 blank_emb, blank_mask = self.encode_caption("")

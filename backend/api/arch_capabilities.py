@@ -403,8 +403,9 @@ for _feature, _wired in (("token_routing", {"anima","ltx2","moss_image"}),
         _add_training_feature_unsupported(_arch,_feature,"This architecture has no training block-loop consumer for this feature")
 _add_training_feature_unsupported("moss_image","dit_blockskip","MOSS DiT-BlockSkip supports LoRA/Full only",methods=["relora","controlnet"])
 
-for _feature in ("fused_optimizer_groups","reference_images","text_encoder_training"):
+for _feature in ("fused_optimizer_groups","reference_images"):
     _add_training_feature_unsupported('moss_image',_feature,'MOSS native training does not implement this feature')
+_add_training_feature_unsupported('moss_image','text_encoder_training','MOSS Qwen training currently requires LoRA',methods=['full_finetune','relora','controlnet'])
 
 assert set(CONCEPT_ORDER_SUPPORT) == set(TRAINING_DECLARED_ARCHS), (
     "Every declared training architecture needs a concept-order contract"
@@ -1382,6 +1383,7 @@ _add_training_feature_unsupported(
     methods=["lora", "relora", "controlnet"])
 
 # --- SenseNova latent refiner ----------------------------------------------
+_add_training_feature_advisory('moss_image','text_encoder_training','experimental','Qwen3.5 language Linear adapters; frozen vision tower/embeddings/norms, live prompt encoding and independent TE learning rate. Full/ReLoRA/Control ownership remains pending.',methods=['lora'])
 for _a in sorted(TRAINING_DECLARED_ARCHS - {"anima", "moss_image"}):
     _add_training_feature_unsupported(_a, "latent_refiner",
         "the common refiner's prediction/feature port is not integrated for this architecture")

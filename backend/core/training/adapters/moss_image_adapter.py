@@ -2,12 +2,16 @@
 import torch.nn as nn
 from core.models.moss_image.lora import iter_targets,flatten_to_key
 from core.adapters import is_adapter_covered, MiniMaxH3LoRALinearLayer
-from .base_adapter import (BaseLoRAAdapter, BaseFullParameterAdapter, LORA_COMPONENT_UNET,LORA_COMPONENT_ADAPTER,
+from .base_adapter import (BaseLoRAAdapter, BaseFullParameterAdapter, LORA_COMPONENT_UNET,LORA_COMPONENT_ADAPTER,LORA_COMPONENT_TEXT_ENCODER,
     resolve_component_lr)
 
 
 class MossImageLoRAAdapter(BaseLoRAAdapter):
     LORA_LAYER_CLS=MiniMaxH3LoRALinearLayer
+
+    @property
+    def owns_hybrid_payload(self):
+        return bool(self.trainer.train_unet or self.trainer.config.get('train_adapter') is True)
     def apply_lora_to_unet(self,lora_layers):
         if (getattr(self.trainer.transformer,'_residual_unet_spec',None) or {}).get('parent_grid') and not hasattr(self.trainer,'_moss_parent_lora_base_digest'):
             from core.models.moss_image.relora import base_digest
@@ -41,24 +45,32 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
         return count
 
     def apply_lora_to_text_encoders(self,lora_layers):
-        if self.trainer.train_text_encoder:
-            raise ValueError('MOSS Qwen encoder training is not connected yet')
-        return 0
+        if not self.trainer.train_text_encoder:return 0
+        from core.models.moss_image.text_adapters import install_training
+        return install_training(self,lora_layers)
 
     def arch_param_groups(self,lora_layers):
         def dit_lr():return resolve_component_lr(self.trainer,'unet_lr',label='MOSS DiT')
         def bridge_lr():
             value=self.trainer.config.get('adapter_lr')
             return dit_lr() if value is None else float(value)
-        return self.component_param_groups(lora_layers,{LORA_COMPONENT_UNET:dit_lr,LORA_COMPONENT_ADAPTER:bridge_lr})
+        return self.component_param_groups(lora_layers,{LORA_COMPONENT_UNET:dit_lr,LORA_COMPONENT_ADAPTER:bridge_lr,
+            LORA_COMPONENT_TEXT_ENCODER:lambda:resolve_component_lr(self.trainer,'text_encoder_lr',label='MOSS Qwen')})
 
     def checkpoint_metadata(self,lora_layers,step,epoch):
         import json
         from core.models.moss_image.residual_unet import model_topology_metadata
         from core.models.moss_image.topology_adapter import retired,RETIRED
-        return {**model_topology_metadata(self.trainer.transformer),RETIRED:json.dumps(retired(self.trainer.transformer)),
+        from core.models.moss_image.text_adapters import ownership
+        from api.param_defaults import TRAINING_DEFAULTS
+        text=bool(getattr(self.trainer,'train_text_encoder',self.trainer.config.get('train_text_encoder',TRAINING_DEFAULTS['train_text_encoder'])))
+        dit=any(self.lora_components.get(name) in (LORA_COMPONENT_UNET,LORA_COMPONENT_ADAPTER) for name in lora_layers)
+        return {**(model_topology_metadata(self.trainer.transformer) if dit else {}),RETIRED:json.dumps(retired(self.trainer.transformer) if dit else []),
                 'moss_parent_lora_base_sha256':getattr(self.trainer,'_moss_parent_lora_base_digest',''),
-                'model_type':'moss_image','moss_lora_layout':'paths-v1','step':str(step),'epoch':str(epoch),
+                'model_type':'moss_image','moss_dit_lora':str(dit).lower(),
+                **({'moss_text_base_sha256':self.trainer._moss_text_base_sha256,
+                    'moss_text_scope':json.dumps(ownership(self.trainer),sort_keys=True)} if text else {}),
+                'moss_lora_layout':'paths-v2' if text else 'paths-v1','step':str(step),'epoch':str(epoch),
                 'format':'pt','lora_rank':str(self.lora_rank*(len(self.trainer._moss_relora_history)+1) if hasattr(self.trainer,'_moss_relora_history') else self.lora_rank),
                 'lora_alpha':str(self.lora_rank*(len(self.trainer._moss_relora_history)+1) if getattr(self.trainer,'_moss_relora_history',None) else self.lora_alpha),
                 **({'moss_relora_merges':str(len(self.trainer._moss_relora_history)),

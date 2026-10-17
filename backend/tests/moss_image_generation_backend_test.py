@@ -171,8 +171,10 @@ def test_training_methods_and_options_validated_before_any_run(manager):
     for method in ('lora','full_finetune'):
         request=routes.TrainingRunCreateRequest(training_method=method,base_model_path=manager.current_model_info['source'])
         assert request.moss_image_max_sequence_length==4096
+    assert routes.TrainingRunCreateRequest(training_method='lora',train_text_encoder=True,
+        base_model_path=manager.current_model_info['source']).train_text_encoder
     for change in ({'training_method':'relora'},{'training_method':'controlnet'},
-                   {'blocks_to_swap':1,'gradient_checkpointing':False},{'train_text_encoder':True},{'moss_image_max_sequence_length':True}):
+                   {'blocks_to_swap':1,'gradient_checkpointing':False},{'training_method':'full_finetune','train_text_encoder':True},{'moss_image_max_sequence_length':True}):
         with pytest.raises(ValidationError):
             routes.TrainingRunCreateRequest(**(dict(training_method='lora',base_model_path=manager.current_model_info['source'])|change))
 

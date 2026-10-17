@@ -1,5 +1,6 @@
 """MOSS native flow loss and encoding seams for the shared trainer."""
 from contextlib import nullcontext
+from api.param_defaults import TRAINING_DEFAULTS
 import torch
 from core.training.mnt import training_noise_like
 from core.models.moss_image.conditioning import encode_prompts,encode_images,decode_latents
@@ -60,7 +61,10 @@ def train_step(trainer,ctx):
     null_prediction=None
     if plan is not None:
         def forward_null(indices):
-            null,null_mask=guidance.null_rows(trainer,len(indices),trainer.device,trainer.training_dtype)
+            if getattr(trainer,'train_text_encoder',TRAINING_DEFAULTS['train_text_encoder']):
+                from core.models.moss_image.text_adapters import null_rows
+                null,null_mask=null_rows(trainer,len(indices),trainer.device,trainer.training_dtype)
+            else:null,null_mask=guidance.null_rows(trainer,len(indices),trainer.device,trainer.training_dtype)
             with precision:
                 return forward(noisy[indices],sigma[indices]*1000,null,null_mask,indices)
         null_prediction=guidance.null_prediction(plan,noisy,forward_null)

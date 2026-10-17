@@ -119,7 +119,8 @@ class MossImageMixin:
                 conductor=None
         try:
             from core.models.moss_image.topology_adapter import load_session
-            load_session(session,values.get('loras'),model,component(model))
+            from core.models.moss_image.text_adapters import component as text_component
+            load_session(session,values.get('loras'),model,component(model),[text_component(te)])
             topology=getattr(model,'_residual_unet_spec',None)
             if topology is not None:
                 from core.rewiring.spec import digest,preview_native_plan

@@ -16466,6 +16466,8 @@ def _check_adapter_params(request: "TrainingRunCreateRequest") -> None:
             detail="train_adapter/adapter_lr require LoRA or full fine-tuning",
         )
     if not request.train_unet and request.train_adapter is not True:
+        if arch == "moss_image" and request.training_method == "lora" and request.train_text_encoder:
+            return
         if arch == "ming_image_01" and request.training_method == "full_finetune":
             from core.models.ming_image_01.training_options import resolve_ownership
             if resolve_ownership(request.model_dump())[0]:

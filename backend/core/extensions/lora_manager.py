@@ -108,7 +108,7 @@ def classify_lora_keys(keys, metadata=None) -> Dict[str, Any]:
             blocks.add("BASE")
         return {"arch": arch, "blocks": _sort_lora_blocks(blocks)}
 
-    if any(re.match(r'lora_unet_layers__\d+__proj__',key) or key.startswith('lora_unet_text_embedder__') for key in keys):
+    if any(re.match(r'lora_unet_layers__\d+__proj__',key) or key.startswith(('lora_unet_text_embedder__','lora_unet_text_encoder__language_model__layers__')) for key in keys):
         from core.models.moss_image.lora import block_name
         for key in keys:
             stem=key.split('.',1)[0]
@@ -627,6 +627,8 @@ def _sort_lora_blocks(blocks) -> List[str]:
             return (2, int(block[4:]))
         elif block.startswith("DIT"):
             return (1, int(block[3:]))
+        elif block.startswith("QTE"):
+            return (1, -1, int(block[3:]))
         elif block.startswith("TREF"):
             return (1, int(block[4:]))
         elif block.startswith("TPRE"):

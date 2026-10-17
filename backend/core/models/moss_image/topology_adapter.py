@@ -40,6 +40,20 @@ def register_gates(adapter,layers):
 def prepare_resume(trainer,path):
     from safetensors import safe_open
     with safe_open(str(path),framework='pt',device='cpu') as handle:metadata=handle.metadata() or {}
+    from api.param_defaults import TRAINING_DEFAULTS
+    selected=bool(getattr(trainer,'train_text_encoder',trainer.config.get('train_text_encoder',TRAINING_DEFAULTS['train_text_encoder'])))
+    if selected != (metadata.get('moss_lora_layout')=='paths-v2'):
+        raise ValueError('MOSS continuation requires the same Qwen adapter ownership')
+    if selected:
+        from .text_adapters import bind_frozen_identity,ownership
+        if metadata.get('moss_text_scope')!=json.dumps(ownership(trainer),sort_keys=True):
+            raise ValueError('MOSS continuation requires the same DiT/caption/Qwen adapter ownership')
+        if metadata.get('moss_text_base_sha256')!=bind_frozen_identity(trainer):
+            raise ValueError('MOSS Qwen continuation requires the same frozen base and tokenizer')
+        if metadata.get('moss_dit_lora')=='false':
+            if trainer.train_unet or trainer.config.get('train_adapter') is True:
+                raise ValueError('MOSS continuation requires the same DiT adapter ownership')
+            return
     if int(metadata.get('moss_relora_merges','0'))>0:
         from .relora import resume_path
         if not hasattr(trainer,'relora_merge_every') or not resume_path(path).is_file():
@@ -110,11 +124,27 @@ class TopologyTransaction:
         self.installed=False
 
 
-def load_session(session,configs,model,component):
+def load_session(session,configs,model,component,extra_components=()):
     files=session.parse(configs)
-    transaction=TopologyTransaction(model,files)
-    session.load(files,[component])
+    from .lora import declared_paths
+    if not any(item.name=='text_encoder' and item.module is not None and item.enabled for item in extra_components):
+        if any(file.apply_to_text_encoder and any(path.startswith('text_encoder.') for path in declared_paths(file.tensors)) for file in files):
+            raise ValueError('MOSS TE adapter requires a loaded text encoder component')
+    structural=[file for file in files if not text_only(file.metadata,file.tensors)]
+    transaction=TopologyTransaction(model,structural)
+    components=[component,*extra_components]
+    session.load(files,components)
     try:transaction.install()
     except BaseException:
-        session.unload([component]);raise
+        session.unload(components);raise
     session.own_cleanup(component,transaction.restore)
+
+
+def text_only(metadata,keys):
+    if metadata.get('moss_dit_lora')!='false':return False
+    if (metadata.get('moss_lora_layout')!='paths-v2' or not keys
+            or read_checkpoint_metadata(metadata) is not None
+            or json.loads(metadata.get(RETIRED,'[]'))
+            or any(not key.startswith('lora_unet_text_encoder__') for key in keys)):
+        raise ValueError('MOSS TE-only adapter cannot carry DiT targets or topology payloads')
+    return True

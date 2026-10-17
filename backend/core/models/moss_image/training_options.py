@@ -3,7 +3,7 @@ import math
 from api.param_defaults import TRAINING_DEFAULTS as D
 
 # These controls have no consumer in the native MOSS loss or component stack.
-UNCONNECTED_FLAGS=('train_text_encoder','train_image_encoder','train_vision_encoder','use_reference_images',
+UNCONNECTED_FLAGS=('train_image_encoder','train_vision_encoder','use_reference_images',
     'dit_partition_training_enabled',
     'dit_partition_global_adapter_enabled','qwen_partition_training_enabled',
     'qwen_partition_global_adapter_enabled','qwen_cfg_null_sigma_schedule')
@@ -46,8 +46,10 @@ def preflight_training(config,*,method):
     validate_adapter_options(algorithm,config.get("adapter_config"))
     if method!='lora' and (algorithm!='lora' or decompose):
         raise ValueError('MOSS extended adapter algorithms require LoRA training, not Full/ReLoRA/Control')
+    if config.get('train_text_encoder',D['train_text_encoder']) and method!='lora':
+        raise ValueError('MOSS Qwen encoder ownership currently requires LoRA training')
     path=config.get('base_model_path') or config.get('model_path')
-    if decompose and path:
+    if decompose and path and (config.get('train_unet',D['train_unet']) or config.get('train_adapter') is True):
         from .relora import artifact_is_packed
         if artifact_is_packed(path):
             raise ValueError('MOSS DoRA requires a floating base checkpoint; ConvRot direction/norm training is not connected')
@@ -186,8 +188,8 @@ def preflight_training(config,*,method):
         if config.get(key) is not None:raise ValueError('MOSS partition checkpointing is not implemented')
     if config.get('full_finetune_dequantize_int8_base') and method!='full_finetune':
         raise ValueError('MOSS INT8 materialization requires full fine-tuning')
-    if method!='controlnet' and not config.get('train_unet',D['train_unet']) and config.get('train_adapter') is not True:
-        raise ValueError('MOSS training requires DiT or caption bridge ownership')
+    if method!='controlnet' and not config.get('train_unet',D['train_unet']) and config.get('train_adapter') is not True and not config.get('train_text_encoder',D['train_text_encoder']):
+        raise ValueError('MOSS training requires DiT, caption bridge or Qwen LoRA ownership')
     choice=config.get('train_adapter')
     if choice is not None and type(choice) is not bool:raise ValueError('MOSS train_adapter must be null or boolean')
     for key in ('adapter_lr','unet_lr'):

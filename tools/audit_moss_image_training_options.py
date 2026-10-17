@@ -13,8 +13,7 @@ BLOCKED=('blocks_to_swap','block_swap_','use_pinned_memory','num_optimizer_group
     'blockskip_','block_skip_','dit_partition_','qwen_partition_','qwen_convrot_','qwen_full_kv_',
     'qwen_cfg_null_','debug_latents','qwen_debug_','convergence_diagnostics_',
     'latent_refiner','fp8_base_dtype','torch_compile',
-    'train_text_encoder','train_image_encoder','train_vision_encoder','text_encoder_lr','text_encoder_1_lr',
-    'text_encoder_2_lr','image_encoder_lr','vision_encoder','use_reference_images','gradient_routing_ve',
+    'train_image_encoder','train_vision_encoder','image_encoder_lr','vision_encoder','use_reference_images','gradient_routing_ve',
     'concept_batch_order','training_export_format')
 VERIFIED={'dit_gradient_checkpointing_blocks','moss_image_max_sequence_length','train_unet','train_adapter','adapter_lr','unet_lr',
     'reconstruction_loss_weight','gradient_checkpointing','weight_dtype','training_dtype','mixed_precision',
@@ -28,6 +27,10 @@ VERIFIED={'dit_gradient_checkpointing_blocks','moss_image_max_sequence_length','
 
 
 def classify(key):
+    if key in {'train_text_encoder','text_encoder_lr'}:
+        return 'conditional_text_encoder','LoRA method: Qwen language Linear adapters, TE-only or joint DiT/caption training; independent text_encoder_lr and live encoding. Floating LoRA/LoHa/LoKr/DoRA and packed additive variants, BF16 checkpointing, ordinary/MNT2/GAS4 continuation, fresh stop-gradient null teacher and reversible generation verified on CPU. Frozen base/tokenizer/scope/precision are bound at resume; vision/embeddings/norms remain frozen. Full/ReLoRA/Control TE ownership and dynamic TE generation step windows remain refused; GPU and owner UI acceptance pending.'
+    if key in {'text_encoder_1_lr','text_encoder_2_lr'}:
+        return 'not_applicable','MOSS has one Qwen conditioner; use text_encoder_lr rather than CLIP-specific per-encoder rates.'
     if key.startswith('latent_refiner'):
         return 'conditional_local_refiner','Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Pixel REPA supports joint/base_only (refiner_only refused), with live shared-batch pixel transport and actual projector updates across all four MOSS methods. NAG generation/previews preserve actual positive-branch restored features. Legacy source-grid views, block swap, routing/dropout and reuse caches remain refused; GPU/quality and owner UI acceptance pending.'
     if key.startswith('blockskip_'):
@@ -43,7 +46,7 @@ def classify(key):
     if key.startswith('crop_decode_loss_'):
         return 'conditional_crop_decode','All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Decoder may remain device-resident; quality/convergence and diagnostics are separate.'
     if key in {'adapter_algorithm','adapter_config','weight_decompose'}:
-        return 'conditional_adapter','LoRA/LoHa/LoKr use the shared builder/codec on floating and frozen ConvRot bases; DoRA requires floating targets and training rejects packed bases before component loading. Saved magnitudes/factors, shared resume, inference and mutable swap are verified. LoKr factor/decompose_both have strict integer/boolean validation. Scalar training, DoHa/DoKr and nonordinary ReLoRA/Control/Full are refused.'
+        return 'conditional_adapter','LoRA/LoHa/LoKr use the shared builder/codec on floating and frozen ConvRot bases; DoRA requires floating owned targets; packed DiT ownership is refused before component loading and packed Qwen ownership at TE installation. Saved magnitudes/factors, shared resume, inference and mutable swap are verified. LoKr factor/decompose_both have strict integer/boolean validation. Scalar training, DoHa/DoKr and nonordinary ReLoRA/Control/Full are refused.'
     if key=='block_swap_h2d_only':return 'pending_or_refused','MOSS mutable transfers require CPU writeback for updated block/adapters; frozen-base-only H2D streaming is not wired. Enablement is refused.'
     if key in {'blocks_to_swap','use_pinned_memory','block_swap_ring_size'}:
         return 'conditional_block_swap','CUDA mutable joint-block transfers; checkpointing, fused-backward optimizer and GAS1 required. Native, parent, plain residual and learned hybrid grids; Full/LoRA/Control and native/parent FP32 ReLoRA. Hybrid corrections stay resident with GPU/CPU saved skips. Swapped tails always checkpoint. Pinned/ring1/2, packed LoRA, previews and continuation tested on tiny CUDA. H2D-only, EMA, gated teacher replay, compressed-skip replay and optimizer groups refused; official-weight throughput pending.'

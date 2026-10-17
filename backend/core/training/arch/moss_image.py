@@ -6,6 +6,7 @@ from core.models.components.wiring import MOSS_IMAGE_WIRING
 
 class MossImageArchHandler(ArchHandler):
     cfg_null_stage='caption'
+    guidance_loss_live_text_encoder=True
     name='moss_image'
     training_runtime_contract='moss-image-v1'
     wiring=MOSS_IMAGE_WIRING
@@ -17,7 +18,15 @@ class MossImageArchHandler(ArchHandler):
         from api.param_defaults import TRAINING_DEFAULTS as defaults
         config=getattr(trainer,'config',{})
         value=recipe(config)
-        return dict(value or {},repa_pixel_transport='moss-shared-pixels-v1') if config.get('repa_enable',defaults['repa_enable']) else value
+        if config.get('repa_enable',defaults['repa_enable']):value=dict(value or {},repa_pixel_transport='moss-shared-pixels-v1')
+        if getattr(trainer,'train_text_encoder',config.get('train_text_encoder',defaults['train_text_encoder'])):
+            from core.models.moss_image.text_adapters import ownership
+            value=dict(value or {},qwen_text_training=dict(format='language-linears-v1',scope=ownership(trainer),
+                base_sha256=getattr(trainer,'_moss_text_base_sha256',None),
+                topology=getattr(getattr(trainer,'transformer',None),'_residual_unet_spec',None),
+                weight_dtype=str(getattr(trainer,'weight_dtype',None)),lora_dtype=str(getattr(trainer,'lora_dtype',None)),
+                training_dtype=str(getattr(trainer,'training_dtype',None)),mixed_precision=getattr(trainer,'mixed_precision',None)))
+        return value
 
     pixel_align=16
     timestep_convention='t0'

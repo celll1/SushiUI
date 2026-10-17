@@ -28436,6 +28436,7 @@ components:
         train_text_encoder:
           type: 'boolean'
           default: false
+          description: MOSS LoRA can train Qwen3.5 language-layer Linear adapters, jointly or TE-only, with live prompt encoding and its own text_encoder_lr. MOSS Full/ReLoRA/Control TE ownership remains unavailable.
         train_image_encoder:
           type: 'boolean'
           default: false

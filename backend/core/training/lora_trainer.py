@@ -348,9 +348,14 @@ class LoRATrainer(BaseTrainer):
                     raise ValueError(f"Ming LoRA resume {field} does not match this run")
 
         configure_topology = None
+        moss_text_only = False
         if getattr(self,"is_moss_image",False):
-            from core.models.moss_image.residual_unet import configure_training_topology
-            configure_topology=configure_training_topology
+            from core.models.moss_image.topology_adapter import text_only
+            with safe_open(str(checkpoint_path),framework='pt',device='cpu') as handle:
+                moss_text_only=text_only(metadata,list(handle.keys()))
+            if not moss_text_only:
+                from core.models.moss_image.residual_unet import configure_training_topology
+                configure_topology=configure_training_topology
         elif getattr(self, "is_qwen_image_21", False):
             from core.models.qwen_image_21.residual_unet import configure_training_topology
             configure_topology = configure_training_topology
@@ -487,7 +492,7 @@ class LoRATrainer(BaseTrainer):
 
         if getattr(self,'is_moss_image',False):
             from core.models.moss_image.topology_adapter import retired,validate_retired
-            if validate_retired(metadata,resume_topology)!=retired(self.transformer):
+            if not moss_text_only and validate_retired(metadata,resume_topology)!=retired(self.transformer):
                 raise ValueError('MOSS retired U-Net state differs from this run')
             expected_keys={f'{name}.{key}' for name,layer in self.lora_layers.items() for key in layer.branch_tensors()}
             expected_keys.update(f'{name}.alpha' for name,layer in self.lora_layers.items() if getattr(layer,'CHECKPOINT_WRITES_ALPHA',True))

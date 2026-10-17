@@ -5,8 +5,8 @@ import torch.nn as nn
 from core.adapters import (AdapterComponent, AdapterSession, PreparedBranch, SHAPE_MISMATCH,
     is_adapter_covered, MiniMaxH3LoRALinearLayer, build_adapter_branch, lora_branch_dtype)
 from core.models.common.convrot_int8_linear import ConvRotInt8Linear
-from core.models.krea2.krea2_lora import (declared_branch_count,
-    flatten_to_key, normalise_lora_state_dict)
+from core.models.krea2.krea2_lora import (
+    flatten_to_key, normalise_lora_state_dict, _krea2_stem)
 
 
 def iter_targets(model):
@@ -28,6 +28,7 @@ def iter_slots(model):
 
 def block_name(path):
     parts=path.split('.')
+    if parts[:3]==['text_encoder','language_model','layers']:return f'QTE{int(parts[3]):02d}'
     if parts[0]=='layers':return f'MMB{int(parts[1]):02d}'
     if parts[:2]==['text_embedder','blocks']:return f'TREF{int(parts[2]):02d}'
     return 'BASE'
@@ -56,7 +57,12 @@ def prepare_file(file):
     declared=file.metadata.get('model_type')
     if declared is not None and declared!='moss_image':
         raise AdapterIncompatible('MOSS adapter declares another model architecture')
+    if file.metadata.get('moss_lora_layout','paths-v1') not in ('paths-v1','paths-v2'):
+        raise AdapterIncompatible('Unsupported MOSS adapter target layout')
     groups=normalise_lora_state_dict(file.tensors)
+    if (any(path.startswith('text_encoder.') for path in groups) and file.apply_to_text_encoder
+            and file.step_range is not None and tuple(file.step_range)!=(0,1000)):
+        raise AdapterIncompatible('MOSS TE adapters require a full step range for one-shot prompt encoding')
     allowed=set(groups)|{block_name(path) for path in groups}
     for key,value in file.unet_layer_weights.items():
         if key not in allowed or isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value):
@@ -64,10 +70,23 @@ def prepare_file(file):
     return groups
 
 
+def declared_paths(tensors):
+    from core.adapters.groups import declared_groups
+    return declared_groups(tensors,_krea2_stem)
+
+
 def make_session(resolve_path,warn,*,base_latent=None):
+    def count(tensors,components):
+        return sum(('text_encoder' if path.startswith('text_encoder.') else 'transformer') in components
+            for path in declared_paths(tensors))
+    def zero(file,counts):
+        if file.declared_branches==0 and declared_paths(file.tensors):
+            warn('MOSS adapter has no branches in the enabled components','lora_no_targets')
+            return None
+        return f'MOSS adapter has no matching targets ({counts.mismatched} shape mismatches)'
     return AdapterSession(resolve_path=resolve_path,warn=warn,architecture='moss_image',
         label='MOSS-Image adapter',prepare_file=prepare_file,base_latent=base_latent,
-        count_declared_branches=lambda tensors,_components:declared_branch_count(tensors))
+        count_declared_branches=count,describe_zero_targets=zero)
 
 
 def component(model):

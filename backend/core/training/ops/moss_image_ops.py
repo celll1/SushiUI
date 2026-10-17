@@ -135,8 +135,8 @@ def load_components(trainer):
 
 
 def setup_attention_backend(trainer):
-    if trainer._resolve_training_backend(trainer.attention_backend)!='native':
-        raise ValueError('MOSS training attention currently requires native SDPA')
+    from core.models.moss_image.attention import install_attention
+    install_attention(trainer.transformer,trainer.attention_backend,training=True)
 
 
 def setup_block_swap(trainer):

@@ -36,6 +36,10 @@ class MossImageMixin:
         defaults=image_defaults_for_arch('moss_image')
         values={**defaults,**params}
         model=self.moss_image_components['transformer']
+        from core.models.moss_image.attention import install_attention
+        try:backend=install_attention(model,values['attention_type'],training=False)
+        except ValueError as exc:raise ValidationError(str(exc)) from exc
+        self.current_attention_type=backend
         options=normalize_options(values['moss_image_options'],depth=len(model.layers))
         if values['sampler']!='euler':raise ValidationError('MOSS currently accepts its native Euler sampler')
         if values['schedule_type']!='uniform':raise ValidationError('MOSS uses its shifted nearest-training-grid schedule')
@@ -63,7 +67,7 @@ class MossImageMixin:
             mask_image=mask_image.convert('L').resize((width,height),Image.Resampling.LANCZOS)
             if values['mask_blur']>0:mask_image=mask_image.filter(ImageFilter.GaussianBlur(values['mask_blur']))
         codec=self.moss_image_components.get('codec_identity') or self.moss_image_components.get('declared_vae')
-        params['moss_image_actual']=dict(options=options,sampler='euler',steps=steps,cfg_scale=cfg,
+        params['moss_image_actual']=dict(options=options,sampler='euler',steps=steps,cfg_scale=cfg,attention_backend_requested=values['attention_type'],
             provenance=self.moss_image_components.get('provenance'),
             codec=codec.facts() if codec is not None else None,batch_seeds=[seed+i for i in range(batch)])
         def cancel():

@@ -35,6 +35,7 @@ def main():
     parser.add_argument('--block-swap-ring-size',type=int)
     parser.add_argument('--pinned-memory',action='store_true')
     parser.add_argument('--reference-receipt',type=Path)
+    parser.add_argument('--attention-type')
     args=parser.parse_args()
     if bool(args.control)!=bool(args.control_image):raise ValueError('Supply both Control artifact and condition image')
     reference=json.loads(args.reference_receipt.read_text(encoding='utf-8')) if args.reference_receipt else None
@@ -73,6 +74,7 @@ def main():
     if args.blocks_to_swap is not None:params.update(enable_block_swap=True,blocks_to_swap=args.blocks_to_swap)
     if args.block_swap_ring_size is not None:params['block_swap_ring_size']=args.block_swap_ring_size
     if args.pinned_memory:params['use_pinned_memory']=True
+    if args.attention_type is not None:params['attention_type']=args.attention_type
     if args.lora:params['loras']=[dict(path=str(args.lora.resolve()),strength=1.)]
     if args.control:
         from PIL import Image
@@ -84,6 +86,8 @@ def main():
     torch.cuda.reset_peak_memory_stats()
     started=time.monotonic()
     try:
+        from core.attention.observed import begin_generation,observed_backends
+        begin_generation(1)
         images,seed,ancestral=owner._generate_txt2img_moss_image(params,progress_callback=progress)
         torch.cuda.synchronize()
         generation_seconds=time.monotonic()-started
@@ -102,7 +106,7 @@ def main():
         receipt=dict(scope='official packed DiT+Qwen TE production MOSS mixin standalone GPU generation; not live REST/UI',
             provenance=components.get('provenance'),prompt=args.prompt,seed=seed,ancestral_seed=ancestral,
             model_type=ModelLoader.detect_model_type(args.checkpoint),steps=args.steps,size=args.size,
-            actual=params.get('moss_image_actual'),images=paths,progress=records,reference_png_hashes_match=reference_match,
+            actual=params.get('moss_image_actual'),observed_attention_backends=observed_backends(1),images=paths,progress=records,reference_png_hashes_match=reference_match,
             lora=None if args.lora is None else args.lora.name,
             topology_restored=getattr(components['transformer'],'_residual_unet_spec',None) is None,
             structural_modules_restored=not hasattr(components['transformer'],'rewiring_preservation'),

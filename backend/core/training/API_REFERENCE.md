@@ -2015,3 +2015,13 @@ always checkpoint even if `dit_gradient_checkpointing_blocks=0`; the configured
 prefix still controls resident layers. Native, parent-token and plain residual
 U-Net grids support Full/LoRA/Control; native/parent FP32 ReLoRA is verified.
 Gated teacher replay, EMA, H2D-only mode and optimizer groups remain refused.
+
+
+MOSS dense `attention_backend` supports native/Flash/TQ through the common
+conduit for caption-refinement and joint blocks, including U-Net and checkpoint
+replay. Sage has no backward and SLA requires a different structure; both fail
+MOSS preflight. Eligible kernel failures raise during training. Generation uses
+the existing `attention_type`, supports Sage inference, and records actual
+backend execution/fallback through the shared gallery metadata. The external
+Qwen encoder retains Transformers SDPA. See `docs/audits/MOSS_IMAGE_ATTENTION_2026_10.md`
+for measured CUDA dtype/topology coverage and remaining quality acceptance.

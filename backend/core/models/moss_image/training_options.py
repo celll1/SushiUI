@@ -126,8 +126,10 @@ def preflight_training(config,*,method):
         raise ValueError('MOSS torch.compile training is not accepted yet')
     if config.get('fp8_base_dtype'):
         raise ValueError('MOSS training accepts native floating or validated ConvRot weights')
+    from .attention import select_backend
+    select_backend(config.get('attention_backend',D['attention_backend']),training=True)
     for key,allowed in (('noise_process',{'auto','flow'}),('prediction_target',{'auto','velocity'}),
-                        ('attention_backend',{'native','sdpa','auto'}),('training_export_format',{'none'})):
+                        ('training_export_format',{'none'})):
         if config.get(key,D[key]) not in allowed:raise ValueError(f'MOSS training requires native {key}')
     depth=None
     if path and config.get('dit_gradient_checkpointing_blocks') is not None:

@@ -52,6 +52,12 @@ Capability resolution also considers dtype, head dimension, mask presence,
 dropout, layout, mode, and Q/K head ratio. Inference warns and can fall back to
 native. Training is strict when a selected kernel fails at runtime.
 
+MOSS routes both DiT caption-refinement blocks and all joint blocks through this
+conduit after native four-axis RoPE and Q/K dtype alignment. Per-prompt unpadding
+stays in the transformer, so there is no padded attention mask to discard.
+Native/Flash/TQ support training; Sage is inference-only. Kernel selection does
+not alter its external Qwen encoder's Transformers SDPA implementation.
+
 ## Architecture ownership
 
 Most architectures use `core.attention` directly. The following retain an

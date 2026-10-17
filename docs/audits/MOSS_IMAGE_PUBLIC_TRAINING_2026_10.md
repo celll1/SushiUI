@@ -159,8 +159,9 @@ responses after model changes. Control item defaults now come from
 `CONTROLNET_ITEM_DEFAULTS` via `/schema/generation-defaults.controlnet_item`, including
 the decoded default end value1000. This retains the existing request defaults.
 
-REPA, crop-decode/regularization/debug losses, spatial partitioning, block swap,
-non-native attention, learned hybrid modules, VAE swap, additional adapter
+At the original public-training milestone, REPA, crop-decode/regularization/debug
+losses, spatial partitioning, block swap, non-native attention, learned hybrid
+modules, VAE swap, additional adapter
 algebras and advanced sample CFG/NAG remain refused or listed pending. Concept
 ordering remains staged. Explicit enabled unsupported settings fail rather than
 silently claiming feature parity. Fixed/inactive subordinate settings can remain
@@ -769,3 +770,13 @@ Owner frontend build/type-check remains pending.
 Final conductor setup/contract retest passes16 CPU cases with17 CUDA trainer
 cases skipped; setup itself now arms checkpointing after validating the global
 setting. This uses the same enabled checkpoint state as the successful CUDA runs.
+
+
+## Dense attention follow-up
+
+Native/Flash/TQ training and native/Flash/Sage/TQ generation now route the DiT
+caption-refinement/joint blocks through the shared attention conduit. The
+[attention audit](MOSS_IMAGE_ATTENTION_2026_10.md) records 42 actual CUDA
+FP16/BF16 cases, checkpointed backward and per-request observed-backend metadata.
+Sage training and structural SLA remain refused; the external Qwen encoder is
+unchanged. This supersedes the earlier non-native-attention refusal above.

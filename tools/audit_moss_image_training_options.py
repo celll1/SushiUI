@@ -33,6 +33,7 @@ def classify(key):
         return 'conditional_block_swap','CUDA mutable joint-block transfers; checkpointing, fused-backward optimizer and GAS1 required. Native, parent and plain residual grids; Full/LoRA/Control and native/parent FP32 ReLoRA. Swapped tails always checkpoint. Pinned/ring1/2, packed LoRA, previews and continuation tested on tiny CUDA. H2D-only, EMA, gated teacher replay and optimizer groups refused; official-weight throughput pending.'
     if key.startswith(('guidance_loss_','qwen_guidance_loss_')):
         return 'connected','Shared guidance objective; canonical/legacy aliases resolve together; selected-row teacher, ramp and RMS cap.'
+    if key=='attention_backend':return 'conditional_attention','Common dense conduit: native/Flash/TQ backward; Sage training and structural SLA refused. Actual CUDA FP16/BF16 native/gated/parent checkpoint off/on tested; quantized output/gradient differences are measured, not quality acceptance.'
     if key in VERIFIED:
         return 'verified_path','Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.'
     if key.startswith(('controlnet_','lllite_','condition_','conditioning_mode','outpaint_')):

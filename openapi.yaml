@@ -15725,12 +15725,15 @@ components:
             Attention in PyTorch 2.0+), sage=SageAttention (INT8), flash=explicit Flash
             Attention 2, tq=Triton-Quantized attention (trainable, with a real backward).
             tq is effective only on conduit-routed architectures (Z-Image/Lens/MiniT2I/Anima
-            and SDXL inference); it does NOT reach FLUX.2 (diffusers-native) and falls back
+            and SDXL/MOSS inference); it does NOT reach FLUX.2 (diffusers-native) and falls back
             to native there UNLESS attention_impl=conduit (FLUX.2 then routes through the
             conduit and tq engages at head_dim 128). tq supports head_dim of 64 or 128 only;
             other head dims (e.g. Ideogram4 head_dim=256) fall back to native. Unsupported
             combinations (e.g. head_dim outside the backend's supported set, mask present)
-            fall back to native automatically.
+            fall back to native automatically. MOSS routes its caption-refinement and
+            joint blocks through this conduit, preserves native RoPE/unpadded prompt
+            semantics, and refuses SLA structural attention. Executed backends are
+            recorded by the shared observed-attention metadata.
             Ming-Image 0.1 routes native DiT/refiner attention through this conduit,
             packing valid keys/values while preserving all query rows. Its conditioner
             retains native eager attention; SLA and the legacy diffusers implementation
@@ -27221,7 +27224,11 @@ components:
           enum: ["native", "flash", "tq"]
           default: "native"
           description: |
-            Attention backend used during training.
+            Attention backend used during training. MOSS routes caption-refinement and
+            joint blocks through the common conduit; native/flash/tq are supported.
+            MOSS rejects inference-only Sage and structural SLA before loading.
+            A selected eligible kernel failure raises during training; inference may
+            warn and fall back to native.
             - `native`: PyTorch scaled_dot_product_attention (SDPA).
             - `flash`: FlashAttention.
             - `tq`: Triton-Quantized attention (trainable, with a real backward). Effective

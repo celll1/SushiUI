@@ -2174,3 +2174,8 @@ Thus trajectory gap also spans any intervening optimizer update. This is a
 monitoring signal, not convergence or quality acceptance. Diagnostic progress
 uses the shared sampling channel and returns to training; cancellation is polled
 per Euler stage. See `docs/audits/MOSS_IMAGE_DIAGNOSTICS_2026_10.md`.
+
+
+### MOSS native complete-coverage partitions
+
+The existing `dit_partition_*` fields apply to native MOSS image training (LoRA/Full/ReLoRA and paired/outpaint Control), including caption/Qwen scopes. The grid is packed H×W; MOSS accepts odd halo and normalizes legacy `qwen_partition_*` aliases before preflight. Non-reentrant replay preserves ordinary autograd and whole-image auxiliary losses over stitched cores. U-Net/parent/hybrid, aligned codecs/refiners, global summaries, depth transforms and Block Swap combinations remain refused. Fixed four-region plans require at least two packed tokens on each axis. Full-frame previews stay native. See the [CPU acceptance boundary](../../../docs/audits/MOSS_IMAGE_PARTITION_TRAINING_2026_10.md).

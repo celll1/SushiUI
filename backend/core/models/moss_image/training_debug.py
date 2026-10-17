@@ -17,6 +17,8 @@ def capture(trainer,ctx,*,clean,noisy,prediction,target,recovered,sigma,per_item
         condition=None if ctx.condition_images is None else ctx.condition_images[:1].detach(),
         cfg_null=None if ctx.cfg_drop_mask is None else ctx.cfg_drop_mask[:1].detach(),native_time=(sigma[:1]*1000).detach(),
         captions=list(ctx.debug_captions or []),batch_size=int(clean.shape[0]))
+    partition=getattr(trainer,'_moss_partition_last_receipt',None)
+    if partition is not None:pair['partition_training']=partition
     if diagnostic:trainer._moss_diagnostic_pair=pair
     if ctx.debug_save_path is not None:
         selected=null_prediction is not None and plan is not None and bool(plan.selected[0])
@@ -66,6 +68,7 @@ def flush(trainer):
             loss=float(data['per_item']),recon_loss=float(data['reconstruction']),recon_loss_batch_mean=float(data['reconstruction_mean']),loss_batch_mean=float(data['loss']),
             loss_per_item_scope='prediction_or_guidance_plus_reconstruction',
             reconstruction_loss_weight=weight,caption=data['captions'][0] if data['captions'] else '',all_captions=data['captions'])
+        if data.get('partition_training') is not None:dump['partition_training']=data['partition_training']
         views=dict(target=data['clean'],noisy=data['noisy'],pred_x0=data['recovered'])
         if data['null_prediction'] is not None:
             dump.update(uncond_predicted_velocity=data['null_prediction'],uncond_predicted_latent=data['noisy']-sigma*data['null_prediction'])

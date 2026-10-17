@@ -1,4 +1,4 @@
-# Modified by SushiUI: use packed Linear compute dtype for block activations.
+# Modified by SushiUI: packed training/runtime seams and full-canvas tile coordinates.
 """MOSSImage modeling and text-to-image pipeline (no Motor/TorchTitan imports).
 
 Dependencies: torch>=2.9, diffusers>=0.38, transformers>=5.3, safetensors,
@@ -183,7 +183,7 @@ class _RoPE(nn.Module):
         # Frequencies are derived constants; retain the key for checkpoint compatibility.
         self.bands = self._default_bands(self.bands.device)
 
-    def forward(self, height, width, text_length, device):
+    def forward(self, height, width, text_length, device, partition=None):
         # Diffusers/Accelerate can install tensors directly, bypassing load hooks.
         if self.bands.dtype != torch.float32:
             self.bands = self._default_bands(device)
@@ -192,6 +192,9 @@ class _RoPE(nn.Module):
         image = torch.stack((torch.zeros_like(h), torch.full_like(h, text_length), h, w), -1).flatten(0, 1).float()
         image[:, 2] -= (height - 1) / 2
         image[:, 3] -= (width - 1) / 2
+        if partition is not None:
+            from core.models.moss_image.partition import positions
+            image[:,2:4]=positions(height,width,partition,device)
         text = torch.zeros(text_length, 4, device=device, dtype=torch.float32)
         text[:, 1] = torch.arange(text_length, device=device)
         phase = torch.cat((image, text), 0).unsqueeze(-1) * self.bands
@@ -246,10 +249,11 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
 
     def forward(self, hidden_states, timestep, encoder_hidden_states,
                 encoder_attention_mask=None, return_dict=True, skip_layers=None,
-                control=None,control_images=None,control_strength=1.0,nag=None):
+                control=None,control_images=None,control_strength=1.0,nag=None,partition=None):
         if getattr(self, 'latent_detail_refiner', None) is None:
             return self._forward_base(hidden_states,timestep,encoder_hidden_states,
-                encoder_attention_mask,return_dict,skip_layers,control,control_images,control_strength,nag)
+                encoder_attention_mask,return_dict,skip_layers,control,control_images,control_strength,nag,partition=partition)
+        if partition is not None:raise ValueError("MOSS partition forward does not support a local refiner")
         from core.models.moss_image.local_refiner import validate_execution,base_context,refine
         validate_execution(self,skip_layers=skip_layers,control=control,nag=nag)
         features=[]
@@ -262,12 +266,14 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
 
     def _forward_base(self, hidden_states, timestep, encoder_hidden_states,
                 encoder_attention_mask=None, return_dict=True, skip_layers=None,
-                control=None,control_images=None,control_strength=1.0,nag=None,*,_refiner_features=None):
+                control=None,control_images=None,control_strength=1.0,nag=None,*,_refiner_features=None,partition=None):
         skip_layers = _validate_skip_layers(skip_layers, len(self.layers))
         from core.models.moss_image.vae_alignment import input_boundary,output_boundary
         hidden_states,codec_context=input_boundary(self,hidden_states,timestep)
         if hidden_states.ndim != 4 or hidden_states.shape[1] != self.config.latent_channels:
             raise ValueError('hidden_states must be [B, latent_channels, H, W].')
+        if partition is not None and (codec_context is not None or getattr(self,"_residual_unet_spec",None) is not None or nag is not None):
+            raise ValueError("MOSS partition forward requires native topology and codec without NAG")
         batch, _, height, width = hidden_states.shape
         from core.models.moss_image.control import validate_control
         control_features=validate_control(self,control,control_images,control_strength,height,width,batch)
@@ -303,7 +309,8 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
             if nag is not None:video=video.expand(2,-1,-1)
             video = self.video_embedder(video.to(_activation_dtype(self.video_embedder)).contiguous())
             # Match the reference activation dtype under fp32 weights + autocast.
-            rope = self.rope(height, width, context.shape[1], hidden_states.device).to(video.dtype)
+            rope_kwargs={} if partition is None else dict(partition=partition)
+            rope = self.rope(height, width, context.shape[1], hidden_states.device,**rope_kwargs).to(video.dtype)
             attention_context=None
             if nag is None:
                 text = self.text_embedder(context, rope[:, height * width:])

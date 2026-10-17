@@ -70,6 +70,9 @@ def resume_recipe(trainer):
     from .relora_structural import recipe as structural_recipe
     structural=structural_recipe(trainer)
     if structural is not None:recipe['structural']=structural
+    from .partition import recipe as partition_recipe
+    partition=partition_recipe(getattr(trainer,'config',{}))
+    if partition is not None:recipe['partition']=partition
     return json.dumps(recipe,sort_keys=True)
 
 

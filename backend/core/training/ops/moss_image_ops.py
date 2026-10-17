@@ -52,8 +52,12 @@ def train_step(trainer,ctx):
             raise ValueError('MOSS Control training requires aligned paired condition images')
         images=ctx.condition_images.to(device=trainer.device,dtype=torch.float32)
         control.to(trainer.device)
+    trainer._moss_partition_last_receipt=None
     def forward(noisy,time,embeds,mask,indices=None):
         extra={} if control is None else dict(control=control,control_images=images if indices is None else images[indices])
+        from core.models.moss_image.partition import region_count,execute
+        if region_count(trainer,noisy)>1:
+            return execute(trainer,noisy,time,embeds,mask,control=control,images=None if images is None else images if indices is None else images[indices])
         return trainer.transformer(noisy,time,embeds,mask,**extra).sample.float()
     precision=torch.autocast(device_type=torch.device(trainer.device).type,dtype=trainer.training_dtype) if trainer.mixed_precision else nullcontext()
     from core.training import guidance_loss as guidance

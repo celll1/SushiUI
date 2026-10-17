@@ -6798,7 +6798,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               </div>
             )}
 
-            {(isQwenImage21Model || isMingImageModel || isAnimaModel(baseModelPath)) && (
+            {(isQwenImage21Model || isMingImageModel || isAnimaModel(baseModelPath) || isMossImageModel) && (
               <div className="pt-2 border-t border-gray-700 space-y-2">
                 <div className="flex items-center space-x-2">
                   <input
@@ -6816,6 +6816,13 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   Processes every image region before one optimizer step and may lower peak activation,
                   but removes target attention between regions. This is not numerically equivalent to a full forward.
                 </p>
+                {isMossImageModel && <p className="text-xs text-gray-400">
+                  MOSS counts packed latent H × W tokens and replays each tile during backward. Native codec and unequipped DiT only; disable Block Swap and depth transforms. Block limits are validated against the saved model depth. Full-frame previews remain available.
+                </p>}
+                {isMossImageModel && params.dit_partition_global_adapter_enabled && <p className="text-xs text-amber-400">
+                  MOSS global-summary adapters are unavailable.
+                  <button type="button" onClick={() => updateParam("dit_partition_global_adapter_enabled", false)} className="ml-2 underline">Disable global summaries</button>
+                </p>}
                 {(isMingImageModel || isAnimaModel(baseModelPath)) && params.dit_partition_global_adapter_enabled &&
                   (!params.dit_partition_training_enabled || !trainUnet) && (
                     <p className="text-xs text-amber-400">
@@ -6876,17 +6883,18 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     </div>
                   </div>
                 ) : null}
+                {!isMossImageModel && (
                 <div>
                   <label className="block text-xs text-gray-400 mb-1">Full-frame Checkpointed Blocks</label>
                   <input
                     type="number"
                     min={0}
-                    max={isMingImageModel ? undefined : isAnimaModel(baseModelPath) ? 28 : 32}
+                    max={isMingImageModel || isMossImageModel ? undefined : isAnimaModel(baseModelPath) ? 28 : 32}
                     placeholder="auto"
                     value={params.dit_gradient_checkpointing_blocks ?? ""}
                     onChange={(e) => updateParam(
                       "dit_gradient_checkpointing_blocks",
-                      e.target.value === "" ? null : Math.max(0, isMingImageModel ? (parseInt(e.target.value) || 0) : Math.min(isAnimaModel(baseModelPath) ? 28 : 32, parseInt(e.target.value) || 0))
+                      e.target.value === "" ? null : Math.max(0, (isMingImageModel || isMossImageModel) ? (parseInt(e.target.value) || 0) : Math.min(isAnimaModel(baseModelPath) ? 28 : 32, parseInt(e.target.value) || 0))
                     )}
                     className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200"
                   />
@@ -6894,6 +6902,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     {isAnimaModel(baseModelPath) ? "Empty preserves the Anima checkpointing mode on all blocks. The server validates the saved model's native depth." : isMingImageModel ? "When checkpointing is enabled, empty checkpoints all main blocks. Refiners follow the global checkpointing switch; the server checks the native main-stream depth." : "Empty uses the Qwen resolution policy (16/24/32). Lower values trade VRAM for less recomputation only when measured safe."}
                   </p>
                 </div>
+                )}
                 {params.dit_partition_training_enabled && (
                   <div className="grid grid-cols-2 gap-2">
                     <div className="col-span-2">
@@ -6935,11 +6944,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       </select>
                     </div>}
                     <div>
-                      <label className="block text-xs text-gray-400 mb-1">Halo ({isMingImageModel ? "spatial patch tokens" : "latent tokens"})</label>
+                      <label className="block text-xs text-gray-400 mb-1">Halo ({isMossImageModel ? "packed tokens" : isMingImageModel ? "spatial patch tokens" : "latent tokens"})</label>
                       <input
                         type="number"
                         min={0}
-                        step={2}
+                        step={isMossImageModel ? 1 : 2}
                         value={params.dit_partition_halo_tokens ?? DEFAULT_PARAMS.dit_partition_halo_tokens}
                         onChange={(e) => updateParam("dit_partition_halo_tokens", Math.max(0, parseInt(e.target.value) || 0))}
                         className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200"
@@ -6950,13 +6959,13 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       <input
                         type="number"
                         min={0}
-                        max={isMingImageModel ? undefined : isAnimaModel(baseModelPath) ? 28 : 32}
+                        max={isMingImageModel || isMossImageModel ? undefined : isAnimaModel(baseModelPath) ? 28 : 32}
                         placeholder="auto"
                         value={params.dit_partition_gradient_checkpointing_blocks ?? ""}
                         onChange={(e) => {
                           updateParam(
                             "dit_partition_gradient_checkpointing_blocks",
-                            e.target.value === "" ? null : Math.max(0, isMingImageModel ? (parseInt(e.target.value) || 0) : Math.min(isAnimaModel(baseModelPath) ? 28 : 32, parseInt(e.target.value) || 0))
+                            e.target.value === "" ? null : Math.max(0, (isMingImageModel || isMossImageModel) ? (parseInt(e.target.value) || 0) : Math.min(isAnimaModel(baseModelPath) ? 28 : 32, parseInt(e.target.value) || 0))
                           );
                         }}
                         className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200"
@@ -6965,7 +6974,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                         Empty preserves the resolved full-frame checkpoint count; a lower override can increase peak VRAM. {isQwenImage21Model && "Zero was slower and larger in the SM89 probe."}
                       </p>
                     </div>
-                    {(isQwenImage21Model || isMingImageModel || isAnimaModel(baseModelPath)) && <label className="flex items-center gap-2 self-end pb-1 text-xs text-gray-300 cursor-pointer">
+                    {(isQwenImage21Model || isMingImageModel || isAnimaModel(baseModelPath) || isMossImageModel) && <label className="flex items-center gap-2 self-end pb-1 text-xs text-gray-300 cursor-pointer">
                       <input
                         type="checkbox"
                         checked={params.dit_partition_profile ?? DEFAULT_PARAMS.dit_partition_profile}
@@ -6974,6 +6983,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       />
                       Synchronized CUDA timing
                     </label>}
+                    {!isMossImageModel && (<>
                     <label className="col-span-2 flex items-center gap-2 text-xs text-gray-300 cursor-pointer">
                       <input
                         type="checkbox"
@@ -7008,6 +7018,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                         </p>
                       </>
                     )}
+                    </>)}
                   </div>
                 )}
               </div>

@@ -15309,6 +15309,7 @@ class TrainingRunCreateRequest(BaseModel):
         from core.models.moss_image.discovery import is_moss_artifact
         if is_moss_artifact(self.base_model_path):
             from core.models.moss_image.training_options import preflight_training
+            self._checkpoint_aliases_agree()
             preflight_training(self.model_dump(),method=self.training_method)
         return self
 
@@ -16114,9 +16115,11 @@ class TrainingRunCreateRequest(BaseModel):
 
     @field_validator("dit_partition_halo_tokens", "qwen_partition_halo_tokens")
     @classmethod
-    def _qwen_partition_halo_is_even(cls, value):
+    def _qwen_partition_halo_is_even(cls, value, info):
         if value is not None and value % 2:
-            raise ValueError("dit_partition_halo_tokens must be even")
+            from core.training.training_config import _detect_arch
+            if _detect_arch(info.data.get("base_model_path", "")) != "moss_image":
+                raise ValueError("dit_partition_halo_tokens must be even")
         return value
 
     # Multi Noise-Timestep (MNT) settings

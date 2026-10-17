@@ -76,6 +76,20 @@ def record(model, sample, depth, hidden, height, width):
         state.record(sample, depth, hidden, height, width)
 
 
+
+def current_capture(model):
+    state=_ACTIVE.get()
+    return state if state is not None and state.model is model else None
+
+
+def accept_partition_capture(model,features,height,width):
+    state=current_capture(model)
+    if state is None or state.items or features.shape[:2]!=(state.batch,height*width):
+        raise ValueError('MOSS partition REPA capture disagrees with its outer scope')
+    state.grid=(height,width)
+    state.items={index:features[index:index+1] for index in range(state.batch)}
+
+
 def teacher_config(encoder):
     config=getattr(encoder,'config',None) or {}
     config=config.to_dict() if hasattr(config,'to_dict') else config if isinstance(config,dict) else vars(config)

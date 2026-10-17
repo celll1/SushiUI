@@ -293,3 +293,18 @@ test('MOSS ReLoRA accumulation setting survives preset and request transport',()
   const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
   assert.ok(form.includes('Accumulated gradients merge at the first successful optimizer update'));
 });
+
+
+test('MOSS partition options survive presets and requests without exposing global summaries',()=>{
+  const values={dit_partition_training_enabled:true,dit_partition_mode:'fixed',dit_partition_fixed_count:4,
+    dit_partition_halo_tokens:1,dit_partition_seed:37,dit_partition_profile:true,dit_partition_full_frame_max_tokens:64,
+    dit_partition_split_ratio_min:.3,dit_partition_split_ratio_max:.7,dit_partition_gradient_checkpointing_blocks:2};
+  const restored=params.presetConfigToParams(values),request=params.passThroughParams(values);
+  for(const [key,value] of Object.entries(values)){assert.equal(restored[key],value);assert.equal(request[key],value);}
+  const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+  assert.ok(form.includes('isAnimaModel(baseModelPath) || isMossImageModel'));
+  assert.ok(form.includes('MOSS counts packed latent H × W tokens'));
+  assert.ok(form.includes('MOSS global-summary adapters are unavailable.'));
+  assert.ok(form.includes('max={isMingImageModel || isMossImageModel ? undefined'));
+  assert.ok(form.includes('step={isMossImageModel ? 1 : 2}'));
+});

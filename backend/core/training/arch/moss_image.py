@@ -8,6 +8,12 @@ class MossImageArchHandler(ArchHandler):
     cfg_null_stage='caption'
     caption_null_per_mnt=True
     guidance_loss_live_text_encoder=True
+    supports_dit_partition_training=True
+
+    def dit_partition_adapter(self):
+        from core.models.moss_image.partition import MossPartitionAdapter
+        return MossPartitionAdapter()
+
     name='moss_image'
     training_runtime_contract='moss-image-v1'
     wiring=MOSS_IMAGE_WIRING
@@ -49,6 +55,9 @@ class MossImageArchHandler(ArchHandler):
         from core.models.moss_image.relora_structural import recipe as structural_recipe
         structural=structural_recipe(trainer)
         if structural is not None:value=dict(value or {},structural_relora=structural)
+        from core.models.moss_image.partition import recipe as partition_recipe
+        partition=partition_recipe(config)
+        if partition is not None:value=dict(value or {},partition_training=partition)
         return value
 
     pixel_align=16

@@ -6384,6 +6384,31 @@ paths:
                   lora_rank: 8
                   lora_alpha: 8
                   sample_every: 0
+              moss_partition_lora:
+                summary: MOSS packed-source adaptive native partition LoRA
+                value:
+                  training_method: lora
+                  base_model_path: <PRIVATE_PATH>
+                  run_name: moss-partition-lora
+                  dataset_configs: [{dataset_id: 1}]
+                  total_steps: 1000
+                  train_unet: true
+                  train_adapter: true
+                  train_text_encoder: false
+                  weight_dtype: bf16
+                  training_dtype: bf16
+                  lora_dtype: fp32
+                  vae_dtype: fp32
+                  mixed_precision: false
+                  gradient_checkpointing: true
+                  optimizer: adamw
+                  gradient_accumulation_steps: 4
+                  multi_noise_timesteps: 2
+                  dit_partition_training_enabled: true
+                  dit_partition_mode: token_threshold
+                  dit_partition_full_frame_max_tokens: 1024
+                  dit_partition_halo_tokens: 1
+                  sample_every: 0
               moss_blockskip_relora:
                 summary: MOSS resident BlockSkip ReLoRA with accumulated middle-target updates
                 value:
@@ -26956,7 +26981,7 @@ components:
           example: 3
 
     TrainingRunCreateRequest:
-      description: MOSS-Image supports a validated first-N joint-block checkpoint count; null selects all native blocks and the global checkpoint switch takes precedence. MOSS-Image exposes native LoRA/LoHa/LoKr and full-parameter training, caption-bridge ownership, CFG-null and guidance losses, native and alternate flow-solver previews and residual U-Net topology. Unsupported features are refused before loading. Full training of owned ConvRot weights requires explicit materialization. MOSS keeps unowned packed DiT/caption and skipped-block targets frozen, with a saved decoded-weight execution declaration; header preflight checks ownership rather than unrelated packed weights. Native-codec parent-token grids support Full training, previews and continuation; equipped parent profiles support LoRA/ReLoRA/Control inheritance and paired Full VAE swap supports calibrated native-codec bridges, bundled or hash-checked local codecs and strict restoration. New swaps require a native unequipped base and train_unet=true. Parent LoRA freezes equipped IO and exact continuation requires its original base hash. ReLoRA accepts native and inherited residual/gated/parent/hybrid U-Net FP32 body scopes. Only Linear factors merge/reset; complete gate/hybrid weights train continuously and retain optimizer state. Structural artifacts require generation strength one with no step range. Caption/Qwen-only ReLoRA can inherit these bodies frozen without structural payloads. Owned ConvRot Linear targets require explicit materialization; post-merge continuation requires its matching merged-base resume companion and optimizer/state files. Native Control training uses controlnet_type=lllite with paired aligned RGB images or CPU condition preprocessors, resize bucketing, crop augmentation off and on-the-fly latent encoding. Paired references take precedence; automatic preprocessing is deterministic per seed/item/epoch and preserves training RNG. pre_generate fills a run-local PNG cache before each epoch updates, keyed by source content, size, processor version and seed. Control may inherit an equipped residual or parent-token U-Net checkpoint without topology edits; artifacts bind that topology. SD Control artifacts and topology edits during Control training are refused; native outpaint Control uses self-supervised crop/mask conditioning.
+      description: MOSS-Image supports native complete-coverage partition training with centered full-canvas RoPE, fixed 2/4 or token-threshold plans, halo and deterministic split controls, independent partition checkpoint limits and optional timing. Core predictions and REPA features are stitched for the existing whole-image objectives; RNG-preserving non-reentrant tile replay performs conventional backward. Caption/Qwen, paired/outpaint Control and native auxiliary losses retain their ordinary ownership. Partitioning changes attention context and costs recomputation; U-Net/codec alignment/refiners, global-summary adapters, depth transforms and Block Swap remain refused for this path. MOSS-Image supports a validated first-N joint-block checkpoint count; null selects all native blocks and the global checkpoint switch takes precedence. MOSS-Image exposes native LoRA/LoHa/LoKr and full-parameter training, caption-bridge ownership, CFG-null and guidance losses, native and alternate flow-solver previews and residual U-Net topology. Unsupported features are refused before loading. Full training of owned ConvRot weights requires explicit materialization. MOSS keeps unowned packed DiT/caption and skipped-block targets frozen, with a saved decoded-weight execution declaration; header preflight checks ownership rather than unrelated packed weights. Native-codec parent-token grids support Full training, previews and continuation; equipped parent profiles support LoRA/ReLoRA/Control inheritance and paired Full VAE swap supports calibrated native-codec bridges, bundled or hash-checked local codecs and strict restoration. New swaps require a native unequipped base and train_unet=true. Parent LoRA freezes equipped IO and exact continuation requires its original base hash. ReLoRA accepts native and inherited residual/gated/parent/hybrid U-Net FP32 body scopes. Only Linear factors merge/reset; complete gate/hybrid weights train continuously and retain optimizer state. Structural artifacts require generation strength one with no step range. Caption/Qwen-only ReLoRA can inherit these bodies frozen without structural payloads. Owned ConvRot Linear targets require explicit materialization; post-merge continuation requires its matching merged-base resume companion and optimizer/state files. Native Control training uses controlnet_type=lllite with paired aligned RGB images or CPU condition preprocessors, resize bucketing, crop augmentation off and on-the-fly latent encoding. Paired references take precedence; automatic preprocessing is deterministic per seed/item/epoch and preserves training RNG. pre_generate fills a run-local PNG cache before each epoch updates, keyed by source content, size, processor version and seed. Control may inherit an equipped residual or parent-token U-Net checkpoint without topology edits; artifacts bind that topology. SD Control artifacts and topology edits during Control training are refused; native outpaint Control uses self-supervised crop/mask conditioning.
       type: object
       required:
         - training_method
@@ -27781,7 +27806,7 @@ components:
           enum: [fixed, token_threshold]
           default: token_threshold
           description: >-
-            Fixed partitions every Qwen, Ming or Anima image. Anima supports residual U-Net and target-native VAE swap with trainable global summaries. Ming counts native target patch tokens across all Layer frames. Token threshold uses the full
+            Fixed partitions every Qwen, Ming, Anima or native MOSS image. MOSS counts packed H×W tokens, accepts odd halo and requires at least two tokens per axis for fixed four-region execution. Anima supports residual U-Net and target-native VAE swap with trainable global summaries. Ming counts native target patch tokens across all Layer frames. Token threshold uses the full
             image through the limit, two regions above it, and four regions
             at four times the limit or above.
         dit_partition_fixed_count:
@@ -27802,7 +27827,7 @@ components:
           type: integer
           minimum: 0
           default: 0
-          description: Even latent-token halo around each non-overlapping loss core.
+          description: Latent-token halo around each non-overlapping loss core. MOSS uses packed one-token units and accepts any nonnegative integer; other architectures require an even halo.
         dit_partition_split_ratio_min:
           type: number
           format: float

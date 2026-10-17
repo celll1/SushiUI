@@ -4,8 +4,7 @@ from api.param_defaults import TRAINING_DEFAULTS as D
 
 # These controls have no consumer in the native MOSS loss or component stack.
 UNCONNECTED_FLAGS=('train_image_encoder','train_vision_encoder','use_reference_images',
-    'dit_partition_training_enabled',
-    'dit_partition_global_adapter_enabled','qwen_partition_training_enabled',
+    'dit_partition_global_adapter_enabled',
     'qwen_partition_global_adapter_enabled','qwen_cfg_null_sigma_schedule')
 
 
@@ -205,8 +204,23 @@ def preflight_training(config,*,method):
         from .model import _package_files
         depth=_package_files(Path(path))[1]['num_layers']
     checkpoint_block_count(config,depth)
-    for key in ('dit_partition_gradient_checkpointing_blocks','qwen_partition_gradient_checkpointing_blocks'):
-        if config.get(key) is not None:raise ValueError('MOSS partition checkpointing is not implemented')
+    from .partition import validate as validate_partition,value as partition_value
+    if path and (partition_value(config,'training_enabled') or config.get('dit_partition_gradient_checkpointing_blocks') is not None or config.get('qwen_partition_gradient_checkpointing_blocks') is not None):
+        from pathlib import Path
+        from .model import _package_files
+        depth=_package_files(Path(path))[1]['num_layers']
+    partition_source=source
+    if path and method=='full_finetune' and partition_value(config,'training_enabled'):partition_source=artifact_topology(path)
+    validate_partition(config,depth=depth,source=partition_source)
+    if path and partition_value(config,'training_enabled'):
+        from core.models.common.single_file_format import read_metadata
+        from core.models.common.vae_source import read_vae_declaration
+        from core.models.components.local_refiner import read_manifest
+        from .codec_artifact import is_native_bundle
+        metadata=read_metadata(str(_package_files(Path(path))[2]))
+        codec=read_vae_declaration(metadata)
+        if read_manifest(metadata) is not None or codec and not is_native_bundle(codec):
+            raise ValueError('MOSS partitions require a native codec without a saved refiner/alignment')
     if config.get('full_finetune_dequantize_int8_base') and method not in ('full_finetune','relora'):
         raise ValueError('MOSS INT8 materialization requires Full or ReLoRA training')
     if method!='controlnet' and not config.get('train_unet',D['train_unet']) and config.get('train_adapter') is not True and not config.get('train_text_encoder',D['train_text_encoder']):

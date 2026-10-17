@@ -328,3 +328,12 @@ Fullでは`train_text_encoder=true`によりQwen言語モデル全体（埋め�
 通常のlive checkpointとoptimizerに加え、別名のEMA checkpointを保存する。Fullでは更新したQwenも埋め込み、分割保存・読込にも対応する。BF16出力はFP32 shadowをBF16へ丸める。通常の学習プレビューはlive重みを使用し、EMA重みやカウンターを変更しない。
 
 継続時はlive checkpointと専用`*_ema_state.pt`を使う。EMA適用の間に中断してもoptimizer-stepカウンターを復元して適用時点を保つ。`latest`はEMA平均checkpointをliveとして選ばない。状態が存在しない場合などの既存reset方針は維持し、同一設定・状態の継続をCPUで受け入れた。[受入範囲](../../../docs/audits/MOSS_IMAGE_FULL_TEXT_EMA_2026_10.md)を参照する。
+
+
+## MOSS native partition training
+
+既存の `dit_partition_training_enabled`、`dit_partition_mode`（fixed/token_threshold）、`dit_partition_fixed_count`（2/4）、`dit_partition_full_frame_max_tokens`、`dit_partition_halo_tokens`、split_ratio_min/max、seed、profileと`dit_partition_gradient_checkpointing_blocks`を使用する。MOSSのtoken数はouter 2×2 pack後のH×W。MOSSのみodd haloを許し、legacy qwen_partition_*はcanonicalへ正規化する。明示的な矛盾は拒否する。
+
+non-reentrant tile replayにより入力checkpointを保持し、通常のautograd/parameter hookを維持する。core予測・REPA特徴を全体へ組み立て、guidance、再構成、SNR/Energy、crop decode、outpaintの全体目的関数を使用する。tile replayは分割方式自体の処理で、global checkpoint switchは各DiT blockのcheckpoint数を制御する。tile内のcaptionもjoint attentionで更新されるため、full-frame attentionと同値ではない。
+
+native LoRA/Full/ReLoRA、caption/Qwen、paired/outpaint Controlが対象。4分割は両軸2 packed token以上を必要とし、thresholdモードでは最小格子に応じて分割数を調整する。U-Net/parent/hybrid、codec alignment/refiner、global summaries、depth transforms、Block Swap併用は拒否する。full-frame preview/generationは従来経路を維持する。CPU検証と未確認事項は[partition監査](../../../docs/audits/MOSS_IMAGE_PARTITION_TRAINING_2026_10.md)を参照する。

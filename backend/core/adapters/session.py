@@ -879,3 +879,9 @@ class AdapterSession:
                     is_active = (start_step <= current_step <= end_step)
                     if composite.has_branch(owned.branch_name):
                         composite.set_active(owned.branch_name, is_active)
+
+    def execution_signature(self) -> tuple:
+        """Current branch activity for inference-cache invalidation."""
+        return tuple((id(composite), owned.branch_name, composite.is_active(owned.branch_name))
+            for state in self._states.values() for owned in state.owned
+            if (composite := owned.composite()) is not None and composite.has_branch(owned.branch_name))

@@ -7,7 +7,8 @@ pinned revisions remain in the deployed `<PRIVATE_PATH>` artifacts.
 | Surface | Implemented / verified | Remaining work / boundary |
 |---|---|---|
 | Weights | Packed Base/SFT DiT, shared packed Qwen, tokenizer and native VAE; strict readback/provenance | Broader quantization quality comparison |
-| Generation | All four image operations; native Euler plus stochastic Euler, Heun, DPM++ 2M/SDE and UniPC; native/uniform, snapped Karras/exponential grids; native-sigma CFG curves, per-image SNR adaptation, final-velocity quantile clipping, joint-attention NAG and skip guidance; LoRA/LoHa/LoKr, floating-target DoRA and native multi-Control with step/MMB weights; masks, seed/batch, previews/cancel, phase offload, immutable generation block swap and VAE tiling | Remaining epsilon/VP sampler ports, reference conditioning and caches |
+| Generation | All four image operations; native Euler plus stochastic Euler, Heun, DPM++ 2M/SDE and UniPC; native/uniform, snapped Karras/exponential grids; native-sigma CFG curves, per-image SNR adaptation, final-velocity quantile clipping, joint-attention NAG and skip guidance; LoRA/LoHa/LoKr, floating-target DoRA and native multi-Control with step/MMB weights; masks, seed/batch, previews/cancel, phase offload, immutable generation block swap and VAE tiling | Remaining epsilon/VP sampler ports and reference conditioning |
+| Acceleration | Spectrum raw-velocity output or joint-prefix forecast, native-time coordinates; FBCache joint residual with configurable indicator; branch/stage/NAG isolation, adapter/Control window invalidation, immutable block swap; all 17 existing controls in four image panels and API/PNG receipts | Approximate outputs; official single-prompt measurements are not general quality acceptance; both disabled by default |
 | Generation API results | All four public routes verified through real ASGI handlers and isolated gallery; 18 focused tests and 952-test CPU regression; txt2img batches retain all images, per-image initial/ancestral seeds and replay metadata; atomic save/cancel cleanup; skip-gallery arrays reach queue/Studio | Editing APIs retain their existing single-image request contract; owner live REST/UI acceptance pending |
 | Attention | Common dense conduit for DiT caption-refinement and joint blocks; native/Flash/TQ training, native/Flash/Sage/TQ generation; strict training kernel failures, inference fallback and observed metadata; 42 tiny FP16/BF16 CUDA cases plus official SFT 1024px/50-step Flash+32-block swap generation | Sage has no backward; SLA structural attention refused; external Qwen remains Transformers SDPA; official-weight alternative-kernel quality remains bounded |
 | Training API | Public LoRA/LoHa/LoKr/Full, floating-base DoRA and native paired Control; conditional FP32 ReLoRA; POST/GET params/PUT and YAML preflight verified through ASGI with temporary real DBs | Owner live branch REST/UI acceptance; no server restart performed |
@@ -157,11 +158,11 @@ and negative prompts and produces finite32x48 RGB with step previews. Shared
 asset acquisition tests cover both Git blob and LFS SHA verification, idempotent
 reuse and corrupt-file refusal without replacing existing bytes.
 
-**57 CPU tests pass** with compilation/real imports/CUDA-uninitialized checks.
+The foundation acceptance covered **57 CPU tests** with compilation/real imports/CUDA-uninitialized checks.
 Official Base/SFT packed artifacts also pass strict CPU load; their bounded
 [deployment receipt](../audits/MOSS_IMAGE_CONVROT_DEPLOYMENT_2026_10.md) distinguishes
-this from pipeline quality or GPU acceptance. Generation/training/API/UI
-registration remains pending rather than being implied by the factory.
+this from pipeline quality or GPU acceptance. Current generation/training/API/UI registration and acceptance boundaries are
+listed in the implementation table above.
 The [advanced guidance audit](../audits/MOSS_IMAGE_GUIDANCE_2026_10.md) records
 actual predictor/corrector sigma semantics, per-image adaptation and velocity-clamp ordering.
 
@@ -173,3 +174,5 @@ The [crop decode audit](../audits/MOSS_IMAGE_CROP_DECODE_2026_10.md) records cod
 The [regularization audit](../audits/MOSS_IMAGE_REGULARIZATION_2026_10.md) records the physical-grid statistics, zero-norm repair and CPU/CUDA acceptance boundaries.
 
 The [debug and diagnostics audit](../audits/MOSS_IMAGE_DIAGNOSTICS_2026_10.md) records paired-target semantics, codec residency, failure/cancellation restoration and GPU acceptance.
+
+The [generation acceleration audit](../audits/MOSS_IMAGE_ACCELERATION_2026_10.md) contains the 17-option implementation table, cache lifetime contract and CPU/CUDA/official-weight measurements.

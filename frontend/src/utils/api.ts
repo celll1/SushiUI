@@ -830,6 +830,7 @@ export interface GenerationParams {
   fbcache_enable?: boolean;
   fbcache_threshold?: number;
   fbcache_warmup_steps?: number;
+  fbcache_cache_branch?: number;
   spectrum_w?: number;
   spectrum_w_decay?: number;
   spectrum_delta_cap?: number;
@@ -2982,6 +2983,7 @@ export const generateTxt2Img = async (params: GenerationParams) => {
   formData.append("fbcache_enable", String(paramsWithImages.fbcache_enable ?? false));
   formData.append("fbcache_threshold", String(paramsWithImages.fbcache_threshold ?? 0.12));
   formData.append("fbcache_warmup_steps", String(paramsWithImages.fbcache_warmup_steps ?? 1));
+  if (paramsWithImages.fbcache_cache_branch !== undefined) formData.append("fbcache_cache_branch", String(paramsWithImages.fbcache_cache_branch));
   formData.append("spectrum_w", String(paramsWithImages.spectrum_w ?? 0.5));
   formData.append("spectrum_w_decay", String(paramsWithImages.spectrum_w_decay ?? 0.0));
   formData.append("spectrum_delta_cap", String(paramsWithImages.spectrum_delta_cap ?? 0.0));
@@ -3380,6 +3382,7 @@ export const generateImg2Img = async (
   formData.append("fbcache_enable", String(paramsWithImages.fbcache_enable ?? false));
   formData.append("fbcache_threshold", String(paramsWithImages.fbcache_threshold ?? 0.12));
   formData.append("fbcache_warmup_steps", String(paramsWithImages.fbcache_warmup_steps ?? 1));
+  if (paramsWithImages.fbcache_cache_branch !== undefined) formData.append("fbcache_cache_branch", String(paramsWithImages.fbcache_cache_branch));
   formData.append("spectrum_w", String(paramsWithImages.spectrum_w ?? 0.5));
   formData.append("spectrum_w_decay", String(paramsWithImages.spectrum_w_decay ?? 0.0));
   formData.append("spectrum_delta_cap", String(paramsWithImages.spectrum_delta_cap ?? 0.0));
@@ -4349,6 +4352,7 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
   formData.append("fbcache_enable", String(paramsWithImages.fbcache_enable ?? false));
   formData.append("fbcache_threshold", String(paramsWithImages.fbcache_threshold ?? 0.12));
   formData.append("fbcache_warmup_steps", String(paramsWithImages.fbcache_warmup_steps ?? 1));
+  if (paramsWithImages.fbcache_cache_branch !== undefined) formData.append("fbcache_cache_branch", String(paramsWithImages.fbcache_cache_branch));
   formData.append("spectrum_w", String(paramsWithImages.spectrum_w ?? 0.5));
   formData.append("spectrum_w_decay", String(paramsWithImages.spectrum_w_decay ?? 0.0));
   formData.append("spectrum_delta_cap", String(paramsWithImages.spectrum_delta_cap ?? 0.0));
@@ -4594,7 +4598,7 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
   formData.append("fbcache_enable", String(paramsWithImages.fbcache_enable ?? false));
   formData.append("fbcache_threshold", String(paramsWithImages.fbcache_threshold ?? 0.12));
   formData.append("fbcache_warmup_steps", String(paramsWithImages.fbcache_warmup_steps ?? 1));
-  formData.append("fbcache_cache_branch", String(paramsWithImages.fbcache_cache_branch ?? 1));
+  if (paramsWithImages.fbcache_cache_branch !== undefined) formData.append("fbcache_cache_branch", String(paramsWithImages.fbcache_cache_branch));
   formData.append("spectrum_w", String(paramsWithImages.spectrum_w ?? 0.5));
   formData.append("spectrum_w_decay", String(paramsWithImages.spectrum_w_decay ?? 0.0));
   formData.append("spectrum_delta_cap", String(paramsWithImages.spectrum_delta_cap ?? 0.0));

@@ -43,6 +43,7 @@ import { maybeUpsampleMingPrompt } from "@/utils/mingPromptUpsample";
 import QwenPartitionControls from "../common/QwenPartitionControls";
 import MingPartitionControls from "../common/MingPartitionControls";
 import AnimaPartitionControls from "../common/AnimaPartitionControls";
+import MossImageCacheControls from "../common/MossImageCacheControls";
 import MossImageControls, { useMossImageBlockSwap } from "../common/MossImageControls";
 import MingLayerControls from "../common/MingLayerControls";
 import MingOutputGroups from "../common/MingOutputGroups";
@@ -233,6 +234,7 @@ interface Img2ImgParams {
   fbcache_enable?: boolean;
   fbcache_threshold?: number;
   fbcache_warmup_steps?: number;
+  fbcache_cache_branch?: number;
   spectrum_enable?: boolean;
   spectrum_w?: number;
   spectrum_w_decay?: number;
@@ -445,9 +447,11 @@ const IMG2IMG_OPTIONS_TAB_KEYS: Record<Img2ImgOptionsTabId, (keyof Img2ImgParams
     "spectrum_window_size",
     "spectrum_flex_window",
     "spectrum_tail",
+    "spectrum_max_cache",
     "fbcache_enable",
     "fbcache_threshold",
     "fbcache_warmup_steps",
+    "fbcache_cache_branch",
   ],
   post_process: [
     "color_flatten_strength",
@@ -3104,6 +3108,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
         fbcache_enable: mainParams.fbcache_enable, // Inherit First Block Cache
         fbcache_threshold: mainParams.fbcache_threshold,
         fbcache_warmup_steps: mainParams.fbcache_warmup_steps,
+        fbcache_cache_branch: mainParams.fbcache_cache_branch,
         spectrum_w: mainParams.spectrum_w,
         spectrum_w_decay: mainParams.spectrum_w_decay,
         spectrum_delta_cap: mainParams.spectrum_delta_cap,
@@ -3588,7 +3593,10 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
 
     acceleration: () => (
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-        {supportsSpectrum && (
+        {loadedArch === "moss_image" && <MossImageCacheControls value={params} defaults={generationDefaults?.img2img}
+          maximumJointBlock={mossSwapMaximum} supportsSpectrum={supportsSpectrum} supportsFbcache={supportsFbcache}
+          onChange={patch => setParams(previous => ({ ...previous, ...patch }))} />}
+        {supportsSpectrum && loadedArch !== "moss_image" && (
         <div className="space-y-2">
         <div className="flex items-center gap-2">
           <input
@@ -3677,7 +3685,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
         </div>
         )}
 
-        {supportsFbcache && (
+        {supportsFbcache && loadedArch !== "moss_image" && (
         <div className="space-y-2">
         <div className="flex items-center gap-2 mt-2">
           <input

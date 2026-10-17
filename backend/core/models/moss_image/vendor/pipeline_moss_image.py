@@ -297,21 +297,26 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
                 negative_text=negative[index:index+1,nag_mask[index].bool()]
                 x,rope,attention_context=prepare_joint(self,video,context,negative_text,height,width,nag['options'])
             layer_kwargs={} if attention_context is None else dict(attention_context=attention_context)
-            if getattr(self, '_residual_unet_spec', None) is not None:
-                from core.models.moss_image.residual_unet import run_joint
-                x = run_joint(self, x, rope, mod[index:index + 1], height, width, skip_layers,
-                    control=control,control_features=None if control_features is None else control.select_batch(control_features,index),
-                    control_strength=control_strength,attention_context=attention_context)
-            else:
-                for layer_index, layer in enumerate(self.layers):
-                    if layer_index not in skip_layers:
-                        if control_features is not None and control_strength:
-                            x=control.apply_block(x,control.select_batch(control_features,index),layer_index,height,width,control_strength)
-                        if self._should_checkpoint_block(layer_index):
-                            from torch.utils.checkpoint import checkpoint
-                            x = checkpoint(layer, x, rope, mod[index:index + 1], use_reentrant=False,**layer_kwargs)
-                        else:
-                            x = layer(x, rope, mod[index:index + 1],**layer_kwargs)
+            def execute_joint():
+                value=x
+                if getattr(self, '_residual_unet_spec', None) is not None:
+                    from core.models.moss_image.residual_unet import run_joint
+                    value = run_joint(self, value, rope, mod[index:index + 1], height, width, skip_layers,
+                        control=control,control_features=None if control_features is None else control.select_batch(control_features,index),
+                        control_strength=control_strength,attention_context=attention_context)
+                else:
+                    for layer_index, layer in enumerate(self.layers):
+                        if layer_index not in skip_layers:
+                            if control_features is not None and control_strength:
+                                value=control.apply_block(value,control.select_batch(control_features,index),layer_index,height,width,control_strength)
+                            if self._should_checkpoint_block(layer_index):
+                                from torch.utils.checkpoint import checkpoint
+                                value = checkpoint(layer, value, rope, mod[index:index + 1], use_reentrant=False,**layer_kwargs)
+                            else:
+                                value = layer(value, rope, mod[index:index + 1],**layer_kwargs)
+                return value
+            from core.models.moss_image.inference_cache import joint
+            x=joint(self,index,x,x.shape[1]-height*width,execute_joint)
             x = self.final_norm_video(x[:, :height * width].to(self.final_norm_video.weight.dtype))
             x = x * (1 + head[index:index + 1, 1, None]) + head[index:index + 1, 0, None]
             x = self.final_linear_video(x.to(_activation_dtype(self.final_linear_video)))

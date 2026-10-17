@@ -38,6 +38,7 @@ import MingPartitionControls from "../common/MingPartitionControls";
 import AnimaPartitionControls from "../common/AnimaPartitionControls";
 import { imageDefaultsArchKey } from "@/utils/archConstraints";
 import MingOutputGroups from "../common/MingOutputGroups";
+import MossImageCacheControls from "../common/MossImageCacheControls";
 import MossImageControls, { useMossImageBlockSwap } from "../common/MossImageControls";
 import MingLayerControls from "../common/MingLayerControls";
 import ImageViewer from "../common/ImageViewer";
@@ -158,6 +159,7 @@ interface OutpaintPanelParams extends ApiOutpaintParams {
   fbcache_enable?: boolean;
   fbcache_threshold?: number;
   fbcache_warmup_steps?: number;
+  fbcache_cache_branch?: number;
   spectrum_enable?: boolean;
   spectrum_w?: number;
   spectrum_w_decay?: number;
@@ -451,9 +453,11 @@ const OUTPAINT_OPTIONS_TAB_KEYS: Record<OutpaintOptionsTabId, (keyof OutpaintPan
     "spectrum_window_size",
     "spectrum_flex_window",
     "spectrum_tail",
+    "spectrum_max_cache",
     "fbcache_enable",
     "fbcache_threshold",
     "fbcache_warmup_steps",
+    "fbcache_cache_branch",
   ],
   post_process: [
     "color_flatten_strength",
@@ -2831,7 +2835,10 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
 
     acceleration: () => (
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-        {supportsSpectrum && (
+        {loadedArchType === "moss_image" && <MossImageCacheControls value={params} defaults={generationDefaults?.outpaint}
+          maximumJointBlock={mossSwapMaximum} supportsSpectrum={supportsSpectrum} supportsFbcache={supportsFbcache}
+          onChange={patch => setParams(previous => ({ ...previous, ...patch }))} />}
+        {supportsSpectrum && loadedArchType !== "moss_image" && (
         <div className="space-y-2">
         <div className="flex items-center gap-2">
           <input
@@ -2920,7 +2927,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
         </div>
         )}
 
-        {supportsFbcache && (
+        {supportsFbcache && loadedArchType !== "moss_image" && (
         <div className="space-y-2">
         <div className="flex items-center gap-2 mt-2">
           <input

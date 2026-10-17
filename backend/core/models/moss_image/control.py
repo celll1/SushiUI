@@ -109,6 +109,9 @@ class MossControlStack(nn.Module):
 
     def set_step(self,index,total):self.position=1000*index/total
 
+    def execution_signature(self):
+        return tuple(entry['start']<=self.position<entry['end'] and bool(entry['strength']) for entry in self.entries)
+
     def encode(self,images,*,batch,height,width,pixel_stride=16):
         return [control.encode(image,batch=batch,height=height,width=width,pixel_stride=pixel_stride)
             if entry['start']<=self.position<entry['end'] and entry['strength'] else None

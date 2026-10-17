@@ -41,6 +41,9 @@ class MossImageMixin:
         except ValueError as exc:raise ValidationError(str(exc)) from exc
         self.current_attention_type=backend
         options=normalize_options(values['moss_image_options'],depth=len(model.layers))
+        from core.models.moss_image.inference_cache import normalize as normalize_caches
+        try:cache_options=normalize_caches(values,depth=len(model.layers))
+        except ValueError as exc:raise ValidationError(str(exc)) from exc
         from core.models.moss_image.sampling import validate_sampling,STOCHASTIC
         try:validate_sampling(values['sampler'],values['schedule_type'])
         except ValueError as exc:raise ValidationError(str(exc)) from exc
@@ -173,9 +176,10 @@ class MossImageMixin:
             def before_step(index,total):
                 session.set_step(index,total)
                 if control is not None:control.set_step(index,total)
+                return (session.execution_signature(),() if control is None else control.execution_signature())
             extra={} if control is None else dict(control=control,control_images=control_images)
             latent=sample_latents(model,scheduler,positive,positive_mask,negative=negative,negative_mask=negative_mask,
-                sampler=values['sampler'],schedule_type=values['schedule_type'],guidance=guidance,nag=nag,nag_negative=nag_negative,nag_negative_mask=nag_negative_mask,
+                cache_params=cache_options,sampler=values['sampler'],schedule_type=values['schedule_type'],guidance=guidance,nag=nag,nag_negative=nag_negative,nag_negative_mask=nag_negative_mask,
                 ancestral_generator=[torch.Generator('cpu').manual_seed(ancestral+i) for i in range(batch)],receipt=params['moss_image_actual']['sampling'],
                 height=height,width=width,steps=steps,cfg=cfg,generator=generators,
                 uncond_skip_layers=options['uncond_skip_layers'],slg_layers=options['slg_layers'],

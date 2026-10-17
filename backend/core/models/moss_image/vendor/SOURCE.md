@@ -25,3 +25,7 @@ Parent IO captures the paired image packet and retains both head rows until
 native readout; only the positive final prediction is returned. This is a local
 inference/preview extension, with no new checkpoint tensors. The no-NAG path
 retains native execution. See `docs/audits/MOSS_IMAGE_NAG_2026_10.md`.
+
+The joint execution seam supports local per-trajectory Spectrum/FBCache hooks.
+No-cache native operations remain unchanged; temporary overrides restore on
+failure/cancellation. See `docs/audits/MOSS_IMAGE_ACCELERATION_2026_10.md`.

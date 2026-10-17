@@ -43,6 +43,13 @@ def main():
     parser.add_argument('--nag-enable',action='store_true')
     parser.add_argument('--nag-negative-prompt')
     for key in ('nag-scale','nag-tau','nag-alpha','nag-sigma-end'):parser.add_argument('--'+key,type=float)
+    parser.add_argument('--spectrum-enable',action='store_true')
+    parser.add_argument('--fbcache-enable',action='store_true')
+    parser.add_argument('--spectrum-feature-mode',choices=['output','block'])
+    for key in ('spectrum-m','spectrum-warmup-steps','spectrum-window-size','spectrum-cache-branch','spectrum-max-cache','fbcache-warmup-steps','fbcache-cache-branch'):
+        parser.add_argument('--'+key,type=int)
+    for key in ('spectrum-w','spectrum-w-decay','spectrum-delta-cap','spectrum-lam','spectrum-flex-window','spectrum-tail','fbcache-threshold'):
+        parser.add_argument('--'+key,type=float)
     args=parser.parse_args()
     if bool(args.control)!=bool(args.control_image):raise ValueError('Supply both Control artifact and condition image')
     reference=json.loads(args.reference_receipt.read_text(encoding='utf-8')) if args.reference_receipt else None
@@ -90,6 +97,10 @@ def main():
         if value is not None:params[key]=value
     if args.nag_enable:params['nag_enable']=True
     for key in ('nag_scale','nag_tau','nag_alpha','nag_sigma_end','nag_negative_prompt'):
+        value=getattr(args,key)
+        if value is not None:params[key]=value
+    from core.models.moss_image.inference_cache import KEYS
+    for key in KEYS:
         value=getattr(args,key)
         if value is not None:params[key]=value
     if args.lora:params['loras']=[dict(path=str(args.lora.resolve()),strength=1.)]

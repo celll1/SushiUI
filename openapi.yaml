@@ -15961,7 +15961,11 @@ components:
             forecasting the output from a Chebyshev polynomial fit (ridge regression)
             over actual passes. Most effective at high step counts (>=30); little
             benefit on low-step/distilled models. Auto-disabled with prompt-editing,
-            or ControlNet (per-step conditioning changes).
+            or ControlNet (per-step conditioning changes) on legacy pipelines.
+            MOSS supports Control and immutable block streaming, uses 1-native_flow_sigma
+            coordinates, and clears branch-isolated caches when adapter/Control windows
+            change. Fewer than warmup+3 actual steps disables Spectrum. Requested
+            Spectrum takes precedence over FBCache even when auto-disabled.
           example: false
         spectrum_w:
           type: number
@@ -16013,27 +16017,30 @@ components:
           enum: [output, block]
           default: output
           description: |
-            Which quantity Spectrum forecasts. "output" (black-box) forecasts the final
-            U-Net epsilon and skips the whole forward on skip steps -- max speedup but
-            the rough output extrapolates noisily. "block" (paper-faithful, SDXL/SD
-            U-Net only) forecasts the SMOOTH deep features (down_blocks[cache_branch:] +
-            mid) and recomputes the shallow/up path every step -- higher quality, lower
-            speedup (only the deep blocks are skipped).
+            Which quantity Spectrum forecasts. "output" forecasts the final model
+            prediction and skips the whole forward on selected steps. SD/SDXL "block"
+            forecasts down_blocks[cache_branch:] plus mid, recomputing the shallow/up
+            path each step.
+            MOSS output mode forecasts raw pre-CFG velocities independently for positive,
+            null, SLG and predictor/corrector branches. MOSS block mode forecasts joint
+            block outputs through spectrum_cache_branch (inclusive, zero-based), with
+            separate banks for native/coarse/replay calls; later blocks, heads and
+            parent/hybrid U-Net corrections execute on every root forward.
           example: output
         spectrum_cache_branch:
           type: integer
           default: 1
-          description: "Block mode only: down_blocks[cache_branch:] and the mid block are forecast; the shallow blocks below it stay exact. Lower = skip more (faster, less safe), higher = skip fewer deep blocks."
+          description: "Block mode only: down_blocks[cache_branch:] and the mid block are forecast; the shallow blocks below it stay exact. Lower = skip more (faster, less safe), higher = skip fewer deep blocks. MOSS instead uses a zero-based inclusive joint-prefix endpoint in [0, model depth-1]."
           example: 1
         spectrum_max_cache:
           type: integer
           default: 0
-          description: "Sliding-window size for the coefficient fit (0 = unlimited; block mode defaults to 6). A finite window caps memory for the large block features and makes the fit local, stabilizing extrapolation."
+          description: "Sliding-window size for the coefficient fit (0 = unlimited on legacy output paths, 6 in legacy block mode; MOSS auto-selects 5 output / 6 block). A finite window caps memory for the large block features and makes the fit local, stabilizing extrapolation."
           example: 0
         fbcache_enable:
           type: boolean
           default: false
-          description: "First Block Cache (FBCache): dynamic per-step output caching. Mutually exclusive with Spectrum."
+          description: "First Block Cache (FBCache): dynamic per-step output caching. Spectrum takes precedence. MOSS reuses a complete joint residual with current inputs/heads; image-only FP32 indicators guard both NAG rows, with branch/stage isolation and adapter/Control window invalidation. MOSS official-weight quality remains experimental."
           example: false
         fbcache_threshold:
           type: number
@@ -16048,7 +16055,7 @@ components:
         fbcache_cache_branch:
           type: integer
           default: 1
-          description: "U-Net block mode indicator/reuse boundary: indicator = down[branch], reused region = down[branch+1:] + mid."
+          description: "U-Net block mode indicator/reuse boundary: indicator = down[branch], reused region = down[branch+1:] + mid. MOSS: zero-based indicator joint block [0, model depth-1]; a hit reuses the complete joint residual after computing the indicator prefix."
           example: 1
         use_tipo:
           type: boolean

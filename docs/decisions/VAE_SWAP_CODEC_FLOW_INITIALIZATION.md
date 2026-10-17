@@ -1,9 +1,11 @@
 # 可逆codec座標による初期化の実験
 
 2026-10-17。**未受入、production未接続**。
+同日、所有者の指示により本検証を終了し、run 184は旧102624-step checkpointを復元して
+refinerを外した継続学習へ戻す方針となった。以下の未達項目を自動的に再開しない。
 元Anima base＋元VAEの構図・細部を、新規Qwen2.1 VAE swap・U-Net・SDXL-likeまで保つ
 目標のうち、まずswap単体のcodec境界と拡散経路を分離して測る。
-run 184の設定・weightは変更しない。既存latent refinerは使わない。
+この実験はrun 184の設定・weightへ接続せず、既存latent refinerも使わなかった。
 
 ## 座標とvector field
 
@@ -82,8 +84,59 @@ datasetのcaptionからgeneral・カラー・風景の追加候補を選んだ�
 追加RGB校正ではvalidation RGB MSEが0.02598→0.02048、
 test22のRGB MSEは0.03224（[-1,1]）となった。
 結果は`flow_balanced_rgb/`。これも境界変換のみの測定であり、受入条件には未達。
-元DiTの生成latentとencoder由来latentの分布差、512px校正から実生成解像度への汎化は
-まだ切り分けが必要であり、元DiTから独立したprompt/seedで校正用生成データを作る候補を残す。
+元DiTの生成latentとencoder由来latentの分布差、512px校正から実生成解像度への汎化を
+次節の独立した校正データで切り分けた。
+
+## 生成分布と校正解像度の追加診断
+
+`examples/anima_generated_codec_pairs_probe.py`で、同じ87 artistのcaptionから
+元Anima baseの生成latentを追加した。512px、Euler20、CFG3.5、shift3、全28 fine block、
+N1024/D2048。評価用2 prompt・seedは除外し、校正seedは画像pathのhashで固定した。
+元body・TE・VAEは更新せず、refinerも追加しない。ラベルは生成latentを元VAEでdecodeし、
+同じ512pxのRGBをQwen VAEでencodeした値である。
+
+生成側も元画像と同じartist分割を使う。混合cacheは102fit/28validation/44testの174ペアだが、
+独立artist数は51/14/22の87のまま。混合後にvalidationで800更新目を選択した。
+以下のtestは各domainの同じ22 artistで比較する。
+
+| codec変換器 | encode由来test MSE | 元Anima生成由来test MSE |
+|---|---:|---:|
+| 元の画像51件でlatent校正 | 0.243442 | 0.266937 |
+| 生成由来51件を追加してlatent校正 | 0.227965 | 0.224369 |
+
+fit51のsource latent RMSは画像由来0.65393、生成由来0.71465、隣接差分RMSは
+0.36449/0.32560だった。分布差とtest誤差の改善は確認できるが、画質保持の達成ではない。
+混合後にRGB校正300更新を行った境界試験は人物31.92 dB/0.94909、
+風景25.64 dB/0.74194。画像だけでRGB校正した32.63/0.95019、25.77/0.73314に対して
+一貫した改善ではなく、追加データだけでは不足した。
+データは`flow_source_generated/`、変換器と境界画像は`flow_generated_fit/`・`flow_generated_rgb/`。
+この追加測定でも本体を使ったswap生成・U-Net・学習sampleを実行したとは扱わない。
+
+表現能力の診断では、既存fit内の風景1枚だけに2000更新を行った。
+latent MSEは0.068186→0.00001055、可逆往復MSEは8.47e-13となった一方、
+別artistのvalidation風景1枚は0.34294→0.39493へ悪化した。
+少なくともこの1枚では、不可避なrank不足による誤差下限ではなく、汎化が問題となる。
+全画像への表現能力を証明する試験ではない。診断重みは`flow_capacity_diagnostic/`に隔離し、
+初期化の候補や受入評価には使わない。
+
+校正格子への切り出しも診断した。評価2画像の各5箇所を32×32 latentへ切り出し、
+中央16×16の予測を同じ領域の正確なtarget labelと比較したところ、
+10/10箇所でfull canvas予測よりMSEが増えた。単純な格子サイズ合わせを改善策として採用しない。
+
+`vae_swap_flow_balance_probe.py --side`は両codecを同じ物理解像度で再計測できる。
+512px以外では元の48ペアをコピーせず、87画像全てを再encode/decodeする。
+対応するsource16ch/8xとtarget64ch/16xのshapeを各画像で検査し、
+校正scriptは実際のH/Wとbatch sizeを記録する。
+
+1024pxで87画像を再計測したcacheは`flow_encoded1024/paired.pt`。
+source/targetとも`87×64×64×64`、RGBは`87×3×1024×1024`で、全画像のhashは異なる。
+42画像は元の短辺が1024px未満であり、全件が新しい高周波情報を含むとは主張しない。
+画像由来512pxのlatent校正重みから、batch2で3000更新し、validationで3000更新目を選んだ。
+同じ1024px test22のlatent MSEは0.189378、validationは0.320047→0.203543。
+評価生成latentの境界変換は人物32.98 dB/0.94792、風景25.13 dB/0.73119だった。
+512pxのlatent損失だけの校正より改善したが、codec再構成controlと同等ではない。
+結果は`flow_encoded1024_fit/`。続けたRGB校正150更新の試験は所有者の方針変更に伴い停止し、
+完了reportがないため測定結果として採用しない。
 
 ## 実生成による経路の切り分け
 
@@ -118,14 +171,14 @@ gradient試験では本体を凍結し、optimizer更新はしていない。
 CPUの6件は往復、noise端、有限差分による接線、CFG、Euler軌道、gradientを検証する。
 これらの数学的テストを画像品質の受入には使わない。
 
-## 残る受入条件
+## 未達の受入条件（本検証は終了）
 
 - F_0の境界誤差を元VAEの細部が保たれるまで減らす。固定target decoderのRGB・edge損失を比較する。
 - 元source noiseを固定した生成対照、独立prompt、実学習後sampleで確認する。
 - 独立tokenのU-Net縮小を別途校正し、SDXL-like追加後も検証する。
   初期から中央blockを縮小し、元の全fine teacherを並列実行して保持したことにはしない。
 - 保存復元、native codec形状、直接target損失、sampling、分割境界をproduction経路で検証する。
-  それまでは既定・run 184へ適用せず、学習再開の条件を満たしたとは扱わない。
+  この新規方式を既定・run 184へ適用したことにはしない。旧方式からの継続学習とは別の条件である。
 
 実験coreは`backend/core/experiments/vae_flow_transport.py`。
 各校正・生成scriptと`outputs/audits/run184_fresh_blur_20261017/flow_*`にデータを保存する。

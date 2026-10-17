@@ -136,6 +136,7 @@ def main():
         selection='Validation RGB+edge+.001 latent loss; test and generation latents excluded from fitting',
         fit_images=fit_count, augmentation=len(cache['augmented_source']),
         validation_images=validation_count, test_images=test_count,
+        physical_calibration_size=[16*value for value in cache['source'].shape[-2:]],
         initial_validation=initial, best_validation=best, best_step=best_step,
         seconds=time.perf_counter()-start, log=log, images={})
     with torch.no_grad():

@@ -18,6 +18,7 @@ def main():
     parser.add_argument('--steps', type=int, default=3000)
     parser.add_argument('--width', type=int, default=128)
     parser.add_argument('--depth', type=int, default=8)
+    parser.add_argument('--batch-size', type=int, default=8)
     parser.add_argument('--augment-count', type=int, default=0)
     parser.add_argument('--pairs-cache', type=Path)
     parser.add_argument('--initial', type=Path)
@@ -26,8 +27,8 @@ def main():
     if not args.execute:
         print(json.dumps(vars(args), default=str, indent=2))
         return
-    if args.steps < 1 or args.augment_count < 0:
-        raise ValueError('Calibration steps must be positive and augmentation count nonnegative')
+    if args.steps < 1 or args.batch_size < 1 or args.augment_count < 0:
+        raise ValueError('Calibration steps/batch size must be positive and augmentation count nonnegative')
     root = Path(__file__).resolve().parents[1]
     sys.path[:0] = [str(root), str(root/'backend')]
     os.environ['HF_HUB_OFFLINE'] = '1'
@@ -54,8 +55,10 @@ def main():
     split = paired.get('split', dict(fit=24, validation=8, test=16))
     fit_count, validation_count, test_count = (split[name] for name in ('fit', 'validation', 'test'))
     if (any(type(n) is not int or n < 1 for n in (fit_count, validation_count, test_count))
-            or source.shape != (fit_count+validation_count+test_count, 64, 32, 32)):
-        raise ValueError('Explicit disjoint splits must cover the packed 512px codec cache')
+            or source.ndim != 4 or source.shape[:2] != (fit_count+validation_count+test_count, 64)
+            or min(source.shape[-2:]) < 2):
+        raise ValueError('Explicit disjoint splits must cover the packed native codec cache')
+    physical_size = [16*value for value in source.shape[-2:]]
     validation_end = fit_count+validation_count
     total_count = len(source)
     augmentation = []
@@ -68,7 +71,8 @@ def main():
             raw = blend*raw[:1]+(1-blend)*raw[1:]
         else:
             raw = raw[:1]
-        raw = raw.rot90(i % 4, (-2, -1))
+        turns = i % 4 if raw.shape[-2] == raw.shape[-1] else 2*(i % 2)
+        raw = raw.rot90(turns, (-2, -1))
         if i % 2:
             raw = raw.flip(-1)
         gain = .7+.7*float(torch.rand((), generator=random))
@@ -150,8 +154,8 @@ def main():
     log = []
     start_time = time.perf_counter()
     for step in range(1, args.steps+1):
-        indices = torch.randint(len(fit_x), (8,), generator=generator, device='cuda')
-        prediction = model(fit_x[indices], x.new_zeros(8))
+        indices = torch.randint(len(fit_x), (args.batch_size,), generator=generator, device='cuda')
+        prediction = model(fit_x[indices], x.new_zeros(args.batch_size))
         loss = (prediction-fit_y[indices]).square().mean()
         if not torch.isfinite(loss):
             raise ValueError(f'Nonfinite calibration loss at {step}')
@@ -179,7 +183,8 @@ def main():
             initial_validation=initial, best_validation=best, best_step=best_step, test=evaluate(validation_end, total_count)),
         original=args.original, paired=str(args.paired), initial=str(args.initial) if args.initial else None,
         declaration=declaration,
-        steps=args.steps, width=args.width, depth=args.depth,
+        steps=args.steps, width=args.width, depth=args.depth, batch_size=args.batch_size,
+        physical_calibration_size=physical_size,
         parameters=sum(p.numel() for p in model.parameters()), seconds=time.perf_counter()-start_time,
         log=log, images={})
     with torch.no_grad():
@@ -218,7 +223,7 @@ def main():
     draw = ImageDraw.Draw(canvas)
     for i, text in enumerate(('Anima元baseの生成latentで境界変換のみ検証（新しいswapモデルの生成結果ではない）',
             f'元VAE16ch/8x → Qwen2.1 VAE64ch/16x / F0：可逆coupling {args.depth}段、幅{args.width} / fit {fit_count}＋拡張{args.augment_count}・val {validation_count}・test {test_count}',
-        '元の独立N5152・D2048・28 block / refiner OFF / 入出力512px校正、表示1472×896 / 評価promptは校正に未使用')):
+        f'元の独立N5152・D2048・28 block / refiner OFF / 両codec {physical_size[1]}×{physical_size[0]}px校正、表示1472×896 / 評価promptは校正に未使用')):
         draw.text((gap, 8+28*i), text, font=font, fill='white')
     for row, name in enumerate(generated):
         for col, label in enumerate(('original', 'mapped', 'codec_control')):

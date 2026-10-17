@@ -6408,6 +6408,24 @@ paths:
                   lora_rank: 8
                   lora_alpha: 8
                   sample_every: 0
+              moss_caption_full:
+                summary: MOSS Full caption bridge with a frozen packed DiT
+                value:
+                  training_method: full_finetune
+                  base_model_path: <PRIVATE_PATH>
+                  run_name: moss-caption-full
+                  dataset_configs: [{dataset_id: 1}]
+                  total_steps: 1000
+                  train_unet: false
+                  train_adapter: true
+                  train_text_encoder: false
+                  full_finetune_dequantize_int8_base: true
+                  weight_dtype: bf16
+                  training_dtype: bf16
+                  mixed_precision: false
+                  gradient_accumulation_steps: 3
+                  multi_noise_timesteps: 2
+                  sample_every: 0
       responses:
         '201':
           description: Training run created
@@ -26938,7 +26956,7 @@ components:
           example: 3
 
     TrainingRunCreateRequest:
-      description: MOSS-Image supports a validated first-N joint-block checkpoint count; null selects all native blocks and the global checkpoint switch takes precedence. MOSS-Image exposes native LoRA/LoHa/LoKr and full-parameter training, caption-bridge ownership, CFG-null and guidance losses, native and alternate flow-solver previews and residual U-Net topology. Unsupported features are refused before loading. Full training of ConvRot weights requires explicit materialization. Native-codec parent-token grids support Full training, previews and continuation; equipped parent profiles support LoRA/ReLoRA/Control inheritance and paired Full VAE swap supports calibrated native-codec bridges, bundled or hash-checked local codecs and strict restoration. New swaps require a native unequipped base and train_unet=true. Parent LoRA freezes equipped IO and exact continuation requires its original base hash. ReLoRA accepts a native or equipped-parent floating FP32 base and exports cumulative adapters; post-merge continuation requires its matching merged-base resume companion and optimizer/state files. Native Control training uses controlnet_type=lllite with paired aligned RGB images or CPU condition preprocessors, resize bucketing, crop augmentation off and on-the-fly latent encoding. Paired references take precedence; automatic preprocessing is deterministic per seed/item/epoch and preserves training RNG. pre_generate fills a run-local PNG cache before each epoch updates, keyed by source content, size, processor version and seed. Control may inherit an equipped residual or parent-token U-Net checkpoint without topology edits; artifacts bind that topology. SD Control artifacts and topology edits during Control training are refused; native outpaint Control uses self-supervised crop/mask conditioning.
+      description: MOSS-Image supports a validated first-N joint-block checkpoint count; null selects all native blocks and the global checkpoint switch takes precedence. MOSS-Image exposes native LoRA/LoHa/LoKr and full-parameter training, caption-bridge ownership, CFG-null and guidance losses, native and alternate flow-solver previews and residual U-Net topology. Unsupported features are refused before loading. Full training of owned ConvRot weights requires explicit materialization. MOSS keeps unowned packed DiT/caption and skipped-block targets frozen, with a saved decoded-weight execution declaration; header preflight checks ownership rather than unrelated packed weights. Native-codec parent-token grids support Full training, previews and continuation; equipped parent profiles support LoRA/ReLoRA/Control inheritance and paired Full VAE swap supports calibrated native-codec bridges, bundled or hash-checked local codecs and strict restoration. New swaps require a native unequipped base and train_unet=true. Parent LoRA freezes equipped IO and exact continuation requires its original base hash. ReLoRA accepts a native or equipped-parent floating FP32 base and exports cumulative adapters; post-merge continuation requires its matching merged-base resume companion and optimizer/state files. Native Control training uses controlnet_type=lllite with paired aligned RGB images or CPU condition preprocessors, resize bucketing, crop augmentation off and on-the-fly latent encoding. Paired references take precedence; automatic preprocessing is deterministic per seed/item/epoch and preserves training RNG. pre_generate fills a run-local PNG cache before each epoch updates, keyed by source content, size, processor version and seed. Control may inherit an equipped residual or parent-token U-Net checkpoint without topology edits; artifacts bind that topology. SD Control artifacts and topology edits during Control training are refused; native outpaint Control uses self-supervised crop/mask conditioning.
       type: object
       required:
         - training_method
@@ -28586,7 +28604,10 @@ components:
             conditioner when native conditioner groups are trainable into
             floating weights on the full-fine-tune backward path once before
             optimizer creation. Quantization loss remains in the starting
-            weights. MOSS Full supports owned ConvRot components. MOSS ReLoRA
+            weights. MOSS Full expands only owned native/inherited DiT/caption
+            targets; frozen components retain packed storage and a saved decoded
+            execution policy. New structural bootstrap keeps its existing early
+            materialization requirements. MOSS ReLoRA
             also accepts this opt-in, materializing only owned DiT/caption/Qwen
             ConvRot targets to FP32 before adapter installation. Frozen unowned
             targets retain packed storage; memory usage increases. Other methods

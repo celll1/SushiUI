@@ -2302,8 +2302,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     }
 
     // Validate that at least one component is being trained (not applicable for ControlNet)
-    if (trainingMethod !== "controlnet" && !trainUnet && !effectiveTrainTextEncoder
-        && !((isMingImageModel || isMossImageModel) && (trainingMethod === "lora" || trainingMethod === "full_finetune") && params.train_adapter === true)) {
+    const captionBridgeScope = params.train_adapter === true && (
+      (isMingImageModel && ["lora", "full_finetune"].includes(trainingMethod)) ||
+      (isMossImageModel && ["lora", "full_finetune", "relora"].includes(trainingMethod))
+    );
+    if (trainingMethod !== "controlnet" && !trainUnet && !effectiveTrainTextEncoder && !captionBridgeScope) {
       setError("At least one component (DiT/U-Net or conditioner) must be trained");
       return;
     }
@@ -4870,7 +4873,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   onChange={(e) => updateParam("full_finetune_dequantize_int8_base", e.target.checked)}
                   className="mt-0.5 h-4 w-4"
                 />
-                <span>Allow explicit quantized-base dequantization for Full or MOSS ReLoRA training. Ming supports INT8, E4M3 fallback and ConvRot in the DiT and trainable conditioner path; Qwen and MOSS support ConvRot. MOSS ReLoRA expands only owned targets to FP32. Starting weights retain quantization loss; memory use increases.</span>
+                <span>Allow explicit quantized-base dequantization for Full or MOSS ReLoRA training. Ming supports INT8, E4M3 fallback and ConvRot in the DiT and trainable conditioner path; Qwen and MOSS support ConvRot. MOSS Full DiT/caption materialization follows component ownership; frozen targets stay packed. MOSS ReLoRA expands owned targets to FP32. Starting weights retain quantization loss; memory use increases.</span>
               </label>
             )}
 

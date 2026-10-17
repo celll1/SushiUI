@@ -1,4 +1,4 @@
-"""Packed Full TE checkpoints retain their decoded-weight execution policy."""
+"""Full checkpoints retain decoded execution through frozen packed components."""
 import json
 from copy import deepcopy
 from core.models.common.convrot_int8_linear import ConvRotInt8Linear
@@ -42,7 +42,7 @@ def configure_training(trainer):
     if not packed:
         if hasattr(model,'_moss_dit_execution'):del model._moss_dit_execution
         return
-    if trainer.train_text_encoder or getattr(model,'_moss_dit_execution',None) is not None:
+    if trainer.train_text_encoder or trainer.train_unet or trainer.config.get('train_adapter') is True or getattr(model,'_moss_dit_execution',None) is not None:
         record=dict(format=FORMAT,targets=sorted(packed))
         restore(model,{KEY:json.dumps(record)})
 

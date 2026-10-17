@@ -184,6 +184,7 @@ _A_DIFFERENT_VALUE = {
     "latent_encoding_mode": "pre_encoded_cache",
     # Required True for a swapping run; False is the value the run would discard.
     "sensenova_train_fm_modules": False,
+    "sensenova_latent_refiner": "attach",
 }
 
 
@@ -420,8 +421,9 @@ def test_the_flag_is_honoured_in_the_trainer_so_every_arch_obeys_it():
 
     calls = []
     stub = SimpleNamespace(
-        log_prefix="[test]", lora_layers={},
+        log_prefix="[test]", lora_layers={}, config={},
         adapter=SimpleNamespace(
+            trainer=None,
             apply_lora_to_unet=lambda layers: calls.append("unet") or 0,
             apply_lora_to_text_encoders=lambda layers: calls.append("te") or 0,
         ),
@@ -443,8 +445,9 @@ def test_a_lora_run_that_does_not_touch_the_flags_is_unchanged():
 
     calls = []
     stub = SimpleNamespace(
-        log_prefix="[test]", lora_layers={},
+        log_prefix="[test]", lora_layers={}, config={},
         adapter=SimpleNamespace(
+            trainer=None,
             apply_lora_to_unet=lambda layers: calls.append("unet") or 0,
             apply_lora_to_text_encoders=lambda layers: calls.append("te") or 0,
         ),

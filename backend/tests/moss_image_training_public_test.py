@@ -5,6 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 import pytest
 import torch
+from api.param_defaults import TRAINING_DEFAULTS
 from PIL import Image
 from safetensors.torch import save_file
 from core.models.moss_image.model import MOSSImageTransformer,CONFIG_FIELDS,load_transformer
@@ -243,6 +244,7 @@ def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,
             actual=process['network']['controlnet'][{'controlnet_pretrained_path':'pretrained_path'}.get(key,key)]
         elif key=='training_dtype':actual=process['dtype']['training']
         elif key=='sample_image_format':actual=process['sample']['image_format']
+        elif key=='full_finetune_dequantize_int8_base':actual=config.get(key,TRAINING_DEFAULTS[key])
         else:actual=process['network']['controlnet'][key] if (key in {'condition_preprocessors','condition_cache_mode','conditioning_mode'} or key.startswith('outpaint_')) and method=='controlnet' else config[key]
         assert actual==value
     from core.training.train_runner import _resolve_training_sample_config

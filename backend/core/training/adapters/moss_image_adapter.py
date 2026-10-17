@@ -93,15 +93,11 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
 
 class MossImageFullParameterAdapter(BaseFullParameterAdapter):
     def prepare_models_for_training(self):
-        from core.models.common.convrot_int8_linear import materialize_convrot_linears
-        from .base_adapter import reject_quantized_base
         trainer=self.trainer
-        from core.models.moss_image.full_text import prepare as prepare_text,owns_body
+        from core.models.moss_image.full_text import prepare as prepare_text
+        from core.models.moss_image.owned_weights import prepare as prepare_weights
         prepare_text(trainer)
-        if owns_body(trainer) and trainer.config.get('full_finetune_dequantize_int8_base'):
-            count=materialize_convrot_linears(trainer.transformer,trainer.weight_dtype)
-            trainer.moss_full_dequantized_from_int8=bool(count) or bool(getattr(trainer,'moss_full_dequantized_from_int8',False))
-        if owns_body(trainer):reject_quantized_base(trainer.transformer,model_label='MOSS full fine-tuning')
+        prepare_weights(trainer)
         train_dit=bool(trainer.train_unet)
         choice=trainer.config.get('train_adapter')
         trainer.transformer.to(dtype=trainer.weight_dtype).requires_grad_(train_dit).train()
@@ -121,9 +117,8 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
         if trainer.gradient_checkpointing:trainer.transformer.enable_gradient_checkpointing()
 
     def arch_param_groups(self):
-        from .base_adapter import reject_quantized_base
-        from core.models.moss_image.full_text import owns_body
-        if owns_body(self.trainer):reject_quantized_base(self.trainer.transformer,model_label='MOSS full fine-tuning')
+        from core.models.moss_image.owned_weights import require_floating
+        require_floating(self.trainer)
         bridge=self.trainer.transformer.text_embedder
         bridge_ids={id(p) for p in bridge.parameters()}
         refiner=getattr(self.trainer.transformer,'latent_detail_refiner',None)
@@ -149,10 +144,9 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
         from pathlib import Path
         from core.models.common.quantized_export import ShardWriter,DEFAULT_EXPORT_SHARD_BYTES
         from core.models.moss_image.model import CONFIG_FIELDS
-        from .base_adapter import reject_quantized_base
         model=self.trainer.transformer
-        from core.models.moss_image.full_text import owns_body
-        if owns_body(self.trainer):reject_quantized_base(model,model_label='MOSS full export')
+        from core.models.moss_image.owned_weights import require_floating
+        require_floating(self.trainer,label='MOSS full export')
         paths=self.trainer.moss_image_component_paths
         locators={key:str(Path(paths[key]).resolve()) for key in ('text_encoder','vae')}
         from core.models.moss_image.full_text import export_metadata

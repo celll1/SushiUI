@@ -103,9 +103,10 @@ def preflight_training(config,*,method):
             raise ValueError('MOSS ReLoRA gradient_accumulation_steps must be a positive integer')
         path=config.get('base_model_path') or config.get('model_path')
         if path:
-            from .relora import require_floating_artifact
+            from .owned_weights import artifact_owned_packed
             materialize=config.get('full_finetune_dequantize_int8_base',D['full_finetune_dequantize_int8_base'])
-            if owns_body and not materialize:require_floating_artifact(path)
+            if not materialize and artifact_owned_packed(path,config,adapter=True):
+                raise ValueError('MOSS ReLoRA owned ConvRot targets require explicit floating materialization')
             if not materialize and config.get('train_text_encoder',D['train_text_encoder']):
                 from .relora import require_floating_text_artifact
                 require_floating_text_artifact(path)
@@ -121,8 +122,8 @@ def preflight_training(config,*,method):
         if is_native_bundle(read_vae_declaration(read_metadata(str(entry)))) and not resolve_bundle_vae(config.get('bundle_vae'),'moss_image'):
             raise ValueError('MOSS Full training from a bundled native codec requires bundle_vae=true')
     if method=='full_finetune' and path and not config.get('full_finetune_dequantize_int8_base'):
-        from .relora import artifact_is_packed
-        if owns_body and artifact_is_packed(path):raise ValueError('MOSS full fine-tuning of ConvRot requires full_finetune_dequantize_int8_base=true')
+        from .owned_weights import artifact_owned_packed
+        if artifact_owned_packed(path,config):raise ValueError('MOSS full fine-tuning of owned ConvRot requires full_finetune_dequantize_int8_base=true')
         if config.get('train_text_encoder',D['train_text_encoder']):
             from .relora import require_floating_text_artifact
             require_floating_text_artifact(path,label='full fine-tuning')

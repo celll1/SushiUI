@@ -202,6 +202,9 @@ class ReLoRATrainer(LoRATrainer):
         Returns:
             True if merge should occur
         """
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.relora_accumulation import recipe,should_merge
+            if recipe(self) is not None:return should_merge(self,global_step,epoch)
         if self.relora_merge_unit == "steps":
             # Step-based: merge at multiples of merge_every
             # Guard: don't merge at step 0 or before first full cycle
@@ -284,6 +287,8 @@ class ReLoRATrainer(LoRATrainer):
 
         if self.relora_merge_unit == "epochs":
             self._last_merge_epoch = epoch
+
+        if getattr(self,'is_moss_image',False):self._moss_relora_last_merge_step=global_step
 
         # Free CUDA cache after merge cycle
         torch.cuda.empty_cache()
@@ -380,6 +385,10 @@ class ReLoRATrainer(LoRATrainer):
 
             state["merge_count"] = self.merge_count
             state["last_merge_epoch"] = self._last_merge_epoch
+            if getattr(self,'is_moss_image',False):
+                from core.models.moss_image.relora_accumulation import capture
+                value=capture(self)
+                if value is not None:state['moss_relora_accumulation']=value
 
             with open(state_file, 'w') as f:
                 json.dump(state, f, indent=2)
@@ -395,6 +404,9 @@ class ReLoRATrainer(LoRATrainer):
         """
         self.merge_count = state.get('merge_count', 0)
         self._last_merge_epoch = state.get('last_merge_epoch', -1)
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.relora_accumulation import restore
+            restore(self,state)
 
         if self.merge_count > 0:
             print(f"{self.log_prefix} Restored ReLoRA state: merge_count={self.merge_count}")

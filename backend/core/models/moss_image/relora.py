@@ -64,6 +64,9 @@ def resume_recipe(trainer):
         'restart_warmup_steps','optimizer_reset_strategy','optimizer_pruning_ratio')}
     converted=getattr(trainer,'_moss_relora_materialization',None)
     if converted is not None:recipe['materialization']=converted
+    from .relora_accumulation import recipe as accumulation_recipe
+    accumulation=accumulation_recipe(trainer)
+    if accumulation is not None:recipe['accumulation']=accumulation
     return json.dumps(recipe,sort_keys=True)
 
 

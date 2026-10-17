@@ -6380,7 +6380,7 @@ paths:
                   training_dtype: fp32
                   lora_dtype: fp32
                   mixed_precision: false
-                  gradient_accumulation_steps: 1
+                  gradient_accumulation_steps: 3
                   lora_rank: 8
                   lora_alpha: 8
                   sample_every: 0
@@ -26914,7 +26914,7 @@ components:
           example: 3
 
     TrainingRunCreateRequest:
-      description: MOSS-Image supports a validated first-N joint-block checkpoint count; null selects all native blocks and the global checkpoint switch takes precedence. MOSS-Image exposes native LoRA/LoHa/LoKr and full-parameter training, caption-bridge ownership, CFG-null and guidance losses, native and alternate flow-solver previews and residual U-Net topology. Unsupported features are refused before loading. Full training of ConvRot weights requires explicit materialization. Native-codec parent-token grids support Full training, previews and continuation; equipped parent profiles support LoRA/ReLoRA/Control inheritance and paired Full VAE swap supports calibrated native-codec bridges, bundled or hash-checked local codecs and strict restoration. New swaps require a native unequipped base and train_unet=true. Parent LoRA freezes equipped IO and exact continuation requires its original base hash. ReLoRA accepts a native or equipped-parent floating FP32 base and exports cumulative adapters; post-merge continuation requires its matching merged-base resume companion and optimizer/state files. Native Control training uses controlnet_type=lllite with paired aligned RGB images or CPU condition preprocessors, resize bucketing, crop augmentation off and on-the-fly latent encoding. Paired references take precedence; automatic preprocessing is deterministic per seed/item/epoch and preserves training RNG. pre_generate fills a run-local PNG cache before each epoch updates, keyed by source content, size, processor version and seed. Control may inherit an equipped residual or parent-token U-Net checkpoint without topology edits; artifacts bind that topology. SD Control artifacts, outpaint conditioning and topology edits during Control training are refused.
+      description: MOSS-Image supports a validated first-N joint-block checkpoint count; null selects all native blocks and the global checkpoint switch takes precedence. MOSS-Image exposes native LoRA/LoHa/LoKr and full-parameter training, caption-bridge ownership, CFG-null and guidance losses, native and alternate flow-solver previews and residual U-Net topology. Unsupported features are refused before loading. Full training of ConvRot weights requires explicit materialization. Native-codec parent-token grids support Full training, previews and continuation; equipped parent profiles support LoRA/ReLoRA/Control inheritance and paired Full VAE swap supports calibrated native-codec bridges, bundled or hash-checked local codecs and strict restoration. New swaps require a native unequipped base and train_unet=true. Parent LoRA freezes equipped IO and exact continuation requires its original base hash. ReLoRA accepts a native or equipped-parent floating FP32 base and exports cumulative adapters; post-merge continuation requires its matching merged-base resume companion and optimizer/state files. Native Control training uses controlnet_type=lllite with paired aligned RGB images or CPU condition preprocessors, resize bucketing, crop augmentation off and on-the-fly latent encoding. Paired references take precedence; automatic preprocessing is deterministic per seed/item/epoch and preserves training RNG. pre_generate fills a run-local PNG cache before each epoch updates, keyed by source content, size, processor version and seed. Control may inherit an equipped residual or parent-token U-Net checkpoint without topology edits; artifacts bind that topology. SD Control artifacts and topology edits during Control training are refused; native outpaint Control uses self-supervised crop/mask conditioning.
       type: object
       required:
         - training_method
@@ -27554,7 +27554,12 @@ components:
           minimum: 1
           default: 500
           description: |
-            Interval between merge-reinit cycles (in steps or epochs). Must be
+            Interval between merge-reinit cycles (in steps or epochs). MOSS with
+            gradient accumulation merges at the first successful optimizer update
+            after an interval is due; multiple due step intervals coalesce into one
+            cycle. Epoch intervals likewise wait for the first successful update
+            at or after the due epoch, coalescing crossed intervals.
+            Pending gradients are never merged or reinitialized. Must be
             Saved under network.relora.merge_every and preserved by the params/edit API.
             >= 1: the merge-reinit cycle is what makes ReLoRA ReLoRA, so 0 is
             refused rather than read as "never merge" — use

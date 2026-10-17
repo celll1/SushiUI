@@ -37,6 +37,9 @@ class MossImageArchHandler(ArchHandler):
         if getattr(trainer,'_caption_null_per_mnt',False):
             value=dict(value or {},caption_null_per_mnt=dict(format='empty-caption-v1',rate=trainer.cfg_null_drop_rate(),
                 conditioner=getattr(trainer,'_moss_external_conditioner_cache_recipe',None)))
+        from core.models.moss_image.relora_accumulation import recipe as accumulation_recipe
+        accumulation=accumulation_recipe(trainer)
+        if accumulation is not None:value=dict(value or {},relora_accumulation=accumulation)
         return value
 
     pixel_align=16

@@ -283,3 +283,13 @@ test('MOSS per-MNT CFG uses served defaults and survives presets',()=>{
     assert.equal(restored.cfg_uncond_drop_per_mnt,value);
   }
 });
+
+
+test('MOSS ReLoRA accumulation setting survives preset and request transport',()=>{
+  for(const value of [1,2,3]){
+    assert.equal(params.presetConfigToParams({gradient_accumulation_steps:value}).gradient_accumulation_steps,value);
+    assert.equal(params.passThroughParams({gradient_accumulation_steps:value}).gradient_accumulation_steps,value);
+  }
+  const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+  assert.ok(form.includes('Accumulated gradients merge at the first successful optimizer update'));
+});

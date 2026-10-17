@@ -21235,7 +21235,9 @@ class BaseTrainer(ABC):
                             # Only active for ReLoRATrainer (has should_merge method)
                             if hasattr(self, 'should_merge'):
                                 is_first_batch = (batch_idx == 0 and mnt_idx == 0)
-                                if self.should_merge(global_step, epoch, is_first_batch):
+                                merge_update_applied=(not getattr(self,'is_moss_image',False) or _weights_updated
+                                    or self.use_fused_backward or self.fused_optimizer_groups is not None)
+                                if merge_update_applied and self.should_merge(global_step, epoch, is_first_batch):
                                     self.perform_merge_reinit_cycle(global_step, epoch)
 
                         # Advance the successful-optimizer-update counter, which

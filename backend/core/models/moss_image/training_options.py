@@ -98,8 +98,9 @@ def preflight_training(config,*,method):
             raise ValueError('MOSS ReLoRA acceptance requires FP32 base/LoRA and mixed_precision=false')
         if config.get('dit_rewiring_mode',D['dit_rewiring_mode'])!='inherit' or config.get('dit_rewiring_spec') not in (None,source):
             raise ValueError('MOSS ReLoRA requires the equipped checkpoint topology without edits')
-        if config.get('gradient_accumulation_steps',D['gradient_accumulation_steps'])!=1:
-            raise ValueError('MOSS ReLoRA acceptance requires gradient_accumulation_steps=1')
+        count=config.get('gradient_accumulation_steps',D['gradient_accumulation_steps'])
+        if type(count) is not int or count<1:
+            raise ValueError('MOSS ReLoRA gradient_accumulation_steps must be a positive integer')
         path=config.get('base_model_path') or config.get('model_path')
         if path:
             from .relora import require_floating_artifact

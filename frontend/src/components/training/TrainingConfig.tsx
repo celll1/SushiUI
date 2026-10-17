@@ -4891,7 +4891,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
             {isMossImageModel && trainingMethod === "relora" && (
               <p className="mb-3 text-xs text-gray-400">
-                MOSS ReLoRA needs a floating FP32 base checkpoint. Keep the merged-base resume companion and optimizer/state files to continue after a merge.
+                MOSS ReLoRA trains FP32 owned targets; packed targets require explicit materialization. Keep the merged-base resume companion and optimizer/state files to continue after a merge.
+                Accumulated gradients merge at the first successful optimizer update after the interval is due; pending step intervals coalesce.
                 Cumulative adapter rank and storage grow with each merge cycle.
               </p>
             )}

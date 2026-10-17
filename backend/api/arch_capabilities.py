@@ -576,9 +576,9 @@ def _add_training_required_value(arch: str, param: str, value: Any, reason: str,
         entry["unless"] = dict(unless)
     TRAINING_REQUIRED_VALUES.setdefault(arch, {})[param] = entry
 
-for _param,_value in (('weight_dtype','fp32'),('training_dtype','fp32'),('lora_dtype','fp32'),('mixed_precision',False),('gradient_accumulation_steps',1)):
+for _param,_value in (('weight_dtype','fp32'),('training_dtype','fp32'),('lora_dtype','fp32'),('mixed_precision',False)):
     _add_training_required_value('moss_image',_param,_value,
-        'MOSS ReLoRA requires FP32 weights/computation/factors, no mixed precision and GAS1; owned ConvRot targets need explicit materialization',methods=['relora'])
+        'MOSS ReLoRA requires FP32 weights/computation/factors and no mixed precision; owned ConvRot targets need explicit materialization',methods=['relora'])
 
 for _param,_value in (('controlnet_type','lllite'),
     ('bucket_strategy','resize'),

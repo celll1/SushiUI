@@ -40,8 +40,8 @@ def patch_projection_transform(model, image, t, noise_scale, noise):
     from .sensenova_pipeline_ops import compute_noise_scale
     validate_patch_alignment(model)
     stride = pair.declaration["patch_noise_source_stride"]
-    if noise is None or noise.shape != image.shape or image.ndim != 4:
-        raise ValueError("SenseNova patch correction requires this exposure's scaled BCHW noise")
+    if image.ndim != 4:
+        raise ValueError("SenseNova patch correction requires BCHW state")
     batch, _, height, width = image.shape
     patch = correction.declaration["patch_size"]
     if height % patch or width % patch:
@@ -56,6 +56,10 @@ def patch_projection_transform(model, image, t, noise_scale, noise):
         sigma = sigma.expand(batch)
     if sigma.shape != (batch,):
         raise ValueError("SenseNova patch correction requires one timestep per image")
+    if pair.declaration.get('patch_noise_estimate'):
+        noise = pair.noise_prior.estimate(image, sigma*noise_scale, alpha=1-sigma)*noise_scale
+    elif noise is None or noise.shape != image.shape:
+        raise ValueError("SenseNova patch correction requires this exposure's scaled BCHW noise")
 
     def transform(output):
         gh, gw = height // patch, width // patch
@@ -113,6 +117,9 @@ def initialize_swap(trainer, resolved, *, handler):
             pair.declaration["patch_noise"] = declaration
             pair.declaration["patch_noise_source_stride"] = geometry.token_pixel_width
             pair.add_module("patch_noise", PatchNoiseAlignment(declaration))
+            from core.models.components.noise_prior import POLICY as ESTIMATE, RadialNoisePrior
+            pair.declaration['patch_noise_estimate'] = ESTIMATE
+            pair.add_module('noise_prior', RadialNoisePrior(pair.declaration['new_channels']))
             validate_patch_alignment(model)
             trainer._sensenova_patch_noise_source = native_weight
         return report

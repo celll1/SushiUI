@@ -36,6 +36,8 @@ def _backward_regions(trainer,batch,*,sigma,noise,plan,backward_scale,drop_mask=
     conditioning=MingConditioning(batch.conditioning.queries.to(clean,non_blocking=True),batch.conditioning.direct.to(clean,non_blocking=True))
     references=None if batch.reference_latents is None else [None if v is None else v.to(clean) for v in batch.reference_latents]
     noisy,target,time=flow_training_pair(clean,noise,sigma)
+    from .vae_alignment import estimated_noise
+    full_estimate=estimated_noise(trainer.transformer,noisy,1-time)
     condition,selection,selected=prepare_guidance(trainer,sigma,drop_mask)
     recon_weight=float(trainer.reconstruction_loss_weight)
     if not 0 <= recon_weight <= 1:raise ValueError("Ming reconstruction loss weight must be within [0, 1]")
@@ -46,11 +48,13 @@ def _backward_regions(trainer,batch,*,sigma,noise,plan,backward_scale,drop_mask=
         queries,direct=conditioning.queries,conditioning.direct
         refs=references;step_time=time
         exposure=crop(noise,region.input)
+        estimate=None if full_estimate is None else crop(full_estimate,region.input)
         if indices is not None:
             x=x[indices];queries=torch.zeros_like(queries[indices]);direct=torch.zeros_like(direct[indices])
             refs=None if references is None else [references[i] for i in indices.tolist()]
             step_time=time[indices]
             exposure=exposure[indices]
+            estimate=None if estimate is None else estimate[indices]
         context=torch.autocast(device_type=clean.device.type,dtype=trainer.training_dtype) if trainer.mixed_precision else nullcontext()
         with timing.measure("forward"),context:
             global_adapter=getattr(trainer.transformer,"ming_partition_global_adapter",None)
@@ -60,6 +64,7 @@ def _backward_regions(trainer,batch,*,sigma,noise,plan,backward_scale,drop_mask=
                 global_source=alignment.flow_state(global_source,1-step_time,noise=noise if indices is None else noise[indices])
             residual=None if global_adapter is None else global_adapter(global_source,region.input)
             output=forward_with_noise(trainer.transformer,exposure,list(x.unbind()),step_time,list(queries.unbind()),
+                estimate=estimate,
                 cap_feats_2=list(direct.unbind()),ref_x=refs,return_dict=False,
                 target_input_residual=residual,
                 target_spatial_position_ids=adapter.position_ids(plan.full_height,plan.full_width,region.input,device=clean.device))[0]

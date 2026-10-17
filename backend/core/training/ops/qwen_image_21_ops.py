@@ -823,6 +823,9 @@ def train_step_partitioned_backward(
                       if getattr(trainer, "_collect_concept_sample_loss", False) else None)
     positions_by_box = {}
 
+    from core.models.qwen_image_21.vae_alignment import estimated_grid
+    full_estimate = estimated_grid(trainer.transformer, noisy_grid, sigma)
+
     def forward_region(region, features, mask, indices=None, states=None):
         from core.models.qwen_image_21.vae_alignment import noise_kwargs
         region_noise = flatten_region(noise_grid, region.input) if noise_kwargs(trainer.transformer,noise) else None
@@ -832,6 +835,9 @@ def train_step_partitioned_backward(
             states = states[indices]
             if region_noise is not None:
                 region_noise = region_noise[indices]
+        region_estimate = None if full_estimate is None else flatten_region(full_estimate, region.input)
+        if region_estimate is not None and indices is not None:
+            region_estimate = region_estimate[indices]
         step_sigma = sigma if indices is None else sigma[indices]
         image_mask = torch.cat([
             torch.zeros(features.shape[:2], dtype=torch.bool, device=trainer.device),
@@ -851,6 +857,7 @@ def train_step_partitioned_backward(
             positions_by_box[key] = partition_adapter.position_ids(plan.full_height, plan.full_width, box)
         return trainer.transformer(
             **noise_kwargs(trainer.transformer,region_noise),
+            **({} if region_estimate is None else dict(alignment_estimate=region_estimate)),
             hidden_states=states, timestep=step_sigma,
             encoder_hidden_states=features, encoder_hidden_states_mask=mask,
             img_shapes=[[(1, region.input.height, region.input.width)]] * states.shape[0],

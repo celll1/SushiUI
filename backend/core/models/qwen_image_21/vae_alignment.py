@@ -13,6 +13,10 @@ def install(model, declaration):
 
 
 def noise_kwargs(model, noise):
+    from core.models.components.latent_adapter import uses_exposure_noise
+    pair = getattr(model, NAME, None)
+    if pair is not None and not uses_exposure_noise(pair.declaration):
+        return {}
     if getattr(getattr(model,NAME,None),"noise_alignment",None) is None:
         return {}
     if noise is None or noise.ndim != 3:
@@ -28,7 +32,14 @@ def _noise_grid(noise, frames, h, w):
     return noise.transpose(1,2).reshape(noise.shape[0],noise.shape[-1],frames,h,w)
 
 
-def map_input(model, states, timestep, shapes, *, noise=None):
+def estimated_grid(model, grid, sigma):
+    pair = getattr(model, NAME, None)
+    if pair is None or pair.declaration.get('noise_estimate') is None:
+        return None
+    return pair.noise_prior.estimate(grid.permute(0,3,1,2), sigma).permute(0,2,3,1)
+
+
+def map_input(model, states, timestep, shapes, *, noise=None, estimate=None):
     pair = getattr(model, NAME)
     if not pair.ready:
         raise RuntimeError("Qwen VAE swap requires paired calibration")
@@ -41,18 +52,21 @@ def map_input(model, states, timestep, shapes, *, noise=None):
     for i,(frames,h,w) in enumerate(layout):
         count = frames*h*w
         grid = states[:,offset:offset+count].transpose(1,2).reshape(states.shape[0],states.shape[-1],frames,h,w)
-        grid = pair.flow_state(grid,timestep,noise=_noise_grid(noise,frames,h,w)) if i == len(layout)-1 else pair.input(grid)
+        grid = pair.flow_state(grid,timestep,noise=_noise_grid(noise,frames,h,w),
+            estimate=_noise_grid(estimate,frames,h,w)) if i == len(layout)-1 else pair.input(grid)
         chunks.append(grid.flatten(2).transpose(1,2))
         offset += count
     return torch.cat(chunks,dim=1)
 
 
-def map_output(model, output, shapes, *, noise=None):
+def map_output(model, output, shapes, *, noise=None, x_t=None, sigma=None, estimate=None):
     frames,h,w = shapes[0][-1]
     count = frames*h*w
     grid = output[:,-count:].transpose(1,2).reshape(output.shape[0],output.shape[-1],frames,h,w)
     mapped = getattr(model,NAME).flow_velocity(grid,convention="eps_minus_x0",
-        noise=_noise_grid(noise,frames,h,w)).flatten(2).transpose(1,2)
+        noise=_noise_grid(noise,frames,h,w),
+        x_t=None if x_t is None else _noise_grid(x_t[:, -count:],frames,h,w), sigma=sigma,
+        estimate=_noise_grid(estimate,frames,h,w)).flatten(2).transpose(1,2)
     # Text/reference outputs are discarded by native Qwen callers.
     return torch.cat((mapped.new_zeros(output.shape[0],output.shape[1]-count,mapped.shape[-1]),mapped),dim=1)
 
@@ -145,6 +159,9 @@ def configure_swap(trainer, components):
     trainer.vae_identity = replace(resolved,state_dict=None)
     trainer.vae_latent_channels = declaration["new_channels"]
     components.update(vae_scale_factor=declaration["new_scale"],latent_channels=declaration["new_channels"],pixel_alignment=plan.pixel_alignment)
+    if declaration.get('hidden_grid') is not None:
+        from core.rewiring.parent_grid import configure_swap
+        configure_swap(model, trainer.config, 'qwen_image_21', declaration, lambda:native_config(dict(model.config)))
 
 
 def calibrate(trainer,datasets):
@@ -196,12 +213,17 @@ def calibrate(trainer,datasets):
             old.to("cpu")
             if torch.device(trainer.device).type == "cuda": torch.cuda.empty_cache()
             trainer.vae.to(trainer.device)
+            targets = []
             with torch.no_grad():
                 for i,(path,legacy) in enumerate(zip(paths,paired)):
                     trainer._check_stop_requested()
-                    fit.add(legacy,encode(trainer.vae,path,native=False))
+                    target = encode(trainer.vae,path,native=False)
+                    fit.add(legacy,target)
+                    targets.append(target.squeeze(2))
                     if callback: callback(phase="latent_cache",step=len(paths)+i+1,total=2*len(paths))
             fit.finish()
+            if getattr(pair, 'noise_prior', None) is not None:
+                pair.noise_prior.capture(targets)
             del trainer._qwen_vae_calibration_source
         finally:
             old.to("cpu")

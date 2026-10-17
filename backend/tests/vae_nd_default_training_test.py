@@ -7,7 +7,7 @@ import torch
 
 
 @pytest.mark.parametrize('dtype',[torch.float32,torch.bfloat16])
-def test_anima_default_source_grid_calibration_full_export_and_prediction(dtype,tmp_path):
+def test_anima_default_native_grid_calibration_full_export_and_prediction(dtype,tmp_path):
     from diffusers import AutoencoderKL
     from core.models.anima.anima_models import Anima
     from core.models.anima.anima_loader import load_anima_dit
@@ -49,23 +49,23 @@ def test_anima_default_source_grid_calibration_full_export_and_prediction(dtype,
     trainer.move_vae_to_cpu=lambda:trainer.vae.to('cpu')
     apply_latent_space(trainer,None)
     pair=model.vae_latent_bridge
-    assert pair.declaration['version']==3
-    assert pair.declaration['token_policy']=='source_grid_v1'
-    assert trainer.wiring.vae_scale_factor==8 and trainer.wiring.latent_channels==4
+    assert pair.declaration['version']==2
+    assert pair.declaration['token_policy']=='target_native'
+    assert trainer.wiring.vae_scale_factor==16 and trainer.wiring.latent_channels==16
     assert model.model_channels==24
-    assert pair.input.source_pack==pair.input.target_pack==2
-    assert not hasattr(pair,'noise_alignment')
+    assert pair.input.source_pack==pair.input.target_pack==1
+    assert hasattr(pair,'noise_prior')
+    assert model._residual_unet_spec['token_lift']=='anima_parent_2x2_v1'
     trainer.arch.calibrate_before_training(trainer,images(tmp_path),None)
     assert pair.ready
     pixels=torch.randn(1,3,128,192)
     latent=trainer.vae.encode(pixels).latent_dist.mode()
-    assert latent.shape==(1,4,16,24)
+    assert latent.shape==(1,16,8,12)
     assert trainer.vae.decode(latent).sample.shape==pixels.shape
-    # The encoder view is a permutation of the normalized replacement latent.
     from core.models.components.vae_registry import normalize
     raw=target.encode(pixels).latent_dist.mode()
     native=normalize(raw,target,SimpleNamespace(vae_norm='shift_scale',vae_norm_pack=1))
-    assert torch.equal(trainer.vae.grid_transport.decode(latent),native)
+    assert torch.equal(latent,native)
     model.to(dtype)
     x=latent.to(dtype)[:,:,None]
     t=torch.tensor([.6],dtype=dtype);text=torch.randn(1,3,12,dtype=dtype)
@@ -75,16 +75,18 @@ def test_anima_default_source_grid_calibration_full_export_and_prediction(dtype,
     graph=build_spec('anima',[dict(name='main',block_count=6)],
         [dict(id='middle',stream='main',parent=None,start_block=1,end_block=5,
               down_factor=[2,2],**dict(OPERATORS,up='nearest',position_policy='parent_average'))],
-        native_config(model),preserve_output='gated_teacher_v1')
+        native_config(model),token_lift='anima_parent_2x2_v1')
     restore_topology(model,graph)
     with torch.no_grad():actual=forward(model)
-    assert torch.equal(actual,baseline)
+    torch.testing.assert_close(actual,baseline,rtol=.02 if dtype==torch.bfloat16 else 3e-5,
+                               atol=.002 if dtype==torch.bfloat16 else 3e-6)
     adapter=AnimaFullParameterAdapter(trainer)
     groups=adapter.arch_param_groups()
     optimizer=torch.optim.AdamW(groups,lr=1e-4)
     model.train().requires_grad_(True)
     (forward(model)-torch.randn_like(x)).float().square().mean().backward()
-    assert model.rewiring_preservation.regions['middle'].gate.grad is not None
+    assert model.token_lift_io.fine_input.weight.grad is not None
+    assert not hasattr(model,'rewiring_preservation')
     optimizer.step();optimizer.zero_grad(set_to_none=True)
     model.eval()
     expected=forward(model).detach()
@@ -95,11 +97,11 @@ def test_anima_default_source_grid_calibration_full_export_and_prediction(dtype,
     identity=load_declared_latent_io(str(path),arch='anima')
     assert identity.latent_channels==16 and identity.scale_factor==16
     restored_vae,_=restored_image_codec(identity.load_module(),identity,restored.vae_latent_bridge.declaration)
-    assert restored_vae.config.latent_channels==4 and restored_vae.spatial_scale_factor==8
+    assert restored_vae.config.latent_channels==16 and restored_vae.spatial_scale_factor==16
     torch.testing.assert_close(restored_vae.encode(pixels).latent_dist.mode(),latent,atol=0,rtol=0)
 
 
-def test_audio_default_source_hop_and_raw_codec_restoration(tmp_path):
+def test_audio_default_native_hop_and_raw_codec_restoration(tmp_path):
     from acestep_vae_training_test import setup,audio_files
     from core.models.acestep.audio_artifact import export_bundle,restore_codec,read_record
     from core.models.acestep.loader import _build_dit
@@ -108,17 +110,18 @@ def test_audio_default_source_hop_and_raw_codec_restoration(tmp_path):
     trainer.config.pop('vae_swap_token_policy')
     trainer.arch.apply_vae_swap(trainer,resolved)
     pair=trainer.transformer.decoder._audio_latent_alignment
-    assert pair.target.hop_length==pair.source.hop_length==4
-    assert pair.target.latent_channels==2
+    assert pair.target.hop_length==8 and pair.source.hop_length==4
+    assert pair.target.latent_channels==4
     trainer.arch.calibrate_before_training(trainer,audio_files(tmp_path))
     assert pair.ready
     metadata,state=export_bundle(trainer.transformer,trainer.vae,source)
     record=read_record(metadata,trainer.transformer.config)
-    assert record['version']==3 and record['token_policy']=='source_grid_v1'
+    assert record['version']==2 and record['token_policy']=='target_native'
+    assert trainer.transformer.decoder._residual_unet_spec['parent_grid']['dimensions']==1
     codec=restore_codec(record,{key.removeprefix('vae.'):value for key,value in state.items()},torch.float32)
     wave=torch.randn(1,2,64)
     original=trainer.vae.encode(wave).latent_dist.mode()
-    assert original.shape==(1,2,16)
+    assert original.shape==(1,4,8)
     assert torch.equal(codec.encode(wave).latent_dist.mode(),original)
     torch.testing.assert_close(codec.decode(original).sample,trainer.vae.decode(original).sample,rtol=0,atol=0)
     path=tmp_path/'audio.safetensors'
@@ -128,7 +131,7 @@ def test_audio_default_source_hop_and_raw_codec_restoration(tmp_path):
 
 
 @pytest.mark.parametrize('arch',['ltx2','minimax_h3'])
-def test_video_default_retains_source_space_and_clock_with_native_codec(tmp_path,arch):
+def test_video_default_retains_native_space_and_clock(tmp_path,arch):
     from ltx2_vae_training_test import images
     if arch=='ltx2':
         from ltx2_vae_training_test import setup
@@ -141,14 +144,16 @@ def test_video_default_retains_source_space_and_clock_with_native_codec(tmp_path
     trainer.config.pop('vae_swap_token_policy')
     trainer.arch.apply_vae_swap(trainer,resolved)
     pair=trainer.transformer_original._video_latent_alignment
-    assert pair.declaration['version']==3
-    assert trainer.vae.contract.image.spatial_scale==source_scale
-    assert trainer.vae.contract.temporal_policy==source_clock
+    assert pair.declaration['version']==1
+    native_scale = resolved.scale_factor
+    assert trainer.vae.contract.image.spatial_scale==native_scale
+    assert trainer.vae.contract.temporal_policy=='independent_frames_v1'
+    assert 'parent_grid' in trainer.transformer_original._residual_unet_spec
     trainer.arch.calibrate_before_training(trainer,images(tmp_path),None)
     assert pair.ready
     pixels=torch.randn(1,3,1,128,128)
     value=trainer.vae.encode(pixels).latent_dist.mode()
-    assert value.shape[-2:]==(128//source_scale,)*2
+    assert value.shape[-2:]==(128//native_scale,)*2
     assert trainer.vae.decode(value,return_dict=False)[0].shape==pixels.shape
 
 
@@ -169,11 +174,18 @@ def test_pixel_base_default_retains_effective_stride_and_target_information(tmp_
         model=model_for(3,patch_size=16,vae_type='none')
         stride=lambda:generation_token_stride(model)
     else:
-        from sensenova_spatial_boundaries_test import _PixelTree
+        from core.models.sensenova.vendor.configuration_neo_chat import NEOChatConfig
+        from core.models.sensenova.vendor.modeling_neo_chat import NEOChatModel
+        from dit_rewiring_sensenova_test import SenseNovaRuntimeContracts
         from core.models.sensenova.vae_alignment import initialize_swap
         from core.models.sensenova.latent_space import gen_geometry
         from core.training.arch.sensenova import SenseNovaArchHandler as Handler
-        model=_PixelTree()
+        raw_config=SenseNovaRuntimeContracts.full_native_config()
+        raw_config.update(vision_config=dict(patch_size=16,hidden_size=32,llm_hidden_size=64,downsample_ratio=.5),
+            llm_config=dict(architectures=['Qwen3ForCausalLM'],vocab_size=32,hidden_size=64,
+                intermediate_size=80,num_hidden_layers=7,num_attention_heads=2,num_key_value_heads=1,
+                head_dim=32,attention_dropout=0.))
+        model=NEOChatModel(NEOChatConfig(**raw_config)).float().eval()
         stride=lambda:gen_geometry(model).token_pixel_width
     original_stride=stride()
     trainer=SimpleNamespace(transformer=model,vae=None,model_path='synthetic',
@@ -187,14 +199,15 @@ def test_pixel_base_default_retains_effective_stride_and_target_information(tmp_
     trainer.move_main_model_to_gpu=lambda:model.to('cpu')
     trainer.move_vae_to_cpu=lambda:trainer.vae.to('cpu')
     initialize_swap(trainer,resolved,handler=trainer.arch)
-    assert stride()==original_stride
     pair=model.vae_latent_bridge
-    assert pair.declaration['version']==3 and pair.declaration['passthrough']=='full'
+    assert pair.declaration['version']==1
+    assert pair.declaration['hidden_grid']['source_stride']==original_stride
+    assert pair.declaration['hidden_grid']['target_stride']==stride()
+    assert pair.declaration['patch_noise_estimate']=='wiener_radial_v1'
     trainer.arch.calibrate_before_training(trainer,images(tmp_path),None)
     pixels=torch.randn(1,3,128,128)
     value=trainer.vae.encode(pixels).latent_dist.mode()
-    mapped=pair.flow_state(value,.5)
-    torch.testing.assert_close(mapped[:,3:],value,rtol=0,atol=0)
+    assert value.shape==(1,2,8,8)
     assert trainer.vae.decode(value).sample.shape==pixels.shape
     if arch=='minit2i':
         result=model(value,torch.tensor([.5]),torch.randn(1,5,16),torch.ones(1,5))

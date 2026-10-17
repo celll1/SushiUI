@@ -69,17 +69,22 @@ class RadialNoisePrior(nn.Module):
     def estimate(self, x_t, sigma, *, alpha=None):
         if not self._ready:
             raise RuntimeError("Noise prior has no calibrated statistics")
-        if (x_t.ndim not in (4, 5) or x_t.shape[1] != self.mean.numel() or
-                (x_t.ndim == 5 and x_t.shape[2] != 1)):
-            raise ValueError("Noise prior requires the declared external channels and a single image frame")
+        if x_t.ndim not in (4, 5) or x_t.shape[1] != self.mean.numel():
+            raise ValueError("Noise prior requires the declared external image channels")
         frame = x_t.ndim == 5
-        value = x_t.squeeze(2) if frame else x_t
+        frames = x_t.shape[2] if frame else 1
+        value = x_t.permute(0,2,1,3,4).flatten(0,1) if frame else x_t
         level = torch.as_tensor(sigma, device=value.device, dtype=torch.float32).reshape(-1, 1, 1, 1)
         clean = (1 - level if alpha is None else
                  torch.as_tensor(alpha, device=value.device, dtype=torch.float32).reshape(-1, 1, 1, 1))
+        if frame:
+            if level.shape[0] > 1:
+                level = level.repeat_interleave(frames, 0)
+            if clean.shape[0] > 1:
+                clean = clean.repeat_interleave(frames, 0)
         with torch.autocast(device_type=value.device.type, enabled=False):
             centered = value.float() - clean * self.mean[None, :, None, None]
             power = self.power[:, _radial_index(value.shape[-2], value.shape[-1], value.device)]
             gain = level / (clean.square() * power[None] + level.square())
             result = torch.fft.ifft2(torch.fft.fft2(centered) * gain).real
-        return result.unsqueeze(2) if frame else result
+        return result.reshape(x_t.shape[0],frames,*result.shape[1:]).permute(0,2,1,3,4) if frame else result

@@ -65,6 +65,9 @@ def calibrate(trainer, datasets):
 
 def noise_kwargs(model, noise, batch_size, *, as_list=True):
     pair = getattr(model, "vae_latent_bridge", None)
+    from core.models.components.latent_adapter import uses_exposure_noise
+    if pair is not None and not uses_exposure_noise(pair.declaration):
+        return {}
     if getattr(pair, "noise_alignment", None) is None:
         return {}
     if noise is None or noise.ndim not in (4, 5) or batch_size % noise.shape[0]:

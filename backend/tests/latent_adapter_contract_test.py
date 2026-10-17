@@ -179,7 +179,7 @@ class ToyCodec(nn.Module):
 
 @pytest.mark.parametrize("rank", [4,5])
 def test_generic_codec_preserves_mode_sample_generator_and_alpha(rank):
-    codec = NormalizedFrameVAE(ToyCodec(rank), declaration(3,3,rank=rank))
+    codec = NormalizedFrameVAE(ToyCodec(rank), declaration(3,3,scale=1,rank=rank))
     pixels = torch.randn(2,4,2,8,12)
     posterior = codec.encode(pixels).latent_dist
     z = posterior.mode()
@@ -193,6 +193,14 @@ def test_generic_codec_preserves_mode_sample_generator_and_alpha(rank):
     torch.testing.assert_close(result[:,3],torch.ones_like(result[:,3]))
     assert codec.config.latents_mean == [0.]*3
     assert codec.config.latents_std == [1.]*3
+
+
+def test_codec_rejects_encoder_and_decoder_with_wrong_native_compression():
+    codec=NormalizedFrameVAE(ToyCodec(4),declaration(3,3,scale=2))
+    with pytest.raises(ValueError,match='native W/H compression'):
+        codec.encode(torch.zeros(1,4,1,8,12)).latent_dist.mode()
+    with pytest.raises(ValueError,match='native W/H compression'):
+        codec.decode(torch.zeros(1,3,1,4,6))
 
 
 @pytest.mark.parametrize("facade", ["image", "frames"])
@@ -213,7 +221,7 @@ def test_decode_generator_is_forwarded_only_when_native_codec_accepts_it(facade,
     if decorated:
         inner.decode = apply_forward_hook(type(inner).decode).__get__(inner, type(inner))
     wrapper = NormalizedImageVAE if facade == "image" else NormalizedFrameVAE
-    codec = wrapper(inner, declaration(3, 3))
+    codec = wrapper(inner, declaration(3, 3,scale=1))
     z = torch.zeros((2, 3, 8, 12) if facade == "image" else (2, 3, 2, 8, 12))
     generator = torch.Generator().manual_seed(16)
     state = generator.get_state().clone()
@@ -255,4 +263,4 @@ def test_pair_refuses_unfitted_or_repacked_calibration():
         pair.initialize_from_pair(SpatialLatentBridge(8,4),SpatialLatentBridge(4,8))
     a,b = identity(SpatialLatentBridge(8,4)),identity(SpatialLatentBridge(4,8))
     a.source_pack = 2
-    with pytest.raises(ValueError,match="repack"): pair.initialize_from_pair(a,b)
+    with pytest.raises(ValueError,match="phase packing"): pair.initialize_from_pair(a,b)

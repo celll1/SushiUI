@@ -91,6 +91,8 @@ def apply_swap(trainer, resolved, *, handler, module=None):
         trainer.config["dit_rewiring_spec"] = inner._residual_unet_spec
     if finish_topology is not None:
         finish_topology(native_config(inner.config))
+    from core.rewiring.parent_grid import configure_swap
+    configure_swap(inner, trainer.config, 'minimax_h3', declaration, lambda:native_config(inner.config))
     setattr(trainer, PENDING, (old.to("cpu").requires_grad_(False).eval(), source_contract))
     components = getattr(trainer, "minimax_h3_components", None)
     if components is not None:

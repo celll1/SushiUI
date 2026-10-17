@@ -24,6 +24,9 @@ def validate_training_features(config, architecture=None):
     from api.param_defaults import TRAINING_DEFAULTS, DIT_REWIRING_PRESETS
     requested = config.get("dit_rewiring_spec")
     requested = None if requested is None else validate_spec(requested)
+    if requested is not None and requested.get('parent_grid'):
+        if config.get('training_method') not in (None, 'full', 'full_finetune'):
+            raise ValueError('Native parent-token IO requires full-parameter training')
     hybrid = requested is not None and requested["method"] == "hybrid_unet_ssdit"
     protected = requested.get('preserve_output') if requested is not None else (
         config.get('dit_rewiring_mode') == 'configure' and DIT_REWIRING_PRESETS.get(architecture, {}).get('preserve_output'))
@@ -52,7 +55,7 @@ def validate_training_features(config, architecture=None):
     for key in ("dit_partition_training_enabled", "qwen_partition_training_enabled",
                 "dit_partition_global_adapter_enabled", "qwen_partition_global_adapter_enabled",
                 "tread_enable", "repa_enable", "blockskip_enable"):
-        if (architecture in {"ming_image_01", "anima"} or architecture == "qwen_image_21" and (hybrid or protected)) and key in {"dit_partition_training_enabled", "qwen_partition_training_enabled",
+        if architecture in {"ming_image_01", "anima", "qwen_image_21"} and key in {"dit_partition_training_enabled", "qwen_partition_training_enabled",
                 "dit_partition_global_adapter_enabled", "qwen_partition_global_adapter_enabled"}:
             continue
         if config.get(key):

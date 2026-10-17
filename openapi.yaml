@@ -12402,7 +12402,18 @@ components:
         token_lift:
           type: string
           enum: [anima_parent_2x2_v1]
-          description: Anima full-parameter parent-token lift for leak-free full-passthrough 8x to 16x VAE swaps. Four fine children, zero-initialized fine inputs and phase/position paths; saved structural weights are required. Compatible saved v2 Anima swap presets use one nearest-delta region with parent-average RoPE. New v3 swaps use source-grid transport and gated preservation. Existing artifacts retain their explicit operators.
+          description: Validated Anima parent-token lift for leak-free v2 full-passthrough swaps. Four fine children, zero-initialized fine inputs and phase/position paths; one nearest-delta region with parent-average RoPE reduces compute immediately. An empty region list declares the lifted flat model. Diffusion remains on the native replacement VAE grid.
+        parent_grid:
+          type: object
+          additionalProperties: false
+          required: [version, method, source_stride, target_stride]
+          properties:
+            version: {type: integer, enum: [1]}
+            method: {type: string, enum: [native_parent_v1]}
+            source_stride: {type: integer, minimum: 1}
+            target_stride: {type: integer, minimum: 1}
+            dimensions: {type: integer, enum: [1, 2], description: One temporal axis or two spatial axes; omitted for spatial grids.}
+          description: Hidden-only parent lattice with native VAE diffusion states. Uniform copies include joint-attention condition tokens and parent positions. No teacher replay. Nonredundant pooling is an approximate initialization. Empty regions select the ND-preserving flat model.
         preserve_output:
           type: string
           enum: [gated_teacher_v1]
@@ -12439,7 +12450,7 @@ components:
               block_count: {type: integer, minimum: 3, maximum: 4096}
         regions:
           type: array
-          minItems: 1
+          minItems: 0
           maxItems: 64
           items:
             type: object
@@ -12472,6 +12483,18 @@ components:
               grid_policy: {type: string, enum: [require_divisible]}
               delta_dtype: {type: string, enum: [float32]}
       allOf:
+        - anyOf:
+            - not: {required: [parent_grid]}
+            - allOf:
+                - not: {required: [token_lift]}
+                - not: {required: [preserve_output]}
+                - properties:
+                    method: {enum: [residual_delta_unet]}
+        - anyOf:
+            - required: [token_lift]
+            - required: [parent_grid]
+            - properties:
+                regions: {minItems: 1}
         - anyOf:
             - not: {required: [preserve_output]}
             - not: {required: [token_lift]}
@@ -29716,7 +29739,7 @@ components:
           enum: [preserve_nd, target_native]
           default: preserve_nd
           example: preserve_nd
-          description: New swaps expose a reversible codec-grid view at the source token stride, retaining backbone N and D. Positions are permuted into channels without interpolation; unused channel slots are padded with clean zeros. The native codec and its normalization remain portable in the checkpoint. target_native explicitly selects the legacy grid. Equipped checkpoints always restore their saved policy.
+          description: Both policies diffuse in the replacement VAE native channel and W/H compression format. preserve_nd adjusts hidden tokens at the source stride while retaining native hidden widths; uniform parent copies preserve initialization where available. U-Net pooling uses its coarse path immediately; pooling independent tokens is approximate. target_native omits hidden-grid adjustment. New v3 source-grid diffusion states are disabled.
         vae_swap_new_channel_init:
           type: 'string'
           enum: ['auto', 'zero', 'paired_spatial', 'paired_temporal']
@@ -29740,7 +29763,7 @@ components:
           maximum: 1000
           default: 10.0
           example: 10.0
-          description: Full fine-tune only, Anima full-passthrough spatial swaps. Multiplies the transformer learning rate for latent input columns and output rows that carry target codec channels. New source-grid inputs use a small deterministic initialization; output rows start at zero. Other architectures ignore this factor. Checkpoints keep the merged weight layout.
+          description: Full fine-tune only, Anima full-passthrough spatial swaps. Multiplies the transformer learning rate for latent input columns and output rows that carry target codec channels. New latent IO rows and columns start at zero. Other architectures ignore this factor. Checkpoints keep the merged weight layout.
         vae_swap_bridge_lr_factor:
           type: number
           exclusiveMinimum: true

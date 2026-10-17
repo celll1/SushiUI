@@ -28,9 +28,17 @@ def topology_alignment(spec):
 
 def model_grid_alignment(model, patch_size):
     """Token boundaries must preserve both codec phases and pooled regions."""
-    height, width = topology_alignment(getattr(model, '_residual_unet_spec', None))
-    if (getattr(model, '_residual_unet_spec', None) or {}).get('token_lift'):
-        from math import gcd
+    spec = getattr(model, '_residual_unet_spec', None)
+    height, width = topology_alignment(spec)
+    from math import gcd
+    from .parent_grid import ParentGrid
+    parent = (spec or {}).get('parent_grid')
+    if parent is not None:
+        contract = ParentGrid.read(parent)
+        up, down = contract.ratio
+        height = down*height//gcd(up, down*height)
+        width = down*width//gcd(up, down*width) if contract.dimensions == 2 else width
+    elif (spec or {}).get('token_lift'):
         height, width = height // gcd(height, 2), width // gcd(width, 2)
     pair = getattr(model, 'vae_latent_bridge', None)
     declaration = {} if pair is None else pair.declaration
@@ -109,6 +117,12 @@ def validate_declaration(value):
     expected_policy = 'source_grid_v1' if value['version'] == 3 else 'target_native'
     if value.get("token_policy") != expected_policy:
         raise ValueError("VAE alignment token policy disagrees with its version")
+    if value.get('hidden_grid') is not None:
+        from .parent_grid import ParentGrid
+        grid = ParentGrid.read(value['hidden_grid'])
+        if (value['version'] == 3 or grid.dimensions != 2 or
+                grid.target_stride % value.get('new_scale', 1) or grid.source_stride % value.get('old_scale', 1)):
+            raise ValueError('Hidden parent grid requires native replacement-codec geometry')
     if (value['version'] == 3) != (value.get('grid_transport') is not None):
         raise ValueError('Source-grid alignment requires its versioned reversible transport')
     if value['version'] == 3 and any(value.get(key) is not None for key in ('noise_policy','noise_estimate','noise_output','patch_noise')):
@@ -139,6 +153,9 @@ def validate_declaration(value):
         if type(value.get(key)) is not int or value[key] < 1:
             raise ValueError(f"Invalid VAE alignment {key}")
     patch_noise = value.get("patch_noise")
+    if value.get('patch_noise_estimate') not in (None, NOISE_ESTIMATE) or (
+            value.get('patch_noise_estimate') is not None and patch_noise is None):
+        raise ValueError('Estimated patch noise requires its captured patch correction')
     source_stride = value.get("patch_noise_source_stride")
     if source_stride is not None and (patch_noise is None or type(source_stride) is not int or source_stride < 1):
         raise ValueError("Patch noise source stride requires captured patch noise and a positive integer")
@@ -157,7 +174,7 @@ def validate_declaration(value):
         raise ValueError("Full passthrough requires more target than source channels and no patch noise")
     if value["input_channels"] not in (3, 4) or value.get("ndim") not in (4, 5):
         raise ValueError("Spatial alignment requires an RGB/RGBA image-capable codec")
-    if value.get('noise_policy') is not None and value["old_scale"] % value["new_scale"] and value["new_scale"] % value["old_scale"]:
+    if value.get('noise_policy') is not None and value['version'] == 1 and value["old_scale"] % value["new_scale"] and value["new_scale"] % value["old_scale"]:
         raise ValueError("VAE alignment needs integer spatial packing")
     if not isinstance(value.get("source"), str) or not value["source"]:
         raise ValueError("VAE alignment source identity is missing")
@@ -208,7 +225,7 @@ class SpatialAlignmentPair(nn.Module):
         if declaration.get("noise_policy") is not None:
             from .gaussian_alignment import GaussianNoiseAlignment
             self.noise_alignment = GaussianNoiseAlignment(self.declaration)
-        if declaration.get("noise_estimate") is not None:
+        if declaration.get("noise_estimate") is not None or declaration.get('patch_noise_estimate') is not None:
             from .noise_prior import RadialNoisePrior
             self.noise_prior = RadialNoisePrior(new)
         if declaration.get("patch_noise") is not None:
@@ -248,6 +265,9 @@ class SpatialAlignmentPair(nn.Module):
 
     def _output_noise(self, mapped, noise, *, x_t, sigma, alpha=None, estimate=None):
         if self.declaration.get("noise_output") == NOISE_OUTPUT_ESTIMATE:
+            if estimate is not None:
+                self._check_noise(mapped, estimate)
+                return estimate
             if x_t is None or sigma is None:
                 raise ValueError("Estimated output noise requires the current external x_t and noise coefficient")
             self._check_noise(mapped, x_t)
@@ -411,8 +431,6 @@ def calibration_source_side(side, declaration):
 
 
 def calibration_canvas_side(side, declaration, *, source_pack=1):
-    if declaration.get('grid_transport') is None:
-        return side
     from .grid_transport import native_declaration
     native = native_declaration(declaration)
     multiple = lcm(declaration['old_scale']*source_pack, declaration['new_scale'],
@@ -471,8 +489,9 @@ class _Config(dict):
 
 
 class _FramePosterior:
-    def __init__(self, distributions, codec):
+    def __init__(self, distributions, codec, spatial_shape):
         self.distributions, self.codec = distributions, codec
+        self.spatial_shape = spatial_shape
 
     def _value(self, method, **kwargs):
         frames = []
@@ -484,6 +503,8 @@ class _FramePosterior:
                 raw = raw.squeeze(2)
             if raw.ndim != 4 or raw.shape[1] != self.codec.codec_declaration["new_channels"]:
                 raise ValueError("Image codec output disagrees with its declared latent channels")
+            if raw.shape[-2:] != self.spatial_shape:
+                raise ValueError('Image codec output disagrees with its declared native W/H compression')
             frames.append(normalize(raw, self.codec.inner, self.codec.norm_spec))
         value = torch.stack(frames, dim=2)
         return value if self.codec.grid_transport is None else self.codec.grid_transport.encode(value)
@@ -499,6 +520,9 @@ class NormalizedFrameVAE(nn.Module):
     """Expose normalized independent RGBA frames from RGB/RGBA image codecs."""
     def __init__(self, module, declaration):
         super().__init__()
+        self.declaration = dict(validate_declaration(declaration))
+        from .parent_grid import native_codec_declaration
+        native_codec_declaration(self.declaration)
         self.inner = module
         decode = module.decode
         # Diffusers' offload decorator omits __wrapped__ and hides native keywords.
@@ -507,7 +531,6 @@ class NormalizedFrameVAE(nn.Module):
         parameters = inspect.signature(decode).parameters
         self._decode_accepts_generator = "generator" in parameters or any(
             parameter.kind == inspect.Parameter.VAR_KEYWORD for parameter in parameters.values())
-        self.declaration = dict(validate_declaration(declaration))
         self.norm_spec = SimpleNamespace(vae_norm=declaration["norm"], vae_norm_pack=declaration["norm_pack"])
         from .grid_transport import SpatialGridTransport, native_declaration
         self.codec_declaration = native_declaration(declaration)
@@ -542,6 +565,10 @@ class NormalizedFrameVAE(nn.Module):
     def encode(self, pixels, **kwargs):
         if pixels.ndim != 5 or pixels.shape[1] != 4 or pixels.shape[2] < 1:
             raise ValueError("Aligned image VAE requires independent RGBA frames")
+        scale = self.codec_declaration['new_scale']
+        if any(size % scale for size in pixels.shape[-2:]):
+            raise ValueError('Image canvas must align with the native VAE W/H compression')
+        spatial_shape = tuple(size//scale for size in pixels.shape[-2:])
         distributions = []
         for frame in pixels.unbind(2):
             frame = frame[:, :self.declaration["input_channels"]]
@@ -549,7 +576,7 @@ class NormalizedFrameVAE(nn.Module):
             if self.declaration["ndim"] == 5:
                 frame = frame.unsqueeze(2)
             distributions.append(self.inner.encode(frame, **kwargs).latent_dist)
-        return SimpleNamespace(latent_dist=_FramePosterior(distributions, self))
+        return SimpleNamespace(latent_dist=_FramePosterior(distributions, self, spatial_shape))
 
     @apply_forward_hook
     def decode(self, latents, return_dict=True, **kwargs):
@@ -571,6 +598,8 @@ class NormalizedFrameVAE(nn.Module):
                     raise ValueError("Image codec changed the independent frame count")
                 result = result.squeeze(2)
             result = codec_pixels(self.inner, result, encode=False)
+            if result.shape[-2:] != tuple(size*self.codec_declaration['new_scale'] for size in latents.shape[-2:]):
+                raise ValueError('Image decoder output disagrees with its declared native W/H compression')
             if result.shape[1] == 3:
                 result = torch.cat((result, torch.ones_like(result[:, :1])), dim=1)
             if result.shape[1] != 4:

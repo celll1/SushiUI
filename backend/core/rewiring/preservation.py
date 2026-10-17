@@ -32,6 +32,8 @@ class OutputPreservation(nn.Module):
 
 
 def install(model, spec):
+    from .parent_grid import install as install_parent_grid
+    install_parent_grid(model, spec, None if spec is None else spec['architecture'])
     model = getattr(model, 'decoder', getattr(model, 'transformer', model))
     active = spec is not None and spec.get('preserve_output') is not None
     existing = getattr(model, NAME, None)
@@ -67,6 +69,11 @@ def validate_loaded(model, missing=(), unexpected=()):
     model = getattr(model, 'decoder', getattr(model, 'transformer', model))
     if any(NAME+'.' in name for name in (*missing, *unexpected)):
         raise ValueError('Output-preservation structural weights are missing or unexpected')
+    if any('parent_token_io.' in name for name in (*missing, *unexpected)):
+        raise ValueError('Parent-token structural weights are missing or unexpected')
+    parent = getattr(model, 'parent_token_io', None)
+    if parent is not None and any(not parameter.is_meta and not torch.isfinite(parameter).all() for parameter in parent.parameters()):
+        raise ValueError('Parent-token structural weights must be finite')
     module = getattr(model, NAME, None)
     if module is not None and any(not torch.isfinite(p).all() for p in module.parameters()):
         raise ValueError('Output-preservation gates must be finite')

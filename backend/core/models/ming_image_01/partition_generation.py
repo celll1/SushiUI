@@ -41,7 +41,7 @@ class MingPartitionExecutor:
         topology=getattr(model,'_residual_unet_spec',None)
         plan = align_generation_plan(model, plan)
         if topology is not None:
-            from core.rewiring.spec import preview_plan
+            from core.rewiring.spec import preview_native_plan as preview_plan
             for box in plan.inputs:preview_plan(topology,box.height,box.width)
         payload=getattr(model,'_ming_partition_global_payload',None)
         self.base_global=None if payload is None else from_payload(payload['metadata'],payload['state'],
@@ -63,7 +63,11 @@ class MingPartitionExecutor:
         output=torch.empty_like(grid)
         adapter=MingPartitionAdapter()
         alignment=getattr(self.model,"vae_latent_bridge",None)
-        noise=expanded_noise(alignment_noise,len(hidden_states)) if uses_gaussian(self.model) else None
+        from core.models.components.latent_adapter import uses_exposure_noise
+        noise=(expanded_noise(alignment_noise,len(hidden_states)) if uses_gaussian(self.model)
+               and uses_exposure_noise(alignment.declaration) else None)
+        from .vae_alignment import estimated_noise
+        estimate=estimated_noise(self.model, grid, 1-timestep)
         global_grid=grid if alignment is None else alignment.flow_state(grid,1-timestep,noise=noise)
         for core,box in zip(self.plan.cores,self.plan.inputs):
             check()
@@ -75,6 +79,7 @@ class MingPartitionExecutor:
             tile_noise=None if noise is None else noise[...,box.top*2:box.bottom*2,box.left*2:box.right*2]
             prediction=forward_with_noise(self.model,tile_noise,list(grid[...,box.top*2:box.bottom*2,box.left*2:box.right*2].unbind()),
                 timestep,encoder_hidden_states,ref_x=ref_hidden_states,cap_feats_2=encoder_hidden_states_2,
+                estimate=None if estimate is None else estimate[...,box.top*2:box.bottom*2,box.left*2:box.right*2],
                 target_spatial_position_ids=adapter.position_ids(self.plan.height,self.plan.width,native_box,device=grid.device),
                 target_input_residual=residual,return_dict=False)[0]
             value=torch.stack(prediction)

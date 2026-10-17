@@ -56,6 +56,9 @@ def artifact_metadata(model):
 def install(model, declaration):
     if declaration is not None:
         model.add_module(NAME, SpatialAlignmentPair(declaration))
+        if declaration.get('hidden_grid') is not None and hasattr(model, 'down_blocks') and hasattr(model, 'up_blocks'):
+            from core.rewiring.parent_unet import install as install_parent_unet
+            install_parent_unet(model, declaration['hidden_grid'])
 
 
 def validate_loaded(model):
@@ -131,6 +134,10 @@ def initialize_image_swap(trainer, resolved, *, handler, model, old_channels,
     trainer.vae_identity = replace(resolved, state_dict=None)
     trainer.vae_latent_channels = declaration["new_channels"]
     trainer.wiring = handler.resolve_wiring(trainer)
+    if declaration.get('hidden_grid') is not None and topology_config is not None:
+        from core.rewiring.parent_grid import configure_swap
+        configure_swap(model, trainer.config, handler.name, declaration, topology_config)
+        trainer.wiring = handler.resolve_wiring(trainer)
     return report
 
 

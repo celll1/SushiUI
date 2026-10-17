@@ -7,7 +7,7 @@ import torch
 
 from .single_file import FLUX2_DEFAULT_CONFIG
 from core.rewiring.runtime import run_rewired_stream
-from core.rewiring.spec import validate_model_identity, preview_plan, checkpoint_metadata
+from core.rewiring.spec import validate_model_identity, preview_native_plan as preview_plan, checkpoint_metadata
 from core.rewiring.training import NO_RESUME_SPEC
 
 
@@ -195,7 +195,7 @@ def run_rewired_flux2(model, hidden_states, encoder_hidden_states=None, timestep
 
     def coarse_context(context,value,h,w,extras): return rotary(h,w)
 
-    def execute(index,value,context,stream):
+    def execute(index,value,context,stream,prefix=prefix):
         unified = index if stream == "double" else dual_count+index
         if block_offloader is not None: block_offloader.wait_for_block(unified)
         if stream == "double":
@@ -214,7 +214,8 @@ def run_rewired_flux2(model, hidden_states, encoder_hidden_states=None, timestep
     hidden = torch.cat((text,image),dim=1)
     for stream in ("double","single"):
         hidden = run_rewired_stream(hidden,spec,stream,height,width,prefix,rotary(height,width),
-            lambda index,value,context: execute(index,value,context,stream),coarse_context,
+            lambda index,value,context,prefix=prefix: execute(index,value,context,stream,prefix),coarse_context,
+            owner=model,
             preservation=getattr(model, 'rewiring_preservation', None))
     output = model.proj_out(model.norm_out(hidden[:,prefix:],temb))
     return Flux2Transformer2DModelOutput(sample=output) if return_dict else (output,)

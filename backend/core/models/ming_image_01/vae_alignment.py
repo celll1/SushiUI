@@ -14,20 +14,31 @@ MingVAEAlignment = SpatialAlignmentPair
 NAME = "vae_latent_bridge"
 WEIGHTS = "vae_alignment.safetensors"
 _noise_contexts = ContextVar("ming_alignment_noise", default=())
+_estimate_contexts = ContextVar('ming_alignment_estimate', default=())
 
 
 def uses_gaussian(model):
     return getattr(getattr(model, NAME, None), "noise_alignment", None) is not None
 
 
-def forward_with_noise(model, noise, *args, **kwargs):
-    if not uses_gaussian(model):
-        return model(*args, **kwargs)
+def estimated_noise(model, value, sigma):
+    pair = getattr(model, NAME, None)
+    return (None if pair is None or pair.declaration.get('noise_estimate') is None else
+            pair.noise_prior.estimate(value, sigma))
+
+
+def forward_with_noise(model, noise, *args, estimate=None, **kwargs):
+    from core.models.components.latent_adapter import uses_exposure_noise
+    pair = getattr(model, NAME, None)
+    if pair is None or not uses_exposure_noise(pair.declaration):
+        noise = None
     token = _noise_contexts.set(_noise_contexts.get() + ((model, noise),))
+    estimated = _estimate_contexts.set(_estimate_contexts.get() + ((model, estimate),))
     try:
         return model(*args, **kwargs)
     finally:
         _noise_contexts.reset(token)
+        _estimate_contexts.reset(estimated)
 
 
 def validate_noise_contract(model, scheduler):
@@ -41,7 +52,9 @@ def validate_noise_contract(model, scheduler):
 @contextmanager
 def sampling_noise_scope(pipe, *, batch, frames):
     bridge = pipe.transformer
-    if not uses_gaussian(bridge.transformer):
+    from core.models.components.latent_adapter import uses_exposure_noise
+    pair = getattr(bridge.transformer, NAME, None)
+    if not uses_gaussian(bridge.transformer) or not uses_exposure_noise(pair.declaration):
         yield
         return
     validate_noise_contract(bridge.transformer, pipe.scheduler)
@@ -101,11 +114,14 @@ def aligned_forward(model, x, t, cap_feats, **kwargs):
         raise RuntimeError("Ming VAE swap needs paired calibration before training or generation")
     refs = kwargs.pop("ref_x", None)
     noise = next((value for owner, value in reversed(_noise_contexts.get()) if owner is model), None)
-    if uses_gaussian(model):
+    supplied = next((value for owner, value in reversed(_estimate_contexts.get()) if owner is model), None)
+    from core.models.components.latent_adapter import uses_exposure_noise
+    if uses_gaussian(model) and uses_exposure_noise(alignment.declaration):
         noise = expanded_noise(noise, len(x))
         if any(tuple(value.shape) != tuple(noise[i].shape) for i, value in enumerate(x)):
             raise ValueError("Ming exposure noise disagrees with the target grid/frame layout")
-    converted = [alignment.flow_state(value[None], 1-t[i], noise=None if noise is None else noise[i:i+1]).squeeze(0)
+    converted = [alignment.flow_state(value[None], 1-t[i], noise=None if noise is None else noise[i:i+1],
+        estimate=None if supplied is None else supplied[i:i+1]).squeeze(0)
                  for i, value in enumerate(x)]
     if refs is not None:
         refs = [None if value is None else alignment.input(value[None]).squeeze(0) for value in refs]
@@ -118,7 +134,14 @@ def aligned_forward(model, x, t, cap_feats, **kwargs):
             # The native head also emits clean reference frames, excluded from target noise/loss.
             exposure = torch.cat((exposure, exposure.new_zeros(1, exposure.shape[1],
                 value.shape[1]-exposure.shape[2], *exposure.shape[3:])), dim=2)
-        values.append(alignment.flow_velocity(value[None], convention="x0_minus_eps", noise=exposure).squeeze(0))
+        estimate = None
+        if getattr(alignment, 'noise_prior', None) is not None:
+            estimate = supplied[i:i+1] if supplied is not None else alignment.noise_prior.estimate(x[i][None], 1-t[i:i+1])
+            extra = value.shape[1]-estimate.shape[2]
+            if extra > 0:
+                estimate = torch.cat((estimate, estimate.new_zeros(1, estimate.shape[1], extra, *estimate.shape[-2:])), 2)
+        values.append(alignment.flow_velocity(value[None], convention="x0_minus_eps", noise=exposure,
+            x_t=x[i][None],sigma=1-t[i:i+1],estimate=estimate).squeeze(0))
     if kwargs.get("return_dict", True):
         from diffusers.models.modeling_outputs import Transformer2DModelOutput
         return Transformer2DModelOutput(sample=values)
@@ -214,6 +237,9 @@ def configure_swap(trainer):
     trainer.wiring = handler.wiring.replace(latent_channels=declaration["new_channels"],
         vae_scale_factor=declaration["new_scale"], vae_norm="shift_scale")
     handler.pixel_align = plan.pixel_alignment
+    if declaration.get('hidden_grid') is not None:
+        from core.rewiring.parent_grid import configure_swap
+        configure_swap(model, trainer.config, 'ming_image_01', declaration, lambda:native_config(model))
 
 
 def _calibration_paths(datasets):
@@ -291,6 +317,7 @@ def calibrate(trainer, datasets):
             old.to("cpu")
             if torch.device(device).type == "cuda": torch.cuda.empty_cache()
             trainer.vae.to(device)
+            targets = []
             with torch.no_grad():
                 for i, (path, legacy) in enumerate(zip(paths, paired)):
                     trainer._check_stop_requested()
@@ -299,9 +326,12 @@ def calibrate(trainer, datasets):
                         pixels = torch.from_numpy(np.array(image).copy()).permute(2, 0, 1).float()/127.5-1
                     target = encode_frames(trainer.vae, pixels[None, :, None]).cpu()
                     fit.add(legacy, target)
+                    targets.append(target.squeeze(2))
                     print(f"[VAE alignment] Target calibration {i+1}/{len(paths)}", flush=True)
                     progress("target", i+1)
             fit.finish()
+            if getattr(alignment, 'noise_prior', None) is not None:
+                alignment.noise_prior.capture(targets)
             del trainer._ming_vae_calibration_source
         finally:
             old.to("cpu")

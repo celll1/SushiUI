@@ -33,7 +33,7 @@ def checkpoint_metadata(model):
 
 def split_unet_state(model):
     state=model.state_dict()
-    bridge={key:value for key,value in state.items() if key.startswith("vae_latent_bridge.")}
+    bridge={key:value for key,value in state.items() if key.startswith(("vae_latent_bridge.", 'parent_token_io.'))}
     return {key:value for key,value in state.items() if key not in bridge},bridge
 
 
@@ -91,6 +91,11 @@ def restore_alignment(model,metadata,state):
     prefix="model.diffusion_model.vae_latent_bridge."
     bridge={key[len(prefix):]:value for key,value in state.items() if key.startswith(prefix)}
     pair.load_state_dict(bridge,strict=True)
+    if declaration.get('hidden_grid') is not None:
+        parent_prefix = 'model.diffusion_model.parent_token_io.'
+        parent = {key[len(parent_prefix):]:value for key,value in state.items() if key.startswith(parent_prefix)}
+        model.parent_token_io.to(device=parameter.device,dtype=parameter.dtype)
+        model.parent_token_io.load_state_dict(parent,strict=True)
     validate_loaded(model)
 
 
@@ -125,7 +130,7 @@ def load_unet_artifact(path,*,dtype):
         if prefix+saved in state}
     expected={prefix+saved for saved in names}
     unexpected=[key for key in state if key.startswith(prefix) and key not in expected
-        and not key.startswith(prefix+"vae_latent_bridge.")]
+        and not key.startswith((prefix+"vae_latent_bridge.", prefix+'parent_token_io.'))]
     if unexpected:
         raise ValueError(f"Aligned SD artifact contains unexpected U-Net weights: {unexpected[:5]}")
     model.load_state_dict(weights,strict=True,assign=True)
@@ -284,7 +289,7 @@ def map_input(model,latent,*,alpha,sigma=None,noise=None):
     return pair.diffusion_state(latent,alpha=alpha,sigma=sigma,noise=noise)
 
 
-def map_prediction(model,value,*,noise_process,prediction_target,sigma,alpha=None,noise=None):
+def map_prediction(model,value,*,noise_process,prediction_target,sigma,alpha=None,noise=None,x_t=None):
     pair=getattr(model,"vae_latent_bridge",None)
     if pair is None:
         return value
@@ -294,4 +299,4 @@ def map_prediction(model,value,*,noise_process,prediction_target,sigma,alpha=Non
         kind={"epsilon":"epsilon","sample":"x0"}.get(prediction_target)
     if kind is None or noise_process not in ("ddpm","flow"):
         raise ValueError("SD spatial alignment requires a declared prediction and noise process")
-    return pair.prediction(value,kind=kind,sigma=sigma,alpha=alpha,noise=noise)
+    return pair.prediction(value,kind=kind,sigma=sigma,alpha=alpha,noise=noise,x_t=x_t)

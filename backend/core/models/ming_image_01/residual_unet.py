@@ -6,7 +6,7 @@ import math
 import torch
 
 from core.rewiring.runtime import run_rewired_stream
-from core.rewiring.spec import preview_plan, validate_model_identity
+from core.rewiring.spec import preview_native_plan as preview_plan, validate_model_identity
 from core.rewiring.training import NO_RESUME_SPEC
 
 
@@ -146,7 +146,7 @@ def run_rewired_ming(model, hidden, modulation, rotary, mask, image_positions,
         return (torch.cat((coarse, auxiliary_rotary), dim=1),
                 torch.cat((auxiliary_mask.new_ones(batch, height*width), auxiliary_mask), dim=1))
 
-    def execute(index, value, context):
+    def execute(index, value, context, prefix=prefix):
         frequencies, current_mask = context
         native = torch.cat((value[:, prefix:], value[:, :prefix]), dim=1)
         if offloader is not None:
@@ -177,5 +177,6 @@ def run_rewired_ming(model, hidden, modulation, rotary, mask, image_positions,
     else:
         output = run_rewired_stream(transported, spec, "main", frames*h, w, prefix,
             (rotary, mask), execute, coarse_context, grid_groups=frames,
+            owner=model, context_image_first=True,
             preservation=getattr(model, 'rewiring_preservation', None))
     return torch.cat((output[:, prefix:], output[:, :prefix]), dim=1)

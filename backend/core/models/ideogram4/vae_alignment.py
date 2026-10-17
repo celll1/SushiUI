@@ -59,6 +59,8 @@ def initialize_swap(trainer,resolved,*,handler):
         topology_config=lambda:native_config(dict(model.config)))
     if hasattr(model,"vae_latent_bridge"):
         twin.add_module("vae_latent_bridge",deepcopy(model.vae_latent_bridge))
+        from .residual_unet import restore_topology
+        restore_topology(twin, getattr(model, '_residual_unet_spec', None))
         from core.models.components.latent_io import seed_passthrough_input
         from core.models.components.wiring import IDEOGRAM4_LATENT_IO
         seed_passthrough_input(twin.input_proj, IDEOGRAM4_LATENT_IO, model.vae_latent_bridge.declaration)
@@ -158,10 +160,11 @@ def image_grid(position_ids, indicator):
     return result
 
 
-def map_image_suffix(pair, states, grid, *, prefix, timestep=None, output=False):
+def map_image_suffix(pair, states, grid, *, prefix, timestep=None, output=False, x_t=None):
     from core.models.components.spatial_swap import map_packed_image
     image = map_packed_image(pair, states[:,prefix:], grid,
-        sigma=None if output else 1-timestep, output=output,
+        sigma=None if timestep is None else 1-timestep, output=output,
+        x_t=None if x_t is None else x_t[:,prefix:],
         channel_order="inner", convention="x0_minus_eps")
     if prefix:
         image = torch.cat((image.new_zeros(image.shape[0],prefix,image.shape[-1]),image),dim=1)

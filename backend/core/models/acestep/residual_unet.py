@@ -190,9 +190,17 @@ def temporal_grid(spec, config, tokens):
             factor = factors.get(region["parent"], 1) * region["down_factor"][0]
             factors[region["id"]] = factor
             alignment = math.lcm(alignment, factor)
+        if spec.get('parent_grid'):
+            from core.models.components.parent_grid import ParentGrid
+            up, down = ParentGrid.read(spec['parent_grid']).ratio
+            alignment = down*alignment//math.gcd(up, down*alignment)
         padded = ((tokens + alignment - 1) // alignment) * alignment
         policy = GRID_POLICY
-    preview_plan(spec, padded, 1)
+    if spec.get('parent_grid'):
+        from core.models.components.parent_grid import ParentGrid
+        preview_plan(spec, *ParentGrid.read(spec['parent_grid']).shape(padded, 1))
+    else:
+        preview_plan(spec, padded, 1)
     return padded, policy
 
 
@@ -298,7 +306,7 @@ def run_rewired_decoder(model, hidden, positions, timestep_proj, encoder_hidden,
 
     restored = run_rewired_stream(hidden, spec, "main", hidden.shape[1], 1, 0,
                                   context, execute, coarse_context,
-                                  preservation=getattr(model, 'rewiring_preservation', None))
+                                  preservation=getattr(model, 'rewiring_preservation', None), owner=model)
     return restored[:, :native_count]
 
 

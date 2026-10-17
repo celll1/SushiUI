@@ -9,9 +9,33 @@ from .spec import preview_plan, validate_spec
 
 def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
                        execute_block, coarse_context, *, grid_groups=1, extensions=None, stop_after=None,
-                       preservation=None, auxiliary=None):
+                       preservation=None, auxiliary=None, owner=None, context_image_first=False,
+                       _parent_active=False, _native_prefix=None):
     """Callbacks own native attention, checkpointing, and block-swap execution."""
     spec = validate_spec(spec)
+    if spec.get('parent_grid') and not _parent_active:
+        if owner is None or extensions is not None or stop_after is not None:
+            raise ValueError('Native parent grids require their model IO and a complete residual stream')
+        from .parent_grid import begin_stream, finish_stream, transport_context
+        import inspect
+        native_h, native_w = height//grid_groups, width
+        module, state, lifted, h, w, fine_prefix = begin_stream(owner, hidden, native_h, native_w, prefix, groups=grid_groups)
+        original_context = context
+        accepts_prefix = 'prefix' in inspect.signature(execute_block).parameters
+
+        def execute_parent(index, value, current, *, prefix):
+            return execute_block(index, value, current, prefix=prefix) if accepts_prefix else execute_block(index, value, current)
+
+        def parent_context(previous, value, current_h, current_w, current_prefix, **kwargs):
+            return transport_context(original_context, native_h, native_w, prefix,
+                current_h//grid_groups, current_w, current_prefix, groups=grid_groups, image_first=context_image_first)
+
+        context = transport_context(context, native_h, native_w, prefix, h, w, fine_prefix,
+                                    groups=grid_groups, image_first=context_image_first)
+        output = run_rewired_stream(lifted, spec, stream, h*grid_groups, w, fine_prefix, context,
+            execute_parent, parent_context, grid_groups=grid_groups, auxiliary=auxiliary,
+            _parent_active=True, _native_prefix=prefix)
+        return finish_stream(module, state, output, native_h, native_w, prefix, h, w, fine_prefix, groups=grid_groups)
     if bool(spec.get('preserve_output')) != (preservation is not None):
         raise ValueError('Output-preserving topology requires its saved region gates')
     if spec["method"] != "residual_delta_unet":
@@ -68,7 +92,12 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
                         update = update + correction.to(update)
             update = update.reshape(batch, grid_groups, channels, height // grid_groups, width)
             update = update.permute(0, 2, 1, 3, 4).flatten(2).transpose(1, 2)
-            hidden = torch.cat((hidden[:, :prefix],
+            text = hidden[:, :prefix]
+            if _parent_active:
+                from .parent_grid import resize_prefix
+                text = entry['prefix_saved']+(resize_prefix(text-entry['prefix_low'], entry['prefix_count'])).to(text)
+                prefix = entry['prefix_count']
+            hidden = torch.cat((text,
                                 (saved.float() + update).to(saved.dtype)), dim=1)
             context = entry["context"]
             if preservation is not None:
@@ -105,17 +134,25 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
             low_in = low_in.permute(0, 2, 1, 3, 4).flatten(2).transpose(1, 2)
             stack.append(dict(end=region["end_block"], saved=saved, low_in=low_in,
                               grid=(height, width), context=context, region=region))
+            text = hidden[:, :prefix]
+            if _parent_active:
+                from .parent_grid import resize_prefix
+                copies = 1 if not _native_prefix else max(1, prefix//_native_prefix)
+                new_prefix = _native_prefix*max(1, copies//(factor[0]*factor[1]))
+                low_text = resize_prefix(text, new_prefix)
+                stack[-1].update(prefix_saved=text, prefix_low=low_text, prefix_count=prefix)
+                text, prefix = low_text, new_prefix
             if preservation is not None:
                 stack[-1].update(full_hidden=hidden, rng=torch.get_rng_state(),
                     cuda_rng=torch.cuda.get_rng_state(hidden.device) if hidden.is_cuda else None,
                     auxiliary=auxiliary.capture() if auxiliary is not None else None)
             height, width = height // factor[0], width // factor[1]
-            hidden = torch.cat((hidden[:, :prefix], low_in), dim=1)
+            hidden = torch.cat((text, low_in), dim=1)
             kwargs = dict(region=region) if region['position_policy'] == 'parent_average' else {}
             context = coarse_context(context, hidden, height, width, prefix, **kwargs)
         if extensions is not None:
             hidden = extensions.before(index, hidden, prefix, height, width)
-        hidden = execute_block(index, hidden, context)
+        hidden = execute_block(index, hidden, context, prefix=prefix) if _parent_active else execute_block(index, hidden, context)
         if hidden.shape != (batch, prefix + height * width, channels):
             raise ValueError("Block changed the declared stream token layout")
         if extensions is not None:

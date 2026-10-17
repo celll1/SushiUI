@@ -54,12 +54,14 @@ def test_threshold_counts_native_layer_target_tokens(frames,limit,expected):
     assert region_count(owner,torch.zeros(1,16,frames,16,16))==expected
 
 
-def test_rewiring_partition_exception_only_applies_to_ming():
+def test_rewiring_partition_ports_retain_feature_guards():
     from core.rewiring.training import validate_training_features
     config={'dit_partition_training_enabled':True}
     validate_training_features(config,'ming_image_01')
+    validate_training_features(config,'qwen_image_21')
+    validate_training_features(config,'anima')
     with pytest.raises(ValueError,match='incompatible'):
-        validate_training_features(config,'qwen_image_21')
+        validate_training_features(config,'lens')
     validate_training_features({'dit_partition_global_adapter_enabled':True},'ming_image_01')
     with pytest.raises(ValueError,match='repa'):
         validate_training_features({'repa_enable':True},'ming_image_01')

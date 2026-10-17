@@ -48,7 +48,7 @@ def prepare_quantized_transformer(artifact, dtype, *, topology=None):
         if name not in {"transformer", "mllm", "connector", "mlp"} and any(key.endswith((".weight_scale", ".comfy_quant")) or
                 (key.endswith(".weight") and h.dtype in _QUANTIZED) for key, h in component.items()):
             raise ValueError(f"Ming quantized {name} loading is not implemented")
-    if not (topology or {}).get('preserve_output') and (topology or {}).get("method") != "hybrid_unet_ssdit" and all(
+    if not ((topology or {}).get('preserve_output') or (topology or {}).get('parent_grid')) and (topology or {}).get("method") != "hybrid_unet_ssdit" and all(
             h.dtype in _FLOATS and not key.endswith((".weight_scale", ".comfy_quant")) for key, h in headers.items()):
         return None
     convrot = _convrot_layers(artifact)

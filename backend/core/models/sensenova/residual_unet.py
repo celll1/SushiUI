@@ -185,17 +185,35 @@ def run_rewired_generation(model, hidden, indexes, prefix_cache, *,
     def execute(index, states, current):
         positions = current[0]
         indicators = torch.ones(states.shape[:2], dtype=torch.bool, device=states.device)
+        active_cache = prefix_cache
+        copies = states.shape[1]//(height*width)
+        if spec.get('parent_grid') and prefix_cache is not None and copies > 1:
+            from copy import copy
+            active_cache = copy(prefix_cache)
+            active_cache.layers = list(prefix_cache.layers)
+            layer = copy(prefix_cache.layers[index])
+            streamer = getattr(prefix_cache, '_kv_cache_streamer', None)
+            if streamer is not None:
+                keys, values = streamer._masters[prefix_cache._kv_cache_streamer_branch][index]
+                keys, values = keys.transpose(1, 2).to(states.device), values.transpose(1, 2).to(states.device)
+                active_cache._kv_cache_streamer = None
+            else:
+                keys, values = layer.keys, layer.values
+            layer.keys = keys.repeat_interleave(copies, 2)
+            layer.values = values.repeat_interleave(copies, 2)
+            layer.flash_k_cache = layer.flash_v_cache = None
+            active_cache.layers[index] = layer
 
         def block(value):
             return nn.Module.__call__(model.layers[index], value,
                 image_gen_indicators=indicators, exist_non_image_gen_tokens=False,
                 exist_image_gen_tokens=True, indexes=positions, attention_mask=None,
-                past_key_values=prefix_cache, use_cache=False, update_cache=False)
+                past_key_values=active_cache, use_cache=False, update_cache=False)
 
         return checkpoint(block, states, use_reentrant=False) if checkpoint_layers else block(states)
 
     return run_rewired_stream(hidden, spec, "main", height, width, 0, context, execute, coarse_context,
-                              preservation=getattr(model, 'rewiring_preservation', None))
+                              preservation=getattr(model, 'rewiring_preservation', None), owner=model)
 
 
 def preflight_checkpoint(path, *, _seen=None):

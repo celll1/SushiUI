@@ -1093,6 +1093,7 @@ class QwenImage21Transformer2DModel(
         target_spatial_position_ids: torch.Tensor | None = None,
         target_input_residual: torch.Tensor | None = None,
         alignment_noise: torch.Tensor | None = None,
+        alignment_estimate: torch.Tensor | None = None,
         attention_kwargs: dict[str, Any] | None = None,
         kv_cache: QwenImage21KVCache | None = None,
         kv_cache_mode: str | None = None,
@@ -1139,7 +1140,8 @@ class QwenImage21Transformer2DModel(
         alignment = getattr(self, "vae_latent_bridge", None)
         if alignment is not None:
             from ..vae_alignment import map_input
-            hidden_states = map_input(self, hidden_states, timestep, img_shapes, noise=alignment_noise)
+            alignment_x_t, alignment_sigma = hidden_states, timestep
+            hidden_states = map_input(self, hidden_states, timestep, img_shapes, noise=alignment_noise, estimate=alignment_estimate)
         batch_size = hidden_states.shape[0]
         if kv_cache is not None and not self.config.causal_condition:
             raise ValueError(
@@ -1257,12 +1259,11 @@ class QwenImage21Transformer2DModel(
 
         rewiring = getattr(self, "_residual_unet_spec", None)
         if rewiring is not None:
+            if block_segments is None:
+                block_segments = _qwenimage21_prefix_segments(image_ids, prefix_len)
             if (kv_cache is not None or kv_cache_mode is not None
-                    or len(img_shapes[0]) != 1
-                    or (rewiring["method"] != "hybrid_unet_ssdit" and
-                        (target_spatial_position_ids is not None or target_input_residual is not None))
                     or style_ctx is not None):
-                raise ValueError("Qwen rewiring requires uncached single-target generation or training")
+                raise ValueError("Qwen rewiring requires uncached target generation or training")
             from ..residual_unet import run_rewired_qwen
             joint_hidden_states = run_rewired_qwen(
                 self, joint_hidden_states, modulation, rotary_emb, attention_mask,
@@ -1310,7 +1311,8 @@ class QwenImage21Transformer2DModel(
         output = self.proj_out(joint_hidden_states)
         if alignment is not None:
             from ..vae_alignment import map_output
-            output = map_output(self, output, img_shapes, noise=alignment_noise)
+            output = map_output(self, output, img_shapes, noise=alignment_noise,
+                                x_t=alignment_x_t, sigma=alignment_sigma, estimate=alignment_estimate)
 
         if not return_dict:
             return (output,)

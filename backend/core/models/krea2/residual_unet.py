@@ -104,6 +104,7 @@ def run_rewired_krea(model, hidden, modulation, rotary, mask, position_ids, pref
 
     return run_rewired_stream(hidden, spec, "main", height, width, prefix,
                               (rotary, mask), execute, coarse_context,
+                              owner=model,
                               preservation=getattr(model, 'rewiring_preservation', None))
 
 

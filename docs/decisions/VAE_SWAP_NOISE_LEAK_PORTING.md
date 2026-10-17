@@ -1,12 +1,14 @@
 # Porting the exposure-noise leak fix to the other VAE-swap architectures
 
-New swaps now default to the version-3 source-grid contract in
-[VAE_SWAP_SOURCE_GRID.md](../guides/VAE_SWAP_SOURCE_GRID.md). It samples diffusion
-noise directly on that view and forbids the correction fields below. This
-document continues to describe saved target-native artifacts.
+New swaps use native codec diffusion states and hidden parent-token alignment:
+[VAE_SWAP_SOURCE_GRID.md](../guides/VAE_SWAP_SOURCE_GRID.md). The v3 source-grid
+default is superseded. Gaussian corrections use the v2 estimated-noise contract
+below; pixel patch corrections use their own calibrated x_t-only estimate.
 
-Status: revised plan, 2026-10-15. Anima implements both-side estimation; this is the
-brief for the remaining architectures. Background and evidence:
+Status: implemented for new native-codec swaps, 2026-10-17, including explicit
+`target_native` initialization. Saved legacy contracts are not silently migrated.
+See the [integration audit](../audits/VAE_SWAP_NATIVE_PARENT_20261017.md).
+Background and evidence:
 [VAE_SWAP_NOISE_LEAK.md](VAE_SWAP_NOISE_LEAK.md).
 
 2026-10-17: the next VAE-swap design keeps the original token grid and hidden width,

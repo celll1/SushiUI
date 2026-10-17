@@ -7427,6 +7427,7 @@ export interface TrainingRunCreateRequest {
   sample_height?: number;
   ming_image_01_sample_layers?: number;
   sample_steps?: number;
+  sample_image_format?: "webp" | "png";
   sample_cfg_scale?: number;
   sample_sampler?: string;
   sample_schedule_type?: string;
@@ -8390,6 +8391,7 @@ export interface TrainingLiveSampleConfig {
   width: number;
   height: number;
   sample_steps: number;
+  image_format: "webp" | "png";
   guidance_scale: number;
   seed: number;
 }

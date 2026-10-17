@@ -15,15 +15,21 @@ export default function LiveSampleSettings({ runId, isRunning, disabledReason }:
   const [draft, setDraft] = useState<TrainingLiveSampleConfig | null>(null);
   const [dirty, setDirty] = useState(false);
   const dirtyRef = useRef(false);
+  const scopeRef = useRef(0);
+  const editSerialRef = useRef(0);
   const editRevisionRef = useRef(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    scopeRef.current += 1;
+    setSaving(false);
+    setError(null);
     dirtyRef.current = false;
     setDirty(false);
     setDraft(null);
     setStatus(null);
+    return () => { scopeRef.current += 1; };
   }, [runId]);
 
   useEffect(() => {
@@ -50,6 +56,7 @@ export default function LiveSampleSettings({ runId, isRunning, disabledReason }:
   }, [runId]);
 
   const edit = (next: TrainingLiveSampleConfig) => {
+    editSerialRef.current += 1;
     if (!dirtyRef.current) editRevisionRef.current = status?.desired_revision ?? 0;
     dirtyRef.current = true;
     setDirty(true);
@@ -58,19 +65,25 @@ export default function LiveSampleSettings({ runId, isRunning, disabledReason }:
 
   const save = async () => {
     if (!draft || !status) return;
+    const scope = scopeRef.current;
+    const editSerial = editSerialRef.current;
     setSaving(true);
     setError(null);
     try {
       const next = await updateTrainingLiveSampleConfig(runId, draft, editRevisionRef.current);
+      if (scope !== scopeRef.current) return;
       setStatus(next);
-      setDraft(next.config);
-      dirtyRef.current = false;
-      setDirty(false);
+      if (editSerial === editSerialRef.current) {
+        setDraft(next.config);
+        dirtyRef.current = false;
+        setDirty(false);
+      }
       editRevisionRef.current = next.desired_revision;
     } catch (err: any) {
+      if (scope !== scopeRef.current) return;
       setError(err?.response?.data?.detail || "Could not save sample settings");
     } finally {
-      setSaving(false);
+      if (scope === scopeRef.current) setSaving(false);
     }
   };
 
@@ -99,6 +112,13 @@ export default function LiveSampleSettings({ runId, isRunning, disabledReason }:
           ))}
           {draft.prompts.length < 20 && <button type="button" className="text-blue-400" onClick={() => edit({ ...draft, prompts: [...draft.prompts, { positive: "", negative: "" }] })}>+ Add prompt</button>}
           <div className="grid grid-cols-2 gap-2">
+            <label className="space-y-1 text-gray-400">Saved sample format
+              <select value={draft.image_format} className="w-full rounded bg-gray-900 p-1.5 text-gray-100"
+                onChange={(e) => edit({ ...draft, image_format: e.target.value as "webp" | "png" })}>
+                <option value="webp">WebP (quality 80)</option>
+                <option value="png">PNG (lossless)</option>
+              </select>
+            </label>
             {([
               ["sample_every", "Every N steps"], ["sample_steps", "Inference steps"],
               ["width", "Width"], ["height", "Height"],

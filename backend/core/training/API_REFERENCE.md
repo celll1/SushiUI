@@ -1672,7 +1672,14 @@ The Samples and Debug Latents panels poll only while their tab is visible and
 use `since_step` to fetch newly appended metadata. Sample listings return both
 an immutable original URL and a `preview_path`; the panel requests cached WebP
 previews at 256 px while seeking and 512 px after the selection settles. Only
-the fullscreen viewer loads an original PNG.
+the fullscreen viewer loads the original WebP or PNG.
+
+`sample_image_format` selects `webp` (the existing quality80 encoder, default)
+or lossless `png` for saved still-image samples. The YAML key is
+`sample.image_format`; `BaseTrainer.train` accepts `sample_image_format`.
+It covers scheduled, on-demand and step-0 images, including Ming's RGBA groups.
+The live sample settings can change it for future images without restarting a
+run. Video/audio containers and the panel's sized WebP previews are unaffected.
 
 Debug visualization metadata is requested with `include_images=false`. Its
 `image_urls` manifest exposes each target/noisy/predicted/reference layer as a

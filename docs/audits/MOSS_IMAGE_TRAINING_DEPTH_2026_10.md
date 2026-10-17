@@ -116,6 +116,8 @@ validation path.
 
 Main was reviewed through `798bc48c`. `619d24c6` changes Anima-only sampling
 precision; MOSS already uses FP32 noise/state/CFG. `798bc48c` adds a shared PNG
-training-sample option alongside WebP; porting that option is a concrete next
-remaining task. It is not included in this branch's current 404-default census.
+training-sample option alongside WebP; it was pending at this depth-port pass
+and absent from its historical 404-default census. It is now ported and covered
+by the [PNG sample audit](MOSS_IMAGE_SAMPLE_FORMAT_2026_10.md); the current census
+contains405 defaults.
 No main checkout files were changed.

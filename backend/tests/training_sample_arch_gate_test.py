@@ -39,18 +39,17 @@ from core.training.training_config import (  # noqa: E402
     _GATED_SAMPLE_KEYS_TRAILING,
 )
 
-_SD_ONLY = ("sampler", "schedule_type", "cfg_schedule_type", "nag_enable")
+_SD_ONLY = ("sampler", "schedule_type", "nag_enable")
+_CFG_CURVE = ("cfg_schedule_type", "cfg_schedule_min", "cfg_schedule_max", "cfg_schedule_power")
 _SENSENOVA_ONLY = ("sensenova_timestep_shift", "sensenova_img_cfg_scale",
                    "sensenova_cfg_norm")
 _UNGATED = ("sample_every", "width", "height", "prompts", "neg", "seed",
-            "guidance_scale", "sample_steps")
+            "guidance_scale", "sample_steps", "image_format")
 
 
 
 def test_the_allowlist_names_the_fields_the_arch_handlers_actually_read():
-    """The gate is only safe because the table is not aspirational: every key
-    it withholds corresponds to a `sample_ctx` field that architecture's
-    `sample()` never passes on. Read that off the handlers."""
+    """Trace handler keywords and native whole-context delegates against the table."""
     arch_dir = BACKEND / "core" / "training" / "arch"
     for key, param in TRAINING_SAMPLE_KEY_PARAM.items():
         ctx_field = key if key.startswith("sensenova_") else key
@@ -59,6 +58,19 @@ def test_the_allowlist_names_the_fields_the_arch_handlers_actually_read():
             if f.stem not in ("__init__", "base_arch")
             and f"={'sample_ctx.'}{ctx_field}" in f.read_text(encoding="utf-8")
         }
+        delegates = {
+            "moss_image": (BACKEND / "core/models/moss_image/training_sampling.py",
+                           BACKEND / "core/models/moss_image/nag.py"),
+            "ideogram4": (BACKEND / "core/training/ops/ideogram4_ops.py",),
+        }
+        for arch, files in delegates.items():
+            handler = (arch_dir / (arch+".py")).read_text(encoding="utf-8")
+            source = "\n".join(file.read_text(encoding="utf-8") for file in files)
+            assert "trainer,sample_ctx" in handler
+            variable = "ctx" if arch == "moss_image" else "sample_ctx"
+            if (arch == "moss_image" and f"ctx.{ctx_field}" in source) or (
+                    f"getattr({variable}," in source and any(quote+ctx_field+quote in source for quote in ("'", chr(34)))):
+                readers.add(arch)
         declared = {a for a, params in TRAINING_SAMPLE_SUPPORTED_PARAMS.items()
                     if param in params}
         assert readers == declared, (key, sorted(readers), sorted(declared))
@@ -71,10 +83,10 @@ def test_an_ungated_key_is_supported_everywhere(key):
         assert training_sample_key_supported(arch, key)
 
 
-def test_sensenova_reads_its_own_three_and_none_of_the_sd_controls():
+def test_sensenova_reads_shared_cfg_and_its_own_controls_without_sd_solvers():
     for key in _SD_ONLY:
         assert not training_sample_key_supported("sensenova", key)
-    for key in _SENSENOVA_ONLY:
+    for key in _SENSENOVA_ONLY + _CFG_CURVE:
         assert training_sample_key_supported("sensenova", key)
 
 
@@ -126,8 +138,10 @@ def test_the_supporting_architecture_keeps_the_original_key_order():
     assert list(section.keys()) == expected
 
 
-def test_a_flux2_section_carries_only_the_universal_keys():
-    assert list(_section("flux2").keys()) == list(_UNGATED)
+def test_flux2_section_keeps_shared_cfg_without_sd_solvers():
+    section=_section("flux2")
+    assert list(section)==list(_CFG_CURVE)+list(_UNGATED)
+    assert not any(key in section for key in _SD_ONLY)
 
 
 def test_the_three_generators_all_go_through_the_gate():
@@ -179,6 +193,7 @@ def test_a_sensenova_preview_does_not_claim_a_sampler(tmp_path):
         assert key not in info, key
     assert info["sensenova_timestep_shift"] == "3.0"
     assert info["sensenova_cfg_norm"] == "global"
+    assert info["cfg_schedule_type"] == "constant"
 
 
 def test_a_sensenova_preview_keeps_what_actually_produced_it(tmp_path):

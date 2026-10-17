@@ -16148,6 +16148,7 @@ class TrainingRunCreateRequest(BaseModel):
     sample_height: int = TRAINING_DEFAULTS["sample_height"]
     ming_image_01_sample_layers: int = Field(default=TRAINING_DEFAULTS["ming_image_01_sample_layers"], ge=1, strict=True)
     sample_steps: int = TRAINING_DEFAULTS["sample_steps"]
+    sample_image_format: Literal["webp", "png"] = TRAINING_DEFAULTS["sample_image_format"]
     sample_cfg_scale: float = TRAINING_DEFAULTS["sample_cfg_scale"]
     sample_sampler: str = TRAINING_DEFAULTS["sample_sampler"]
     sample_schedule_type: str = TRAINING_DEFAULTS["sample_schedule_type"]
@@ -16991,6 +16992,7 @@ _YAML_FIELD_LOCATIONS: Dict[str, tuple] = {
     "sample_width": ("sample", "width"),
     "sample_height": ("sample", "height"),
     "sample_steps": ("sample", "sample_steps"),
+    "sample_image_format": ("sample", "image_format"),
     "sample_cfg_scale": ("sample", "guidance_scale"),
     "sample_sampler": ("sample", "sampler"),
     "sample_schedule_type": ("sample", "schedule_type"),
@@ -19589,6 +19591,7 @@ class TrainingLiveSampleConfigUpdate(BaseModel):
     width: int = Field(ge=1, le=8192)
     height: int = Field(ge=1, le=8192)
     sample_steps: int = Field(ge=1, le=500)
+    image_format: Literal["webp", "png"] = TRAINING_DEFAULTS["sample_image_format"]
     guidance_scale: float = Field(ge=0, le=100)
     seed: int = Field(ge=-1)
 
@@ -19604,7 +19607,7 @@ class TrainingLiveSampleConfigUpdate(BaseModel):
 
 _LIVE_SAMPLE_KEYS = (
     "sample_every", "prompts", "width", "height", "sample_steps",
-    "guidance_scale", "seed",
+    "guidance_scale", "seed", "image_format",
 )
 
 
@@ -19626,6 +19629,7 @@ def _live_sample_section(run):
         "width": TRAINING_DEFAULTS["sample_width"],
         "height": TRAINING_DEFAULTS["sample_height"],
         "sample_steps": TRAINING_DEFAULTS["sample_steps"],
+        "image_format": TRAINING_DEFAULTS["sample_image_format"],
         "guidance_scale": TRAINING_DEFAULTS["sample_cfg_scale"],
         "seed": TRAINING_DEFAULTS["sample_seed"],
     }

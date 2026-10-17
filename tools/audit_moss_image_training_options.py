@@ -28,6 +28,8 @@ VERIFIED={'dit_gradient_checkpointing_blocks','moss_image_max_sequence_length','
 
 
 def classify(key):
+    if key=='sample_image_format':
+        return 'conditional_sample_format','Shared still-image publication: legacy WebP quality80 or lossless PNG, format-aware step0/scheduled/on-demand names, metadata, public/YAML/edit/live transport and strict enum. Actual tiny MOSS LoRA/Full/ReLoRA/Control PNG pixel equality and ordinary continuation verified on CPU. Video/audio formats unchanged; official-weight and owner UI acceptance remain separate.'
     if key.startswith('tread_') or key in {'block_skip_rate','block_skip_protect_start','block_skip_protect_end'}:
         return 'conditional_training_depth','Native resident LoRA/Full/ReLoRA: image-only TREAD gather/scatter retains all text rows and their true rotary coordinates; stochastic-depth mask is batch-shared and excludes routed/protected blocks, with inverted residual scaling. Ordinary/MNT2/GAS4 and post-merge ReLoRA continuation, packed LoRA gradients, FP32/BF16 checkpointed gradient oracles, API/YAML/UI transport and full-network previews verified on CPU. Runtime recipes refuse setting changes. U-Net, Control and Block Swap remain refused; GPU and quality/speed acceptance pending.'
     if key in {'debug_latents','debug_latents_every','qwen_debug_latent_view','convergence_diagnostics_enable','convergence_diagnostics_interval'}:

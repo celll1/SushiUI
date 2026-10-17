@@ -1680,6 +1680,8 @@ def _prepare_training_process_config(
 ):
     """Extract and preflight the process block before dataset work begins."""
     process_config = config['config']['process'][0]
+    from core.training.training_sample_rpc import sample_filename
+    sample_filename(0,0,image_format=process_config.get('sample',{}).get('image_format',TRAINING_DEFAULTS['sample_image_format']))
     train_config = process_config['train']
     network_config = process_config.get('network', {})
     network_type = network_config.get('type', 'lora')
@@ -2976,6 +2978,7 @@ def _resolve_training_sample_config(
         "width": section.get("width", TRAINING_DEFAULTS["sample_width"]),
         "height": section.get("height", TRAINING_DEFAULTS["sample_height"]),
         "sample_steps": section.get("sample_steps", arch_defaults["sample_steps"]),
+        "image_format": section.get("image_format", TRAINING_DEFAULTS["sample_image_format"]),
         "guidance_scale": section.get("guidance_scale", arch_defaults["sample_cfg_scale"]),
         "sampler": section.get("sampler", TRAINING_DEFAULTS["sample_sampler"]),
         "schedule_type": section.get("schedule_type", TRAINING_DEFAULTS["sample_schedule_type"]),
@@ -3739,6 +3742,7 @@ def main():
                 batch_size=train_config.get('batch_size', 1),
                 save_every_n_steps=save_every_n_steps,
                 sample_every_n_steps=sample_config["sample_every"],
+                sample_image_format=sample_config["image_format"],
                 sample_prompts=sample_prompts,
                 sample_guidance_scale=sample_guidance_scale,
                 sample_steps=sample_steps,
@@ -4156,6 +4160,7 @@ def main():
                 batch_size=train_config.get('batch_size', 1),
                 save_every_n_steps=save_every_n_steps,
                 sample_every_n_steps=sample_config["sample_every"],
+                sample_image_format=sample_config["image_format"],
                 sample_prompts=sample_prompts,
                 sample_guidance_scale=sample_guidance_scale,
                 sample_steps=sample_steps,
@@ -4645,6 +4650,7 @@ def main():
                 batch_size=train_config.get('batch_size', 1),
                 save_every_n_steps=save_every_n_steps,
                 sample_every_n_steps=sample_config["sample_every"],
+                sample_image_format=sample_config["image_format"],
                 sample_prompts=sample_prompts,
                 sample_guidance_scale=sample_guidance_scale,
                 sample_steps=sample_steps,
@@ -4993,6 +4999,7 @@ def main():
                 batch_size=train_config.get('batch_size', 1),
                 save_every_n_steps=save_every_n_steps,
                 sample_every_n_steps=sample_config["sample_every"],
+                sample_image_format=sample_config["image_format"],
                 sample_prompts=sample_prompts,
                 sample_guidance_scale=sample_guidance_scale,
                 sample_steps=sample_steps,

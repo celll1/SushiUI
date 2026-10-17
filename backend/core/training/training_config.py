@@ -160,6 +160,7 @@ def _build_sample_section(
         "seed": p.get("sample_seed", TRAINING_DEFAULTS["sample_seed"]),
         "guidance_scale": p.get("sample_cfg_scale", TRAINING_DEFAULTS["sample_cfg_scale"]),
         "sample_steps": p.get("sample_steps", TRAINING_DEFAULTS["sample_steps"]),
+        "image_format": p.get("sample_image_format", TRAINING_DEFAULTS["sample_image_format"]),
     })
     _emit(_GATED_SAMPLE_KEYS_TRAILING)
     return section

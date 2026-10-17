@@ -56,8 +56,7 @@ def file_fingerprint(path: Path) -> str:
     return f"{stat.st_mtime_ns:x}-{stat.st_size:x}"
 
 
-# Training samples are written as WebP with the same encoder settings as decoded
-# debug latents. Older runs keep PNG samples, which stay readable.
+# Existing WebP samples retain their quality80 encoder; PNG is lossless.
 SAMPLE_SUFFIX = ".webp"
 SAMPLE_SUFFIXES = (".webp", ".png")
 _WEBP_OPTIONS = {"quality": 80, "method": 4}

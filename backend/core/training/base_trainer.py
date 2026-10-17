@@ -14264,7 +14264,8 @@ class BaseTrainer(ABC):
         """
         if not (sample_every_n_steps > 0 and global_step == 0):
             return
-        step0_sample_path = self.output_dir / "samples" / sample_rpc.sample_filename(0, 0)
+        step0_sample_path = self.output_dir / "samples" / sample_rpc.sample_filename(
+            0, 0, image_format=getattr(self, "_sample_image_format", None))
         if self._step0_sample_done_for_this_run(step0_sample_path):
             print(f"{self.log_prefix} [Step 0] Skipping sample: {step0_sample_path.name} "
                   f"was already produced by this run (run_id={self.run_id}; marker matches).")
@@ -15964,6 +15965,8 @@ class BaseTrainer(ABC):
         priority_training: Optional[Dict] = None,
         concept_batch_order: Optional[Dict] = None,
         resume_dataset_change_policy: str = _TRAINING_DEFAULTS["resume_dataset_change_policy"],
+        *,
+        sample_image_format: str = _TRAINING_DEFAULTS["sample_image_format"],
     ):
         """
         Main training loop.
@@ -16070,6 +16073,8 @@ class BaseTrainer(ABC):
 
         self._training_datasets = datasets
         self._annotate_ming_items(datasets, progress_callback=progress_callback)
+        sample_rpc.sample_filename(0, 0, image_format=sample_image_format)
+        self._sample_image_format = sample_image_format
         self._sample_prompts = sample_prompts or [
             dict(prompt) for prompt in _TRAINING_DEFAULTS["sample_prompts"]
         ]
@@ -21349,12 +21354,15 @@ class BaseTrainer(ABC):
                             next_steps = int(values["sample_steps"])
                             next_guidance = float(values["guidance_scale"])
                             next_seed = int(values["seed"])
+                            next_format = values.get("image_format", self._sample_image_format)
+                            sample_rpc.sample_filename(0, 0, image_format=next_format)
                             next_revision = int(live_sample["revision"])
                             sample_every_n_steps = next_every
                             self._sample_prompts = next_prompts
                             sample_width, sample_height = next_width, next_height
                             sample_steps = next_steps
                             sample_guidance_scale, sample_seed = next_guidance, next_seed
+                            self._sample_image_format = next_format
                             sample_rpc.write_live_applied(self.output_dir, {
                                 "run_id": self.run_id,
                                 "revision": next_revision,
@@ -21397,7 +21405,8 @@ class BaseTrainer(ABC):
                         # pre-loop call so this can't re-overwrite THIS run's
                         # own already-saved step-0 sample.
                         if batch_start_step <= 0:
-                            step0_sample_path = self.output_dir / "samples" / sample_rpc.sample_filename(0, 0)
+                            step0_sample_path = self.output_dir / "samples" / sample_rpc.sample_filename(
+                                0, 0, image_format=self._sample_image_format)
                             if not self._step0_sample_done_for_this_run(step0_sample_path):
                                 should_generate_sample = True
                                 sample_step = 0
@@ -21551,10 +21560,9 @@ class BaseTrainer(ABC):
                                         f"returned no image")
                                     continue
 
-                                # Save sample with format matching API expectations: step_{step:06d}_sample_{i}.webp
-                                # Use sample_step (which accounts for MNT batch range) for consistent naming
                                 sample_name = sample_rpc.sample_filename(
-                                    sample_step, sample_idx, on_demand_id)
+                                    sample_step, sample_idx, on_demand_id,
+                                    image_format=self._sample_image_format)
                                 sample_path = self.output_dir / "samples" / sample_name
                                 self._save_sample_with_metadata(
                                     sample,

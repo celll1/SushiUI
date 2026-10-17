@@ -234,7 +234,8 @@ def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,
     process,config,_,network=_prepare_training_process_config(original,body['base_model_path'])
     assert network==method and config['moss_image_max_sequence_length']==512
     for key,value in (extra_training_options or {}).items():
-        actual=process['network']['controlnet'][key] if key in {'condition_preprocessors','condition_cache_mode'} and method=='controlnet' else config[key]
+        if key=='sample_image_format':actual=process['sample']['image_format']
+        else:actual=process['network']['controlnet'][key] if key in {'condition_preprocessors','condition_cache_mode'} and method=='controlnet' else config[key]
         assert actual==value
     from core.training.train_runner import _resolve_training_sample_config
     sample_config=_resolve_training_sample_config(process,'moss_image')

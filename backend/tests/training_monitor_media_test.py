@@ -82,6 +82,31 @@ def test_failed_sample_png_keeps_previous_complete_file(tmp_path: Path):
         assert image.getpixel((0, 0)) == (0, 0, 255)
 
 
+@pytest.mark.parametrize("mode", ["RGB", "RGBA"])
+def test_png_sample_preserves_fine_color_detail(tmp_path, mode):
+    import numpy as np
+    pixels = np.random.default_rng(172).integers(0, 256, (64, 96, len(mode)), dtype=np.uint8)
+    if mode == "RGBA":
+        pixels[..., 3] = 255
+    image = Image.fromarray(pixels, mode)
+    target = tmp_path / "step_000100_sample_0.png"
+    publish_sample_image(image, target, SampleMetadata(prompt="fine detail"))
+    with Image.open(target) as saved:
+        assert np.array_equal(np.asarray(saved.convert(mode)), pixels)
+    assert cached_sample_params(target) == {"prompt": "fine detail"}
+
+
+def test_webp_retains_the_existing_quality80_encoder(tmp_path):
+    import io
+    image = Image.effect_noise((96, 64), 70).convert("RGB")
+    target = tmp_path / "step_000100_sample_0.webp"
+    publish_sample_image(image, target, SampleMetadata())
+    expected = io.BytesIO()
+    image.save(expected, format="WEBP", quality=80, method=4)
+    with Image.open(target) as actual, Image.open(expected) as baseline:
+        assert actual.tobytes() == baseline.tobytes()
+
+
 def test_debug_manifest_lists_individual_images_and_renders_only_requested_kind(
     tmp_path: Path,
 ):

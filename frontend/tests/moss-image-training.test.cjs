@@ -168,3 +168,14 @@ test('MOSS training depth fields survive presets and request pass-through with z
   const compiled=ts.transpileModule(form,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX},reportDiagnostics:true});
   assert.equal(compiled.diagnostics.filter(x=>x.category===ts.DiagnosticCategory.Error).length,0);
 });
+
+test('PNG sample format survives edit, preset and request transport',()=>{
+  const restored=params.presetConfigToParams({sample_image_format:'png'});
+  assert.equal(restored.sample_image_format,'png');
+  assert.equal(params.passThroughParams(restored).sample_image_format,'png');
+  for(const name of ['TrainingConfig','LiveSampleSettings']){
+    const form=fs.readFileSync(path.join(root,`src/components/training/${name}.tsx`),'utf8');
+    const compiled=ts.transpileModule(form,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX},reportDiagnostics:true});
+    assert.equal(compiled.diagnostics.filter(x=>x.category===ts.DiagnosticCategory.Error).length,0);
+  }
+});

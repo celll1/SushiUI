@@ -106,5 +106,98 @@ target VAE自体に細部を表現する能力がない、という説明とは�
 下段は新規54-stepのcoarse経路／保存済みhybrid／102624-step変換後のrefiner除去。
 checkpoint、VAE、block構造、refinerの有無を各セルに表示する。
 
+## 元VAEを維持したU-Net対照
+
+`examples/anima_native_unet_control.py`は元Anima base＋元VAEだけを使い、
+独立なfine tokenを縮小する影響を確認する。codec swap、親tokenの複製、
+teacher replay、teacher fittingは使わない。
+同一の対応noise・text、nearest delta復元・親角度平均のRoPEを使った。
+
+| 元VAEでの構成 | 元の28Fに対する人物PSNR / SSIM | 風景PSNR / SSIM |
+|---|---:|---:|
+| 2F/24C/2F | 11.95 dB / 0.72335 | 11.01 dB / 0.47722 |
+| 8F/12C/8F | 7.18 dB / 0.37095 | 5.32 dB / 0.40837 |
+
+人物は大きくぼけ、風景も構成を失い、両方とも未受入。
+2F/24C/2Fへのゼロ初期化SDXL-like追加では画像が一致するが、元28Fは復元しない。
+独立なfine tokenを持つnativeモデルでは、親複製モデルの同値性を適用できない。
+codec変換が改善しても、この縮小は別途校正が必要である。
+
+## 二行三列への比較条件の整理
+
+`examples/anima_swap_stage_matrix.py`は所有者指定の二行三列を使う。
+上段は元Anima baseのoriginal／新規ND保持swap／そのU-Net化、
+下段は102624-stepの保存時旧swap／ND保持化／そのU-Net化。
+下段のoriginalは既にQwen VAEを使い、ND保持化でVAE自体を再交換しない。
+SDXL-likeは加えず、refinerは上段off・下段K128継承で各行内を固定する。
+
+上段は元baseの本体・headから初期化し、追加学習は0 step。
+54-step checkpointは使わない。既存の一般rating校正候補から32画像を選び、
+productionの初期化handlerと同じ3×3双方向校正をsource512px/target1024pxで実行する。
+停止runの校正画像の選択そのものを再現するものではない。
+runの実promptと過去のportrait promptを、それぞれ独立した二行三列の画像にする。
+
 raw画像・latent・reportは`outputs/audits/run184_fresh_blur_20261017/`以下に保存する。
 長期学習で回復することを、この初期化検証の合格条件にはしない。
+
+## NDを保持しない旧swapへの直接U-Net化
+
+`examples/anima_legacy_swap_unet_probe.py`で、parent liftを入れずに
+旧swapの独立tokenを直接縮小した。上段は前節の新規校正を使う元baseの旧swap、
+下段は102624-stepの保存時旧swapで、refinerは各行内でoff／K128継承に固定する。
+本体・bridge・headの追加学習、teacher fitting、teacher replay、SDXL-like追加はない。
+U-Netによる追加parameterは0で、実行時hookで全28 blockのtoken数を検査した。
+
+全セルはQwen2.1 VAE64ch/16x、1472×896、velocity、Euler40、CFG3.5、shift3、
+SDPA、FP32 weight・BF16 autocast・FP32 state/CFG/Euler。
+外部拡散stateは正規化済み`B×64×1×56×92`で、VAEの縦横1/16に一致する。
+bridge内部は80ch＋padding mask1ch、patch2、D2048。
+外側のN1288は28×46、中央縮小時のN322は14×23となる。
+ND保持版の5152→1288→5152とは、縮小前後の絶対格子が異なる。
+
+| 重み／prompt | 中央4 block縮小：PSNR / SSIM | 中央24 block縮小：PSNR / SSIM |
+|---|---:|---:|
+| 新規旧swap／run実prompt | 12.96 dB / 0.65983 | 12.02 dB / 0.63210 |
+| 新規旧swap／portrait | 8.94 dB / 0.58686 | 12.65 dB / 0.64549 |
+| 102624-step／run実prompt | 13.07 dB / 0.73444 | 11.75 dB / 0.65964 |
+| 102624-step／portrait | 11.30 dB / 0.65050 | 16.25 dB / 0.75603 |
+
+比較基準はそれぞれの行の旧swapそのまま。中央4 blockは12F/4C/12F、
+24 blockは2F/24C/2Fで、avg_pool・nearest residual delta復元・parent-average RoPEを使う。
+4 blockでも顔・髪・構図が変わり、24 blockでは強いボケと破綻が生じた。
+最終latent MSEは新規0.2180〜0.4402、学習済み0.5882〜0.8691。
+16.25 dBのぼけた人物画像のように、PSNR/SSIMの大小だけで鮮明さを順位付けしない。
+これは初期出力の保持試験であり、学習後の画質上限の測定ではない。
+
+512pxの独立Gaussian入力、sigma=0/0.25/0.75/1の単発予測も比較した。
+FP32でも相対RMS差は4 blockで約5.0〜18.5%、24 blockで約30.3〜106.8%。
+BF16だけの丸め差では説明できない。これは生成軌道に沿った予測誤差ではない。
+
+fine特徴を`h=UP(h)+d`と分けたとき、residual復元は
+`d+U B_coarse(P(h))`を作る。独立な子tokenの非線形変換・attentionは元の
+`B_fine(h)`と一般には一致しない。skipに差分が残ることだけでは、
+その差分とtext・他位置を関連付ける元の処理を保持できない。
+従来の親複製での同値性を、このN1288→322の縮小には適用できない。
+
+画像は`legacy_unet/run_legacy_unet_matrix.png`と
+`legacy_unet/portrait_legacy_unet_matrix.png`。各セルと共通見出しに
+architecture、block別N/D、VAE、latent形式、refiner、精度、生成条件、promptを記載した。
+raw PNG/latent、topology、単発予測と生成誤差は同directoryの`report.json`と併せて保存する。
+
+### 既存refinerとの接続制限の修正
+
+旧swapへのU-Net化を、refinerを外さずに比較するため、Anima単一main streamの
+residual/hybrid U-Netをfull-grid refinerの受理範囲へ加えた。
+最終headより前に外側の格子へ戻るため、x_t/q_base/Hの対応は維持される。
+loader、学習preflight、runtimeで同じ判定を使う。
+parent-grid変換、実際の分割学習、旧U-Netの分割生成の拒否は維持する。
+本体の縮小誤差を既存refinerが補償できるという意味ではない。
+
+FP32/BF16、residual/hybridの実forward、明示refiner合成との一致、
+checkpoint付き逆伝播、strict保存復元とpreflight、非対応格子の拒否を追加検証した。
+`anima_legacy_unet_refiner_test`、`anima_local_refiner_test`、
+`anima_token_lift_training_test`の計37件がpass。
+変更backendの構文check・実import、OpenAPI YAML読込、off既定値も確認した。
+frontendのAPI型・refiner設定・rewiring editorを静的確認し、追加の組合せ拒否は見つからなかった。
+frontend build/type-checkは所有者実行で、この検証では実行していない。
+run 184の設定・学習checkpointは変更せず、GPU検証終了後も停止状態とする。

@@ -29829,7 +29829,7 @@ components:
           enum: ['off', inherit, attach, detach]
           default: 'off'
           example: attach
-          description: Off (the default) or detach removes the optional branch, including its saved weights, EMA and optimizer moments. Inherit explicitly retains an equipped artifact; attach adds a branch. Removal during continuation requires an optimizer boundary. Anima Full FT only for attach.
+          description: Off (the default) or detach removes the optional branch, including its saved weights, EMA and optimizer moments. Inherit explicitly retains an equipped artifact; attach adds a branch. Removal during continuation requires an optimizer boundary. Anima Full FT only for attach. Full-grid Anima residual and hybrid U-Nets can retain the branch because they restore its outer feature grid before refinement; this does not enable legacy U-Net partitioned generation.
         latent_refiner_profile:
           type: string
           enum: ['', image_p2_l4, image_p2_k128_l4, image_p2_k256_l4]

@@ -40,9 +40,9 @@ def preflight_config(config, model_path, *, method):
     from core.models.components.local_refiner import RefinerSpec
     validate_options(dict(config, training_method=method))
     from core.models.anima.residual_unet import preflight_artifact
-    from core.models.anima.local_refiner import make_spec
+    from core.models.anima.local_refiner import make_spec, supports_outer_grid
     topology, native, alignment = preflight_artifact(str(path), include_alignment=True)
-    if topology is not None and not (topology.get('token_lift') or topology.get('preserve_output')):
+    if not supports_outer_grid(topology):
         raise ValueError("Local refiner requires native execution")
     saved_spec = RefinerSpec.from_dict(manifest["entries"][0]["spec"]) if manifest else None
     selected_profile, selected_width = resolve_profile(profile, width, saved=saved_spec)

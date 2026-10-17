@@ -16,6 +16,16 @@ PROFILES = {"image_p2_k128_l4": 128, "image_p2_k256_l4": 256}
 PREFIX = MODULE_NAME + "."
 
 
+def supports_outer_grid(topology):
+    # Residual U-Nets restore the native outer grid before the refiner tap.
+    return topology is None or (
+        topology.get('architecture') == 'anima'
+        and topology.get('method') in ('residual_delta_unet', 'hybrid_unet_ssdit')
+        and not topology.get('parent_grid')
+        and len(topology.get('streams', [])) == 1
+        and topology['streams'][0].get('name') == 'main')
+
+
 def resolve_profile(profile, width=0, *, saved=None):
     if type(width) is not int or width < 0:
         raise ValueError("Local refiner width must be a nonnegative integer")
@@ -58,7 +68,7 @@ def install_from_metadata(model, metadata, config, alignment, *, state_dict=None
     manifest = read_manifest(metadata, state_dict)
     if manifest is None:
         return
-    if (topology is not None and not (topology.get('token_lift') or topology.get('preserve_output'))) or len(manifest["entries"]) != 1:
+    if not supports_outer_grid(topology) or len(manifest["entries"]) != 1:
         raise ValueError("Anima local refiner requires a native single image stream")
     entry = manifest["entries"][0]
     saved = RefinerSpec.from_dict(entry["spec"])
@@ -172,7 +182,7 @@ def validate_options(config):
     if config.get("torch_compile", "off") not in (None, False, "off") or config.get("block_skip_rate", 0) > 0:
         raise ValueError("Local refiner does not support compile or block dropout")
     topology = config.get('dit_rewiring_spec')
-    if (topology and not (topology.get('token_lift') or topology.get('preserve_output'))) or config.get("controlnets") or config.get("loras"):
+    if not supports_outer_grid(topology) or config.get("controlnets") or config.get("loras"):
         raise ValueError("Local refiner requires a native forward without external adapters")
     if config.get("fp8_base_dtype") or config.get("unet_quantization") not in (None, "none"):
         raise ValueError("Local refiner does not support backbone quantization")

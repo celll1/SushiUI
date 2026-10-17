@@ -2743,16 +2743,13 @@ class BaseTrainer(ABC):
         self.block_swap_h2d_only = bool(_tc.get("block_swap_h2d_only", False))
         self.block_swap_ring_size = int(_tc.get("block_swap_ring_size", 2))
 
-        # TREAD token routing (arXiv 2501.04765) — training-only, currently wired
-        # for the Anima DiT (other archs ignore self.tread_config). When enabled,
-        # the arch ops attach this dict to the transformer for each training
-        # forward (cleared for sampling). Default OFF (self.tread_config is None).
+        # Architecture ops scope these controls to training forwards.
         self.tread_config = None
-        if bool(_tc.get("tread_enable", False)):
+        if bool(_tc.get("tread_enable", _TRAINING_DEFAULTS["tread_enable"])):
             self.tread_config = {
-                "drop_ratio": float(_tc.get("tread_drop_ratio", 0.5)),
-                "start_block": int(_tc.get("tread_start_block", 2)),
-                "end_block": int(_tc.get("tread_end_block", 26)),
+                "drop_ratio": float(_tc.get("tread_drop_ratio", _TRAINING_DEFAULTS["tread_drop_ratio"])),
+                "start_block": int(_tc.get("tread_start_block", _TRAINING_DEFAULTS["tread_start_block"])),
+                "end_block": int(_tc.get("tread_end_block", _TRAINING_DEFAULTS["tread_end_block"])),
             }
             print(f"[TREAD] Token routing ENABLED: {self.tread_config} "
                   f"(training-only; sampling runs the full network)")
@@ -2770,7 +2767,7 @@ class BaseTrainer(ABC):
         # blocks rescale their residual by 1/(1-rate). Sampling runs every block.
         # Default OFF (self.block_skip_config is None).
         self.block_skip_config = None
-        _skip_rate = float(_tc.get("block_skip_rate", 0.0))
+        _skip_rate = float(_tc.get("block_skip_rate", _TRAINING_DEFAULTS["block_skip_rate"]))
         if _skip_rate > 0.0:
             # Cap the rate: high dropout on a pretrained DiT degrades quality fast.
             if _skip_rate > 0.35:
@@ -2780,8 +2777,8 @@ class BaseTrainer(ABC):
                 _skip_rate = 0.35
             self.block_skip_config = {
                 "skip_rate": _skip_rate,
-                "protect_start": int(_tc.get("block_skip_protect_start", 6)),
-                "protect_end": int(_tc.get("block_skip_protect_end", 22)),
+                "protect_start": int(_tc.get("block_skip_protect_start", _TRAINING_DEFAULTS["block_skip_protect_start"])),
+                "protect_end": int(_tc.get("block_skip_protect_end", _TRAINING_DEFAULTS["block_skip_protect_end"])),
             }
             print(f"[BlockSkip] Stochastic depth ENABLED: {self.block_skip_config} "
                   f"(training-only; sampling runs every block)")
@@ -2804,19 +2801,9 @@ class BaseTrainer(ABC):
         # video and audio streams); other archs ignore self.blockskip_config.
         # Default OFF.
         self.blockskip_config = None
-        if bool(_tc.get("blockskip_enable", False)):
+        if bool(_tc.get("blockskip_enable", _TRAINING_DEFAULTS["blockskip_enable"])):
             trainer_cls = type(self).__name__
-            # The skipped front/back blocks run ONLY inside the per-step no_grad
-            # precompute pass, so they retain NO backward activations (the memory
-            # saving) and receive NO gradient; the middle blocks run under grad and
-            # carry the training signal (LoRA adapters or full parameters). NOTE:
-            # the skipped blocks are NOT requires_grad_(False) / optimizer-excluded
-            # here — any adapter/params they own simply stay gradient-starved (they
-            # keep optimizer slots but never update). The fold is exact because both
-            # passes use identical (LoRA-active) weights, so the precomputed span
-            # residual equals what the full network would produce.
-            # ReLoRATrainer (subclass of LoRATrainer, exact name "ReLoRATrainer")
-            # and ControlNet are NOT supported.
+            # Adapters own parameter exclusion; forward implementations own the detached spans.
             if trainer_cls not in ("LoRATrainer", "FullParameterTrainer"):
                 raise ValueError(
                     "blockskip_enable is supported only for LoRA and full "
@@ -2825,8 +2812,8 @@ class BaseTrainer(ABC):
                     "blocks; ReLoRA and ControlNet are unsupported. Disable "
                     "blockskip_enable or switch to LoRA / full-parameter training."
                 )
-            _bs_front = int(_tc.get("blockskip_front", 4))
-            _bs_back = int(_tc.get("blockskip_back", 4))
+            _bs_front = int(_tc.get("blockskip_front", _TRAINING_DEFAULTS["blockskip_front"]))
+            _bs_back = int(_tc.get("blockskip_back", _TRAINING_DEFAULTS["blockskip_back"]))
             if _bs_front < 0 or _bs_back < 0:
                 raise ValueError(
                     f"blockskip_front/back must be >= 0 (got front={_bs_front}, "
@@ -2859,7 +2846,7 @@ class BaseTrainer(ABC):
                   f"trainer={trainer_cls}): skip first {_bs_front} + last {_bs_back} "
                   f"blocks; only the middle blocks train under grad (LoRA or full "
                   f"parameters); skipped blocks run no_grad only (no backward "
-                  f"activations, gradient-starved - not optimizer-excluded); span "
+                  f"activations; adapters own optimizer exclusion); span "
                   f"residuals kept in memory per step (training-only; sampling runs "
                   f"the full network).")
             if str(_tc.get("torch_compile", "off")).lower() not in ("off", "", "none"):

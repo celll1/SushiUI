@@ -179,3 +179,13 @@ test('PNG sample format survives edit, preset and request transport',()=>{
     assert.equal(compiled.diagnostics.filter(x=>x.category===ts.DiagnosticCategory.Error).length,0);
   }
 });
+
+test('MOSS folded BlockSkip fields retain zero spans through presets and requests',()=>{
+  const input={blockskip_enable:true,blockskip_front:0,blockskip_back:1};
+  const restored=params.presetConfigToParams(input),transported=params.passThroughParams(restored);
+  for(const [key,value] of Object.entries(input))assert.equal(transported[key],value,key);
+  const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+  assert.match(form,/DiT-BlockSkip two-pass training/);
+  const compiled=ts.transpileModule(form,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX},reportDiagnostics:true});
+  assert.equal(compiled.diagnostics.filter(x=>x.category===ts.DiagnosticCategory.Error).length,0);
+});

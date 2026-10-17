@@ -28,6 +28,8 @@ VERIFIED={'dit_gradient_checkpointing_blocks','moss_image_max_sequence_length','
 
 
 def classify(key):
+    if key.startswith('blockskip_'):
+        return 'conditional_blockskip','Native resident LoRA/Full only: detached teacher boundary states retain the complete image/text joint stream, middle blocks run with gradients, and selected non-block components use identity transport through frozen spans. Skipped joint blocks have no LoRA targets or Full optimizer parameters. FP32/BF16 checkpointed forward/approximate-gradient oracles, packed LoRA, REPA-middle tap, previews and ordinary/MNT2/GAS4 continuation verified on CPU. ReLoRA/Control/U-Net/Block Swap/TREAD/stochastic-depth combinations refused. GPU memory, speed and quality gains unverified.'
     if key=='sample_image_format':
         return 'conditional_sample_format','Shared still-image publication: legacy WebP quality80 or lossless PNG, format-aware step0/scheduled/on-demand names, metadata, public/YAML/edit/live transport and strict enum. Actual tiny MOSS LoRA/Full/ReLoRA/Control PNG pixel equality and ordinary continuation verified on CPU. Video/audio formats unchanged; official-weight and owner UI acceptance remain separate.'
     if key.startswith('tread_') or key in {'block_skip_rate','block_skip_protect_start','block_skip_protect_end'}:

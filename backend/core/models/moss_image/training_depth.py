@@ -14,9 +14,18 @@ def validate(config, depth=None):
     enabled = config.get('tread_enable', D['tread_enable'])
     if type(enabled) is not bool:
         raise ValueError('MOSS tread_enable must be boolean')
+    folded = config.get('blockskip_enable',D['blockskip_enable'])
+    if type(folded) is not bool:
+        raise ValueError('MOSS blockskip_enable must be boolean')
     rate = config.get('block_skip_rate', D['block_skip_rate'])
     if isinstance(rate, bool) or not isinstance(rate, (int,float)) or not math.isfinite(rate) or not 0 <= rate <= .35:
         raise ValueError('MOSS block_skip_rate must be finite in [0,0.35]')
+    if folded:
+        front,back = (config.get(key,D[key]) for key in ('blockskip_front','blockskip_back'))
+        if any(type(value) is not int or value<0 for value in (front,back)) or depth is not None and front+back>=depth:
+            raise ValueError('MOSS blockskip_front/back must leave at least one middle joint block')
+        if enabled or rate:
+            raise ValueError('MOSS DiT-BlockSkip cannot combine with TREAD or stochastic depth')
     if enabled:
         ratio = config.get('tread_drop_ratio', D['tread_drop_ratio'])
         if isinstance(ratio, bool) or not isinstance(ratio, (int,float)) or not math.isfinite(ratio) or not 0 <= ratio < 1:
@@ -34,9 +43,9 @@ def validate(config, depth=None):
         route = {name:config.get('tread_'+name,D['tread_'+name]) for name in ('start_block','end_block')} if enabled else None
         stochastic = dict(skip_rate=rate,protect_start=config.get('block_skip_protect_start',D['block_skip_protect_start']),
             protect_end=config.get('block_skip_protect_end',D['block_skip_protect_end'])) if rate else None
-        assert_repa_depth_compatible(SimpleNamespace(tread_config=route,blockskip_config=None,block_skip_config=stochastic),
+        assert_repa_depth_compatible(SimpleNamespace(tread_config=route,blockskip_config=dict(front=front,back=back) if folded else None,block_skip_config=stochastic),
             resolve_align_depth(config.get('repa_align_depth',D['repa_align_depth']),depth),depth)
-    return enabled or rate > 0
+    return enabled or rate > 0 or folded
 
 
 @contextmanager
@@ -55,6 +64,7 @@ def training_forward(trainer):
     end = config.get('tread_end_block',D['tread_end_block']) if route else 0
     rate = config.get('block_skip_rate',D['block_skip_rate'])
     state = dict(model=model,start=start,end=end,ratio=ratio,rate=rate,
+        folded=(config.get('blockskip_front',D['blockskip_front']),config.get('blockskip_back',D['blockskip_back'])) if config.get('blockskip_enable',D['blockskip_enable']) else None,
         protect_start=config.get('block_skip_protect_start',D['block_skip_protect_start']),
         protect_end=config.get('block_skip_protect_end',D['block_skip_protect_end']),
         drop=None,eligible=None,indices=None,count=None)
@@ -71,6 +81,8 @@ def run(model, value, rope, modulation, height, width, *, sample, skip_layers, l
         return None
     if skip_layers or layer_kwargs:
         raise ValueError('MOSS training depth transforms cannot share guidance/attention overrides')
+    if state['folded'] and any(state['folded']):
+        return run_folded(model,value,rope,modulation,height,width,sample=sample,spans=state['folded'])
     count = height*width
     if state['count'] is not None and count != state['count']:
         raise ValueError('MOSS routing requires a common image grid across the batch')
@@ -115,6 +127,56 @@ def run(model, value, rope, modulation, height, width, *, sample, skip_layers, l
 def recipe(config):
     if not validate(config):
         return None
-    return dict(format='moss-training-depth-v1', **{key:config.get(key,D[key]) for key in (
+    value=dict(format='moss-training-depth-v1', **{key:config.get(key,D[key]) for key in (
         'tread_enable','tread_drop_ratio','tread_start_block','tread_end_block',
         'block_skip_rate','block_skip_protect_start','block_skip_protect_end')})
+    if config.get('blockskip_enable',D['blockskip_enable']):
+        value.update(format='moss-training-depth-v2',**{key:config.get(key,D[key]) for key in ('blockskip_enable','blockskip_front','blockskip_back')})
+    return value
+
+
+def run_folded(model, initial, rope, modulation, height, width, *, sample, spans):
+    lo,back=spans
+    hi=len(model.layers)-back
+    with torch.no_grad():
+        teacher=initial
+        low=initial.detach() if lo==0 else None
+        high=None
+        for index,layer in enumerate(model.layers):
+            teacher=layer(teacher,rope,modulation)
+            if index+1==lo:low=teacher
+            if index+1==hi:high=teacher
+        final=teacher
+    # Zero-valued differences preserve boundary values and identity transport gradients.
+    value=(initial-initial.detach())+low
+    for index in range(lo,hi):
+        layer=model.layers[index]
+        if model._should_checkpoint_block(index):
+            from torch.utils.checkpoint import checkpoint
+            value=checkpoint(layer,value,rope,modulation,use_reentrant=False)
+        else:
+            value=layer(value,rope,modulation)
+        from .repa import record
+        record(model,sample,index,value,height,width)
+    return (value-high)+final
+
+
+def trainable_block_span(trainer):
+    config=getattr(trainer,'config',{})
+    if not config.get('blockskip_enable',D['blockskip_enable']):return None
+    model=getattr(trainer.transformer,'module',trainer.transformer)
+    validate(config,len(model.layers))
+    return config.get('blockskip_front',D['blockskip_front']),len(model.layers)-config.get('blockskip_back',D['blockskip_back'])
+
+
+def adapter_target_allowed(trainer,path):
+    span=trainable_block_span(trainer)
+    if span is None or not path.startswith('layers.'):return True
+    return span[0]<=int(path.split('.')[1])<span[1]
+
+
+def freeze_skipped_blocks(trainer):
+    span=trainable_block_span(trainer)
+    if span is None:return
+    for index,layer in enumerate(trainer.transformer.layers):
+        if not span[0]<=index<span[1]:layer.requires_grad_(False)

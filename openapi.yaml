@@ -28920,7 +28920,7 @@ components:
           default: false
           description: |
             DiT-BlockSkip (arXiv 2603.20755) — training-only MEMORY-REDUCTION for
-            LoRA and full fine-tune training (anima). Skips the first blockskip_front
+            LoRA and full fine-tune training (Anima and native resident MOSS). MOSS reuses detached boundary states over both image and text rows, then trains the middle joint blocks and selected non-block components with identity transport through skipped spans. This is an approximate gradient; it is not full-network backpropagation. Native MOSS refuses ReLoRA, Control, rewiring, Block Swap, TREAD and stochastic-depth combinations. Skips the first blockskip_front
             and last blockskip_back transformer blocks; only the unskipped middle
             blocks train (LoRA injected there, or full parameters when
             training_method=full_finetune — the skipped blocks are frozen and

@@ -21,8 +21,8 @@ Values below are the existing `TRAINING_DEFAULTS` in `backend/api/param_defaults
 
 Small native fixtures need spans fitting their actual depth. The 42-block
 production MOSS accepts the existing defaults. The separate `blockskip_enable`
-two-pass residual-folding technique remains unimplemented; stochastic depth is
-not an alias for it.
+two-pass residual-folding technique was unimplemented at this pass; its subsequent
+[BlockSkip port](MOSS_IMAGE_BLOCKSKIP_2026_10.md) is separate from stochastic depth.
 
 ## Joint image/text contract
 

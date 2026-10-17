@@ -1626,6 +1626,13 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   // Skipped while restoring a run from YAML (that run's own config wins).
   useEffect(() => {
     if (restoringFromYAMLRef.current || preservingRestoredRecipe || !capabilitiesReady) return;
+    for (const [feature,key] of [["token_routing","tread_enable"], ["stochastic_depth","block_skip_rate"], ["dit_blockskip","blockskip_enable"]] as const) {
+      const inactive = trainingDefaults?.[key];
+      if (params[key] && (typeof inactive === "boolean" || typeof inactive === "number")
+          && trainingFeatureUnsupportedReason(archCapabilities,baseModelArch,feature,trainingMethod)) {
+        updateParam(key,inactive);
+      }
+    }
     if (blockSwapUnsupported) {
       if (params.blocks_to_swap) updateParam("blocks_to_swap", 0);
       if (params.use_pinned_memory) updateParam("use_pinned_memory", false);
@@ -1699,7 +1706,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       params.sensenova_four_phase_shared_prefix, params.sensenova_mot_pageable_staging,
       params.sensenova_mot_overlap_transfer,
       params.train_unet, params.train_text_encoder, senseNovaBlockSwap, isMossImageModel,
-      params.block_swap_h2d_only]);
+      params.block_swap_h2d_only, params.tread_enable, params.block_skip_rate,
+      params.blockskip_enable, trainingDefaults]);
 
   // SigLIP2 selection is SD/SDXL's reference-conditioning opt-in. Clear it
   // when moving to an architecture whose reference path is unrelated.
@@ -3562,12 +3570,19 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
         {isMossImageModel && trainingMethod !== "controlnet" && (
           <div className="break-inside-avoid bg-gray-800/50 rounded-lg p-3 space-y-3">
             <h3 className="text-sm font-semibold">MOSS training depth</h3>
+            {trainingMethod !== "relora" && <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={Boolean(params.blockskip_enable)} onChange={e => updateParam("blockskip_enable",e.target.checked)} />
+              DiT-BlockSkip two-pass training
+            </label>}
+
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={Boolean(params.tread_enable)} onChange={e => updateParam("tread_enable",e.target.checked)} />
               TREAD image token routing
             </label>
             <div className="grid grid-cols-2 gap-3">
               {([
+                ["blockskip_front", "BlockSkip front blocks"],
+                ["blockskip_back", "BlockSkip back blocks"],
                 ["tread_drop_ratio", "Routed image fraction"],
                 ["tread_start_block", "Route start block"],
                 ["tread_end_block", "Route end block (exclusive)"],
@@ -3582,7 +3597,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 </label>
               ))}
             </div>
-            <p className="text-xs text-amber-400">Native resident topology only; U-Net rewiring, Control and Block Swap are refused. Text rows stay intact. Stochastic depth accepts 0–0.35 and excludes the routed span. REPA needs a protected tap outside that span. Previews run the full model. Quality and speed gains are unverified.</p>
+            <p className="text-xs text-amber-400">Native resident topology only; U-Net rewiring, Control and Block Swap are refused. Text rows stay intact. Stochastic depth accepts 0–0.35 and excludes the routed span. REPA needs a protected tap outside that span. DiT-BlockSkip supports LoRA/Full, excludes skipped block parameters, and uses an approximate identity gradient through the frozen spans; it cannot combine with TREAD or stochastic depth. Previews run the full model. Quality and speed gains are unverified.</p>
           </div>
         )}
 

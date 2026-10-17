@@ -286,6 +286,9 @@ TRAINING_DECLARED_ARCHS = frozenset({
 # ---------------------------------------------------------------------------
 TRAINING_FEATURE_PARAMS: Dict[str, List[str]] = {
     "concept_batch_order": ["concept_batch_order"],
+    "token_routing": ["tread_enable"],
+    "stochastic_depth": ["block_skip_rate"],
+    "dit_blockskip": ["blockskip_enable"],
     "block_swap": ["blocks_to_swap", "use_pinned_memory", "block_swap_h2d_only",
                    "block_swap_ring_size"],
     "fused_optimizer_groups": ["num_optimizer_groups"],
@@ -357,6 +360,9 @@ TRAINING_FEATURE_PARAMS: Dict[str, List[str]] = {
 }
 
 TRAINING_FEATURE_LABELS: Dict[str, str] = {
+    "token_routing": "TREAD token routing",
+    "stochastic_depth": "Stochastic depth",
+    "dit_blockskip": "DiT-BlockSkip",
     "concept_batch_order": "Concept batch order and sample exposure multiplier",
     "block_swap": "Block Swap (per-block CPU offload during training)",
     "fused_optimizer_groups": "Fused Optimizer Groups",
@@ -389,6 +395,13 @@ def _add_training_feature_unsupported(arch: str, feature: str, reason: str,
         entry["methods"] = list(methods)
     TRAINING_FEATURE_UNSUPPORTED.setdefault(arch, {})[feature] = entry
 
+
+for _feature, _wired in (("token_routing", {"anima","ltx2","moss_image"}),
+                         ("stochastic_depth", {"anima","moss_image"}),
+                         ("dit_blockskip", {"anima","ltx2","moss_image"})):
+    for _arch in TRAINING_DECLARED_ARCHS - _wired:
+        _add_training_feature_unsupported(_arch,_feature,"This architecture has no training block-loop consumer for this feature")
+_add_training_feature_unsupported("moss_image","dit_blockskip","MOSS DiT-BlockSkip supports LoRA/Full only",methods=["relora","controlnet"])
 
 for _feature in ("fused_optimizer_groups","reference_images","text_encoder_training"):
     _add_training_feature_unsupported('moss_image',_feature,'MOSS native training does not implement this feature')

@@ -38,3 +38,7 @@ Actual coarse/parent geometry and projector continuation are documented in
 The native joint-block seam also delegates active training-only image TREAD and
 stochastic depth to `training_depth.py`; text rows retain their native coordinates,
 and inference has no active context. See `docs/audits/MOSS_IMAGE_TRAINING_DEPTH_2026_10.md`.
+
+The same training-only seam now supports folded native DiT-BlockSkip over full
+image/text joint streams. Detached boundary states and gradient-middle execution
+add no inference tensors; see `docs/audits/MOSS_IMAGE_BLOCKSKIP_2026_10.md`.

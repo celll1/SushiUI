@@ -23,6 +23,7 @@ import { TrainingRunCreateRequest } from "@/utils/api";
  * writes them; applyParamsToState() forwards each one that is present.
  */
 export const PARAM_KEYS: (keyof TrainingRunCreateRequest)[] = [
+  "blockskip_enable", "blockskip_front", "blockskip_back",
   "tread_enable", "tread_drop_ratio", "tread_start_block", "tread_end_block",
   "block_skip_rate", "block_skip_protect_start", "block_skip_protect_end",
   "lora_rank", "lora_alpha", "lora_dtype", "adapter_algorithm",

@@ -7582,6 +7582,9 @@ export interface TrainingRunCreateRequest {
   sdxl_te_max_len?: number;        // fixed token length
   sdxl_te_train_encoder?: boolean; // false = adapters only; true = TE body + adapters
   // REPA (Representation Alignment) — architectures advertising a REPA tap
+  blockskip_enable?: boolean;
+  blockskip_front?: number;
+  blockskip_back?: number;
   tread_enable?: boolean;
   tread_drop_ratio?: number;
   tread_start_block?: number;

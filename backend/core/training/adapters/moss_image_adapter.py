@@ -25,7 +25,9 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
         train_dit=bool(self.trainer.train_unet)
         choice=self.trainer.config.get('train_adapter')
         train_bridge=train_dit if choice is None else bool(choice)
+        from core.models.moss_image.training_depth import adapter_target_allowed
         for path,parent,slot,current in iter_targets(self.trainer.transformer):
+            if not adapter_target_allowed(self.trainer,path):continue
             bridge=path.startswith('text_embedder.')
             if not (train_bridge if bridge else train_dit) or is_adapter_covered(current):continue
             name=flatten_to_key(path)
@@ -90,6 +92,8 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
         choice=trainer.config.get('train_adapter')
         trainer.transformer.to(dtype=trainer.weight_dtype).requires_grad_(train_dit).train()
         trainer.transformer.text_embedder.requires_grad_(train_dit if choice is None else bool(choice))
+        from core.models.moss_image.training_depth import freeze_skipped_blocks
+        freeze_skipped_blocks(trainer)
         trainer.text_encoder.requires_grad_(False).eval()
         trainer.vae.requires_grad_(False).eval()
         if trainer.gradient_checkpointing:trainer.transformer.enable_gradient_checkpointing()

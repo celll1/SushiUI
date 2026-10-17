@@ -4,7 +4,7 @@ from api.param_defaults import TRAINING_DEFAULTS as D
 
 # These controls have no consumer in the native MOSS loss or component stack.
 UNCONNECTED_FLAGS=('train_text_encoder','train_image_encoder','train_vision_encoder','use_reference_images',
-    'blockskip_enable','dit_partition_training_enabled',
+    'dit_partition_training_enabled',
     'dit_partition_global_adapter_enabled','qwen_partition_training_enabled',
     'qwen_partition_global_adapter_enabled','qwen_cfg_null_sigma_schedule')
 
@@ -103,6 +103,8 @@ def preflight_training(config,*,method):
         if config.get(key):raise ValueError(f'MOSS training does not implement {key}')
     from .training_depth import validate as validate_depth
     depth_active=validate_depth(config)
+    if config.get('blockskip_enable',D['blockskip_enable']) and method not in ('lora','full_finetune'):
+        raise ValueError('MOSS DiT-BlockSkip requires LoRA or full fine-tuning')
     if depth_active:
         if method=='controlnet' or config.get('blocks_to_swap',D['blocks_to_swap']):
             raise ValueError('MOSS training depth transforms require resident LoRA/Full/ReLoRA without Control')

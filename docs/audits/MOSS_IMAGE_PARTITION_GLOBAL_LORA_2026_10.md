@@ -1,5 +1,7 @@
 # MOSS source-bound LoRA global summaries (2026-10-18)
 
+Historical LoRA acceptance at `c92089a0`; subsequent FP32 ReLoRA summary support is recorded in [its audit](MOSS_IMAGE_PARTITION_GLOBAL_RELORA_2026_10.md). The boundaries below describe that earlier commit.
+
 Native partition LoRA can own the full FP32 global-summary module alongside its ordinary DiT/caption/Qwen factors. This includes accepted LoHa/LoKr and floating DoRA variants. The rank is the summary bottleneck, while the summary module itself is a full-parameter payload owned at the DiT learning rate. ReLoRA and Control summary payloads remain unimplemented/refused; the overall integration goal remains incomplete.
 
 The artifact stores exact FP32 summary tensors, its existing `sushi.moss.partition_global` geometry/application declaration, and `moss_partition_global_payload` (`moss-global-payload-v1`) with the original summary identity. `none` denotes a source without a summary branch. Otherwise a SHA-256 binds the original declaration and FP32 summary weights. This binds the summary source, not every ordinary DiT weight; normal LoRA base-transfer semantics remain separate.

@@ -336,7 +336,7 @@ Fullでは`train_text_encoder=true`によりQwen言語モデル全体（埋め�
 
 non-reentrant tile replayにより入力checkpointを保持し、通常のautograd/parameter hookを維持する。core予測・REPA特徴を全体へ組み立て、guidance、再構成、SNR/Energy、crop decode、outpaintの全体目的関数を使用する。tile replayは分割方式自体の処理で、global checkpoint switchは各DiT blockのcheckpoint数を制御する。tile内のcaptionもjoint attentionで更新されるため、full-frame attentionと同値ではない。
 
-native LoRA/Full/ReLoRA、caption/Qwen、paired/outpaint Controlが対象。4分割は両軸2 packed token以上を必要とし、thresholdモードでは最小格子に応じて分割数を調整する。U-Net/parent/hybrid、codec alignment/refiner、depth transforms、Block Swap併用は拒否する。global summariesはnative Full/LoRAで対応し、ReLoRA/Controlのpayload対応は継続作業。full-frame preview/generationは従来経路を維持する。CPU検証と未確認事項は[partition監査](../../../docs/audits/MOSS_IMAGE_PARTITION_TRAINING_2026_10.md)を参照する。
+native LoRA/Full/ReLoRA、caption/Qwen、paired/outpaint Controlが対象。4分割は両軸2 packed token以上を必要とし、thresholdモードでは最小格子に応じて分割数を調整する。U-Net/parent/hybrid、codec alignment/refiner、depth transforms、Block Swap併用は拒否する。global summariesはnative Full/LoRA/FP32 ReLoRAで対応し、Controlのpayload対応は継続作業。full-frame preview/generationは従来経路を維持する。CPU検証と未確認事項は[partition監査](../../../docs/audits/MOSS_IMAGE_PARTITION_TRAINING_2026_10.md)を参照する。
 
 
 ## MOSS σ依存CFG-null選択
@@ -353,11 +353,13 @@ native LoRA/Full/ReLoRA、caption/Qwen、paired/outpaint Controlが対象。4分
 
 `dit_partition_global_adapter_enabled`を有効にすると、FullのDiT学習へ`dit_partition_global_rank`／`dit_partition_global_tokens`のsummary分岐を追加する。legacy `qwen_partition_global_*`も使用可能。元の全noisy packed canvasからK/Vを作り、tileのqueryへ低ランク残差を渡す。入力は現在のnoisy latentで、clean latentやteacher出力は使用しない。
 
-native partition trainingと`train_unet=true`が必要。masterと保存済みsummary重みはFP32を維持し、単体／分割Full checkpoint、生成、ConvRot再出力で復元する。生成はfull-frameでも分岐を適用し、receiptに宣言と実適用の有無を残す。保存済み分岐を無効化した学習やrank/token変更は拒否する。**ReLoRA／Controlのsummary所有権・payload保存復元は未実装で、継続作業として残る。** GPU性能・品質と残りの組合せは未受入。[Full監査](../../../docs/audits/MOSS_IMAGE_PARTITION_GLOBAL_FULL_2026_10.md)を参照する。
+native partition trainingと`train_unet=true`が必要。masterと保存済みsummary重みはFP32を維持し、単体／分割Full checkpoint、生成、ConvRot再出力で復元する。生成はfull-frameでも分岐を適用し、receiptに宣言と実適用の有無を残す。保存済み分岐を無効化した学習やrank/token変更は拒否する。**Controlのsummary所有権・payload保存復元は未実装で、継続作業として残る。** GPU性能・品質と残りの組合せは未受入。[Full監査](../../../docs/audits/MOSS_IMAGE_PARTITION_GLOBAL_FULL_2026_10.md)を参照する。
 
 
 ## MOSS LoRAのglobal-summary payload
 
 native LoRA/LoHa/LoKrとfloating DoRAでもglobal summariesを学習できる。summaryは低ランク因子の差分でなく、FP32の全パラメーターpayloadとしてDiT LRで学習・保存する。元summaryの識別子（元に分岐がなければ`none`）を固定し、生成は元summaryへ`strength × (学習後summary − 元summary)`を加える。同一sourceに対する複数payloadもこの元分岐との差分を合算する。
 
-UNet適用フラグ、step window、`unet_layer_weights.moss_partition_global_adapter`に追従し、強度0では分岐を適用しない。破損・source不一致は適用前に拒否し、解除・キャンセル・モデル置換では所有した分岐だけを除去する。既存global-summary付きFullモデルからの学習・再開にも対応。ReLoRA/Control版は引き続き未実装。[LoRA監査](../../../docs/audits/MOSS_IMAGE_PARTITION_GLOBAL_LORA_2026_10.md)を参照する。
+UNet適用フラグ、step window、`unet_layer_weights.moss_partition_global_adapter`に追従し、強度0では分岐を適用しない。破損・source不一致は適用前に拒否し、解除・キャンセル・モデル置換では所有した分岐だけを除去する。既存global-summary付きFullモデルからの学習・再開にも対応。FP32 ReLoRA版は対応済みで、Control版は引き続き未実装。[LoRA監査](../../../docs/audits/MOSS_IMAGE_PARTITION_GLOBAL_LORA_2026_10.md)を参照する。
+
+FP32 ReLoRAでもsummaryを学習可能。Linear LoRAのマージ・再初期化・optimizer pruning中もsummaryの重みとoptimizer状態は維持する。累積推論artifactには完全FP32 summaryを保存し、厳密再開用companionはsummaryのsource／形状と実行設定を固定する。既存のFP32・ConvRot明示materialization・GAS・companion条件は継続する。[ReLoRA監査](../../../docs/audits/MOSS_IMAGE_PARTITION_GLOBAL_RELORA_2026_10.md)。

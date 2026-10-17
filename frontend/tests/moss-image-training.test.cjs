@@ -304,7 +304,7 @@ test('MOSS partition options retain presets and guard unsupported global-summary
   const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
   assert.ok(form.includes('isAnimaModel(baseModelPath) || isMossImageModel'));
   assert.ok(form.includes('MOSS counts packed latent H × W tokens'));
-  assert.ok(form.includes('MOSS global summaries currently require native Full or LoRA partition training.'));
+  assert.ok(form.includes('MOSS global summaries currently require native Full, LoRA or FP32 ReLoRA partition training.'));
   assert.ok(form.includes('max={isMingImageModel || isMossImageModel ? undefined'));
   assert.ok(form.includes('step={isMossImageModel ? 1 : 2}'));
 });
@@ -343,7 +343,7 @@ test('MOSS native Full global summaries retain all controls and explain full-fra
     assert.equal(params.passThroughParams(values)[key],value);
   }
   const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
-  assert.ok(form.includes('(!isMossImageModel || trainingMethod === "full_finetune" || trainingMethod === "lora")'));
+  assert.ok(form.includes('(!isMossImageModel || trainingMethod === "full_finetune" || trainingMethod === "lora" || trainingMethod === "relora")'));
   assert.ok(form.includes('MOSS saves FP32 summaries in Full checkpoints'));
 });
 
@@ -352,4 +352,11 @@ test('MOSS LoRA global summaries expose source-bound strength and window semanti
  const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
  assert.ok(form.includes('trainingMethod !== "full_finetune" && trainingMethod !== "lora"'));
  assert.ok(form.includes('Generation applies the LoRA summary difference with its strength/window'));
+});
+
+
+test('MOSS ReLoRA global summaries keep state across factor merges',()=>{
+ const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+ assert.ok(form.includes('trainingMethod !== "lora" && trainingMethod !== "relora"'));
+ assert.ok(form.includes('ReLoRA keeps summary weights and optimizer state through factor merges.'));
 });

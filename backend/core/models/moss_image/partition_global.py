@@ -21,7 +21,7 @@ def validate(config,method):
     enabled=value(config,'adapter_enabled')
     if type(enabled) is not bool:raise ValueError('MOSS global-summary enabled must be boolean')
     if not enabled:return
-    if method not in ('full_finetune','lora'):raise ValueError('MOSS global-summary training currently requires Full or LoRA; ReLoRA/Control payload restoration remains pending')
+    if method not in ('full_finetune','lora','relora'):raise ValueError('MOSS global-summary training currently requires Full, LoRA or ReLoRA; Control payload restoration remains pending')
     from .partition import value as partition_value
     if not partition_value(config,'training_enabled') or not config.get('train_unet',D['train_unet']):
         raise ValueError('MOSS global summaries require partition training and train_unet=true')

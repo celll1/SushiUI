@@ -68,6 +68,10 @@ and BF16 weights, checkpointing, GPU/CPU/recomputed skips, all added parameter
 gradients and strict restoration. Timings are one bounded comparison per prompt,
 not a throughput benchmark. No quality improvement after long training is claimed.
 
+A later [controlled throughput/VRAM comparison](../audits/ANIMA_VAE_SWAP_STRUCTURE_PERFORMANCE_20261017.md)
+measures native, ND-preserving swap, parent U-Net and SDXL-like configurations
+with matched weight precision, Full FT updates and CFG inference steps.
+
 Reproduce with `examples/vae_swap_parent_hybrid_parity.py --checkpoint <swap>
 --companion-model <native Anima> --output <audit directory> --execute`.
 Without `--execute` the script prints its arguments and does not load the GPU.

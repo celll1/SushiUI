@@ -51,6 +51,10 @@ def prepare_resume(trainer,path):
         if metadata.get('moss_text_base_sha256')!=bind_frozen_identity(trainer):
             raise ValueError('MOSS Qwen continuation requires the same frozen base and tokenizer')
         if metadata.get('moss_dit_lora')=='false':
+            if int(metadata.get('moss_relora_merges','0'))>0:
+                from .relora import resume_path
+                if not hasattr(trainer,'relora_merge_every') or not resume_path(path).is_file():
+                    raise ValueError('MOSS continuation after a merge requires ReLoRA and its exact merged-base resume companion')
             if trainer.train_unet or trainer.config.get('train_adapter') is True:
                 raise ValueError('MOSS continuation requires the same DiT adapter ownership')
             return

@@ -51,20 +51,21 @@ def preflight_training(config,*,method):
             if type(value) is not int or value<1:raise ValueError('MOSS Control text '+key+' must be a positive integer')
     if method!='lora' and not text_control and (algorithm!='lora' or decompose):
         raise ValueError('MOSS extended adapter algorithms require LoRA training, not Full/ReLoRA/Control')
-    if config.get('train_text_encoder',D['train_text_encoder']) and method not in ('lora','controlnet'):
-        raise ValueError('MOSS Qwen encoder ownership currently requires LoRA or Control training')
+    if config.get('train_text_encoder',D['train_text_encoder']) and method not in ('lora','controlnet','relora'):
+        raise ValueError('MOSS Qwen encoder ownership currently requires LoRA, ReLoRA or Control training')
     path=config.get('base_model_path') or config.get('model_path')
     if decompose and not text_control and path and (config.get('train_unet',D['train_unet']) or config.get('train_adapter') is True):
         from .relora import artifact_is_packed
         if artifact_is_packed(path):
             raise ValueError('MOSS DoRA requires a floating base checkpoint; ConvRot direction/norm training is not connected')
     source=artifact_topology(path) if path and method!='full_finetune' else None
-    if method=='relora' and (source or config.get('dit_rewiring_spec') or {}).get('method')=='hybrid_unet_ssdit':
+    owns_body=bool(config.get('train_unet',D['train_unet']) or config.get('train_adapter') is True)
+    if method=='relora' and owns_body and (source or config.get('dit_rewiring_spec') or {}).get('method')=='hybrid_unet_ssdit':
         raise ValueError('MOSS ReLoRA cannot own a hybrid full-module payload')
     if method=='lora' and (source or {}).get('parent_grid'):
         if config.get('dit_rewiring_mode',D['dit_rewiring_mode'])!='inherit' or config.get('dit_rewiring_spec') not in (None,source):
             raise ValueError('MOSS parent LoRA requires the equipped checkpoint topology without edits')
-    if method=='relora' and source is not None and not source.get('parent_grid'):
+    if method=='relora' and owns_body and source is not None and not source.get('parent_grid'):
         raise ValueError('MOSS ReLoRA requires native topology or an equipped parent checkpoint')
     if method=='controlnet':
         for key in ('lllite_rank','lllite_conditioning_channels'):
@@ -95,7 +96,10 @@ def preflight_training(config,*,method):
         path=config.get('base_model_path') or config.get('model_path')
         if path:
             from .relora import require_floating_artifact
-            require_floating_artifact(path)
+            if owns_body:require_floating_artifact(path)
+            if config.get('train_text_encoder',D['train_text_encoder']):
+                from .relora import require_floating_text_artifact
+                require_floating_text_artifact(path)
     path=config.get('base_model_path') or config.get('model_path')
     if method=='full_finetune' and path:
         from pathlib import Path

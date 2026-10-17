@@ -17,14 +17,12 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
             from core.models.moss_image.relora import base_digest
             self.trainer._moss_parent_lora_base_digest=base_digest(self.trainer.transformer)
         if hasattr(self.trainer,'relora_merge_every'):
-            from core.models.moss_image.relora import base_digest
-            self.trainer._moss_relora_base_digest=base_digest(self.trainer.transformer)
+            from core.models.moss_image.relora import initialize
+            initialize(self.trainer)
         from core.models.common.quantized_frozen_training import enable_frozen_training_fused
         enable_frozen_training_fused(self.trainer.transformer,label='MOSS frozen ConvRot')
         if getattr(self.trainer,'gradient_checkpointing',False):self.trainer.transformer.enable_gradient_checkpointing()
         self.trainer.transformer.train()
-        if hasattr(self.trainer,'relora_merge_every') and not hasattr(self.trainer,'_moss_relora_history'):
-            self.trainer._moss_relora_history=[]
         count=0
         train_dit=bool(self.trainer.train_unet)
         choice=self.trainer.config.get('train_adapter')
@@ -46,6 +44,9 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
 
     def apply_lora_to_text_encoders(self,lora_layers):
         if not self.trainer.train_text_encoder:return 0
+        if hasattr(self.trainer,'relora_merge_every'):
+            from core.models.moss_image.relora import initialize
+            initialize(self.trainer)
         from core.models.moss_image.text_adapters import install_training
         return install_training(self,lora_layers)
 

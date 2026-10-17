@@ -16,6 +16,29 @@ def base_digest(model):
     return result.hexdigest()
 
 
+def initialize(trainer):
+    if hasattr(trainer,'_moss_relora_history'):return
+    identity=base_digest(trainer.transformer)
+    from api.param_defaults import TRAINING_DEFAULTS as D
+    if getattr(trainer,'train_text_encoder',D['train_text_encoder']):
+        import hashlib
+        from .text_adapters import bind_frozen_identity
+        identity=hashlib.sha256((identity+bind_frozen_identity(trainer)).encode()).hexdigest()
+    trainer._moss_relora_base_digest=identity
+    trainer._moss_relora_history=[]
+
+
+def require_floating_text_artifact(path):
+    import json
+    from .loader import component_paths
+    from core.models.common.convrot_export import read_safetensors_header
+    root=component_paths(path,require_native_vae=False)['text_encoder']
+    index=root/'model.safetensors.index.json'
+    keys=json.loads(index.read_text(encoding='utf-8-sig'))['weight_map'] if index.is_file() else read_safetensors_header(str(root/'model.safetensors'))[0]
+    if any(key.endswith(('.weight_scale','.comfy_quant')) for key in keys):
+        raise ValueError('MOSS Qwen ReLoRA requires floating text weights; ConvRot targets cannot receive dense merges')
+
+
 def resume_path(path):
     from pathlib import Path
     path=Path(path)
@@ -72,6 +95,12 @@ def restore_resume(trainer,path,metadata):
     values=load_file(str(target));cumulative=load_file(str(path));rank=trainer.lora_rank
     keys={name+'.'+key for name in names for key in ('base','down','up')}
     if set(values)!=keys:raise ValueError('MOSS ReLoRA resume companion tensor keys mismatch')
+    expected_keys={name+'.'+key for name in names for key in ('lora_down.weight','lora_up.weight','alpha')}
+    if set(cumulative)!=expected_keys:raise ValueError('MOSS ReLoRA cumulative target ownership mismatch')
+    if any(value.dtype!=torch.float32 or not torch.isfinite(value).all() for value in cumulative.values()):
+        raise ValueError('MOSS ReLoRA cumulative tensors require finite FP32 values')
+    if any(float(cumulative[name+'.alpha'])!=rank*(merges+1) for name in names):
+        raise ValueError('MOSS ReLoRA cumulative alpha mismatch')
     history=[{} for _ in range(merges)]
     for name,layer in layers.items():
         for key,value in (('base',layer.original_module.weight),('down',layer.lora_down.weight),('up',layer.lora_up.weight)):

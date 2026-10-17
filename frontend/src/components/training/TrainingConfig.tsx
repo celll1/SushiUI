@@ -218,11 +218,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const outpaintLossNormalize = params.outpaint_loss_normalize ?? DEFAULT_PARAMS.outpaint_loss_normalize;
 
   // ReLoRA parameters (Phase 3d: migrated to params)
-  const reloraMergeEvery = params.relora_merge_every ?? 500;
-  const reloraMergeUnit = params.relora_merge_unit ?? "steps";
-  const restartWarmupSteps = params.restart_warmup_steps ?? 100;
-  const optimizerResetStrategy = params.optimizer_reset_strategy ?? "full_reset";
-  const optimizerPruningRatio = params.optimizer_pruning_ratio ?? 0.9;
+  const reloraMergeEvery = params.relora_merge_every ?? DEFAULT_PARAMS.relora_merge_every;
+  const reloraMergeUnit = params.relora_merge_unit ?? DEFAULT_PARAMS.relora_merge_unit;
+  const restartWarmupSteps = params.restart_warmup_steps ?? DEFAULT_PARAMS.restart_warmup_steps;
+  const optimizerResetStrategy = params.optimizer_reset_strategy ?? DEFAULT_PARAMS.optimizer_reset_strategy;
+  const optimizerPruningRatio = params.optimizer_pruning_ratio ?? DEFAULT_PARAMS.optimizer_pruning_ratio;
 
   // Training parameters (Phase 3b: migrated to params)
   const [useEpochs, setUseEpochs] = useState(false);

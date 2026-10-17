@@ -12536,7 +12536,7 @@ components:
             schema_version: {enum: [2]}
             method: {enum: [hybrid_unet_ssdit]}
             architecture: {enum: [anima, ming_image_01, qwen_image_21, moss_image]}
-          description: Experimental fixed-width Anima/Ming/Qwen 2.1/MOSS hybrid for full-parameter and supported LoRA training. MOSS supports topology-preserving parent additions and equipped LoRA/Control inheritance. Hybrid training Block Swap requires GPU/CPU skip storage, CUDA, checkpointing, a fused-backward optimizer and GAS1; ReLoRA, compressed-skip replay and gated teacher replay remain refused. Ming layer grids use independent spatial convolutions. Partition planning includes convolution context and full-canvas positions; full-frame attention equivalence is not promised. Editor integration remains under development.
+          description: Experimental fixed-width Anima/Ming/Qwen 2.1/MOSS hybrid for full-parameter and supported LoRA training. MOSS supports topology-preserving parent additions and equipped LoRA/Control inheritance; TE-only ReLoRA may retain the equipped hybrid body frozen. Hybrid training Block Swap requires GPU/CPU skip storage, CUDA, checkpointing, a fused-backward optimizer and GAS1; ReLoRA, compressed-skip replay and gated teacher replay remain refused. Ming layer grids use independent spatial convolutions. Partition planning includes convolution context and full-canvas positions; full-frame attention equivalence is not promised. Editor integration remains under development.
     HybridDiTBoundary:
       type: object
       additionalProperties: false
@@ -27486,6 +27486,7 @@ components:
           default: 500
           description: |
             Interval between merge-reinit cycles (in steps or epochs). Must be
+            Saved under network.relora.merge_every and preserved by the params/edit API.
             >= 1: the merge-reinit cycle is what makes ReLoRA ReLoRA, so 0 is
             refused rather than read as "never merge" — use
             `training_method: "lora"` for that.
@@ -28445,7 +28446,7 @@ components:
         train_text_encoder:
           type: 'boolean'
           default: false
-          description: MOSS LoRA and native Control can train Qwen3.5 language-layer Linear adapters with live prompt encoding and text_encoder_lr. Control stores its TE adapters in the same artifact and applies them globally on generation; an explicit LoRA entry for that artifact overrides the automatic TE settings. For a fresh native Control run, train_text_encoder=false inherits any embedded pretrained text adapters frozen and retains compatible text caches. Exact resume preserves saved ownership and can use its self-contained checkpoint without the original initialization artifact. MOSS Full/ReLoRA TE ownership remains unavailable.
+          description: MOSS LoRA and native Control can train Qwen3.5 language-layer Linear adapters with live prompt encoding and text_encoder_lr. Control stores its TE adapters in the same artifact and applies them globally on generation; an explicit LoRA entry for that artifact overrides the automatic TE settings. For a fresh native Control run, train_text_encoder=false inherits any embedded pretrained text adapters frozen and retains compatible text caches. Exact resume preserves saved ownership and can use its self-contained checkpoint without the original initialization artifact. MOSS ReLoRA also supports TE-only or joint ordinary LoRA on floating FP32 targets, with GAS1 and mixed_precision=false; cumulative inference weights and exact merged-base resume companions include Qwen. MOSS Full TE ownership remains unavailable.
         train_image_encoder:
           type: 'boolean'
           default: false

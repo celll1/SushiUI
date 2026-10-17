@@ -16283,10 +16283,10 @@ class TrainingRunCreateRequest(BaseModel):
     relora_merge_every: int = Field(
         default=TRAINING_DEFAULTS["relora_merge_every"], ge=1
     )  # Steps/epochs between merge-reinit cycles
-    relora_merge_unit: str = "steps"  # "steps" or "epochs"
-    restart_warmup_steps: int = 100  # Warmup steps after each merge cycle
-    optimizer_reset_strategy: str = "full_reset"  # "full_reset", "magnitude_pruning", "random_pruning"
-    optimizer_pruning_ratio: float = 0.9  # Pruning ratio for pruning strategies (0.0-1.0)
+    relora_merge_unit: str = TRAINING_DEFAULTS["relora_merge_unit"]  # "steps" or "epochs"
+    restart_warmup_steps: int = TRAINING_DEFAULTS["restart_warmup_steps"]  # Warmup steps after each merge cycle
+    optimizer_reset_strategy: str = TRAINING_DEFAULTS["optimizer_reset_strategy"]  # "full_reset", "magnitude_pruning", "random_pruning"
+    optimizer_pruning_ratio: float = TRAINING_DEFAULTS["optimizer_pruning_ratio"]  # Pruning ratio for pruning strategies (0.0-1.0)
 
     # ControlNet-specific parameters
     controlnet_type: str = "standard"  # "standard" (diffusers ControlNetModel) or "lllite" (sd-scripts compatible)
@@ -16466,7 +16466,7 @@ def _check_adapter_params(request: "TrainingRunCreateRequest") -> None:
             detail="train_adapter/adapter_lr require LoRA or full fine-tuning",
         )
     if not request.train_unet and request.train_adapter is not True:
-        if arch == "moss_image" and request.training_method == "lora" and request.train_text_encoder:
+        if arch == "moss_image" and request.training_method in ("lora","relora") and request.train_text_encoder:
             return
         if arch == "ming_image_01" and request.training_method == "full_finetune":
             from core.models.ming_image_01.training_options import resolve_ownership
@@ -16979,6 +16979,11 @@ async def resume_training_danbooru(run_id: int, db: Session = Depends(get_traini
 # Format: field_name -> (section_path, [yaml_key])  yaml_key defaults to field_name.
 # section_path is dotted: "dtype", "save", "sample", "network", "network.controlnet", "model"
 _YAML_FIELD_LOCATIONS: Dict[str, tuple] = {
+    "relora_merge_every": ("network.relora", "merge_every"),
+    "relora_merge_unit": ("network.relora", "merge_unit"),
+    "restart_warmup_steps": ("network.relora", "restart_warmup_steps"),
+    "optimizer_reset_strategy": ("network.relora", "optimizer_reset_strategy"),
+    "optimizer_pruning_ratio": ("network.relora", "optimizer_pruning_ratio"),
     # dtype section
     "weight_dtype": ("dtype", "weight"),
     "training_dtype": ("dtype", "training"),
@@ -17117,6 +17122,7 @@ def _extract_request_params_from_yaml(process_config: dict, job: str) -> Dict[st
         "sample": sample_section,
         "network": network,
         "network.controlnet": cn_network,
+        "network.relora": _section(network, "relora"),
         "model": model_section,
     }
 

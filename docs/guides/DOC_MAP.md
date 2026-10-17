@@ -176,6 +176,7 @@ and must not be referenced as current contracts.
 - [MOSS public training / U-Net acceptance](../audits/MOSS_IMAGE_PUBLIC_TRAINING_2026_10.md)
 - [MOSS generation acceleration / 17-option table](../audits/MOSS_IMAGE_ACCELERATION_2026_10.md)
 - [MOSS REPA / 11-option table](../audits/MOSS_IMAGE_REPA_2026_10.md)
+- [MOSS Qwen ReLoRA CPU acceptance](../audits/MOSS_IMAGE_RELORA_TEXT_2026_10.md)
 - [MOSS training option census](../audits/data/moss_training_options_2026-10.md)
 
 - [MOSS CPU Control preprocessing](../audits/MOSS_IMAGE_CONTROL_PREPROCESSING_2026_10.md)

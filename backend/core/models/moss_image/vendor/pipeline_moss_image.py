@@ -222,8 +222,11 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
         self.gradient_checkpointing = True
 
     def _should_checkpoint_block(self,index):
+        conductor=getattr(self,'_layer_offload_conductor',None)
+        swapped=() if getattr(conductor,'_closed',False) else getattr(conductor,'swappable',())
         return (self.training and self.gradient_checkpointing and torch.is_grad_enabled()
-            and index<getattr(self,'_training_gradient_checkpointing_blocks',len(self.layers)))
+            and (index<getattr(self,'_training_gradient_checkpointing_blocks',len(self.layers))
+                or index in swapped))
 
     def disable_gradient_checkpointing(self):
         self.gradient_checkpointing = False

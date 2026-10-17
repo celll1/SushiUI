@@ -29023,7 +29023,12 @@ components:
             layer are independent transfer keys. It requires gradient
             checkpointing when non-zero. With SenseNova LoRA only frozen base
             weights are streamed; full fine-tuning writes updated weights back
-            to their CPU masters.
+            to their CPU masters. MOSS accepts fewer swapped blocks than its native
+            depth (0-41 for official 42-block weights), requires checkpointing,
+            a fused-backward optimizer and GAS1, and forces checkpoint replay on
+            the swapped tail even with a partial prefix. Native, parent-token and
+            plain residual U-Net grids are supported; gated teacher replay,
+            EMA and H2D-only mode are refused.
         use_pinned_memory:
           type: 'boolean'
           default: false

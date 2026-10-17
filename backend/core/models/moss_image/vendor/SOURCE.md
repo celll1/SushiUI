@@ -11,3 +11,5 @@ Source: https://github.com/OpenMOSS/MOSS-Image/blob/c1355e6b1986dfe8fba3c0455783
 
 Modifications: activation casts resolve the original Linear compute dtype through shared adapter wrappers, preserving floating behavior and avoiding INT8 activation casts. Optional non-reentrant joint-block gradient checkpointing is disabled for inference and by default.
 The optional joint-stream U-Net branch delegates to the architecture adapter and shared residual runtime; without a topology the native block path remains unchanged. The supplied pipeline class remains a reference; SushiUI uses its dedicated backend. Explicit optional native Control arguments add image-only residuals before joint blocks; no-Control execution retains its original path.
+
+Mutable training block swap forces non-reentrant checkpoint replay for the streamed tail, independently of a configured resident checkpoint prefix. Closed conductors do not change the prefix policy.

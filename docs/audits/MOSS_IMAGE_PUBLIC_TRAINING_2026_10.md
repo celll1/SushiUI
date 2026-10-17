@@ -680,3 +680,92 @@ Final regression including the bundle-retention preflight passes564 Python cases
 plus6 subtests, with changed-file compilation and actual API/trainer/native
 imports without CUDA initialization. The existing15 Node cases and OpenAPI YAML
 parse pass. Owner servers and the main checkout were not changed.
+
+
+## Mutable joint-block swap
+
+MOSS now uses the shared `LayerOffloadConductor` on its native `layers` list.
+Construction follows Full/LoRA wrapping and trainability selection; Control
+constructs it after freezing the base. CPU masters and GPU slots use the common
+mutable engine, update fences and fused optimizer lifecycle. No separate MOSS
+transfer engine was introduced. Shared encoder-refill moves already preserve
+managed weights; native previews now use that residency helper too. Closed
+conductors do not intercept subsequent device moves or force checkpoints.
+
+The native and rewired loops share `_should_checkpoint_block`: active swapped
+tails always checkpoint, even when the requested resident prefix is zero.
+Global checkpointing must stay enabled. Validation checks raw count/ring types,
+actual header depth, checkpointing, fused-backward optimizer and GAS1 before
+loading. EMA, H2D-only mode and optimizer groups remain refused.
+
+An actual mutable-engine backward experiment exposed the gated teacher boundary:
+replaying a physical layer twice in one graph reaches its backward hook after
+the current single-use fence has released it (`layer 2 reached backward without
+[checkpoint recomputation]`). This combination is refused in header/run
+preflight and conductor setup. Default42-block gated presets are also refused
+before weight loading. Plain residual and parent grids execute each layer once
+and are accepted; supporting gated replay requires shared multi-use fence and
+leaf-node accounting, not dropping the teacher gradient.
+
+API capability now exposes block swap as experimental. POST/GET/PUT and YAML
+preflight use temporary real databases for all four methods. Control config
+generation now retains the MOSS block settings rather than dropping them. The
+frontend exposes count/pinned/ring controls, uses the official42-block range,
+explains checkpoint/fused/GAS/teacher constraints and clears stale H2D-only
+settings when changing to MOSS. Existing defaults remain server-owned.
+
+`backend/tests/moss_image_block_offload_test.py` verifies native, plain residual
+and parent-grid predictions and fused-SGD updates against a resident oracle at
+checkpoint prefixes0/2/all. CPU compatibility tests run the real transfer engine
+on CPU slots. The CUDA probe adds actual shared Full/LoRA/Control/ReLoRA runs,
+previews, export, step2 resume and comparison to uninterrupted training. It
+also covers real ConvRot packed LoRA, pinned memory with ring1, ring2 and paired
+Full VAE migration/calibration. Resumed/uninterrupted parameter comparisons use
+atol2e-6/rtol2e-5. All operations use actual tiny modules.
+
+`tools/probe_moss_image_block_swap_gpu.py` passes104 cases:90 execute CUDA,7
+check API/preflight contracts and7 cover legacy optimizer bias correction. The
+receipt（非公開証跡） records43.859s and
+peak51,869,696 bytes allocated /73,400,320 reserved on RTX6000 Ada, with owner
+generation/training idle before and after. This proves integration and bounded
+continuation; official-weight memory/throughput and low-precision cross-products
+remain unaccepted.
+
+The census now marks3 block-swap controls conditional and109 rows pending/refused;
+its404 top-level defaults /444 nested-inclusive rows are unchanged. H2D-only remains a separate pending/refused row.
+Frontend static review covers method capability gates, bounds, state carryover,
+defaults and shared error/cancellation paths. Owner build/type-check and
+interactive acceptance remain pending; owner servers and main were not changed.
+
+
+### Ring-buffer partial-block correction
+
+The default AdamW8bit continuation case passed. Extending the test to ring-buffer
+AdamW exposed differences up to9.645e-5 in32-element bias/normalization weights
+while step1 artifacts were bitwise equal. The cause was early thread return
+before CUB block reduction in the common CUDA kernels, leaving undefined
+partial-block collective inputs. Both AdamW and Lion now keep padded lanes
+active with zero contributions and guard reads/writes; AdamW cautious masking
+normalizes by the valid element count. No optimizer state layout changed.
+
+All four fused optimizers now pass the MOSS uninterrupted/resume comparison.
+The independent64 CUDA cases exercise AdamW/Lion, sizes1/31/32/33/255/256/257/511,
+FP32/BF16 and cautious on/off. They check first-step arithmetic and FP32 scale
+maxima, then exact weight/state replay after save/load. CUDA FMA may choose the
+adjacent BF16 first-step rounded value; FP32 tolerances remain2e-6/2e-5 and
+restore comparisons are bitwise. See
+[RINGBUFFER_PARTIAL_BLOCK_CUDA_20261017.md](RINGBUFFER_PARTIAL_BLOCK_CUDA_20261017.md).
+
+
+Final selected regression passes580 Python cases plus6 subtests;14 CUDA-only
+cases in that broad run were skipped and are covered by the dedicated probe.
+After extending the optimizer cases, the final targeted CPU regression passes75
+cases with90 CUDA-dependent cases skipped, and a CUDA-enabled compatibility job
+passes11 additional legacy cases plus2 subtests. The shared training-config
+regression passes19 cases. Changed Python files compile; real API/trainer/native
+imports complete without initializing CUDA in the CPU verification process.
+The15 Node cases, four TS/TSX syntax transpiles and OpenAPI YAML parse pass.
+Owner frontend build/type-check remains pending.
+Final conductor setup/contract retest passes16 CPU cases with17 CUDA trainer
+cases skipped; setup itself now arms checkpointing after validating the global
+setting. This uses the same enabled checkpoint state as the successful CUDA runs.

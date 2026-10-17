@@ -13,14 +13,16 @@ All weight streaming uses `offload_transfer_engine.py`.
 | SenseNova branch bundles | `MutableLruTransferEngine` through `BranchedLayerOffloadConductor` | method-aware |
 
 The mutable path is wired for Z-Image, Anima, Lens, Ideogram 4, MiniT2I,
-Krea 2, FLUX.2, LTX-2.3, MiniMax-H3, ACE-Step 1.5, and SenseNova. MiniMax-H3
+Krea 2, FLUX.2, LTX-2.3, MiniMax-H3, ACE-Step 1.5, SenseNova, and MOSS-Image. MiniMax-H3
 supports LoRA only; its quantized base and trainable adapters are packed in
 separate dtype planes. SenseNova keys each physical layer by MoT branch: LoRA
 streams frozen base bundles while adapters stay resident, and full fine-tuning
 writes updated bundles back. Its phase evictor may additionally manage the
 layers left resident by block swap.
 
-Generation covers every architecture. SD1.5/SDXL stream top-level U-Net stages;
+MOSS generation retains phase offload; its generation block-streaming port is
+still pending. Other generation architectures use the common immutable engine.
+SD1.5/SDXL stream top-level U-Net stages;
 Krea 2 and ACE-Step stream their native block/layer lists; SenseNova streams
 branch-qualified MoT layers; MiniMax Music 3 independently streams its AR and
 flow stages. The other generation backends retain their explicit-loop drivers,
@@ -118,3 +120,20 @@ in an isolated process; after its normal exit, backend RSS was 4.65GiB and
 system available RAM was 59.52GiB. Process isolation avoided leaving these
 verification allocations in the serving backend; it is not a fix for the
 unresolved in-process model-switch retention.
+
+### MOSS joint blocks
+
+MOSS uses the mutable conductor after Full/LoRA preparation and after freezing
+the backbone for Control. Swapped tail blocks always use non-reentrant
+checkpointing, independently of the requested resident prefix. Preview and
+encoder-refill residency preserve CPU masters through the shared residency
+helper; closed conductors no longer force checkpointing or intercept moves.
+
+Native, parent-token and plain residual U-Net grids are supported. Output
+preservation with gated teacher replay remains refused: repeated use of the
+same layer in one backward graph needs multi-use fence accounting. CUDA,
+checkpointing, a fused-backward optimizer and GAS1 are required. EMA, optimizer
+groups and H2D-only mode remain refused. Tiny actual CUDA probes cover packed
+LoRA, FP32 Full/LoRA/Control/ReLoRA, paired Full VAE swap, pinned/ring1/2,
+previews and uninterrupted-versus-resumed weights. Official-weight throughput
+remains pending; see `docs/audits/MOSS_IMAGE_PUBLIC_TRAINING_2026_10.md`.

@@ -85,8 +85,32 @@ def preflight_training(config,*,method):
         if artifact_is_packed(path):raise ValueError('MOSS full fine-tuning of ConvRot requires full_finetune_dequantize_int8_base=true')
     for key in UNCONNECTED_FLAGS:
         if config.get(key):raise ValueError(f'MOSS training does not implement {key}')
-    for key in ('blocks_to_swap','block_skip_rate','num_optimizer_groups'):
+    for key in ('block_skip_rate','num_optimizer_groups'):
         if config.get(key,0):raise ValueError(f'MOSS training does not implement {key}')
+    blocks=config.get('blocks_to_swap',D['blocks_to_swap'])
+    if type(blocks) is not int or blocks<0:raise ValueError('MOSS blocks_to_swap must be a nonnegative integer')
+    if blocks:
+        if not config.get('gradient_checkpointing',D['gradient_checkpointing']):raise ValueError('MOSS block swap requires gradient checkpointing')
+        if config.get('block_swap_h2d_only',D['block_swap_h2d_only']):raise ValueError('MOSS mutable block swap requires CPU writeback')
+        if config.get('use_ema',D['use_ema']):raise ValueError('MOSS mutable block swap does not support EMA')
+        if config.get('gradient_accumulation_steps',D['gradient_accumulation_steps'])!=1:raise ValueError('MOSS mutable block swap requires GAS1')
+        if config.get('optimizer',D['optimizer']) not in ('adafactor','adamw8bit','adamw8bit_ringbuffer','lion8bit_ringbuffer'):
+            raise ValueError('MOSS mutable block swap requires a fused-backward optimizer')
+        ring=config.get('block_swap_ring_size',D['block_swap_ring_size'])
+        if type(ring) is not int or ring<1:raise ValueError('MOSS block swap requires a positive integer ring size')
+        if path:
+            from pathlib import Path
+            from .model import _package_files
+            if blocks>=_package_files(Path(path))[1]['num_layers']:raise ValueError('MOSS blocks_to_swap must be less than native depth')
+        mode=config.get('dit_rewiring_mode',D['dit_rewiring_mode'])
+        topology=config.get('dit_rewiring_spec') or source or (artifact_topology(path) if path else None)
+        if mode=='off':topology=None
+        elif mode=='configure' and config.get('dit_rewiring_spec') is None and path:
+            from .residual_unet import default_topology
+            topology=default_topology(_package_files(Path(path))[1])
+        from core.training.vae_swap import resolve_vae_swap_source
+        if resolve_vae_swap_source(config) and config.get('vae_swap_token_policy',D['vae_swap_token_policy'])=='preserve_nd':topology=None
+        if (topology or {}).get('preserve_output'):raise ValueError('MOSS mutable block swap cannot replay a gated teacher')
     if config.get('regularization_type') not in (None,'','none'):
         raise ValueError('MOSS regularization losses are not connected')
     if config.get('vision_encoder_path'):raise ValueError('MOSS external vision conditioning is not connected')
@@ -146,6 +170,7 @@ def preflight_trainer(trainer,**overrides):
             'relora' if hasattr(trainer,'relora_merge_every') else resolve_training_method(trainer))
     values=dict(trainer.config,train_unet=trainer.train_unet,train_text_encoder=trainer.train_text_encoder,
         attention_backend=trainer.attention_backend,blocks_to_swap=trainer.blocks_to_swap,
+        gradient_checkpointing=trainer.gradient_checkpointing,
         model_path=trainer.model_path,weight_dtype=dtype(trainer.weight_dtype),
         lora_dtype=dtype(getattr(trainer,'lora_dtype',D['lora_dtype'])),mixed_precision=trainer.mixed_precision)
     if method=='controlnet':

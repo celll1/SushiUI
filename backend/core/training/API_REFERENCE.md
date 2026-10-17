@@ -2005,3 +2005,13 @@ statistics restore without the old VAE directory, including sharded artifacts.
 Full training from a bundled native checkpoint requires `bundle_vae=true` to
 retain its codec. Production metadata retains the saved codec identity. Text encoders remain
 external. Official-weight swap quality is unaccepted.
+
+
+MOSS training block swap is available through `blocks_to_swap`,
+`use_pinned_memory` and `block_swap_ring_size`, including Control YAML. The
+count must be below native depth (official weights:0-41); nonzero swap requires
+CUDA, gradient checkpointing, a fused-backward optimizer and GAS1. Swapped tails
+always checkpoint even if `dit_gradient_checkpointing_blocks=0`; the configured
+prefix still controls resident layers. Native, parent-token and plain residual
+U-Net grids support Full/LoRA/Control; native/parent FP32 ReLoRA is verified.
+Gated teacher replay, EMA, H2D-only mode and optimizer groups remain refused.

@@ -121,7 +121,7 @@ def test_native_preview_restores_rng_modes_devices_on_success_and_cancel(tmp_pat
     assert torch.equal(torch.get_rng_state(),rng) and all(module.training==mode for module,mode in modes)
 
 
-@pytest.mark.parametrize('change',[{'train_text_encoder':True},{'blocks_to_swap':1},{'repa_enable':True},
+@pytest.mark.parametrize('change',[{'train_text_encoder':True},{'blocks_to_swap':1,'gradient_checkpointing':False},{'repa_enable':True},
     {'crop_decode_loss_enable':True},{'dit_partition_training_enabled':True},{'regularization_type':'energy'},
     {'prediction_target':'epsilon'},{'training_export_format':'int8_convrot'},{'moss_image_max_sequence_length':0}])
 def test_request_and_direct_yaml_share_preload_refusal(change):
@@ -172,7 +172,7 @@ def test_relora_refuses_packed_base_before_loading(tmp_path):
 
 
 @pytest.mark.parametrize('method',['lora','full_finetune','relora','controlnet'])
-def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,unet=False,parent=False,checkpoint_blocks=None,vae_scale=None):
+def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,unet=False,parent=False,checkpoint_blocks=None,vae_scale=None,swapped_blocks=0):
     import asyncio
     import httpx
     import yaml
@@ -211,6 +211,7 @@ def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,
         moss_image_max_sequence_length=512,dit_gradient_checkpointing_blocks=checkpoint_blocks,train_adapter=method!='controlnet',adapter_lr=None if method=='controlnet' else .0002,controlnet_type='lllite',
         train_text_encoder=False,full_finetune_dequantize_int8_base=method=='full_finetune',
         weight_dtype='fp32',mixed_precision=False,vae_swap_source=source,bundle_vae=True)
+    if swapped_blocks:body.update(blocks_to_swap=swapped_blocks,optimizer='adafactor',gradient_checkpointing=True,block_swap_ring_size=1)
     response=asyncio.run(request('POST','/api/v1/training/runs',json=body))
     assert response.status_code==201,response.text
     created=response.json();run_id=created['id']
@@ -221,6 +222,7 @@ def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,
     process,config,_,network=_prepare_training_process_config(original,body['base_model_path'])
     assert network==method and config['moss_image_max_sequence_length']==512
     assert config['dit_gradient_checkpointing_blocks']==checkpoint_blocks
+    if swapped_blocks:assert config['blocks_to_swap']==swapped_blocks and config['block_swap_ring_size']==1
     assert config.get('adapter_lr')==(None if method=='controlnet' else .0002)
     response=asyncio.run(request('GET',f'/api/v1/training/runs/{run_id}/params'))
     assert response.status_code==200,response.text
@@ -230,7 +232,7 @@ def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,
     assert response.status_code==200,response.text
     response=asyncio.run(request('GET',f'/api/v1/training/runs/{run_id}/params'))
     assert response.json()['moss_image_max_sequence_length']==128
-    denied=asyncio.run(request('POST','/api/v1/training/runs',json={**body,'run_name':'refused','blocks_to_swap':1}))
+    denied=asyncio.run(request('POST','/api/v1/training/runs',json={**body,'run_name':'refused','blocks_to_swap':1,'gradient_checkpointing':False}))
     assert denied.status_code==422,denied.text
     with factory() as db:assert db.query(TrainingRun).count()==1
     assert not (tmp_path/'runs'/'refused').exists()

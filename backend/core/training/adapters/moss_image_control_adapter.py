@@ -22,6 +22,8 @@ class MossImageControlAdapter(BaseControlNetAdapter):
             conditioning_channels=owner.lllite_conditioning_channels,
             topology=getattr(owner.transformer,'_residual_unet_spec',None),codec_geometry=codec_contract(owner.transformer)).to(device=owner.device,dtype=torch.float32)
         if pretrained_path:self._load(control,pretrained_path,resuming=False)
+        from core.models.moss_image.block_offload import setup_training_block_swap
+        setup_training_block_swap(owner)
         return control.train()
 
     def setup_trainable_parameters(self,controlnet):

@@ -513,7 +513,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const blocksToSwap = params.blocks_to_swap ?? 0;
   const usePinnedMemory = params.use_pinned_memory ?? false;
   const senseNovaBlockSwap = isSenseNovaModel(baseModelPath);
-  const blockSwapLayerCount = senseNovaBlockSwap ? 42 : 30;
+  const isMossImageModel = getModelArchitecture(baseModelPath) === "moss_image";
+  const blockSwapLayerCount = (senseNovaBlockSwap || isMossImageModel) ? 42 : 30;
   const numOptimizerGroups = params.num_optimizer_groups ?? 0;
 
   // Per-bucket activation offload dispatcher
@@ -933,7 +934,6 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const isMiniMaxH3Model = getModelArchitecture(baseModelPath) === "minimax_h3";
   const isQwenImage21Model = getModelArchitecture(baseModelPath) === "qwen_image_21";
   const isMingImageModel = getModelArchitecture(baseModelPath) === "ming_image_01";
-  const isMossImageModel = getModelArchitecture(baseModelPath) === "moss_image";
   const preservingRestoredRecipe = restoredRecipeRef.current?.base_model_path === baseModelPath
     && restoredRecipeRef.current?.training_method === trainingMethod;
   useEffect(() => {
@@ -1634,7 +1634,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       if (params.use_pinned_memory) updateParam("use_pinned_memory", false);
       if (params.block_swap_h2d_only) updateParam("block_swap_h2d_only", false);
     }
-    if (senseNovaBlockSwap && params.block_swap_h2d_only) {
+    if ((senseNovaBlockSwap || isMossImageModel) && params.block_swap_h2d_only) {
       updateParam("block_swap_h2d_only", false);
     }
     if (fusedGroupsUnsupported && params.num_optimizer_groups) {
@@ -1701,7 +1701,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       params.sensenova_four_phase_eviction, params.sensenova_mot_phase_eviction,
       params.sensenova_four_phase_shared_prefix, params.sensenova_mot_pageable_staging,
       params.sensenova_mot_overlap_transfer,
-      params.train_unet, params.train_text_encoder, senseNovaBlockSwap,
+      params.train_unet, params.train_text_encoder, senseNovaBlockSwap, isMossImageModel,
       params.block_swap_h2d_only]);
 
   // SigLIP2 selection is SD/SDXL's reference-conditioning opt-in. Clear it
@@ -6515,13 +6515,14 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 value={blocksToSwap}
                 onChange={(e) => updateParam("blocks_to_swap", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("blocks_to_swap", 0); }}
                 min={0}
-                max={senseNovaBlockSwap ? 41 : undefined}
+                max={(senseNovaBlockSwap || isMossImageModel) ? 41 : undefined}
                 step={1}
                 className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs"
               />
               <p className="text-xs text-gray-500 mt-1">
                 Number of transformer blocks to swap between GPU and CPU during training. Higher values reduce resident weight memory but may slow training. Default: 0 (disabled).{senseNovaBlockSwap ? " SenseNova accepts 1-41 of its 42 layers and requires gradient checkpointing." : ""}
               </p>
+              {isMossImageModel && <p className="text-xs text-amber-400 mt-1">MOSS requires checkpointing, a fused-backward optimizer and GAS1. Swapped tail blocks always checkpoint. Parent-token and plain U-Net grids are supported; gated teacher replay and EMA require block swap disabled.</p>}
               {blocksToSwap > 0 && (
                 <p className="text-xs text-blue-400 mt-1">
                   Approximate transformer-layer share streamed: ~{Math.min(100, Math.round((blocksToSwap / blockSwapLayerCount) * 100))}%

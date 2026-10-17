@@ -1437,7 +1437,7 @@ class TrainingConfigGenerator:
                             train_image_encoder=False,
                             component_lr_always_emit=False,
                             bucketing_always_emit=False,
-                            include_block_swap=False,
+                            include_block_swap=arch == "moss_image",
                             include_vision_encoder=False,
                             include_param_tracking=False,
                             include_reference_images=False,

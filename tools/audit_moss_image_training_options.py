@@ -28,6 +28,9 @@ VERIFIED={'dit_gradient_checkpointing_blocks','moss_image_max_sequence_length','
 
 
 def classify(key):
+    if key=='block_swap_h2d_only':return 'pending_or_refused','MOSS mutable transfers require CPU writeback for updated block/adapters; frozen-base-only H2D streaming is not wired. Enablement is refused.'
+    if key in {'blocks_to_swap','use_pinned_memory','block_swap_ring_size'}:
+        return 'conditional_block_swap','CUDA mutable joint-block transfers; checkpointing, fused-backward optimizer and GAS1 required. Native, parent and plain residual grids; Full/LoRA/Control and native/parent FP32 ReLoRA. Swapped tails always checkpoint. Pinned/ring1/2, packed LoRA, previews and continuation tested on tiny CUDA. H2D-only, EMA, gated teacher replay and optimizer groups refused; official-weight throughput pending.'
     if key.startswith(('guidance_loss_','qwen_guidance_loss_')):
         return 'connected','Shared guidance objective; canonical/legacy aliases resolve together; selected-row teacher, ramp and RMS cap.'
     if key in VERIFIED:

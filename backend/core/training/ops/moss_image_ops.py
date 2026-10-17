@@ -140,9 +140,8 @@ def setup_attention_backend(trainer):
 
 
 def setup_block_swap(trainer):
-    if trainer.blocks_to_swap:
-        raise ValueError('MOSS block swap is not connected yet')
-    trainer.layer_offload_conductor=None
+    from core.models.moss_image.block_offload import setup_training_block_swap
+    setup_training_block_swap(trainer)
 
 
 def generate_sample(trainer,ctx,*,step_progress_callback=None):

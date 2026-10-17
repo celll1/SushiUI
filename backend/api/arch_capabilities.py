@@ -390,7 +390,7 @@ def _add_training_feature_unsupported(arch: str, feature: str, reason: str,
     TRAINING_FEATURE_UNSUPPORTED.setdefault(arch, {})[feature] = entry
 
 
-for _feature in ("block_swap","fused_optimizer_groups","reference_images","text_encoder_training","repa"):
+for _feature in ("fused_optimizer_groups","reference_images","text_encoder_training","repa"):
     _add_training_feature_unsupported('moss_image',_feature,'MOSS native training does not implement this feature')
 
 assert set(CONCEPT_ORDER_SUPPORT) == set(TRAINING_DECLARED_ARCHS), (
@@ -1208,6 +1208,9 @@ for _a in sorted(TRAINING_DECLARED_ARCHS - {"sd15", "sdxl", "sensenova", "moss_i
         "ControlNetSD15Adapter and has no branch for this architecture)")
 
 # --- Block Swap -------------------------------------------------------------
+_add_training_feature_advisory(
+    "moss_image", "block_swap", "experimental",
+    "MOSS mutable joint-block swap requires CUDA, checkpointing, a fused-backward optimizer and GAS1. Native/parent/plain residual grids support Full, LoRA and Control; native/parent FP32 ReLoRA is supported. Swapped tails always checkpoint. Gated teacher replay, EMA, H2D-only and fused optimizer groups remain refused. Tiny CUDA continuation/previews are verified; official-weight throughput is pending.")
 # `blocks_to_swap` is consumed on the training path by the per-arch
 # `ops/<arch>_ops.setup_block_swap` (anima, lens, ideogram4, krea2, minit2i,
 # ltx2, acestep, minimax_h3, sensenova) or inside the loader (zimage, flux2).

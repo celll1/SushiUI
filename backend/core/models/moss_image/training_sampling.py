@@ -5,6 +5,7 @@ from PIL import Image
 import torch
 from api.param_defaults import MOSS_IMAGE_OPTIONS, TRAINING_DEFAULTS
 from .conditioning import encode_prompts, decode_latents
+from .block_offload import move_component
 from .runtime import sample_latents
 from .vendor.pipeline_moss_image import MOSSImageScheduler
 
@@ -39,7 +40,7 @@ def generate_sample(trainer, ctx):
     try:
         with torch.random.fork_rng(devices=rng_devices):
             for module in modules:module.eval()
-            trainer.transformer.to('cpu');trainer.vae.to('cpu')
+            move_component(trainer.transformer,'cpu');trainer.vae.to('cpu')
             te_device='cpu' if getattr(trainer,'_text_encoding_mode','')=='cpu_prefetch' else device
             trainer.text_encoder.to(te_device)
             positive,positive_mask=encode_prompts(trainer.text_encoder,trainer.tokenizer,[ctx.prompt],
@@ -49,7 +50,7 @@ def generate_sample(trainer, ctx):
                 negative,negative_mask=encode_prompts(trainer.text_encoder,trainer.tokenizer,[ctx.negative_prompt],
                     device=te_device,max_sequence_length=trainer.config.get('moss_image_max_sequence_length',MOSS_IMAGE_OPTIONS['max_sequence_length']))
             trainer.text_encoder.to('cpu')
-            trainer.transformer.to(device)
+            move_component(trainer.transformer,device)
             extra={}
             if control is not None:
                 if ctx.condition_image_path:
@@ -72,14 +73,14 @@ def generate_sample(trainer, ctx):
                     generator=torch.Generator('cpu').manual_seed(ctx.seed),uncond_skip_layers=options['uncond_skip_layers'],
                     slg_layers=options['slg_layers'],slg_scale=options['slg_scale'],slg_start=options['slg_start'],
                     slg_stop=options['slg_stop'],progress=progress,cancel_check=cancelled,**extra)
-            trainer.transformer.to('cpu');trainer.vae.to(device)
+            move_component(trainer.transformer,'cpu');trainer.vae.to(device)
             decoded=decode_latents(trainer.vae,latent).float().clamp(-1,1)
             pixels=((decoded[0]+1)*127.5).round().byte().permute(1,2,0).cpu().numpy()
             return Image.fromarray(np.asarray(pixels))
     finally:
         failures=[]
         for module,original_device in zip(modules,devices):
-            try:module.to(original_device)
+            try:move_component(module,original_device)
             except Exception as exc:failures.append(exc)
         for module,mode in modes:module.training=mode
         if failures:raise RuntimeError('MOSS preview residency restoration failed') from failures[0]

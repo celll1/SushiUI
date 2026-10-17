@@ -27,6 +27,8 @@ VERIFIED={'dit_gradient_checkpointing_blocks','moss_image_max_sequence_length','
 
 
 def classify(key):
+    if key in {'use_ema','ema_decay','ema_update_every','ema_device'}:
+        return 'conditional_ema','Shared optimizer-owned FP32 EMA includes MOSS Full Qwen language parameters and optional DiT/caption; frozen vision excluded. Independent averaging oracle, update-every 1/2/3, CPU shadow, FP32/BF16 export, sharded reload/generation, live preview isolation, writer-failure rollback and ordinary/MNT2/GAS4 continuation verified on CPU. Resume restores applied-optimizer-step cadence for all architectures. Native floating backbones accepted; frozen packed-backbone generation parity, GPU shadow/memory and other-method/kernel/optimizer combinations remain unaccepted; missing or incompatible state follows the existing reset/refiner-refusal policy.'
     if key=='full_finetune_dequantize_int8_base':
         return 'conditional_materialization','Explicit Full ConvRot ownership or MOSS ReLoRA owned-target FP32 materialization; unowned storage remains packed. ReLoRA saves source/target and decoded-execution scope, restores original-source cumulative generation with active/zero/window semantics and strict continuation. CPU integration verified; memory rises, quantization loss remains and official GPU/quality acceptance is pending.'
     if key in {'train_text_encoder','text_encoder_lr'}:

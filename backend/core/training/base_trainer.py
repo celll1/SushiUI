@@ -9590,37 +9590,16 @@ class BaseTrainer(ABC):
         return name_map
 
     def _setup_ema(self):
-        """Initialize the weight-EMA shadow (opt-in via config `use_ema`).
+        """Build FP32 shadows for optimizer-owned trainable tensors.
 
-        Must be called after self.optimizer exists (i.e. from setup_optimizer,
-        after the optimizer/param groups are built), so the trainable
-        parameter set (LoRA adapter params / full-FT params / ControlNet
-        params -- whatever setup_trainable_parameters() registered into the
-        optimizer) is known.
-
-        Each trainable tensor is keyed by its REAL dotted parameter name
-        (via _build_ema_param_name_map(), which walks the actual model
-        object(s) this trainer owns), not a synthetic "group{g}.param{i}"
-        placeholder -- this is what lets _save_ema_checkpoint() swap EMA
-        values directly into the live model objects and reuse the normal,
-        arch-specific save_checkpoint() to produce a real, loadable
-        checkpoint (see _save_ema_checkpoint).
-
-        Config knobs:
-        - ema_decay (float, default 0.9999): per-*applied-update* decay.
-        - ema_update_every (int, default 1): only apply the EMA update every
-          N optimizer steps (see _update_ema for the decay-power correction
-          this implies).
-        - ema_device ("cpu" default | "cuda"): where the shadow tensors live.
-          "cpu" avoids extra VRAM (adds one GPU->CPU sync per applied
-          update); "cuda" keeps the shadow on the parameter's own device
-          (no sync, costs ~one extra copy of the trainable params in VRAM).
+        Real parameter names let EMA export reuse each architecture's writer.
+        Call after optimizer setup; ema_device selects CPU or the live device.
         """
-        self.use_ema = bool(self.config.get("use_ema", False))
-        self.ema_decay = float(self.config.get("ema_decay", 0.9999))
-        self.ema_update_every = max(1, int(self.config.get("ema_update_every", 1)))
-        ema_device = str(self.config.get("ema_device", "cpu")).lower()
-        self.ema_device = ema_device if ema_device in ("cpu", "cuda") else "cpu"
+        self.use_ema = bool(self.config.get("use_ema", _TRAINING_DEFAULTS["use_ema"]))
+        self.ema_decay = float(self.config.get("ema_decay", _TRAINING_DEFAULTS["ema_decay"]))
+        self.ema_update_every = max(1, int(self.config.get("ema_update_every", _TRAINING_DEFAULTS["ema_update_every"])))
+        ema_device = str(self.config.get("ema_device", _TRAINING_DEFAULTS["ema_device"])).lower()
+        self.ema_device = ema_device if ema_device in ("cpu", "cuda") else _TRAINING_DEFAULTS["ema_device"]
         self.ema_shadow: Dict[str, torch.Tensor] = {}
         self._ema_param_order: List[Tuple[str, torch.Tensor]] = []
         self._ema_step_counter = 0
@@ -9709,24 +9688,11 @@ class BaseTrainer(ABC):
         print(f"{self.log_prefix} Saved EMA shadow state to {ema_state_file.name}")
 
     def load_ema_state(self, step: int) -> bool:
-        """Restore the EMA shadow on resume.
+        """Restore named shadows and the optimizer-step cadence counter.
 
-        Design choice: the EMA shadow is resumed from its own dedicated
-        state file (`*_ema_state.pt`, written by save_ema_state next to the
-        optimizer state), keyed by the same real parameter names
-        _setup_ema() just built -- NOT by re-parsing the `_ema`-suffixed
-        checkpoint written by _save_ema_checkpoint(). This is the simpler,
-        more robust option: the shadow-state file is a flat name->tensor
-        dict that trivially round-trips through _ema_param_order, whereas
-        reloading a full arch-specific checkpoint would require re-running
-        each adapter's load path a second time (once for live weights, once
-        for the shadow) purely to recover tensors this dedicated file
-        already stores directly.
-
-        If use_ema is on but no saved shadow is found (e.g. EMA was just
-        enabled on a run that didn't have it before), the shadow stays at
-        its _setup_ema()-time initialization (a fresh copy of the current,
-        already-resumed live weights) instead of crashing.
+        The dedicated state file accompanies the live checkpoint. Missing state
+        keeps freshly initialized shadows; the averaged export is not a resume
+        source for the live optimizer.
         """
         if not getattr(self, "use_ema", False):
             return False
@@ -9740,9 +9706,10 @@ class BaseTrainer(ABC):
             shadow = saved.get("shadow", {}) if isinstance(saved, dict) else {}
             from core.training.local_refiner import restore_ema
             restore_ema(self, shadow)
-            if (getattr(getattr(self, "transformer", None), "latent_detail_refiner", None) is not None
-                    or getattr(self, 'local_refiner_detached', None)):
-                self._ema_step_counter = int(saved.get("step_counter", 0))
+            counter = saved.get("step_counter", 0)
+            if type(counter) is not int or counter < 0:
+                raise ValueError("EMA step counter must be a nonnegative integer")
+            self._ema_step_counter = counter
             restored = 0
             for name, param in self._ema_param_order:
                 if name in shadow:

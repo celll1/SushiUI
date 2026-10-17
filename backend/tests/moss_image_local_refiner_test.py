@@ -178,7 +178,7 @@ def test_production_full_writer_keeps_refiner_fp32(tmp_path,monkeypatch,dtype,sh
     model=MOSSImageTransformer(**CONFIG)
     vae=codec();branch=attach(model,read_vae_declaration(native_metadata(vae)))
     with torch.no_grad():branch.out.weight.normal_(std=.01)
-    trainer=SimpleNamespace(transformer=model,vae=vae,bundle_vae=True,output_dtype=dtype,
+    trainer=SimpleNamespace(train_unet=True,train_text_encoder=False,config={},transformer=model,vae=vae,bundle_vae=True,output_dtype=dtype,
         moss_image_component_paths={'text_encoder':str(tmp_path),'vae':str(tmp_path)})
     if sharded:
         import core.models.common.quantized_export as export

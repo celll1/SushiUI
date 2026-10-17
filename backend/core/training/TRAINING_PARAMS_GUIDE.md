@@ -319,3 +319,12 @@ Fullでは`train_text_encoder=true`によりQwen言語モデル全体（埋め�
 既存`full_finetune_dequantize_int8_base`はMOSS ReLoRAでも利用できる。API既定値falseは維持し、DiT/caption/Qwenの所有層だけをFP32へ展開する。weights・training・LoRAの各dtypeはFP32、mixed precision無効、GAS1が必要。元の量子化誤差は残り、メモリ消費は増える。
 
 展開した所有層と、勾配経路上で復元重みを使う凍結層を別々に記録する。凍結層の重みはpackedのまま保持する。所有TEが既に浮動小数点で下流DiTだけpackedの場合も、展開なしでこの演算契約を自動記録する。推論では同じartifactの非ゼロbranchが有効な間だけ、記録層を復元重みで計算する。強度0・区間外・解除後は元のpacked演算へ戻す。生成metadataにもこの契約を記録する。元packedベース・tokenizer・所有範囲・展開/merge recipeとexact companionを揃えて再開する。[受入範囲](../../../docs/audits/MOSS_IMAGE_RELORA_MATERIALIZATION_2026_10.md)を参照する。公式重みGPUのメモリ・性能・品質検証は保留。
+
+
+## MOSS Full QwenとEMA
+
+`use_ema`を有効にすると、optimizerが所有するQwen言語パラメーターと、選択したDiT/captionパラメーターをFP32 shadowで平均する。vision/VAEなどの凍結パラメーターは対象外。`ema_decay`と`ema_update_every`に従い、適用時のdecayは`ema_decay ** ema_update_every`になる。`ema_device=cpu`をCPU検証した。CUDA shadowのメモリ・性能は未検証。
+
+通常のlive checkpointとoptimizerに加え、別名のEMA checkpointを保存する。Fullでは更新したQwenも埋め込み、分割保存・読込にも対応する。BF16出力はFP32 shadowをBF16へ丸める。通常の学習プレビューはlive重みを使用し、EMA重みやカウンターを変更しない。
+
+継続時はlive checkpointと専用`*_ema_state.pt`を使う。EMA適用の間に中断してもoptimizer-stepカウンターを復元して適用時点を保つ。`latest`はEMA平均checkpointをliveとして選ばない。状態が存在しない場合などの既存reset方針は維持し、同一設定・状態の継続をCPUで受け入れた。[受入範囲](../../../docs/audits/MOSS_IMAGE_FULL_TEXT_EMA_2026_10.md)を参照する。

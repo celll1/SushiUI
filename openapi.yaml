@@ -27287,7 +27287,8 @@ components:
             Enable an exponential moving average (EMA) of the trainable weights. When
             enabled, a separate, fully loadable checkpoint of the EMA-averaged weights
             is saved alongside (not instead of) each normal checkpoint, under a
-            run_name with an `_ema` suffix.
+            run_name with an `_ema` suffix. Owned MOSS Full Qwen language weights
+            are included with the DiT/caption parameters; frozen vision stays unchanged.
           example: false
         ema_decay:
           type: number
@@ -27304,6 +27305,8 @@ components:
             optimizer steps instead of every step (reduces per-step overhead). The
             decay used for each applied update is raised to the power N, so the EMA's
             effective averaging horizon stays approximately constant regardless of N.
+            Resume restores the optimizer-step counter, including checkpoints
+            between applied EMA updates.
           example: 1
         ema_device:
           type: string

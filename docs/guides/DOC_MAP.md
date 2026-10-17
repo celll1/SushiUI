@@ -176,6 +176,7 @@ and must not be referenced as current contracts.
 - [MOSS public training / U-Net acceptance](../audits/MOSS_IMAGE_PUBLIC_TRAINING_2026_10.md)
 - [MOSS generation acceleration / 17-option table](../audits/MOSS_IMAGE_ACCELERATION_2026_10.md)
 - [MOSS REPA / 11-option table](../audits/MOSS_IMAGE_REPA_2026_10.md)
+- [MOSS Full Qwen EMA acceptance](../audits/MOSS_IMAGE_FULL_TEXT_EMA_2026_10.md)
 - [MOSS Full Qwen CPU acceptance](../audits/MOSS_IMAGE_FULL_TEXT_2026_10.md)
 - [MOSS packed ReLoRA materialization](../audits/MOSS_IMAGE_RELORA_MATERIALIZATION_2026_10.md)
 - [MOSS Qwen ReLoRA CPU acceptance](../audits/MOSS_IMAGE_RELORA_TEXT_2026_10.md)

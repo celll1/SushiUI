@@ -299,10 +299,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       })
       .join(" ");
   }, [lrPreview]);
-  const useEma = params.use_ema ?? false;
-  const emaDecay = params.ema_decay ?? 0.9999;
-  const emaUpdateEvery = params.ema_update_every ?? 1;
-  const emaDevice = params.ema_device ?? "cpu";
+  const useEma = params.use_ema ?? DEFAULT_PARAMS.use_ema;
+  const emaDecay = params.ema_decay ?? DEFAULT_PARAMS.ema_decay;
+  const emaUpdateEvery = params.ema_update_every ?? DEFAULT_PARAMS.ema_update_every;
+  const emaDevice = params.ema_device ?? DEFAULT_PARAMS.ema_device;
   const optimizer = params.optimizer ?? "adamw8bit";
 
   // Optimizer-specific options (Phase 3c: migrated to params)
@@ -5330,7 +5330,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     <NumberInput
                       value={emaDecay}
                       onCommit={(v) => updateParam("ema_decay", v)}
-                      defaultValue={0.9999}
+                      defaultValue={DEFAULT_PARAMS.ema_decay}
                       min={0}
                       max={1}
                       step="any"
@@ -5343,7 +5343,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     <NumberInput
                       value={emaUpdateEvery}
                       onCommit={(v) => updateParam("ema_update_every", Math.max(1, Math.round(v)))}
-                      defaultValue={1}
+                      defaultValue={DEFAULT_PARAMS.ema_update_every}
                       min={1}
                       step={1}
                       parse="int"

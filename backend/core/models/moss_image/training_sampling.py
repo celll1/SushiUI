@@ -63,7 +63,9 @@ def generate_sample(trainer, ctx):
                 if ctx.condition_image_path:
                     from core.training.image_preprocessing import flatten_to_rgb
                     with Image.open(ctx.condition_image_path) as image:condition=flatten_to_rgb(image).copy()
-                else:condition=trainer._load_sample_condition_image()
+                else:
+                    from .control_conditions import sample_condition
+                    condition=sample_condition(trainer,ctx.width,ctx.height)
                 if condition is None:raise ValueError('MOSS Control preview requires a condition image')
                 condition=condition.convert('RGB').resize((width,height),Image.Resampling.LANCZOS)
                 pixels=torch.from_numpy(np.array(condition,dtype=np.float32)/255).permute(2,0,1)[None].to(device)

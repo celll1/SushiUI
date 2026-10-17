@@ -3481,3 +3481,5 @@ Paths below are relative to `backend/core/training/`.
   ti2i is not advertised before its independent image-conditioned bridge/joint
   gate passes, and transplant diffusion training remains refused while the
   bridge is unaligned.
+
+MOSS Control can also generate conditions on CPU with registered shared preprocessors; paired references take precedence. Deterministic selection and atomic per-epoch PNG caching are covered in [the preprocessing audit](../audits/MOSS_IMAGE_CONTROL_PREPROCESSING_2026_10.md); learned detector quality/weight cross-products and GPU student acceptance remain pending.

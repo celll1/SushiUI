@@ -568,10 +568,10 @@ for _param,_value in (('weight_dtype','fp32'),('lora_dtype','fp32'),('mixed_prec
         'MOSS cumulative ReLoRA requires a floating FP32 base, FP32 factors, no mixed precision and GAS1',methods=['relora'])
 
 for _param,_value in (('controlnet_type','lllite'),('conditioning_mode','preprocessor'),
-    ('condition_cache_mode','on_the_fly'),('condition_preprocessors',None),('bucket_strategy','resize'),
+    ('bucket_strategy','resize'),
     ('crop_augment_enable',False)):
     _add_training_required_value('moss_image',_param,_value,
-        'MOSS Control uses native RGB residuals with aligned prepared paired images and resize geometry',methods=['controlnet'])
+        'MOSS Control uses native RGB residuals with aligned paired or CPU-generated images and resize geometry',methods=['controlnet'])
 _add_training_required_value('moss_image','latent_encoding_mode','swap_onthefly',
     'Paired conditions must follow the same target resize; the disk latent cache uses a different crop policy',
     methods=['controlnet'],values=['swap_onthefly','onthefly_gpu'])

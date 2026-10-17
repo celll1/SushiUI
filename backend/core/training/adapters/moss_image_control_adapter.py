@@ -32,7 +32,9 @@ class MossImageControlAdapter(BaseControlNetAdapter):
             name='controlnet',component='controlnet')]+projector_param_groups(self.trainer,label='MOSS Control')
 
     def save_checkpoint(self,controlnet,step,epoch,output_path):
-        controlnet.save(output_path,step=step,epoch=epoch,extra_metadata={'moss_training_base_sha256':self.base_digest})
+        from core.models.moss_image.control_conditions import checkpoint_recipe
+        controlnet.save(output_path,step=step,epoch=epoch,extra_metadata={
+            'moss_training_base_sha256':self.base_digest, 'moss_condition_recipe':checkpoint_recipe(self.trainer)})
         from core.training.repa import save_projector_sidecar
         save_projector_sidecar(self.trainer,output_path,label='MOSS Control')
 
@@ -42,6 +44,9 @@ class MossImageControlAdapter(BaseControlNetAdapter):
     def _load(self,controlnet,checkpoint_path,*,resuming):
         from safetensors import safe_open
         with safe_open(str(checkpoint_path),framework='pt',device='cpu') as handle:metadata=handle.metadata() or {}
+        if resuming:
+            from core.models.moss_image.control_conditions import validate_checkpoint
+            validate_checkpoint(self.trainer,metadata)
         if resuming and metadata.get('moss_training_base_sha256')!=self.base_digest:
             raise ValueError('MOSS Control continuation requires the same frozen native base')
         if resuming and int(metadata.get('step','0'))!=self._extract_step_from_path(Path(checkpoint_path)):

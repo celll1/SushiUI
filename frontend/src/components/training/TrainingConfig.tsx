@@ -3535,6 +3535,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   ))}
                 </div>
                 <p className="text-xs text-gray-500 mt-1">Auto-generate condition images when reference images are not provided. Multiple selections = random per image.</p>
+                {isMossImageModel && <p className="text-xs text-amber-400">MOSS preprocessors run on CPU when no paired image exists. Selection repeats for the same seed, item and epoch. Pre-generate caches the epoch before updates; failures stop training. Learned preprocessors may download weights.</p>}
               </div>
             )}
 

@@ -138,3 +138,23 @@ test('MOSS REPA presets and transport retain all eleven controls and zero values
   const compiled=ts.transpileModule(form,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX},reportDiagnostics:true});
   assert.equal(compiled.diagnostics.filter(x=>x.category===ts.DiagnosticCategory.Error).length,0);
 });
+
+test('MOSS Control preprocessing survives presets and phase rendering is declared',()=>{
+  for(const mode of ['on_the_fly','pre_generate']){
+    const input={condition_preprocessors:['canny','lineart_standard'],condition_cache_mode:mode};
+    const restored=params.presetConfigToParams(input);
+    assert.deepEqual(Array.from(restored.condition_preprocessors),input.condition_preprocessors);
+    assert.equal(restored.condition_cache_mode,mode);
+  }
+  for(const name of ['TrainingConfig','TrainingMonitor']){
+    const form=fs.readFileSync(path.join(root,`src/components/training/${name}.tsx`),'utf8');
+    const compiled=ts.transpileModule(form,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX},reportDiagnostics:true});
+    assert.equal(compiled.diagnostics.filter(x=>x.category===ts.DiagnosticCategory.Error).length,0);
+    if(name==='TrainingConfig'){
+      assert.match(form,/MOSS preprocessors run on CPU/);
+      assert.match(form,/condition_preprocessors: trainingMethod === "controlnet"/);
+      assert.match(form,/condition_cache_mode: trainingMethod === "controlnet"/);
+    }
+    else assert.match(form,/condition_cache/);
+  }
+});

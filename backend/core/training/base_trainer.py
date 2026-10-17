@@ -18867,6 +18867,10 @@ class BaseTrainer(ABC):
                           f"{self._occurrence_pending_gradients['parameter_count']} parameter(s)")
                     self._occurrence_pending_gradients = None
 
+                if self.is_moss_image and getattr(self, 'use_condition_images', False):
+                    from core.models.moss_image.control_conditions import prepare_epoch
+                    prepare_epoch(self, batches, epoch, progress_callback)
+
                 for batch_idx, batch in enumerate(tqdm(
                         occurrence_batches(batches, self.device), total=len(batches),
                         desc=f"Epoch {epoch+1}/{num_epochs} ({epoch_steps} steps)")):
@@ -19774,7 +19778,11 @@ class BaseTrainer(ABC):
                         # Condition images stay in pixel space [0, 1] (not VAE-encoded)
                         use_condition_images = getattr(self, 'use_condition_images', False)
                         if use_condition_images:
-                            if getattr(self, '_is_outpaint_mode', False):
+                            if self.is_moss_image:
+                                from core.models.moss_image.control_conditions import condition_tensor
+                                condition_images_list.append(condition_tensor(self, item, width, height, epoch))
+                                loss_weight_maps_list.append(None)
+                            elif getattr(self, '_is_outpaint_mode', False):
                                 # Outpaint-native conditioning (PART B): self-supervised
                                 # crop->full. Build the conditioning from the item's OWN
                                 # image (no paired reference_images dataset) -- reference

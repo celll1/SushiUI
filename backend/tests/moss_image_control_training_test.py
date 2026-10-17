@@ -39,8 +39,10 @@ def train(trainer,data,resume=None,**changes):
 
 
 @pytest.mark.parametrize('mnt,gas,total,checkpoint',[(1,1,4,1),(2,4,8,2)])
-def test_control_shared_dataset_and_continuation(tmp_path,monkeypatch,mnt,gas,total,checkpoint):
-    saved_components(tmp_path);data=dataset(tmp_path)
+def test_control_shared_dataset_and_continuation(tmp_path,monkeypatch,mnt,gas,total,checkpoint,unet=False):
+    if unet:equip_unet(tmp_path)
+    else:saved_components(tmp_path)
+    data=dataset(tmp_path)
     baseline=owner(tmp_path,tmp_path/'baseline'/'run')
     initial={key:value.clone() for key,value in baseline.transformer.state_dict().items()}
     control={key:value.clone() for key,value in baseline.controlnet.state_dict().items()}
@@ -102,15 +104,25 @@ def test_control_resume_refuses_changed_frozen_base(tmp_path):
     with pytest.raises(ValueError,match='same frozen native base'):owner(tmp_path,tmp_path/'run','latest')
 
 
-def test_control_inherited_topology_refused_from_header(tmp_path):
+def equip_unet(tmp_path):
     import json
     from moss_image_training_public_test import package,topology
-    from core.models.moss_image.residual_unet import restore_topology,model_topology_metadata
+    from core.models.moss_image.residual_unet import restore_topology,model_topology_metadata,native_config
     from safetensors.torch import save_file
-    from core.models.moss_image.model import CONFIG_FIELDS
-    from core.models.moss_image.training_options import preflight_training
     model=package(tmp_path);restore_topology(model,topology(model))
-    save_file(model.state_dict(),str(tmp_path/'base'/'transformer'/'diffusion_pytorch_model.safetensors'),
-        metadata=dict(model_type='moss_image',moss_image_config=json.dumps({key:model.config[key] for key in CONFIG_FIELDS}),**model_topology_metadata(model)))
-    with pytest.raises(ValueError,match='inherited U-Net'):
-        preflight_training(dict(base_model_path=str(tmp_path/'base'),controlnet_type='lllite'),method='controlnet')
+    with torch.no_grad():model.rewiring_preservation.regions['middle'].gate.fill_(.6)
+    save_file({key:value.cpu().contiguous() for key,value in model.state_dict().items()},
+        str(tmp_path/'base'/'transformer'/'diffusion_pytorch_model.safetensors'),
+        metadata=dict(model_type='moss_image',moss_image_config=json.dumps(native_config(model)),**model_topology_metadata(model)))
+    return model._residual_unet_spec
+
+
+def test_control_inherited_topology_preflight(tmp_path):
+    from core.models.moss_image.training_options import preflight_training
+    equip_unet(tmp_path)
+    preflight_training(dict(base_model_path=str(tmp_path/'base'),controlnet_type='lllite'),method='controlnet')
+
+
+@pytest.mark.parametrize('mnt,gas,total,checkpoint',[(1,1,4,1),(2,4,8,2)])
+def test_control_unet_shared_continuation(tmp_path,monkeypatch,mnt,gas,total,checkpoint):
+    test_control_shared_dataset_and_continuation(tmp_path,monkeypatch,mnt,gas,total,checkpoint,unet=True)

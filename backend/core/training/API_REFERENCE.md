@@ -1980,4 +1980,6 @@ merged FP32 target weights and live factors, so its disk/host-memory cost can
 approach the trained DiT size. Packed merges remain refused. Native Control uses controlnet_type=lllite with
 prepared paired RGB, resize bucketing, crop augmentation off and on-the-fly
 latents. It supports native previews and exact same-base continuation; SD formats,
-U-Net Control and outpaint conditioning are refused. Detailed acceptance: `docs/audits/MOSS_IMAGE_PUBLIC_TRAINING_2026_10.md`.
+parent-token Control and outpaint conditioning are refused. Control may inherit an
+equipped residual U-Net checkpoint without edits; saved artifacts require the same
+topology during generation, initialization and resume. Detailed acceptance: `docs/audits/MOSS_IMAGE_PUBLIC_TRAINING_2026_10.md`.

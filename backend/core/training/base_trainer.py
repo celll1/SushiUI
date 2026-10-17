@@ -15174,6 +15174,11 @@ class BaseTrainer(ABC):
         generate an identical list under any of 8/16/32 in any case.
         """
         alignment = int(getattr(getattr(self, "arch", None), "pixel_align", 8))
+        if getattr(self, 'is_moss_image', False):
+            import math
+            from core.models.moss_image.residual_unet import spatial_alignment
+            h,w=spatial_alignment(self.transformer)
+            alignment *= math.lcm(h,w)
         if getattr(self, "is_anima", False):
             import math
             from core.models.anima.vae_alignment import generation_token_stride

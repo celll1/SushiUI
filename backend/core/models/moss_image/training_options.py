@@ -42,13 +42,12 @@ def preflight_training(config,*,method):
             if config.get(key,D[key])!=required:raise ValueError(f'MOSS Control requires {key}={required}')
         if config.get('crop_augment_enable',D['crop_augment_enable']) or config.get('latent_encoding_mode',D['latent_encoding_mode'])=='pre_encoded_cache':
             raise ValueError('MOSS Control requires aligned resize geometry without crop augmentation or disk latent cache')
-        if config.get('dit_rewiring_mode',D['dit_rewiring_mode'])!='inherit' or config.get('dit_rewiring_spec') is not None:
-            raise ValueError('MOSS Control with U-Net grids is not accepted yet')
+        if config.get('dit_rewiring_mode',D['dit_rewiring_mode'])!='inherit' or config.get('dit_rewiring_spec') not in (None,source):
+            raise ValueError('MOSS Control requires the equipped checkpoint U-Net topology without edits')
         if config.get('train_adapter') is True:
             raise ValueError('MOSS Control trains only its native Control module')
         if config.get('condition_preprocessors'):
             raise ValueError('MOSS Control currently requires paired prepared RGB conditions')
-        if source is not None:raise ValueError('MOSS Control with inherited U-Net grids is not accepted yet')
     if method=='relora':
         if config.get('weight_dtype',D['weight_dtype'])!='fp32' or config.get('lora_dtype',D['lora_dtype'])!='fp32' or config.get('mixed_precision',D['mixed_precision']):
             raise ValueError('MOSS ReLoRA acceptance requires FP32 base/LoRA and mixed_precision=false')

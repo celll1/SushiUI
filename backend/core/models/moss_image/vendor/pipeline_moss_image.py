@@ -271,7 +271,9 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
             x = torch.cat((video, text), 1)
             if getattr(self, '_residual_unet_spec', None) is not None:
                 from core.models.moss_image.residual_unet import run_joint
-                x = run_joint(self, x, rope, mod[index:index + 1], height, width, skip_layers)
+                x = run_joint(self, x, rope, mod[index:index + 1], height, width, skip_layers,
+                    control=control,control_features=None if control_features is None else control.select_batch(control_features,index),
+                    control_strength=control_strength)
             else:
                 for layer_index, layer in enumerate(self.layers):
                     if layer_index not in skip_layers:

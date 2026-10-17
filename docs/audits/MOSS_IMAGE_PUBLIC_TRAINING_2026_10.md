@@ -132,7 +132,7 @@ Target and condition must describe the same full frame. Resize bucketing, crop
 augmentation off and `swap_onthefly`/`onthefly_gpu` latent encoding keep the pixel
 geometry aligned. Disk latent caches have a different crop policy and are refused,
 including direct `train()` overrides. Automated training preprocessors and
-four-channel outpaint conditioning remain refused. Control with U-Net grids installed by a base or LoRA is refused, including
+four-channel outpaint conditioning remain refused. At the native-Control milestone, Control with U-Net grids installed by a base or LoRA was refused, including
 inherited artifact headers.
 Masked-source image editing already works independently.
 
@@ -300,4 +300,50 @@ Parent profiles currently require Full training. Inherited parent checkpoints
 are refused for LoRA/ReLoRA/Control before loading, and inherited nonnative
 ReLoRA topology is refused. MOSS VAE swap remains explicitly pending in the
 registry: native codec IO ownership does not establish replacement-codec BN,
-packing, loader or export correctness. U-Net Control remains a separate port.
+packing, loader or export correctness. The residual U-Net Control port follows below.
+
+
+## Equipped residual U-Net Control
+
+Control now inherits an equipped residual-delta U-Net Full checkpoint with its
+existing topology and frozen gates. Creating or editing topology during Control
+training, parent-token Control, replacement codecs and hybrid topology remain
+refused. Native-grid artifacts remain compatible: an absent topology metadata
+field means the original native grid.
+
+Each callback carries its current spatial grid alongside image-first RoPE, so
+Control features resize in two dimensions for both coarse execution and gated
+teacher replay. Skipped blocks skip Control too. Control alone owns optimizer
+parameters; the DiT and structural gates remain unchanged. The base digest now
+supports scalar gates while preserving the byte stream of existing nonscalar
+weights. Shared training canvas/bucket alignment now includes MOSS topology
+factors, including the parent/native ratio from the preceding port.
+
+Equipped U-Net artifacts use `moss-image-control-unet-v1` so older native-only
+loaders refuse them. The artifact stores `moss_control_topology`; initialization, generation and
+continuation compare it with the equipped model. Continuation additionally
+requires the same frozen base digest, including its gates. Generation may transfer
+to another weight set with the same native config and recipe; matching topology
+does not prove matching body weights or conditioning quality. Generation metadata
+records the topology, artifact SHA, range, strength and block weights.
+
+The latest selected regression suite passes461 Python cases plus6 subtests,
+including legacy native artifacts without topology metadata. Existing14 Node
+cases pass. The suite
+includes public POST/GET/PUT and YAML handling of an equipped Control run, actual
+paired training/conditional previews, ordinary and MNT2/GAS4 pending-gradient
+continuation, variable text prefixes, zero-strength identity, strict artifact
+mismatch and stacked generation preparation. Changed files compile and actual
+API/trainer imports complete without CUDA initialization.
+
+The bounded CUDA probe passes4 core and2 shared trainer cases in18.938s, peak
+allocated22,757,376 bytes; owner generation/training is idle before and after.
+See data/moss_unet_control_cuda_2026-10.json（非公開証跡）
+and `tools/probe_moss_image_unet_control_gpu.py`. This proves tiny native component
+integration; official-weight U-Net Control acceptance and convergence remain pending.
+
+Frontend static review confirms the existing Control request/preview/error/cancel
+paths are retained. Control inherits its selected checkpoint, so the topology
+editor remains limited to LoRA/Full; the Control help text explains the equipped
+checkpoint requirement. Four TS/TSX files transpile syntactically; owner-run build,
+semantic type-check and interactive acceptance remain pending.

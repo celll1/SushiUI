@@ -32,7 +32,8 @@ def validate_training_features(config, architecture=None):
         config.get('dit_rewiring_mode') == 'configure' and DIT_REWIRING_PRESETS.get(architecture, {}).get('preserve_output'))
     if protected:
         method = config.get('_rewiring_training_method', config.get('training_method'))
-        if method not in (None, 'full', 'full_finetune') and not (architecture=='moss_image' and method=='lora'):
+        if method not in (None, 'full', 'full_finetune') and not (architecture=='moss_image' and
+                (method=='lora' or (method=='controlnet' and config.get('dit_rewiring_mode')=='inherit'))):
             raise ValueError('Output-preserving U-Net requires full_finetune (full-parameter training)')
         if int(config.get('blocks_to_swap', TRAINING_DEFAULTS['blocks_to_swap'])) > 0:
             raise ValueError('Output-preserving teacher replay requires blocks_to_swap=0')

@@ -26759,7 +26759,7 @@ components:
           example: 3
 
     TrainingRunCreateRequest:
-      description: MOSS-Image exposes native LoRA and full-parameter training, caption-bridge ownership, CFG-null and guidance losses, native Euler previews and residual U-Net topology. Unsupported features are refused before loading. Full training of ConvRot weights requires explicit materialization. Native-codec parent-token grids support Full training, previews and continuation; parent profiles refuse LoRA/ReLoRA/Control and VAE swap remains pending. ReLoRA accepts a floating FP32 base and exports cumulative adapters; post-merge continuation requires its matching merged-base resume companion and optimizer/state files. Native Control training uses controlnet_type=lllite with paired aligned RGB images, resize bucketing, crop augmentation off and on-the-fly latent encoding. SD Control artifacts, outpaint conditioning and Control with U-Net grids are refused.
+      description: MOSS-Image exposes native LoRA and full-parameter training, caption-bridge ownership, CFG-null and guidance losses, native Euler previews and residual U-Net topology. Unsupported features are refused before loading. Full training of ConvRot weights requires explicit materialization. Native-codec parent-token grids support Full training, previews and continuation; parent profiles refuse LoRA/ReLoRA/Control and VAE swap remains pending. ReLoRA accepts a floating FP32 base and exports cumulative adapters; post-merge continuation requires its matching merged-base resume companion and optimizer/state files. Native Control training uses controlnet_type=lllite with paired aligned RGB images, resize bucketing, crop augmentation off and on-the-fly latent encoding. Control may inherit an equipped residual U-Net checkpoint without topology edits; artifacts bind that topology. SD Control artifacts, outpaint conditioning and parent-token Control are refused.
       type: object
       required:
         - training_method
@@ -30029,7 +30029,7 @@ components:
         controlnet_type:
           type: 'string'
           default: 'standard'
-          description: "SD1.5/SDXL accept standard or lllite. MOSS requires lllite and its own moss-image-control-v1 artifact; SD weights are incompatible."
+          description: "SD1.5/SDXL accept standard or lllite. MOSS requires lllite and its own moss-image-control-v1 (native) or moss-image-control-unet-v1 (equipped residual U-Net) artifact; SD weights are incompatible."
         controlnet_pretrained_path:
           type: 'string'
           nullable: true

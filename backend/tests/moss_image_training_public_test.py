@@ -172,7 +172,7 @@ def test_relora_refuses_packed_base_before_loading(tmp_path):
 
 
 @pytest.mark.parametrize('method',['lora','full_finetune','relora','controlnet'])
-def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method):
+def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,unet=False):
     import asyncio
     import httpx
     import yaml
@@ -183,7 +183,10 @@ def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method)
     from database.models import DatasetBase,TrainingBase,Dataset,TrainingRun
     from core.training import training_utils
     from core.training.train_runner import _prepare_training_process_config
-    saved_components(tmp_path)
+    if unet:
+        from moss_image_control_training_test import equip_unet
+        equip_unet(tmp_path)
+    else:saved_components(tmp_path)
     engine=create_engine('sqlite:///'+str(tmp_path/'test.db'),connect_args={'check_same_thread':False})
     DatasetBase.metadata.create_all(engine);TrainingBase.metadata.create_all(engine)
     factory=sessionmaker(bind=engine)
@@ -366,3 +369,7 @@ def test_bridge_only_lora_owns_caption_bridge(tmp_path):
         text_encoding_mode='swap_onthefly',latent_encoding_mode='swap_onthefly')
     changed=[key for key,value in owner.transformer.state_dict().items() if not torch.equal(value,initial[key])]
     assert changed and all(key.startswith('text_embedder.') for key in changed)
+
+
+def test_public_control_equipped_unet_http_and_yaml(tmp_path,monkeypatch):
+    test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,'controlnet',unet=True)

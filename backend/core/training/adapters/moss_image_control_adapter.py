@@ -11,8 +11,6 @@ class MossImageControlAdapter(BaseControlNetAdapter):
         if self.controlnet_type!='lllite' or self.conditioning_channels!=3:
             raise ValueError('MOSS Control requires native RGB LLLite conditioning')
         owner=self.trainer
-        if getattr(owner.transformer,'_residual_unet_spec',None) is not None:
-            raise ValueError('MOSS Control with inherited U-Net grids is not accepted yet')
         from core.models.moss_image.relora import base_digest
         self.base_digest=base_digest(owner.transformer)
         from core.models.common.quantized_frozen_training import enable_frozen_training_fused
@@ -20,7 +18,8 @@ class MossImageControlAdapter(BaseControlNetAdapter):
         owner.transformer.requires_grad_(False).train()
         if owner.gradient_checkpointing:owner.transformer.enable_gradient_checkpointing()
         control=MossImageControl(owner.transformer.config,rank=owner.lllite_rank,
-            conditioning_channels=owner.lllite_conditioning_channels).to(device=owner.device,dtype=torch.float32)
+            conditioning_channels=owner.lllite_conditioning_channels,
+            topology=getattr(owner.transformer,'_residual_unet_spec',None)).to(device=owner.device,dtype=torch.float32)
         if pretrained_path:self._load(control,pretrained_path,resuming=False)
         return control.train()
 
@@ -41,7 +40,7 @@ class MossImageControlAdapter(BaseControlNetAdapter):
             raise ValueError('MOSS Control continuation requires the same frozen native base')
         if resuming and int(metadata.get('step','0'))!=self._extract_step_from_path(Path(checkpoint_path)):
             raise ValueError('MOSS Control checkpoint step metadata does not match its filename')
-        restored=MossImageControl.load(checkpoint_path,self.trainer.transformer.config)
+        restored=MossImageControl.load(checkpoint_path,self.trainer.transformer.config,topology=controlnet.topology)
         if (restored.rank,restored.conditioning_channels)!=(controlnet.rank,controlnet.conditioning_channels):
             raise ValueError('MOSS Control resume rank/conditioning channels differ from this run')
         controlnet.load_state_dict(restored.state_dict(),strict=True)

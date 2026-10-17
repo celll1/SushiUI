@@ -8,13 +8,18 @@ from api.param_defaults import TRAINING_DEFAULTS as D
 from .model import CONFIG_FIELDS
 
 FORMAT='moss-image-control-v1'
+UNET_FORMAT='moss-image-control-unet-v1'
 
 
 class MossImageControl(nn.Module):
-    def __init__(self,config,*,rank=None,conditioning_channels=None):
+    def __init__(self,config,*,rank=None,conditioning_channels=None,topology=None):
         super().__init__()
         from core.training.lllite_module import LLLiteConditioningEncoder,LLLiteLinearLayers
         self.native_config={key:config[key] for key in CONFIG_FIELDS}
+        from .residual_unet import validate_topology_identity
+        self.topology=None if topology is None else validate_topology_identity(topology,config)
+        if self.topology and self.topology.get('parent_grid'):
+            raise ValueError('MOSS parent-token Control is not accepted yet')
         self.rank=D['lllite_rank'] if rank is None else rank
         self.conditioning_channels=D['lllite_conditioning_channels'] if conditioning_channels is None else conditioning_channels
         if any(type(value) is not int or value<1 for value in (self.rank,self.conditioning_channels)):
@@ -22,6 +27,9 @@ class MossImageControl(nn.Module):
         self.encoder=LLLiteConditioningEncoder(conditioning_channels=self.conditioning_channels)
         self.blocks=nn.ModuleList([LLLiteLinearLayers(config['dim'],self.conditioning_channels,self.rank)
             for _ in range(config['num_layers'])])
+
+    @property
+    def artifact_format(self):return UNET_FORMAT if self.topology is not None else FORMAT
 
     def encode(self,images,*,batch,height,width):
         if images is None or images.ndim!=4 or images.shape[:2]!=(batch,3) or images.shape[-2:]!=(height*16,width*16):
@@ -45,6 +53,7 @@ class MossImageControl(nn.Module):
         count=height*width
         image=tokens[:,:count]
         # Resize in two spatial dimensions before the shared primitive flattens.
+        features=F.interpolate(features,size=(height,width),mode='bilinear',align_corners=False)
         residual=self.image_residual(image,features,index)
         return torch.cat((image+residual.to(image.dtype)*strength,tokens[:,count:]),dim=1)
 
@@ -54,7 +63,7 @@ class MossImageControl(nn.Module):
         from safetensors.torch import save_file
         if any(value.dtype!=torch.float32 or not torch.isfinite(value).all() for value in self.state_dict().values()):
             raise ValueError('MOSS Control artifacts require finite FP32 parameters')
-        metadata=dict(extra_metadata or {},format=FORMAT,model_type='moss_image',moss_control_config=json.dumps(self.native_config,sort_keys=True),
+        metadata=dict(extra_metadata or {},moss_control_topology=json.dumps(self.topology,sort_keys=True),format=self.artifact_format,model_type='moss_image',moss_control_config=json.dumps(self.native_config,sort_keys=True),
             rank=str(self.rank),conditioning_channels=str(self.conditioning_channels),step=str(step),epoch=str(epoch))
         path=Path(path);temporary=path.with_name(path.name+'.tmp')
         try:
@@ -63,18 +72,20 @@ class MossImageControl(nn.Module):
         finally:temporary.unlink(missing_ok=True)
 
     @classmethod
-    def load(cls,path,config,*,device='cpu'):
+    def load(cls,path,config,*,device='cpu',topology=None):
         from safetensors import safe_open, SafetensorError
         from safetensors.torch import load_file
         try:
             with safe_open(str(path),framework='pt',device='cpu') as handle:metadata=handle.metadata() or {}
         except (SafetensorError,OSError) as exc:raise ValueError('Invalid MOSS Control artifact header') from exc
         expected={key:config[key] for key in CONFIG_FIELDS}
-        if metadata.get('format')!=FORMAT or json.loads(metadata.get('moss_control_config','null'))!=expected:
-            raise ValueError('MOSS Control artifact format/native model identity mismatch')
+        if metadata.get('format')!=(UNET_FORMAT if topology is not None else FORMAT) or json.loads(metadata.get('moss_control_config','null'))!=expected:
+            raise ValueError('MOSS Control artifact format/native model identity or U-Net topology mismatch')
         try:rank=int(metadata['rank']);channels=int(metadata['conditioning_channels'])
         except (KeyError,ValueError,TypeError) as exc:raise ValueError('Invalid MOSS Control rank/channel metadata') from exc
-        control=cls(config,rank=rank,conditioning_channels=channels)
+        control=cls(config,rank=rank,conditioning_channels=channels,topology=topology)
+        if json.loads(metadata.get('moss_control_topology','null'))!=control.topology:
+            raise ValueError('MOSS Control artifact U-Net topology mismatch')
         values=load_file(str(path))
         if any(value.dtype!=torch.float32 or not torch.isfinite(value).all() for value in values.values()):
             raise ValueError('MOSS Control artifacts require finite FP32 parameters')
@@ -88,6 +99,9 @@ class MossControlStack(nn.Module):
         self.controls=nn.ModuleList([entry['control'] for entry in entries])
         self.entries=entries
         self.native_config=self.controls[0].native_config
+        self.topology=self.controls[0].topology
+        if any(control.topology!=self.topology for control in self.controls):
+            raise ValueError('MOSS Control stack U-Net topology mismatch')
         self.position=0
 
     def set_step(self,index,total):self.position=1000*index/total
@@ -105,6 +119,7 @@ class MossControlStack(nn.Module):
         for control,entry,feature in zip(self.controls,self.entries,features):
             scale=strength*entry['strength']*entry['weights'].get(index,1.)
             if feature is not None and scale:
+                feature=F.interpolate(feature,size=(height,width),mode='bilinear',align_corners=False)
                 output=output+control.image_residual(image,feature,index).to(image.dtype)*scale
         return torch.cat((output,tokens[:,height*width:]),dim=1)
 
@@ -113,10 +128,10 @@ def validate_control(model,control,images,strength,height,width,batch):
     if control is None:
         if images is not None:raise ValueError('MOSS condition images require a native Control module')
         return None
-    if getattr(model,'_residual_unet_spec',None) is not None:
-        raise ValueError('MOSS Control with U-Net grids is not accepted yet')
     if not isinstance(control,(MossImageControl,MossControlStack)) or control.native_config!={key:model.config[key] for key in CONFIG_FIELDS}:
         raise ValueError('MOSS Control native model identity mismatch')
+    if control.topology!=getattr(model,'_residual_unet_spec',None):
+        raise ValueError('MOSS Control U-Net topology mismatch')
     if isinstance(strength,bool) or not isinstance(strength,(int,float)) or not math.isfinite(strength) or strength<0:
         raise ValueError('MOSS Control strength must be finite and nonnegative')
     if next(control.parameters()).device!=next(model.parameters()).device:

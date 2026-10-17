@@ -4895,7 +4895,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             {isMossImageModel && trainingMethod === "relora" && (
               <p className="mb-3 text-xs text-gray-400">
                 MOSS ReLoRA trains FP32 owned targets; packed targets require explicit materialization. Keep the merged-base resume companion and optimizer/state files to continue after a merge.
-                Ungated residual U-Net bodies support ReLoRA updates. Caption/Qwen-only training can inherit an equipped U-Net with structural weights and gates frozen.
+                Inherited U-Net bodies support ReLoRA updates. Body-trained gate/hybrid adapters require generation strength 1 and no step range. Caption/Qwen-only training can inherit an equipped U-Net with structural weights and gates frozen.
                 Accumulated gradients merge at the first successful optimizer update after the interval is due; pending step intervals coalesce.
                 Cumulative adapter rank and storage grow with each merge cycle.
               </p>

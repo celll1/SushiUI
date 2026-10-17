@@ -245,15 +245,17 @@ def test_hybrid_recomputed_skip_refuses_before_allocation_and_preload(tmp_path):
 
 
 @pytest.mark.parametrize('parent',[False,True])
-def test_inherited_hybrid_relora_refuses_before_loading(tmp_path,monkeypatch,parent):
+def test_inherited_hybrid_relora_swap_refuses_before_loading(tmp_path,monkeypatch,parent):
     from moss_image_hybrid_test import equip
     from core.models.moss_image.training_options import preflight_training
     from core.models.moss_image import loader
     from core.training.relora_trainer import ReLoRATrainer
     equip(tmp_path,parent)
-    options=dict(model_path=str(tmp_path/'base'),weight_dtype='fp32',lora_dtype='fp32',mixed_precision=False)
-    with pytest.raises(ValueError,match='hybrid full-module payload'):preflight_training(options,method='relora')
+    options=dict(model_path=str(tmp_path/'base'),weight_dtype='fp32',lora_dtype='fp32',mixed_precision=False,
+        blocks_to_swap=1,optimizer='adafactor',gradient_checkpointing=True,gradient_accumulation_steps=1)
+    with pytest.raises(ValueError,match='resident blocks'):preflight_training(options,method='relora')
     def forbidden(*args,**kwargs):raise AssertionError('Hybrid ReLoRA loaded weights before rejection')
     monkeypatch.setattr(loader,'load_components',forbidden)
-    with pytest.raises(ValueError,match='hybrid full-module payload'):
-        ReLoRATrainer(**options,device='cpu',output_dir=str(tmp_path/'run'),relora_merge_every=1)
+    with pytest.raises(ValueError,match='resident blocks'):
+        ReLoRATrainer(model_path=str(tmp_path/'base'),weight_dtype='fp32',lora_dtype='fp32',mixed_precision=False,
+            train_config=options,training_dtype='fp32',blocks_to_swap=1,device='cpu',output_dir=str(tmp_path/'run'),relora_merge_every=1)

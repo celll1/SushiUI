@@ -243,17 +243,21 @@ class ReLoRATrainer(LoRATrainer):
 
         self._save_pre_merge_checkpoint(global_step, epoch)
 
+        merge_layers=self.lora_layers
         if getattr(self,'is_moss_image',False):
             from core.models.moss_image.relora import collect_merge,commit_merge
+            from core.models.moss_image.relora_structural import split_layers
+            merge_layers,_=split_layers(self.lora_layers)
             moss_merge=collect_merge(self)
-        merged_count = merge_lora_into_base(self.lora_layers)
+        merged_count = merge_lora_into_base(merge_layers)
         if getattr(self,'is_moss_image',False):commit_merge(self,moss_merge,merged_count)
-        print(f"{self.log_prefix} Merged {merged_count}/{len(self.lora_layers)} LoRA layers into base model")
+        print(f"{self.log_prefix} Merged {merged_count}/{len(merge_layers)} LoRA layers into base model")
 
-        reinitialize_lora(self.lora_layers)
+        reinitialize_lora(merge_layers)
         print(f"{self.log_prefix} Reinitialized LoRA layers (A=kaiming, B=zeros)")
 
-        trainable_param_ids = self._get_trainable_param_ids()
+        trainable_param_ids = ({id(p) for layer in merge_layers.values() for p in layer.parameters() if p.requires_grad}
+            if getattr(self,'is_moss_image',False) else self._get_trainable_param_ids())
         reset_optimizer_state(
             self.optimizer,
             strategy=self.optimizer_reset_strategy,

@@ -64,15 +64,9 @@ def preflight_training(config,*,method):
         if artifact_is_packed(path):
             raise ValueError('MOSS DoRA requires a floating base checkpoint; ConvRot direction/norm training is not connected')
     source=artifact_topology(path) if path and method!='full_finetune' else None
-    owns_dit=bool(config.get('train_unet',D['train_unet']))
-    if method=='relora' and owns_dit and (source or config.get('dit_rewiring_spec') or {}).get('method')=='hybrid_unet_ssdit':
-        raise ValueError('MOSS ReLoRA cannot own a hybrid full-module payload')
     if method=='lora' and (source or {}).get('parent_grid'):
         if config.get('dit_rewiring_mode',D['dit_rewiring_mode'])!='inherit' or config.get('dit_rewiring_spec') not in (None,source):
             raise ValueError('MOSS parent LoRA requires the equipped checkpoint topology without edits')
-    if (method=='relora' and owns_dit and source is not None and not source.get('parent_grid')
-            and (source['method']!='residual_delta_unet' or source.get('preserve_output'))):
-        raise ValueError('MOSS body ReLoRA requires native, equipped parent or ungated residual topology')
     if method=='controlnet':
         for key in ('lllite_rank','lllite_conditioning_channels'):
             value=config.get(key,D[key])
@@ -93,6 +87,8 @@ def preflight_training(config,*,method):
         from .control_conditions import validate
         validate(config)
     if method=='relora':
+        if config.get('blocks_to_swap',D['blocks_to_swap']) and source is not None and (source['method']=='hybrid_unet_ssdit' or source.get('preserve_output')):
+            raise ValueError('MOSS structural ReLoRA requires resident blocks')
         if config.get('training_dtype') not in (None,'fp32'):
             raise ValueError('MOSS ReLoRA acceptance requires training_dtype=fp32')
         if config.get('weight_dtype',D['weight_dtype'])!='fp32' or config.get('lora_dtype',D['lora_dtype'])!='fp32' or config.get('mixed_precision',D['mixed_precision']):

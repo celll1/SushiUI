@@ -67,6 +67,9 @@ def resume_recipe(trainer):
     from .relora_accumulation import recipe as accumulation_recipe
     accumulation=accumulation_recipe(trainer)
     if accumulation is not None:recipe['accumulation']=accumulation
+    from .relora_structural import recipe as structural_recipe
+    structural=structural_recipe(trainer)
+    if structural is not None:recipe['structural']=structural
     return json.dumps(recipe,sort_keys=True)
 
 
@@ -76,6 +79,8 @@ def save_resume(adapter,layers,path):
     from safetensors.torch import save_file
     trainer=adapter.trainer
     if not trainer._moss_relora_history:return
+    from .relora_structural import split_layers
+    layers,_=split_layers(layers)
     values={}
     for name,layer in layers.items():
         for key,value in (('base',layer.original_module.weight),('down',layer.lora_down.weight),('up',layer.lora_up.weight)):
@@ -104,17 +109,20 @@ def restore_resume(trainer,path,metadata):
         merges=str(merges),recipe=resume_recipe(trainer))
     if any(record.get(key)!=value for key,value in expected.items()):
         raise ValueError('MOSS ReLoRA resume companion identity/rank/alpha/merge count mismatch')
-    layers=trainer.lora_layers;names=sorted(layers)
+    from .relora_structural import split_layers,prepare_restore
+    layers,payloads=split_layers(trainer.lora_layers);names=sorted(layers)
     if json.loads(record.get('targets','[]'))!=names:raise ValueError('MOSS ReLoRA resume target ownership mismatch')
     values=load_file(str(target));cumulative=load_file(str(path));rank=trainer.lora_rank
     keys={name+'.'+key for name in names for key in ('base','down','up')}
     if set(values)!=keys:raise ValueError('MOSS ReLoRA resume companion tensor keys mismatch')
     expected_keys={name+'.'+key for name in names for key in ('lora_down.weight','lora_up.weight','alpha')}
+    expected_keys.update(name+'.'+key for name,layer in payloads.items() for key in layer.branch_tensors())
     if set(cumulative)!=expected_keys:raise ValueError('MOSS ReLoRA cumulative target ownership mismatch')
     if any(value.dtype!=torch.float32 or not torch.isfinite(value).all() for value in cumulative.values()):
         raise ValueError('MOSS ReLoRA cumulative tensors require finite FP32 values')
     if any(float(cumulative[name+'.alpha'])!=rank*(merges+1) for name in names):
         raise ValueError('MOSS ReLoRA cumulative alpha mismatch')
+    structural,initialization=prepare_restore(trainer,payloads,metadata,cumulative)
     history=[{} for _ in range(merges)]
     for name,layer in layers.items():
         for key,value in (('base',layer.original_module.weight),('down',layer.lora_down.weight),('up',layer.lora_up.weight)):
@@ -130,6 +138,11 @@ def restore_resume(trainer,path,metadata):
         for name,layer in layers.items():
             for key,value in (('base',layer.original_module.weight),('down',layer.lora_down.weight),('up',layer.lora_up.weight)):
                 value.copy_(values[name+'.'+key])
+    with torch.no_grad():
+        for target,saved in structural:target.copy_(saved)
+    if payloads:
+        from core.rewiring.provenance import restore_record
+        restore_record(trainer.transformer,initialization)
     trainer._moss_relora_history=history
     trainer._moss_relora_restored_merges=merges
     return int(metadata.get('step','0'))
@@ -152,7 +165,9 @@ def require_floating_artifact(path):
 
 def collect_merge(trainer):
     history={}
-    for name,layer in trainer.lora_layers.items():
+    from .relora_structural import split_layers
+    layers,_=split_layers(trainer.lora_layers)
+    for name,layer in layers.items():
         if layer.original_module.weight.dtype!=torch.float32:
             raise ValueError('MOSS cumulative ReLoRA requires FP32 base weights')
         history[name]=(layer.lora_down.weight.detach().float().cpu().clone(),
@@ -170,7 +185,9 @@ def commit_merge(trainer,values,merged_count):
 def export_cumulative(adapter,layers):
     if getattr(adapter.trainer,'_moss_relora_failed',False):raise ValueError('Cannot export an incomplete ReLoRA merge')
     history=adapter.trainer._moss_relora_history
-    output={}
+    from .relora_structural import split_layers
+    layers,payloads=split_layers(layers)
+    output={name+'.'+key:value for name,layer in payloads.items() for key,value in layer.export_tensors().items()}
     for name,layer in layers.items():
         down=[cycle[name][0] for cycle in history]+[layer.lora_down.weight.detach().float().cpu()]
         up=[cycle[name][1] for cycle in history]+[layer.lora_up.weight.detach().float().cpu()*layer.scale]

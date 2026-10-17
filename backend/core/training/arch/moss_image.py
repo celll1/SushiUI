@@ -46,6 +46,9 @@ class MossImageArchHandler(ArchHandler):
         from core.models.moss_image.relora import residual_body_recipe
         body=residual_body_recipe(trainer)
         if body is not None:value=dict(value or {},residual_body_relora=body)
+        from core.models.moss_image.relora_structural import recipe as structural_recipe
+        structural=structural_recipe(trainer)
+        if structural is not None:value=dict(value or {},structural_relora=structural)
         return value
 
     pixel_align=16

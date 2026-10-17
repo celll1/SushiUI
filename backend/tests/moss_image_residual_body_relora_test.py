@@ -86,12 +86,11 @@ def test_residual_body_resume_refuses_changed_sources(tmp_path,monkeypatch,damag
 
 
 @pytest.mark.parametrize('profile',['gated','hybrid','parent_hybrid'])
-def test_structural_body_payloads_still_refused(tmp_path,profile):
+def test_equipped_structural_body_preflight(tmp_path,profile):
     from core.models.moss_image.training_options import preflight_training
     equipped.source(tmp_path,profile)
-    with pytest.raises(ValueError,match='ReLoRA'):
-        preflight_training(dict(base_model_path=str(tmp_path/'base'),train_unet=True,
-            weight_dtype='fp32',lora_dtype='fp32',mixed_precision=False),method='relora')
+    preflight_training(dict(base_model_path=str(tmp_path/'base'),train_unet=True,
+        weight_dtype='fp32',lora_dtype='fp32',mixed_precision=False),method='relora')
 
 
 @pytest.mark.parametrize('packed',[False,True])

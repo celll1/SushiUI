@@ -29,10 +29,10 @@ def validate_training_features(config, architecture=None):
                 architecture=='moss_image' and config.get('training_method') in {'lora','relora','controlnet'}
                 and config.get('dit_rewiring_mode')=='inherit'):
             raise ValueError('Native parent-token IO requires full-parameter training or equipped MOSS LoRA/ReLoRA/Control inheritance')
-    frozen_moss_relora = (architecture == 'moss_image' and config.get('training_method') == 'relora'
+    inherited_moss_relora = (architecture == 'moss_image' and config.get('training_method') == 'relora'
         and config.get('dit_rewiring_mode') == 'inherit'
-        and not config.get('train_unet', TRAINING_DEFAULTS['train_unet'])
-        and (config.get('train_text_encoder', TRAINING_DEFAULTS['train_text_encoder'])
+        and (config.get('train_unet', TRAINING_DEFAULTS['train_unet'])
+            or config.get('train_text_encoder', TRAINING_DEFAULTS['train_text_encoder'])
             or config.get('train_adapter') is True))
     hybrid = requested is not None and requested["method"] == "hybrid_unet_ssdit"
     protected = requested.get('preserve_output') if requested is not None else (
@@ -40,7 +40,7 @@ def validate_training_features(config, architecture=None):
     if protected:
         method = config.get('_rewiring_training_method', config.get('training_method'))
         if method not in (None, 'full', 'full_finetune') and not (architecture=='moss_image' and
-                (method=='lora' or frozen_moss_relora or (method=='controlnet' and config.get('dit_rewiring_mode')=='inherit'))):
+                (method=='lora' or inherited_moss_relora or (method=='controlnet' and config.get('dit_rewiring_mode')=='inherit'))):
             raise ValueError('Output-preserving U-Net requires full_finetune (full-parameter training)')
         if int(config.get('blocks_to_swap', TRAINING_DEFAULTS['blocks_to_swap'])) > 0:
             raise ValueError('Output-preserving teacher replay requires blocks_to_swap=0')
@@ -55,7 +55,7 @@ def validate_training_features(config, architecture=None):
                 and int(config.get("blocks_to_swap", TRAINING_DEFAULTS["blocks_to_swap"])) > 0):
             raise ValueError("Hybrid encoder replay is incompatible with Block Swap; use blocks_to_swap=0")
         inherited_control=architecture=="moss_image" and config.get("training_method")=="controlnet" and config.get("dit_rewiring_mode")=="inherit"
-        if config.get("training_method") not in (None, "full", "full_finetune", "lora") and not (inherited_control or frozen_moss_relora):
+        if config.get("training_method") not in (None, "full", "full_finetune", "lora") and not (inherited_control or inherited_moss_relora):
             raise ValueError("Hybrid U-Net supports full-parameter or LoRA training")
         if architecture not in {"anima","moss_image"} and int(config.get("blocks_to_swap", TRAINING_DEFAULTS["blocks_to_swap"])) > 0:
             raise ValueError("Hybrid U-Net training Block Swap currently supports Anima and MOSS only; use blocks_to_swap=0 and activation offload for other architectures")

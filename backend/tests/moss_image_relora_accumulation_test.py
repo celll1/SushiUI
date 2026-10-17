@@ -18,7 +18,8 @@ def owner(root,folder,role='joint',*,gas=3,every=2,unit='steps',resume=None,extr
     return ReLoRATrainer(model_path=str(root/'base'),output_dir=str(folder),device='cpu',
         train_unet=dit,train_text_encoder=text,text_encoder_lr=.0003,weight_dtype='fp32',training_dtype='fp32',
         output_dtype='fp32',lora_dtype='fp32',vae_dtype='fp32',mixed_precision=False,lora_rank=2,lora_alpha=3,
-        relora_merge_every=every,relora_merge_unit=unit,restart_warmup_steps=1,resume_from_checkpoint=resume,train_config=config)
+        relora_merge_every=every,relora_merge_unit=unit,restart_warmup_steps=1,resume_from_checkpoint=resume,train_config=config,
+        **({"optimizer_reset_strategy":extra["optimizer_reset_strategy"]} if extra and "optimizer_reset_strategy" in extra else {}))
 
 
 @pytest.mark.parametrize('gas',[2,3,4])
@@ -72,7 +73,9 @@ def test_actual_pending_and_postmerge_continuation(tmp_path,monkeypatch,role,mnt
             perform(step,epoch);merges.append((step,epoch))
         trainer.perform_merge_reinit_cycle=merge
     track(baseline)
-    original_weights={name:layer.original_module.weight.detach().clone() for name,layer in baseline.lora_layers.items()}
+    from core.adapters.full_module import FullModulePayload
+    linear={name:layer for name,layer in baseline.lora_layers.items() if not isinstance(layer,FullModulePayload)}
+    original_weights={name:layer.original_module.weight.detach().clone() for name,layer in linear.items()}
     options=dict(num_epochs=8,total_steps=12,multi_noise_timesteps=mnt,gradient_accumulation_steps=gas,
         text_encoding_mode=baseline.config['text_encoding_mode'],save_every_n_steps=checkpoint,max_step_saves_to_keep=20,max_optimizer_saves_to_keep=20)
     train(baseline,data,**options)
@@ -93,7 +96,7 @@ def test_actual_pending_and_postmerge_continuation(tmp_path,monkeypatch,role,mnt
         assert merges==expected_epochs and merges
     from safetensors.torch import load_file
     exported=load_file(str(next(baseline.output_dir.glob('*step_000012.safetensors'))))
-    for name,layer in baseline.lora_layers.items():
+    for name,layer in linear.items():
         cumulative=original_weights[name]+exported[name+'.lora_up.weight']@exported[name+'.lora_down.weight']
         live=layer.original_module.weight+layer.lora_up.weight@layer.lora_down.weight*layer.scale
         torch.testing.assert_close(cumulative,live,atol=3e-6,rtol=3e-6)

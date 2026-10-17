@@ -31,7 +31,7 @@ def configure_swap(model, config, architecture, declaration, native_config):
                          else f'core.models.{architecture}.residual_unet')
     resolved = native_config()
     counts = {
-        'anima': ('num_blocks',), 'zimage': ('n_layers',), 'ming_image_01': ('n_layers',),
+        'anima': ('num_blocks',), 'zimage': ('n_layers',), 'ming_image_01': ('n_layers',),'moss_image':('num_layers',),
         'qwen_image_21': ('num_layers',), 'krea2': ('num_layers',), 'lens': ('num_layers',),
         'ideogram4': ('num_layers',), 'minit2i': ('depth_double',), 'ltx2': ('num_layers',),
         'minimax_h3': ('num_layers',), 'acestep': ('num_hidden_layers',),
@@ -291,7 +291,7 @@ def install(model, spec, architecture):
             module = ParentTokenIO(incoming, outgoing, layout, grid).to(device=reference.device, dtype=reference.dtype)
         model.add_module(NAME, module)
     module = getattr(model, NAME)
-    module.image_first = architecture in ('zimage', 'ming_image_01')
+    module.image_first = architecture in ('zimage', 'ming_image_01','moss_image')
     if module.grid != grid:
         raise ValueError('Changing parent IO requires a fresh model')
 
@@ -312,7 +312,10 @@ def install(model, spec, architecture):
                              padding=layer.padding, stride=layer.stride).transpose(1, 2)
         elif value.ndim > 3:
             value = value.reshape(value.shape[0], -1, value.shape[-1])
-        _state(module)['packets'].append(value)
+        state=_state(module)
+        if architecture=='moss_image':
+            state['packets']=[value]  # MOSS embeds each batch item separately inside one model call.
+        else:state['packets'].append(value)
 
     def prepare_head(layer, args):
         if not _active(module):

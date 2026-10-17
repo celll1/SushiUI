@@ -153,4 +153,5 @@ def load_transformer(path, *, dtype=torch.bfloat16, device="cpu"):
     restore_topology(model,read_checkpoint_metadata(metadata))
     swap_linears_to_convrot_int8(model, state, quant_layers, dtype)
     model.load_state_dict(state, strict=True, assign=True)
+    model._moss_full_dequantized_from_int8=metadata.get('moss_full_dequantized_from_int8')=='true'
     return model.to(device=device)

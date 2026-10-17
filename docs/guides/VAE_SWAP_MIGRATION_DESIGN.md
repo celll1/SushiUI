@@ -90,7 +90,7 @@ VAEのchannel数と空間圧縮率を区別する。旧Qwen-Image系は16ch・�
 全解像度self-attentionのスコア行列は理論上1/16になるが、全stepの速度/容量は別途測定する。
 
 初期化方式の対応宣言は`core/training/vae_swap.py:VAE_SWAP_ALIGNMENT`に集約する。
-登録済み17 training archのうち画像/動画15系統はpaired_spatial、ACE-Stepはpaired_temporal、
+登録済み18 training archのうちMOSS以外の画像/動画15系統はpaired_spatial、MOSSのVAE swapは未対応、ACE-Stepはpaired_temporal、
 YuE2はplanner-onlyのため交換対象外。未宣言archのautoをzeroへ暗黙fallbackさせない。
 `vae_swap_registry_contract_test.py`がARCH_REGISTRYとの一致を検証するため、
 今後のarch追加では初期化/除外の宣言も必須になる。これは公式重みのGPU検証を代替しない。
@@ -3893,3 +3893,15 @@ std ではなく RMS を採るのは、平均が 0 でない（+0.236）一方�
    パック（`LatentIOSpec`）と VAE の正規化パックを同じ物として書かない。
 9. 表示用（`provenance`）を解決に使わない。解決は `locator` + hash 照合のみ。
 10. UI・コミットメッセージ・本書に主観的形容詞と未測定の数値を書かない。
+
+### MOSS native latent IO (2026-10-17)
+
+MOSS `video_embedder` consumes `[B,H*W,128]` after native packed BCHW latents
+are flattened; `final_linear_video` emits the same packed width without bias
+(`backend/core/models/moss_image/vendor/pipeline_moss_image.py`). Both sides use
+C-outer 2x2 packing, established by `conditioning.pack_latents/unpack_latents`
+and `vae_registry._pack_2x2/_unpack_2x2` (`[C,py,px]` flatten order).
+`MOSS_IMAGE_LATENT_IO` therefore declares4 pack elements, C-outer input/output
+and packed config channel widths, with paths relative to the transformer root.
+The native codec still uses BN normalization and outer2x2 packing; a hidden
+parent topology does not change the diffusion state or imply VAE-swap acceptance.

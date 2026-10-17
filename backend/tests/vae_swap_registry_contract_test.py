@@ -27,3 +27,8 @@ def test_undeclared_architecture_cannot_silently_initialize(mode):
 def test_planner_training_has_no_codec_alignment():
     with pytest.raises(ValueError, match="no trainable codec path"):
         initialization_mode({}, "yue2")
+
+
+def test_moss_codec_swap_is_explicitly_pending():
+    with pytest.raises(ValueError,match='codec-boundary integration'):
+        initialization_mode({},'moss_image')

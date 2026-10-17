@@ -246,9 +246,9 @@ prior acceptance audit; no all-repository green claim is made.
 After this branch's previous merge, main acquired `components/parent_grid.py`,
 `rewiring/parent_grid.py` and `rewiring/parent_unet.py` work. It introduces a native
 codec parent lattice and a variable prefix length through residual execution.
-Those files were read only and were not copied. Main has now committed them as
+At that earlier inspection those files were read only and were not copied. Main has now committed them as
 `1cbf712e` (Preserve native codec states with shared parent-token U-Nets), now
-merged on this branch; the MOSS-specific port remains next work. MOSS currently preserves its
+merged on this branch; the MOSS-specific port is recorded below. MOSS currently preserves its
 true-length text prefix; a later parent-grid port must supply model IO ownership,
 image-first rotary context transport and prefix-aware block callbacks against the now-committed shared contract. Current residual/gated-teacher acceptance does not
 claim parity with that in-progress parent-grid work.
@@ -265,3 +265,39 @@ Existing14 Node cases still pass. This establishes shared-source merge regressio
 coverage, not a MOSS parent-token IO or VAE-swap acceptance claim. MOSS needs a
 packed outer-channel latent IO declaration, dynamic text prefix/RoPE transport
 and per-item image capture because its forward embeds batch items separately.
+
+
+## MOSS native-codec parent-token Full port
+
+The shared `1cbf712e` contract is now wired to MOSS. The latent IO declaration
+matches the real C-outer 2x2 packer, with packed input/output widths and no output
+bias. The runtime transports image-first rotary contexts and variable text
+prefixes; per-item input capture is reset because native MOSS embeds each batch
+item separately. Parent presets use average pooling and nearest delta transport.
+Inspection counts include learned parent IO, and component cache schema8
+invalidates older records without this wiring.
+
+Full training explicitly materializes a packed base before installing parent IO
+when the existing opt-in is enabled. Materialization provenance survives export
+and continuation. Tests cover native-equivalent initialization, nonzero learned
+IO gradients, different text lengths in a batch, checkpointed backward, bitwise
+state restoration, exception cleanup and detach. The actual shared Full trainer
+also updates/exports/reloads/resumes floating and packed-base fixtures, produces
+a native48x32 preview without overpadding and exactly resumes MNT2/GAS4 pending
+gradients. The preview test calls the same architecture dispatcher used by
+scheduled training samples.
+
+The latest selected CPU suite passes452 cases plus6 subtests, with changed-file
+compilation and actual API/trainer imports without CUDA initialization. Existing
+14 Node cases pass; frontend build/type-check remains owner-run. The bounded
+CUDA probe passes5 core and3 shared Full cases in18.563s, peak allocated
+126,736,896 bytes, with owner generation/training idle before and after. See
+data/moss_parent_port_cuda_2026-10.json（非公開証跡）
+and `tools/probe_moss_image_parent_gpu.py`. These use tiny real native components;
+official-weight Full acceptance and convergence remain pending.
+
+Parent profiles currently require Full training. Inherited parent checkpoints
+are refused for LoRA/ReLoRA/Control before loading, and inherited nonnative
+ReLoRA topology is refused. MOSS VAE swap remains explicitly pending in the
+registry: native codec IO ownership does not establish replacement-codec BN,
+packing, loader or export correctness. U-Net Control remains a separate port.

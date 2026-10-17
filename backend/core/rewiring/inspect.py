@@ -413,7 +413,13 @@ def _inspect_moss(path):
     count=config['num_layers']
     initial=build_spec('moss_image',streams,[dict(id='r0',stream='main',parent=None,
         start_block=1,end_block=count-1,down_factor=[2,2],**OPERATORS)],config) if count>=3 else None
+    if (spec or {}).get('parent_grid'):
+        def parent_template(value):
+            return dict({key:part for key,part in value.items() if key!='preserve_output'},
+                regions=[dict(region,down='avg_pool',up='nearest') for region in value['regions']],parent_grid=spec['parent_grid'])
+        if initial is not None:initial=parent_template(initial)
+        if default is not None:default=parent_template(default)
     return dict(architecture='moss_image',streams=streams,base_config_sha256=digest(config),
         block_layout_sha256=digest(streams),topology=spec,topology_sha256=None if spec is None else digest(spec),
         default_spec=default,initial_spec=initial,hybrid_default_spec=None,latent_scale_factor=16,pixel_alignment=16,
-        parameter_counts=adapter.parameter_counts(config))
+        parameter_counts=adapter.parameter_counts(config,spec))

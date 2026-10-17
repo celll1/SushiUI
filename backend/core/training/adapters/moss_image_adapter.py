@@ -81,7 +81,7 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
             raise ValueError('MOSS Qwen encoder training is not connected yet')
         if trainer.config.get('full_finetune_dequantize_int8_base'):
             count=materialize_convrot_linears(trainer.transformer,trainer.weight_dtype)
-            trainer.moss_full_dequantized_from_int8=bool(count)
+            trainer.moss_full_dequantized_from_int8=bool(count) or bool(getattr(trainer,'moss_full_dequantized_from_int8',False))
         reject_quantized_base(trainer.transformer,model_label='MOSS full fine-tuning')
         train_dit=bool(trainer.train_unet)
         choice=trainer.config.get('train_adapter')

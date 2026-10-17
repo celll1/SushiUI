@@ -38,7 +38,7 @@ try:
         ComponentWiringSpec,
         SD15_WIRING, SDXL_WIRING, ZIMAGE_WIRING, ANIMA_WIRING, LENS_WIRING,
         IDEOGRAM4_WIRING, MINIT2I_WIRING, KREA2_WIRING, FLUX2_WIRING, LTX2_WIRING,
-        ACESTEP_WIRING, MING_IMAGE_01_WIRING, QWEN_IMAGE_21_WIRING,
+        ACESTEP_WIRING, MING_IMAGE_01_WIRING, QWEN_IMAGE_21_WIRING,MOSS_IMAGE_WIRING,
         MINIMAX_H3_WIRING,
         MINIMAX_MUSIC3_WIRING,
         SENSENOVA_WIRING,
@@ -55,6 +55,7 @@ try:
         "krea2": KREA2_WIRING,
         "ming_image_01": MING_IMAGE_01_WIRING,
         "qwen_image_21": QWEN_IMAGE_21_WIRING,
+        "moss_image":MOSS_IMAGE_WIRING,
         "flux2": FLUX2_WIRING,
         "ltx2": LTX2_WIRING,
         "acestep": ACESTEP_WIRING,
@@ -884,7 +885,8 @@ def scan_model(path: str, source_type: Optional[str] = None) -> Dict[str, Any]:
 #     rescan.
 # v7: Chimera root artifacts expose their source, U-Net, embedded VAE, and root
 #     weight file instead of appearing as an empty Diffusers directory.
-_REGISTRY_SCHEMA_VERSION = 7
+# v8: MOSS declares its packed native IO and expected component wiring.
+_REGISTRY_SCHEMA_VERSION = 8
 
 
 class ComponentRegistryCache:

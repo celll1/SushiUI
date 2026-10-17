@@ -16,6 +16,10 @@ def validate_topology_identity(spec,config):
     spec=validate_model_identity(spec,'moss_image',[dict(name='main',block_count=config['num_layers'])],config)
     if spec['method']!='residual_delta_unet':
         raise ValueError('MOSS currently supports residual-delta U-Net; learned hybrid modules are pending')
+    if spec.get('parent_grid'):
+        from core.models.components.parent_grid import ParentGrid
+        if config['latent_channels']%4 or ParentGrid.read(spec['parent_grid']).dimensions!=2:
+            raise ValueError('MOSS parent IO requires outer-packed 2x2 image latents')
     return spec
 
 
@@ -25,6 +29,11 @@ def spatial_alignment(model):
         ph,pw=factors.get(region['parent'],(1,1));h,w=region['down_factor']
         factors[region['id']]=(ph*h,pw*w)
         height,width=math.lcm(height,ph*h),math.lcm(width,pw*w)
+    parent=(getattr(model,'_residual_unet_spec',None) or {}).get('parent_grid')
+    if parent:
+        from core.models.components.parent_grid import ParentGrid
+        up,down=ParentGrid.read(parent).ratio
+        height,width=(value*down//math.gcd(up,value*down) for value in (height,width))
     return height,width
 
 
@@ -68,7 +77,7 @@ def run_joint(model,hidden,rope,modulation,height,width,skip_layers):
     def coarse_context(context,value,h,w,_prefix):
         generated=model.rope(h,w,prefix,value.device).to(value.dtype)
         return torch.cat((generated[:,:h*w],text_rope),1)
-    def execute(index,value,current_rope):
+    def execute(index,value,current_rope,prefix=prefix):
         if index in skip_layers:return value
         native=torch.cat((value[:,prefix:],value[:,:prefix]),1)
         layer=model.layers[index]
@@ -79,14 +88,16 @@ def run_joint(model,hidden,rope,modulation,height,width,skip_layers):
         images=value.shape[1]-prefix
         return torch.cat((result[:,images:],result[:,:images]),1)
     result=run_rewired_stream(transported,spec,'main',height,width,prefix,rope,execute,coarse_context,
-        preservation=getattr(model,'rewiring_preservation',None))
+        preservation=getattr(model,'rewiring_preservation',None),owner=model,context_image_first=True)
     return torch.cat((result[:,prefix:],result[:,:prefix]),1)
 
 
-def parameter_counts(config):
+def parameter_counts(config,spec=None):
     from .model import MOSSImageTransformer
     with torch.device('meta'):model=MOSSImageTransformer(**native_config(config))
     counts=[sum(parameter.numel() for parameter in block.parameters()) for block in model.layers]
+    native=sum(parameter.numel() for parameter in model.parameters())
+    if spec is not None:restore_topology(model,spec)
     total=sum(parameter.numel() for parameter in model.parameters())
-    return dict(scope='native_dit',source='meta_module_census',total=total,shared=total-sum(counts),added=0,
+    return dict(scope='native_dit_with_topology' if total!=native else 'native_dit',source='meta_module_census',total=total,shared=total-sum(counts),added=total-native,
         blocks=[dict(stream='main',index=index,count=value) for index,value in enumerate(counts)])

@@ -10,10 +10,29 @@ UNCONNECTED_FLAGS=('train_text_encoder','train_image_encoder','train_vision_enco
     'crop_decode_loss_enable','debug_latents','convergence_diagnostics_enable')
 
 
+def artifact_topology(path):
+    import json
+    from pathlib import Path
+    from safetensors import safe_open
+    from .model import _package_files
+    from core.rewiring.spec import read_checkpoint_metadata
+    _,_,entry=_package_files(Path(path))
+    if entry.name.endswith('.index.json'):
+        metadata=json.loads(entry.read_text(encoding='utf-8-sig')).get('metadata',{})
+    else:
+        with safe_open(str(entry),framework='pt',device='cpu') as handle:metadata=handle.metadata() or {}
+    return read_checkpoint_metadata(metadata)
+
+
 def preflight_training(config,*,method):
     method='full_finetune' if method=='full' else method
     if method not in {'lora','full_finetune','relora','controlnet'}:
         raise ValueError(f'MOSS {method} training is not connected; use LoRA or full fine-tuning')
+    path=config.get('base_model_path') or config.get('model_path')
+    source=artifact_topology(path) if path and method!='full_finetune' else None
+    if (source or {}).get('parent_grid') and method!='full_finetune':
+        raise ValueError('MOSS parent-token IO currently requires full-parameter training')
+    if method=='relora' and source is not None:raise ValueError('MOSS ReLoRA requires the native checkpoint topology')
     if method=='controlnet':
         for key in ('lllite_rank','lllite_conditioning_channels'):
             value=config.get(key,D[key])
@@ -29,20 +48,7 @@ def preflight_training(config,*,method):
             raise ValueError('MOSS Control trains only its native Control module')
         if config.get('condition_preprocessors'):
             raise ValueError('MOSS Control currently requires paired prepared RGB conditions')
-        path=config.get('base_model_path') or config.get('model_path')
-        if path:
-            import json
-            from pathlib import Path
-            from safetensors import safe_open
-            from .model import _package_files
-            from core.rewiring.spec import read_checkpoint_metadata
-            _,_,entry=_package_files(Path(path))
-            if entry.name.endswith('.index.json'):
-                metadata=json.loads(entry.read_text(encoding='utf-8-sig')).get('metadata',{})
-            else:
-                with safe_open(str(entry),framework='pt',device='cpu') as handle:metadata=handle.metadata() or {}
-            if read_checkpoint_metadata(metadata) is not None:
-                raise ValueError('MOSS Control with inherited U-Net grids is not accepted yet')
+        if source is not None:raise ValueError('MOSS Control with inherited U-Net grids is not accepted yet')
     if method=='relora':
         if config.get('weight_dtype',D['weight_dtype'])!='fp32' or config.get('lora_dtype',D['lora_dtype'])!='fp32' or config.get('mixed_precision',D['mixed_precision']):
             raise ValueError('MOSS ReLoRA acceptance requires FP32 base/LoRA and mixed_precision=false')
@@ -99,7 +105,7 @@ def preflight_training(config,*,method):
     from core.training import guidance_loss as guidance
     guidance.active(config);guidance.mix_mode(config);guidance.scale_and_schedule(config);guidance.extrapolation_cap(config)
     from core.rewiring.training import validate_training_rewiring
-    validate_training_rewiring(config,'moss_image')
+    validate_training_rewiring(dict(config,training_method=method),'moss_image')
 
 
 def preflight_trainer(trainer,**overrides):

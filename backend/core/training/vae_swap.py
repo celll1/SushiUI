@@ -24,6 +24,7 @@ VAE_SWAP_ALIGNMENT = {
     ), "paired_spatial"),
     "acestep": "paired_temporal",
     "yue2": None,
+    "moss_image":None,
 }
 
 
@@ -49,6 +50,7 @@ def initialization_mode(config, arch):
         raise ValueError(f"Architecture {arch!r} has no declared VAE swap alignment")
     alignment = VAE_SWAP_ALIGNMENT[arch]
     if alignment is None:
+        if arch=='moss_image':raise ValueError('MOSS VAE swap needs its packed BN codec-boundary integration')
         raise ValueError(f"Architecture {arch!r} has no trainable codec path for VAE swap")
     mode = config.get("vae_swap_new_channel_init", TRAINING_DEFAULTS["vae_swap_new_channel_init"])
     if alignment == "paired_temporal":

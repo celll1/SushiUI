@@ -6820,8 +6820,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 {isMossImageModel && <p className="text-xs text-gray-400">
                   MOSS counts packed latent H × W tokens and replays each tile during backward. Native codec and unequipped DiT only; disable Block Swap and depth transforms. Block limits are validated against the saved model depth. Full-frame previews remain available.
                 </p>}
-                {isMossImageModel && trainingMethod !== "full_finetune" && params.dit_partition_global_adapter_enabled && <p className="text-xs text-amber-400">
-                  MOSS global summaries currently require native Full partition training.
+                {isMossImageModel && trainingMethod !== "full_finetune" && trainingMethod !== "lora" && params.dit_partition_global_adapter_enabled && <p className="text-xs text-amber-400">
+                  MOSS global summaries currently require native Full or LoRA partition training.
                   <button type="button" onClick={() => updateParam("dit_partition_global_adapter_enabled", false)} className="ml-2 underline">Disable global summaries</button>
                 </p>}
                 {(isMingImageModel || isAnimaModel(baseModelPath) || isMossImageModel) && params.dit_partition_global_adapter_enabled &&
@@ -6984,7 +6984,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       />
                       Synchronized CUDA timing
                     </label>}
-                    {(!isMossImageModel || trainingMethod === "full_finetune") && (<>
+                    {(!isMossImageModel || trainingMethod === "full_finetune" || trainingMethod === "lora") && (<>
                     <label className="col-span-2 flex items-center gap-2 text-xs text-gray-300 cursor-pointer">
                       <input
                         type="checkbox"
@@ -7015,7 +7015,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                           />
                         </div>
                         <p className="col-span-2 text-xs text-gray-500">
-                          {isMossImageModel ? "MOSS saves FP32 summary weights in Full checkpoints and applies the adapter to tiled and full-frame execution, including generation." : <>Carries learned global content into each tile, only when the batch is split. {isAnimaModel(baseModelPath) ? "Saved with full-parameter checkpoints. Non-partitioned training and full-frame generation bypass the adapter." : isMingImageModel ? "Saved with LoRA or full-parameter checkpoints; Layer summaries include every target layer. Full-frame generation ignores the summary branch." : "Saved with the LoRA checkpoint; full-frame generation ignores this training-only branch."}</>}
+                          {isMossImageModel ? "MOSS saves FP32 summaries in Full checkpoints or source-bound LoRA payloads. Generation applies the LoRA summary difference with its strength/window and restores it on unload." : <>Carries learned global content into each tile, only when the batch is split. {isAnimaModel(baseModelPath) ? "Saved with full-parameter checkpoints. Non-partitioned training and full-frame generation bypass the adapter." : isMingImageModel ? "Saved with LoRA or full-parameter checkpoints; Layer summaries include every target layer. Full-frame generation ignores the summary branch." : "Saved with the LoRA checkpoint; full-frame generation ignores this training-only branch."}</>}
                         </p>
                       </>
                     )}

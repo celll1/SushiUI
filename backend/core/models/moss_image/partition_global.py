@@ -21,7 +21,7 @@ def validate(config,method):
     enabled=value(config,'adapter_enabled')
     if type(enabled) is not bool:raise ValueError('MOSS global-summary enabled must be boolean')
     if not enabled:return
-    if method!='full_finetune':raise ValueError('MOSS global-summary training currently requires Full; adapter payload restoration remains pending')
+    if method not in ('full_finetune','lora'):raise ValueError('MOSS global-summary training currently requires Full or LoRA; ReLoRA/Control payload restoration remains pending')
     from .partition import value as partition_value
     if not partition_value(config,'training_enabled') or not config.get('train_unet',D['train_unet']):
         raise ValueError('MOSS global summaries require partition training and train_unet=true')
@@ -113,6 +113,7 @@ def configure_training(trainer):
         if existing is not None:raise ValueError('MOSS checkpoint contains global summaries but training disabled them')
         return
     validate(trainer.config,'full_finetune')
+    if not hasattr(model,'_moss_global_source_identity'):model._moss_global_source_identity=identity(existing)
     rank,tokens=value(trainer.config,'rank'),value(trainer.config,'tokens')
     if existing is not None:
         if (existing.rank,existing.tokens)!=(rank,tokens):raise ValueError('MOSS global-summary dimensions changed')
@@ -128,16 +129,159 @@ def preflight_source(config,metadata,shape):
 
 def residual(model,latents,coordinates=None,full_canvas=None):
     adapter=getattr(model,NAME,None)
-    if adapter is None:
-        if full_canvas is not None:raise ValueError('MOSS global canvas requires a declared adapter')
+    entries=getattr(model,'_moss_global_generation',[])
+    active=[entry for entry in entries if entry['active']()]
+    geometry=adapter if adapter is not None else active[0]['module'] if active else None
+    if geometry is None:
+        if full_canvas is not None and not entries:raise ValueError('MOSS global canvas requires a declared adapter')
         return None
     if getattr(model,'_residual_unet_spec',None) is not None or getattr(model,'vae_latent_bridge',None) is not None or getattr(model,'latent_detail_refiner',None) is not None:
         raise ValueError('MOSS global summaries require native topology and codec without a refiner')
     if coordinates is None:
         if full_canvas is not None:raise ValueError('MOSS full-frame summaries cannot override their canvas')
-        return adapter(latents)
-    from .partition import Coordinates
-    if not isinstance(coordinates,Coordinates) or full_canvas is None or full_canvas.shape!=(len(latents),adapter.channels,coordinates.full_height,coordinates.full_width):
-        raise ValueError('MOSS partition summaries require the original full packed canvas')
-    if latents.shape[-2:]!=(coordinates.box.height,coordinates.box.width):raise ValueError('MOSS summary local grid disagrees with partition')
-    return adapter(full_canvas,coordinates.box)
+        canvas,box=latents,None
+    else:
+        from .partition import Coordinates
+        if not isinstance(coordinates,Coordinates) or full_canvas is None or full_canvas.shape!=(len(latents),geometry.channels,coordinates.full_height,coordinates.full_width):
+            raise ValueError('MOSS partition summaries require the original full packed canvas')
+        if latents.shape[-2:]!=(coordinates.box.height,coordinates.box.width):raise ValueError('MOSS summary local grid disagrees with partition')
+        canvas,box=full_canvas,coordinates.box
+    base=None if adapter is None else adapter(canvas,box)
+    result=base
+    for entry in active:
+        trained=entry['module'].to(device=canvas.device)(canvas,box)
+        delta=trained if base is None else trained-base
+        delta=delta*entry['strength']
+        result=delta if result is None else result+delta
+    return result
+
+
+PAYLOAD_KEY='moss_partition_global_payload'
+
+
+def identity(adapter):
+    if adapter is None:return 'none'
+    import hashlib
+    from .relora import tensor_digest
+    digest=hashlib.sha256(json.dumps(adapter.declaration(),sort_keys=True).encode())
+    for name,tensor in sorted(adapter.state_dict().items()):
+        digest.update(name.encode());digest.update(tensor_digest(tensor).encode())
+    return digest.hexdigest()
+
+
+def register_training(adapter,layers):
+    trainer=adapter.trainer;module=getattr(trainer.transformer,NAME,None)
+    if module is None:return 0
+    from core.adapters.full_module import FullModulePayload
+    from core.training.adapters.base_adapter import LORA_COMPONENT_UNET
+    module.requires_grad_(True).train()
+    adapter.register_lora_layer(layers,NAME,FullModulePayload(module),LORA_COMPONENT_UNET)
+    return 1
+
+
+def payload_metadata(trainer):
+    module=getattr(trainer.transformer,NAME,None)
+    if module is None:return {}
+    return dict(metadata_for(trainer.transformer),**{PAYLOAD_KEY:json.dumps(dict(format='moss-global-payload-v1',
+        source=trainer.transformer._moss_global_source_identity),sort_keys=True)})
+
+
+def read_payload(metadata,tensors,config=None):
+    weights={key[len(NAME)+1:]:value for key,value in tensors.items() if key.startswith(NAME+'.')}
+    present=(KEY in metadata,PAYLOAD_KEY in metadata,bool(weights))
+    if not any(present):return None
+    if not all(present):raise ValueError('MOSS global payload requires declaration, source identity and complete weights')
+    from core.rewiring.spec import read_checkpoint_metadata
+    if metadata.get('moss_dit_lora')!='true' or read_checkpoint_metadata(metadata) is not None:
+        raise ValueError('MOSS global LoRA payload requires native DiT ownership')
+    try:
+        record=json.loads(metadata[PAYLOAD_KEY])
+        if set(record)!={'format','source'} or record['format']!='moss-global-payload-v1':raise ValueError()
+        source=record['source']
+        if source!='none' and (not isinstance(source,str) or len(source)!=64 or any(c not in '0123456789abcdef' for c in source)):raise ValueError()
+        raw=json.loads(metadata[KEY])
+        shape=config or dict(latent_channels=raw['channels'],dim=raw['hidden'])
+        declared=declaration(metadata,shape)
+        with torch.device('meta'):
+            module=MossPartitionGlobalAdapter(declared['channels'],declared['hidden'],declared['rank'],declared['tokens'])
+        expected=module.state_dict()
+        if set(weights)!=set(expected) or any(value.dtype!=torch.float32 or value.shape!=expected[key].shape or not torch.isfinite(value).all() for key,value in weights.items()):raise ValueError()
+        module.load_state_dict(weights,strict=True,assign=True)
+        module.eval().requires_grad_(False)
+    except (TypeError,KeyError,ValueError,RuntimeError) as exc:raise ValueError('Invalid MOSS global-summary payload') from exc
+    return module,record
+
+
+def validate_resume(trainer,metadata,tensors):
+    loaded=read_payload(metadata,tensors,trainer.transformer.config)
+    module=getattr(trainer.transformer,NAME,None)
+    if (loaded is not None)!=(module is not None):raise ValueError('MOSS global-summary resume ownership differs')
+    if loaded is not None:
+        saved,record=loaded
+        if saved.declaration()!=module.declaration() or record['source']!=trainer.transformer._moss_global_source_identity:
+            raise ValueError('MOSS global-summary resume requires the same source and dimensions')
+
+
+def prepare_resume(trainer,path):
+    from safetensors import safe_open
+    with safe_open(str(path),framework='pt',device='cpu') as handle:
+        weights={key:handle.get_tensor(key) for key in handle.keys() if key.startswith(NAME+'.')}
+        validate_resume(trainer,handle.metadata() or {},weights)
+
+
+class GenerationTransaction:
+    def __init__(self,session,files,model,topology):
+        self.session,self.model=session,model;self.entries=[];self.installed=False
+        source=None
+        for file in files:
+            payload=read_payload(file.metadata,file.tensors,model.config if file.apply_to_unet else None)
+            if payload is None or not file.apply_to_unet:continue
+            module,record=payload
+            if source is None:source=identity(getattr(model,NAME,None))
+            if record['source']!=source:raise ValueError('MOSS global LoRA source summary differs from this model')
+            strength=file.strength*file.unet_layer_weights.get(NAME,1.)
+            import math
+            if not math.isfinite(strength):raise ValueError('MOSS global-summary strength must be finite')
+            self.entries.append(dict(module=module,file=file,strength=strength,source=source,
+                active=lambda file=file,strength=strength:bool(strength) and session.global_file_active(file)))
+        if self.entries and (not hasattr(session,'_moss_global_owned') or not callable(getattr(session,'global_file_active',None))):
+            raise ValueError('MOSS global payload requires the MOSS adapter session')
+        if (self.entries or getattr(model,NAME,None) is not None) and (topology is not None
+                or any(getattr(model,name,None) is not None for name in ('vae_latent_bridge','latent_detail_refiner'))):
+            raise ValueError('MOSS global summaries require native topology and codec')
+
+    def install(self):
+        if not self.entries:return
+        existing=getattr(self.model,'_moss_global_generation',None)
+        if existing is not None and not isinstance(existing,list):raise ValueError('Invalid MOSS global generation ownership')
+        self.installed=True
+        try:
+            if existing is None:self.model._moss_global_generation=[]
+            self.model._moss_global_generation.extend(self.entries)
+            self.session._moss_global_owned.extend(self.entries)
+        except BaseException:
+            self.restore();raise
+
+    def restore(self):
+        if not self.installed:return
+        for container in (getattr(self.model,'_moss_global_generation',[]),self.session._moss_global_owned):
+            container[:]=[item for item in container if not any(item is own for own in self.entries)]
+        if not getattr(self.model,'_moss_global_generation',[]):
+            if hasattr(self.model,'_moss_global_generation'):del self.model._moss_global_generation
+        self.installed=False
+
+
+def describe(model):
+    adapter=getattr(model,NAME,None);entries=getattr(model,'_moss_global_generation',[])
+    if adapter is None and not entries:return None
+    record=dict(declaration=None if adapter is None else adapter.declaration(),applied=False)
+    if entries:record['adapters']=[dict(artifact=entry['file'].name,strength=entry['strength'],source=entry['source'],
+        declaration=entry['module'].declaration(),step_range=entry['file'].step_range,applied=False) for entry in entries]
+    return record
+
+
+def record_application(model,record):
+    if record is None:return
+    if getattr(model,NAME,None) is not None:record['applied']=True
+    for entry,reported in zip(getattr(model,'_moss_global_generation',[]),record.get('adapters',[])):
+        if entry['active']():reported['applied']=record['applied']=True

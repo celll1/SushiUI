@@ -66,7 +66,10 @@ class MossImageArchHandler(ArchHandler):
         if query_chunks is not None:value=dict(value or {},full_kv_query_chunks=query_chunks)
         from core.models.moss_image.partition_global import metadata_for as global_metadata
         global_record=global_metadata(getattr(trainer,'transformer',None))
-        if global_record:value=dict(value or {},partition_global=global_record)
+        if global_record:
+            value=dict(value or {},partition_global=global_record)
+            from core.training.ops.training_method import is_full_finetune
+            if not is_full_finetune(trainer):value['partition_global_source']=trainer.transformer._moss_global_source_identity
         return value
 
     pixel_align=16

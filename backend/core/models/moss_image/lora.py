@@ -74,10 +74,13 @@ def prepare_file(file):
             if not isinstance(identity,str) or len(identity)!=64 or any(char not in '0123456789abcdef' for char in identity):raise ValueError()
             if file.metadata.get('moss_relora_export')!='cumulative_fp32_v1':raise ValueError()
         except (ValueError,TypeError,KeyError):raise AdapterIncompatible('Invalid MOSS ReLoRA materialization declaration')
+    from .partition_global import read_payload,NAME as GLOBAL_NAME
+    global_payload=read_payload(file.metadata,file.tensors)
     groups=normalise_lora_state_dict(file.tensors)
     if marker and any(group.algorithm!='lora' or group.weight_decompose for group in groups.values()):
         raise AdapterIncompatible('MOSS materialized ReLoRA requires ordinary LoRA tensors')
     allowed=set(groups)|{block_name(path) for path in groups}
+    if global_payload is not None:allowed.add(GLOBAL_NAME)
     for key,value in file.unet_layer_weights.items():
         if key not in allowed or isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value):
             raise AdapterIncompatible('MOSS layer weights require a declared module path/block and finite numeric strength')
@@ -98,10 +101,39 @@ def make_session(resolve_path,warn,*,base_latent=None):
             warn('MOSS adapter has no branches in the enabled components','lora_no_targets')
             return None
         return f'MOSS adapter has no matching targets ({counts.mismatched} shape mismatches)'
-    return AdapterSession(resolve_path=resolve_path,warn=warn,architecture='moss_image',
+    return MossAdapterSession(resolve_path=resolve_path,warn=warn,architecture='moss_image',
         label='MOSS-Image adapter',prepare_file=prepare_file,base_latent=base_latent,
         count_declared_branches=count,describe_zero_targets=zero)
 
 
 def component(model):
     return AdapterComponent(name='transformer',module=model,iter_targets=iter_slots,build_branch=build_branch)
+
+
+class MossAdapterSession(AdapterSession):
+    def __init__(self,**kwargs):
+        super().__init__(**kwargs);self._moss_global_owned=[];self._moss_step=None
+
+    def load(self,configs,components):
+        result=super().load(configs,components)
+        if not self._moss_global_owned:self._moss_step=None
+        elif self._moss_step is not None:super().set_step(*self._moss_step)
+        return result
+
+    def set_step(self,current_step,total_steps):
+        super().set_step(current_step,total_steps);self._moss_step=(current_step,total_steps)
+
+    def global_file_active(self,file):
+        if not file.apply_to_unet or not file.strength:return False
+        if file.step_range is None or self._moss_step is None:return True
+        current,total=self._moss_step
+        start,end=(int(value/1000*total) for value in file.step_range)
+        return start<=current<=end
+
+    def file_active(self,file):
+        return super().file_active(file) or any(entry['file'] is file and entry['active']() for entry in self._moss_global_owned)
+
+    def execution_signature(self,component_names=None):
+        signature=super().execution_signature(component_names)
+        if component_names is not None and 'transformer' not in component_names:return signature
+        return signature+tuple((id(entry['module']),'global:'+entry['file'].branch_name,entry['active']()) for entry in self._moss_global_owned)

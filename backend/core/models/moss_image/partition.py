@@ -151,7 +151,7 @@ class Execution:
             prediction=self.trainer.transformer(_crop(states,region.input),times,text,mask,
                 control=self.control,control_images=None if images is None else _crop(images,region.input,16),
                 control_strength=self.strength,partition=Coordinates(self.plan.full_height,self.plan.full_width,region.input),
-                **({} if not hasattr(self.model,'moss_partition_global_adapter') else dict(full_canvas=states))).sample.float()
+                **({} if not (hasattr(self.model,'moss_partition_global_adapter') or getattr(self.model,'_moss_global_generation',None)) else dict(full_canvas=states))).sample.float()
         feature=take_repa_tap(self.trainer) if self.repa else prediction.new_empty(0)
         if self.repa and tap.grid!=(region.input.height,region.input.width):raise ValueError('MOSS partition REPA grid disagrees with native tokens')
         return prediction,feature

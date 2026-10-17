@@ -6410,6 +6410,31 @@ paths:
                   multi_noise_timesteps: 2
                   gradient_accumulation_steps: 4
                   sample_every: 0
+              moss_partition_global_lora:
+                summary: MOSS native partition LoRA with source-bound global-summary payload
+                value:
+                  training_method: lora
+                  base_model_path: <PRIVATE_PATH>
+                  run_name: moss-global-lora
+                  dataset_configs: [{dataset_id: 1}]
+                  total_steps: 1000
+                  train_unet: true
+                  train_text_encoder: false
+                  weight_dtype: bf16
+                  training_dtype: bf16
+                  lora_dtype: fp32
+                  vae_dtype: fp32
+                  mixed_precision: false
+                  optimizer: adamw
+                  gradient_checkpointing: true
+                  gradient_accumulation_steps: 4
+                  multi_noise_timesteps: 2
+                  dit_partition_training_enabled: true
+                  dit_partition_global_adapter_enabled: true
+                  dit_partition_global_rank: 64
+                  dit_partition_global_tokens: 16
+                  qwen_full_kv_query_chunk_tokens: 512
+                  sample_every: 0
               moss_partition_global_full:
                 summary: MOSS native Full partition training with restored full-canvas global summaries
                 value:
@@ -27901,7 +27926,7 @@ components:
         dit_partition_global_adapter_enabled:
           type: boolean
           default: false
-          description: Enable the architecture adapter's trainable full-canvas summary path when supported. MOSS currently requires native Full partition training and train_unet=true, preserves FP32 summary weights, and applies the restored branch during tiled/full-frame execution. MOSS LoRA/ReLoRA/Control payload restoration is pending. Anima requires full_finetune, partition training and train_unet; invalid combinations return 422 before configuration is written. Its global weights are saved with the full checkpoint and used in generation.
+          description: Enable the architecture adapter's trainable full-canvas summary path when supported. MOSS requires native Full or LoRA partition training and train_unet=true. FP32 summaries restore in tiled/full-frame execution. LoRA carries a source-bound full payload and applies its output difference with LoRA strength/window; ReLoRA/Control remain pending. Anima requires full_finetune, partition training and train_unet; invalid combinations return 422 before configuration is written. Its global weights are saved with the full checkpoint and used in generation.
         dit_partition_global_rank:
           type: integer
           minimum: 1
@@ -27991,7 +28016,7 @@ components:
           nullable: true
           default: null
           deprecated: true
-          description: Add a trainable low-rank full-canvas summary path to complete-coverage partition training. MOSS supports native Full only and restores the saved FP32 adapter during full-frame generation; LoRA/ReLoRA/Control payload restoration is pending.
+          description: Add a trainable low-rank full-canvas summary path to complete-coverage partition training. MOSS supports native Full/LoRA and restores FP32 summaries during full-frame generation; LoRA output deltas bind the original summary source. ReLoRA/Control payload restoration is pending.
         qwen_partition_global_rank:
           type: integer
           minimum: 1
@@ -28007,7 +28032,7 @@ components:
           nullable: true
           default: null
           deprecated: true
-          description: Number of learned full-canvas summary tokens exposed to every target region. MOSS currently accepts global summaries with native Full partition training only; LoRA/ReLoRA/Control payload restoration is pending.
+          description: Number of learned full-canvas summary tokens exposed to every target region. MOSS accepts native Full or LoRA partition training; LoRA summary payloads bind the original summary source and support strength/window/unload. ReLoRA/Control payload restoration is pending.
         qwen_convrot_training_forward:
           type: string
           enum: [auto, cached_bf16, prefetch_bf16, transient_bf16, dequant]

@@ -41,6 +41,8 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
             count+=1
         from core.models.moss_image.topology_adapter import register_gates
         register_gates(self,lora_layers)
+        from core.models.moss_image.partition_global import register_training
+        count+=register_training(self,lora_layers)
         return count
 
     def apply_lora_to_text_encoders(self,lora_layers):
@@ -65,11 +67,13 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
         from core.models.moss_image.topology_adapter import retired,RETIRED
         from core.models.moss_image.text_adapters import ownership
         from api.param_defaults import TRAINING_DEFAULTS
+        from core.models.moss_image.partition_global import payload_metadata
+        global_metadata=payload_metadata(self.trainer)
         text=bool(getattr(self.trainer,'train_text_encoder',self.trainer.config.get('train_text_encoder',TRAINING_DEFAULTS['train_text_encoder'])))
         dit=any(self.lora_components.get(name) in (LORA_COMPONENT_UNET,LORA_COMPONENT_ADAPTER) for name in lora_layers)
         return {**(model_topology_metadata(self.trainer.transformer) if dit else {}),RETIRED:json.dumps(retired(self.trainer.transformer) if dit else []),
                 'moss_parent_lora_base_sha256':getattr(self.trainer,'_moss_parent_lora_base_digest',''),
-                'model_type':'moss_image','moss_dit_lora':str(dit).lower(),
+                'model_type':'moss_image','moss_dit_lora':str(dit).lower(),**global_metadata,
                 **({'moss_text_base_sha256':self.trainer._moss_text_base_sha256,
                     'moss_text_scope':json.dumps(ownership(self.trainer),sort_keys=True)} if text else {}),
                 'moss_lora_layout':'paths-v2' if text else 'paths-v1','step':str(step),'epoch':str(epoch),

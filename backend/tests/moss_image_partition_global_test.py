@@ -88,7 +88,7 @@ def test_full_public_create_edit_and_yaml(tmp_path,monkeypatch):
     test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,'full_finetune',extra_training_options=OPTIONS)
 
 
-@pytest.mark.parametrize('method',['lora','relora','controlnet'])
+@pytest.mark.parametrize('method',['relora','controlnet'])
 def test_adapter_payload_methods_refuse_until_restoration_is_implemented(method):
     from core.models.moss_image.training_options import preflight_training
     with pytest.raises(ValueError,match='global-summary'):preflight_training(OPTIONS,method=method)

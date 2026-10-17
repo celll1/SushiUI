@@ -310,6 +310,9 @@ class LoRATrainer(BaseTrainer):
             if 'step' in metadata:
                 step = int(metadata['step'])
 
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.partition_global import prepare_resume as prepare_global_resume
+            prepare_global_resume(self,checkpoint_path)
         if getattr(self,'is_moss_image',False) and int(metadata.get('moss_relora_merges','0'))>0:
             if not hasattr(self,'relora_merge_every'):
                 raise ValueError('Merged MOSS ReLoRA checkpoints require the ReLoRA trainer for continuation')

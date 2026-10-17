@@ -41,6 +41,8 @@ def register_gates(adapter,layers):
 def prepare_resume(trainer,path):
     from safetensors import safe_open
     with safe_open(str(path),framework='pt',device='cpu') as handle:metadata=handle.metadata() or {}
+    from .partition_global import prepare_resume as prepare_global_resume
+    prepare_global_resume(trainer,path)
     from api.param_defaults import TRAINING_DEFAULTS
     selected=bool(getattr(trainer,'train_text_encoder',trainer.config.get('train_text_encoder',TRAINING_DEFAULTS['train_text_encoder'])))
     if selected != (metadata.get('moss_lora_layout')=='paths-v2'):
@@ -141,17 +143,24 @@ def load_session(session,configs,model,component,extra_components=()):
             raise ValueError('MOSS TE adapter requires a loaded text encoder component')
     structural=[file for file in files if not text_only(file.metadata,file.tensors)]
     transaction=TopologyTransaction(model,structural)
+    from .partition_global import GenerationTransaction
+    global_transaction=GenerationTransaction(session,files,model,transaction.required)
     components=[component,*extra_components]
     session.load(files,components)
+    restore_execution=None
     try:
         transaction.install()
         from .relora_materialization import install_execution
         restore_execution=install_execution(session,files,components)
+        global_transaction.install()
     except BaseException:
+        global_transaction.restore()
+        if restore_execution is not None:restore_execution()
         transaction.restore()
         session.unload(components);raise
     session.own_cleanup(component,transaction.restore)
     session.own_cleanup(component,restore_execution)
+    session.own_cleanup(component,global_transaction.restore)
 
 
 def text_only(metadata,keys):

@@ -1,5 +1,7 @@
 # MOSS native Full global summaries (2026-10-18)
 
+This records the Full phase at `381ae0b9`. Subsequent [LoRA payload support](MOSS_IMAGE_PARTITION_GLOBAL_LORA_2026_10.md) extends that boundary; its results are recorded separately.
+
 This phase connects the six existing canonical/legacy global-summary controls to native Full partition training. LoRA/ReLoRA/Control ownership and adapter-payload generation transactions remain required work and are still refused. The broader MOSS integration goal remains incomplete.
 
 | Surface | Implemented / evidence | Boundary |

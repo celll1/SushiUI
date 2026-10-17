@@ -18,10 +18,11 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
     from api.param_defaults import GENERATION_DEFAULTS as D
     from .inference_cache import normalize as normalize_caches,TrajectoryCache
     cache_options=normalize_caches(cache_params,depth=len(model.layers))
-    global_adapter=getattr(model,'moss_partition_global_adapter',None)
+    from .partition_global import describe as describe_global,record_application
     if receipt is not None:
         receipt.pop('global_summary',None)
-        if global_adapter is not None:receipt['global_summary']=dict(declaration=global_adapter.declaration(),applied=False)
+        global_record=describe_global(model)
+        if global_record is not None:receipt['global_summary']=global_record
     from .sampling import validate_sampling,prepare_schedule,make_solver,schedule_start
     sampler=D['sampler'] if sampler is None else sampler
     schedule_type=D['schedule_type'] if schedule_type is None else schedule_type
@@ -91,7 +92,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
             nonlocal evaluations
             value,actual=caches.predict((role,stage,tuple(skips),paired),sigma,forward)
             evaluations+=int(actual)
-            if receipt is not None and actual and global_adapter is not None:receipt['global_summary']['applied']=True
+            if receipt is not None and actual:record_application(model,receipt.get('global_summary'))
             if receipt is not None and actual and paired:receipt['nag']['paired_evaluations']+=1
             return value
         conditional=evaluate('positive',(),lambda:model(latents,time,positive,positive_mask,**control_kwargs,**nag_kwargs).sample.float(),nag_active)

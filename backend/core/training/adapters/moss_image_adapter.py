@@ -11,6 +11,7 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
 
     @property
     def owns_hybrid_payload(self):
+        if hasattr(self.trainer,'relora_merge_every'):return bool(self.trainer.train_unet)
         return bool(self.trainer.train_unet or self.trainer.config.get('train_adapter') is True)
     def apply_lora_to_unet(self,lora_layers):
         if (getattr(self.trainer.transformer,'_residual_unet_spec',None) or {}).get('parent_grid') and not hasattr(self.trainer,'_moss_parent_lora_base_digest'):

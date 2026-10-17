@@ -64,13 +64,13 @@ def preflight_training(config,*,method):
         if artifact_is_packed(path):
             raise ValueError('MOSS DoRA requires a floating base checkpoint; ConvRot direction/norm training is not connected')
     source=artifact_topology(path) if path and method!='full_finetune' else None
-    owns_body=bool(config.get('train_unet',D['train_unet']) or config.get('train_adapter') is True)
-    if method=='relora' and owns_body and (source or config.get('dit_rewiring_spec') or {}).get('method')=='hybrid_unet_ssdit':
+    owns_dit=bool(config.get('train_unet',D['train_unet']))
+    if method=='relora' and owns_dit and (source or config.get('dit_rewiring_spec') or {}).get('method')=='hybrid_unet_ssdit':
         raise ValueError('MOSS ReLoRA cannot own a hybrid full-module payload')
     if method=='lora' and (source or {}).get('parent_grid'):
         if config.get('dit_rewiring_mode',D['dit_rewiring_mode'])!='inherit' or config.get('dit_rewiring_spec') not in (None,source):
             raise ValueError('MOSS parent LoRA requires the equipped checkpoint topology without edits')
-    if method=='relora' and owns_body and source is not None and not source.get('parent_grid'):
+    if method=='relora' and owns_dit and source is not None and not source.get('parent_grid'):
         raise ValueError('MOSS ReLoRA requires native topology or an equipped parent checkpoint')
     if method=='controlnet':
         for key in ('lllite_rank','lllite_conditioning_channels'):

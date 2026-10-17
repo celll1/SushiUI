@@ -179,3 +179,15 @@ def export_cumulative(adapter,layers):
         output[name+'.lora_up.weight']=torch.cat(up,1).contiguous()
         output[name+'.alpha']=torch.tensor(float(rank))
     return output
+
+
+def frozen_caption_recipe(trainer):
+    if (not hasattr(trainer,'relora_merge_every') or trainer.train_unet
+            or trainer.config.get('train_adapter') is not True):return None
+    spec=getattr(trainer.transformer,'_residual_unet_spec',None)
+    # Pure parent continuation already binds its original equipped base.
+    if spec is None or spec.get('parent_grid') and spec['method']!='hybrid_unet_ssdit':return None
+    from .text_adapters import ownership
+    conditioner=getattr(trainer,'_moss_external_conditioner_cache_recipe',None) or getattr(trainer,'_moss_frozen_text_recipe',None)
+    return dict(format='frozen-caption-relora-v1',base_sha256=trainer._moss_relora_base_digest,
+        topology=spec,scope=ownership(trainer),conditioner=conditioner)

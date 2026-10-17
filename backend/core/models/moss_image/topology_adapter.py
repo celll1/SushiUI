@@ -34,6 +34,7 @@ def register_gates(adapter,layers):
     if view is not None:
         from core.training.adapters.base_adapter import LORA_COMPONENT_UNET
         view.requires_grad_(bool(adapter.trainer.train_unet))
+        if not adapter.owns_hybrid_payload:return
         adapter.register_lora_layer(layers,NAME,FullModulePayload(view),LORA_COMPONENT_UNET)
 
 

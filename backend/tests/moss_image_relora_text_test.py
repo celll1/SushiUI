@@ -177,7 +177,7 @@ def test_cumulative_text_windows_use_production_generation(tmp_path,monkeypatch,
     timeline.test_production_switches_actual_context_and_keeps_phase_residency(tmp_path,operation,'heun','karras')
 
 
-@pytest.mark.parametrize('change',[dict(train_unet=True),dict(train_adapter=True),dict(train_text_encoder=False),
+@pytest.mark.parametrize('change',[dict(train_unet=True),dict(train_text_encoder=False),
     dict(dit_rewiring_mode='configure'),dict(architecture='anima')])
 def test_frozen_hybrid_relora_gate_does_not_enable_other_ownership(tmp_path,change):
     from moss_image_training_public_test import package

@@ -11,7 +11,7 @@ from moss_image_control_training_test import dataset,train
 
 def owner(root,folder,role='joint',*,gas=3,every=2,unit='steps',resume=None,extra=None):
     from core.training.relora_trainer import ReLoRATrainer
-    dit,bridge,text={'dit':(True,False,False),'bridge':(False,True,False),'text':(False,False,True),'joint':(True,True,True)}[role]
+    dit,bridge,text={'dit':(True,False,False),'bridge':(False,True,False),'text':(False,False,True),'caption_text':(False,True,True),'joint':(True,True,True)}[role]
     config=dict(seed=17,train_adapter=bridge,gradient_checkpointing=True,gradient_accumulation_steps=gas,
         cfg_uncond_drop_rate=.4,cfg_uncond_drop_per_mnt=True,text_encoding_mode='onthefly_gpu' if text else 'swap_onthefly')
     config.update(extra or {})

@@ -40,6 +40,9 @@ class MossImageArchHandler(ArchHandler):
         from core.models.moss_image.relora_accumulation import recipe as accumulation_recipe
         accumulation=accumulation_recipe(trainer)
         if accumulation is not None:value=dict(value or {},relora_accumulation=accumulation)
+        from core.models.moss_image.relora import frozen_caption_recipe
+        caption=frozen_caption_recipe(trainer)
+        if caption is not None:value=dict(value or {},frozen_caption_relora=caption)
         return value
 
     pixel_align=16

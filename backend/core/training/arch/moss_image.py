@@ -18,6 +18,8 @@ class MossImageArchHandler(ArchHandler):
     consumes_reconstruction_loss_weight=True
     consumes_crop_decode_loss=True
     consumes_control_crop_decode_loss=True
+    supplies_predicted_latent=True
+    supplies_control_predicted_latent=True
 
     def __init__(self,trainer=None):
         super().__init__(trainer)

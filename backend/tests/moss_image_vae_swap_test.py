@@ -146,7 +146,8 @@ def test_inherited_codec_adapter_training_and_generation(trained_swap,tmp_path,m
     elif method=='relora':owner=ReLoRATrainer(**options,lora_rank=2,lora_alpha=2,relora_merge_every=1,restart_warmup_steps=0)
     else:owner=LoRATrainer(**options,lora_rank=2,lora_alpha=2,weight_decompose=decompose)
     metrics=[]
-    if crop_options:
+    crop_active=bool(crop_options and crop_options.get('crop_decode_loss_enable') and crop_options.get('crop_decode_loss_weight',0)>0)
+    if crop_active:
         native_metric=owner.log_extra_metric
         def metric(name,value):
             metrics.append(name)
@@ -155,7 +156,7 @@ def test_inherited_codec_adapter_training_and_generation(trained_swap,tmp_path,m
     owner.train([data],num_epochs=1,total_steps=1,batch_size=1,save_every_n_steps=1,
         sample_every_n_steps=0,sample_prompts=[],enable_bucketing=False,base_resolutions=[32],
         text_encoding_mode='swap_onthefly',latent_encoding_mode='swap_onthefly',**(crop_options or {}))
-    if crop_options:assert 'crop_decode_loss' in metrics and 'crop_decode_grad_norm_ratio' in metrics
+    if crop_active:assert 'crop_decode_loss' in metrics and 'crop_decode_grad_norm_ratio' in metrics
     artifact=next(owner.output_dir.glob('*step_000001.safetensors'))
     if method=='controlnet':
         control=MossImageControl.load(artifact,owner.transformer.config,topology=owner.transformer._residual_unet_spec,

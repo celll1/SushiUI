@@ -6,8 +6,7 @@ from api.param_defaults import TRAINING_DEFAULTS as D
 UNCONNECTED_FLAGS=('train_text_encoder','train_image_encoder','train_vision_encoder','use_reference_images',
     'repa_enable','tread_enable','blockskip_enable','dit_partition_training_enabled',
     'dit_partition_global_adapter_enabled','qwen_partition_training_enabled',
-    'qwen_partition_global_adapter_enabled','qwen_cfg_null_sigma_schedule',
-    'debug_latents','convergence_diagnostics_enable')
+    'qwen_partition_global_adapter_enabled','qwen_cfg_null_sigma_schedule')
 
 
 def artifact_topology(path):
@@ -127,6 +126,15 @@ def preflight_training(config,*,method):
         if resolve_vae_swap_source(config) and config.get('vae_swap_token_policy',D['vae_swap_token_policy'])=='preserve_nd':topology=None
         from .block_offload import validate_mutable_topology
         validate_mutable_topology(topology)
+    for key in ('debug_latents','convergence_diagnostics_enable'):
+        if type(config.get(key,D[key])) is not bool:raise ValueError(f'MOSS {key} must be boolean')
+    for enabled,key in (('debug_latents','debug_latents_every'),('convergence_diagnostics_enable','convergence_diagnostics_interval')):
+        if config.get(enabled,D[enabled]) and (type(config.get(key,D[key])) is not int or config.get(key,D[key])<0):raise ValueError(f'MOSS {key} must be a nonnegative integer')
+    if config.get('debug_latents',D['debug_latents']) and config.get('qwen_debug_latent_view',D['qwen_debug_latent_view']) not in ('latent','pixel'):
+        raise ValueError('MOSS debug latent view must be latent or pixel')
+    if config.get('convergence_diagnostics_enable',D['convergence_diagnostics_enable']):
+        steps=config.get('sample_steps',D['sample_steps'])
+        if type(steps) is not int or steps<1:raise ValueError('MOSS diagnostic sample_steps must be a positive integer')
     validate_crop_options(config)
     from .regularization import validate as validate_regularization
     validate_regularization(config)

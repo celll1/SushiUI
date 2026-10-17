@@ -28,6 +28,8 @@ VERIFIED={'dit_gradient_checkpointing_blocks','moss_image_max_sequence_length','
 
 
 def classify(key):
+    if key in {'debug_latents','debug_latents_every','qwen_debug_latent_view','convergence_diagnostics_enable','convergence_diagnostics_interval'}:
+        return 'conditional_diagnostics','Five existing controls. Detached first-item packed snapshots and deferred FP32 codec previews; paired clean/noisy/text/Control state drives conditional Euler diagnostics, never unrelated preview references. Six metrics, three images and provenance receipts; interval crossings run at completed MNT batch boundaries independently of previews, depth uses sample_steps. RNG, modes, residency and mutable optimizer/gradients restored. CPU/CUDA oracles, failure/cancel checks, inherited codecs and eight mutable method/topology continuations; official packed SFT 512px two updates. Diagnostic timing/targets are explicit; no convergence or quality guarantee.'
     if key=='regularization_type' or key.startswith(('snr_regularization_','snr_timestep_','snr_penalty_','energy_')):
         return 'conditional_regularization','Eight existing controls; none/SNR/Energy/both. Shared latent moment/norm penalties on recovered x0, outer2x2 unpack before channel variance, native sigma adaptive weighting. No decode. Strict active-option validation, SSOT defaults, direct trainer/runner/API/YAML and synchronized UI toggles. CPU/CUDA objective/gradient and native/parent/swapped continuation; eight mutable Full/LoRA/ReLoRA/Control paths. Zero-energy subgradient is finite; official packed SFT 512px two LoRA updates preserve frozen DiT/VAE hashes. Quality/convergence unaccepted.'
     if key.startswith('crop_decode_loss_'):

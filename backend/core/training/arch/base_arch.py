@@ -578,6 +578,8 @@ class ArchHandler(ABC):
 
     #: Whether the diagnostics gate produces a decoder-domain x0; crop loss alone does not imply this.
     supplies_predicted_latent: bool = False
+    #: Native Control forwards can supply their own paired diagnostics.
+    supplies_control_predicted_latent: bool = False
 
     #: At which stage this architecture can build the SAME null condition its
     #: inference CFG uncond branch uses, or ``None`` when it cannot build one at

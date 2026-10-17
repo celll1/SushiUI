@@ -73,7 +73,7 @@ def train_step(trainer,ctx):
         guided=guidance.loss(trainer,plan,prediction,target,null_prediction,sigma,reduction='none')
         if guided is not None:per_item=guided
     prediction_loss=per_item.mean()
-    from core.training.ops.crop_decode_loss import crop_decode_loss_active
+    from core.training.ops.crop_decode_loss import crop_decode_loss_active,crop_decode_or_x0_capture_needed
     crop_active=crop_decode_loss_active(trainer)
     snr_regularization_loss=getattr(trainer,'snr_regularization_loss',None)
     energy_regularization_loss=getattr(trainer,'energy_regularization_loss',None)
@@ -95,7 +95,7 @@ def train_step(trainer,ctx):
             if not torch.isfinite(penalty):raise ValueError(f'MOSS {name} regularization is nonfinite')
             loss=loss+penalty
             if hasattr(trainer,'log_extra_metric'):trainer.log_extra_metric(name+'_regularization_loss',penalty.detach())
-    if crop_active:
+    if crop_decode_or_x0_capture_needed(trainer):
         from core.models.components.vae_registry import _unpack_2x2
         from core.training.ops.crop_decode_loss import compute_crop_decode_loss
         # Native packing is undone before shared normalization and crop geometry.
@@ -105,6 +105,10 @@ def train_step(trainer,ctx):
                 velocity_sign=MossImageArchHandler.velocity_sign,predicted_latent=_unpack_2x2(recovered),
                 main_loss=loss,gradient_reference=prediction)
         if auxiliary is not None:loss=loss+auxiliary
+    from core.models.moss_image.training_debug import capture
+    capture(trainer,ctx,clean=clean,noisy=noisy,prediction=prediction,target=target,recovered=recovered,sigma=sigma,
+        per_item=(1-weight)*per_item+weight*per_item_recon,reconstruction=per_item_recon,loss=loss,
+        null_prediction=null_prediction,plan=plan)
     if getattr(trainer,'_collect_concept_sample_loss',False):
         trainer._pending_concept_sample_loss=((1-weight)*per_item+weight*per_item_recon).detach()
     trainer._last_loss_per_sample=per_item.detach()

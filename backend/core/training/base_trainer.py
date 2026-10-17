@@ -2417,21 +2417,14 @@ def crop_decode_loss_is_consumed(trainer, arch_name: str) -> bool:
     return bool(getattr(arch_handler,'consumes_crop_decode_loss',False))
 
 
-def predicted_latent_is_supplied(trainer, arch_name: str) -> bool:
-    """Whether this run's forward reaches the producer of the diagnostics' x_0.
-
-    Control diagnostics remain unwired, including native Control forwards that
-    consume crop loss. Other runs use the ArchHandler declaration via
-    ``supplies_predicted_latent``; the registry is only the fallback for a
-    trainer that has not bound one yet.
-    """
-    if bool(getattr(trainer, "use_condition_images", False)):
-        return False
-    arch_handler = getattr(trainer, "arch", None)
+def predicted_latent_is_supplied(trainer,arch_name: str) -> bool:
+    """Whether this run's actual forward supplies a decoder-domain x0."""
+    arch_handler=getattr(trainer,'arch',None)
     if arch_handler is None:
         from core.training.arch import ARCH_REGISTRY
-        arch_handler = ARCH_REGISTRY.get(arch_name)
-    return bool(getattr(arch_handler, "supplies_predicted_latent", False))
+        arch_handler=ARCH_REGISTRY.get(arch_name)
+    if bool(getattr(trainer,'use_condition_images',False)) and not getattr(arch_handler,'supplies_control_predicted_latent',False):return False
+    return bool(getattr(arch_handler,'supplies_predicted_latent',False))
 
 
 def resolve_run_seed(configured: Any) -> Tuple[int, bool]:
@@ -12338,7 +12331,8 @@ class BaseTrainer(ABC):
             from core.training.arch.base_arch import TrainStepContext
             ctx=TrainStepContext(latents=mnt_latents,text_embeddings=mnt_text_embeddings,
                 attention_mask=mnt_attention_mask,timesteps=timesteps,cfg_drop_mask=cfg_drop_mask,
-                use_condition_images=use_condition_images,condition_images=condition_images_batch)
+                use_condition_images=use_condition_images,condition_images=condition_images_batch,
+                debug_save_path=debug_save_path,debug_captions=batch_captions,debug_reference_image_paths=batch_reference_paths)
             loss,pred_loss,recon_loss=self.arch.train_step(self,ctx)
         elif getattr(self, "is_ming_image_01", False):
             from core.models.ming_image_01.training_data import native_step_batch
@@ -12721,7 +12715,10 @@ class BaseTrainer(ABC):
         # Free computation graph
         del loss, loss_for_backward, pred_loss, recon_loss
 
-        if getattr(self, "is_minit2i", False):
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.training_debug import flush
+            flush(self)
+        elif getattr(self, "is_minit2i", False):
             try:
                 from core.training.ops.minit2i_ops import flush_pending_debug_previews
                 flush_pending_debug_previews(self)
@@ -13889,6 +13886,9 @@ class BaseTrainer(ABC):
           - diag_cell_periodicity_power: Spatial autocorrelation at lag 8 (grid artifact)
           - diag_trajectory_gap: Discrepancy between single-step and rollout errors
         """
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.training_debug import run
+            return run(self,current_step,rollout_sample,reference_image_path)
         try:
             import torchvision.transforms.functional as TF
             from core.training.diagnostics.convergence_stats import (
@@ -15925,10 +15925,10 @@ class BaseTrainer(ABC):
         multi_noise_mode: str = "independent",
         trajectory_blend_alpha: float = 0.7,
         timestep_sampling_config: Optional[Dict[str, Any]] = None,
-        debug_latents: bool = False,
-        debug_latents_every: int = 50,
-        convergence_diagnostics_enable: bool = False,
-        convergence_diagnostics_interval: int = 100,
+        debug_latents: bool = _TRAINING_DEFAULTS["debug_latents"],
+        debug_latents_every: int = _TRAINING_DEFAULTS["debug_latents_every"],
+        convergence_diagnostics_enable: bool = _TRAINING_DEFAULTS["convergence_diagnostics_enable"],
+        convergence_diagnostics_interval: int = _TRAINING_DEFAULTS["convergence_diagnostics_interval"],
         crop_decode_loss_enable: bool = False,
         crop_decode_loss_weight: float = 0.0,
         crop_decode_loss_margin_cells: int = 16,
@@ -16006,7 +16006,8 @@ class BaseTrainer(ABC):
             from core.models.moss_image.training_options import preflight_trainer
             preflight_trainer(self,gradient_accumulation_steps=gradient_accumulation_steps,
                 latent_encoding_mode=latent_encoding_mode,
-                debug_latents=debug_latents,crop_decode_loss_enable=crop_decode_loss_enable,
+                debug_latents=debug_latents,debug_latents_every=debug_latents_every,
+                convergence_diagnostics_interval=convergence_diagnostics_interval,sample_steps=sample_steps,crop_decode_loss_enable=crop_decode_loss_enable,
                 crop_decode_loss_weight=crop_decode_loss_weight,crop_decode_loss_metric=crop_decode_loss_metric,
                 crop_decode_loss_margin_cells=crop_decode_loss_margin_cells,crop_decode_loss_out_cells=crop_decode_loss_out_cells,
                 crop_decode_loss_snr_range=crop_decode_loss_snr_range,
@@ -16084,6 +16085,11 @@ class BaseTrainer(ABC):
         self._diag_gt_img: Optional[Image.Image] = None
         self._diag_gt_latent: Optional[torch.Tensor] = None
         self._last_predicted_latent: Optional[torch.Tensor] = None
+        if getattr(self,"is_moss_image",False):
+            self._moss_diagnostic_pair=None
+            self._moss_diagnostic_last_due=0
+            self._pending_moss_debug=None
+            self._moss_diagnostic_steps=sample_steps
         _arch_name = getattr(getattr(self, "arch", None), "name", "")
         if self.convergence_diagnostics_enable:
             # The rollout-side metrics run on any run that samples; the two that
@@ -16097,7 +16103,7 @@ class BaseTrainer(ABC):
                        else f"architecture '{_arch_name or 'unknown'}' reaches no x0 producer")
                     + ")")
             _diag_p0 = self._sample_prompts[0] if self._sample_prompts else {}
-            if not (_diag_p0.get("condition_image_path") or _diag_p0.get("reference_image_path")):
+            if not getattr(self,"is_moss_image",False) and not (_diag_p0.get("condition_image_path") or _diag_p0.get("reference_image_path")):
                 _diag_missing.append(
                     "GT roundtrip companion + diag_pixel_luminance_err + diag_latent_* "
                     "(the first sample prompt carries no condition/reference image to "
@@ -21343,6 +21349,18 @@ class BaseTrainer(ABC):
                             self._live_sample_revision = next_revision
                         except (KeyError, TypeError, ValueError, OSError) as exc:
                             print(f"{self.log_prefix} WARNING: live sample settings rejected: {exc}")
+
+                    if getattr(self,'is_moss_image',False) and self.convergence_diagnostics_enable:
+                        self._moss_diagnostic_steps=sample_steps
+                        self._moss_diagnostic_progress=progress_callback
+                        self._moss_diagnostic_progress_started=False
+                        try:
+                            self._run_convergence_diagnostics(global_step)
+                        finally:
+                            self._moss_diagnostic_progress=None
+                            if self._moss_diagnostic_progress_started and progress_callback:
+                                try:progress_callback(phase='training',step=global_step,total=actual_total_steps,epoch=epoch,loss=mnt_loss_value)
+                                except Exception as error:print(f'{self.log_prefix} WARNING: diagnostic progress callback failed: {error}')
 
                     # Generate sample
                     # Also generate at step 0 to verify base model output

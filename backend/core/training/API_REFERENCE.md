@@ -2145,3 +2145,25 @@ decode is needed; existing per-sample flow metrics retain their previous meaning
 and the weighted penalties have separate metrics. Shared Energy norm calculation
 now uses a finite zero-norm subgradient. Image quality/convergence is unaccepted.
 See `docs/audits/MOSS_IMAGE_REGULARIZATION_2026_10.md`.
+
+
+MOSS consumes `debug_latents`, `debug_latents_every`, `qwen_debug_latent_view`,
+`convergence_diagnostics_enable` and `convergence_diagnostics_interval`.
+Debug dumps preserve outer2x2-packed normalized BCHW tensors, native time1000*sigma,
+noise-minus-clean velocity, recovered x0, actual CFG-null role and caption context.
+Pixel mode decodes target/noisy/x0 (and selected null teacher if present) after
+backward with frozen FP32 codec execution and restored residency/RNG/modes.
+
+Diagnostics snapshot one detached first item from the last completed training
+microbatch: its clean/noisy latents, actual text/mask and paired Control image.
+At the first completed MNT batch boundary crossing an interval, independently of
+scheduled previews, an isolated conditional-Euler solve starts at that exact
+exposure. `sample_steps` controls its depth and must be positive; interval0
+suppresses evaluation. The three companion images and six shared metrics use
+this training target, never an unrelated preview reference. Single x0 is the
+training-forward prediction before its update; the rollout uses diagnostic-time
+weights. JSON receipts retain actual/due steps, sigma, target and timing roles.
+Thus trajectory gap also spans any intervening optimizer update. This is a
+monitoring signal, not convergence or quality acceptance. Diagnostic progress
+uses the shared sampling channel and returns to training; cancellation is polled
+per Euler stage. See `docs/audits/MOSS_IMAGE_DIAGNOSTICS_2026_10.md`.

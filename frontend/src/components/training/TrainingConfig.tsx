@@ -379,8 +379,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const referenceImageInputRefs = useRef<Record<number, HTMLInputElement | null>>({});
 
   // Debug options (Phase 3f: migrated to params)
-  const debugLatents = params.debug_latents ?? false;
-  const debugLatentsEvery = params.debug_latents_every ?? 50;
+  const debugLatents = params.debug_latents ?? DEFAULT_PARAMS.debug_latents!;
+  const debugLatentsEvery = params.debug_latents_every ?? DEFAULT_PARAMS.debug_latents_every!;
 
   // Reference image conditioning — Phase 3k: migrated to params
   const useReferenceImages = params.use_reference_images ?? false;
@@ -8288,14 +8288,18 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <label className="text-sm text-gray-300">Convergence Diagnostics</label>
               <input
                 type="checkbox"
-                checked={params.convergence_diagnostics_enable ?? false}
+                checked={params.convergence_diagnostics_enable ?? DEFAULT_PARAMS.convergence_diagnostics_enable}
                 onChange={(e) => updateParam("convergence_diagnostics_enable", e.target.checked)}
                 className="rounded bg-gray-700 border-gray-600 text-blue-600 focus:ring-blue-500"
               />
             </div>
             <p className="text-xs text-gray-400 mt-1">
-              Measures drift/graying and 8px grid noise without altering training dynamics. Saves 3 companion images (single-step x0, rollout, GT roundtrip) and records diagnostic metrics.
+              {isMossImageModel ? "Uses paired training latents and a conditional Euler rollout from the same exposure. Runs at completed batch boundaries, independently of previews. Rollout depth follows sample steps; timing and target provenance are saved with the metrics." : "Measures drift/graying and 8px grid noise without altering training dynamics. Saves 3 companion images (single-step x0, rollout, GT roundtrip) and records diagnostic metrics."}
             </p>
+            {isMossImageModel && <label className="block text-xs text-gray-400 mt-2">
+              Diagnostic interval (0 disables)
+              <input type="number" min="0" value={params.convergence_diagnostics_interval ?? DEFAULT_PARAMS.convergence_diagnostics_interval} onChange={(e) => updateParam("convergence_diagnostics_interval", Number.isFinite(e.target.valueAsNumber) ? Math.trunc(e.target.valueAsNumber) : DEFAULT_PARAMS.convergence_diagnostics_interval)} className="ml-2 w-24 rounded bg-gray-800 text-gray-200" />
+            </label>}
           </div>
 
           {/* Native MOSS Control shares its architecture training loss. */}
@@ -8865,7 +8869,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 type="number"
                 min="0"
                 value={debugLatentsEvery}
-                onChange={(e) => updateParam("debug_latents_every", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("debug_latents_every", 50); }}
+                onChange={(e) => updateParam("debug_latents_every", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("debug_latents_every", DEFAULT_PARAMS.debug_latents_every); }}
                 className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-sm focus:outline-none focus:border-blue-500"
                 placeholder="e.g., 50"
               />
@@ -8874,11 +8878,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               </p>
             </div>
           )}
-          {debugLatents && (isQwenImage21Model || isMingImageModel || isAnimaModel(baseModelPath)) && (
+          {debugLatents && (isQwenImage21Model || isMingImageModel || isMossImageModel || isAnimaModel(baseModelPath)) && (
             <div>
-              <label className="block text-sm text-gray-400 mb-1.5">{isMingImageModel ? "Ming" : isAnimaModel(baseModelPath) ? "Anima" : "Qwen"} Debug Comparison</label>
+              <label className="block text-sm text-gray-400 mb-1.5">{isMossImageModel ? "MOSS" : isMingImageModel ? "Ming" : isAnimaModel(baseModelPath) ? "Anima" : "Qwen"} Debug Comparison</label>
               <select
-                value={params.qwen_debug_latent_view ?? (trainingDefaults?.qwen_debug_latent_view as string | undefined) ?? ""}
+                value={params.qwen_debug_latent_view ?? DEFAULT_PARAMS.qwen_debug_latent_view}
                 onChange={(e) => updateParam("qwen_debug_latent_view", e.target.value as "latent" | "pixel")}
                 className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-sm"
               >

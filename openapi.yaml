@@ -28294,6 +28294,7 @@ components:
         debug_latents:
           type: 'boolean'
           default: false
+          description: Save detached training snapshots. MOSS records native packed normalized BCHW latents, noise-minus-clean velocity and x0 = noisy - sigma*prediction after backward, with explicit native time and caption metadata.
         debug_latents_every:
           type: 'integer'
           minimum: 0
@@ -28304,18 +28305,18 @@ components:
           enum: [latent, pixel]
           default: latent
           description: >-
-            Qwen-Image 2.1, Ming-Image 0.1 and Anima debug comparison mode. Pixel additionally decodes
+            Qwen-Image 2.1, Ming-Image 0.1, Anima and MOSS debug comparison mode. Pixel additionally decodes
             target, noisy and predicted-clean latents to WebP after backward;
             latent keeps the existing false-color tensor display only.
         convergence_diagnostics_enable:
           type: 'boolean'
           default: false
-          description: Enable convergence diagnostics instrumentation (Phase 1).
+          description: Enable convergence diagnostics instrumentation. MOSS captures paired first-item training latents and conditioning, then computes six metrics and three companion images from an isolated conditional-Euler rollout starting at that exact training exposure. It never compares a training prediction with an unrelated preview reference. Single-step prediction uses training-time weights; the rollout uses diagnostic-time weights. Modes, residency and RNG are restored; this is monitoring, not a quality/convergence guarantee.
         convergence_diagnostics_interval:
           type: 'integer'
           minimum: 0
           default: 100
-          description: Convergence diagnostics evaluation interval in steps.
+          description: Convergence diagnostics evaluation interval in steps. MOSS evaluates at the first completed MNT batch boundary crossing the interval, independently of scheduled previews; zero disables evaluation. Receipts retain both the actual step and interval due step. Rollout depth uses sample_steps.
         enable_bucketing:
           type: 'boolean'
           default: false

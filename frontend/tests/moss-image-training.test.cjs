@@ -117,3 +117,10 @@ test('MOSS regularization toggles keep none/snr/energy/both in sync through rest
     for(const [key,expected] of Object.entries(input))if(key!=="regularization_type")assert.equal(transported[key],expected,key);
   }
 });
+
+
+test('MOSS debug and paired-diagnostic presets preserve disabled cadence and pixel mode',()=>{
+  const input={debug_latents:true,debug_latents_every:0,qwen_debug_latent_view:'pixel',convergence_diagnostics_enable:true,convergence_diagnostics_interval:0};
+  const restored=params.presetConfigToParams(input),transported=params.passThroughParams(restored);
+  for(const [key,value] of Object.entries(input))assert.equal(transported[key],value,key);
+});

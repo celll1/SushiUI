@@ -5,7 +5,7 @@
   "counts": {
     "verified_path": 42,
     "shared_or_request": 49,
-    "pending_or_refused": 95,
+    "pending_or_refused": 90,
     "shared_unexhausted": 93,
     "conditional_adapter": 3,
     "conditional_relora": 5,
@@ -13,6 +13,7 @@
     "conditional_sampling": 2,
     "conditional_guidance": 7,
     "conditional_nag": 6,
+    "conditional_diagnostics": 5,
     "conditional_crop_decode": 6,
     "method_dependent": 2,
     "fixed_native": 3,
@@ -32,7 +33,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:169",
+        "backend/core/models/moss_image/training_options.py:177",
         "backend/core/models/moss_image/training_sampling.py:49",
         "backend/core/models/moss_image/training_sampling.py:53",
         "backend/core/models/moss_image/training_sampling.py:57",
@@ -72,9 +73,9 @@
       "status": "shared_or_request",
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:48",
-        "backend/core/models/moss_image/training_options.py:83",
-        "backend/core/models/moss_image/training_options.py:87"
+        "backend/core/models/moss_image/training_options.py:47",
+        "backend/core/models/moss_image/training_options.py:82",
+        "backend/core/models/moss_image/training_options.py:86"
       ]
     },
     {
@@ -93,7 +94,7 @@
       "status": "shared_or_request",
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:5738",
+        "backend/core/training/base_trainer.py:5731",
         "backend/core/training/base_trainer.py:729",
         "backend/core/training/base_trainer.py:754",
         "backend/core/training/train_runner.py:1513",
@@ -128,7 +129,8 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:16153",
+        "backend/core/models/moss_image/training_debug.py:65",
+        "backend/core/training/base_trainer.py:16159",
         "backend/core/training/train_runner.py:1325",
         "backend/core/training/train_runner.py:291",
         "backend/core/training/train_runner.py:3680",
@@ -150,11 +152,11 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:111",
-        "backend/core/models/moss_image/training_options.py:81",
-        "backend/core/training/base_trainer.py:17273",
-        "backend/core/training/base_trainer.py:17302",
-        "backend/core/training/base_trainer.py:5542",
+        "backend/core/models/moss_image/training_options.py:110",
+        "backend/core/models/moss_image/training_options.py:80",
+        "backend/core/training/base_trainer.py:17279",
+        "backend/core/training/base_trainer.py:17308",
+        "backend/core/training/base_trainer.py:5535",
         "backend/core/training/train_runner.py:1507",
         "backend/core/training/train_runner.py:3770",
         "backend/core/training/train_runner.py:4187",
@@ -173,14 +175,14 @@
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:14178",
-        "backend/core/training/base_trainer.py:16153",
-        "backend/core/training/base_trainer.py:17320",
-        "backend/core/training/base_trainer.py:17323",
-        "backend/core/training/base_trainer.py:17345",
-        "backend/core/training/base_trainer.py:21330",
-        "backend/core/training/base_trainer.py:21441",
-        "backend/core/training/base_trainer.py:21509",
-        "backend/core/training/base_trainer.py:3164",
+        "backend/core/training/base_trainer.py:16159",
+        "backend/core/training/base_trainer.py:17326",
+        "backend/core/training/base_trainer.py:17329",
+        "backend/core/training/base_trainer.py:17351",
+        "backend/core/training/base_trainer.py:21336",
+        "backend/core/training/base_trainer.py:21459",
+        "backend/core/training/base_trainer.py:21527",
+        "backend/core/training/base_trainer.py:3157",
         "backend/core/training/train_runner.py:2993",
         "backend/core/training/train_runner.py:3691",
         "backend/core/training/train_runner.py:4117",
@@ -502,8 +504,8 @@
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:1302",
         "backend/core/training/base_trainer.py:1304",
-        "backend/core/training/base_trainer.py:9123",
-        "backend/core/training/base_trainer.py:9125",
+        "backend/core/training/base_trainer.py:9116",
+        "backend/core/training/base_trainer.py:9118",
         "backend/core/training/training_config.py:224",
         "backend/core/training/training_config.py:225"
       ]
@@ -514,8 +516,8 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:8996",
-        "backend/core/training/base_trainer.py:8997",
+        "backend/core/training/base_trainer.py:8989",
+        "backend/core/training/base_trainer.py:8990",
         "backend/core/training/training_config.py:226",
         "backend/core/training/training_config.py:227"
       ]
@@ -538,8 +540,8 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:9144",
-        "backend/core/training/base_trainer.py:9146",
+        "backend/core/training/base_trainer.py:9137",
+        "backend/core/training/base_trainer.py:9139",
         "backend/core/training/training_config.py:230",
         "backend/core/training/training_config.py:231"
       ]
@@ -550,10 +552,10 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:22507",
-        "backend/core/training/base_trainer.py:22556",
-        "backend/core/training/base_trainer.py:22622",
-        "backend/core/training/base_trainer.py:22729",
+        "backend/core/training/base_trainer.py:22525",
+        "backend/core/training/base_trainer.py:22574",
+        "backend/core/training/base_trainer.py:22640",
+        "backend/core/training/base_trainer.py:22747",
         "backend/core/training/training_config.py:1278",
         "backend/core/training/training_config.py:1556",
         "backend/core/training/training_config.py:1588",
@@ -693,8 +695,8 @@
       "status": "shared_or_request",
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:8198",
-        "backend/core/training/base_trainer.py:8199",
+        "backend/core/training/base_trainer.py:8191",
+        "backend/core/training/base_trainer.py:8192",
         "backend/core/training/train_runner.py:289",
         "backend/core/training/training_config.py:325",
         "backend/core/training/training_config.py:326",
@@ -707,14 +709,14 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:110",
-        "backend/core/training/base_trainer.py:8883",
-        "backend/core/training/base_trainer.py:8897",
-        "backend/core/training/base_trainer.py:9626",
-        "backend/core/training/base_trainer.py:9686",
-        "backend/core/training/base_trainer.py:9709",
-        "backend/core/training/base_trainer.py:9736",
-        "backend/core/training/base_trainer.py:9796",
+        "backend/core/models/moss_image/training_options.py:109",
+        "backend/core/training/base_trainer.py:8876",
+        "backend/core/training/base_trainer.py:8890",
+        "backend/core/training/base_trainer.py:9619",
+        "backend/core/training/base_trainer.py:9679",
+        "backend/core/training/base_trainer.py:9702",
+        "backend/core/training/base_trainer.py:9729",
+        "backend/core/training/base_trainer.py:9789",
         "backend/core/training/train_runner.py:1302",
         "backend/core/training/train_runner.py:1535",
         "backend/core/training/train_runner.py:678",
@@ -728,7 +730,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:9627",
+        "backend/core/training/base_trainer.py:9620",
         "backend/core/training/training_config.py:330"
       ]
     },
@@ -738,7 +740,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:9628",
+        "backend/core/training/base_trainer.py:9621",
         "backend/core/training/training_config.py:331"
       ]
     },
@@ -748,7 +750,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:9629",
+        "backend/core/training/base_trainer.py:9622",
         "backend/core/training/training_config.py:332"
       ]
     },
@@ -758,17 +760,17 @@
       "status": "shared_or_request",
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:112",
-        "backend/core/training/base_trainer.py:10460",
+        "backend/core/models/moss_image/training_options.py:111",
+        "backend/core/training/base_trainer.py:10453",
         "backend/core/training/base_trainer.py:1773",
         "backend/core/training/base_trainer.py:1781",
-        "backend/core/training/base_trainer.py:21955",
-        "backend/core/training/base_trainer.py:3117",
+        "backend/core/training/base_trainer.py:21973",
+        "backend/core/training/base_trainer.py:3110",
         "backend/core/training/base_trainer.py:350",
-        "backend/core/training/base_trainer.py:6963",
-        "backend/core/training/base_trainer.py:7179",
-        "backend/core/training/base_trainer.py:7567",
-        "backend/core/training/base_trainer.py:9281",
+        "backend/core/training/base_trainer.py:6956",
+        "backend/core/training/base_trainer.py:7172",
+        "backend/core/training/base_trainer.py:7560",
+        "backend/core/training/base_trainer.py:9274",
         "backend/core/training/train_runner.py:1327",
         "backend/core/training/train_runner.py:2911",
         "backend/core/training/train_runner.py:3517",
@@ -787,7 +789,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:8471",
+        "backend/core/training/base_trainer.py:8464",
         "backend/core/training/train_runner.py:3430",
         "backend/core/training/train_runner.py:3880",
         "backend/core/training/train_runner.py:4335",
@@ -860,7 +862,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:8472",
+        "backend/core/training/base_trainer.py:8465",
         "backend/core/training/train_runner.py:3437",
         "backend/core/training/train_runner.py:3887",
         "backend/core/training/train_runner.py:4342",
@@ -875,7 +877,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:8473",
+        "backend/core/training/base_trainer.py:8466",
         "backend/core/training/train_runner.py:3439",
         "backend/core/training/train_runner.py:3889",
         "backend/core/training/train_runner.py:4344",
@@ -890,7 +892,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:8474",
+        "backend/core/training/base_trainer.py:8467",
         "backend/core/training/train_runner.py:3440",
         "backend/core/training/train_runner.py:3890",
         "backend/core/training/train_runner.py:4345",
@@ -905,7 +907,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:8475",
+        "backend/core/training/base_trainer.py:8468",
         "backend/core/training/train_runner.py:3441",
         "backend/core/training/train_runner.py:3891",
         "backend/core/training/train_runner.py:4346",
@@ -937,13 +939,13 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:2959",
+        "backend/core/training/base_trainer.py:2952",
         "backend/core/training/base_trainer.py:299",
         "backend/core/training/base_trainer.py:316",
-        "backend/core/training/base_trainer.py:5905",
-        "backend/core/training/base_trainer.py:5924",
-        "backend/core/training/base_trainer.py:8506",
-        "backend/core/training/base_trainer.py:8528",
+        "backend/core/training/base_trainer.py:5898",
+        "backend/core/training/base_trainer.py:5917",
+        "backend/core/training/base_trainer.py:8499",
+        "backend/core/training/base_trainer.py:8521",
         "backend/core/training/train_runner.py:757",
         "backend/core/training/train_runner.py:758",
         "backend/core/training/training_config.py:359",
@@ -974,9 +976,9 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:197",
-        "backend/core/models/moss_image/training_options.py:77",
-        "backend/core/training/base_trainer.py:3090",
+        "backend/core/models/moss_image/training_options.py:205",
+        "backend/core/models/moss_image/training_options.py:76",
+        "backend/core/training/base_trainer.py:3083",
         "backend/core/training/train_runner.py:1719",
         "backend/core/training/train_runner.py:3464",
         "backend/core/training/train_runner.py:3924",
@@ -996,8 +998,8 @@
       "status": "conditional_adapter",
       "assessment": "LoRA/LoHa/LoKr use the shared builder/codec on floating and frozen ConvRot bases; DoRA requires floating targets and training rejects packed bases before component loading. Saved magnitudes/factors, shared resume, inference and mutable swap are verified. LoKr factor/decompose_both have strict integer/boolean validation. Scalar training, DoHa/DoKr and nonordinary ReLoRA/Control/Full are refused.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:191",
-        "backend/core/models/moss_image/training_options.py:40",
+        "backend/core/models/moss_image/training_options.py:199",
+        "backend/core/models/moss_image/training_options.py:39",
         "backend/core/training/train_runner.py:1195",
         "backend/core/training/train_runner.py:1720",
         "backend/core/training/train_runner.py:3465",
@@ -1010,8 +1012,8 @@
       "status": "conditional_adapter",
       "assessment": "LoRA/LoHa/LoKr use the shared builder/codec on floating and frozen ConvRot bases; DoRA requires floating targets and training rejects packed bases before component loading. Saved magnitudes/factors, shared resume, inference and mutable swap are verified. LoKr factor/decompose_both have strict integer/boolean validation. Scalar training, DoHa/DoKr and nonordinary ReLoRA/Control/Full are refused.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:193",
-        "backend/core/models/moss_image/training_options.py:41",
+        "backend/core/models/moss_image/training_options.py:201",
+        "backend/core/models/moss_image/training_options.py:40",
         "backend/core/training/train_runner.py:1200",
         "backend/core/training/train_runner.py:1722",
         "backend/core/training/train_runner.py:3466",
@@ -1024,8 +1026,8 @@
       "status": "conditional_adapter",
       "assessment": "LoRA/LoHa/LoKr use the shared builder/codec on floating and frozen ConvRot bases; DoRA requires floating targets and training rejects packed bases before component loading. Saved magnitudes/factors, shared resume, inference and mutable swap are verified. LoKr factor/decompose_both have strict integer/boolean validation. Scalar training, DoHa/DoKr and nonordinary ReLoRA/Control/Full are refused.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:192",
-        "backend/core/models/moss_image/training_options.py:45",
+        "backend/core/models/moss_image/training_options.py:200",
+        "backend/core/models/moss_image/training_options.py:44",
         "backend/core/training/train_runner.py:1205",
         "backend/core/training/train_runner.py:1721",
         "backend/core/training/train_runner.py:3467",
@@ -1040,7 +1042,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/relora.py:32",
         "backend/core/models/moss_image/topology_adapter.py:45",
-        "backend/core/models/moss_image/training_options.py:189",
+        "backend/core/models/moss_image/training_options.py:197",
         "backend/core/training/training_config.py:1226"
       ]
     },
@@ -1162,9 +1164,9 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:171",
+        "backend/core/models/moss_image/training_options.py:179",
         "backend/core/training/base_trainer.py:15891",
-        "backend/core/training/base_trainer.py:21324",
+        "backend/core/training/base_trainer.py:21330",
         "backend/core/training/train_runner.py:1716",
         "backend/core/training/train_runner.py:2972",
         "backend/core/training/train_runner.py:3647",
@@ -1187,7 +1189,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:16066",
+        "backend/core/training/base_trainer.py:16067",
         "backend/core/training/train_runner.py:2968",
         "backend/core/training/train_runner.py:2970",
         "backend/core/training/training_config.py:158"
@@ -1199,7 +1201,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:16066",
+        "backend/core/training/base_trainer.py:16067",
         "backend/core/training/train_runner.py:2968",
         "backend/core/training/train_runner.py:2970",
         "backend/core/training/training_config.py:158"
@@ -1211,7 +1213,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:16066",
+        "backend/core/training/base_trainer.py:16067",
         "backend/core/training/train_runner.py:2968",
         "backend/core/training/train_runner.py:2970",
         "backend/core/training/training_config.py:158"
@@ -1223,8 +1225,8 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:3677",
-        "backend/core/training/ops/moss_image_ops.py:154",
+        "backend/core/training/base_trainer.py:3670",
+        "backend/core/training/ops/moss_image_ops.py:158",
         "backend/core/training/train_runner.py:3152",
         "backend/core/training/train_runner.py:3700",
         "backend/core/training/train_runner.py:4124",
@@ -1257,7 +1259,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13695",
+        "backend/core/training/base_trainer.py:13692",
         "backend/core/training/base_trainer.py:15895",
         "backend/core/training/train_runner.py:2974",
         "backend/core/training/training_config.py:156"
@@ -1269,7 +1271,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13694",
+        "backend/core/training/base_trainer.py:13691",
         "backend/core/training/base_trainer.py:15896",
         "backend/core/training/train_runner.py:2975",
         "backend/core/training/training_config.py:157"
@@ -1291,9 +1293,10 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13696",
+        "backend/core/models/moss_image/training_options.py:136",
+        "backend/core/training/base_trainer.py:13693",
         "backend/core/training/base_trainer.py:15894",
-        "backend/core/training/base_trainer.py:21328",
+        "backend/core/training/base_trainer.py:21334",
         "backend/core/training/train_runner.py:2976",
         "backend/core/training/train_runner.py:3688",
         "backend/core/training/train_runner.py:4114",
@@ -1308,7 +1311,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13697",
+        "backend/core/training/base_trainer.py:13694",
         "backend/core/training/base_trainer.py:15893",
         "backend/core/training/train_runner.py:2977",
         "backend/core/training/training_config.py:161"
@@ -1320,9 +1323,9 @@
       "status": "conditional_sampling",
       "assessment": "Native Euler/uniform preserved; Euler a, Heun, DPM++ 2M/SDE and UniPC plus native-snapped Karras/exponential. Preview sgm_uniform aliases native uniform. Per-image grids/counts are saved; RNG is isolated. Other algorithms remain pending.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:173",
-        "backend/core/training/base_trainer.py:13700",
-        "backend/core/training/base_trainer.py:13777",
+        "backend/core/models/moss_image/training_options.py:181",
+        "backend/core/training/base_trainer.py:13697",
+        "backend/core/training/base_trainer.py:13774",
         "backend/core/training/base_trainer.py:15898",
         "backend/core/training/train_runner.py:2978"
       ]
@@ -1333,9 +1336,9 @@
       "status": "conditional_sampling",
       "assessment": "Native Euler/uniform preserved; Euler a, Heun, DPM++ 2M/SDE and UniPC plus native-snapped Karras/exponential. Preview sgm_uniform aliases native uniform. Per-image grids/counts are saved; RNG is isolated. Other algorithms remain pending.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:173",
-        "backend/core/training/base_trainer.py:13701",
-        "backend/core/training/base_trainer.py:13778",
+        "backend/core/models/moss_image/training_options.py:181",
+        "backend/core/training/base_trainer.py:13698",
+        "backend/core/training/base_trainer.py:13775",
         "backend/core/training/base_trainer.py:15899",
         "backend/core/training/train_runner.py:2979"
       ]
@@ -1346,8 +1349,8 @@
       "status": "conditional_guidance",
       "assessment": "Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; all six flow samplers, previews and edited partial starts. NAG is covered separately.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13702",
-        "backend/core/training/base_trainer.py:13779",
+        "backend/core/training/base_trainer.py:13699",
+        "backend/core/training/base_trainer.py:13776",
         "backend/core/training/base_trainer.py:15900",
         "backend/core/training/train_runner.py:2980"
       ]
@@ -1358,8 +1361,8 @@
       "status": "conditional_guidance",
       "assessment": "Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; all six flow samplers, previews and edited partial starts. NAG is covered separately.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13703",
-        "backend/core/training/base_trainer.py:13780",
+        "backend/core/training/base_trainer.py:13700",
+        "backend/core/training/base_trainer.py:13777",
         "backend/core/training/base_trainer.py:15901",
         "backend/core/training/train_runner.py:2981"
       ]
@@ -1370,8 +1373,8 @@
       "status": "conditional_guidance",
       "assessment": "Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; all six flow samplers, previews and edited partial starts. NAG is covered separately.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13704",
-        "backend/core/training/base_trainer.py:13781",
+        "backend/core/training/base_trainer.py:13701",
+        "backend/core/training/base_trainer.py:13778",
         "backend/core/training/base_trainer.py:15902",
         "backend/core/training/train_runner.py:2982"
       ]
@@ -1382,8 +1385,8 @@
       "status": "conditional_guidance",
       "assessment": "Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; all six flow samplers, previews and edited partial starts. NAG is covered separately.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13705",
-        "backend/core/training/base_trainer.py:13782",
+        "backend/core/training/base_trainer.py:13702",
+        "backend/core/training/base_trainer.py:13779",
         "backend/core/training/base_trainer.py:15903",
         "backend/core/training/train_runner.py:2983"
       ]
@@ -1394,8 +1397,8 @@
       "status": "conditional_guidance",
       "assessment": "Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; all six flow samplers, previews and edited partial starts. NAG is covered separately.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13706",
-        "backend/core/training/base_trainer.py:13783",
+        "backend/core/training/base_trainer.py:13703",
+        "backend/core/training/base_trainer.py:13780",
         "backend/core/training/base_trainer.py:15904",
         "backend/core/training/train_runner.py:2984"
       ]
@@ -1406,8 +1409,8 @@
       "status": "conditional_guidance",
       "assessment": "Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; all six flow samplers, previews and edited partial starts. NAG is covered separately.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13707",
-        "backend/core/training/base_trainer.py:13784",
+        "backend/core/training/base_trainer.py:13704",
+        "backend/core/training/base_trainer.py:13781",
         "backend/core/training/base_trainer.py:15905",
         "backend/core/training/train_runner.py:2985"
       ]
@@ -1418,8 +1421,8 @@
       "status": "conditional_guidance",
       "assessment": "Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; all six flow samplers, previews and edited partial starts. NAG is covered separately.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13708",
-        "backend/core/training/base_trainer.py:13785",
+        "backend/core/training/base_trainer.py:13705",
+        "backend/core/training/base_trainer.py:13782",
         "backend/core/training/base_trainer.py:15906",
         "backend/core/training/train_runner.py:2986"
       ]
@@ -1430,8 +1433,8 @@
       "status": "conditional_nag",
       "assessment": "Joint image-attention NAG on positive and SLG branches; CFG null unchanged. True-length caption refinement/RoPE and masked padding; native/packed/parent/hybrid execution. Noise/signal sigma cutoff maps to native flow. CPU/CUDA native/packed/parent/hybrid and streaming with LoRA/Control, mutable Full previews/continuation and API/YAML wiring verified. Official-weight quality remains bounded.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13709",
-        "backend/core/training/base_trainer.py:13786",
+        "backend/core/training/base_trainer.py:13706",
+        "backend/core/training/base_trainer.py:13783",
         "backend/core/training/base_trainer.py:15907",
         "backend/core/training/train_runner.py:2987"
       ]
@@ -1442,8 +1445,8 @@
       "status": "conditional_nag",
       "assessment": "Joint image-attention NAG on positive and SLG branches; CFG null unchanged. True-length caption refinement/RoPE and masked padding; native/packed/parent/hybrid execution. Noise/signal sigma cutoff maps to native flow. CPU/CUDA native/packed/parent/hybrid and streaming with LoRA/Control, mutable Full previews/continuation and API/YAML wiring verified. Official-weight quality remains bounded.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13710",
-        "backend/core/training/base_trainer.py:13787",
+        "backend/core/training/base_trainer.py:13707",
+        "backend/core/training/base_trainer.py:13784",
         "backend/core/training/base_trainer.py:15908",
         "backend/core/training/train_runner.py:2988"
       ]
@@ -1454,8 +1457,8 @@
       "status": "conditional_nag",
       "assessment": "Joint image-attention NAG on positive and SLG branches; CFG null unchanged. True-length caption refinement/RoPE and masked padding; native/packed/parent/hybrid execution. Noise/signal sigma cutoff maps to native flow. CPU/CUDA native/packed/parent/hybrid and streaming with LoRA/Control, mutable Full previews/continuation and API/YAML wiring verified. Official-weight quality remains bounded.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13711",
-        "backend/core/training/base_trainer.py:13788",
+        "backend/core/training/base_trainer.py:13708",
+        "backend/core/training/base_trainer.py:13785",
         "backend/core/training/base_trainer.py:15909",
         "backend/core/training/train_runner.py:2989"
       ]
@@ -1466,8 +1469,8 @@
       "status": "conditional_nag",
       "assessment": "Joint image-attention NAG on positive and SLG branches; CFG null unchanged. True-length caption refinement/RoPE and masked padding; native/packed/parent/hybrid execution. Noise/signal sigma cutoff maps to native flow. CPU/CUDA native/packed/parent/hybrid and streaming with LoRA/Control, mutable Full previews/continuation and API/YAML wiring verified. Official-weight quality remains bounded.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13712",
-        "backend/core/training/base_trainer.py:13789",
+        "backend/core/training/base_trainer.py:13709",
+        "backend/core/training/base_trainer.py:13786",
         "backend/core/training/base_trainer.py:15910",
         "backend/core/training/train_runner.py:2990"
       ]
@@ -1478,8 +1481,8 @@
       "status": "conditional_nag",
       "assessment": "Joint image-attention NAG on positive and SLG branches; CFG null unchanged. True-length caption refinement/RoPE and masked padding; native/packed/parent/hybrid execution. Noise/signal sigma cutoff maps to native flow. CPU/CUDA native/packed/parent/hybrid and streaming with LoRA/Control, mutable Full previews/continuation and API/YAML wiring verified. Official-weight quality remains bounded.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13713",
-        "backend/core/training/base_trainer.py:13790",
+        "backend/core/training/base_trainer.py:13710",
+        "backend/core/training/base_trainer.py:13787",
         "backend/core/training/base_trainer.py:15911",
         "backend/core/training/train_runner.py:2991"
       ]
@@ -1490,8 +1493,8 @@
       "status": "conditional_nag",
       "assessment": "Joint image-attention NAG on positive and SLG branches; CFG null unchanged. True-length caption refinement/RoPE and masked padding; native/packed/parent/hybrid execution. Noise/signal sigma cutoff maps to native flow. CPU/CUDA native/packed/parent/hybrid and streaming with LoRA/Control, mutable Full previews/continuation and API/YAML wiring verified. Official-weight quality remains bounded.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13714",
-        "backend/core/training/base_trainer.py:13791",
+        "backend/core/training/base_trainer.py:13711",
+        "backend/core/training/base_trainer.py:13788",
         "backend/core/training/base_trainer.py:15912",
         "backend/core/training/train_runner.py:2992"
       ]
@@ -1502,7 +1505,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13698",
+        "backend/core/training/base_trainer.py:13695",
         "backend/core/training/base_trainer.py:15897",
         "backend/core/training/train_runner.py:2993",
         "backend/core/training/training_config.py:160"
@@ -1514,7 +1517,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13792",
+        "backend/core/training/base_trainer.py:13789",
         "backend/core/training/base_trainer.py:15913",
         "backend/core/training/train_runner.py:2994"
       ]
@@ -1525,7 +1528,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13793",
+        "backend/core/training/base_trainer.py:13790",
         "backend/core/training/base_trainer.py:15914",
         "backend/core/training/train_runner.py:2995"
       ]
@@ -1536,7 +1539,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13794",
+        "backend/core/training/base_trainer.py:13791",
         "backend/core/training/base_trainer.py:15915",
         "backend/core/training/train_runner.py:2996"
       ]
@@ -1544,10 +1547,13 @@
     {
       "parameter": "debug_latents",
       "default": false,
-      "status": "pending_or_refused",
-      "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
+      "status": "conditional_diagnostics",
+      "assessment": "Five existing controls. Detached first-item packed snapshots and deferred FP32 codec previews; paired clean/noisy/text/Control state drives conditional Euler diagnostics, never unrelated preview references. Six metrics, three images and provenance receipts; interval crossings run at completed MNT batch boundaries independently of previews, depth uses sample_steps. RNG, modes, residency and mutable optimizer/gradients restored. CPU/CUDA oracles, failure/cancel checks, inherited codecs and eight mutable method/topology continuations; official packed SFT 512px two updates. Diagnostic timing/targets are explicit; no convergence or quality guarantee.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:10",
+        "backend/core/models/moss_image/training_options.py:129",
+        "backend/core/models/moss_image/training_options.py:131",
+        "backend/core/models/moss_image/training_options.py:133",
+        "backend/core/training/base_trainer.py:15928",
         "backend/core/training/train_runner.py:3654",
         "backend/core/training/train_runner.py:4082",
         "backend/core/training/train_runner.py:4560",
@@ -1558,9 +1564,11 @@
     {
       "parameter": "debug_latents_every",
       "default": 50,
-      "status": "pending_or_refused",
-      "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
+      "status": "conditional_diagnostics",
+      "assessment": "Five existing controls. Detached first-item packed snapshots and deferred FP32 codec previews; paired clean/noisy/text/Control state drives conditional Euler diagnostics, never unrelated preview references. Six metrics, three images and provenance receipts; interval crossings run at completed MNT batch boundaries independently of previews, depth uses sample_steps. RNG, modes, residency and mutable optimizer/gradients restored. CPU/CUDA oracles, failure/cancel checks, inherited codecs and eight mutable method/topology continuations; official packed SFT 512px two updates. Diagnostic timing/targets are explicit; no convergence or quality guarantee.",
       "consumer_candidates": [
+        "backend/core/models/moss_image/training_options.py:131",
+        "backend/core/training/base_trainer.py:15929",
         "backend/core/training/train_runner.py:3655",
         "backend/core/training/train_runner.py:4083",
         "backend/core/training/train_runner.py:4561",
@@ -1571,9 +1579,11 @@
     {
       "parameter": "qwen_debug_latent_view",
       "default": "latent",
-      "status": "pending_or_refused",
-      "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
+      "status": "conditional_diagnostics",
+      "assessment": "Five existing controls. Detached first-item packed snapshots and deferred FP32 codec previews; paired clean/noisy/text/Control state drives conditional Euler diagnostics, never unrelated preview references. Six metrics, three images and provenance receipts; interval crossings run at completed MNT batch boundaries independently of previews, depth uses sample_steps. RNG, modes, residency and mutable optimizer/gradients restored. CPU/CUDA oracles, failure/cancel checks, inherited codecs and eight mutable method/topology continuations; official packed SFT 512px two updates. Diagnostic timing/targets are explicit; no convergence or quality guarantee.",
       "consumer_candidates": [
+        "backend/core/models/moss_image/training_debug.py:79",
+        "backend/core/models/moss_image/training_options.py:133",
         "backend/core/training/training_config.py:820",
         "backend/core/training/training_config.py:821"
       ]
@@ -1581,13 +1591,18 @@
     {
       "parameter": "convergence_diagnostics_enable",
       "default": false,
-      "status": "pending_or_refused",
-      "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
+      "status": "conditional_diagnostics",
+      "assessment": "Five existing controls. Detached first-item packed snapshots and deferred FP32 codec previews; paired clean/noisy/text/Control state drives conditional Euler diagnostics, never unrelated preview references. Six metrics, three images and provenance receipts; interval crossings run at completed MNT batch boundaries independently of previews, depth uses sample_steps. RNG, modes, residency and mutable optimizer/gradients restored. CPU/CUDA oracles, failure/cancel checks, inherited codecs and eight mutable method/topology continuations; official packed SFT 512px two updates. Diagnostic timing/targets are explicit; no convergence or quality guarantee.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:10",
-        "backend/core/training/base_trainer.py:13856",
+        "backend/core/models/moss_image/training_debug.py:12",
+        "backend/core/models/moss_image/training_debug.py:128",
+        "backend/core/models/moss_image/training_options.py:129",
+        "backend/core/models/moss_image/training_options.py:131",
+        "backend/core/models/moss_image/training_options.py:135",
+        "backend/core/training/base_trainer.py:13853",
         "backend/core/training/base_trainer.py:14356",
-        "backend/core/training/base_trainer.py:21565",
+        "backend/core/training/base_trainer.py:15930",
+        "backend/core/training/base_trainer.py:21583",
         "backend/core/training/train_runner.py:3656",
         "backend/core/training/train_runner.py:4084",
         "backend/core/training/train_runner.py:4562",
@@ -1599,9 +1614,11 @@
     {
       "parameter": "convergence_diagnostics_interval",
       "default": 100,
-      "status": "pending_or_refused",
-      "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
+      "status": "conditional_diagnostics",
+      "assessment": "Five existing controls. Detached first-item packed snapshots and deferred FP32 codec previews; paired clean/noisy/text/Control state drives conditional Euler diagnostics, never unrelated preview references. Six metrics, three images and provenance receipts; interval crossings run at completed MNT batch boundaries independently of previews, depth uses sample_steps. RNG, modes, residency and mutable optimizer/gradients restored. CPU/CUDA oracles, failure/cancel checks, inherited codecs and eight mutable method/topology continuations; official packed SFT 512px two updates. Diagnostic timing/targets are explicit; no convergence or quality guarantee.",
       "consumer_candidates": [
+        "backend/core/models/moss_image/training_options.py:131",
+        "backend/core/training/base_trainer.py:15931",
         "backend/core/training/train_runner.py:3657",
         "backend/core/training/train_runner.py:4085",
         "backend/core/training/train_runner.py:4563",
@@ -1616,8 +1633,8 @@
       "status": "conditional_crop_decode",
       "assessment": "All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Decoder may remain device-resident; quality/convergence and diagnostics are separate.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:206",
-        "backend/core/training/base_trainer.py:5380",
+        "backend/core/models/moss_image/training_options.py:214",
+        "backend/core/training/base_trainer.py:5373",
         "backend/core/training/train_runner.py:3658",
         "backend/core/training/train_runner.py:4086",
         "backend/core/training/train_runner.py:4564",
@@ -1632,8 +1649,8 @@
       "status": "conditional_crop_decode",
       "assessment": "All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Decoder may remain device-resident; quality/convergence and diagnostics are separate.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:209",
-        "backend/core/training/base_trainer.py:5379",
+        "backend/core/models/moss_image/training_options.py:217",
+        "backend/core/training/base_trainer.py:5372",
         "backend/core/training/train_runner.py:3659",
         "backend/core/training/train_runner.py:4087",
         "backend/core/training/train_runner.py:4565",
@@ -1648,7 +1665,7 @@
       "status": "conditional_crop_decode",
       "assessment": "All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Decoder may remain device-resident; quality/convergence and diagnostics are separate.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:212",
+        "backend/core/models/moss_image/training_options.py:220",
         "backend/core/training/train_runner.py:3660",
         "backend/core/training/train_runner.py:4088",
         "backend/core/training/train_runner.py:4566",
@@ -1663,7 +1680,7 @@
       "status": "conditional_crop_decode",
       "assessment": "All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Decoder may remain device-resident; quality/convergence and diagnostics are separate.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:212",
+        "backend/core/models/moss_image/training_options.py:220",
         "backend/core/training/train_runner.py:3661",
         "backend/core/training/train_runner.py:4089",
         "backend/core/training/train_runner.py:4567",
@@ -1678,7 +1695,7 @@
       "status": "conditional_crop_decode",
       "assessment": "All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Decoder may remain device-resident; quality/convergence and diagnostics are separate.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:215",
+        "backend/core/models/moss_image/training_options.py:223",
         "backend/core/training/train_runner.py:3662",
         "backend/core/training/train_runner.py:4090",
         "backend/core/training/train_runner.py:4568",
@@ -1693,7 +1710,7 @@
       "status": "conditional_crop_decode",
       "assessment": "All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Decoder may remain device-resident; quality/convergence and diagnostics are separate.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:219",
+        "backend/core/models/moss_image/training_options.py:227",
         "backend/core/training/train_runner.py:3663",
         "backend/core/training/train_runner.py:4091",
         "backend/core/training/train_runner.py:4569",
@@ -1726,7 +1743,7 @@
       "status": "shared_or_request",
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:16060",
+        "backend/core/training/base_trainer.py:16061",
         "backend/core/training/train_runner.py:3667",
         "backend/core/training/train_runner.py:4095",
         "backend/core/training/train_runner.py:4573",
@@ -1742,8 +1759,8 @@
       "status": "shared_or_request",
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:66",
-        "backend/core/training/base_trainer.py:16159",
+        "backend/core/models/moss_image/training_options.py:65",
+        "backend/core/training/base_trainer.py:16165",
         "backend/core/training/train_runner.py:3668",
         "backend/core/training/train_runner.py:4574",
         "backend/core/training/training_config.py:411",
@@ -1756,7 +1773,7 @@
       "status": "shared_or_request",
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:16160",
+        "backend/core/training/base_trainer.py:16166",
         "backend/core/training/train_runner.py:3669",
         "backend/core/training/train_runner.py:4575",
         "backend/core/training/training_config.py:412",
@@ -1769,8 +1786,8 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:68",
-        "backend/core/training/base_trainer.py:16411",
+        "backend/core/models/moss_image/training_options.py:67",
+        "backend/core/training/base_trainer.py:16417",
         "backend/core/training/training_config.py:426",
         "backend/core/training/training_config.py:427"
       ]
@@ -1874,8 +1891,8 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:16419",
-        "backend/core/training/base_trainer.py:16424",
+        "backend/core/training/base_trainer.py:16425",
+        "backend/core/training/base_trainer.py:16430",
         "backend/core/training/training_config.py:438"
       ]
     },
@@ -1885,11 +1902,11 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:136",
-        "backend/core/models/moss_image/training_options.py:161",
-        "backend/core/training/base_trainer.py:7349",
-        "backend/core/training/base_trainer.py:7358",
-        "backend/core/training/base_trainer.py:7372",
+        "backend/core/models/moss_image/training_options.py:144",
+        "backend/core/models/moss_image/training_options.py:169",
+        "backend/core/training/base_trainer.py:7342",
+        "backend/core/training/base_trainer.py:7351",
+        "backend/core/training/base_trainer.py:7365",
         "backend/core/training/train_runner.py:1109",
         "backend/core/training/train_runner.py:1162",
         "backend/core/training/train_runner.py:1292",
@@ -1915,12 +1932,12 @@
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:6",
-        "backend/core/training/base_trainer.py:10982",
-        "backend/core/training/base_trainer.py:11034",
-        "backend/core/training/base_trainer.py:11093",
-        "backend/core/training/base_trainer.py:11239",
-        "backend/core/training/base_trainer.py:7362",
-        "backend/core/training/base_trainer.py:7387",
+        "backend/core/training/base_trainer.py:10975",
+        "backend/core/training/base_trainer.py:11027",
+        "backend/core/training/base_trainer.py:11086",
+        "backend/core/training/base_trainer.py:11232",
+        "backend/core/training/base_trainer.py:7355",
+        "backend/core/training/base_trainer.py:7380",
         "backend/core/training/train_runner.py:1109",
         "backend/core/training/train_runner.py:1294",
         "backend/core/training/train_runner.py:1521",
@@ -1943,12 +1960,12 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:165",
-        "backend/core/training/base_trainer.py:7350",
-        "backend/core/training/base_trainer.py:7360",
+        "backend/core/models/moss_image/training_options.py:173",
+        "backend/core/training/base_trainer.py:7343",
+        "backend/core/training/base_trainer.py:7353",
+        "backend/core/training/base_trainer.py:7359",
         "backend/core/training/base_trainer.py:7366",
-        "backend/core/training/base_trainer.py:7373",
-        "backend/core/training/base_trainer.py:7384",
+        "backend/core/training/base_trainer.py:7377",
         "backend/core/training/train_runner.py:3425",
         "backend/core/training/train_runner.py:3874",
         "backend/core/training/train_runner.py:4312",
@@ -1984,9 +2001,9 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:161",
-        "backend/core/models/moss_image/training_options.py:163",
-        "backend/core/models/moss_image/training_options.py:72",
+        "backend/core/models/moss_image/training_options.py:169",
+        "backend/core/models/moss_image/training_options.py:171",
+        "backend/core/models/moss_image/training_options.py:71",
         "backend/core/training/train_runner.py:1159",
         "backend/core/training/training_config.py:374"
       ]
@@ -1997,7 +2014,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:165",
+        "backend/core/models/moss_image/training_options.py:173",
         "backend/core/training/training_config.py:375"
       ]
     },
@@ -2007,9 +2024,9 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:159",
-        "backend/core/models/moss_image/training_options.py:98",
-        "backend/core/training/ops/moss_image_ops.py:128",
+        "backend/core/models/moss_image/training_options.py:167",
+        "backend/core/models/moss_image/training_options.py:97",
+        "backend/core/training/ops/moss_image_ops.py:132",
         "backend/core/training/training_config.py:376",
         "backend/core/training/training_config.py:377"
       ]
@@ -2020,7 +2037,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:149",
+        "backend/core/models/moss_image/training_options.py:157",
         "backend/core/training/train_runner.py:4722",
         "backend/core/training/training_config.py:378",
         "backend/core/training/training_config.py:379"
@@ -2044,8 +2061,8 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17443",
-        "backend/core/training/base_trainer.py:17465",
+        "backend/core/training/base_trainer.py:17449",
+        "backend/core/training/base_trainer.py:17471",
         "backend/core/training/train_runner.py:1375",
         "backend/core/training/train_runner.py:1492",
         "backend/core/training/training_config.py:619"
@@ -2057,7 +2074,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17447",
+        "backend/core/training/base_trainer.py:17453",
         "backend/core/training/train_runner.py:1409",
         "backend/core/training/train_runner.py:1412",
         "backend/core/training/train_runner.py:1419",
@@ -2087,7 +2104,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17451",
+        "backend/core/training/base_trainer.py:17457",
         "backend/core/training/train_runner.py:1415",
         "backend/core/training/train_runner.py:1443",
         "backend/core/training/train_runner.py:1454",
@@ -2145,7 +2162,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:18456",
+        "backend/core/training/base_trainer.py:18462",
         "backend/core/training/train_runner.py:1570",
         "backend/core/training/train_runner.py:1581",
         "backend/core/training/training_config.py:625"
@@ -2157,7 +2174,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:18464",
+        "backend/core/training/base_trainer.py:18470",
         "backend/core/training/train_runner.py:1572",
         "backend/core/training/train_runner.py:1582",
         "backend/core/training/training_config.py:626"
@@ -2169,7 +2186,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:18482",
+        "backend/core/training/base_trainer.py:18488",
         "backend/core/training/train_runner.py:1578",
         "backend/core/training/train_runner.py:1583",
         "backend/core/training/training_config.py:626"
@@ -2181,7 +2198,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:2690",
+        "backend/core/training/base_trainer.py:2683",
         "backend/core/training/training_config.py:627"
       ]
     },
@@ -2222,10 +2239,10 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:7366",
+        "backend/core/training/base_trainer.py:7359",
+        "backend/core/training/base_trainer.py:7383",
         "backend/core/training/base_trainer.py:7390",
-        "backend/core/training/base_trainer.py:7397",
-        "backend/core/training/base_trainer.py:8684",
+        "backend/core/training/base_trainer.py:8677",
         "backend/core/training/train_runner.py:3426",
         "backend/core/training/train_runner.py:3875",
         "backend/core/training/train_runner.py:4313",
@@ -2241,9 +2258,9 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:3177",
-        "backend/core/training/base_trainer.py:7366",
-        "backend/core/training/base_trainer.py:7390",
+        "backend/core/training/base_trainer.py:3170",
+        "backend/core/training/base_trainer.py:7359",
+        "backend/core/training/base_trainer.py:7383",
         "backend/core/training/train_runner.py:3427",
         "backend/core/training/train_runner.py:3876",
         "backend/core/training/train_runner.py:4314",
@@ -2258,8 +2275,8 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:3179",
-        "backend/core/training/base_trainer.py:7393",
+        "backend/core/training/base_trainer.py:3172",
+        "backend/core/training/base_trainer.py:7386",
         "backend/core/training/train_runner.py:3428",
         "backend/core/training/train_runner.py:3877",
         "backend/core/training/train_runner.py:4315",
@@ -2302,7 +2319,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:5363",
+        "backend/core/training/base_trainer.py:5356",
         "backend/core/training/train_runner.py:3423",
         "backend/core/training/train_runner.py:3871",
         "backend/core/training/train_runner.py:4306",
@@ -2316,8 +2333,8 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:77",
-        "backend/core/training/base_trainer.py:10334",
+        "backend/core/models/moss_image/training_options.py:76",
+        "backend/core/training/base_trainer.py:10327",
         "backend/core/training/train_runner.py:1718",
         "backend/core/training/training_config.py:1153",
         "backend/core/training/training_config.py:1301",
@@ -2332,7 +2349,7 @@
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:14453",
         "backend/core/training/base_trainer.py:14479",
-        "backend/core/training/base_trainer.py:3587",
+        "backend/core/training/base_trainer.py:3580",
         "backend/core/training/training_config.py:1154",
         "backend/core/training/training_config.py:1302",
         "backend/core/training/training_config.py:1420"
@@ -2344,7 +2361,7 @@
       "status": "method_dependent",
       "assessment": "Full export honors output dtype; ordinary LoRA exports its master factor dtype.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:6960",
+        "backend/core/training/base_trainer.py:6953",
         "backend/core/training/training_config.py:1156",
         "backend/core/training/training_config.py:1304",
         "backend/core/training/training_config.py:1422"
@@ -2368,8 +2385,8 @@
       "status": "method_dependent",
       "assessment": "Full native and swapped codecs support embedded payloads or external locators. Native FLUX.2 bundles preserve FP32/BN identity and restore single/sharded artifacts without the original VAE directory; TE remains external. LoRA/ReLoRA/Control do not embed codecs.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:96",
-        "backend/core/training/base_trainer.py:3129",
+        "backend/core/models/moss_image/training_options.py:95",
+        "backend/core/training/base_trainer.py:3122",
         "backend/core/training/train_runner.py:1951",
         "backend/core/training/train_runner.py:1958",
         "backend/core/training/training_config.py:610"
@@ -2381,7 +2398,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:77",
+        "backend/core/models/moss_image/training_options.py:76",
         "backend/core/training/train_runner.py:3412",
         "backend/core/training/train_runner.py:3860",
         "backend/core/training/train_runner.py:4295",
@@ -2396,7 +2413,7 @@
       "assessment": "Common dense conduit: native/Flash/TQ backward; Sage training and structural SLA refused. Actual CUDA FP16/BF16 native/gated/parent checkpoint off/on tested; quantized output/gradient differences are measured, not quality acceptance.",
       "consumer_candidates": [
         "backend/core/models/moss_image/attention.py:9",
-        "backend/core/models/moss_image/training_options.py:147",
+        "backend/core/models/moss_image/training_options.py:155",
         "backend/core/training/train_runner.py:3417",
         "backend/core/training/train_runner.py:3865",
         "backend/core/training/train_runner.py:4300",
@@ -2424,8 +2441,8 @@
       "status": "shared_or_request",
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:5084",
-        "backend/core/training/base_trainer.py:5088",
+        "backend/core/training/base_trainer.py:5077",
+        "backend/core/training/base_trainer.py:5081",
         "backend/core/training/train_runner.py:3421",
         "backend/core/training/train_runner.py:3869",
         "backend/core/training/train_runner.py:4304",
@@ -2439,9 +2456,9 @@
       "status": "shared_or_request",
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:3018",
-        "backend/core/training/base_trainer.py:5085",
-        "backend/core/training/base_trainer.py:5089",
+        "backend/core/training/base_trainer.py:3011",
+        "backend/core/training/base_trainer.py:5078",
+        "backend/core/training/base_trainer.py:5082",
         "backend/core/training/training_config.py:453"
       ]
     },
@@ -2507,7 +2524,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:68",
+        "backend/core/models/moss_image/training_options.py:67",
         "backend/core/training/train_runner.py:3708",
         "backend/core/training/train_runner.py:4132",
         "backend/core/training/train_runner.py:4614",
@@ -2536,7 +2553,7 @@
       "assessment": "CUDA mutable joint-block transfers; checkpointing, fused-backward optimizer and GAS1 required. Native, parent, plain residual and learned hybrid grids; Full/LoRA/Control and native/parent FP32 ReLoRA. Hybrid corrections stay resident with GPU/CPU saved skips. Swapped tails always checkpoint. Pinned/ring1/2, packed LoRA, previews and continuation tested on tiny CUDA. H2D-only, EMA, gated teacher replay, compressed-skip replay and optimizer groups refused; official-weight throughput pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/block_offload.py:44",
-        "backend/core/models/moss_image/training_options.py:105",
+        "backend/core/models/moss_image/training_options.py:104",
         "backend/core/training/base_trainer.py:1490",
         "backend/core/training/base_trainer.py:15824",
         "backend/core/training/base_trainer.py:471",
@@ -2567,8 +2584,8 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:2695",
-        "backend/core/training/base_trainer.py:2696",
+        "backend/core/training/base_trainer.py:2688",
+        "backend/core/training/base_trainer.py:2689",
         "backend/core/training/train_runner.py:329",
         "backend/core/training/train_runner.py:330",
         "backend/core/training/training_config.py:462",
@@ -2581,8 +2598,8 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:2703",
-        "backend/core/training/base_trainer.py:2704",
+        "backend/core/training/base_trainer.py:2696",
+        "backend/core/training/base_trainer.py:2697",
         "backend/core/training/train_runner.py:340",
         "backend/core/training/train_runner.py:341",
         "backend/core/training/training_config.py:465",
@@ -2595,8 +2612,8 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:2711",
-        "backend/core/training/base_trainer.py:2712",
+        "backend/core/training/base_trainer.py:2704",
+        "backend/core/training/base_trainer.py:2705",
         "backend/core/training/train_runner.py:345",
         "backend/core/training/train_runner.py:346",
         "backend/core/training/training_config.py:468",
@@ -2610,8 +2627,8 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:2715",
-        "backend/core/training/base_trainer.py:2716",
+        "backend/core/training/base_trainer.py:2708",
+        "backend/core/training/base_trainer.py:2709",
         "backend/core/training/train_runner.py:350",
         "backend/core/training/train_runner.py:351",
         "backend/core/training/train_runner.py:353",
@@ -2627,8 +2644,8 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:2735",
-        "backend/core/training/base_trainer.py:2736",
+        "backend/core/training/base_trainer.py:2728",
+        "backend/core/training/base_trainer.py:2729",
         "backend/core/training/train_runner.py:257",
         "backend/core/training/train_runner.py:277",
         "backend/core/training/train_runner.py:612",
@@ -2673,8 +2690,8 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:2721",
-        "backend/core/training/base_trainer.py:2722",
+        "backend/core/training/base_trainer.py:2714",
+        "backend/core/training/base_trainer.py:2715",
         "backend/core/training/training_config.py:476",
         "backend/core/training/training_config.py:477",
         "backend/core/training/training_config.py:478"
@@ -2686,8 +2703,8 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:2726",
-        "backend/core/training/base_trainer.py:2727",
+        "backend/core/training/base_trainer.py:2719",
+        "backend/core/training/base_trainer.py:2720",
         "backend/core/training/train_runner.py:630",
         "backend/core/training/train_runner.py:709",
         "backend/core/training/train_runner.py:710",
@@ -2702,8 +2719,8 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:2730",
-        "backend/core/training/base_trainer.py:2731",
+        "backend/core/training/base_trainer.py:2723",
+        "backend/core/training/base_trainer.py:2724",
         "backend/core/training/training_config.py:484",
         "backend/core/training/training_config.py:485",
         "backend/core/training/training_config.py:486"
@@ -2730,8 +2747,8 @@
       "assessment": "MOSS mutable transfers require CPU writeback for updated block/adapters; frozen-base-only H2D streaming is not wired. Enablement is refused.",
       "consumer_candidates": [
         "backend/core/models/moss_image/block_offload.py:17",
-        "backend/core/models/moss_image/training_options.py:109",
-        "backend/core/training/base_trainer.py:2746",
+        "backend/core/models/moss_image/training_options.py:108",
+        "backend/core/training/base_trainer.py:2739",
         "backend/core/training/train_runner.py:433",
         "backend/core/training/train_runner.py:503",
         "backend/core/training/training_config.py:496"
@@ -2744,8 +2761,8 @@
       "assessment": "CUDA mutable joint-block transfers; checkpointing, fused-backward optimizer and GAS1 required. Native, parent, plain residual and learned hybrid grids; Full/LoRA/Control and native/parent FP32 ReLoRA. Hybrid corrections stay resident with GPU/CPU saved skips. Swapped tails always checkpoint. Pinned/ring1/2, packed LoRA, previews and continuation tested on tiny CUDA. H2D-only, EMA, gated teacher replay, compressed-skip replay and optimizer groups refused; official-weight throughput pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/block_offload.py:47",
-        "backend/core/models/moss_image/training_options.py:114",
-        "backend/core/training/base_trainer.py:2747",
+        "backend/core/models/moss_image/training_options.py:113",
+        "backend/core/training/base_trainer.py:2740",
         "backend/core/training/train_runner.py:495",
         "backend/core/training/train_runner.py:496",
         "backend/core/training/training_config.py:497"
@@ -2757,7 +2774,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:103",
+        "backend/core/models/moss_image/training_options.py:102",
         "backend/core/training/base_trainer.py:1491",
         "backend/core/training/base_trainer.py:1586",
         "backend/core/training/base_trainer.py:472",
@@ -2777,7 +2794,7 @@
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:120",
-        "backend/core/training/base_trainer.py:2566",
+        "backend/core/training/base_trainer.py:2559",
         "backend/core/training/train_runner.py:4379",
         "backend/core/training/training_config.py:501"
       ]
@@ -2790,7 +2807,7 @@
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:122",
         "backend/core/training/base_trainer.py:1564",
-        "backend/core/training/base_trainer.py:2568",
+        "backend/core/training/base_trainer.py:2561",
         "backend/core/training/training_config.py:502"
       ]
     },
@@ -2801,7 +2818,7 @@
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:123",
-        "backend/core/training/base_trainer.py:2570",
+        "backend/core/training/base_trainer.py:2563",
         "backend/core/training/train_runner.py:4380",
         "backend/core/training/training_config.py:503"
       ]
@@ -2813,7 +2830,7 @@
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:124",
-        "backend/core/training/base_trainer.py:2571",
+        "backend/core/training/base_trainer.py:2564",
         "backend/core/training/train_runner.py:4381",
         "backend/core/training/training_config.py:504"
       ]
@@ -2825,7 +2842,7 @@
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:126",
-        "backend/core/training/base_trainer.py:2572",
+        "backend/core/training/base_trainer.py:2565",
         "backend/core/training/train_runner.py:4382",
         "backend/core/training/training_config.py:505"
       ]
@@ -2837,7 +2854,7 @@
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:128",
-        "backend/core/training/base_trainer.py:2573",
+        "backend/core/training/base_trainer.py:2566",
         "backend/core/training/train_runner.py:4383",
         "backend/core/training/training_config.py:506"
       ]
@@ -2849,7 +2866,7 @@
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:130",
-        "backend/core/training/base_trainer.py:2575",
+        "backend/core/training/base_trainer.py:2568",
         "backend/core/training/train_runner.py:4384",
         "backend/core/training/training_config.py:507"
       ]
@@ -2861,7 +2878,7 @@
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:132",
-        "backend/core/training/base_trainer.py:2578",
+        "backend/core/training/base_trainer.py:2571",
         "backend/core/training/train_runner.py:4385",
         "backend/core/training/training_config.py:508"
       ]
@@ -2872,8 +2889,8 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:152",
-        "backend/core/models/moss_image/training_options.py:28",
+        "backend/core/models/moss_image/training_options.py:160",
+        "backend/core/models/moss_image/training_options.py:27",
         "backend/core/training/train_runner.py:1613",
         "backend/core/training/train_runner.py:1623",
         "backend/core/training/train_runner.py:1671",
@@ -2887,7 +2904,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:157",
+        "backend/core/models/moss_image/training_options.py:165",
         "backend/core/training/train_runner.py:1600",
         "backend/core/training/train_runner.py:1611",
         "backend/core/training/train_runner.py:1672",
@@ -2901,10 +2918,10 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:120",
-        "backend/core/models/moss_image/training_options.py:57",
-        "backend/core/models/moss_image/training_options.py:70",
-        "backend/core/models/moss_image/training_options.py:79",
+        "backend/core/models/moss_image/training_options.py:119",
+        "backend/core/models/moss_image/training_options.py:56",
+        "backend/core/models/moss_image/training_options.py:69",
+        "backend/core/models/moss_image/training_options.py:78",
         "backend/core/models/moss_image/vae_alignment.py:100",
         "backend/core/training/train_runner.py:1728",
         "backend/core/training/training_config.py:517"
@@ -2916,15 +2933,15 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:121",
-        "backend/core/models/moss_image/training_options.py:123",
-        "backend/core/models/moss_image/training_options.py:54",
-        "backend/core/models/moss_image/training_options.py:57",
-        "backend/core/models/moss_image/training_options.py:70",
-        "backend/core/models/moss_image/training_options.py:79",
+        "backend/core/models/moss_image/training_options.py:120",
+        "backend/core/models/moss_image/training_options.py:122",
+        "backend/core/models/moss_image/training_options.py:53",
+        "backend/core/models/moss_image/training_options.py:56",
+        "backend/core/models/moss_image/training_options.py:69",
+        "backend/core/models/moss_image/training_options.py:78",
         "backend/core/models/moss_image/vae_alignment.py:103",
         "backend/core/models/moss_image/vae_alignment.py:94",
-        "backend/core/training/ops/moss_image_ops.py:128",
+        "backend/core/training/ops/moss_image_ops.py:132",
         "backend/core/training/train_runner.py:1729",
         "backend/core/training/training_config.py:518"
       ]
@@ -3124,7 +3141,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:157",
+        "backend/core/models/moss_image/training_options.py:165",
         "backend/core/training/train_runner.py:1602",
         "backend/core/training/training_config.py:525"
       ]
@@ -3353,7 +3370,7 @@
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:9",
-        "backend/core/training/base_trainer.py:16517",
+        "backend/core/training/base_trainer.py:16523",
         "backend/core/training/training_config.py:575"
       ]
     },
@@ -3364,7 +3381,7 @@
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:7",
-        "backend/core/training/base_trainer.py:2754",
+        "backend/core/training/base_trainer.py:2747",
         "backend/core/training/training_config.py:647"
       ]
     },
@@ -3374,7 +3391,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:2756",
+        "backend/core/training/base_trainer.py:2749",
         "backend/core/training/training_config.py:648"
       ]
     },
@@ -3384,7 +3401,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:2757",
+        "backend/core/training/base_trainer.py:2750",
         "backend/core/training/training_config.py:649"
       ]
     },
@@ -3394,7 +3411,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:2758",
+        "backend/core/training/base_trainer.py:2751",
         "backend/core/training/training_config.py:650"
       ]
     },
@@ -3404,8 +3421,8 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:103",
-        "backend/core/training/base_trainer.py:2776",
+        "backend/core/models/moss_image/training_options.py:102",
+        "backend/core/training/base_trainer.py:2769",
         "backend/core/training/training_config.py:654"
       ]
     },
@@ -3415,7 +3432,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:2786",
+        "backend/core/training/base_trainer.py:2779",
         "backend/core/training/training_config.py:655"
       ]
     },
@@ -3425,7 +3442,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:2787",
+        "backend/core/training/base_trainer.py:2780",
         "backend/core/training/training_config.py:656"
       ]
     },
@@ -3436,7 +3453,7 @@
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:7",
-        "backend/core/training/base_trainer.py:2810",
+        "backend/core/training/base_trainer.py:2803",
         "backend/core/training/training_config.py:660"
       ]
     },
@@ -3446,7 +3463,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:2831",
+        "backend/core/training/base_trainer.py:2824",
         "backend/core/training/training_config.py:661"
       ]
     },
@@ -3456,7 +3473,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:2832",
+        "backend/core/training/base_trainer.py:2825",
         "backend/core/training/training_config.py:662"
       ]
     },
@@ -3466,8 +3483,8 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:16140",
-        "backend/core/training/base_trainer.py:16639",
+        "backend/core/training/base_trainer.py:16146",
+        "backend/core/training/base_trainer.py:16645",
         "backend/core/training/training_config.py:666"
       ]
     },
@@ -3477,7 +3494,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:16640",
+        "backend/core/training/base_trainer.py:16646",
         "backend/core/training/training_config.py:667"
       ]
     },
@@ -3487,7 +3504,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:16641",
+        "backend/core/training/base_trainer.py:16647",
         "backend/core/training/training_config.py:668"
       ]
     },
@@ -3497,13 +3514,13 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:11179",
-        "backend/core/training/base_trainer.py:11213",
-        "backend/core/training/base_trainer.py:11229",
-        "backend/core/training/base_trainer.py:17274",
-        "backend/core/training/base_trainer.py:17317",
-        "backend/core/training/base_trainer.py:17525",
-        "backend/core/training/base_trainer.py:5495",
+        "backend/core/training/base_trainer.py:11172",
+        "backend/core/training/base_trainer.py:11206",
+        "backend/core/training/base_trainer.py:11222",
+        "backend/core/training/base_trainer.py:17280",
+        "backend/core/training/base_trainer.py:17323",
+        "backend/core/training/base_trainer.py:17531",
+        "backend/core/training/base_trainer.py:5488",
         "backend/core/training/train_runner.py:1308",
         "backend/core/training/train_runner.py:3712",
         "backend/core/training/train_runner.py:4136",
@@ -3548,7 +3565,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:7748",
+        "backend/core/training/base_trainer.py:7741",
         "backend/core/training/training_config.py:844",
         "backend/core/training/training_config.py:845"
       ]
@@ -3559,8 +3576,8 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:7659",
-        "backend/core/training/base_trainer.py:7660",
+        "backend/core/training/base_trainer.py:7652",
+        "backend/core/training/base_trainer.py:7653",
         "backend/core/training/training_config.py:846",
         "backend/core/training/training_config.py:847",
         "backend/core/training/training_config.py:848"
@@ -3572,8 +3589,8 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:7691",
-        "backend/core/training/base_trainer.py:7692",
+        "backend/core/training/base_trainer.py:7684",
+        "backend/core/training/base_trainer.py:7685",
         "backend/core/training/training_config.py:849",
         "backend/core/training/training_config.py:850",
         "backend/core/training/training_config.py:851"
@@ -4046,7 +4063,7 @@
       "assessment": "Eight existing controls; none/SNR/Energy/both. Shared latent moment/norm penalties on recovered x0, outer2x2 unpack before channel variance, native sigma adaptive weighting. No decode. Strict active-option validation, SSOT defaults, direct trainer/runner/API/YAML and synchronized UI toggles. CPU/CUDA objective/gradient and native/parent/swapped continuation; eight mutable Full/LoRA/ReLoRA/Control paths. Zero-energy subgradient is finite; official packed SFT 512px two LoRA updates preserve frozen DiT/VAE hashes. Quality/convergence unaccepted.",
       "consumer_candidates": [
         "backend/core/models/moss_image/regularization.py:7",
-        "backend/core/training/base_trainer.py:16014",
+        "backend/core/training/base_trainer.py:16015",
         "backend/core/training/train_runner.py:1306",
         "backend/core/training/train_runner.py:3586",
         "backend/core/training/train_runner.py:4035",
@@ -4140,9 +4157,9 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:148",
-        "backend/core/training/base_trainer.py:13189",
-        "backend/core/training/base_trainer.py:4873",
+        "backend/core/models/moss_image/training_options.py:156",
+        "backend/core/training/base_trainer.py:13186",
+        "backend/core/training/base_trainer.py:4866",
         "backend/core/training/train_runner.py:3533",
         "backend/core/training/train_runner.py:3537",
         "backend/core/training/train_runner.py:3543",
@@ -4174,11 +4191,11 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:148",
-        "backend/core/training/base_trainer.py:13376",
-        "backend/core/training/base_trainer.py:4871",
-        "backend/core/training/base_trainer.py:4873",
-        "backend/core/training/base_trainer.py:5330",
+        "backend/core/models/moss_image/training_options.py:156",
+        "backend/core/training/base_trainer.py:13373",
+        "backend/core/training/base_trainer.py:4864",
+        "backend/core/training/base_trainer.py:4866",
+        "backend/core/training/base_trainer.py:5323",
         "backend/core/training/train_runner.py:3534",
         "backend/core/training/train_runner.py:3538",
         "backend/core/training/train_runner.py:3547",
@@ -4223,7 +4240,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:19235",
+        "backend/core/training/base_trainer.py:19241",
         "backend/core/training/training_config.py:239"
       ]
     },
@@ -4254,7 +4271,7 @@
       "status": "conditional_vae_swap",
       "assessment": "Paired Full swap from an unequipped native base; packed Full requires materialization opt-in. Calibration, preserve-N/D parent IO, bundled/locator codec export, strict reload and continuation exercised at scale2/16. Legacy zero refused. Full calibration-control cross-product and official-weight quality remain unaccepted.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:127",
+        "backend/core/models/moss_image/training_options.py:126",
         "backend/core/training/training_config.py:241"
       ]
     },
@@ -4314,7 +4331,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:140",
+        "backend/core/models/moss_image/training_options.py:148",
         "backend/core/training/training_config.py:250"
       ]
     },
@@ -4407,9 +4424,9 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:2739",
-        "backend/core/training/base_trainer.py:2740",
-        "backend/core/training/base_trainer.py:7282",
+        "backend/core/training/base_trainer.py:2732",
+        "backend/core/training/base_trainer.py:2733",
+        "backend/core/training/base_trainer.py:7275",
         "backend/core/training/train_runner.py:204",
         "backend/core/training/train_runner.py:205",
         "backend/core/training/train_runner.py:236",
@@ -4426,8 +4443,8 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:2743",
-        "backend/core/training/base_trainer.py:2744",
+        "backend/core/training/base_trainer.py:2736",
+        "backend/core/training/base_trainer.py:2737",
         "backend/core/training/train_runner.py:220",
         "backend/core/training/train_runner.py:239",
         "backend/core/training/training_config.py:267",
@@ -4501,8 +4518,8 @@
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:14578",
-        "backend/core/training/base_trainer.py:16275",
-        "backend/core/training/base_trainer.py:9882",
+        "backend/core/training/base_trainer.py:16281",
+        "backend/core/training/base_trainer.py:9875",
         "backend/core/training/training_config.py:280"
       ]
     },
@@ -4530,8 +4547,8 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:16278",
-        "backend/core/training/base_trainer.py:4935",
+        "backend/core/training/base_trainer.py:16284",
+        "backend/core/training/base_trainer.py:4928",
         "backend/core/training/training_config.py:283"
       ]
     },
@@ -4542,7 +4559,7 @@
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:6",
-        "backend/core/training/base_trainer.py:16161",
+        "backend/core/training/base_trainer.py:16167",
         "backend/core/training/train_runner.py:1238",
         "backend/core/training/train_runner.py:1252",
         "backend/core/training/train_runner.py:1536",
@@ -4560,8 +4577,8 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:133",
-        "backend/core/training/base_trainer.py:16162",
+        "backend/core/models/moss_image/training_options.py:141",
+        "backend/core/training/base_trainer.py:16168",
         "backend/core/training/train_runner.py:1166",
         "backend/core/training/train_runner.py:1241",
         "backend/core/training/train_runner.py:3718",
@@ -4643,9 +4660,9 @@
       "status": "conditional_control",
       "assessment": "Native image-token Control artifact only; prepared paired RGB, aligned resize, no disk latent cache. Equipped residual U-Net topology is inherited and bound in artifacts; parent-token Control also inherits its equipped frozen IO. Shared dataset/resume/preview and official packed GPU updates exercised.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:199",
-        "backend/core/models/moss_image/training_options.py:65",
-        "backend/core/training/base_trainer.py:13249",
+        "backend/core/models/moss_image/training_options.py:207",
+        "backend/core/models/moss_image/training_options.py:64",
+        "backend/core/training/base_trainer.py:13246",
         "backend/core/training/train_runner.py:1717",
         "backend/core/training/training_config.py:1378",
         "backend/core/training/training_config.py:1383"
@@ -4677,7 +4694,7 @@
       "assessment": "Native image-token Control artifact only; prepared paired RGB, aligned resize, no disk latent cache. Equipped residual U-Net topology is inherited and bound in artifacts; parent-token Control also inherits its equipped frozen IO. Shared dataset/resume/preview and official packed GPU updates exercised.",
       "consumer_candidates": [
         "backend/core/models/moss_image/control.py:24",
-        "backend/core/models/moss_image/training_options.py:62",
+        "backend/core/models/moss_image/training_options.py:61",
         "backend/core/training/train_runner.py:4758",
         "backend/core/training/training_config.py:1384"
       ]
@@ -4689,7 +4706,7 @@
       "assessment": "Native image-token Control artifact only; prepared paired RGB, aligned resize, no disk latent cache. Equipped residual U-Net topology is inherited and bound in artifacts; parent-token Control also inherits its equipped frozen IO. Shared dataset/resume/preview and official packed GPU updates exercised.",
       "consumer_candidates": [
         "backend/core/models/moss_image/control.py:23",
-        "backend/core/models/moss_image/training_options.py:62",
+        "backend/core/models/moss_image/training_options.py:61",
         "backend/core/training/train_runner.py:4759",
         "backend/core/training/training_config.py:1385"
       ]
@@ -4700,8 +4717,8 @@
       "status": "pending_control",
       "assessment": "Automated condition preprocessing and outpaint-native conditioning are not connected; prepared paired RGB Control is available.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:200",
-        "backend/core/models/moss_image/training_options.py:74",
+        "backend/core/models/moss_image/training_options.py:208",
+        "backend/core/models/moss_image/training_options.py:73",
         "backend/core/training/train_runner.py:4762",
         "backend/core/training/training_config.py:1386",
         "backend/core/training/training_config.py:1387"
@@ -4713,8 +4730,8 @@
       "status": "fixed_native",
       "assessment": "Control accepts prepared paired RGB in preprocessor/on_the_fly mode; automated preprocessors and outpaint conditioning remain refused.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:200",
-        "backend/core/models/moss_image/training_options.py:66",
+        "backend/core/models/moss_image/training_options.py:208",
+        "backend/core/models/moss_image/training_options.py:65",
         "backend/core/training/train_runner.py:4763",
         "backend/core/training/training_config.py:1388"
       ]
@@ -4725,8 +4742,8 @@
       "status": "fixed_native",
       "assessment": "Control accepts prepared paired RGB in preprocessor/on_the_fly mode; automated preprocessors and outpaint conditioning remain refused.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:199",
-        "backend/core/models/moss_image/training_options.py:65",
+        "backend/core/models/moss_image/training_options.py:207",
+        "backend/core/models/moss_image/training_options.py:64",
         "backend/core/training/train_runner.py:4766",
         "backend/core/training/training_config.py:1390"
       ]
@@ -4807,7 +4824,7 @@
       "status": "pending_control",
       "assessment": "Automated condition preprocessing and outpaint-native conditioning are not connected; prepared paired RGB Control is available.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:19839",
+        "backend/core/training/base_trainer.py:19845",
         "backend/core/training/train_runner.py:4774",
         "backend/core/training/training_config.py:1398"
       ]
@@ -4818,7 +4835,7 @@
       "status": "pending_control",
       "assessment": "Automated condition preprocessing and outpaint-native conditioning are not connected; prepared paired RGB Control is available.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13460",
+        "backend/core/training/base_trainer.py:13457",
         "backend/core/training/train_runner.py:4775",
         "backend/core/training/training_config.py:1399"
       ]
@@ -4829,7 +4846,7 @@
       "status": "pending_control",
       "assessment": "Automated condition preprocessing and outpaint-native conditioning are not connected; prepared paired RGB Control is available.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13481",
+        "backend/core/training/base_trainer.py:13478",
         "backend/core/training/train_runner.py:4776",
         "backend/core/training/training_config.py:1400"
       ]
@@ -4869,8 +4886,8 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:11148",
-        "backend/core/training/base_trainer.py:11205",
+        "backend/core/training/base_trainer.py:11141",
+        "backend/core/training/base_trainer.py:11198",
         "backend/core/training/train_runner.py:1567",
         "backend/core/training/train_runner.py:1568",
         "backend/core/training/training_config.py:701"
@@ -4882,17 +4899,17 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:11181",
-        "backend/core/training/base_trainer.py:11182",
-        "backend/core/training/base_trainer.py:11215",
-        "backend/core/training/base_trainer.py:11216",
-        "backend/core/training/base_trainer.py:11226",
-        "backend/core/training/base_trainer.py:11231",
-        "backend/core/training/base_trainer.py:11232",
-        "backend/core/training/base_trainer.py:11291",
-        "backend/core/training/base_trainer.py:11292",
-        "backend/core/training/base_trainer.py:16530",
-        "backend/core/training/base_trainer.py:16561",
+        "backend/core/training/base_trainer.py:11174",
+        "backend/core/training/base_trainer.py:11175",
+        "backend/core/training/base_trainer.py:11208",
+        "backend/core/training/base_trainer.py:11209",
+        "backend/core/training/base_trainer.py:11219",
+        "backend/core/training/base_trainer.py:11224",
+        "backend/core/training/base_trainer.py:11225",
+        "backend/core/training/base_trainer.py:11284",
+        "backend/core/training/base_trainer.py:11285",
+        "backend/core/training/base_trainer.py:16536",
+        "backend/core/training/base_trainer.py:16567",
         "backend/core/training/training_config.py:702",
         "backend/core/training/training_config.py:703"
       ]
@@ -5123,11 +5140,11 @@
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:7",
-        "backend/core/training/base_trainer.py:10663",
-        "backend/core/training/base_trainer.py:16944",
-        "backend/core/training/base_trainer.py:17781",
-        "backend/core/training/base_trainer.py:19224",
-        "backend/core/training/base_trainer.py:3534",
+        "backend/core/training/base_trainer.py:10656",
+        "backend/core/training/base_trainer.py:16950",
+        "backend/core/training/base_trainer.py:17787",
+        "backend/core/training/base_trainer.py:19230",
+        "backend/core/training/base_trainer.py:3527",
         "backend/core/training/train_runner.py:1304",
         "backend/core/training/train_runner.py:1540",
         "backend/core/training/train_runner.py:252",
@@ -5140,7 +5157,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:3564",
+        "backend/core/training/base_trainer.py:3557",
         "backend/core/training/training_config.py:745"
       ]
     },
@@ -5150,7 +5167,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:3565",
+        "backend/core/training/base_trainer.py:3558",
         "backend/core/training/training_config.py:746"
       ]
     },
@@ -5160,7 +5177,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:3566",
+        "backend/core/training/base_trainer.py:3559",
         "backend/core/training/training_config.py:747"
       ]
     },
@@ -5170,7 +5187,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:3621",
+        "backend/core/training/base_trainer.py:3614",
         "backend/core/training/training_config.py:748"
       ]
     },
@@ -5180,7 +5197,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:3628",
+        "backend/core/training/base_trainer.py:3621",
         "backend/core/training/training_config.py:749"
       ]
     },
@@ -5190,7 +5207,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:3629",
+        "backend/core/training/base_trainer.py:3622",
         "backend/core/training/training_config.py:750"
       ]
     },
@@ -5200,7 +5217,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:3610",
+        "backend/core/training/base_trainer.py:3603",
         "backend/core/training/training_config.py:751"
       ]
     },
@@ -5210,11 +5227,11 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:10664",
-        "backend/core/training/base_trainer.py:16945",
-        "backend/core/training/base_trainer.py:17782",
-        "backend/core/training/base_trainer.py:19226",
-        "backend/core/training/base_trainer.py:3536",
+        "backend/core/training/base_trainer.py:10657",
+        "backend/core/training/base_trainer.py:16951",
+        "backend/core/training/base_trainer.py:17788",
+        "backend/core/training/base_trainer.py:19232",
+        "backend/core/training/base_trainer.py:3529",
         "backend/core/training/train_runner.py:1547",
         "backend/core/training/train_runner.py:1549",
         "backend/core/training/training_config.py:752"
@@ -5226,7 +5243,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:3604",
+        "backend/core/training/base_trainer.py:3597",
         "backend/core/training/training_config.py:753"
       ]
     },
@@ -5236,10 +5253,10 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:19228",
-        "backend/core/training/base_trainer.py:19557",
-        "backend/core/training/base_trainer.py:22334",
-        "backend/core/training/base_trainer.py:3541",
+        "backend/core/training/base_trainer.py:19234",
+        "backend/core/training/base_trainer.py:19563",
+        "backend/core/training/base_trainer.py:22352",
+        "backend/core/training/base_trainer.py:3534",
         "backend/core/training/training_config.py:754"
       ]
     },
@@ -5276,8 +5293,8 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:108",
-        "backend/core/training/base_trainer.py:3146",
+        "backend/core/models/moss_image/training_options.py:107",
+        "backend/core/training/base_trainer.py:3139",
         "backend/core/training/train_runner.py:1323",
         "backend/core/training/train_runner.py:489",
         "backend/core/training/train_runner.py:490",
@@ -5308,7 +5325,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:144",
+        "backend/core/models/moss_image/training_options.py:152",
         "backend/core/training/train_runner.py:1226",
         "backend/core/training/train_runner.py:1312",
         "backend/core/training/training_config.py:635"
@@ -5320,7 +5337,7 @@
       "status": "shared_or_request",
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:3140",
+        "backend/core/training/base_trainer.py:3133",
         "backend/core/training/training_config.py:638"
       ]
     },
@@ -5330,13 +5347,13 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:142",
+        "backend/core/models/moss_image/training_options.py:150",
         "backend/core/training/base_trainer.py:15806",
-        "backend/core/training/base_trainer.py:16675",
-        "backend/core/training/base_trainer.py:2765",
-        "backend/core/training/base_trainer.py:2791",
-        "backend/core/training/base_trainer.py:2868",
-        "backend/core/training/base_trainer.py:3151",
+        "backend/core/training/base_trainer.py:16681",
+        "backend/core/training/base_trainer.py:2758",
+        "backend/core/training/base_trainer.py:2784",
+        "backend/core/training/base_trainer.py:2861",
+        "backend/core/training/base_trainer.py:3144",
         "backend/core/training/train_runner.py:1310",
         "backend/core/training/training_config.py:642"
       ]
@@ -5348,7 +5365,7 @@
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:15832",
-        "backend/core/training/base_trainer.py:3153",
+        "backend/core/training/base_trainer.py:3146",
         "backend/core/training/training_config.py:643"
       ]
     },
@@ -5358,9 +5375,9 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:16139",
-        "backend/core/training/base_trainer.py:16176",
-        "backend/core/training/base_trainer.py:17647",
+        "backend/core/training/base_trainer.py:16145",
+        "backend/core/training/base_trainer.py:16182",
+        "backend/core/training/base_trainer.py:17653",
         "backend/core/training/training_config.py:756"
       ]
     },
@@ -5370,7 +5387,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17704",
+        "backend/core/training/base_trainer.py:17710",
         "backend/core/training/training_config.py:757"
       ]
     },
@@ -5380,7 +5397,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17743",
+        "backend/core/training/base_trainer.py:17749",
         "backend/core/training/training_config.py:758"
       ]
     },
@@ -5390,7 +5407,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17670",
+        "backend/core/training/base_trainer.py:17676",
         "backend/core/training/training_config.py:759"
       ]
     },
@@ -5400,7 +5417,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17689",
+        "backend/core/training/base_trainer.py:17695",
         "backend/core/training/training_config.py:760"
       ]
     },
@@ -5410,7 +5427,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17690",
+        "backend/core/training/base_trainer.py:17696",
         "backend/core/training/training_config.py:761"
       ]
     },
@@ -5420,7 +5437,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17695",
+        "backend/core/training/base_trainer.py:17701",
         "backend/core/training/training_config.py:762"
       ]
     },
@@ -5430,7 +5447,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17744",
+        "backend/core/training/base_trainer.py:17750",
         "backend/core/training/training_config.py:763"
       ]
     },
@@ -5440,7 +5457,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17715",
+        "backend/core/training/base_trainer.py:17721",
         "backend/core/training/training_config.py:764"
       ]
     },
@@ -5450,7 +5467,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17712",
+        "backend/core/training/base_trainer.py:17718",
         "backend/core/training/training_config.py:765"
       ]
     },
@@ -5460,7 +5477,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17745",
+        "backend/core/training/base_trainer.py:17751",
         "backend/core/training/training_config.py:766"
       ]
     },
@@ -5470,7 +5487,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17746",
+        "backend/core/training/base_trainer.py:17752",
         "backend/core/training/training_config.py:767"
       ]
     },
@@ -5480,7 +5497,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17747",
+        "backend/core/training/base_trainer.py:17753",
         "backend/core/training/training_config.py:768"
       ]
     },
@@ -5490,7 +5507,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17748",
+        "backend/core/training/base_trainer.py:17754",
         "backend/core/training/training_config.py:769"
       ]
     },
@@ -5500,7 +5517,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17760",
+        "backend/core/training/base_trainer.py:17766",
         "backend/core/training/training_config.py:770"
       ]
     },
@@ -5510,7 +5527,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17761",
+        "backend/core/training/base_trainer.py:17767",
         "backend/core/training/training_config.py:771"
       ]
     },
@@ -5520,7 +5537,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17762",
+        "backend/core/training/base_trainer.py:17768",
         "backend/core/training/training_config.py:772"
       ]
     },
@@ -5530,7 +5547,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17763",
+        "backend/core/training/base_trainer.py:17769",
         "backend/core/training/training_config.py:773"
       ]
     },
@@ -5540,7 +5557,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17764",
+        "backend/core/training/base_trainer.py:17770",
         "backend/core/training/training_config.py:774"
       ]
     },
@@ -5550,7 +5567,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17710",
+        "backend/core/training/base_trainer.py:17716",
         "backend/core/training/training_config.py:775"
       ]
     },
@@ -5560,7 +5577,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17750",
+        "backend/core/training/base_trainer.py:17756",
         "backend/core/training/training_config.py:776"
       ]
     },
@@ -5570,7 +5587,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17751",
+        "backend/core/training/base_trainer.py:17757",
         "backend/core/training/training_config.py:777"
       ]
     },
@@ -5580,7 +5597,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17752",
+        "backend/core/training/base_trainer.py:17758",
         "backend/core/training/training_config.py:778"
       ]
     },
@@ -5590,7 +5607,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17753",
+        "backend/core/training/base_trainer.py:17759",
         "backend/core/training/training_config.py:779"
       ]
     },
@@ -5600,7 +5617,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17754",
+        "backend/core/training/base_trainer.py:17760",
         "backend/core/training/training_config.py:780"
       ]
     },
@@ -5610,7 +5627,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17726",
+        "backend/core/training/base_trainer.py:17732",
         "backend/core/training/training_config.py:781"
       ]
     },
@@ -5620,7 +5637,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17728",
+        "backend/core/training/base_trainer.py:17734",
         "backend/core/training/training_config.py:782"
       ]
     },
@@ -5630,7 +5647,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17732",
+        "backend/core/training/base_trainer.py:17738",
         "backend/core/training/training_config.py:783"
       ]
     },
@@ -5640,7 +5657,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17734",
+        "backend/core/training/base_trainer.py:17740",
         "backend/core/training/training_config.py:784"
       ]
     },
@@ -5650,7 +5667,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17724",
+        "backend/core/training/base_trainer.py:17730",
         "backend/core/training/training_config.py:785"
       ]
     },
@@ -5660,7 +5677,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17725",
+        "backend/core/training/base_trainer.py:17731",
         "backend/core/training/training_config.py:786"
       ]
     }

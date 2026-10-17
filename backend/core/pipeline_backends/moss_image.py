@@ -120,7 +120,11 @@ class MossImageMixin:
         try:
             from core.models.moss_image.topology_adapter import load_session
             from core.models.moss_image.text_adapters import component as text_component
-            load_session(session,values.get('loras'),model,component(model),[text_component(te)])
+            from core.models.moss_image.control_text import generation_configs
+            try:loras,automatic=generation_configs(values.get('controlnet_images'),values.get('loras'),lora_manager._resolve_lora_path)
+            except (ValueError,OSError,RuntimeError) as exc:raise ValidationError(str(exc)) from exc
+            params['moss_image_actual']['control_text_adapters']=automatic
+            load_session(session,loras,model,component(model),[text_component(te)])
             topology=getattr(model,'_residual_unet_spec',None)
             if topology is not None:
                 from core.rewiring.spec import digest,preview_native_plan

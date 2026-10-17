@@ -63,7 +63,7 @@ class MossImageControl(nn.Module):
         residual=self.image_residual(image,features,index)
         return torch.cat((image+residual.to(image.dtype)*strength,tokens[:,count:]),dim=1)
 
-    def save(self,path,*,step=0,epoch=0,extra_metadata=None):
+    def save(self,path,*,step=0,epoch=0,extra_metadata=None,extra_tensors=None):
         import os
         from pathlib import Path
         from safetensors.torch import save_file
@@ -76,7 +76,13 @@ class MossImageControl(nn.Module):
                 moss_control_condition='crop_rgb_known_mask_v1' if self.input_channels==4 else 'crop_rgb_mask_ablation_v1')
         path=Path(path);temporary=path.with_name(path.name+'.tmp')
         try:
-            save_file({key:value.detach().cpu().contiguous() for key,value in self.state_dict().items()},str(temporary),metadata=metadata)
+            tensors=dict(self.state_dict())
+            if set(tensors)&set(extra_tensors or {}):raise ValueError('MOSS Control text tensors collide with Control parameters')
+            tensors.update(extra_tensors or {})
+            from .control_text import split
+            split(tensors,metadata)
+            if any(not value.is_floating_point() or not torch.isfinite(value).all() for value in tensors.values()):raise ValueError('MOSS Control tensors must be finite')
+            save_file({key:value.detach().cpu().contiguous() for key,value in tensors.items()},str(temporary),metadata=metadata)
             os.replace(temporary,path)
         finally:temporary.unlink(missing_ok=True)
 
@@ -119,6 +125,8 @@ class MossImageControl(nn.Module):
         options=cls.header_options(metadata,config,topology=topology,codec_geometry=codec_geometry)
         control=cls(config,**options)
         values=load_file(str(path))
+        from .control_text import split
+        values,_=split(values,metadata)
         first=values.get('encoder.layers.0.weight')
         if first is None or first.ndim!=4 or first.shape[1]!=control.input_channels:
             raise ValueError('MOSS Control input convolution disagrees with its conditioning declaration')

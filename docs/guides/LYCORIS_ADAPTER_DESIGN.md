@@ -138,11 +138,14 @@ engines independently of the generation install-order table. The public
 `adapter_families[arch].training_block_swap_bare_parameters` flag drives training
 choices; the backend's YAML and direct-trainer gates read the same fact. It does
 not enable a pair outside the two family tables. Legacy transfer engines keep
-their refusal. MOSS supports DoRA over floating targets; training rejects packed bases before
-component loading. DoHa/DoKr and nonordinary ReLoRA/Full/Control settings remain
-refused. DoRA also retains saved factor/magnitude precision and uses the verified
+their refusal. MOSS supports DoRA over floating owned targets. Native Control may train Qwen
+LoRA/LoHa/LoKr or floating DoRA in its self-contained artifact; its residual
+module keeps its native algebra. Control without TE ownership and ReLoRA/Full
+still refuse extended algorithms. DoHa/DoKr remain refused. DoRA also retains saved factor/magnitude precision and uses the verified
 mutable conductor. See [DoRA acceptance](../audits/MOSS_IMAGE_DORA_2026_10.md). LoKr factor/decompose_both have strict integer/boolean validation; scalar
 training remains refused by the shared resume contract.
 
 See [MOSS acceptance](../audits/MOSS_IMAGE_LYCORIS_2026_10.md) for bounded CPU/CUDA
 evidence; official-weight adapter quality is not established by tiny fixtures.
+
+Joint Control/text ownership and CPU acceptance: [MOSS audit](../audits/MOSS_IMAGE_CONTROL_TEXT_2026_10.md).

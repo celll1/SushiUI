@@ -23375,8 +23375,11 @@ components:
           type: boolean
           default: true
           description: >-
-            Apply the text-encoder half of the checkpoint. Honoured by FLUX.2;
-            parsed and ignored elsewhere (see the per-route `loras` text).
+            Apply the text-encoder half of the checkpoint. Honoured by FLUX.2
+            and MOSS; see the per-route `loras` text for other architectures.
+            A MOSS Control artifact with embedded TE adapters may be listed here
+            to override its automatic global TE application, including strength,
+            step range or disabling this flag.
           example: true
         apply_to_unet:
           type: boolean
@@ -27414,7 +27417,7 @@ components:
             Enabled PER ARCHITECTURE and per axis: what an architecture can
             LOAD is not what it can TRAIN. `loha`/`lokr` are refused for an
             architecture whose training row is closed, for
-            `training_method` other than `lora` (ReLoRA's merge/reinitialize
+            `training_method` other than `lora` (except MOSS Control with train_text_encoder=true; ReLoRA's merge/reinitialize
             and optimizer reset are defined for the ordinary branch only), and
             together with a non-zero `blocks_to_swap` unless the architecture
             advertises `training_block_swap_bare_parameters`. MOSS carries the
@@ -27435,9 +27438,11 @@ components:
             `dora_scale`, on top of the algebra's own factors.
 
             Enabled for DoRA (`adapter_algorithm: lora`) on the architectures
-            whose row is open, including MOSS with a floating base checkpoint.
-            MOSS refuses ConvRot DoRA before weight loading; Full export can
-            supply a floating base. DoHa and DoKr are still refused everywhere.
+            whose row is open, including MOSS with floating owned targets.
+            MOSS refuses packed DiT ownership before loading and packed Qwen
+            ownership at TE installation. Native Control DoRA targets only
+            floating Qwen; its frozen DiT may remain packed. Full export can
+            supply a floating DiT base. DoHa and DoKr are still refused everywhere.
             Refused together with `blocks_to_swap > 0` unless the architecture
             advertises `training_block_swap_bare_parameters` (MOSS has verified
             mutable magnitude transfers), and with `fp8_base_dtype` (the epilogue reads
@@ -28440,7 +28445,7 @@ components:
         train_text_encoder:
           type: 'boolean'
           default: false
-          description: MOSS LoRA can train Qwen3.5 language-layer Linear adapters, jointly or TE-only, with live prompt encoding and its own text_encoder_lr. MOSS Full/ReLoRA/Control TE ownership remains unavailable.
+          description: MOSS LoRA and native Control can train Qwen3.5 language-layer Linear adapters with live prompt encoding and text_encoder_lr. Control stores its TE adapters in the same artifact and applies them globally on generation; an explicit LoRA entry for that artifact overrides the automatic TE settings. MOSS Full/ReLoRA TE ownership remains unavailable.
         train_image_encoder:
           type: 'boolean'
           default: false

@@ -1205,7 +1205,10 @@ def _assert_adapter_algebra_contract(
                                options=network_config.get('adapter_config') or {})
     if spec.is_ordinary_lora:
         return
-    if network_type != 'lora':
+    from core.model_loader import ModelLoader
+    text_control=(network_type=='controlnet' and train_config.get('train_text_encoder',TRAINING_DEFAULTS['train_text_encoder'])
+        and ModelLoader.detect_model_type(base_model_path)=='moss_image')
+    if network_type != 'lora' and not text_control:
         # ReLoRA merges and reinitializes the branch and resets optimizer state;
         # neither is defined for a Hadamard or Kronecker factorization, nor for a
         # magnitude vector whose meaning depends on the base it was merged into.
@@ -1215,8 +1218,6 @@ def _assert_adapter_algebra_contract(
             f"network.type='lora' only, not '{network_type}'. ReLoRA's merge / "
             f"reinitialize and optimizer reset are defined for the ordinary "
             f"low-rank branch alone.")
-    from core.model_loader import ModelLoader
-
     architecture = ModelLoader.detect_model_type(base_model_path)
     handler = ARCH_REGISTRY.get(architecture)
     if handler is None:
@@ -1719,6 +1720,8 @@ def _prepare_training_process_config(
             **{('controlnet_type' if key=='type' else key):value for key,value in control.items()},
             weight_dtype=dtype.get('weight',TRAINING_DEFAULTS['weight_dtype']),
             lora_dtype=network_config.get('lora_dtype',TRAINING_DEFAULTS['lora_dtype']),
+            lora_rank=network_config.get('linear',TRAINING_DEFAULTS['lora_rank']),
+            lora_alpha=network_config.get('linear_alpha',TRAINING_DEFAULTS['lora_alpha']),
             adapter_algorithm=network_config.get('adapter_algorithm',TRAINING_DEFAULTS['adapter_algorithm']),
             adapter_config=network_config.get('adapter_config',TRAINING_DEFAULTS['adapter_config']),
             weight_decompose=network_config.get('weight_decompose',TRAINING_DEFAULTS['weight_decompose'])),method=network_type)
@@ -4807,6 +4810,9 @@ def main():
             # Stochastic rounding for BF16 parameter updates; on unless explicitly off.
             optimizer_stochastic_rounding = train_config.get('optimizer_stochastic_rounding', True)
 
+            if train_config.get('train_text_encoder',TRAINING_DEFAULTS['train_text_encoder']):
+                from core.models.moss_image.control_text import from_network
+                train_config=from_network(network_config,train_config)
             trainer = ControlNetTrainer(
                 model_path=run.base_model_path,
                 output_dir=run.output_dir,
@@ -4849,6 +4855,7 @@ def main():
                 min_snr_gamma=min_snr_gamma,
                 # Component-specific learning rates
                 unet_lr=unet_lr,
+                text_encoder_lr=train_config.get('text_encoder_lr',TRAINING_DEFAULTS['text_encoder_lr']),
                 # Optimizer options and hyperparameters
                 optimizer_cautious=optimizer_cautious,
                 optimizer_beta1=optimizer_beta1,

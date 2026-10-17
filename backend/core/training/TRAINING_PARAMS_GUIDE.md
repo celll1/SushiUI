@@ -284,3 +284,12 @@ CPU検証・GPU未検証の境界は[監査表](../../../docs/audits/MOSS_IMAGE_
 
 MOSS Full FTのlocal refinerは、joint/base_onlyモードでpixel REPAを併用できる。refiner_onlyではbackbone特徴からrefinerへ勾配が届かないため拒否する。NAGは生成・scheduled/manual previewに対応し、学習forwardへの指定は拒否する。
 MOSSの共有学習ディスパッチにREPA画素の欠落があったため修正した。修正前のREPA optimizer/runtime状態は、目的関数が異なるため厳密な継続として受け入れない。REPA無効のruntime契約は変わらない。[受入範囲](../../../docs/audits/MOSS_IMAGE_REFINER_REPA_NAG_2026_10.md)を参照する。
+
+
+## MOSS ControlとQwen TEアダプターの同時学習
+
+MOSS native Controlでは`train_text_encoder=true`によりQwen言語層のアダプターも学習できる。`lora_rank`/`lora_alpha`/`lora_dtype`/`adapter_algorithm`/`weight_decompose`/`adapter_config`はTE側に適用し、Control本体は従来のnative構造を維持する。`text_encoder_lr`はControl本体の`unet_lr`と独立する。TE特徴はlive encodeとなり、vision/embeddings/normsとDiT/VAEは凍結する。
+
+保存物はControlとTEを含む単一のatomic safetensors。生成ではTEをglobal・strength1で自動適用する。Controlの区間・ブロック重みはControl残差だけに作用する。TEを変更する場合は同じartifactを`loras`に指定し、既存の強度・区間・`apply_to_text_encoder`で明示上書きする。明示指定がある場合は自動追加しない。同じControlを複数回使っても自動TE追加は一度だけ。
+
+CPUでの受入範囲とGPU未検証部分は[監査表](../../../docs/audits/MOSS_IMAGE_CONTROL_TEXT_2026_10.md)を参照する。Full/ReLoRAでのTE所有は引き続き未対応。

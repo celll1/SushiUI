@@ -7,8 +7,7 @@ This is a modular implementation using model-specific adapters:
 - MossImageControlAdapter: native image-token residuals
 
 Implements the third training mode alongside LoRA and Full Parameter.
-ControlNet training freezes UNet/VAE/TE entirely and only trains
-the ControlNet module.
+Control training freezes the base denoiser and VAE; MOSS can add Qwen adapters.
 
 References:
 - diffusers ControlNetModel (Apache-2 license)
@@ -74,6 +73,7 @@ class ControlNetTrainer(BaseTrainer):
         # identical to before this feature existed unless a run opts in.
         outpaint_edge_feather_min_px: float = _TRAINING_DEFAULTS['outpaint_edge_feather_min_px'],
         outpaint_edge_feather_max_px: float = _TRAINING_DEFAULTS['outpaint_edge_feather_max_px'],
+        train_text_encoder: bool = _TRAINING_DEFAULTS['train_text_encoder'],
         **kwargs
     ):
         """
@@ -164,9 +164,14 @@ class ControlNetTrainer(BaseTrainer):
         # ControlNet module storage (set by _create_controlnet)
         self.controlnet: Optional[nn.Module] = None
 
-        # ControlNet training does NOT train UNet/TE
+        # Only MOSS exposes optional text adapters alongside frozen-base Control.
         self.train_unet = False
-        self.train_text_encoder = False
+        self.train_text_encoder = (kwargs.get('train_config') or {}).get('train_text_encoder',train_text_encoder)
+        if type(self.train_text_encoder) is not bool:raise ValueError('train_text_encoder must be boolean')
+        if self.train_text_encoder:
+            from core.model_loader import ModelLoader
+            if ModelLoader.detect_model_type(kwargs.get('model_path'))!='moss_image':
+                raise ValueError('Control text adapter training is currently supported only for MOSS')
         self.train_image_encoder = False
 
         # Flag to signal base_trainer to load condition images

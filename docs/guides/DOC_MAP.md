@@ -201,3 +201,5 @@ and must not be referenced as current contracts.
 - [MOSS Qwen text LoRA acceptance](../audits/MOSS_IMAGE_TEXT_LORA_2026_10.md)
 
 - [MOSS text-adapter generation windows](../audits/MOSS_IMAGE_TEXT_WINDOWS_2026_10.md)
+
+- [MOSS joint Control and Qwen adapter training](../audits/MOSS_IMAGE_CONTROL_TEXT_2026_10.md)

@@ -73,3 +73,8 @@ GPU memory/speed and full-size prompt quality remain unaccepted.
 The later [text-window acceptance](MOSS_IMAGE_TEXT_WINDOWS_2026_10.md) supersedes
 this audit's full-step-only generation boundary. Its training-method ownership
 boundaries remain unchanged.
+
+
+The later [joint Control/text acceptance](MOSS_IMAGE_CONTROL_TEXT_2026_10.md)
+supersedes the Control text-ownership refusal recorded here. Full/ReLoRA text
+ownership remains pending.

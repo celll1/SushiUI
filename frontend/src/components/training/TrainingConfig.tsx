@@ -516,6 +516,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const usePinnedMemory = params.use_pinned_memory ?? false;
   const senseNovaBlockSwap = isSenseNovaModel(baseModelPath);
   const isMossImageModel = getModelArchitecture(baseModelPath) === "moss_image";
+  const controlTextRecipe = trainingMethod === "controlnet" && trainTextEncoder;
+  const mossControlText = isMossImageModel && controlTextRecipe;
+  const adapterTraining = trainingMethod === "lora" || mossControlText;
+  const lowRankTraining = adapterTraining || trainingMethod === "relora";
+  const lowRankRequest = lowRankTraining || controlTextRecipe;
   const blockSwapLayerCount = (senseNovaBlockSwap || isMossImageModel) ? 42 : 30;
   const numOptimizerGroups = params.num_optimizer_groups ?? 0;
 
@@ -882,13 +887,13 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
   const extendedAdapterBlockSwap = trainingAdapterBlockSwapSupported(archCapabilities, baseModelArch);
   const adapterAlgorithmChoices = useMemo<Array<"lora" | "loha" | "lokr">>(
-    () => trainableAdapterAlgorithmsForRun(archCapabilities, baseModelArch, trainingMethod, blocksToSwap),
-    [archCapabilities, baseModelArch, trainingMethod, blocksToSwap]
+    () => trainableAdapterAlgorithmsForRun(archCapabilities, baseModelArch, mossControlText ? "lora" : trainingMethod, blocksToSwap),
+    [archCapabilities, baseModelArch, trainingMethod, blocksToSwap, mossControlText]
   );
   // Explain method and transfer constraints when only one family is offered.
   const adapterAlgorithmCollapsedNote: string | undefined = (
     adapterAlgorithmChoices.length > 1 ? undefined
-    : trainingMethod !== "lora"
+    : !adapterTraining
       ? "ReLoRA trains the ordinary low-rank branch only: its merge, reinitialize and optimizer reset are not defined for LoHa or LoKr."
     : blocksToSwap > 0 && !extendedAdapterBlockSwap
       ? "This architecture’s block swap cannot transfer bare LoHa/LoKr factors, so only ordinary LoRA is offered."
@@ -896,14 +901,14 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   );
   // Decomposition also needs compatible swap and base-weight geometry.
   const weightDecomposeAvailable = (
-    trainingMethod === "lora"
+    adapterTraining
     && (blocksToSwap === 0 || extendedAdapterBlockSwap)
     && !params.fp8_base_dtype
     && weightDecomposeTrainable(archCapabilities, baseModelArch, adapterAlgorithm)
   );
   const weightDecomposeUnavailableNote: string | undefined = (
     weightDecomposeAvailable ? undefined
-    : trainingMethod !== "lora"
+    : !adapterTraining
       ? "ReLoRA trains the ordinary low-rank branch only."
     : blocksToSwap > 0 && !extendedAdapterBlockSwap
       ? "This architecture’s block swap cannot transfer a bare dora_scale."
@@ -1029,18 +1034,15 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       optimizer_weight_decay: localWeightDecayText ? parseFloat(localWeightDecayText) : undefined,
       optimizer_schedule_free_r: localScheduleFreeRText ? parseFloat(localScheduleFreeRText) : 0.0,
       optimizer_schedule_free_weight_lr_power: localScheduleFreeWeightLrPowerText ? parseFloat(localScheduleFreeWeightLrPowerText) : 2.0,
-      lora_rank: (trainingMethod === "lora" || trainingMethod === "relora") ? params.lora_rank : undefined,
-      lora_alpha: (trainingMethod === "lora" || trainingMethod === "relora") ? params.lora_alpha : undefined,
-      lora_dtype: (trainingMethod === "lora" || trainingMethod === "relora") ? params.lora_dtype : undefined,
-      // ReLoRA is deliberately excluded: its merge/reinitialize and optimizer
-      // reset are defined for the ordinary low-rank branch alone, and the
-      // backend refuses the combination.
-      adapter_algorithm: trainingMethod === "lora" ? params.adapter_algorithm : undefined,
-      // Both methods write these into the YAML (the ReLoRA generator derives
-      // from the LoRA one), so both must send them back or the PUT resets them.
-      weight_decompose: (trainingMethod === "lora" || trainingMethod === "relora")
+      lora_rank: lowRankRequest ? params.lora_rank : undefined,
+      lora_alpha: lowRankRequest ? params.lora_alpha : undefined,
+      lora_dtype: lowRankRequest ? params.lora_dtype : undefined,
+      // ReLoRA merges only ordinary LoRA branches.
+      adapter_algorithm: (adapterTraining || controlTextRecipe) ? params.adapter_algorithm : undefined,
+      // Preserve the saved branch recipe on edit and resume.
+      weight_decompose: lowRankRequest
         ? params.weight_decompose : undefined,
-      adapter_config: (trainingMethod === "lora" || trainingMethod === "relora")
+      adapter_config: lowRankRequest
         ? params.adapter_config : undefined,
       ...(trainingMethod === "relora" ? {
         relora_merge_every: params.relora_merge_every,
@@ -1149,6 +1151,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     params,
     // Non-params form state
     datasetConfigs, runName, trainingMethod, baseModelPath, availableModels,
+    lowRankRequest, adapterTraining, controlTextRecipe,
     textEncoderTrainingUnsupported, guidanceLossUnsupported, cfgUncondDropDefaultRate, useEpochs,
     // Local text states (numeric-input helpers; written on blur but read here)
     localLrText,
@@ -3107,7 +3110,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
         )}
 
         {/* LoRA Settings */}
-        {(trainingMethod === "lora" || trainingMethod === "relora") && (
+        {lowRankTraining && (
           <div className="break-inside-avoid bg-gray-800/50 rounded-lg p-3 space-y-3">
             <h3 className="text-sm font-semibold">LoRA Settings</h3>
 
@@ -4767,9 +4770,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <input
                   type="checkbox"
                   id="train-unet"
-                  checked={trainUnet}
+                  checked={trainingMethod === "controlnet" ? false : trainUnet}
                   onChange={(e) => updateParam("train_unet", e.target.checked)}
-                  disabled={!!requiredValue("train_unet")}
+                  disabled={trainingMethod === "controlnet" || !!requiredValue("train_unet")}
                   className="w-4 h-4 disabled:opacity-50 disabled:cursor-not-allowed"
                 />
                 <label htmlFor="train-unet" className="text-xs text-gray-300 cursor-pointer">

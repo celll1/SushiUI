@@ -1350,9 +1350,8 @@ class TrainingConfigGenerator:
     ) -> str:
         """Generate ControlNet training configuration YAML.
 
-        ControlNet does NOT train UNet/TE (hardcoded). It uses unet_lr as the
-        ControlNet LR. No block swap, vision encoder, param tracking, reference
-        images, priority training, image_encoder_lr, or split TE LRs.
+        Control uses unet_lr with a frozen denoiser. MOSS can also train
+        Qwen adapters with text_encoder_lr and supports native block swap.
 
         ControlNet-specific params (in p):
         - controlnet_type: "standard" or "lllite"
@@ -1434,7 +1433,7 @@ class TrainingConfigGenerator:
                             total_steps=total_steps,
                             epochs=epochs,
                             train_unet=False,
-                            train_text_encoder=False,
+                            train_text_encoder=arch=='moss_image' and p.get('train_text_encoder',TRAINING_DEFAULTS['train_text_encoder']),
                             train_image_encoder=False,
                             component_lr_always_emit=False,
                             bucketing_always_emit=False,
@@ -1458,6 +1457,11 @@ class TrainingConfigGenerator:
             },
         }
 
+        if arch=='moss_image' and p.get('train_text_encoder',TRAINING_DEFAULTS['train_text_encoder']):
+            network=config['config']['process'][0]['network']
+            from core.models.moss_image.control_text import NETWORK_FIELDS
+            for param,key in NETWORK_FIELDS:
+                network[key]=TRAINING_DEFAULTS[param] if p.get(param) is None else p[param]
         return yaml.dump(config, default_flow_style=False, sort_keys=False, allow_unicode=True)
 
     @staticmethod

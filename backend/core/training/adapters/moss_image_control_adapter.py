@@ -22,6 +22,8 @@ class MossImageControlAdapter(BaseControlNetAdapter):
             conditioning_channels=owner.lllite_conditioning_channels,
             topology=getattr(owner.transformer,'_residual_unet_spec',None),codec_geometry=codec_contract(owner.transformer),
             input_channels=self.conditioning_channels,conditioning_mode=owner.conditioning_mode).to(device=owner.device,dtype=torch.float32)
+        from core.models.moss_image.control_text import install
+        install(self)
         if pretrained_path:self._load(control,pretrained_path,resuming=False)
         from core.models.moss_image.block_offload import setup_training_block_swap
         setup_training_block_swap(owner)
@@ -30,11 +32,13 @@ class MossImageControlAdapter(BaseControlNetAdapter):
     def setup_trainable_parameters(self,controlnet):
         from core.training.repa import projector_param_groups
         return [dict(params=list(controlnet.parameters()),lr=self.trainer.unet_lr,
-            name='controlnet',component='controlnet')]+projector_param_groups(self.trainer,label='MOSS Control')
+            name='controlnet',component='controlnet')]+([] if self.text_adapter is None else self.text_adapter.arch_param_groups(self.text_layers))+projector_param_groups(self.trainer,label='MOSS Control')
 
     def save_checkpoint(self,controlnet,step,epoch,output_path):
         from core.models.moss_image.control_conditions import checkpoint_recipe
-        controlnet.save(output_path,step=step,epoch=epoch,extra_metadata={
+        from core.models.moss_image.control_text import export
+        metadata,tensors=export(self,step,epoch)
+        controlnet.save(output_path,step=step,epoch=epoch,extra_tensors=tensors,extra_metadata={**metadata,
             'moss_training_base_sha256':self.base_digest, 'moss_condition_recipe':checkpoint_recipe(self.trainer)})
         from core.training.repa import save_projector_sidecar
         save_projector_sidecar(self.trainer,output_path,label='MOSS Control')
@@ -56,6 +60,10 @@ class MossImageControlAdapter(BaseControlNetAdapter):
         if (restored.rank,restored.conditioning_channels,restored.input_channels,restored.conditioning_mode)!=(
                 controlnet.rank,controlnet.conditioning_channels,controlnet.input_channels,controlnet.conditioning_mode):
             raise ValueError('MOSS Control rank/input mode/conditioning channels differ from this run')
+        from core.models.moss_image.control_text import restore
+        from safetensors.torch import load_file
+        from core.models.moss_image.control_text import KEY
+        if resuming or KEY in metadata:restore(self,load_file(str(checkpoint_path)),metadata,resuming=resuming)
         controlnet.load_state_dict(restored.state_dict(),strict=True)
         if resuming:
             from core.models.moss_image.repa import restore

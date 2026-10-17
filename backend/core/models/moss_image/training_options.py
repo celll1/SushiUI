@@ -44,12 +44,17 @@ def preflight_training(config,*,method):
     if reason:raise ValueError(reason)
     from core.adapters.layers import validate_adapter_options
     validate_adapter_options(algorithm,config.get("adapter_config"))
-    if method!='lora' and (algorithm!='lora' or decompose):
+    text_control=method=='controlnet' and config.get('train_text_encoder',D['train_text_encoder'])
+    if text_control:
+        for key in ('lora_rank','lora_alpha'):
+            value=D[key] if config.get(key) is None else config[key]
+            if type(value) is not int or value<1:raise ValueError('MOSS Control text '+key+' must be a positive integer')
+    if method!='lora' and not text_control and (algorithm!='lora' or decompose):
         raise ValueError('MOSS extended adapter algorithms require LoRA training, not Full/ReLoRA/Control')
-    if config.get('train_text_encoder',D['train_text_encoder']) and method!='lora':
-        raise ValueError('MOSS Qwen encoder ownership currently requires LoRA training')
+    if config.get('train_text_encoder',D['train_text_encoder']) and method not in ('lora','controlnet'):
+        raise ValueError('MOSS Qwen encoder ownership currently requires LoRA or Control training')
     path=config.get('base_model_path') or config.get('model_path')
-    if decompose and path and (config.get('train_unet',D['train_unet']) or config.get('train_adapter') is True):
+    if decompose and not text_control and path and (config.get('train_unet',D['train_unet']) or config.get('train_adapter') is True):
         from .relora import artifact_is_packed
         if artifact_is_packed(path):
             raise ValueError('MOSS DoRA requires a floating base checkpoint; ConvRot direction/norm training is not connected')

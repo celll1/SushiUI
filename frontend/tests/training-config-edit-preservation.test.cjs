@@ -102,3 +102,23 @@ test('late capability and optimizer effects cannot rewrite a restored recipe', (
     vm.runInNewContext(transpile(`const effect = ${effect.getText(form)}; effect();`), context);
   }
 });
+
+
+test('Control TE branch recipe survives delayed architecture discovery in request construction', () => {
+  const callback=declaration(form,'getRequestData').arguments[0];
+  const keys=['lora_rank','lora_alpha','lora_dtype','adapter_algorithm','weight_decompose','adapter_config'];
+  const expressions={};
+  function walk(node) {
+    if(ts.isPropertyAssignment(node) && keys.includes(node.name.getText(form))) expressions[node.name.getText(form)]=node.initializer.getText(form);
+    ts.forEachChild(node,walk);
+  }
+  walk(callback);
+  const input={lora_rank:7,lora_alpha:5,lora_dtype:'fp32',adapter_algorithm:'lokr',weight_decompose:false,adapter_config:{factor:4}};
+  for(const isMossImageModel of [false,true]) for(const trainTextEncoder of [false,true]) {
+    const context={trainingMethod:'controlnet',isMossImageModel,trainTextEncoder,params:input};
+    const declarations=['controlTextRecipe','mossControlText','adapterTraining','lowRankTraining','lowRankRequest'].map(name=>`const ${name}=${declaration(form,name).getText(form)};`).join('\n');
+    const properties=keys.map(key=>`${key}:(${expressions[key]})`).join(',');
+    vm.runInNewContext(transpile(declarations+`\n result={${properties}};`),context);
+    for(const key of keys) assert.deepEqual(context.result[key],trainTextEncoder?input[key]:undefined,key);
+  }
+});

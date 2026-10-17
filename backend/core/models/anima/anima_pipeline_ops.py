@@ -375,6 +375,8 @@ def vae_decode_latents(vae, latents: torch.Tensor, color_flatten_strength: int =
             raise ValueError("Anima image codec decode requires one frame")
         latents=latents.squeeze(2)
 
+    latents = latents.to(vae.dtype)
+
     from core.models.components.vae_registry import denormalize
     raw_latents = denormalize(latents, vae)
 
@@ -431,6 +433,10 @@ def _apply_advanced_cfg(
     from core.inference.custom_sampling import (
         calculate_dynamic_cfg, dynamic_thresholding, calculate_cfg_metrics,
     )
+
+    # CFG differences and Euler increments must not round at the DiT's dtype.
+    v_cond = v_cond.float()
+    v_uncond = v_uncond.float() if v_uncond is not None else None
 
     cfg = advanced_cfg or {}
     schedule_type = cfg.get("cfg_schedule_type", "constant") or "constant"
@@ -639,7 +645,7 @@ def sample_txt2img(
     # Noise uses external codec channels; the bridge expands only inside the DiT.
     latents = torch.randn(
         (1, latent_channels, 1, latent_h, latent_w), generator=generator,
-        device=device, dtype=dtype,
+        device=device, dtype=torch.float32,
     )
 
     padding_mask = _prepare_padding_mask(1, latent_h, latent_w, torch.device(device), dtype)
@@ -713,7 +719,7 @@ def sample_txt2img(
 
             v_cond = cond_transformer(
                 **alignment_kwargs,
-                x=latents,
+                x=latents.to(dtype),
                 timesteps=timestep_batch,
                 context=cond_embeds["prompt_embeds"],
                 padding_mask=padding_mask,
@@ -733,7 +739,7 @@ def sample_txt2img(
                     real_transformer._fbcache_step = i
                 v_uncond = uncond_transformer(
                     **alignment_kwargs,
-                    x=latents,
+                    x=latents.to(dtype),
                     timesteps=timestep_batch,
                     context=uncond_embeds["prompt_embeds"],
                     padding_mask=padding_mask,
@@ -803,7 +809,7 @@ def sample_txt2img(
                     real_transformer._fbcache = None
                 cond_ns = cond_transformer(
                     **alignment_kwargs,
-                    x=latents,
+                    x=latents.to(dtype),
                     timesteps=timestep_batch,
                     context=cond_embeds["prompt_embeds"],
                     padding_mask=padding_mask,
@@ -923,8 +929,8 @@ def sample_img2img(
     start_step = int(num_inference_steps * (1.0 - denoising_strength))
     start_step = max(0, min(start_step, num_inference_steps - 1))
 
-    noise = torch.randn(init_latents.shape, generator=generator, device=device, dtype=dtype)
-    latents = scheduler.scale_noise(init_latents.to(device, dtype), start_step, noise)
+    noise = torch.randn(init_latents.shape, generator=generator, device=device, dtype=torch.float32)
+    latents = scheduler.scale_noise(init_latents.to(device, torch.float32), start_step, noise)
 
     padding_mask = _prepare_padding_mask(1, latent_h, latent_w, torch.device(device), dtype)
 
@@ -989,7 +995,7 @@ def sample_img2img(
 
             v_cond = cond_transformer(
                 **alignment_kwargs,
-                x=latents, timesteps=timestep_batch, context=cond_embeds["prompt_embeds"],
+                x=latents.to(dtype), timesteps=timestep_batch, context=cond_embeds["prompt_embeds"],
                 padding_mask=padding_mask,
                 target_input_ids=cond_embeds["t5_input_ids"],
                 target_attention_mask=cond_embeds["t5_attn_mask"],
@@ -1005,7 +1011,7 @@ def sample_img2img(
                     real_transformer._fbcache_step = i
                 v_uncond = uncond_transformer(
                     **alignment_kwargs,
-                    x=latents, timesteps=timestep_batch, context=uncond_embeds["prompt_embeds"],
+                    x=latents.to(dtype), timesteps=timestep_batch, context=uncond_embeds["prompt_embeds"],
                     padding_mask=padding_mask,
                     target_input_ids=uncond_embeds["t5_input_ids"],
                     target_attention_mask=uncond_embeds["t5_attn_mask"],
@@ -1036,7 +1042,7 @@ def sample_img2img(
                     real_transformer._fbcache = None
                 cond_ns = cond_transformer(
                     **alignment_kwargs,
-                    x=latents, timesteps=timestep_batch, context=cond_embeds["prompt_embeds"],
+                    x=latents.to(dtype), timesteps=timestep_batch, context=cond_embeds["prompt_embeds"],
                     padding_mask=padding_mask,
                     target_input_ids=cond_embeds["t5_input_ids"],
                     target_attention_mask=cond_embeds["t5_attn_mask"],
@@ -1149,7 +1155,7 @@ def sample_inpaint(
     elif mask_latents.dim() == 4:
         mask_latents = mask_latents.unsqueeze(2)
     # Expand mask to match latent channels for broadcasting
-    mask_latents = mask_latents.to(device, dtype)
+    mask_latents = mask_latents.to(device, torch.float32)
 
     latent_h = init_latents.shape[-2]
     latent_w = init_latents.shape[-1]
@@ -1162,8 +1168,8 @@ def sample_inpaint(
     start_step = int(num_inference_steps * (1.0 - denoising_strength))
     start_step = max(0, min(start_step, num_inference_steps - 1))
 
-    noise = torch.randn(init_latents.shape, generator=generator, device=device, dtype=dtype)
-    init_latents = init_latents.to(device, dtype)
+    noise = torch.randn(init_latents.shape, generator=generator, device=device, dtype=torch.float32)
+    init_latents = init_latents.to(device, torch.float32)
     latents = scheduler.scale_noise(init_latents, start_step, noise)
 
     padding_mask = _prepare_padding_mask(1, latent_h, latent_w, torch.device(device), dtype)
@@ -1229,7 +1235,7 @@ def sample_inpaint(
 
             v_cond = cond_transformer(
                 **alignment_kwargs,
-                x=latents, timesteps=timestep_batch, context=cond_embeds["prompt_embeds"],
+                x=latents.to(dtype), timesteps=timestep_batch, context=cond_embeds["prompt_embeds"],
                 padding_mask=padding_mask,
                 target_input_ids=cond_embeds["t5_input_ids"],
                 target_attention_mask=cond_embeds["t5_attn_mask"],
@@ -1245,7 +1251,7 @@ def sample_inpaint(
                     real_transformer._fbcache_step = i
                 v_uncond = uncond_transformer(
                     **alignment_kwargs,
-                    x=latents, timesteps=timestep_batch, context=uncond_embeds["prompt_embeds"],
+                    x=latents.to(dtype), timesteps=timestep_batch, context=uncond_embeds["prompt_embeds"],
                     padding_mask=padding_mask,
                     target_input_ids=uncond_embeds["t5_input_ids"],
                     target_attention_mask=uncond_embeds["t5_attn_mask"],
@@ -1276,7 +1282,7 @@ def sample_inpaint(
                     real_transformer._fbcache = None
                 cond_ns = cond_transformer(
                     **alignment_kwargs,
-                    x=latents, timesteps=timestep_batch, context=cond_embeds["prompt_embeds"],
+                    x=latents.to(dtype), timesteps=timestep_batch, context=cond_embeds["prompt_embeds"],
                     padding_mask=padding_mask,
                     target_input_ids=cond_embeds["t5_input_ids"],
                     target_attention_mask=cond_embeds["t5_attn_mask"],

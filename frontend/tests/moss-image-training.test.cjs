@@ -81,3 +81,13 @@ test('MOSS DoRA is a separate served axis and documents its floating-base requir
   const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
   assert.match(form,/DoRA requires a floating base checkpoint/);
 });
+
+test('MOSS detailed guidance follows the served allowlist and offers SNR adaptation',()=>{
+  const keys=['sample_cfg_schedule_type','sample_cfg_schedule_min','sample_cfg_schedule_max','sample_cfg_schedule_power','sample_cfg_rescale_snr_alpha','sample_dynamic_threshold_percentile','sample_dynamic_threshold_mimic_scale'];
+  const caps={training_sample_supported_params:{moss_image:keys}};
+  for(const key of keys)assert.equal(capsHelpers.trainingSampleParameterSupported(caps,'moss_image',key),true);
+  assert.equal(capsHelpers.trainingSampleParameterSupported(caps,'moss_image','sample_nag_enable'),false);
+  const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+  assert.match(form,/trainingSampleArch === 'moss_image' \? \['snr_based'\]/);
+  assert.match(form,/Minimum velocity clamp/);
+});

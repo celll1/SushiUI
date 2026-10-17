@@ -170,10 +170,10 @@ def preflight_training(config,*,method):
     if config.get('sample_every',0) or config.get('sample_every_n_steps',0):
         from .sampling import validate_sampling,training_schedule
         validate_sampling(config.get('sample_sampler',D['sample_sampler']),training_schedule(config.get('sample_schedule_type',D['sample_schedule_type'])))
-        for key in ('sample_cfg_schedule_type','sample_cfg_schedule_min',
-                    'sample_cfg_schedule_max','sample_cfg_schedule_power','sample_cfg_rescale_snr_alpha',
-                    'sample_dynamic_threshold_percentile','sample_dynamic_threshold_mimic_scale','sample_nag_enable'):
-            if config.get(key,D[key])!=D[key]:raise ValueError(f'MOSS training preview does not implement {key}')
+        from .guidance import normalize_guidance
+        normalize_guidance(config,training=True)
+        if config.get('sample_nag_enable',D['sample_nag_enable']):
+            raise ValueError('MOSS training preview does not implement sample_nag_enable')
     from core.training import guidance_loss as guidance
     guidance.active(config);guidance.mix_mode(config);guidance.scale_and_schedule(config);guidance.extrapolation_cap(config)
     from core.rewiring.training import validate_training_rewiring

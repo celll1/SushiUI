@@ -38,7 +38,7 @@ def png(image):
 
 @pytest.mark.parametrize("mode", ["txt2img", "img2img", "inpaint", "outpaint"])
 @pytest.mark.parametrize("skip", [False, True])
-def test_real_routes_save_every_image(manager, store, monkeypatch, mode, skip):
+def test_real_routes_save_every_image(manager, store, monkeypatch, mode, skip, guidance_override=None):
     monkeypatch.setattr(routes, "pipeline_manager", manager)
     @asynccontextmanager
     async def slot(**kwargs):
@@ -54,6 +54,7 @@ def test_real_routes_save_every_image(manager, store, monkeypatch, mode, skip):
         attention_type="normal", skip_gallery=str(skip).lower(),
         moss_image_options=json.dumps(dict(uncond_skip_layers=[1])),
         denoising_strength="0.6", mask_blur="0")
+    data.update({key:str(value) for key,value in (guidance_override or {}).items()})
     files = {}
     source = Image.new("RGB", (48, 32), (40, 80, 120))
     if mode != "txt2img":
@@ -89,6 +90,11 @@ def test_real_routes_save_every_image(manager, store, monkeypatch, mode, skip):
             assert metadata["batch_size"] == 1
             assert metadata["moss_image_actual"]["batch_index"] == index
             assert metadata["moss_image_actual"]["sampling"]["sampler"] == "euler_a"
+            if guidance_override:
+                receipt=metadata["moss_image_actual"]["sampling"]
+                assert receipt["guidance_trace"]
+                for key,value in guidance_override.items():
+                    if key.startswith(("cfg_schedule_","dynamic_threshold_")):assert receipt["guidance"][key]==value
 
 
 @pytest.mark.parametrize("failure", ["save", "thumbnail", "flush", "commit", "cancel"])

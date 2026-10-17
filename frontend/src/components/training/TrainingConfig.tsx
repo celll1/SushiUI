@@ -8732,7 +8732,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-3">
                 <label className="text-xs text-gray-400">CFG schedule
                   <select value={sampleCfgScheduleType} onChange={(e) => updateParam("sample_cfg_schedule_type", e.target.value)} className="mt-1 w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm">
-                    {['constant', 'linear', 'cosine', 'exponential', 'quadratic'].map(v => <option key={v} value={v}>{v}</option>)}
+                    {['constant', 'linear', 'cosine', 'exponential', 'quadratic', ...(trainingSampleArch === 'moss_image' ? ['snr_based'] : [])].map(v => <option key={v} value={v}>{v}</option>)}
                   </select>
                 </label>
                 {([
@@ -8741,7 +8741,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   ['sample_cfg_schedule_power', 'CFG power'],
                   ['sample_cfg_rescale_snr_alpha', 'SNR rescale alpha'],
                   ['sample_dynamic_threshold_percentile', 'Dynamic threshold %'],
-                  ['sample_dynamic_threshold_mimic_scale', 'Mimic scale'],
+                  ['sample_dynamic_threshold_mimic_scale', trainingSampleArch === 'moss_image' ? 'Minimum velocity clamp' : 'Mimic scale'],
                 ] as const).filter(([key]) => trainingSampleParameterSupported(archCapabilities, trainingSampleArch, key)).map(([key, label]) => (
                   <label key={key} className="text-xs text-gray-400">{label}
                     <input type="number" step="any" value={params[key] ?? ''}

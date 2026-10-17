@@ -14,12 +14,15 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
                    slg_layers, slg_scale, slg_start, slg_stop, source=None,
                    strength=None, mask=None, progress=None, cancel_check=None, before_step=None,
                    control=None,control_images=None,control_strength=1.0,
-                   sampler=None,schedule_type=None,ancestral_generator=None,receipt=None):
+                   sampler=None,schedule_type=None,ancestral_generator=None,receipt=None,guidance=None):
     from api.param_defaults import GENERATION_DEFAULTS as D
     from .sampling import validate_sampling,prepare_schedule,make_solver
     sampler=D['sampler'] if sampler is None else sampler
     schedule_type=D['schedule_type'] if schedule_type is None else schedule_type
     validate_sampling(sampler,schedule_type)
+    from .guidance import normalize_guidance,needs_negative,scales_at,clip_prediction
+    guidance=normalize_guidance(guidance)
+    use_negative=needs_negative(cfg,guidance)
     from .vae_alignment import latent_geometry
     channels,stride=latent_geometry(model)
     if any(type(value) is not int or value < 1 for value in (height,width,steps)) or height%stride or width%stride:
@@ -34,7 +37,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
     control_kwargs={} if control is None and control_images is None else dict(
         control=control,control_images=control_images,control_strength=control_strength)
     shape=(positive.shape[0],channels,height//stride,width//stride)
-    if cfg!=1 and negative is None:
+    if use_negative and negative is None:
         raise ValueError('MOSS CFG requires negative conditioning')
     if cancel_check is None:
         from core.inference.cancellation import raise_if_cancelled
@@ -65,22 +68,35 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
     solver=make_solver(scheduler,sampler,start)
     step_generator=generator if ancestral_generator is None else ancestral_generator
     evaluations=0
-    if receipt is not None:receipt.update(sampler=sampler,solver=type(solver).__name__ if solver is not None else ('MOSS Heun' if sampler=='heun' else 'MOSS stochastic Euler' if sampler=='euler_a' else type(scheduler).__name__),schedule_type=schedule_type,effective_steps=len(times),start_index=start,sigmas=scheduler.sigmas.detach().cpu().tolist(),model_evaluations=0)
-    def predict(latents,time,active):
+    if receipt is not None:receipt.update(sampler=sampler,solver=type(solver).__name__ if solver is not None else ('MOSS Heun' if sampler=='heun' else 'MOSS stochastic Euler' if sampler=='euler_a' else type(scheduler).__name__),schedule_type=schedule_type,effective_steps=len(times),start_index=start,sigmas=scheduler.sigmas.detach().cpu().tolist(),model_evaluations=0,guidance=guidance,guidance_trace=[])
+    def predict(latents,time,active,sigma,stage):
         nonlocal evaluations
         evaluations+=1
         conditional=model(latents,time,positive,positive_mask,**control_kwargs).sample.float()
-        prediction=conditional
-        if cfg!=1:
+        scales,ratios=scales_at(cfg,sigma,guidance,shape[0])
+        adaptive=guidance['cfg_schedule_type']=='snr_based' and guidance['cfg_rescale_snr_alpha']>0
+        null=None
+        if use_negative and (adaptive or any(value!=1 for value in scales)):
             evaluations+=1
             skipped=uncond_skip_layers if active else ()
             null=model(latents,time,negative,negative_mask,skip_layers=skipped,**control_kwargs).sample.float()
-            prediction=null+cfg*(conditional-null)
+            scales,ratios=scales_at(cfg,sigma,guidance,shape[0],conditional,null)
+        if null is None or all(value==1 for value in scales):prediction=conditional
+        elif len(set(scales))==1:prediction=null+scales[0]*(conditional-null)
+        else:
+            weights=conditional.new_tensor(scales).reshape(-1,1,1,1)
+            prediction=torch.where(weights==1,conditional,null+weights*(conditional-null))
         if slg_layers and slg_scale>0 and active:
             evaluations+=1
             skipped=model(latents,time,positive,positive_mask,skip_layers=slg_layers,**control_kwargs).sample.float()
-            if cfg==1:prediction=skipped
+            if all(value==1 for value in scales):prediction=skipped
+            elif any(value==1 for value in scales):
+                prediction=torch.where(conditional.new_tensor(scales).reshape(-1,1,1,1)==1,skipped,prediction)
             prediction=prediction+slg_scale*(conditional-skipped)
+        if not torch.isfinite(prediction).all():raise ValueError('MOSS denoising prediction is nonfinite')
+        prediction=clip_prediction(prediction,guidance)
+        if receipt is not None:
+            receipt['guidance_trace'].append(dict(step=index,stage=stage,sigma=float(sigma),scales=scales,snr=ratios))
         if not torch.isfinite(prediction).all():
             raise ValueError('MOSS denoising prediction is nonfinite')
         if receipt is not None:receipt['model_evaluations']=evaluations
@@ -90,7 +106,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
         if before_step is not None:before_step(index,len(times))
         fraction=(start+index)/len(scheduler.timesteps)
         active=slg_start<=fraction<slg_stop
-        prediction=predict(latents,time,active)
+        prediction=predict(latents,time,active,sigmas[index],"predictor")
         clean=latents-sigmas[index]*prediction
         if sampler=='euler_a':
             fresh=randn_tensor(shape,generator=step_generator,device=device,dtype=torch.float32)
@@ -102,7 +118,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
                 original=(1-sigmas[index+1])*source+sigmas[index+1]*noise
                 trial=trial*mask+original*(1-mask)
             cancel_check()
-            corrected=predict(trial,sigmas[index+1]*scheduler.config.num_train_timesteps,active)
+            corrected=predict(trial,sigmas[index+1]*scheduler.config.num_train_timesteps,active,sigmas[index+1],"corrector")
             latents=latents+delta*(prediction+corrected)*.5
         elif sampler=='heun':latents=latents+(sigmas[index+1]-sigmas[index])*prediction
         elif solver is not None:

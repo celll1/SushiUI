@@ -2083,3 +2083,15 @@ factor/magnitude precision. Official-size acceptance materialized the packed SFT
 source in memory only; it saved an adapter, not floating source weights, and does
 not imply quantized-target DoRA or dataset convergence. See
 `docs/audits/MOSS_IMAGE_DORA_2026_10.md`.
+
+
+MOSS generation and training previews also accept the existing seven detailed CFG
+controls (`sample_` prefix for training): schedule type/start/end/power,
+SNR-rescale alpha and threshold percentile/minimum magnitude. Curves use native
+sigma with sigma_max=1, including partial starts and Heun correctors. SNR
+adaptation uses independent FP64 per-image conditional-delta/null norms; zero
+null norms fall back to the configured start value. Thresholding clamps the
+final FP32 flow velocity after CFG/SLG, including CFG1, without dividing it.
+Receipts retain normalized options and actual per-stage sigma/scales/SNR.
+Constant/zero-threshold defaults retain native output. NAG remains refused.
+See `docs/audits/MOSS_IMAGE_GUIDANCE_2026_10.md`.

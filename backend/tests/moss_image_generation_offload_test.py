@@ -124,11 +124,12 @@ def assert_restored(owner,before,hooks):
 @pytest.mark.parametrize('profile',['native','gated','parent','packed','hybrid','parent_hybrid'])
 @pytest.mark.parametrize('operation',['txt','img','mask','out'])
 @pytest.mark.parametrize('pinned',[False,True])
-def test_production_streaming_matches_resident_with_lora_control_and_cfg(tmp_path,monkeypatch,profile,operation,pinned,cuda=False,algorithm="lora"):
+def test_production_streaming_matches_resident_with_lora_control_and_cfg(tmp_path,monkeypatch,profile,operation,pinned,cuda=False,algorithm="lora",guidance_override=None):
     if not cuda:cpu_transfers(monkeypatch)
     torch.manual_seed(71)
     owner=install(tmp_path,profile);model=owner.moss_image_components['transformer']
     extra=adapters(tmp_path,model,algorithm)
+    extra.update(guidance_override or {})
     before={key:value.cpu().clone() for key,value in model.state_dict().items()}
     hooks=[(len(layer._forward_pre_hooks),len(layer._forward_hooks)) for layer in model.layers]
     reference_steps=[];actual_steps=[]

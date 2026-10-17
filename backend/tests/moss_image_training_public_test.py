@@ -172,7 +172,7 @@ def test_relora_refuses_packed_base_before_loading(tmp_path):
 
 
 @pytest.mark.parametrize('method',['lora','full_finetune','relora','controlnet'])
-def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,unet=False,parent=False,checkpoint_blocks=None,vae_scale=None,swapped_blocks=0,algorithm="lora",adapter_options=None,decompose=False):
+def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,unet=False,parent=False,checkpoint_blocks=None,vae_scale=None,swapped_blocks=0,algorithm="lora",adapter_options=None,decompose=False,preview_guidance=None):
     import asyncio
     import httpx
     import yaml
@@ -212,6 +212,7 @@ def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,
         train_text_encoder=False,full_finetune_dequantize_int8_base=method=='full_finetune',
         weight_dtype='fp32',mixed_precision=False,vae_swap_source=source,bundle_vae=True)
     body.update(adapter_algorithm=algorithm,adapter_config=adapter_options or {},weight_decompose=decompose)
+    if preview_guidance:body.update(preview_guidance,sample_every_n_steps=1)
     if swapped_blocks:body.update(blocks_to_swap=swapped_blocks,optimizer='adafactor',gradient_checkpointing=True,block_swap_ring_size=1)
     response=asyncio.run(request('POST','/api/v1/training/runs',json=body))
     assert response.status_code==201,response.text
@@ -222,6 +223,9 @@ def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,
         assert row.status=='pending'
     process,config,_,network=_prepare_training_process_config(original,body['base_model_path'])
     assert network==method and config['moss_image_max_sequence_length']==512
+    from core.training.train_runner import _resolve_training_sample_config
+    sample_config=_resolve_training_sample_config(process,'moss_image')
+    for key,value in (preview_guidance or {}).items():assert sample_config[key.removeprefix('sample_')]==value
     if method=='lora':
         assert process['network']['adapter_algorithm']==algorithm
         assert process['network']['weight_decompose']==decompose
@@ -237,6 +241,7 @@ def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,
     assert response.status_code==200,response.text
     response=asyncio.run(request('GET',f'/api/v1/training/runs/{run_id}/params'))
     assert response.json()['moss_image_max_sequence_length']==128
+    for key,value in (preview_guidance or {}).items():assert response.json()[key]==value
     denied=asyncio.run(request('POST','/api/v1/training/runs',json={**body,'run_name':'refused','blocks_to_swap':1,'gradient_checkpointing':False}))
     assert denied.status_code==422,denied.text
     with factory() as db:assert db.query(TrainingRun).count()==1

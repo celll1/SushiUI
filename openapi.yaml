@@ -15563,7 +15563,7 @@ components:
           type: string
           enum: [constant, linear, quadratic, cosine, exponential, snr_based]
           default: constant
-          description: CFG schedule shape. Non-constant timestep schedules rise from the noisy start toward the clean end.
+          description: CFG schedule shape. Non-constant timestep schedules rise from the noisy start toward the clean end. MOSS evaluates native flow sigma at each solver stage, including Heun corrections and partial edit starts.
         cfg_schedule_min:
           type: number
           default: 1.0
@@ -15579,12 +15579,15 @@ components:
         cfg_rescale_snr_alpha:
           type: number
           default: 0.0
+          description: Adaptive limiter for snr_based schedules. MOSS measures the conditional-delta/null norm ratio per image; zero null norm uses the configured noisy-start scale. Other schedules retain their own CFG rule.
         dynamic_threshold_percentile:
           type: number
           default: 0.0
+          description: Per-image absolute prediction quantile clipping; zero disables it. MOSS clips final FP32 flow velocity after CFG and skip guidance, including CFG=1; it does not threshold decoded pixels.
         dynamic_threshold_mimic_scale:
           type: number
           default: 7.0
+          description: Minimum quantile-clamp magnitude. MOSS clamps flow velocity without dividing it.
         nag_enable:
           type: boolean
           default: false
@@ -29747,15 +29750,15 @@ components:
         sample_cfg_rescale_snr_alpha:
           type: number
           default: 0.0
-          description: SNR-adaptive CFG rescale strength; zero disables it.
+          description: SNR-adaptive CFG rescale strength; zero disables it. MOSS applies it only with snr_based, using per-image conditional-delta/null norms and the start value for a near-zero null norm.
         sample_dynamic_threshold_percentile:
           type: number
           default: 0.0
-          description: Dynamic-threshold percentile; zero disables it.
+          description: Dynamic-threshold percentile; zero disables it. MOSS clips the final FP32 flow velocity after CFG and SLG, including CFG1, using an absolute-value quantile per image.
         sample_dynamic_threshold_mimic_scale:
           type: number
           default: 7.0
-          description: Dynamic-threshold mimic CFG scale.
+          description: Dynamic-threshold minimum clamp magnitude; MOSS does not normalize the clipped velocity.
         sample_nag_enable:
           type: boolean
           default: false

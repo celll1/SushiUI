@@ -763,7 +763,8 @@ def calculate_dynamic_cfg(
         weight = 0.5 - 0.5 * cos(pi * progress)
     elif cfg_schedule_type == "exponential":
         power = max(float(cfg_schedule_power), 1e-8)
-        weight = progress if abs(power) < 1e-8 else math.expm1(power * progress) / math.expm1(power)
+        weight = (math.exp(power*(progress-1))*math.expm1(-power*progress)/math.expm1(-power)
+                  if power>50 else math.expm1(power*progress)/math.expm1(power))
     elif cfg_schedule_type == "snr_based" and snr is not None:
         # This is an adaptive overshoot limiter, not the timestep schedule: its
         # "SNR" is the measured conditional-delta/unconditional norm ratio.

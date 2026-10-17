@@ -11,7 +11,8 @@
     "conditional_relora": 5,
     "other_architecture": 75,
     "conditional_sampling": 2,
-    "pending_sample_option": 13,
+    "conditional_guidance": 7,
+    "pending_sample_option": 6,
     "method_dependent": 2,
     "fixed_native": 3,
     "conditional_attention": 1,
@@ -30,8 +31,8 @@
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:168",
-        "backend/core/models/moss_image/training_sampling.py:48",
-        "backend/core/models/moss_image/training_sampling.py:52",
+        "backend/core/models/moss_image/training_sampling.py:50",
+        "backend/core/models/moss_image/training_sampling.py:54",
         "backend/core/training/ops/moss_image_ops.py:12",
         "backend/core/training/training_config.py:216"
       ]
@@ -1338,10 +1339,9 @@
     {
       "parameter": "sample_cfg_schedule_type",
       "default": "constant",
-      "status": "pending_sample_option",
-      "assessment": "Additional CFG/NAG/threshold controls are not connected; default/inactive values may be retained.",
+      "status": "conditional_guidance",
+      "assessment": "Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; all six flow samplers, previews and edited partial starts. NAG remains refused.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:173",
         "backend/core/training/base_trainer.py:13710",
         "backend/core/training/base_trainer.py:13787",
         "backend/core/training/base_trainer.py:15908",
@@ -1351,10 +1351,9 @@
     {
       "parameter": "sample_cfg_schedule_min",
       "default": 1.0,
-      "status": "pending_sample_option",
-      "assessment": "Additional CFG/NAG/threshold controls are not connected; default/inactive values may be retained.",
+      "status": "conditional_guidance",
+      "assessment": "Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; all six flow samplers, previews and edited partial starts. NAG remains refused.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:173",
         "backend/core/training/base_trainer.py:13711",
         "backend/core/training/base_trainer.py:13788",
         "backend/core/training/base_trainer.py:15909",
@@ -1364,10 +1363,9 @@
     {
       "parameter": "sample_cfg_schedule_max",
       "default": null,
-      "status": "pending_sample_option",
-      "assessment": "Additional CFG/NAG/threshold controls are not connected; default/inactive values may be retained.",
+      "status": "conditional_guidance",
+      "assessment": "Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; all six flow samplers, previews and edited partial starts. NAG remains refused.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:174",
         "backend/core/training/base_trainer.py:13712",
         "backend/core/training/base_trainer.py:13789",
         "backend/core/training/base_trainer.py:15910",
@@ -1377,10 +1375,9 @@
     {
       "parameter": "sample_cfg_schedule_power",
       "default": 2.0,
-      "status": "pending_sample_option",
-      "assessment": "Additional CFG/NAG/threshold controls are not connected; default/inactive values may be retained.",
+      "status": "conditional_guidance",
+      "assessment": "Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; all six flow samplers, previews and edited partial starts. NAG remains refused.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:174",
         "backend/core/training/base_trainer.py:13713",
         "backend/core/training/base_trainer.py:13790",
         "backend/core/training/base_trainer.py:15911",
@@ -1390,10 +1387,9 @@
     {
       "parameter": "sample_cfg_rescale_snr_alpha",
       "default": 0.0,
-      "status": "pending_sample_option",
-      "assessment": "Additional CFG/NAG/threshold controls are not connected; default/inactive values may be retained.",
+      "status": "conditional_guidance",
+      "assessment": "Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; all six flow samplers, previews and edited partial starts. NAG remains refused.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:174",
         "backend/core/training/base_trainer.py:13714",
         "backend/core/training/base_trainer.py:13791",
         "backend/core/training/base_trainer.py:15912",
@@ -1403,10 +1399,9 @@
     {
       "parameter": "sample_dynamic_threshold_percentile",
       "default": 0.0,
-      "status": "pending_sample_option",
-      "assessment": "Additional CFG/NAG/threshold controls are not connected; default/inactive values may be retained.",
+      "status": "conditional_guidance",
+      "assessment": "Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; all six flow samplers, previews and edited partial starts. NAG remains refused.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:175",
         "backend/core/training/base_trainer.py:13715",
         "backend/core/training/base_trainer.py:13792",
         "backend/core/training/base_trainer.py:15913",
@@ -1416,10 +1411,9 @@
     {
       "parameter": "sample_dynamic_threshold_mimic_scale",
       "default": 7.0,
-      "status": "pending_sample_option",
-      "assessment": "Additional CFG/NAG/threshold controls are not connected; default/inactive values may be retained.",
+      "status": "conditional_guidance",
+      "assessment": "Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; all six flow samplers, previews and edited partial starts. NAG remains refused.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:175",
         "backend/core/training/base_trainer.py:13716",
         "backend/core/training/base_trainer.py:13793",
         "backend/core/training/base_trainer.py:15914",
@@ -1430,7 +1424,7 @@
       "parameter": "sample_nag_enable",
       "default": false,
       "status": "pending_sample_option",
-      "assessment": "Additional CFG/NAG/threshold controls are not connected; default/inactive values may be retained.",
+      "assessment": "Additional NAG/reference controls are not connected; default/inactive values may be retained.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:175",
         "backend/core/training/base_trainer.py:13717",
@@ -1443,7 +1437,7 @@
       "parameter": "sample_nag_scale",
       "default": 5.0,
       "status": "pending_sample_option",
-      "assessment": "Additional CFG/NAG/threshold controls are not connected; default/inactive values may be retained.",
+      "assessment": "Additional NAG/reference controls are not connected; default/inactive values may be retained.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:13718",
         "backend/core/training/base_trainer.py:13795",
@@ -1455,7 +1449,7 @@
       "parameter": "sample_nag_tau",
       "default": 3.5,
       "status": "pending_sample_option",
-      "assessment": "Additional CFG/NAG/threshold controls are not connected; default/inactive values may be retained.",
+      "assessment": "Additional NAG/reference controls are not connected; default/inactive values may be retained.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:13719",
         "backend/core/training/base_trainer.py:13796",
@@ -1467,7 +1461,7 @@
       "parameter": "sample_nag_alpha",
       "default": 0.25,
       "status": "pending_sample_option",
-      "assessment": "Additional CFG/NAG/threshold controls are not connected; default/inactive values may be retained.",
+      "assessment": "Additional NAG/reference controls are not connected; default/inactive values may be retained.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:13720",
         "backend/core/training/base_trainer.py:13797",
@@ -1479,7 +1473,7 @@
       "parameter": "sample_nag_sigma_end",
       "default": 3.0,
       "status": "pending_sample_option",
-      "assessment": "Additional CFG/NAG/threshold controls are not connected; default/inactive values may be retained.",
+      "assessment": "Additional NAG/reference controls are not connected; default/inactive values may be retained.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:13721",
         "backend/core/training/base_trainer.py:13798",
@@ -1491,7 +1485,7 @@
       "parameter": "sample_nag_negative_prompt",
       "default": "",
       "status": "pending_sample_option",
-      "assessment": "Additional CFG/NAG/threshold controls are not connected; default/inactive values may be retained.",
+      "assessment": "Additional NAG/reference controls are not connected; default/inactive values may be retained.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:13722",
         "backend/core/training/base_trainer.py:13799",

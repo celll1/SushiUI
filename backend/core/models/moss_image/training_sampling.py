@@ -19,9 +19,11 @@ def generate_sample(trainer, ctx):
     from .sampling import validate_sampling,training_schedule
     schedule=training_schedule(ctx.schedule_type)
     validate_sampling(ctx.sampler,schedule)
-    for key in ('cfg_schedule_type','cfg_schedule_min','cfg_schedule_max','cfg_schedule_power',
-                'cfg_rescale_snr_alpha','dynamic_threshold_percentile','dynamic_threshold_mimic_scale',
-                'nag_enable','nag_scale','nag_tau','nag_alpha','nag_sigma_end','nag_negative_prompt'):
+    from .guidance import normalize_guidance,needs_negative
+    guidance=normalize_guidance({'sample_'+key:getattr(ctx,key) for key in (
+        'cfg_schedule_type','cfg_schedule_min','cfg_schedule_max','cfg_schedule_power',
+        'cfg_rescale_snr_alpha','dynamic_threshold_percentile','dynamic_threshold_mimic_scale')},training=True)
+    for key in ('nag_enable','nag_scale','nag_tau','nag_alpha','nag_sigma_end','nag_negative_prompt'):
         if getattr(ctx,key)!=TRAINING_DEFAULTS['sample_'+key]:
             raise ValueError(f'MOSS preview option {key} is not connected')
     modules=(trainer.transformer,trainer.text_encoder,trainer.vae)+(() if control is None else (control,))
@@ -47,7 +49,7 @@ def generate_sample(trainer, ctx):
             positive,positive_mask=encode_prompts(trainer.text_encoder,trainer.tokenizer,[ctx.prompt],
                 device=te_device,max_sequence_length=trainer.config.get('moss_image_max_sequence_length',MOSS_IMAGE_OPTIONS['max_sequence_length']))
             negative,negative_mask=None,None
-            if ctx.guidance_scale!=1:
+            if needs_negative(ctx.guidance_scale,guidance):
                 negative,negative_mask=encode_prompts(trainer.text_encoder,trainer.tokenizer,[ctx.negative_prompt],
                     device=te_device,max_sequence_length=trainer.config.get('moss_image_max_sequence_length',MOSS_IMAGE_OPTIONS['max_sequence_length']))
             trainer.text_encoder.to('cpu')
@@ -72,7 +74,7 @@ def generate_sample(trainer, ctx):
                     positive.to(device),positive_mask.to(device),negative=None if negative is None else negative.to(device),
                     negative_mask=None if negative_mask is None else negative_mask.to(device),
                     height=height,width=width,steps=ctx.num_inference_steps,cfg=ctx.guidance_scale,
-                    sampler=ctx.sampler,schedule_type=schedule,receipt=actual,ancestral_generator=torch.Generator('cpu').manual_seed(ctx.seed),
+                    sampler=ctx.sampler,schedule_type=schedule,receipt=actual,guidance=guidance,ancestral_generator=torch.Generator('cpu').manual_seed(ctx.seed),
                     generator=torch.Generator('cpu').manual_seed(ctx.seed),uncond_skip_layers=options['uncond_skip_layers'],
                     slg_layers=options['slg_layers'],slg_scale=options['slg_scale'],slg_start=options['slg_start'],
                     slg_stop=options['slg_stop'],progress=progress,cancel_check=cancelled,**extra)

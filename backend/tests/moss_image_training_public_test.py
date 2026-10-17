@@ -156,6 +156,9 @@ def test_relora_merge_export_keeps_all_cycles_relative_to_initial_base(tmp_path)
     assert len(trainer._moss_relora_history)==2
     assert all(not optimizer_state for optimizer_state in trainer.optimizer.state.values())
     from core.models.moss_image.topology_adapter import prepare_resume
+    prepare_resume(trainer,target)
+    from core.models.moss_image.relora import resume_path
+    resume_path(target).unlink()
     with pytest.raises(ValueError,match='continuation after a merge'):prepare_resume(trainer,target)
 
 
@@ -281,3 +284,85 @@ def test_topology_inspection_and_parameter_counts_use_headers_and_native_config(
     assert info['initial_spec']['architecture']=='moss_image'
     assert info['hybrid_default_spec'] is None
     assert not torch.cuda.is_initialized()
+
+@pytest.mark.parametrize('rejection',[None,'missing','wrong_base','wrong_rank','wrong_artifact','wrong_state','zero_state','wrong_recipe'])
+def test_relora_postmerge_continuation(tmp_path,monkeypatch,rejection):
+    import shutil,json
+    from core.training.relora_trainer import ReLoRATrainer
+    from core.models.moss_image.relora import resume_path
+    from core.training.base_trainer import _checkpoint_member_files,_list_checkpoint_entries
+    saved_components(tmp_path)
+    def owner(folder,resume=None,rank=2):
+        return ReLoRATrainer(model_path=str(tmp_path/'base'),output_dir=str(folder),device='cpu',
+            relora_merge_every=3 if rejection=='wrong_recipe' and resume else 2,restart_warmup_steps=1,lora_rank=rank,lora_alpha=4,
+            weight_dtype='fp32',training_dtype='fp32',mixed_precision=False,
+            resume_from_checkpoint=resume,train_config={'seed':17,'weight_dtype':'fp32','mixed_precision':False})
+    items=[]
+    for index in range(4):
+        image=tmp_path/f'relora{index}.png';Image.new('RGB',(32,32),(80+index*30,60,40)).save(image)
+        items.append(dict(image_path=str(image),caption='a cat',width=32,height=32))
+    dataset=SimpleNamespace(unique_id='moss-postmerge',dataset_root=tmp_path,items=items,reload_for_epoch=lambda **kwargs:None)
+    def train(trainer,resume=None):
+        trainer.train([dataset],num_epochs=2,total_steps=5,batch_size=1,save_every_n_steps=3,
+            max_step_saves_to_keep=4,max_optimizer_saves_to_keep=4,sample_every_n_steps=0,sample_prompts=[],
+            enable_bucketing=False,base_resolutions=[32],latent_encoding_mode='swap_onthefly',
+            text_encoding_mode='swap_onthefly',resume_from_checkpoint=resume)
+    baseline=owner(tmp_path/'baseline'/'run');train(baseline)
+    destination=tmp_path/'resumed'/'run';destination.mkdir(parents=True)
+    stem='run_step_000003'
+    for file in baseline.output_dir.glob(stem+'*'):shutil.copy2(file,destination/file.name)
+    checkpoint=destination/(stem+'.safetensors')
+    assert resume_path(checkpoint) in _checkpoint_member_files(checkpoint)
+    assert resume_path(checkpoint) not in _list_checkpoint_entries(destination)
+    if rejection=='missing':resume_path(checkpoint).unlink()
+    if rejection=='wrong_base':
+        path=tmp_path/'base'/'transformer'/'diffusion_pytorch_model.safetensors'
+        from safetensors.torch import load_file
+        values=load_file(str(path));values[next(key for key in values if values[key].is_floating_point())].add_(.01)
+        save_file(values,str(path))
+    if rejection=='wrong_artifact':
+        from safetensors import safe_open
+        from safetensors.torch import load_file
+        values=load_file(str(checkpoint))
+        with safe_open(str(checkpoint),framework='pt') as handle:metadata=handle.metadata()
+        values[next(key for key in values if key.endswith('lora_down.weight'))].add_(.01)
+        save_file(values,str(checkpoint),metadata=metadata)
+    if rejection in ('wrong_state','zero_state'):
+        path=destination/(stem+'_state.json');values=json.loads(path.read_text());values['merge_count']=99 if rejection=='wrong_state' else 0
+        path.write_text(json.dumps(values))
+    if rejection:
+        with pytest.raises((ValueError,RuntimeError)):
+            resumed=owner(destination,'latest',rank=3 if rejection=='wrong_rank' else 2)
+            train(resumed,'latest')
+        return
+    resumed=owner(destination,'latest');train(resumed,'latest')
+    assert resumed.merge_count==baseline.merge_count==2
+    assert len(resumed._moss_relora_history)==2
+    for key,value in baseline.transformer.state_dict().items():
+        torch.testing.assert_close(value.cpu(),resumed.transformer.state_dict()[key].cpu(),atol=1e-6,rtol=1e-6)
+    assert resumed.lr_scheduler.last_epoch==baseline.lr_scheduler.last_epoch
+    assert baseline.optimizer.state_dict()['state']
+    for index,state in baseline.optimizer.state_dict()['state'].items():
+        for key,value in state.items():
+            actual=resumed.optimizer.state_dict()['state'][index][key]
+            if isinstance(value,torch.Tensor):torch.testing.assert_close(value.cpu(),actual.cpu(),atol=1e-6,rtol=1e-6)
+            else:assert value==actual
+
+def test_bridge_only_lora_owns_caption_bridge(tmp_path):
+    saved_components(tmp_path)
+    owner=LoRATrainer(model_path=str(tmp_path/'base'),output_dir=str(tmp_path/'run'),device='cpu',
+        lora_rank=2,lora_alpha=2,weight_dtype='fp32',training_dtype='fp32',mixed_precision=False,
+        train_unet=False,train_config={'seed':17,'train_adapter':True})
+    assert owner.lora_layers
+    assert all('text_embedder' in name for name in owner.lora_layers)
+    groups=owner.setup_trainable_parameters()
+    assert groups and all(group['component']=='adapter' for group in groups)
+    image=tmp_path/'bridge.png';Image.new('RGB',(32,32),(120,80,60)).save(image)
+    dataset=SimpleNamespace(unique_id='moss-bridge',dataset_root=tmp_path,
+        items=[dict(image_path=str(image),caption='a cat',width=32,height=32)],reload_for_epoch=lambda **kwargs:None)
+    initial={key:value.clone() for key,value in owner.transformer.state_dict().items()}
+    owner.train([dataset],num_epochs=1,total_steps=1,batch_size=1,sample_every_n_steps=0,sample_prompts=[],
+        save_every_n_steps=1,enable_bucketing=False,base_resolutions=[32],
+        text_encoding_mode='swap_onthefly',latent_encoding_mode='swap_onthefly')
+    changed=[key for key,value in owner.transformer.state_dict().items() if not torch.equal(value,initial[key])]
+    assert changed and all(key.startswith('text_embedder.') for key in changed)

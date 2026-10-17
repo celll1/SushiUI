@@ -245,7 +245,7 @@ class LoRATrainer(BaseTrainer):
 
         adapter_only = (self.config.get("train_adapter") is True
                         and getattr(getattr(self, "arch", None), "name", None)
-                        in {"qwen_image_21", "anima", "ming_image_01"})
+                        in {"qwen_image_21", "anima", "ming_image_01", "moss_image"})
         if self.train_unet or adapter_only:
             unet_count = self.adapter.apply_lora_to_unet(self.lora_layers)
             print(f"{self.log_prefix} Injected {unet_count} LoRA layers into U-Net/Transformer")
@@ -308,6 +308,12 @@ class LoRATrainer(BaseTrainer):
             metadata = f.metadata() or {}
             if 'step' in metadata:
                 step = int(metadata['step'])
+
+        if getattr(self,'is_moss_image',False) and int(metadata.get('moss_relora_merges','0'))>0:
+            if not hasattr(self,'relora_merge_every'):
+                raise ValueError('Merged MOSS ReLoRA checkpoints require the ReLoRA trainer for continuation')
+            from core.models.moss_image.relora import restore_resume
+            return restore_resume(self,checkpoint_path,metadata)
 
         if getattr(self, "is_yue2", False):
             from core.training.ops.yue2_ops import YUE2_TRAINING_PROTOCOL_VERSION

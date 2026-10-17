@@ -35,7 +35,7 @@ def classify(key):
     if key.startswith(('controlnet_','lllite_','condition_','conditioning_mode','outpaint_')):
         return 'pending_control','Control is refused as a whole method; existing SD ControlNet/LLLite formats cannot operate on the native joint DiT.'
     if key.startswith(('relora_','restart_warmup','optimizer_reset_strategy','optimizer_pruning_ratio')):
-        return 'conditional_relora','Floating FP32 native base and FP32 LoRA, no mixed precision, GAS1; cumulative inference export; post-merge continuation refused.'
+        return 'conditional_relora','Floating FP32 native base and FP32 LoRA, no mixed precision, GAS1; cumulative inference export; post-merge continuation needs the matching exact merged-base companion and optimizer/state files.'
     if key in {'sample_sampler','sample_schedule_type'}:
         return 'fixed_native','Euler and native shifted nearest-grid schedule; alternate settings are refused when previews are armed.'
     if key.startswith('sample_'):

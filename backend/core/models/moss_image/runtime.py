@@ -12,7 +12,8 @@ from .vendor.pipeline_moss_image import _validate_skip_layers
 def sample_latents(model, scheduler, positive, positive_mask, *, negative, negative_mask,
                    height, width, steps, cfg, generator, uncond_skip_layers,
                    slg_layers, slg_scale, slg_start, slg_stop, source=None,
-                   strength=None, mask=None, progress=None, cancel_check=None, before_step=None):
+                   strength=None, mask=None, progress=None, cancel_check=None, before_step=None,
+                   control=None,control_images=None,control_strength=1.0):
     if any(type(value) is not int or value < 1 for value in (height,width,steps)) or height%16 or width%16:
         raise ValueError('MOSS dimensions/steps must be positive integers; dimensions aligned to16')
     if isinstance(cfg,bool) or not isinstance(cfg,(int,float)) or not math.isfinite(cfg) or cfg<0:
@@ -22,6 +23,8 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
     uncond_skip_layers=_validate_skip_layers(uncond_skip_layers,len(model.layers),'uncond_skip_layers')
     slg_layers=_validate_skip_layers(slg_layers,len(model.layers),'slg_layers')
     device=positive.device
+    control_kwargs={} if control is None and control_images is None else dict(
+        control=control,control_images=control_images,control_strength=control_strength)
     shape=(positive.shape[0],model.config.latent_channels,height//16,width//16)
     if cfg!=1 and negative is None:
         raise ValueError('MOSS CFG requires negative conditioning')
@@ -56,14 +59,14 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
         if before_step is not None:before_step(index,len(times))
         fraction=(start+index)/len(scheduler.timesteps)
         active=slg_start<=fraction<slg_stop
-        conditional=model(latents,time,positive,positive_mask).sample.float()
+        conditional=model(latents,time,positive,positive_mask,**control_kwargs).sample.float()
         prediction=conditional
         if cfg!=1:
             skipped=uncond_skip_layers if active else ()
-            null=model(latents,time,negative,negative_mask,skip_layers=skipped).sample.float()
+            null=model(latents,time,negative,negative_mask,skip_layers=skipped,**control_kwargs).sample.float()
             prediction=null+cfg*(conditional-null)
         if slg_layers and slg_scale>0 and active:
-            skipped=model(latents,time,positive,positive_mask,skip_layers=slg_layers).sample.float()
+            skipped=model(latents,time,positive,positive_mask,skip_layers=slg_layers,**control_kwargs).sample.float()
             if cfg==1:prediction=skipped
             prediction=prediction+slg_scale*(conditional-skipped)
         if not torch.isfinite(prediction).all():

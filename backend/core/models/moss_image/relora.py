@@ -2,6 +2,96 @@
 import torch
 
 
+def tensor_digest(value):
+    import hashlib
+    return hashlib.sha256(value.detach().cpu().contiguous().view(torch.uint8).numpy().tobytes()).hexdigest()
+
+
+def base_digest(model):
+    import hashlib
+    result=hashlib.sha256()
+    for name,value in sorted(model.state_dict().items()):
+        result.update(name.encode());result.update(str((value.dtype,tuple(value.shape))).encode())
+        result.update(tensor_digest(value).encode())
+    return result.hexdigest()
+
+
+def resume_path(path):
+    from pathlib import Path
+    path=Path(path)
+    return path.with_name(path.stem+'.moss-resume')
+
+
+def file_digest(path):
+    import hashlib
+    with open(path,'rb') as handle:return hashlib.file_digest(handle,'sha256').hexdigest()
+
+
+def resume_recipe(trainer):
+    import json
+    return json.dumps({key:getattr(trainer,key) for key in ('relora_merge_every','relora_merge_unit',
+        'restart_warmup_steps','optimizer_reset_strategy','optimizer_pruning_ratio')},sort_keys=True)
+
+
+def save_resume(adapter,layers,path):
+    """Keep exact merged FP32 targets and live factors separate from inference weights."""
+    import json,os
+    from safetensors.torch import save_file
+    trainer=adapter.trainer
+    if not trainer._moss_relora_history:return
+    values={}
+    for name,layer in layers.items():
+        for key,value in (('base',layer.original_module.weight),('down',layer.lora_down.weight),('up',layer.lora_up.weight)):
+            values[name+'.'+key]=value.detach().float().cpu().contiguous().clone()
+    metadata=dict(format='moss-relora-resume-v1',artifact_sha256=file_digest(path),
+        base_sha256=trainer._moss_relora_base_digest,rank=str(adapter.lora_rank),alpha=str(adapter.lora_alpha),
+        merges=str(len(trainer._moss_relora_history)),targets=json.dumps(sorted(layers)),recipe=resume_recipe(trainer))
+    target=resume_path(path);temporary=target.with_suffix('.tmp')
+    try:
+        save_file(values,str(temporary),metadata=metadata)
+        os.replace(temporary,target)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def restore_resume(trainer,path,metadata):
+    import json
+    from safetensors import safe_open
+    from safetensors.torch import load_file
+    merges=int(metadata.get('moss_relora_merges','0'))
+    target=resume_path(path)
+    if not target.is_file():raise ValueError('MOSS continuation after a merge requires its exact merged-base resume companion')
+    with safe_open(str(target),framework='pt',device='cpu') as handle:record=handle.metadata() or {}
+    expected=dict(format='moss-relora-resume-v1',artifact_sha256=file_digest(path),
+        base_sha256=trainer._moss_relora_base_digest,rank=str(trainer.lora_rank),alpha=str(trainer.lora_alpha),
+        merges=str(merges),recipe=resume_recipe(trainer))
+    if any(record.get(key)!=value for key,value in expected.items()):
+        raise ValueError('MOSS ReLoRA resume companion identity/rank/alpha/merge count mismatch')
+    layers=trainer.lora_layers;names=sorted(layers)
+    if json.loads(record.get('targets','[]'))!=names:raise ValueError('MOSS ReLoRA resume target ownership mismatch')
+    values=load_file(str(target));cumulative=load_file(str(path));rank=trainer.lora_rank
+    keys={name+'.'+key for name in names for key in ('base','down','up')}
+    if set(values)!=keys:raise ValueError('MOSS ReLoRA resume companion tensor keys mismatch')
+    history=[{} for _ in range(merges)]
+    for name,layer in layers.items():
+        for key,value in (('base',layer.original_module.weight),('down',layer.lora_down.weight),('up',layer.lora_up.weight)):
+            saved=values[name+'.'+key]
+            if saved.dtype!=torch.float32 or saved.shape!=value.shape or not torch.isfinite(saved).all():
+                raise ValueError('MOSS ReLoRA resume companion tensor shape/dtype/value mismatch')
+        down=cumulative[name+'.lora_down.weight'];up=cumulative[name+'.lora_up.weight']
+        if down.shape!=(rank*(merges+1),layer.lora_down.weight.shape[1]) or up.shape!=(layer.lora_up.weight.shape[0],rank*(merges+1)):
+            raise ValueError('MOSS ReLoRA cumulative rank mismatch')
+        for cycle in range(merges):
+            history[cycle][name]=(down[cycle*rank:(cycle+1)*rank].clone(),up[:,cycle*rank:(cycle+1)*rank].clone())
+    with torch.no_grad():
+        for name,layer in layers.items():
+            for key,value in (('base',layer.original_module.weight),('down',layer.lora_down.weight),('up',layer.lora_up.weight)):
+                value.copy_(values[name+'.'+key])
+    trainer._moss_relora_history=history
+    trainer._moss_relora_restored_merges=merges
+    return int(metadata.get('step','0'))
+
+
 def artifact_is_packed(path):
     import json
     from .model import _package_files

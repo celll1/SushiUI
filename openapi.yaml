@@ -26734,7 +26734,7 @@ components:
           example: 3
 
     TrainingRunCreateRequest:
-      description: MOSS-Image exposes native LoRA and full-parameter training, caption-bridge ownership, CFG-null and guidance losses, native Euler previews and residual U-Net topology. Unsupported features are refused before loading. Full training of ConvRot weights requires explicit materialization. ReLoRA accepts a floating FP32 base and exports cumulative adapters; post-merge continuation and Control remain pending.
+      description: MOSS-Image exposes native LoRA and full-parameter training, caption-bridge ownership, CFG-null and guidance losses, native Euler previews and residual U-Net topology. Unsupported features are refused before loading. Full training of ConvRot weights requires explicit materialization. ReLoRA accepts a floating FP32 base and exports cumulative adapters; post-merge continuation requires its matching merged-base resume companion and optimizer/state files. Public Control remains pending.
       type: object
       required:
         - training_method

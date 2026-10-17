@@ -9,6 +9,9 @@ from .base_adapter import (BaseLoRAAdapter, BaseFullParameterAdapter, LORA_COMPO
 class MossImageLoRAAdapter(BaseLoRAAdapter):
     LORA_LAYER_CLS=MiniMaxH3LoRALinearLayer
     def apply_lora_to_unet(self,lora_layers):
+        if hasattr(self.trainer,'relora_merge_every'):
+            from core.models.moss_image.relora import base_digest
+            self.trainer._moss_relora_base_digest=base_digest(self.trainer.transformer)
         from core.models.common.quantized_frozen_training import enable_frozen_training_fused
         enable_frozen_training_fused(self.trainer.transformer,label='MOSS frozen ConvRot')
         if getattr(self.trainer,'gradient_checkpointing',False):self.trainer.transformer.enable_gradient_checkpointing()
@@ -61,6 +64,12 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
             from core.models.moss_image.relora import export_cumulative
             return export_cumulative(self,lora_layers)
         return super().export_state_dict(lora_layers)
+
+    def save_checkpoint(self,lora_layers,step,epoch,output_path):
+        super().save_checkpoint(lora_layers,step,epoch,output_path)
+        if getattr(self.trainer,'_moss_relora_history',None):
+            from core.models.moss_image.relora import save_resume
+            save_resume(self,lora_layers,output_path)
 
 
 class MossImageFullParameterAdapter(BaseFullParameterAdapter):

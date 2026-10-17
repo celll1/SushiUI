@@ -41,7 +41,9 @@ def prepare_resume(trainer,path):
     from safetensors import safe_open
     with safe_open(str(path),framework='pt',device='cpu') as handle:metadata=handle.metadata() or {}
     if int(metadata.get('moss_relora_merges','0'))>0:
-        raise ValueError('MOSS cumulative ReLoRA artifacts support inference; continuation after a merge requires merged-base history and is not accepted')
+        from .relora import resume_path
+        if not hasattr(trainer,'relora_merge_every') or not resume_path(path).is_file():
+            raise ValueError('MOSS continuation after a merge requires ReLoRA and its exact merged-base resume companion')
     spec=read_checkpoint_metadata(metadata)
     validate_retired(metadata,spec)
     configure_training_topology(trainer.transformer,trainer.config,resuming=True,resume_spec=spec)

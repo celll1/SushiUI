@@ -4809,7 +4809,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
             {isMossImageModel && trainingMethod === "relora" && (
               <p className="mb-3 text-xs text-gray-400">
-                MOSS ReLoRA needs a floating FP32 base checkpoint. ConvRot bases and continuation after a merge are refused.
+                MOSS ReLoRA needs a floating FP32 base checkpoint. Keep the merged-base resume companion and optimizer/state files to continue after a merge.
                 Cumulative adapter rank and storage grow with each merge cycle.
               </p>
             )}

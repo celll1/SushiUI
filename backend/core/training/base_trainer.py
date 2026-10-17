@@ -1847,7 +1847,7 @@ def _interrupted_save_steps(output_dir: Path) -> Dict[int, int]:
 def _checkpoint_member_files(entry_path: Path) -> List[Path]:
     """All on-disk files that make up a checkpoint entry (delete as a unit).
 
-    Single-file entry -> just itself. Shard-index entry -> the index plus every
+    Single-file entry includes its optional MOSS resume companion. Shard-index entry -> the index plus every
     distinct shard listed in its ``weight_map`` (read from the index), falling
     back to the ``<stem>-NNNNN-of-NNNNN.safetensors`` glob for orphan tolerance.
     """
@@ -1856,7 +1856,8 @@ def _checkpoint_member_files(entry_path: Path) -> List[Path]:
 
     name = entry_path.name
     if not name.endswith(_INDEX_SUFFIX):
-        return [entry_path]
+        companion = entry_path.with_suffix('.moss-resume')
+        return [entry_path, companion] if companion.is_file() else [entry_path]
 
     files: List[Path] = [entry_path]
     directory = entry_path.parent

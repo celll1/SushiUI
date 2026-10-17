@@ -1971,5 +1971,7 @@ LoRA/Full use the native packed BCHW flow path. `moss_image_max_sequence_length`
 and `adapter_lr` independently select the native caption bridge. Packed Full
 requires `full_finetune_dequantize_int8_base=true`. Residual U-Net uses the common
 `dit_rewiring_mode/spec`; output-preserving LoRA carries structural gate weights.
-FP32 native-base ReLoRA is conditional; packed merges/post-merge continuation and
-Control remain refused. Detailed acceptance: `docs/audits/MOSS_IMAGE_PUBLIC_TRAINING_2026_10.md`.
+FP32 native-base ReLoRA supports post-merge continuation with the matching
+`.moss-resume` companion plus optimizer/state files. The companion stores exact
+merged FP32 target weights and live factors, so its disk/host-memory cost can
+approach the trained DiT size. Packed merges and public Control remain refused. Detailed acceptance: `docs/audits/MOSS_IMAGE_PUBLIC_TRAINING_2026_10.md`.

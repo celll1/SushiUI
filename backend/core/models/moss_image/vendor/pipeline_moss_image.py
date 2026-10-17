@@ -233,11 +233,14 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
         return self.load_state_dict(state_dict, strict=True)
 
     def forward(self, hidden_states, timestep, encoder_hidden_states,
-                encoder_attention_mask=None, return_dict=True, skip_layers=None):
+                encoder_attention_mask=None, return_dict=True, skip_layers=None,
+                control=None,control_images=None,control_strength=1.0):
         skip_layers = _validate_skip_layers(skip_layers, len(self.layers))
         if hidden_states.ndim != 4 or hidden_states.shape[1] != self.config.latent_channels:
             raise ValueError('hidden_states must be [B, latent_channels, H, W].')
         batch, _, height, width = hidden_states.shape
+        from core.models.moss_image.control import validate_control
+        control_features=validate_control(self,control,control_images,control_strength,height,width,batch)
         if encoder_hidden_states.ndim != 3 or encoder_hidden_states.shape[0] != batch:
             raise ValueError('encoder_hidden_states must be [B, S, text_dim].')
         mask = encoder_attention_mask
@@ -272,6 +275,8 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
             else:
                 for layer_index, layer in enumerate(self.layers):
                     if layer_index not in skip_layers:
+                        if control_features is not None and control_strength:
+                            x=control.apply_block(x,control_features[index:index+1],layer_index,height,width,control_strength)
                         if self.training and self.gradient_checkpointing and torch.is_grad_enabled():
                             from torch.utils.checkpoint import checkpoint
                             x = checkpoint(layer, x, rope, mod[index:index + 1], use_reentrant=False)

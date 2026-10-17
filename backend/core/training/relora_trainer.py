@@ -59,6 +59,11 @@ class ReLoRATrainer(LoRATrainer):
             raise RuntimeError("ReLoRA resume requires training state to verify merged base history")
         with state_path.open("r", encoding="utf-8") as handle:
             state = json.load(handle)
+        restored=getattr(self,'_moss_relora_restored_merges',None)
+        if getattr(self,'is_moss_image',False) and restored is not None:
+            if restored!=int(state.get('merge_count',0)):
+                raise ValueError('MOSS ReLoRA training state and merged-base companion disagree')
+            return
         if int(state.get("merge_count", 0)) > 0:
             raise RuntimeError(
                 "ReLoRA cannot resume after a merge: the checkpoint contains adapter weights "

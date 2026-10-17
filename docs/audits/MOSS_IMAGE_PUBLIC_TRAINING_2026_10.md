@@ -68,10 +68,22 @@ further checkpoint export.
 
 Accepted recipe: native floating FP32 base, FP32 LoRA, mixed precision off,
 GAS1, native topology. Packed ConvRot bases are refused before loading; use a
-floating trained Full artifact when ReLoRA is needed. Post-merge continuation is
-refused explicitly because the cumulative inference adapter does not contain
-live merged-base/optimizer branch history. Ordinary LoRA and Full continuation
-are separately accepted; this is not a claim of post-merge ReLoRA resume.
+floating trained Full artifact when ReLoRA is needed. Post-merge continuation now
+requires a `.moss-resume` safetensors companion alongside the cumulative adapter
+and ordinary optimizer/state files. It retains exact merged FP32 target weights
+and unscaled live rank-r factors; inference still loads only the cumulative adapter.
+The original native base digest, adapter SHA256, owned targets, rank/alpha, merge
+count and merge/reset/restart recipe must match. Missing, mismatched or malformed
+companions and state disagreements refuse continuation. Old inference-only
+exports remain usable for generation; they cannot resume after a merge.
+
+Saving exact targets avoids replay differences from matmul device/rounding. Each
+companion can approach the owned dense DiT size in disk space and temporary host
+memory, in addition to cumulative factors and optimizer state. Retention deletes
+it with its weight entry, and checkpoint discovery never selects it as a LoRA.
+CPU/CUDA dataset continuation saves at step3 after the step2 merge and one live update, resumes through
+a further merge and live update, and compares weights, nonempty optimizer moments
+and LR within1e-6. A nonunit alpha/rank ratio is exercised.
 
 ## GPU evidence
 
@@ -107,13 +119,22 @@ loading, and generation refuses Control/reference requests. The existing shared
 ControlNet trainer creates SD1.5/SDXL multiscale down/mid-block residual adapters;
 MOSS has42 joint image/text blocks and no such U-Net feature hierarchy. Sending
 MOSS through the SD1.5 fallback would be a different architecture, not support.
-There are no accepted MOSS Control weights/artifact contracts in this integration.
+The new `moss-image-control-v1` module/artifact is an internal native path; no
+public Control request, trained official-weight Control artifact or quality claim
+is accepted yet.
 
-A native lightweight image-condition encoder with zero-initialized projections
-into only the image-token slices is feasible, but must own a versioned artifact,
-condition/target crop alignment, native/coarse-grid placement, packed-base input
-gradients, CFG/step ranges, loading/unloading, paired dataset and resume semantics.
-Those pieces and their GPU/quality acceptance are not implemented in this pass.
+The native module shares LLLite encoder/low-rank primitives, uses one condition
+encoder plus a zero-initialized residual per joint block, resizes condition
+features in two dimensions and modifies only image-token slices. It requires
+aligned RGB dimensions >=32 and native grids; U-Net Control is refused.
+Conditions and module are explicit forward arguments, including all Euler CFG/SLG
+branches, so no hooks or mutable condition context survive cancellation or
+checkpoint recomputation. Strict artifacts bind the native configuration and
+FP32 tensor layout; SD formats fail. CPU/CUDA tiny checks cover zero-output
+identity, frozen-base training/checkpointing, condition sensitivity, reload and
+cancellation. Public generation loading, shared paired dataset/preview/resume
+geometry, per-step/block strength and official-weight/quality acceptance remain
+implementation work.
 Outpaint four-channel conditioning also needs its own aligned geometry/loss
 contract; image editing via masked source latents already works separately.
 
@@ -124,11 +145,33 @@ ordering remains staged. Explicit enabled unsupported settings fail rather than
 silently claiming feature parity. Fixed/inactive subordinate settings can remain
 in serialized configs for existing preset compatibility.
 
+## Follow-up CUDA acceptance
+
+The post-merge probe now passes15 cases: six ordinary LoRA/Full continuation
+cases, native ReLoRA merge/export, one post-merge continuation and seven rejection
+cases. It captures45 CUDA runtime states and uses27,512,832B peak allocation /
+31,457,280B reservation in12.657s. The final optimizer contains live moments,
+so equality is checked after a real update rather than only an empty merge reset.
+Receipt: post-merge continuation（非公開証跡）.
+
+Native Control passes5 CUDA cases, including packed ConvRot frozen-base input
+gradients and checkpointing. Peak allocation28,333,056B / reservation29,360,128B,
+9.812s. Receipt: native Control foundation（非公開証跡）.
+Both probes use tiny actual native model instances on RTX6000 Ada, not official
+weights; both observe owner generation/training idle before and after. Failed
+probe setup attempts were corrected before these final receipts: model buffers
+must move explicitly to CUDA, while package conversion/readback remains on CPU.
+This does not change the separate pending official-weight Control/ReLoRA gates.
+
+Caption-bridge-only LoRA now enters the shared injection dispatcher. A real
+single-image update verifies only bridge parameters change; previously the
+MOSS contract accepted the request but the dispatcher skipped all branches.
+
 ## Verification and frontend review
 
 Compilation and real imports cover every changed Python module, including API,
 train runner, native model, adapter and shared rewiring paths. CPU harnesses stub
-CUDA initialization and assert no context is initialized. The integrated selected run passes239 Python cases plus6 subtests and14 Node cases
+CUDA initialization and assert no context is initialized. The integrated selected run passes253 Python cases plus6 subtests and14 Node cases
 (11 native-control cases and3 training-parameter cases). This includes shared
 rewiring/output-preservation regression ports, not only MOSS fixtures.
 

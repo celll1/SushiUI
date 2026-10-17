@@ -203,3 +203,5 @@ and must not be referenced as current contracts.
 - [MOSS text-adapter generation windows](../audits/MOSS_IMAGE_TEXT_WINDOWS_2026_10.md)
 
 - [MOSS joint Control and Qwen adapter training](../audits/MOSS_IMAGE_CONTROL_TEXT_2026_10.md)
+
+- [MOSS frozen Control text inheritance and caches](../audits/MOSS_IMAGE_CONTROL_FROZEN_TEXT_2026_10.md)

@@ -3506,7 +3506,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <option key={cn.path} value={cn.path}>{cn.name}</option>
                 ))}
               </select>
-              <p className="text-xs text-gray-500 mt-1">Select an existing ControlNet checkpoint to resume training from</p>
+              <p className="text-xs text-gray-500 mt-1">Initialize weights from an existing checkpoint. Exact continuation uses the run&apos;s resume setting.</p>
+              {isMossImageModel && <p className="text-xs text-gray-500 mt-1">Existing Qwen adapters remain active and frozen. Enable Train Text Encoder to update them on a fresh run; exact resume preserves saved ownership.</p>}
             </div>
 
             {controlnetType === "lllite" && (

@@ -236,6 +236,8 @@ def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,
     for key,value in (extra_training_options or {}).items():
         if key in {'lora_rank','lora_alpha','lora_dtype'}:
             actual=process['network'][{'lora_rank':'linear','lora_alpha':'linear_alpha','lora_dtype':'lora_dtype'}[key]]
+        elif method=='controlnet' and key in {'controlnet_pretrained_path','lllite_rank','lllite_conditioning_channels'}:
+            actual=process['network']['controlnet'][{'controlnet_pretrained_path':'pretrained_path'}.get(key,key)]
         elif key=='sample_image_format':actual=process['sample']['image_format']
         else:actual=process['network']['controlnet'][key] if (key in {'condition_preprocessors','condition_cache_mode','conditioning_mode'} or key.startswith('outpaint_')) and method=='controlnet' else config[key]
         assert actual==value

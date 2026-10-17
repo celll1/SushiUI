@@ -28445,7 +28445,7 @@ components:
         train_text_encoder:
           type: 'boolean'
           default: false
-          description: MOSS LoRA and native Control can train Qwen3.5 language-layer Linear adapters with live prompt encoding and text_encoder_lr. Control stores its TE adapters in the same artifact and applies them globally on generation; an explicit LoRA entry for that artifact overrides the automatic TE settings. MOSS Full/ReLoRA TE ownership remains unavailable.
+          description: MOSS LoRA and native Control can train Qwen3.5 language-layer Linear adapters with live prompt encoding and text_encoder_lr. Control stores its TE adapters in the same artifact and applies them globally on generation; an explicit LoRA entry for that artifact overrides the automatic TE settings. For a fresh native Control run, train_text_encoder=false inherits any embedded pretrained text adapters frozen and retains compatible text caches. Exact resume preserves saved ownership and can use its self-contained checkpoint without the original initialization artifact. MOSS Full/ReLoRA TE ownership remains unavailable.
         train_image_encoder:
           type: 'boolean'
           default: false

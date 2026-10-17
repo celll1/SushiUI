@@ -243,6 +243,7 @@ class ControlNetTrainer(BaseTrainer):
         # Freeze all base model components
         self._freeze_base_models()
 
+        self._controlnet_resume_path=self._resolve_controlnet_resume_request() if self.resume_from_checkpoint else None
         self._create_adapter()
 
         self._create_controlnet()
@@ -396,6 +397,20 @@ class ControlNetTrainer(BaseTrainer):
         checkpoint fails loud (that IS a user error worth aborting on, and avoids
         silently discarding the run the user meant to continue).
         """
+        ckpt=getattr(self,'_controlnet_resume_path',None)
+        if ckpt is None:
+            ckpt=self._resolve_controlnet_resume_request()
+        if ckpt is None:
+            print(f"{self.log_prefix} No ControlNet checkpoint; starting from pretrained or fresh weights")
+            return
+
+        self.load_checkpoint(str(ckpt))
+        # Signal base_trainer.train() to restore step/optimizer/epoch state from
+        # the matching *_state.json (it extracts the step from this path's name).
+        self._loaded_checkpoint_path = str(ckpt)
+        print(f"{self.log_prefix} Resume: ControlNet weights loaded from {ckpt.name}")
+
+    def _resolve_controlnet_resume_request(self):
         req = str(self.resume_from_checkpoint)
         is_latest = req.lower() == "latest"
         if is_latest:
@@ -406,23 +421,9 @@ class ControlNetTrainer(BaseTrainer):
                 cand = Path(req)
             ckpt = cand if cand.exists() else None
 
-        if ckpt is None:
-            if is_latest:
-                # First run / auto-resume with nothing to resume from -> start fresh.
-                print(f"{self.log_prefix} Resume: no ControlNet checkpoint under "
-                      f"{self.output_dir}; starting from scratch")
-                return
-            raise RuntimeError(
-                f"{self.log_prefix} resume_from_checkpoint={self.resume_from_checkpoint!r} "
-                f"was requested but that ControlNet checkpoint was not found under "
-                f"{self.output_dir}. Aborting to avoid silently restarting from scratch."
-            )
-
-        self.load_checkpoint(str(ckpt))
-        # Signal base_trainer.train() to restore step/optimizer/epoch state from
-        # the matching *_state.json (it extracts the step from this path's name).
-        self._loaded_checkpoint_path = str(ckpt)
-        print(f"{self.log_prefix} Resume: ControlNet weights loaded from {ckpt.name}")
+        if ckpt is None and not is_latest:
+            raise RuntimeError(f"ControlNet checkpoint {req!r} was not found under {self.output_dir}")
+        return ckpt
 
     def get_outpaint_planner(self) -> OutpaintControlPlanner:
         """Lazily build the deterministic crop-rect sampler for outpaint conditioning

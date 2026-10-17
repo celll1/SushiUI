@@ -83,3 +83,8 @@ started or restarted.
 See the structured receipt（非公開証跡）, current
 [implementation table](../guides/MOSS_IMAGE_DESIGN.md) and
 [option census](data/moss_training_options_2026-10.md).
+
+
+The later [frozen text acceptance](MOSS_IMAGE_CONTROL_FROZEN_TEXT_2026_10.md)
+supersedes the frozen-inheritance pending boundary above. Full/ReLoRA ownership
+and combined official/GPU acceptance remain pending.

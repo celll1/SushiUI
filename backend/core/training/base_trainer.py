@@ -15461,19 +15461,14 @@ class BaseTrainer(ABC):
         return text_encoder_caches
 
     def _text_cache_key(self, caption: str, lyrics: str = "") -> str:
-        """Compute the on-disk text-embedding cache hash for one (caption,
-        lyrics) pair.
+        """Hash caption/lyrics with an optional frozen-conditioner identity.
 
-        ``lyrics`` is ACE-Step ONLY (see ``ops/acestep_ops.py``'s module
-        docstring); every other arch always calls this with ``lyrics=""``.
-        When lyrics is empty this returns EXACTLY the historical
-        ``md5(caption)`` key (so every existing cache entry, and every
-        non-ACE-Step arch, is byte-identical / fully backward compatible).
-        A non-empty lyrics string folds into the hash so two items sharing a
-        caption but differing in lyrics never collide on the same cache file
-        (the critical correctness point for per-item lyrics support).
+        No identity or lyrics retains the historical md5(caption) key.
         """
         import hashlib
+        conditioner=getattr(self,'_text_conditioner_cache_signature',None)
+        if conditioner:
+            return hashlib.md5(f"{conditioner}\x1e{caption}\x1e{lyrics}".encode()).hexdigest()
         if lyrics:
             return hashlib.md5(f"{caption}\x1elyrics:{lyrics}".encode()).hexdigest()
         return hashlib.md5(caption.encode()).hexdigest()

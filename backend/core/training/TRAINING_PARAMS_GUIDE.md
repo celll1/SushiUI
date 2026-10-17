@@ -293,3 +293,8 @@ MOSS native Controlでは`train_text_encoder=true`によりQwen言語層のア�
 保存物はControlとTEを含む単一のatomic safetensors。生成ではTEをglobal・strength1で自動適用する。Controlの区間・ブロック重みはControl残差だけに作用する。TEを変更する場合は同じartifactを`loras`に指定し、既存の強度・区間・`apply_to_text_encoder`で明示上書きする。明示指定がある場合は自動追加しない。同じControlを複数回使っても自動TE追加は一度だけ。
 
 CPUでの受入範囲とGPU未検証部分は[監査表](../../../docs/audits/MOSS_IMAGE_CONTROL_TEXT_2026_10.md)を参照する。Full/ReLoRAでのTE所有は引き続き未対応。
+
+
+MOSS Controlのfresh warmstartでは、`train_text_encoder=false`のまま初期化artifact内のTEを凍結継承できる。TEをoptimizerから除外し、元のTE重みを変更せず同じControlファイルに再保存する。テキストの全4モード（onthefly/swap/cpu_prefetch/pre_encoded_cache）に対応し、TE payload・ベース/トークナイザー・長さ/精度設定からキャッシュを分離する。Control残差だけを更新しても同じTEキャッシュを再利用する。
+
+exact resumeは保存時のtrainable/frozen所有権を維持する。完結したcheckpointがあれば、削除済みの初期化artifactを読み直さない。学習対象を変える場合はfresh warmstartを使う。[凍結継承の受入範囲](../../../docs/audits/MOSS_IMAGE_CONTROL_FROZEN_TEXT_2026_10.md)を参照する。

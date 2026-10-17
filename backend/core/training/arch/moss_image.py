@@ -26,6 +26,8 @@ class MossImageArchHandler(ArchHandler):
                 topology=getattr(getattr(trainer,'transformer',None),'_residual_unet_spec',None),
                 weight_dtype=str(getattr(trainer,'weight_dtype',None)),lora_dtype=str(getattr(trainer,'lora_dtype',None)),
                 training_dtype=str(getattr(trainer,'training_dtype',None)),mixed_precision=getattr(trainer,'mixed_precision',None)))
+        frozen=getattr(trainer,'_moss_frozen_text_recipe',None)
+        if frozen is not None:value=dict(value or {},qwen_frozen_conditioner=frozen)
         return value
 
     pixel_align=16

@@ -5,6 +5,9 @@ import torch
 
 KEY='moss_control_text'
 FORMAT='language-adapters-v1'
+UPDATE='moss_control_text_update'
+PAYLOAD='moss_control_text_payload_sha256'
+CONDITIONER='moss_control_text_condition_sha256'
 PREFIX='lora_unet_text_encoder__'
 NETWORK_FIELDS=(('lora_rank','linear'),('lora_alpha','linear_alpha'),('lora_dtype','lora_dtype'),
     ('adapter_algorithm','adapter_algorithm'),('weight_decompose','weight_decompose'),('adapter_config','adapter_config'))
@@ -32,6 +35,7 @@ def split(tensors,metadata):
 def install(adapter):
     owner=adapter.trainer
     adapter.text_adapter=None;adapter.text_layers={}
+    adapter.frozen_text=None;adapter.frozen_session=None
     if not owner.train_text_encoder:return
     from core.training.adapters.moss_image_adapter import MossImageLoRAAdapter
     from core.training.base_trainer import get_torch_dtype
@@ -46,16 +50,33 @@ def install(adapter):
 
 
 def export(adapter,step,epoch):
+    if adapter.frozen_text is not None:
+        from core.training.adapters.base_adapter import base_latent_metadata
+        from .text_adapters import bind_frozen_identity,ownership
+        metadata,tensors=adapter.frozen_text
+        return dict(metadata,**base_latent_metadata(adapter.trainer),**{
+            'moss_text_base_sha256':bind_frozen_identity(adapter.trainer),
+            'moss_text_scope':json.dumps(ownership(adapter.trainer),sort_keys=True),UPDATE:'frozen',
+            PAYLOAD:payload_digest(tensors,metadata),CONDITIONER:adapter.trainer._text_conditioner_cache_signature}),tensors
     if adapter.text_adapter is None:return {},{}
     from core.training.adapters.base_adapter import base_latent_metadata
     text=adapter.text_adapter
     metadata={**text.adapter_spec.metadata(),**base_latent_metadata(adapter.trainer),
-        **text.checkpoint_metadata(adapter.text_layers,step,epoch),KEY:FORMAT}
+        **text.checkpoint_metadata(adapter.text_layers,step,epoch),KEY:FORMAT,UPDATE:'trainable'}
     return metadata,text.export_state_dict(adapter.text_layers)
 
 
-def restore(adapter,tensors,metadata,*,resuming=True):
+def restore(adapter,tensors,metadata,*,resuming=True,path=None):
     _,text=split(tensors,metadata)
+    update=metadata.get(UPDATE,'trainable')
+    if update not in ('trainable','frozen'):raise ValueError('Invalid MOSS Control text update mode')
+    trainable=bool(adapter.trainer.train_text_encoder)
+    if resuming and text and (update=='trainable')!=trainable:
+        raise ValueError('MOSS Control continuation requires the same text adapter ownership')
+    if text and not trainable:
+        return inherit_frozen(adapter,path,text,metadata,resuming=resuming)
+    if not text and adapter.frozen_text is not None:
+        raise ValueError('MOSS Control continuation requires the same text adapter ownership')
     if bool(text)!=(adapter.text_adapter is not None):
         raise ValueError('MOSS Control continuation requires the same text adapter ownership')
     if not text:return
@@ -94,6 +115,58 @@ def restore(adapter,tensors,metadata,*,resuming=True):
                     if key in constants:layer.load_spec_constant(key,previous[key])
                     else:value.copy_(previous[key])
         raise
+
+
+def payload_digest(tensors,metadata):
+    import hashlib
+    digest=hashlib.sha256()
+    spec={key:value for key,value in metadata.items() if key.startswith('sushi.adapter.') or key in ('lora_rank','lora_alpha','moss_lora_layout')}
+    digest.update(json.dumps(spec,sort_keys=True).encode())
+    for key,value in sorted(tensors.items()):
+        value=value.detach().cpu().contiguous()
+        digest.update(json.dumps([key,str(value.dtype),list(value.shape)]).encode())
+        digest.update(value.reshape(-1).view(torch.uint8).numpy().tobytes())
+    return digest.hexdigest()
+
+
+def inherit_frozen(adapter,path,text,metadata,*,resuming):
+    import hashlib
+    from .text_adapters import bind_frozen_identity,component,ownership
+    from .lora import make_session
+    from core.training.adapters.base_adapter import base_latent_metadata
+    from core.adapters.base_identity import BaseLatentIdentity
+    from api.param_defaults import MOSS_IMAGE_OPTIONS
+    owner=adapter.trainer
+    base=base_latent_metadata(owner);identity=bind_frozen_identity(owner)
+    payload=payload_digest(text,metadata)
+    if metadata.get(PAYLOAD,payload)!=payload or metadata.get(UPDATE)=='frozen' and PAYLOAD not in metadata:
+        raise ValueError('MOSS frozen text payload digest mismatch')
+    if resuming:
+        if any(metadata.get(key)!=value for key,value in base.items()):raise ValueError('MOSS Control text continuation requires the same base latent identity')
+        if metadata.get('moss_text_base_sha256')!=identity:raise ValueError('MOSS frozen text continuation requires the same frozen base and tokenizer')
+    if metadata.get('moss_text_scope')!=json.dumps(ownership(owner),sort_keys=True):raise ValueError('MOSS frozen text component scope mismatch')
+    sequence=owner.config.get('moss_image_max_sequence_length',MOSS_IMAGE_OPTIONS['max_sequence_length'])
+    signature=hashlib.sha256(json.dumps([payload,identity,sequence,str(owner.weight_dtype)],sort_keys=True).encode()).hexdigest()
+    if resuming and metadata.get(CONDITIONER)!=signature:raise ValueError('MOSS frozen conditioner settings changed during continuation')
+    if adapter.frozen_text is not None:
+        if signature!=owner._text_conditioner_cache_signature:raise ValueError('MOSS frozen text conditioner changed within the run')
+        return
+    if path is None:raise ValueError('MOSS frozen text requires its self-contained artifact')
+    session=make_session(lambda value:value,lambda message,code:print(message),base_latent=BaseLatentIdentity.from_metadata(base))
+    try:
+        files=session.parse([dict(path=str(path),apply_to_unet=False)])
+        saved={key:value.detach().cpu().clone() for key,value in text.items()}
+        for file in files:file.tensors=saved
+        session.load(files,[component(owner.text_encoder)])
+        owner.text_encoder.requires_grad_(False).eval()
+    except BaseException:
+        session.release();raise
+    keep=('model_type','moss_lora_layout','moss_dit_lora','lora_rank','lora_alpha','moss_text_scope',KEY)
+    saved_metadata={key:value for key,value in metadata.items() if key in keep or key.startswith('sushi.adapter.')}
+    adapter.frozen_text=(saved_metadata,saved);adapter.frozen_session=session
+    owner._text_conditioner_cache_signature=signature
+    owner._moss_frozen_text_recipe=dict(format='control-qwen-frozen-v1',signature=signature,payload_sha256=payload,
+        training_dtype=str(owner.training_dtype),mixed_precision=owner.mixed_precision)
 
 
 def generation_configs(records,explicit,resolve_lora):

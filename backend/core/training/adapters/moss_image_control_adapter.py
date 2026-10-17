@@ -24,7 +24,7 @@ class MossImageControlAdapter(BaseControlNetAdapter):
             input_channels=self.conditioning_channels,conditioning_mode=owner.conditioning_mode).to(device=owner.device,dtype=torch.float32)
         from core.models.moss_image.control_text import install
         install(self)
-        if pretrained_path:self._load(control,pretrained_path,resuming=False)
+        if pretrained_path and getattr(owner,'_controlnet_resume_path',None) is None:self._load(control,pretrained_path,resuming=False)
         from core.models.moss_image.block_offload import setup_training_block_swap
         setup_training_block_swap(owner)
         return control.train()
@@ -63,7 +63,7 @@ class MossImageControlAdapter(BaseControlNetAdapter):
         from core.models.moss_image.control_text import restore
         from safetensors.torch import load_file
         from core.models.moss_image.control_text import KEY
-        if resuming or KEY in metadata:restore(self,load_file(str(checkpoint_path)),metadata,resuming=resuming)
+        if resuming or KEY in metadata:restore(self,load_file(str(checkpoint_path)),metadata,resuming=resuming,path=checkpoint_path)
         controlnet.load_state_dict(restored.state_dict(),strict=True)
         if resuming:
             from core.models.moss_image.repa import restore

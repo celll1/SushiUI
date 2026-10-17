@@ -2472,6 +2472,8 @@ features span the target decoder's clean manifold.
 MOSS-Image now routes native and parent joint streams through these modules,
 including explicit image-first rotary token-axis transport. Full, complete
 structural LoRA payloads and equipped Control are verified on tiny CPU/CUDA.
-Parent LoRA/Control require unchanged equipped topology; MOSS hybrid ReLoRA and
-training Block Swap remain refused. See `MOSS_IMAGE_DESIGN.md` and
+Parent LoRA/Control require unchanged equipped topology; MOSS hybrid ReLoRA is
+refused. MOSS mutable joint-block streaming supports GPU/CPU saved skips with
+resident corrections, CUDA, checkpointing, a fused-backward optimizer and GAS1;
+compressed-skip and gated-teacher replay require streaming disabled. See `MOSS_IMAGE_DESIGN.md` and
 `docs/audits/MOSS_IMAGE_HYBRID_2026_10.md` for scope and measured acceptance.

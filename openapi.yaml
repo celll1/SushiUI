@@ -12421,7 +12421,7 @@ components:
             source_stride: {type: integer, minimum: 1}
             target_stride: {type: integer, minimum: 1}
             dimensions: {type: integer, enum: [1, 2], description: One temporal axis or two spatial axes; omitted for spatial grids.}
-          description: Hidden-only parent lattice with native VAE diffusion states. Supported by residual topology and the Anima/Qwen/Ming hybrid ports. Uniform copies include joint-attention condition tokens and parent positions. Hybrid modules are optional zero-output additions to the same selected topology; changing pooling remains an approximation. No teacher replay. Empty regions select the ND-preserving flat model.
+          description: Hidden-only parent lattice with native VAE diffusion states. Supported by residual topology and the Anima/Qwen/Ming/MOSS hybrid ports. Uniform copies include joint-attention condition tokens and parent positions. Hybrid modules are optional zero-output additions to the same selected topology; changing pooling remains an approximation. No teacher replay. Empty regions select the ND-preserving flat model.
         preserve_output:
           type: string
           enum: [gated_teacher_v1]
@@ -12497,7 +12497,7 @@ components:
                 - not: {required: [token_lift]}
                 - not: {required: [preserve_output]}
                 - properties:
-                    method: {enum: [residual_delta_unet]}
+                    method: {enum: [residual_delta_unet, hybrid_unet_ssdit]}
         - anyOf:
             - required: [token_lift]
             - required: [parent_grid]
@@ -12510,7 +12510,7 @@ components:
             - not: {required: [token_lift]}
             - properties:
                 architecture: {enum: [anima]}
-                method: {enum: [residual_delta_unet]}
+                method: {enum: [residual_delta_unet, hybrid_unet_ssdit]}
         - anyOf:
             - properties:
                 architecture: {enum: [anima]}
@@ -12531,12 +12531,11 @@ components:
               - required: [refiners]
               - required: [skips]
         - required: [stream_widths, module_layout_sha256, boundaries, refiners, skips]
-          not: {required: [token_lift]}
           properties:
             schema_version: {enum: [2]}
             method: {enum: [hybrid_unet_ssdit]}
-            architecture: {enum: [anima, ming_image_01, qwen_image_21]}
-          description: Experimental fixed-width Anima/Ming/Qwen 2.1/MOSS hybrid for full-parameter and supported LoRA training. MOSS supports topology-preserving parent additions and equipped LoRA/Control inheritance; ReLoRA and training Block Swap remain refused. Ming layer grids use independent spatial convolutions. Partition planning includes convolution context and full-canvas positions; full-frame attention equivalence is not promised. Editor integration remains under development.
+            architecture: {enum: [anima, ming_image_01, qwen_image_21, moss_image]}
+          description: Experimental fixed-width Anima/Ming/Qwen 2.1/MOSS hybrid for full-parameter and supported LoRA training. MOSS supports topology-preserving parent additions and equipped LoRA/Control inheritance. Hybrid training Block Swap requires GPU/CPU skip storage, CUDA, checkpointing, a fused-backward optimizer and GAS1; ReLoRA, compressed-skip replay and gated teacher replay remain refused. Ming layer grids use independent spatial convolutions. Partition planning includes convolution context and full-canvas positions; full-frame attention equivalence is not promised. Editor integration remains under development.
     HybridDiTBoundary:
       type: object
       additionalProperties: false
@@ -29040,8 +29039,10 @@ components:
             depth (0-41 for official 42-block weights), requires checkpointing,
             a fused-backward optimizer and GAS1, and forces checkpoint replay on
             the swapped tail even with a partial prefix. Native, parent-token and
-            plain residual U-Net grids are supported; gated teacher replay,
-            EMA and H2D-only mode are refused.
+            plain residual and learned hybrid U-Net grids are supported. Hybrid
+            corrections stay resident; GPU/CPU saved skips are supported. Gated
+            teacher replay, compressed-skip encoder replay, EMA and H2D-only
+            mode are refused.
         use_pinned_memory:
           type: 'boolean'
           default: false

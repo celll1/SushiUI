@@ -38,6 +38,8 @@ def preflight_training(config,*,method):
         raise ValueError(f'MOSS {method} training is not connected; use LoRA or full fine-tuning')
     path=config.get('base_model_path') or config.get('model_path')
     source=artifact_topology(path) if path and method!='full_finetune' else None
+    if method=='relora' and (source or config.get('dit_rewiring_spec') or {}).get('method')=='hybrid_unet_ssdit':
+        raise ValueError('MOSS ReLoRA cannot own a hybrid full-module payload')
     if method=='lora' and (source or {}).get('parent_grid'):
         if config.get('dit_rewiring_mode',D['dit_rewiring_mode'])!='inherit' or config.get('dit_rewiring_spec') not in (None,source):
             raise ValueError('MOSS parent LoRA requires the equipped checkpoint topology without edits')
@@ -110,7 +112,8 @@ def preflight_training(config,*,method):
             topology=default_topology(_package_files(Path(path))[1])
         from core.training.vae_swap import resolve_vae_swap_source
         if resolve_vae_swap_source(config) and config.get('vae_swap_token_policy',D['vae_swap_token_policy'])=='preserve_nd':topology=None
-        if (topology or {}).get('preserve_output'):raise ValueError('MOSS mutable block swap cannot replay a gated teacher')
+        from .block_offload import validate_mutable_topology
+        validate_mutable_topology(topology)
     if config.get('regularization_type') not in (None,'','none'):
         raise ValueError('MOSS regularization losses are not connected')
     if config.get('vision_encoder_path'):raise ValueError('MOSS external vision conditioning is not connected')

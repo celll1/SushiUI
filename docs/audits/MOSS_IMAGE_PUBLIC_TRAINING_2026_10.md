@@ -787,4 +787,6 @@ unchanged. This supersedes the earlier non-native-attention refusal above.
 The [hybrid audit](MOSS_IMAGE_HYBRID_2026_10.md) supersedes the earlier learned
 module boundary. Shared-main parent additions now support MOSS native/parent
 Full and ordinary LoRA structural payloads, plus equipped Control inheritance.
-Training ReLoRA/Block Swap and official-weight hybrid quality remain pending.
+Hybrid ReLoRA and official-weight hybrid quality remain pending. The mutable
+streaming follow-up in the hybrid audit supports GPU/CPU saved skips for Full,
+ordinary LoRA and equipped Control; replay/EMA/H2D-only modes remain refused.

@@ -2012,9 +2012,9 @@ MOSS training block swap is available through `blocks_to_swap`,
 count must be below native depth (official weights:0-41); nonzero swap requires
 CUDA, gradient checkpointing, a fused-backward optimizer and GAS1. Swapped tails
 always checkpoint even if `dit_gradient_checkpointing_blocks=0`; the configured
-prefix still controls resident layers. Native, parent-token and plain residual
-U-Net grids support Full/LoRA/Control; native/parent FP32 ReLoRA is verified.
-Gated teacher replay, EMA, H2D-only mode and optimizer groups remain refused.
+prefix still controls resident layers. Native, parent-token, plain residual and
+learned hybrid U-Net grids support Full/LoRA/Control; native/parent FP32 ReLoRA is verified.
+Gated teacher replay, compressed-skip encoder replay, EMA, H2D-only mode and optimizer groups remain refused.
 
 
 MOSS dense `attention_backend` supports native/Flash/TQ through the common
@@ -2035,7 +2035,10 @@ selected structural parameters; LoRA artifacts carry the complete
 `rewiring_modules` payload. Parent LoRA and Control inherit an equipped checkpoint
 without topology edits. Structural adapters require strength1 with no step
 modulation. Shared GPU/CPU/recomputed skip storage and global module checkpointing
-are supported; joint-block checkpoint prefix semantics are retained. Training
-Block Swap, ReLoRA and native-teacher fitting remain refused/unconnected for this
-port. Generation block swap supports hybrid grids with correction modules
+are supported; joint-block checkpoint prefix semantics are retained. Hybrid
+training Block Swap supports GPU/CPU saved skips with resident corrections, CUDA,
+checkpointing, a fused-backward optimizer and GAS1. Recomputed skips and gated
+teacher replay remain refused with streaming. Hybrid ReLoRA and native-teacher
+fitting remain refused/unconnected; inherited hybrid ReLoRA is rejected before
+loading its weights. Generation block swap supports hybrid grids with correction modules
 resident. See `docs/audits/MOSS_IMAGE_HYBRID_2026_10.md`.

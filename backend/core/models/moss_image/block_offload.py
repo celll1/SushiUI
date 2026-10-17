@@ -1,12 +1,21 @@
 """Mutable joint-block residency through the shared transfer engine."""
 
 
+def validate_mutable_topology(spec):
+    spec=spec or {}
+    if spec.get('preserve_output'):
+        raise ValueError('MOSS mutable block swap cannot replay a gated teacher; use a parent grid or disable output preservation')
+    if spec.get('method')=='hybrid_unet_ssdit':
+        from core.rewiring.hybrid_spec import skip_storage
+        if any(skip_storage(item)=='recompute' for item in spec['skips']):
+            raise ValueError('MOSS mutable block swap cannot replay compressed hybrid skips; use GPU or CPU skip storage')
+
+
 def setup_training_block_swap(trainer):
     if trainer.blocks_to_swap<=0 or getattr(trainer,'layer_offload_conductor',None) is not None:return
     if not trainer.gradient_checkpointing:raise ValueError('MOSS block swap requires gradient checkpointing')
     if getattr(trainer,'block_swap_h2d_only',False):raise ValueError('MOSS mutable block swap requires CPU writeback')
-    if (getattr(trainer.transformer,'_residual_unet_spec',None) or {}).get('preserve_output'):
-        raise ValueError('MOSS mutable block swap cannot replay a gated teacher; use a parent grid or disable output preservation')
+    validate_mutable_topology(getattr(trainer.transformer,'_residual_unet_spec',None))
     trainer.transformer.enable_gradient_checkpointing()
     from core.memory_management import LayerOffloadConductor
     conductor=LayerOffloadConductor(layers=trainer.transformer.layers,

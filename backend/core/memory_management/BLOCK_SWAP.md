@@ -23,8 +23,8 @@ layers left resident by block swap.
 MOSS generation combines phase offload with immutable joint-block streaming through
 `FrozenModuleOffloadConductor`. It installs after LoRA/structural adapters and
 cleans up before adapter rollback, covering all four image operations and
-native/gated/parent and learned hybrid grids. Hybrid corrections remain resident;
-mutable hybrid training swap remains refused. CUDA and a count below native depth are required;
+native/gated/parent and learned hybrid grids. Hybrid corrections remain resident
+in immutable generation and mutable training streaming. CUDA and a count below native depth are required;
 zero is a no-op. Official SFT 1024px/50-step generation with 32 swapped blocks
 produced the resident PNG hash; the text-encoder phase still sets whole-run peak
 memory. See `docs/audits/MOSS_IMAGE_GPU_GENERATION_2026_10.md`.
@@ -136,7 +136,10 @@ checkpointing, independently of the requested resident prefix. Preview and
 encoder-refill residency preserve CPU masters through the shared residency
 helper; closed conductors no longer force checkpointing or intercept moves.
 
-Native, parent-token and plain residual U-Net grids are supported. Output
+Native, parent-token, plain residual and learned hybrid U-Net grids are supported.
+Hybrid corrections remain resident; GPU/CPU saved skips are supported and
+compressed-skip replay is refused before weight loading and conductor allocation.
+Output
 preservation with gated teacher replay remains refused: repeated use of the
 same layer in one backward graph needs multi-use fence accounting. CUDA,
 checkpointing, a fused-backward optimizer and GAS1 are required. EMA, optimizer

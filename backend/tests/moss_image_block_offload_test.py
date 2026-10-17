@@ -17,6 +17,15 @@ def actual_model(profile):
         from moss_image_parent_grid_test import parent_spec
         from core.models.moss_image.residual_unet import restore_topology
         restore_topology(model,parent_spec(model))
+    if profile in ('hybrid','parent_hybrid','hybrid_cpu','parent_hybrid_cpu'):
+        from moss_image_hybrid_test import graph
+        from core.models.moss_image.residual_unet import restore_topology
+        restore_topology(model,graph(model,profile.startswith('parent'),storage='cpu' if profile.endswith('_cpu') else 'gpu'))
+        with torch.no_grad():
+            for value in model.rewiring_modules.parameters():value.add_(torch.randn_like(value)*.01)
+            if profile.startswith('parent'):
+                model.parent_token_io.features.fine_input.weight.normal_(std=.01)
+                model.parent_token_io.features.phase.normal_(std=.01)
     return model
 
 
@@ -31,7 +40,7 @@ def install_sgd(model):
     return handles
 
 
-@pytest.mark.parametrize('profile',['native','residual','parent'])
+@pytest.mark.parametrize('profile',['native','residual','parent','hybrid','parent_hybrid','hybrid_cpu','parent_hybrid_cpu'])
 @pytest.mark.parametrize('limit',[0,2,None])
 def test_mutable_native_backward_matches_resident_and_preserves_masters(monkeypatch,profile,limit,cuda=False):
     if not cuda:
@@ -91,7 +100,7 @@ def test_gated_teacher_swap_refuses_before_allocating():
 @pytest.mark.skipif(not torch.cuda.is_available(),reason='actual CUDA trainer integration')
 @pytest.mark.parametrize('method,profile',[('full','native'),('lora','native'),('controlnet','native'),('relora','native'),
     ('full','parent'),('lora','parent'),('controlnet','parent'),('relora','parent'),('full','residual'),('lora','residual'),('controlnet','residual'),('lora','packed'),('full','pinned'),('full','swap'),('lora','adamw8bit'),('full','adamw8bit_ringbuffer'),('lora','lion8bit_ringbuffer')])
-def test_cuda_shared_training_preview_save_and_resume(tmp_path,method,profile):
+def test_cuda_shared_training_preview_save_and_resume(tmp_path,method,profile,optimizer_override=None,pinned_override=None,storage='gpu'):
     from moss_image_training_public_test import package,topology
     from moss_image_parent_grid_test import parent_spec
     from core.models.moss_image.residual_unet import restore_topology,native_config,model_topology_metadata
@@ -100,8 +109,9 @@ def test_cuda_shared_training_preview_save_and_resume(tmp_path,method,profile):
     model=package(tmp_path)
     optimizer=profile if profile in ('adamw8bit','adamw8bit_ringbuffer','lion8bit_ringbuffer') else 'adafactor'
     if optimizer!='adafactor':profile='native'
-    pinned=profile=='pinned'
-    if pinned:profile='native'
+    if optimizer_override is not None:optimizer=optimizer_override
+    pinned=profile=='pinned' if pinned_override is None else pinned_override
+    if profile=='pinned':profile='native'
     if profile=='packed':
         from core.models.moss_image.conversion import convert_shard
         config=dict(native_config(model),dim=256,ffn_dim=256,num_heads=4)
@@ -113,7 +123,11 @@ def test_cuda_shared_training_preview_save_and_resume(tmp_path,method,profile):
         convert_shard(source,packed,config,expected_keys=model.state_dict(),provenance={'test':True})
         source.write_bytes(packed.read_bytes())
     if profile not in ('native','packed','swap'):
-        restore_topology(model,parent_spec(model) if profile=='parent' else topology(model,preserve=False))
+        if profile in ('hybrid','parent_hybrid'):
+            from moss_image_hybrid_test import graph
+            spec=graph(model,profile=='parent_hybrid',storage)
+        else:spec=parent_spec(model) if profile=='parent' else topology(model,preserve=False)
+        restore_topology(model,spec)
         save_file(model.state_dict(),str(tmp_path/'base/transformer/diffusion_pytorch_model.safetensors'),
             metadata=dict(model_type='moss_image',moss_image_config=json.dumps(native_config(model)),**model_topology_metadata(model)))
     from core.training.full_parameter_trainer import FullParameterTrainer
@@ -178,3 +192,48 @@ def test_official_depth_default_teacher_refuses_in_header_preflight(tmp_path):
     value=json.loads(config.read_text());value['num_layers']=42;config.write_text(json.dumps(value))
     with pytest.raises(ValueError,match='gated teacher'):
         preflight_training(dict(model_path=str(tmp_path/'base'),blocks_to_swap=1,dit_rewiring_mode='configure'),method='full_finetune')
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(),reason='actual CUDA trainer integration')
+@pytest.mark.parametrize('method,profile,optimizer,pinned,storage',[
+    ('full','hybrid','adafactor',False,'gpu'),('lora','hybrid','adafactor',False,'gpu'),
+    ('controlnet','hybrid','adafactor',False,'gpu'),('full','parent_hybrid','adafactor',False,'gpu'),
+    ('lora','parent_hybrid','adafactor',False,'gpu'),('controlnet','parent_hybrid','adafactor',False,'gpu'),
+    ('full','parent_hybrid','adafactor',True,'cpu'),('lora','hybrid','adamw8bit',False,'cpu'),
+    ('full','parent_hybrid','adamw8bit_ringbuffer',False,'gpu'),('lora','parent_hybrid','lion8bit_ringbuffer',False,'cpu')])
+def test_cuda_hybrid_shared_training_preview_save_and_resume(tmp_path,method,profile,optimizer,pinned,storage):
+    test_cuda_shared_training_preview_save_and_resume(tmp_path,method,profile,
+        optimizer_override=optimizer,pinned_override=pinned,storage=storage)
+
+
+def test_hybrid_recomputed_skip_refuses_before_allocation_and_preload(tmp_path):
+    from moss_image_hybrid_test import graph
+    from core.models.moss_image.residual_unet import restore_topology,model_topology_metadata,native_config
+    from core.models.moss_image.training_options import preflight_training
+    model=actual_model('native');spec=graph(model,True,storage='recompute');restore_topology(model,spec)
+    owner=SimpleNamespace(transformer=model,blocks_to_swap=2,gradient_checkpointing=True,block_swap_h2d_only=False)
+    with pytest.raises(ValueError,match='compressed hybrid skips'):setup_training_block_swap(owner)
+    from moss_image_training_public_test import package
+    from safetensors.torch import save_file
+    import json
+    model=package(tmp_path);spec=graph(model,True,storage='recompute');restore_topology(model,spec)
+    save_file(model.state_dict(),str(tmp_path/'base/transformer/diffusion_pytorch_model.safetensors'),
+        metadata=dict(model_type='moss_image',moss_image_config=json.dumps(native_config(model)),**model_topology_metadata(model)))
+    with pytest.raises(ValueError,match='compressed hybrid skips'):
+        preflight_training(dict(model_path=str(tmp_path/'base'),blocks_to_swap=1,optimizer='adafactor',
+            gradient_checkpointing=True,gradient_accumulation_steps=1),method='full_finetune')
+
+
+@pytest.mark.parametrize('parent',[False,True])
+def test_inherited_hybrid_relora_refuses_before_loading(tmp_path,monkeypatch,parent):
+    from moss_image_hybrid_test import equip
+    from core.models.moss_image.training_options import preflight_training
+    from core.models.moss_image import loader
+    from core.training.relora_trainer import ReLoRATrainer
+    equip(tmp_path,parent)
+    options=dict(model_path=str(tmp_path/'base'),weight_dtype='fp32',lora_dtype='fp32',mixed_precision=False)
+    with pytest.raises(ValueError,match='hybrid full-module payload'):preflight_training(options,method='relora')
+    def forbidden(*args,**kwargs):raise AssertionError('Hybrid ReLoRA loaded weights before rejection')
+    monkeypatch.setattr(loader,'load_components',forbidden)
+    with pytest.raises(ValueError,match='hybrid full-module payload'):
+        ReLoRATrainer(**options,device='cpu',output_dir=str(tmp_path/'run'),relora_merge_every=1)

@@ -30,7 +30,7 @@ VERIFIED={'dit_gradient_checkpointing_blocks','moss_image_max_sequence_length','
 def classify(key):
     if key=='block_swap_h2d_only':return 'pending_or_refused','MOSS mutable transfers require CPU writeback for updated block/adapters; frozen-base-only H2D streaming is not wired. Enablement is refused.'
     if key in {'blocks_to_swap','use_pinned_memory','block_swap_ring_size'}:
-        return 'conditional_block_swap','CUDA mutable joint-block transfers; checkpointing, fused-backward optimizer and GAS1 required. Native, parent and plain residual grids; Full/LoRA/Control and native/parent FP32 ReLoRA. Swapped tails always checkpoint. Pinned/ring1/2, packed LoRA, previews and continuation tested on tiny CUDA. H2D-only, EMA, gated teacher replay and optimizer groups refused; official-weight throughput pending.'
+        return 'conditional_block_swap','CUDA mutable joint-block transfers; checkpointing, fused-backward optimizer and GAS1 required. Native, parent, plain residual and learned hybrid grids; Full/LoRA/Control and native/parent FP32 ReLoRA. Hybrid corrections stay resident with GPU/CPU saved skips. Swapped tails always checkpoint. Pinned/ring1/2, packed LoRA, previews and continuation tested on tiny CUDA. H2D-only, EMA, gated teacher replay, compressed-skip replay and optimizer groups refused; official-weight throughput pending.'
     if key.startswith(('guidance_loss_','qwen_guidance_loss_')):
         return 'connected','Shared guidance objective; canonical/legacy aliases resolve together; selected-row teacher, ramp and RMS cap.'
     if key=='attention_backend':return 'conditional_attention','Common dense conduit: native/Flash/TQ backward; Sage training and structural SLA refused. Actual CUDA FP16/BF16 native/gated/parent checkpoint off/on tested; quantized output/gradient differences are measured, not quality acceptance.'
@@ -44,7 +44,7 @@ def classify(key):
             return 'fixed_native','Control accepts prepared paired RGB in preprocessor/on_the_fly mode; automated preprocessors and outpaint conditioning remain refused.'
         return 'pending_control','Automated condition preprocessing and outpaint-native conditioning are not connected; prepared paired RGB Control is available.'
     if key.startswith(('relora_','restart_warmup','optimizer_reset_strategy','optimizer_pruning_ratio')):
-        return 'conditional_relora','Floating FP32 native or equipped-parent base and FP32 LoRA, no mixed precision, GAS1; cumulative inference export; post-merge continuation needs the matching exact merged-base companion and optimizer/state files.'
+        return 'conditional_relora','Floating FP32 native or equipped residual-parent base and FP32 LoRA, no mixed precision, GAS1; hybrid structural payloads refused before weight loading; cumulative inference export; post-merge continuation needs the matching exact merged-base companion and optimizer/state files.'
     if key in {'sample_sampler','sample_schedule_type'}:
         return 'fixed_native','Euler and native shifted nearest-grid schedule; alternate settings are refused when previews are armed.'
     if key.startswith('sample_'):

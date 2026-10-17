@@ -52,8 +52,8 @@ def validate_training_features(config, architecture=None):
         inherited_control=architecture=="moss_image" and config.get("training_method")=="controlnet" and config.get("dit_rewiring_mode")=="inherit"
         if config.get("training_method") not in (None, "full", "full_finetune", "lora") and not inherited_control:
             raise ValueError("Hybrid U-Net supports full-parameter or LoRA training")
-        if architecture != "anima" and int(config.get("blocks_to_swap", TRAINING_DEFAULTS["blocks_to_swap"])) > 0:
-            raise ValueError("Hybrid U-Net training Block Swap currently supports Anima only; use blocks_to_swap=0 and activation offload for other architectures")
+        if architecture not in {"anima","moss_image"} and int(config.get("blocks_to_swap", TRAINING_DEFAULTS["blocks_to_swap"])) > 0:
+            raise ValueError("Hybrid U-Net training Block Swap currently supports Anima and MOSS only; use blocks_to_swap=0 and activation offload for other architectures")
     if float(config.get("block_skip_rate", TRAINING_DEFAULTS["block_skip_rate"])) > 0:
         raise ValueError("Residual rewiring is incompatible with block_skip_rate")
     for key in ("dit_partition_training_enabled", "qwen_partition_training_enabled",

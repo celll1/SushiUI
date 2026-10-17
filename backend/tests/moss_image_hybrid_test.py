@@ -127,8 +127,20 @@ def test_hybrid_public_build_api_and_preflight_boundaries():
                 stream_widths={'main':model.config.dim},boundaries=[],refiners=[],skips=[],use_default_modules=True))
             assert result.status_code==200,result.text
             assert result.json()['spec']['parent_grid']==spec['parent_grid']
+            import yaml
+            declared=yaml.safe_load((Path(__file__).resolve().parents[2]/'openapi.yaml').read_text(encoding='utf-8'))['components']['schemas']['DiTRewiringSpec']
+            hybrid=next(item for item in declared['oneOf'] if item.get('properties',{}).get('method',{}).get('enum')==['hybrid_unet_ssdit'])
+            assert result.json()['spec']['architecture'] in hybrid['properties']['architecture']['enum']
+            parent_rule=declared['allOf'][0]['anyOf'][1]['allOf']
+            assert result.json()['spec']['method'] in parent_rule[-1]['properties']['method']['enum']
+            assert hybrid.get('not')!={'required':['token_lift']}
+            lift_rule=declared['allOf'][3]['anyOf'][1]['properties']
+            assert 'hybrid_unet_ssdit' in lift_rule['method']['enum']
     asyncio.run(request())
     with pytest.raises(ValueError):preflight_training(dict(dit_rewiring_mode='configure',dit_rewiring_spec=spec,
         weight_dtype='fp32',lora_dtype='fp32',mixed_precision=False),method='relora')
-    with pytest.raises(ValueError,match='Block Swap'):preflight_training(dict(dit_rewiring_mode='configure',dit_rewiring_spec=spec,
+    preflight_training(dict(dit_rewiring_mode='configure',dit_rewiring_spec=spec,
         blocks_to_swap=1,optimizer='adafactor',gradient_checkpointing=True,gradient_accumulation_steps=1),method='full')
+    with pytest.raises(ValueError,match='compressed hybrid skips'):
+        preflight_training(dict(dit_rewiring_mode='configure',dit_rewiring_spec=graph(model,True,'recompute'),
+            blocks_to_swap=1,optimizer='adafactor',gradient_checkpointing=True,gradient_accumulation_steps=1),method='full')

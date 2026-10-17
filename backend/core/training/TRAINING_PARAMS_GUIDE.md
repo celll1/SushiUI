@@ -337,3 +337,8 @@ Fullでは`train_text_encoder=true`によりQwen言語モデル全体（埋め�
 non-reentrant tile replayにより入力checkpointを保持し、通常のautograd/parameter hookを維持する。core予測・REPA特徴を全体へ組み立て、guidance、再構成、SNR/Energy、crop decode、outpaintの全体目的関数を使用する。tile replayは分割方式自体の処理で、global checkpoint switchは各DiT blockのcheckpoint数を制御する。tile内のcaptionもjoint attentionで更新されるため、full-frame attentionと同値ではない。
 
 native LoRA/Full/ReLoRA、caption/Qwen、paired/outpaint Controlが対象。4分割は両軸2 packed token以上を必要とし、thresholdモードでは最小格子に応じて分割数を調整する。U-Net/parent/hybrid、codec alignment/refiner、global summaries、depth transforms、Block Swap併用は拒否する。full-frame preview/generationは従来経路を維持する。CPU検証と未確認事項は[partition監査](../../../docs/audits/MOSS_IMAGE_PARTITION_TRAINING_2026_10.md)を参照する。
+
+
+## MOSS σ依存CFG-null選択
+
+`qwen_cfg_null_sigma_schedule=true`は、共通乱数でguided lossを確率`p(σ)`、通常MSE＋empty captionを`(1-p)*cfg_uncond_drop_rate`、通常MSE＋positive captionを残りの確率で選ぶ。activeなstochastic guidanceと正のCFG-null率が必要。MNT>1では`cfg_uncond_drop_per_mnt=true`が必要で、MNT=1ではfalseも許す。MNT=1もσ選択後にnull条件を反映し、学習中のQwenは選んだcaptionから再エンコードする。保存したruntime／ReLoRA companion recipeはσスケジュール設定を固定する。CPU受入範囲とGPU未確認事項は[σ-null監査](../../../docs/audits/MOSS_IMAGE_SIGMA_NULL_2026_10.md)を参照する。

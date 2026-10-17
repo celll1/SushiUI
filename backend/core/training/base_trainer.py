@@ -16482,9 +16482,9 @@ class BaseTrainer(ABC):
             "qwen_cfg_null_sigma_schedule", _TRAINING_DEFAULTS["qwen_cfg_null_sigma_schedule"]
         ))
         if self._qwen_sigma_null_enabled:
-            if not (self.is_qwen_image_21 or self.is_ming_image_01) or not _guidance_active or not _cfg_null_rate:
+            if not (self.is_qwen_image_21 or self.is_ming_image_01 or self.is_moss_image) or not _guidance_active or not _cfg_null_rate:
                 raise ValueError(
-                    "Qwen sigma-dependent CFG-null drop requires Qwen or Ming training, "
+                    "Qwen sigma-dependent CFG-null drop requires Qwen, Ming or MOSS training, "
                     "positive guidance loss weight, and positive cfg_uncond_drop_rate"
                 )
             if _guidance.mix_mode(self.config) != "stochastic":
@@ -16521,9 +16521,10 @@ class BaseTrainer(ABC):
             print(f"{self.log_prefix} Guidance loss: mode={_guidance_mode}, weight={_guidance_weight}, "
                   f"scale={_guidance_scale}, schedule={_guidance_schedule}, "
                   f"weight_schedule={_weight_schedule}")
-        self._caption_null_per_mnt=bool(_cfg_null_rate and multi_noise_timesteps>1
-            and getattr(self.arch,'caption_null_per_mnt',False)
-            and self.config.get('cfg_uncond_drop_per_mnt',_TRAINING_DEFAULTS['cfg_uncond_drop_per_mnt']))
+        _sigma_caption_null=bool(self._qwen_sigma_null_enabled and self.is_moss_image)
+        self._caption_null_per_mnt=bool(_cfg_null_rate and getattr(self.arch,'caption_null_per_mnt',False)
+            and (_sigma_caption_null or multi_noise_timesteps>1
+                 and self.config.get('cfg_uncond_drop_per_mnt',_TRAINING_DEFAULTS['cfg_uncond_drop_per_mnt'])))
         if self._caption_null_per_mnt and not text_encoder_trainable:
             self._cfg_null_blank_encoding=self._encode_cfg_null_on_gpu()
         if _cfg_null_rate:
@@ -19211,17 +19212,10 @@ class BaseTrainer(ABC):
                     ) and bool(self.config.get("sdxl_micro_conditioning", True))
                     self._last_micro_cond = None
 
-                    # A trainable TE at MNT>1 re-encodes every caption once per MNT
-                    # iteration (the graph is freed by each backward), so the
-                    # batch-assembly encode below would be built, kept alive for the
-                    # whole window, and then discarded unread. Skip it -- and the
-                    # collation that consumes it -- when that is guaranteed.
-                    # SenseNova is excluded: its prefix takes a separate branch that
-                    # never fills these lists, and _sensenova_mnt_conditioning reuses
-                    # the assembly prefix for iteration 0.
+                    # Defer encoding to each label draw; SenseNova owns its prefix separately.
                     _te_recompute_per_mnt = (
                         text_encoder_trainable
-                        and multi_noise_timesteps > 1
+                        and (multi_noise_timesteps > 1 or _sigma_caption_null)
                         and text_encoding_mode == "onthefly_gpu"
                         and not self.is_sensenova
                     )
@@ -20141,16 +20135,10 @@ class BaseTrainer(ABC):
                     # For gradient accumulation across batches, we track accumulated_steps
                     # and only run optimizer.step() when accumulation is complete.
                     #
-                    # IMPORTANT: When Text Encoder is trainable AND MNT > 1, we need to
-                    # re-encode text embeddings for each MNT iteration to maintain gradient flow.
-                    # Otherwise, detach() would cut the gradient to Text Encoder.
-                    # Same predicate as _te_recompute_per_mnt, minus its SenseNova
-                    # exclusion: SenseNova never reaches this branch (its conditioning
-                    # is built by _sensenova_mnt_conditioning above), so the two agree
-                    # everywhere this one is read.
+                    # SenseNova takes its prefix branch; other live encoders follow the label draw.
                     need_recompute_text_embeddings = (
                         text_encoder_trainable and
-                        multi_noise_timesteps > 1 and
+                        (multi_noise_timesteps > 1 or _sigma_caption_null) and
                         text_encoding_mode == "onthefly_gpu"
                     )
 
@@ -20306,8 +20294,7 @@ class BaseTrainer(ABC):
                                 if _fp_window is not None:
                                     _fp_window.begin_window(multi_noise_timesteps)
                         elif need_recompute_text_embeddings:
-                            # Text Encoder trainable + MNT > 1: Re-encode text for each iteration
-                            # This creates a fresh computation graph with gradient flow to Text Encoder.
+                            # Encode after the label draw; sigma-null also selects labels at MNT=1.
                             # NOTE: unreachable for ACE-Step (text_encoder is unconditionally frozen in
                             # acestep_ops.load_components, so text_encoder_trainable is always False) --
                             # `caption`-only (no per-item lyrics) here is therefore never a lyrics gap.

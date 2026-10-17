@@ -73,6 +73,9 @@ def resume_recipe(trainer):
     from .partition import recipe as partition_recipe
     partition=partition_recipe(getattr(trainer,'config',{}))
     if partition is not None:recipe['partition']=partition
+    from .cfg_null import sigma_recipe
+    sigma=sigma_recipe(getattr(trainer,'config',{}))
+    if sigma is not None:recipe['sigma_null']=sigma
     return json.dumps(recipe,sort_keys=True)
 
 

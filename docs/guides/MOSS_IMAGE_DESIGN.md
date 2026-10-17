@@ -202,3 +202,6 @@ The [PNG sample-format audit](../audits/MOSS_IMAGE_SAMPLE_FORMAT_2026_10.md) rec
 The [folded BlockSkip audit](../audits/MOSS_IMAGE_BLOCKSKIP_2026_10.md) records joint text/image transport, parameter ownership, approximate gradients and CPU versus deferred GPU acceptance.
 
 The [outpaint Control input-port audit](../audits/MOSS_IMAGE_OUTPAINT_CONTROL_PORT_2026_10.md) records the versioned crop-mask artifact boundary. The [outpaint training audit](../audits/MOSS_IMAGE_OUTPAINT_CONTROL_TRAINING_2026_10.md) covers its subsequent data/loss, public options, preview and automatic-canvas implementation.
+
+
+MOSS also accepts `qwen_cfg_null_sigma_schedule=true` with active stochastic guidance and positive `cfg_uncond_drop_rate=q`. The existing shared per-row draw selects guided loss with probability `p(sigma)`, ordinary native-null MSE with `(1-p)*q`, or ordinary positive MSE with `(1-p)*(1-q)`. Frozen empty-caption encodings and live Qwen re-encoding apply after the sigma draw, including MNT=1. MNT>1 requires `cfg_uncond_drop_per_mnt=true`. Runtime and ReLoRA companion recipes bind the schedule. See [sigma-null audit](../audits/MOSS_IMAGE_SIGMA_NULL_2026_10.md).

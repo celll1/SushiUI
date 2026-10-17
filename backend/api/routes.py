@@ -15310,6 +15310,7 @@ class TrainingRunCreateRequest(BaseModel):
         if is_moss_artifact(self.base_model_path):
             from core.models.moss_image.training_options import preflight_training
             self._checkpoint_aliases_agree()
+            self._guidance_loss_valid()
             preflight_training(self.model_dump(),method=self.training_method)
         return self
 

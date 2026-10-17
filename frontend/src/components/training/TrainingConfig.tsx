@@ -1005,7 +1005,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       train_text_encoder: textEncoderTrainingUnsupported ? false : params.train_text_encoder,
       guidance_loss_weight: guidanceLossUnsupported ? 0 : params.guidance_loss_weight,
       guidance_loss_weight_schedule: guidanceLossUnsupported ? "constant" : params.guidance_loss_weight_schedule,
-      qwen_cfg_null_sigma_schedule: (isQwenImage21Model || isMingImageModel) &&
+      qwen_cfg_null_sigma_schedule: (isQwenImage21Model || isMingImageModel || isMossImageModel) &&
         (params.cfg_uncond_drop_rate ?? cfgUncondDropDefaultRate ?? 0) > 0
         ? params.qwen_cfg_null_sigma_schedule : false,
       dataset_configs: datasetConfigs.filter(c => c.dataset_id !== 0),
@@ -5876,7 +5876,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     setParams(prev => ({
                       ...prev,
                       cfg_uncond_drop_rate: rate,
-                      qwen_cfg_null_sigma_schedule: (isQwenImage21Model || isMingImageModel) &&
+                      qwen_cfg_null_sigma_schedule: (isQwenImage21Model || isMingImageModel || isMossImageModel) &&
                         (prev.cfg_uncond_drop_rate ?? cfgUncondDropDefaultRate ?? 0) <= 0 &&
                         (rate ?? cfgUncondDropDefaultRate ?? 0) > 0 &&
                         prev.guidance_loss_mix_mode === "stochastic" &&

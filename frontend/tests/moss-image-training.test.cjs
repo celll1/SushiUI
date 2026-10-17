@@ -308,3 +308,17 @@ test('MOSS partition options survive presets and requests without exposing globa
   assert.ok(form.includes('max={isMingImageModel || isMossImageModel ? undefined'));
   assert.ok(form.includes('step={isMossImageModel ? 1 : 2}'));
 });
+
+
+test('MOSS sigma-null option survives preset and request transport and is exposed by the objective editor',()=>{
+  const values={qwen_cfg_null_sigma_schedule:true,cfg_uncond_drop_rate:.4,cfg_uncond_drop_per_mnt:true,
+    guidance_loss_weight:.3,guidance_loss_mix_mode:'stochastic',guidance_loss_weight_schedule:'high_noise_smoothstep',
+    guidance_loss_high_noise_weight:.9};
+  const restored=params.presetConfigToParams(values),request=params.passThroughParams(values);
+  for(const [key,value] of Object.entries(values)){assert.equal(restored[key],value);if(key!=="cfg_uncond_drop_rate")assert.equal(request[key],value);}
+  const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+  const objective=fs.readFileSync(path.join(root,'src/components/training/TrainingObjective.tsx'),'utf8');
+  assert.ok(form.includes('? { cfg_uncond_drop_rate: params.cfg_uncond_drop_rate }'));
+  assert.ok(objective.includes('arch === "moss_image"'));
+  assert.ok(form.includes('qwen_cfg_null_sigma_schedule: (isQwenImage21Model || isMingImageModel || isMossImageModel)'));
+});

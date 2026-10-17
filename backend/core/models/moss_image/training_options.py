@@ -5,7 +5,7 @@ from api.param_defaults import TRAINING_DEFAULTS as D
 # These controls have no consumer in the native MOSS loss or component stack.
 UNCONNECTED_FLAGS=('train_image_encoder','train_vision_encoder','use_reference_images',
     'dit_partition_global_adapter_enabled',
-    'qwen_partition_global_adapter_enabled','qwen_cfg_null_sigma_schedule')
+    'qwen_partition_global_adapter_enabled')
 
 
 def artifact_topology(path):
@@ -32,6 +32,8 @@ def checkpoint_block_count(config,depth=None):
 
 def preflight_training(config,*,method):
     method='full_finetune' if method=='full' else method
+    from .cfg_null import validate_sigma_schedule
+    validate_sigma_schedule(config)
     from core.training.concept_batch_order import ConceptOrderConfig
     from core.training.concept_support import validate_concept_order
     concept=ConceptOrderConfig.parse(config.get('concept_batch_order'))

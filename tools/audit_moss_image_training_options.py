@@ -27,6 +27,8 @@ VERIFIED={'dit_gradient_checkpointing_blocks','moss_image_max_sequence_length','
 
 
 def classify(key):
+    if key=='qwen_cfg_null_sigma_schedule':
+        return 'conditional_cfg_null','Shared one-draw sigma schedule: guided p(sigma), ordinary null (1-p)*q, ordinary positive (1-p)*(1-q). Active stochastic guidance and positive null rate required; MNT>1 requires per-MNT labels. Frozen/live Qwen, native partitions, LoRA/Full/ReLoRA/paired Control, API/YAML and recipe-bound continuation verified on CPU; official-weight GPU acceptance and remaining cross-products pending.'
     if key in {'cfg_uncond_drop_rate','cfg_uncond_drop_per_mnt'}:
         return 'conditional_cfg_null','Inference-aligned empty-caption Qwen features; optional independent CPU Bernoulli labels per MNT transform. Frozen positive features remain available across all text modes; true empty features/masks replace selected rows. Live Qwen re-encodes selected captions per transform. MOSS LoRA/Full/ReLoRA/paired and outpaint Control, BF16, packed bases/TE and inherited U-Net verified on CPU with independent encoding and gradient oracles, strict continuation and API/YAML. External frozen Qwen caches bind actual weights/config/tokenizer/length/precision; legacy tensor hashes remain unchanged without whole-buffer byte copies. Other caption-stage architectures retain their existing per-MNT boundary; official GPU/quality and remaining combinations pending.'
     if key.startswith('concept_batch_order'):

@@ -6384,6 +6384,32 @@ paths:
                   lora_rank: 8
                   lora_alpha: 8
                   sample_every: 0
+              moss_sigma_null_lora:
+                summary: MOSS sigma-dependent aligned null labels with shared stochastic guidance draws
+                value:
+                  training_method: lora
+                  base_model_path: <PRIVATE_PATH>
+                  run_name: moss-sigma-null
+                  dataset_configs: [{dataset_id: 1}]
+                  total_steps: 1000
+                  train_unet: true
+                  train_text_encoder: false
+                  weight_dtype: bf16
+                  training_dtype: bf16
+                  lora_dtype: fp32
+                  vae_dtype: fp32
+                  mixed_precision: false
+                  optimizer: adamw
+                  cfg_uncond_drop_rate: 0.5
+                  cfg_uncond_drop_per_mnt: true
+                  qwen_cfg_null_sigma_schedule: true
+                  guidance_loss_mix_mode: stochastic
+                  guidance_loss_weight: 0.2
+                  guidance_loss_weight_schedule: high_noise_smoothstep
+                  guidance_loss_high_noise_weight: 0.8
+                  multi_noise_timesteps: 2
+                  gradient_accumulation_steps: 4
+                  sample_every: 0
               moss_partition_lora:
                 summary: MOSS packed-source adaptive native partition LoRA
                 value:
@@ -28079,7 +28105,7 @@ components:
           default: false
           example: true
           description: >-
-            Qwen and Ming. First select guided loss with probability p(sigma), then
+            Qwen, Ming and MOSS. First select guided loss with probability p(sigma), then
             apply cfg_uncond_drop_rate=q_max only among ordinary-MSE choices.
             The marginal native-null probability is
             (1-p(sigma))*q_max. Requires stochastic loss selection, a positive

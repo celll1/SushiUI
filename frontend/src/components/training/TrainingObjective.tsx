@@ -11,7 +11,7 @@ type Props = {
 
 export default function TrainingObjective({ arch, archLabel, params, defaults, onChange }: Props) {
   const ming = arch === "ming_image_01";
-  const sigmaNullOption = ming || arch === "qwen_image_21";
+  const sigmaNullOption = ming || arch === "qwen_image_21" || arch === "moss_image";
   const low = params.guidance_loss_weight ?? Number(defaults?.guidance_loss_weight ?? 0);
   const schedule = params.guidance_loss_weight_schedule ??
     (defaults?.guidance_loss_weight_schedule as "constant" | "high_noise_smoothstep" | undefined) ?? "constant";

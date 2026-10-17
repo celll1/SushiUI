@@ -58,6 +58,9 @@ class MossImageArchHandler(ArchHandler):
         from core.models.moss_image.partition import recipe as partition_recipe
         partition=partition_recipe(config)
         if partition is not None:value=dict(value or {},partition_training=partition)
+        from core.models.moss_image.cfg_null import sigma_recipe
+        sigma=sigma_recipe(config)
+        if sigma is not None:value=dict(value or {},sigma_null=sigma)
         return value
 
     pixel_align=16

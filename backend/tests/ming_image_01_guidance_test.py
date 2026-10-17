@@ -85,7 +85,8 @@ def test_public_guidance_objective_trains_native_profiles(tmp_path,monkeypatch,p
     factory=TrainingConfigGenerator.generate_full_finetune_config if method=='full_finetune' else TrainingConfigGenerator.generate_lora_config
     serialized=factory(request.model_dump(),run_name='run',base_model_path=str(root),output_dir=str(tmp_path/'run'))
     _,config,_,resolved=_prepare_training_process_config(yaml.safe_load(serialized),str(root))
-    assert resolved==method and config['qwen_guidance_loss_weight']==1.
+    assert resolved==method and config['guidance_loss_weight']==1.
+    assert config['guidance_loss_mix_mode']==mode and 'qwen_guidance_loss_weight' not in config
     klass=FullParameterTrainer if method=='full_finetune' else LoRATrainer
     extra={} if method=='full_finetune' else {'lora_rank':2,'lora_alpha':2}
     value=klass(model_path=str(root),output_dir=str(tmp_path/'run'),device='cpu',weight_dtype='fp32',

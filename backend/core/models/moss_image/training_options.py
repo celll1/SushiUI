@@ -24,18 +24,25 @@ def artifact_topology(path):
     return read_checkpoint_metadata(metadata)
 
 
+def checkpoint_block_count(config,depth=None):
+    value=config.get('dit_gradient_checkpointing_blocks',D['dit_gradient_checkpointing_blocks'])
+    if value is None:return depth
+    if type(value) is not int or value<0 or depth is not None and value>depth:
+        raise ValueError(f'MOSS dit_gradient_checkpointing_blocks must be an integer in [0,{depth if depth is not None else "native depth"}]')
+    return value
+
+
 def preflight_training(config,*,method):
     method='full_finetune' if method=='full' else method
     if method not in {'lora','full_finetune','relora','controlnet'}:
         raise ValueError(f'MOSS {method} training is not connected; use LoRA or full fine-tuning')
     path=config.get('base_model_path') or config.get('model_path')
     source=artifact_topology(path) if path and method!='full_finetune' else None
-    if (source or {}).get('parent_grid') and method not in {'full_finetune','lora','controlnet'}:
-        raise ValueError('MOSS parent-token IO creation requires Full; equipped LoRA/Control may inherit it')
     if method=='lora' and (source or {}).get('parent_grid'):
         if config.get('dit_rewiring_mode',D['dit_rewiring_mode'])!='inherit' or config.get('dit_rewiring_spec') not in (None,source):
             raise ValueError('MOSS parent LoRA requires the equipped checkpoint topology without edits')
-    if method=='relora' and source is not None:raise ValueError('MOSS ReLoRA requires the native checkpoint topology')
+    if method=='relora' and source is not None and not source.get('parent_grid'):
+        raise ValueError('MOSS ReLoRA requires native topology or an equipped parent checkpoint')
     if method=='controlnet':
         for key in ('lllite_rank','lllite_conditioning_channels'):
             value=config.get(key,D[key])
@@ -54,8 +61,8 @@ def preflight_training(config,*,method):
     if method=='relora':
         if config.get('weight_dtype',D['weight_dtype'])!='fp32' or config.get('lora_dtype',D['lora_dtype'])!='fp32' or config.get('mixed_precision',D['mixed_precision']):
             raise ValueError('MOSS ReLoRA acceptance requires FP32 base/LoRA and mixed_precision=false')
-        if config.get('dit_rewiring_mode',D['dit_rewiring_mode'])!='inherit' or config.get('dit_rewiring_spec') is not None:
-            raise ValueError('MOSS ReLoRA currently requires the native topology')
+        if config.get('dit_rewiring_mode',D['dit_rewiring_mode'])!='inherit' or config.get('dit_rewiring_spec') not in (None,source):
+            raise ValueError('MOSS ReLoRA requires the equipped checkpoint topology without edits')
         if config.get('gradient_accumulation_steps',D['gradient_accumulation_steps'])!=1:
             raise ValueError('MOSS ReLoRA acceptance requires gradient_accumulation_steps=1')
         path=config.get('base_model_path') or config.get('model_path')
@@ -83,8 +90,14 @@ def preflight_training(config,*,method):
     for key,allowed in (('noise_process',{'auto','flow'}),('prediction_target',{'auto','velocity'}),
                         ('attention_backend',{'native','sdpa','auto'}),('training_export_format',{'none'})):
         if config.get(key,D[key]) not in allowed:raise ValueError(f'MOSS training requires native {key}')
-    for key in ('dit_gradient_checkpointing_blocks','dit_partition_gradient_checkpointing_blocks','qwen_partition_gradient_checkpointing_blocks'):
-        if config.get(key) is not None:raise ValueError('MOSS checkpointing currently covers all joint blocks')
+    depth=None
+    if path and config.get('dit_gradient_checkpointing_blocks') is not None:
+        from pathlib import Path
+        from .model import _package_files
+        depth=_package_files(Path(path))[1]['num_layers']
+    checkpoint_block_count(config,depth)
+    for key in ('dit_partition_gradient_checkpointing_blocks','qwen_partition_gradient_checkpointing_blocks'):
+        if config.get(key) is not None:raise ValueError('MOSS partition checkpointing is not implemented')
     if config.get('full_finetune_dequantize_int8_base') and method!='full_finetune':
         raise ValueError('MOSS INT8 materialization requires full fine-tuning')
     if config.get('adapter_algorithm',D['adapter_algorithm'])!='lora' or config.get('weight_decompose'):

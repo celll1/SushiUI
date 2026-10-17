@@ -26,3 +26,15 @@ test('Training controls and API types declare the MOSS field and architecture ga
   assert.match(api, /moss_image_max_sequence_length\?: number/);
   assert.match(form, /full_finetune_dequantize_int8_base: \(isQwenImage21Model \|\| isMingImageModel \|\| isMossImageModel\)/);
 });
+
+
+test('MOSS checkpoint count preserves zero, partial counts and inherited presets', () => {
+  assert.ok(params.PARAM_KEYS.includes('dit_gradient_checkpointing_blocks'));
+  for (const value of [0, 2, 42, null]) {
+    assert.equal(params.presetConfigToParams({ dit_gradient_checkpointing_blocks: value }).dit_gradient_checkpointing_blocks, value);
+    assert.equal(params.passThroughParams({ dit_gradient_checkpointing_blocks: value }).dit_gradient_checkpointing_blocks, value);
+  }
+  const form = fs.readFileSync(path.join(root, 'src/components/training/TrainingConfig.tsx'), 'utf8');
+  assert.match(form, /Checkpointed MOSS joint blocks/);
+  assert.match(form, /disabled=\{params\.gradient_checkpointing === false\}/);
+});

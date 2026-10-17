@@ -12,20 +12,21 @@ from core.models.moss_image.residual_unet import native_config
 from moss_image_control_training_test import equip_unet
 
 
-def owner(tmp_path,checkpoint=True,**changes):
+def owner(tmp_path,checkpoint=True,checkpoint_blocks=None,**changes):
     return LoRATrainer(model_path=str(tmp_path/'base'),output_dir=str(tmp_path/'run'),device='cpu',
         lora_rank=2,lora_alpha=2,weight_dtype='fp32',training_dtype='fp32',vae_dtype='fp32',
-        mixed_precision=False,train_config={'seed':17,'gradient_checkpointing':checkpoint,
+        mixed_precision=False,train_config={'seed':17,'gradient_checkpointing':checkpoint,'dit_gradient_checkpointing_blocks':checkpoint_blocks,
         'text_encoding_mode':'swap_onthefly','latent_encoding_mode':'swap_onthefly',
         'guidance_loss_weight':.5,'guidance_loss_mix_mode':'blend'},**changes)
 
 
 @pytest.mark.parametrize('checkpoint',[False,True])
-def test_parent_lora_updates_previews_generation_and_base_identity(tmp_path,checkpoint):
+def test_parent_lora_updates_previews_generation_and_base_identity(tmp_path,checkpoint,checkpoint_blocks=None):
     from types import SimpleNamespace
     from PIL import Image
     spec=equip_unet(tmp_path,parent=True)
-    trainer=owner(tmp_path,checkpoint)
+    trainer=owner(tmp_path,checkpoint,checkpoint_blocks)
+    assert trainer.transformer._training_gradient_checkpointing_blocks==(4 if checkpoint_blocks is None else checkpoint_blocks)
     frozen={key:value.detach().clone() for key,value in trainer.transformer.named_parameters() if not value.requires_grad}
     io=trainer.transformer.parent_token_io
     assert all(not value.requires_grad for value in io.parameters())
@@ -62,7 +63,7 @@ def test_parent_lora_updates_previews_generation_and_base_identity(tmp_path,chec
     session.unload([component(loaded)])
     bare=MOSSImageTransformer(**native_config(loaded)).to(device)
     with pytest.raises(ValueError,match='equipped'):load_session(session,[dict(path=str(artifact),strength=1.)],bare,component(bare))
-    resumed=owner(tmp_path,checkpoint,resume_from_checkpoint=str(artifact))
+    resumed=owner(tmp_path,checkpoint,checkpoint_blocks,resume_from_checkpoint=str(artifact))
     resumed.transformer.to(device).eval()
     torch.testing.assert_close(resumed.transformer(x,t,text,mask).sample,expected,atol=3e-6,rtol=3e-6)
     target=tmp_path/'base'/'transformer'/'diffusion_pytorch_model.safetensors'
@@ -70,7 +71,7 @@ def test_parent_lora_updates_previews_generation_and_base_identity(tmp_path,chec
     with safe_open(str(target),framework='pt',device='cpu') as handle:metadata=handle.metadata()
     values['parent_token_io.features.fine_input.weight'].add_(.01)
     save_file(values,str(target),metadata=metadata)
-    with pytest.raises(ValueError,match='same equipped frozen base'):owner(tmp_path,checkpoint,resume_from_checkpoint=str(artifact))
+    with pytest.raises(ValueError,match='same equipped frozen base'):owner(tmp_path,checkpoint,checkpoint_blocks,resume_from_checkpoint=str(artifact))
 
 
 @pytest.mark.parametrize('mnt,gas,total,checkpoint',[(1,1,4,1),(2,4,8,2)])

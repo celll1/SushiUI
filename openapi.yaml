@@ -26759,7 +26759,7 @@ components:
           example: 3
 
     TrainingRunCreateRequest:
-      description: MOSS-Image exposes native LoRA and full-parameter training, caption-bridge ownership, CFG-null and guidance losses, native Euler previews and residual U-Net topology. Unsupported features are refused before loading. Full training of ConvRot weights requires explicit materialization. Native-codec parent-token grids support Full training, previews and continuation; equipped parent profiles support LoRA/Control inheritance but refuse ReLoRA and VAE swap remains pending. Parent LoRA freezes equipped IO and exact continuation requires its original base hash. ReLoRA accepts a floating FP32 base and exports cumulative adapters; post-merge continuation requires its matching merged-base resume companion and optimizer/state files. Native Control training uses controlnet_type=lllite with paired aligned RGB images, resize bucketing, crop augmentation off and on-the-fly latent encoding. Control may inherit an equipped residual or parent-token U-Net checkpoint without topology edits; artifacts bind that topology. SD Control artifacts, outpaint conditioning and topology edits during Control training are refused.
+      description: MOSS-Image supports a validated first-N joint-block checkpoint count; null selects all native blocks and the global checkpoint switch takes precedence. MOSS-Image exposes native LoRA and full-parameter training, caption-bridge ownership, CFG-null and guidance losses, native Euler previews and residual U-Net topology. Unsupported features are refused before loading. Full training of ConvRot weights requires explicit materialization. Native-codec parent-token grids support Full training, previews and continuation; equipped parent profiles support LoRA/ReLoRA/Control inheritance and VAE swap remains pending. Parent LoRA freezes equipped IO and exact continuation requires its original base hash. ReLoRA accepts a native or equipped-parent floating FP32 base and exports cumulative adapters; post-merge continuation requires its matching merged-base resume companion and optimizer/state files. Native Control training uses controlnet_type=lllite with paired aligned RGB images, resize bucketing, crop augmentation off and on-the-fly latent encoding. Control may inherit an equipped residual or parent-token U-Net checkpoint without topology edits; artifacts bind that topology. SD Control artifacts, outpaint conditioning and topology edits during Control training are refused.
       type: object
       required:
         - training_method
@@ -27508,7 +27508,7 @@ components:
             that declare partial DiT checkpoint support. Null selects the
             architecture policy; validation against the actual depth occurs
             before training begins. Ming applies this count to main-stream blocks only;
-            its refiners follow the global gradient_checkpointing switch.
+            its refiners follow the global gradient_checkpointing switch. MOSS applies N to the first N joint blocks, including U-Net replay; null selects all joint blocks and gradient_checkpointing=false disables recomputation.
         dit_partition_gradient_checkpointing_blocks:
           type: integer
           nullable: true

@@ -85,7 +85,7 @@ def run_joint(model,hidden,rope,modulation,height,width,skip_layers,*,control=No
         if controlled:
             native=control.apply_block(native,control_features,index,height,width,control_strength)
         layer=model.layers[index]
-        if model.training and model.gradient_checkpointing and torch.is_grad_enabled():
+        if model._should_checkpoint_block(index):
             from torch.utils.checkpoint import checkpoint
             result=checkpoint(layer,native,current_rope,modulation,use_reentrant=False)
         else:result=layer(native,current_rope,modulation)

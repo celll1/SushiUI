@@ -432,3 +432,58 @@ Latest selected CPU regression passes481 cases plus6 subtests; actual changed-fi
 compilation and API/trainer imports complete without CUDA initialization. Existing
 14 Node tests pass. The public parent LoRA case uses temporary real databases and
 ASGI, without changing or restarting the owner's running backend.
+
+
+## Parent ReLoRA and partial joint-block checkpointing
+
+ReLoRA now accepts an equipped native-codec parent-token floating FP32 checkpoint
+with unchanged topology. Parent IO/phase parameters remain frozen through merge,
+reinitialize and restart cycles. The existing cumulative inference adapter remains
+relative to the original equipped base; its parent topology requires an equipped
+matching inference model. Post-merge continuation still requires the exact merged
+base/live-factor companion, matching base and artifact hashes, rank/alpha, target
+ownership, merge count and restart/reset recipe. Native and parent FP32 bases are
+accepted with FP32 LoRA, mixed precision off and GAS1. ConvRot codes, newly created
+parent IO, topology edits, gated-teacher and hybrid ReLoRA remain refused. Gated
+payloads are full-module parameters and do not implement the additive merge/reset
+or cumulative export contract used here.
+
+The parent tests compare resumed model weights, nonempty optimizer moments, LR
+and merge history after a saved post-merge checkpoint; they assert bitwise frozen
+parent IO. Separate cases reject missing companions, changed body/parent IO,
+wrong rank, changed cumulative artifact, wrong/zero merge state and recipe drift.
+Public REST create/edit/params and YAML preflight also cover equipped parent runs.
+
+`dit_gradient_checkpointing_blocks` now selects the first N native joint blocks.
+Null resolves to actual model depth;0 disables block recomputation. The global
+`gradient_checkpointing=false` wins while preserving the selected count for later
+editing. Evaluation/no-grad never checkpoints. Native depth is read from the
+artifact before weight loading, including API/YAML process preflight. The same
+policy drives native, residual teacher replay and parent execution. Partition
+checkpoint controls remain unsupported; no block-swap capability is implied.
+
+Tests inspect exact checkpointed block identities/counts for native, gated residual
+and parent models at null/0/2/all, with the global switch on/off and variable text
+lengths. Outputs and all parameter gradients match the uncheckpointed reference.
+An actual two-block-checkpoint parent LoRA run verifies previews, frozen IO,
+artifact reload/unload and resume; REST/YAML round trips preserve the count. UI
+state/preset/pass-through tests preserve null and explicit0; frontend help describes
+the global switch and actual-depth validation. Existing defaults remain schema-owned.
+Four TS/TSX files pass syntax transpilation; owner build/type-check remains pending.
+
+The bounded CUDA probe passes24 native/checkpoint cases and11 shared parent
+LoRA/ReLoRA training/continuation/rejection cases in28.797s, with23 CUDA runtime
+captures and peak allocated24,269,824 bytes. The public HTTP cases run on CPU in
+the integration suite. Owner generation/training was idle before and after. See
+data/moss_training_options_cuda_2026-10.json（非公開証跡）
+and `tools/probe_moss_image_training_options_gpu.py`. These are tiny native FP32
+components, not official-weight throughput, low-precision exactness or convergence
+acceptance. The refreshed census has46 verified-path rows and119 pending/refused
+rows within404 top-level defaults /444 total rows; a verified path is not an
+exhaustive method/dtype cross-product claim.
+
+
+Latest selected regression:524 Python cases plus6 subtests pass, with changed-file
+compilation and real API/trainer imports without CUDA initialization. Existing
+and added Node checks pass15 cases. No live backend restart or model switch was
+performed; frontend build and semantic type-check are still owner-run.

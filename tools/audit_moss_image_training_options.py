@@ -15,8 +15,8 @@ BLOCKED=('blocks_to_swap','block_swap_','use_pinned_memory','num_optimizer_group
     'regularization_type','snr_','energy_','vae_swap_','latent_refiner','fp8_base_dtype','torch_compile',
     'train_text_encoder','train_image_encoder','train_vision_encoder','text_encoder_lr','text_encoder_1_lr',
     'text_encoder_2_lr','image_encoder_lr','vision_encoder','use_reference_images','gradient_routing_ve',
-    'concept_batch_order','dit_gradient_checkpointing_blocks','training_export_format')
-VERIFIED={'moss_image_max_sequence_length','train_unet','train_adapter','adapter_lr','unet_lr',
+    'concept_batch_order','training_export_format')
+VERIFIED={'dit_gradient_checkpointing_blocks','moss_image_max_sequence_length','train_unet','train_adapter','adapter_lr','unet_lr',
     'reconstruction_loss_weight','gradient_checkpointing','weight_dtype','training_dtype','mixed_precision',
     'lora_rank','lora_alpha','lora_dtype','adapter_algorithm','weight_decompose','adapter_config',
     'noise_process','prediction_target','attention_backend','latent_encoding_mode','text_encoding_mode',
@@ -40,7 +40,7 @@ def classify(key):
             return 'fixed_native','Control accepts prepared paired RGB in preprocessor/on_the_fly mode; automated preprocessors and outpaint conditioning remain refused.'
         return 'pending_control','Automated condition preprocessing and outpaint-native conditioning are not connected; prepared paired RGB Control is available.'
     if key.startswith(('relora_','restart_warmup','optimizer_reset_strategy','optimizer_pruning_ratio')):
-        return 'conditional_relora','Floating FP32 native base and FP32 LoRA, no mixed precision, GAS1; cumulative inference export; post-merge continuation needs the matching exact merged-base companion and optimizer/state files.'
+        return 'conditional_relora','Floating FP32 native or equipped-parent base and FP32 LoRA, no mixed precision, GAS1; cumulative inference export; post-merge continuation needs the matching exact merged-base companion and optimizer/state files.'
     if key in {'sample_sampler','sample_schedule_type'}:
         return 'fixed_native','Euler and native shifted nearest-grid schedule; alternate settings are refused when previews are armed.'
     if key.startswith('sample_'):

@@ -8068,6 +8068,23 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               Recomputes activations during backward to reduce VRAM. Disabling it can be
               faster, but substantially increases peak memory.
             </p>
+            {isMossImageModel && (
+              <label className="block text-xs text-gray-400">
+                Checkpointed MOSS joint blocks
+                <input type="number" min={0} step={1} placeholder="all native blocks"
+                  disabled={params.gradient_checkpointing === false}
+                  value={params.dit_gradient_checkpointing_blocks ?? ""}
+                  onChange={(event) => {
+                    if (event.target.value === "") updateParam("dit_gradient_checkpointing_blocks", null);
+                    else {
+                      const value = Number(event.target.value);
+                      if (Number.isInteger(value) && value >= 0) updateParam("dit_gradient_checkpointing_blocks", value);
+                    }
+                  }}
+                  className="mt-1 w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm disabled:opacity-50" />
+                <span className="mt-1 block text-gray-500">Empty checkpoints every joint block; 0 disables block recomputation. The server checks the actual model depth. The global switch takes precedence.</span>
+              </label>
+            )}
 
             <div className="grid grid-cols-2 gap-3">
               <div>

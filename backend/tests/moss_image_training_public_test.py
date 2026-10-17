@@ -172,7 +172,7 @@ def test_relora_refuses_packed_base_before_loading(tmp_path):
 
 
 @pytest.mark.parametrize('method',['lora','full_finetune','relora','controlnet'])
-def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,unet=False,parent=False):
+def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,unet=False,parent=False,checkpoint_blocks=None):
     import asyncio
     import httpx
     import yaml
@@ -203,7 +203,7 @@ def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,
             return await client.request(verb,path,**kwargs)
     body=dict(base_model_path=str(tmp_path/'base'),training_method=method,run_name='moss-http',
         dataset_configs=[{'dataset_id':1}],total_steps=2,epochs=None,optimizer='adamw',sample_every=0,
-        moss_image_max_sequence_length=512,train_adapter=method!='controlnet',adapter_lr=None if method=='controlnet' else .0002,controlnet_type='lllite',
+        moss_image_max_sequence_length=512,dit_gradient_checkpointing_blocks=checkpoint_blocks,train_adapter=method!='controlnet',adapter_lr=None if method=='controlnet' else .0002,controlnet_type='lllite',
         train_text_encoder=False,full_finetune_dequantize_int8_base=method=='full_finetune',
         weight_dtype='fp32',mixed_precision=False)
     response=asyncio.run(request('POST','/api/v1/training/runs',json=body))
@@ -215,6 +215,7 @@ def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,
         assert row.status=='pending'
     process,config,_,network=_prepare_training_process_config(original,body['base_model_path'])
     assert network==method and config['moss_image_max_sequence_length']==512
+    assert config['dit_gradient_checkpointing_blocks']==checkpoint_blocks
     assert config.get('adapter_lr')==(None if method=='controlnet' else .0002)
     response=asyncio.run(request('GET',f'/api/v1/training/runs/{run_id}/params'))
     assert response.status_code==200,response.text
@@ -252,11 +253,14 @@ def test_cfg_null_uses_inference_empty_caption_encoding(tmp_path,mode):
         assert torch.equal(encoding,expected)
 
 
-def test_relora_shared_dataset_loop_exports_merged_updates(tmp_path):
+def test_relora_shared_dataset_loop_exports_merged_updates(tmp_path,parent=False):
     from core.training.relora_trainer import ReLoRATrainer
     from core.models.moss_image.lora import make_session,component
     from safetensors import safe_open
-    saved_components(tmp_path)
+    if parent:
+        from moss_image_control_training_test import equip_unet
+        equip_unet(tmp_path,parent=True)
+    else:saved_components(tmp_path)
     trainer=ReLoRATrainer(model_path=str(tmp_path/'base'),output_dir=str(tmp_path/'run'),device='cpu',
         relora_merge_every=1,restart_warmup_steps=0,lora_rank=2,lora_alpha=2,weight_dtype='fp32',
         training_dtype='fp32',mixed_precision=False,train_config={'seed':17,'weight_dtype':'fp32','mixed_precision':False})
@@ -271,7 +275,8 @@ def test_relora_shared_dataset_loop_exports_merged_updates(tmp_path):
         assert handle.metadata()['moss_relora_merges']=='2' and handle.metadata()['lora_rank']=='6'
     loaded=load_transformer(tmp_path/'base',dtype=torch.float32)
     session=make_session(lambda path:path,lambda *args:None)
-    session.load([dict(path=str(target),strength=1.)],[component(loaded)])
+    from core.models.moss_image.topology_adapter import load_session
+    load_session(session,[dict(path=str(target),strength=1.)],loaded,component(loaded))
     x=torch.randn(1,8,2,2);text=torch.randn(1,5,256);time=torch.tensor([400.])
     trainer.transformer.to('cpu')
     torch.testing.assert_close(loaded(x,time,text).sample,trainer.transformer(x,time,text).sample,atol=3e-6,rtol=3e-6)
@@ -289,12 +294,15 @@ def test_topology_inspection_and_parameter_counts_use_headers_and_native_config(
     assert not torch.cuda.is_initialized()
 
 @pytest.mark.parametrize('rejection',[None,'missing','wrong_base','wrong_rank','wrong_artifact','wrong_state','zero_state','wrong_recipe'])
-def test_relora_postmerge_continuation(tmp_path,monkeypatch,rejection):
+def test_relora_postmerge_continuation(tmp_path,monkeypatch,rejection,parent=False):
     import shutil,json
     from core.training.relora_trainer import ReLoRATrainer
     from core.models.moss_image.relora import resume_path
     from core.training.base_trainer import _checkpoint_member_files,_list_checkpoint_entries
-    saved_components(tmp_path)
+    if parent:
+        from moss_image_control_training_test import equip_unet
+        equip_unet(tmp_path,parent=True)
+    else:saved_components(tmp_path)
     def owner(folder,resume=None,rank=2):
         return ReLoRATrainer(model_path=str(tmp_path/'base'),output_dir=str(folder),device='cpu',
             relora_merge_every=3 if rejection=='wrong_recipe' and resume else 2,restart_warmup_steps=1,lora_rank=rank,lora_alpha=4,
@@ -310,7 +318,10 @@ def test_relora_postmerge_continuation(tmp_path,monkeypatch,rejection):
             max_step_saves_to_keep=4,max_optimizer_saves_to_keep=4,sample_every_n_steps=0,sample_prompts=[],
             enable_bucketing=False,base_resolutions=[32],latent_encoding_mode='swap_onthefly',
             text_encoding_mode='swap_onthefly',resume_from_checkpoint=resume)
-    baseline=owner(tmp_path/'baseline'/'run');train(baseline)
+    baseline=owner(tmp_path/'baseline'/'run')
+    frozen_parent={key:value.clone() for key,value in baseline.transformer.parent_token_io.state_dict().items()} if parent else {}
+    train(baseline)
+    if parent:assert all(torch.equal(value.cpu(),baseline.transformer.parent_token_io.state_dict()[key].cpu()) for key,value in frozen_parent.items())
     destination=tmp_path/'resumed'/'run';destination.mkdir(parents=True)
     stem='run_step_000003'
     for file in baseline.output_dir.glob(stem+'*'):shutil.copy2(file,destination/file.name)
@@ -318,11 +329,15 @@ def test_relora_postmerge_continuation(tmp_path,monkeypatch,rejection):
     assert resume_path(checkpoint) in _checkpoint_member_files(checkpoint)
     assert resume_path(checkpoint) not in _list_checkpoint_entries(destination)
     if rejection=='missing':resume_path(checkpoint).unlink()
-    if rejection=='wrong_base':
+    if rejection in ('wrong_base','wrong_parent_io'):
         path=tmp_path/'base'/'transformer'/'diffusion_pytorch_model.safetensors'
         from safetensors.torch import load_file
-        values=load_file(str(path));values[next(key for key in values if values[key].is_floating_point())].add_(.01)
-        save_file(values,str(path))
+        from safetensors import safe_open
+        values=load_file(str(path))
+        with safe_open(str(path),framework='pt',device='cpu') as handle:metadata=handle.metadata()
+        key='parent_token_io.features.fine_input.weight' if rejection=='wrong_parent_io' else next(key for key in values if values[key].is_floating_point())
+        values[key].add_(.01)
+        save_file(values,str(path),metadata=metadata)
     if rejection=='wrong_artifact':
         from safetensors import safe_open
         from safetensors.torch import load_file

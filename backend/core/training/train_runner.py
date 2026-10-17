@@ -1645,6 +1645,12 @@ def _apply_dit_checkpoint_contract(
         block_limit(train_config, depth)
         block_limit(train_config, depth, partition=True)
         validate_training_options(train_config)
+    if architecture == "moss_image":
+        from pathlib import Path
+        from core.models.moss_image.model import _package_files
+        from core.models.moss_image.training_options import checkpoint_block_count
+        depth = _package_files(Path(base_model_path))[1]["num_layers"]
+        checkpoint_block_count(train_config, depth)
     supports_partition = bool(
         getattr(handler, "supports_dit_partition_training", False)) if handler else False
     if canonical_base is not None and depth is None:

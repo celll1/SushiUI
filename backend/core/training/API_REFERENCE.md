@@ -1973,9 +1973,9 @@ requires `full_finetune_dequantize_int8_base=true`. Residual U-Net uses the comm
 `dit_rewiring_mode/spec`; output-preserving LoRA carries structural gate weights.
 Native-codec parent-token grids are supported for Full training, including packed-base
 materialization, previews, strict saved topology and continuation. Parent profiles
-allow LoRA/Control to inherit equipped frozen IO; ReLoRA remains refused; VAE swap remains pending. Parent LoRA continuation additionally checks the frozen
+allow LoRA/ReLoRA/Control to inherit equipped frozen IO; VAE swap remains pending. Parent LoRA continuation additionally checks the frozen
 base hash; inference may transfer to another weight set with the same recipe.
-FP32 native-base ReLoRA supports post-merge continuation with the matching
+FP32 native/equipped-parent ReLoRA supports post-merge continuation with the matching
 `.moss-resume` companion plus optimizer/state files. The companion stores exact
 merged FP32 target weights and live factors, so its disk/host-memory cost can
 approach the trained DiT size. Packed merges remain refused. Native Control uses controlnet_type=lllite with
@@ -1984,3 +1984,10 @@ latents. It supports native previews and exact same-base continuation; SD format
 outpaint conditioning and topology edits are refused. Control may inherit an
 equipped residual or parent-token U-Net checkpoint without edits; saved artifacts require the same
 topology during generation, initialization and resume. Detailed acceptance: `docs/audits/MOSS_IMAGE_PUBLIC_TRAINING_2026_10.md`.
+
+
+MOSS `dit_gradient_checkpointing_blocks` uses the first N native joint blocks.
+Null resolves to the actual depth; zero leaves joint blocks uncheckpointed.
+The global checkpoint switch takes precedence. Validation reads native depth
+before loading weights, and the same count applies to residual teacher replay
+and parent grids. Partition checkpoint controls remain unsupported.

@@ -221,6 +221,10 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
             raise ValueError('MOSS uses non-reentrant joint-block checkpointing')
         self.gradient_checkpointing = True
 
+    def _should_checkpoint_block(self,index):
+        return (self.training and self.gradient_checkpointing and torch.is_grad_enabled()
+            and index<getattr(self,'_training_gradient_checkpointing_blocks',len(self.layers)))
+
     def disable_gradient_checkpointing(self):
         self.gradient_checkpointing = False
 
@@ -279,7 +283,7 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
                     if layer_index not in skip_layers:
                         if control_features is not None and control_strength:
                             x=control.apply_block(x,control.select_batch(control_features,index),layer_index,height,width,control_strength)
-                        if self.training and self.gradient_checkpointing and torch.is_grad_enabled():
+                        if self._should_checkpoint_block(layer_index):
                             from torch.utils.checkpoint import checkpoint
                             x = checkpoint(layer, x, rope, mod[index:index + 1], use_reentrant=False)
                         else:

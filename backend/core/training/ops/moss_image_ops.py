@@ -93,6 +93,9 @@ def load_components(trainer):
     from core.models.components.wiring import MOSS_IMAGE_WIRING
     from core.models.moss_image.residual_unet import configure_training_topology
     components=native_load(trainer.model_path,torch_dtype=trainer.weight_dtype)
+    from core.models.moss_image.training_options import checkpoint_block_count
+    model=components['transformer']
+    model._training_gradient_checkpointing_blocks=checkpoint_block_count(trainer.config,len(model.layers))
     trainer.moss_full_dequantized_from_int8=bool(getattr(components['transformer'],'_moss_full_dequantized_from_int8',False))
     if (trainer.config.get('dit_rewiring_spec') or {}).get('parent_grid') and trainer.config.get('full_finetune_dequantize_int8_base'):
         from core.models.common.convrot_int8_linear import materialize_convrot_linears

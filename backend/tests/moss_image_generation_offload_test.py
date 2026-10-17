@@ -74,15 +74,14 @@ def adapters(tmp_path,model,algorithm="lora"):
     if algorithm != 'lora':
         from types import SimpleNamespace
         from core.training.adapters.moss_image_adapter import MossImageLoRAAdapter
-        trainer=SimpleNamespace(adapter_algorithm=algorithm,transformer=model,config={})
+        trainer=SimpleNamespace(adapter_algorithm="lora" if algorithm=="dora" else algorithm,weight_decompose=algorithm=="dora",transformer=model,config={})
         adapter=MossImageLoRAAdapter(trainer,2,2)
         values={}
         for path,layer in [('layers.2.proj.q',model.layers[2].proj['q']),('text_embedder.proj',model.text_embedder.proj)]:
             stem=flatten_to_key(path)
             branch=adapter.build_branch(layer,stem)
             with torch.no_grad():
-                for name,value in branch.named_parameters():
-                    if not name.startswith('original_module.'):value.normal_(std=.3)
+                for value in branch.trainable_parameters():value.normal_(std=.3)
             values.update({stem+'.'+key:value for key,value in branch.export_tensors().items()})
             values[stem+'.alpha']=torch.tensor(2.)
     lora=tmp_path/'lora.safetensors'

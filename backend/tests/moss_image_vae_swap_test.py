@@ -129,7 +129,7 @@ def trained_swap(tmp_path):
 
 
 @pytest.mark.parametrize('method',['lora','controlnet','relora'])
-def test_inherited_codec_adapter_training_and_generation(trained_swap,tmp_path,method):
+def test_inherited_codec_adapter_training_and_generation(trained_swap,tmp_path,method,decompose=False):
     from core.training.lora_trainer import LoRATrainer
     from core.training.relora_trainer import ReLoRATrainer
     from core.training.controlnet_trainer import ControlNetTrainer
@@ -143,7 +143,7 @@ def test_inherited_codec_adapter_training_and_generation(trained_swap,tmp_path,m
             text_encoding_mode='swap_onthefly',latent_encoding_mode='swap_onthefly'))
     if method=='controlnet':owner=ControlNetTrainer(**options,controlnet_type='lllite',lllite_rank=2,lllite_conditioning_channels=4)
     elif method=='relora':owner=ReLoRATrainer(**options,lora_rank=2,lora_alpha=2,relora_merge_every=1,restart_warmup_steps=0)
-    else:owner=LoRATrainer(**options,lora_rank=2,lora_alpha=2)
+    else:owner=LoRATrainer(**options,lora_rank=2,lora_alpha=2,weight_decompose=decompose)
     owner.train([data],num_epochs=1,total_steps=1,batch_size=1,save_every_n_steps=1,
         sample_every_n_steps=0,sample_prompts=[],enable_bucketing=False,base_resolutions=[32],
         text_encoding_mode='swap_onthefly',latent_encoding_mode='swap_onthefly')

@@ -27404,9 +27404,12 @@ components:
             `dora_scale`, on top of the algebra's own factors.
 
             Enabled for DoRA (`adapter_algorithm: lora`) on the architectures
-            whose row is open; DoHa and DoKr are still refused everywhere.
-            Refused together with `blocks_to_swap > 0` (no block offloader moves
-            a bare `dora_scale`) and with `fp8_base_dtype` (the epilogue reads
+            whose row is open, including MOSS with a floating base checkpoint.
+            MOSS refuses ConvRot DoRA before weight loading; Full export can
+            supply a floating base. DoHa and DoKr are still refused everywhere.
+            Refused together with `blocks_to_swap > 0` unless the architecture
+            advertises `training_block_swap_bare_parameters` (MOSS has verified
+            mutable magnitude transfers), and with `fp8_base_dtype` (the epilogue reads
             the base weight's direction and norm every forward, and that setting
             quantizes the base before the adapter is injected). Every refusal is
             raised from the run's config before the model loads. Query the

@@ -27,12 +27,12 @@ def base(tmp_path,packed):
 
 @pytest.mark.parametrize('packed',[False,True])
 @pytest.mark.parametrize('checkpointing',[False,True])
-def test_shared_adapter_update_save_generation_restore(tmp_path,packed,checkpointing,algorithm="lora",adapter_options=None,rank=4):
+def test_shared_adapter_update_save_generation_restore(tmp_path,packed,checkpointing,algorithm="lora",adapter_options=None,rank=4,decompose=False):
     model=base(tmp_path,packed).requires_grad_(False).train()
     frozen={key:value.clone() for key,value in model.state_dict().items()}
     reference=deepcopy(model)
     trainer=SimpleNamespace(transformer=model,train_unet=True,train_text_encoder=False,
-        unet_lr=.01,config={},adapter_algorithm=algorithm,adapter_config=adapter_options or {})
+        unet_lr=.01,config={},adapter_algorithm=algorithm,adapter_config=adapter_options or {},weight_decompose=decompose)
     adapter=MossImageLoRAAdapter(trainer,lora_rank=rank,lora_alpha=rank,lora_dtype=torch.float32)
     layers={}
     assert adapter.apply_lora_to_unet(layers)==23
@@ -45,7 +45,9 @@ def test_shared_adapter_update_save_generation_restore(tmp_path,packed,checkpoin
     optimizer=torch.optim.AdamW(groups)
     if checkpointing:model.enable_gradient_checkpointing()
     x,t,text=inputs()
-    with torch.no_grad():initial=model(x,t,text).sample.detach()
+    with torch.no_grad():
+        native_initial=reference(x,t,text).sample.detach()
+        initial=model(x,t,text).sample.detach()
     for _ in range(2):
         optimizer.zero_grad(set_to_none=True)
         loss=model(x,t,text).sample.float().square().mean()
@@ -67,7 +69,7 @@ def test_shared_adapter_update_save_generation_restore(tmp_path,packed,checkpoin
     with torch.no_grad():loaded=reference(x,t,text).sample.detach()
     torch.testing.assert_close(loaded,updated,atol=2e-6,rtol=2e-6)
     session.release()
-    torch.testing.assert_close(reference(x,t,text).sample,initial,atol=0,rtol=0)
+    torch.testing.assert_close(reference(x,t,text).sample,native_initial,atol=0,rtol=0)
 
 
 def test_checkpointing_matches_uncheckpointed_gradients():

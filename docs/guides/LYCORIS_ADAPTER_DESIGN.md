@@ -24,7 +24,7 @@ all session-backed architectures without an architecture name list.
 | SD1.5, SDXL | LoRA | LoRA |
 | Z-Image, Lens, MiniT2I | LoRA, LoHa, LoKr, DoRA | LoRA, LoHa, LoKr, DoRA |
 | Anima, Ideogram 4, Krea 2, FLUX.2, LTX-2.3, ACE-Step | LoRA, LoHa, LoKr | LoRA, LoHa, LoKr |
-| MOSS-Image | LoRA, LoHa, LoKr | LoRA, LoHa, LoKr |
+| MOSS-Image | LoRA, LoHa, LoKr, dense DoRA | LoRA, LoHa, LoKr, dense DoRA |
 | MiniMax-H3, SenseNova | LoRA, LoHa, LoKr | LoRA |
 
 DoHa and DoKr are refused on every architecture. A generation capability means
@@ -138,8 +138,10 @@ engines independently of the generation install-order table. The public
 `adapter_families[arch].training_block_swap_bare_parameters` flag drives training
 choices; the backend's YAML and direct-trainer gates read the same fact. It does
 not enable a pair outside the two family tables. Legacy transfer engines keep
-their refusal. MOSS still refuses decomposed families and nonordinary
-ReLoRA/Full/Control settings. LoKr factor/decompose_both have strict integer/boolean validation; scalar
+their refusal. MOSS supports DoRA over floating targets; training rejects packed bases before
+component loading. DoHa/DoKr and nonordinary ReLoRA/Full/Control settings remain
+refused. DoRA also retains saved factor/magnitude precision and uses the verified
+mutable conductor. See [DoRA acceptance](../audits/MOSS_IMAGE_DORA_2026_10.md). LoKr factor/decompose_both have strict integer/boolean validation; scalar
 training remains refused by the shared resume contract.
 
 See [MOSS acceptance](../audits/MOSS_IMAGE_LYCORIS_2026_10.md) for bounded CPU/CUDA

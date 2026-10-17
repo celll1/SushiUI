@@ -57,11 +57,11 @@ def test_hybrid_preserves_baseline_then_trains_every_added_parameter(dtype,paren
 
 
 @pytest.mark.parametrize('method',['lora','full'])
-def test_shared_hybrid_training_preview_save_reload_resume(tmp_path,monkeypatch,method,algorithm="lora"):
+def test_shared_hybrid_training_preview_save_reload_resume(tmp_path,monkeypatch,method,algorithm="lora",decompose=False):
     import moss_image_training_public_test as shared
     original=shared.topology
     monkeypatch.setattr(shared,'topology',lambda model:default_hybrid_spec(original(model),{'main':model.config.dim}))
-    shared.test_shared_unet_updates_samples_and_reload(tmp_path,method,algorithm=algorithm)
+    shared.test_shared_unet_updates_samples_and_reload(tmp_path,method,algorithm=algorithm,decompose=decompose)
 
 
 def equip(tmp_path,parent):

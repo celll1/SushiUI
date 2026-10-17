@@ -2063,10 +2063,23 @@ MOSS LoRA runs also accept `adapter_algorithm: loha` or `lokr`. Both use the
 shared algebra codec, optimizer/resume machinery and generation loader on
 floating or frozen ConvRot bases. LoKr `adapter_config.factor` and
 `decompose_both` preserve their factor geometry across save/reload/resume.
-`use_scalar=true` and decomposed families remain refused. DiT/caption-bridge
+`use_scalar=true` and DoHa/DoKr remain refused; DoRA requires a floating base. DiT/caption-bridge
 selection and independent learning rates apply to each additive family.
 MOSS mutable block swap carries bare factors; the public capability flag
 `training_block_swap_bare_parameters` drives the training UI. This does not lift
 GAS1/checkpointing/fused-backward or structural replay restrictions. ReLoRA,
 Control and Full retain their own methods; extended algorithms require a LoRA
 run. See `docs/audits/MOSS_IMAGE_LYCORIS_2026_10.md`.
+
+
+MOSS ordinary-LoRA runs may set `weight_decompose=true` for dense DoRA.
+The configured base artifact must be floating: packed ConvRot is rejected before
+component loading, while a floating Full checkpoint is eligible. Generation's
+shared layer check rejects decomposed adapters on quantized target layers.
+DoHa/DoKr, ReLoRA decomposition and extended Full/Control settings remain refused.
+DoRA uses the same DiT/caption-bridge ownership, structural payloads, isolated
+previews, continuation and mutable swap restrictions. The loader retains saved
+factor/magnitude precision. Official-size acceptance materialized the packed SFT
+source in memory only; it saved an adapter, not floating source weights, and does
+not imply quantized-target DoRA or dataset convergence. See
+`docs/audits/MOSS_IMAGE_DORA_2026_10.md`.

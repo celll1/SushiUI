@@ -503,6 +503,8 @@ class LoRATrainer(BaseTrainer):
                 if isinstance(lora_layer, FullModulePayload) and (
                         not value.is_floating_point() or not torch.isfinite(value).all()):
                     raise ValueError(f"Invalid resume structural tensor {key!r}")
+                if not torch.isfinite(value).all():
+                    raise ValueError(f"LoRA checkpoint tensor {key!r} contains non-finite values")
                 if value.shape != target.shape:
                     raise ValueError(
                         f"LoRA checkpoint tensor {key!r} has shape "
@@ -516,8 +518,8 @@ class LoRATrainer(BaseTrainer):
                 try:
                     slice_[tensor_name] = value.to(
                         device=target.device, dtype=target.dtype)
-                    if isinstance(lora_layer, FullModulePayload) and not torch.isfinite(slice_[tensor_name]).all():
-                        raise ValueError(f"Resume structural tensor {key!r} overflows target dtype")
+                    if not torch.isfinite(slice_[tensor_name]).all():
+                        raise ValueError(f"Resume tensor {key!r} overflows target dtype")
                 except (RuntimeError, TypeError, ValueError) as exc:
                     raise ValueError(
                         f"LoRA checkpoint tensor {key!r} cannot be prepared for "

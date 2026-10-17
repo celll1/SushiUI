@@ -48,7 +48,7 @@ def test_actual_shared_trainer_one_image_update_and_save(tmp_path,monkeypatch,me
 
 @pytest.mark.parametrize('method',['full','lora'])
 @pytest.mark.parametrize('mnt,gas,total,checkpoint_step',[(1,1,2,1),(2,4,8,2),(1,1,4,2)])
-def test_shared_checkpoint_weight_and_optimizer_continuation(tmp_path,monkeypatch,method,mnt,gas,total,checkpoint_step,rejection=None,parent=False,swap=False,algorithm="lora",adapter_options=None):
+def test_shared_checkpoint_weight_and_optimizer_continuation(tmp_path,monkeypatch,method,mnt,gas,total,checkpoint_step,rejection=None,parent=False,swap=False,algorithm="lora",adapter_options=None,decompose=False):
     import shutil
     from core.training.ops import moss_image_ops
     from core.training.checkpoint_runtime import RUNTIME_KEY
@@ -95,7 +95,7 @@ def test_shared_checkpoint_weight_and_optimizer_continuation(tmp_path,monkeypatc
             config=native_config(components['transformer'])
             options['train_config'].update(dit_rewiring_mode='configure',dit_rewiring_spec=build_spec('moss_image',
                 [dict(name='main',block_count=config['num_layers'])],[],config,parent_grid=ParentGrid(16,32).declaration()))
-        return FullParameterTrainer(**options) if method=='full' else LoRATrainer(**options,lora_rank=2,lora_alpha=2,adapter_algorithm=algorithm,adapter_config=adapter_options or {})
+        return FullParameterTrainer(**options) if method=='full' else LoRATrainer(**options,lora_rank=2,lora_alpha=2,adapter_algorithm=algorithm,adapter_config=adapter_options or {},weight_decompose=decompose)
     items=[]
     for index in range(4 if mnt==2 else 2):
         image=tmp_path/f'image{index}.png'

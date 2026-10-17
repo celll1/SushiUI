@@ -17,6 +17,8 @@ def main():
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--algorithm',choices=('lora','loha','lokr'))
     parser.add_argument('--learning-rate',type=float)
+    parser.add_argument('--weight-decompose',action='store_true')
+    parser.add_argument('--materialize-base',action='store_true')
     args=parser.parse_args()
     before=owner_state()
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'backend'))
@@ -27,6 +29,12 @@ def main():
     learning_rate=args.learning_rate if args.learning_rate is not None else TRAINING_DEFAULTS['learning_rate']
     import math
     if not math.isfinite(learning_rate) or learning_rate<=0:raise ValueError('Learning rate must be finite and positive')
+    from core.adapters.capability import adapter_training_refusal_reason
+    refusal=adapter_training_refusal_reason('moss_image',algorithm,args.weight_decompose)
+    if refusal:raise ValueError(refusal)
+    from core.models.moss_image.relora import artifact_is_packed
+    if args.weight_decompose and not args.materialize_base and artifact_is_packed(args.checkpoint):
+        raise ValueError('DoRA probe requires an explicit floating base or --materialize-base')
     from core.models.moss_image.model import load_transformer
     from core.models.moss_image.lora import iter_targets,make_session,component
     from core.training.adapters.moss_image_adapter import MossImageLoRAAdapter
@@ -36,7 +44,13 @@ def main():
     if output.exists():raise FileExistsError('Use a fresh probe output directory')
     output.mkdir(parents=True)
     torch.manual_seed(84)
-    model=load_transformer(args.checkpoint,dtype=torch.bfloat16).requires_grad_(False).to('cuda')
+    model=load_transformer(args.checkpoint,dtype=torch.bfloat16).requires_grad_(False)
+    materialized=0
+    if args.materialize_base:
+        from core.models.common.convrot_int8_linear import materialize_convrot_linears
+        materialized=materialize_convrot_linears(model,torch.bfloat16)
+        model.requires_grad_(False)
+    model.to('cuda')
     base_names=set(model.state_dict())
     def digest():
         values={key.replace('.original_module.','.') : value for key,value in model.state_dict().items()
@@ -48,7 +62,7 @@ def main():
     try:
         frozen_before=digest()
         trainer=SimpleNamespace(transformer=model,train_unet=True,train_text_encoder=False,
-            unet_lr=learning_rate,config={},adapter_algorithm=algorithm)
+            unet_lr=learning_rate,config={},adapter_algorithm=algorithm,weight_decompose=args.weight_decompose)
         adapter=MossImageLoRAAdapter(trainer,4,4,lora_dtype=torch.float32)
         layers={}
         count=adapter.apply_lora_to_unet(layers)
@@ -98,11 +112,11 @@ def main():
             else:assert relative_difference<.02,relative_difference
         finally:session.release()
         torch.cuda.synchronize()
-        receipt=dict(scope='official packed DiT synthetic5-token conditioning,32px packed grid,2 adapter updates; no dataset/TE/optimizer-resume/live-training acceptance',
-            checkpoint=str(args.checkpoint),algorithm=algorithm,learning_rate=learning_rate,adapter_targets=count,rank=4,steps=2,losses=losses,
+        receipt=dict(scope=('official ConvRot source materialized to floating BF16 in memory; no floating original retained on disk; ' if materialized else 'official packed DiT; ')+'synthetic5-token conditioning,32px packed grid,2 adapter updates; no dataset/TE/optimizer-resume/live-training acceptance',
+            checkpoint=str(args.checkpoint),algorithm=algorithm,weight_decompose=args.weight_decompose,materialized_layers=materialized,learning_rate=learning_rate,adapter_targets=count,rank=4,steps=2,losses=losses,
             frozen_sha256_before=frozen_before,frozen_sha256_after=frozen_after,
             restored_prediction_max_abs_difference=max_difference,restored_prediction_relative_l2=relative_difference,gradient_checkpointing=True,
-            frozen_forward='shared ConvRot fused forward with dequantized STE grad_input',
+            frozen_forward='materialized frozen BF16 Linear' if materialized else 'shared ConvRot fused forward with dequantized STE grad_input',
             seconds=time.monotonic()-started,peak_allocated=torch.cuda.max_memory_allocated(),
             peak_reserved=torch.cuda.max_memory_reserved(),device=torch.cuda.get_device_name(),
             torch_version=torch.__version__,owner_before=before,owner_after=owner_state())

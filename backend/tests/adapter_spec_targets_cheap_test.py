@@ -363,7 +363,7 @@ SHIPPED_PAIRS = {
     "krea2": ADDITIVE_LYCORIS,
     "qwen_image_21": ORDINARY_ONLY,
     "ming_image_01": ORDINARY_ONLY,
-    "moss_image": ADDITIVE_LYCORIS,
+    "moss_image": WITH_DENSE_DORA,
     "sensenova_sdxl_chimera": set(),
     "yue2": ORDINARY_ONLY,
     "flux2": ADDITIVE_LYCORIS,
@@ -499,7 +499,7 @@ class TestArchAdapterCapability:
             "ideogram4": "deferred", "minit2i": "dense", "krea2": "deferred",
             "ltx2": "dense_only", "minimax_h3": "deferred",
             "acestep": "dense_only", "sensenova": "deferred",
-            "qwen_image_21": "deferred", "ming_image_01": "deferred", "moss_image": "deferred",
+            "qwen_image_21": "deferred", "ming_image_01": "deferred", "moss_image": "dense",
             "sensenova_sdxl_chimera": "refused", "yue2": "refused",
         }
         actual = {name: handler.adapter_capability.initial_dora

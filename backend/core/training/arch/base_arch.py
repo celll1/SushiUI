@@ -220,12 +220,12 @@ class AdapterCapability:
     initial_dora: str
     supported: FrozenSet[Tuple[str, bool]]
     refusals: Mapping[Tuple[str, bool], str]
-    #: LoHa/LoKr/DoRA over a weight-only quantized base. Says nothing about
+    #: Additive LoHa/LoKr over a weight-only quantized base. Says nothing about
     #: ordinary LoRA, which IS allowed over one in both generation and training
     #: (``core.adapters.is_lora_wrappable_linear``; ``reject_quantized_base``
     #: gates full fine-tuning and exempts LoRA on purpose). True only where the
     #: architecture has verified the quantized-base case independently;
-    #: ``quantized_base_reason`` carries its accepted scope.
+    #: ``quantized_base_reason`` carries its accepted scope; decomposition is layer-gated.
     quantized_base_additive_family: bool
     quantized_base_reason: str = ""
     #: "Yes, later gate", read on the TRAINING axis: the family generates here

@@ -160,7 +160,10 @@ def _minit2i_load(models, path):
 def _moss_build():
     from core.models.moss_image.model import MOSSImageTransformer
     from moss_image_native_test import CONFIG
-    return (MOSSImageTransformer(**CONFIG).requires_grad_(False),)
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(84)
+        model=MOSSImageTransformer(**CONFIG).requires_grad_(False)
+    return (model,)
 
 
 def _moss(models, algorithm):
@@ -212,7 +215,7 @@ ARCHES = [
 ALGEBRAS = ["loha", "lokr"]
 #: Phase 3's dense-DoRA training rows. A subset, and the eight LoHa/LoKr rows
 #: beside them are what keep it from reading as "decomposition is on".
-DENSE_DORA = {"zimage", "lens", "minit2i"}
+DENSE_DORA = {"zimage", "lens", "minit2i", "moss_image"}
 ROWS = ([(arch, algorithm, False) for arch in ARCHES for algorithm in ALGEBRAS]
         + [(arch, "lora", True) for arch in ARCHES if arch.name in DENSE_DORA])
 IDS = [f"{arch.name}-{algorithm}{'+wd' if wd else ''}"
@@ -247,8 +250,8 @@ def test_the_trainer_builds_the_algebra_the_run_asked_for(arch, algorithm, wd):
              if not isinstance(layer, expected)}
     assert not wrong, wrong
     if wd:
-        inner = {type(layer.branch).__name__ for layer in layers.values()}
-        assert inner == {BRANCH_CLASS.get(algorithm, LoRALinearLayer).__name__}
+        expected_inner=BRANCH_CLASS.get(algorithm,LoRALinearLayer)
+        assert all(isinstance(layer.branch,expected_inner) for layer in layers.values())
 
 
 @pytest.mark.parametrize("arch,algorithm,wd", ROWS, ids=IDS)

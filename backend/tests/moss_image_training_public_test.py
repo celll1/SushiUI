@@ -63,14 +63,14 @@ def test_joint_unet_preserves_masked_native_output_and_trains_gate(tmp_path,chec
 
 
 @pytest.mark.parametrize('method',['lora','full'])
-def test_shared_unet_updates_samples_and_reload(tmp_path,method,algorithm="lora"):
+def test_shared_unet_updates_samples_and_reload(tmp_path,method,algorithm="lora",decompose=False):
     model=package(tmp_path);spec=topology(model)
     options=dict(model_path=str(tmp_path/'base'),output_dir=str(tmp_path/'run'),device='cpu',
         weight_dtype='fp32',training_dtype='fp32',vae_dtype='fp32',mixed_precision=False,attention_backend='native',
         train_config={'seed':17,'dit_rewiring_mode':'configure','dit_rewiring_spec':spec,
             'moss_image_max_sequence_length':12,'guidance_loss_weight':1.,'guidance_loss_mix_mode':'blend',
             'guidance_loss_scale':2.,'cfg_uncond_drop_rate':0.})
-    owner=LoRATrainer(**options,lora_rank=2,lora_alpha=2,adapter_algorithm=algorithm) if method=='lora' else FullParameterTrainer(**options)
+    owner=LoRATrainer(**options,lora_rank=2,lora_alpha=2,adapter_algorithm=algorithm,weight_decompose=decompose) if method=='lora' else FullParameterTrainer(**options)
     image=tmp_path/'target.png';Image.new('RGB',(32,32),(120,80,60)).save(image)
     dataset=SimpleNamespace(unique_id='moss-unet',dataset_root=tmp_path,items=[dict(image_path=str(image),caption='a cat',width=32,height=32)],reload_for_epoch=lambda **kwargs:None)
     owner.train([dataset],num_epochs=1,total_steps=1,batch_size=1,save_every_n_steps=1,
@@ -99,7 +99,7 @@ def test_shared_unet_updates_samples_and_reload(tmp_path,method,algorithm="lora"
         assert not hasattr(loaded,'rewiring_preservation')
         assert torch.equal(loaded(x,time,text,mask).sample,original)
         options['resume_from_checkpoint']=str(checkpoint)
-        resumed=LoRATrainer(**options,lora_rank=2,lora_alpha=2,adapter_algorithm=algorithm)
+        resumed=LoRATrainer(**options,lora_rank=2,lora_alpha=2,adapter_algorithm=algorithm,weight_decompose=decompose)
         torch.testing.assert_close(resumed.transformer(x,time,text,mask).sample,expected,atol=1e-6,rtol=1e-6)
 
 
@@ -172,7 +172,7 @@ def test_relora_refuses_packed_base_before_loading(tmp_path):
 
 
 @pytest.mark.parametrize('method',['lora','full_finetune','relora','controlnet'])
-def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,unet=False,parent=False,checkpoint_blocks=None,vae_scale=None,swapped_blocks=0,algorithm="lora",adapter_options=None):
+def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,unet=False,parent=False,checkpoint_blocks=None,vae_scale=None,swapped_blocks=0,algorithm="lora",adapter_options=None,decompose=False):
     import asyncio
     import httpx
     import yaml
@@ -211,7 +211,7 @@ def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,
         moss_image_max_sequence_length=512,dit_gradient_checkpointing_blocks=checkpoint_blocks,train_adapter=method!='controlnet',adapter_lr=None if method=='controlnet' else .0002,controlnet_type='lllite',
         train_text_encoder=False,full_finetune_dequantize_int8_base=method=='full_finetune',
         weight_dtype='fp32',mixed_precision=False,vae_swap_source=source,bundle_vae=True)
-    body.update(adapter_algorithm=algorithm,adapter_config=adapter_options or {})
+    body.update(adapter_algorithm=algorithm,adapter_config=adapter_options or {},weight_decompose=decompose)
     if swapped_blocks:body.update(blocks_to_swap=swapped_blocks,optimizer='adafactor',gradient_checkpointing=True,block_swap_ring_size=1)
     response=asyncio.run(request('POST','/api/v1/training/runs',json=body))
     assert response.status_code==201,response.text
@@ -224,6 +224,7 @@ def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,
     assert network==method and config['moss_image_max_sequence_length']==512
     if method=='lora':
         assert process['network']['adapter_algorithm']==algorithm
+        assert process['network']['weight_decompose']==decompose
         assert process['network']['adapter_config']==(adapter_options or {})
     assert config['dit_gradient_checkpointing_blocks']==checkpoint_blocks
     if swapped_blocks:assert config['blocks_to_swap']==swapped_blocks and config['block_swap_ring_size']==1

@@ -37,8 +37,8 @@ def build_branch(request):
     group=request.prepared.get(request.module_path)
     if group is None:return None
     dtype=getattr(request.base,'compute_dtype',lora_branch_dtype(request.base))
-    if group.algorithm!='lora':
-        # Rounding Hadamard/Kronecker factors can amplify errors across the deep DiT.
+    if group.algorithm!='lora' or group.weight_decompose:
+        # Rounding factors or magnitudes can amplify errors across the deep DiT.
         factor_dtype=None
         for name,value in group.items():
             if name!='alpha' and value.is_floating_point():

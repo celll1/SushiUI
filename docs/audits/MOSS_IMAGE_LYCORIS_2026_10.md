@@ -1,5 +1,9 @@
 # MOSS additive adapter acceptance — 2026-10-17
 
+This is the `074a405d` additive milestone. Subsequent [floating-base DoRA
+acceptance](MOSS_IMAGE_DORA_2026_10.md) supersedes its earlier DoRA refusal; the
+LoHa/LoKr measurements below retain their original scope.
+
 MOSS now trains and generates LoRA, LoHa and LoKr through the architecture-neutral
 adapter subsystem. The authoritative generation/training pair tables are in
 `backend/core/adapters/capability.py`. The checkpoint identity list now includes

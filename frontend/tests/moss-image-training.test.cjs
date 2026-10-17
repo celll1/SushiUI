@@ -70,3 +70,14 @@ test('MOSS offered algorithms follow served training transfer support',()=>{
   assert.equal(capsHelpers.trainingAdapterBlockSwapSupported(caps,'moss_image'),true);
   assert.equal(capsHelpers.trainingAdapterBlockSwapSupported(caps,'unknown'),false);
 });
+
+
+test('MOSS DoRA is a separate served axis and documents its floating-base requirement',()=>{
+  const caps={adapter_families:{moss_image:{trainable:['lora','loha','lokr','dora'],training_block_swap_bare_parameters:true}}};
+  assert.equal(capsHelpers.weightDecomposeTrainable(caps,'moss_image','lora'),true);
+  assert.equal(capsHelpers.weightDecomposeTrainable(caps,'moss_image','loha'),false);
+  assert.equal(capsHelpers.weightDecomposeTrainable(null,'moss_image','lora'),false);
+  assert.equal(capsHelpers.weightDecomposeTrainable(caps,'unknown','lora'),false);
+  const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+  assert.match(form,/DoRA requires a floating base checkpoint/);
+});

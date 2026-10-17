@@ -43,9 +43,13 @@ def preflight_training(config,*,method):
     if reason:raise ValueError(reason)
     from core.adapters.layers import validate_adapter_options
     validate_adapter_options(algorithm,config.get("adapter_config"))
-    if method!='lora' and algorithm!='lora':
+    if method!='lora' and (algorithm!='lora' or decompose):
         raise ValueError('MOSS extended adapter algorithms require LoRA training, not Full/ReLoRA/Control')
     path=config.get('base_model_path') or config.get('model_path')
+    if decompose and path:
+        from .relora import artifact_is_packed
+        if artifact_is_packed(path):
+            raise ValueError('MOSS DoRA requires a floating base checkpoint; ConvRot direction/norm training is not connected')
     source=artifact_topology(path) if path and method!='full_finetune' else None
     if method=='relora' and (source or config.get('dit_rewiring_spec') or {}).get('method')=='hybrid_unet_ssdit':
         raise ValueError('MOSS ReLoRA cannot own a hybrid full-module payload')

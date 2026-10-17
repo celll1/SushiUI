@@ -1,8 +1,29 @@
 "use client";
 
 import { useStartup } from "@/contexts/StartupContext";
-import { useState } from "react";
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import type { MossImageOptions } from "@/utils/api";
+
+type SwapState = { blocks_to_swap?: number; enable_block_swap?: boolean; block_swap_h2d_only?: boolean };
+
+export function useMossImageBlockSwap<T extends SwapState>(
+  info: { type?: string; main_blocks?: number } | null | undefined,
+  state: T, setState: Dispatch<SetStateAction<T>>,
+): number | undefined {
+  const depth = info?.main_blocks;
+  const maximum = info?.type === "moss_image" && typeof depth === "number" && Number.isInteger(depth) && depth > 0 ? depth - 1 : undefined;
+  useEffect(() => {
+    if (maximum === undefined) return;
+    setState(previous => {
+      const count = maximum === 0 ? 0 : typeof previous.blocks_to_swap === "number" && Number.isFinite(previous.blocks_to_swap)
+        ? Math.max(0, Math.min(Math.trunc(previous.blocks_to_swap), maximum)) : previous.blocks_to_swap;
+      const enabled = maximum === 0 ? false : previous.enable_block_swap;
+      if (Object.is(count, previous.blocks_to_swap) && enabled === previous.enable_block_swap && previous.block_swap_h2d_only !== true) return previous;
+      return { ...previous, blocks_to_swap: count, enable_block_swap: enabled, block_swap_h2d_only: false };
+    });
+  }, [maximum, state.blocks_to_swap, state.enable_block_swap, state.block_swap_h2d_only, setState]);
+  return maximum;
+}
 
 export default function MossImageControls({ value, onChange }: { value?: MossImageOptions; onChange: (value: MossImageOptions) => void }) {
   const { modelInfo, generationDefaults } = useStartup();

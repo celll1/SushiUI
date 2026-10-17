@@ -81,6 +81,23 @@ class MossImageMixin:
             add_warning(message,code=code)
         session=make_session(lora_manager._resolve_lora_path,warn,base_latent=getattr(self,'base_latent_identity',None))
         control=None
+        conductor=None
+        from core.models.moss_image.block_offload import generation_swap_settings,setup_generation_block_swap
+        try:swap_settings=generation_swap_settings(model,values,device)
+        except ValueError as exc:raise ValidationError(str(exc)) from exc
+        params['moss_image_actual']['block_swap']=dict(enabled=False,blocks_to_swap=0)
+        def finish_swap():
+            nonlocal conductor
+            if conductor is not None:
+                from dataclasses import asdict
+                stats=conductor.get_memory_stats()
+                params['moss_image_actual']['block_swap']=dict(enabled=True,
+                    blocks_to_swap=stats['blocks_to_swap'],ring_size=stats['ring_size'],
+                    use_pinned_memory=swap_settings['use_pinned_memory'],transfers=asdict(stats['transfers']),
+                    cpu_master_bytes=sum(value.numel()*value.element_size() for planes in conductor.store.masters.values() for value in planes.values()),
+                    pinned_host_bytes=sum(value.numel()*value.element_size() for planes in conductor.store.masters.values() for value in planes.values() if value.is_pinned()))
+                conductor.cleanup()
+                conductor=None
         try:
             from core.models.moss_image.topology_adapter import load_session
             load_session(session,values.get('loras'),model,component(model))
@@ -122,7 +139,8 @@ class MossImageMixin:
                     mask=torch.from_numpy(np.array(mask_image,dtype=np.float32)/255)[None,None]
                     mask=torch.nn.functional.interpolate(mask,size=source.shape[-2:],mode='bilinear',align_corners=False).to(device).repeat(batch,1,1,1)
             cancel()
-            model.to(device)
+            conductor=setup_generation_block_swap(model,swap_settings,device)
+            if conductor is None:model.to(device)
             if control is not None:control.to(device)
             scheduler=MOSSImageScheduler(shift=options['shift'])
             def progress(index,total,clean):
@@ -140,6 +158,7 @@ class MossImageMixin:
                 slg_scale=options['slg_scale'],slg_start=options['slg_start'],slg_stop=options['slg_stop'],
                 source=source,strength=strength,mask=mask,progress=progress,cancel_check=cancel,
                 before_step=before_step,**extra)
+            finish_swap()
             model.to('cpu')
             cancel()
             vae.to(device)
@@ -149,10 +168,15 @@ class MossImageMixin:
             if mask_image is not None:images=[Image.composite(image,init_image,mask_image) for image in images]
             return images,seed,seed
         finally:
-            session.release()
-            if control is not None:control.to('cpu')
-            for item in (model,te,vae):item.to('cpu')
+            cleanup=[finish_swap,session.release]
+            if control is not None:cleanup.append(lambda:control.to('cpu'))
+            cleanup.extend(lambda item=item:item.to('cpu') for item in (model,te,vae))
+            failures=[]
+            for operation in cleanup:
+                try:operation()
+                except Exception as exc:failures.append(exc)
             if device.type=='cuda':torch.cuda.empty_cache()
+            if failures:raise RuntimeError('MOSS generation cleanup failed') from failures[0]
 
     def _generate_txt2img_moss_image(self,params,progress_callback=None,step_callback=None):
         return self._moss_image_run(params,progress_callback,step_callback)

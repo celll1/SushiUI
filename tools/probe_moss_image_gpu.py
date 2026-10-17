@@ -31,8 +31,18 @@ def main():
     parser.add_argument('--lora',type=Path)
     parser.add_argument('--control',type=Path)
     parser.add_argument('--control-image',type=Path)
+    parser.add_argument('--blocks-to-swap',type=int)
+    parser.add_argument('--block-swap-ring-size',type=int)
+    parser.add_argument('--pinned-memory',action='store_true')
+    parser.add_argument('--reference-receipt',type=Path)
     args=parser.parse_args()
     if bool(args.control)!=bool(args.control_image):raise ValueError('Supply both Control artifact and condition image')
+    reference=json.loads(args.reference_receipt.read_text(encoding='utf-8')) if args.reference_receipt else None
+    if reference is not None:
+        for key,value in dict(prompt=args.prompt,seed=args.seed,steps=args.steps,size=args.size).items():
+            if reference.get(key)!=value:raise ValueError('Reference recipe mismatch: '+key)
+        if args.lora or args.control or reference.get('lora') or reference.get('actual',{}).get('controls'):
+            raise ValueError('Reference hash comparison currently requires an unadapted base')
     before=owner_state()
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'backend'))
     import torch
@@ -56,10 +66,13 @@ def main():
     records=[]
     def progress(step,steps,*rest):
         owner_state()
-        records.append(dict(step=step,total=steps))
+        records.append(dict(step=step,total=steps,allocated=torch.cuda.memory_allocated()))
         print(f'step {step}/{steps}',flush=True)
     params=image_defaults_for_arch('moss_image')
     params.update(prompt=args.prompt,width=args.size,height=args.size,steps=args.steps,seed=args.seed)
+    if args.blocks_to_swap is not None:params.update(enable_block_swap=True,blocks_to_swap=args.blocks_to_swap)
+    if args.block_swap_ring_size is not None:params['block_swap_ring_size']=args.block_swap_ring_size
+    if args.pinned_memory:params['use_pinned_memory']=True
     if args.lora:params['loras']=[dict(path=str(args.lora.resolve()),strength=1.)]
     if args.control:
         from PIL import Image
@@ -79,10 +92,17 @@ def main():
             path=output/f'image_{index:02d}.png'
             image.save(path)
             paths.append(dict(file=path.name,sha256=hashlib.sha256(path.read_bytes()).hexdigest(),width=image.width,height=image.height))
+        reference_match=None
+        if reference is not None:
+            if reference.get('provenance')!=components.get('provenance'):raise ValueError('Reference model provenance differs')
+            for key in ('options','cfg_scale','sampler'):
+                if reference.get('actual',{}).get(key)!=params['moss_image_actual'].get(key):raise ValueError('Reference effective recipe differs: '+key)
+            reference_match=paths==reference.get('images')
+            if not reference_match:raise RuntimeError('Official streamed image does not match reference PNG hashes')
         receipt=dict(scope='official packed DiT+Qwen TE production MOSS mixin standalone GPU generation; not live REST/UI',
             provenance=components.get('provenance'),prompt=args.prompt,seed=seed,ancestral_seed=ancestral,
             model_type=ModelLoader.detect_model_type(args.checkpoint),steps=args.steps,size=args.size,
-            actual=params.get('moss_image_actual'),images=paths,progress=records,
+            actual=params.get('moss_image_actual'),images=paths,progress=records,reference_png_hashes_match=reference_match,
             lora=None if args.lora is None else args.lora.name,
             topology_restored=getattr(components['transformer'],'_residual_unet_spec',None) is None,
             structural_modules_restored=not hasattr(components['transformer'],'rewiring_preservation'),

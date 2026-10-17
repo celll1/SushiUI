@@ -105,6 +105,9 @@ def test_detection_schema_defaults_transport_and_sampler(manager,tmp_path,monkey
                 assert response.status_code==200,response.text
                 return response.json()
         return asyncio.run(get())
+    from api.arch_capabilities import ARCH_UNSUPPORTED
+    for feature in ('block_swap','block_swap_pinned_memory','block_swap_ring_size'):
+        assert feature not in ARCH_UNSUPPORTED.get('moss_image',{})
     defaults=get_json('/api/v1/schema/generation-defaults')
     assert defaults['image_arch_overlays']['moss_image']=={'steps':50,'cfg_scale':3.}
     for mode in ('txt2img','img2img','inpaint','outpaint'):

@@ -2523,6 +2523,7 @@
       "status": "conditional_block_swap",
       "assessment": "CUDA mutable joint-block transfers; checkpointing, fused-backward optimizer and GAS1 required. Native, parent and plain residual grids; Full/LoRA/Control and native/parent FP32 ReLoRA. Swapped tails always checkpoint. Pinned/ring1/2, packed LoRA, previews and continuation tested on tiny CUDA. H2D-only, EMA, gated teacher replay and optimizer groups refused; official-weight throughput pending.",
       "consumer_candidates": [
+        "backend/core/models/moss_image/block_offload.py:35",
         "backend/core/models/moss_image/training_options.py:90",
         "backend/core/training/base_trainer.py:1490",
         "backend/core/training/base_trainer.py:15829",
@@ -2542,6 +2543,7 @@
       "status": "conditional_block_swap",
       "assessment": "CUDA mutable joint-block transfers; checkpointing, fused-backward optimizer and GAS1 required. Native, parent and plain residual grids; Full/LoRA/Control and native/parent FP32 ReLoRA. Swapped tails always checkpoint. Pinned/ring1/2, packed LoRA, previews and continuation tested on tiny CUDA. H2D-only, EMA, gated teacher replay and optimizer groups refused; official-weight throughput pending.",
       "consumer_candidates": [
+        "backend/core/models/moss_image/block_offload.py:39",
         "backend/core/training/train_runner.py:3472",
         "backend/core/training/train_runner.py:4361",
         "backend/core/training/training_config.py:461"
@@ -2729,6 +2731,7 @@
       "status": "conditional_block_swap",
       "assessment": "CUDA mutable joint-block transfers; checkpointing, fused-backward optimizer and GAS1 required. Native, parent and plain residual grids; Full/LoRA/Control and native/parent FP32 ReLoRA. Swapped tails always checkpoint. Pinned/ring1/2, packed LoRA, previews and continuation tested on tiny CUDA. H2D-only, EMA, gated teacher replay and optimizer groups refused; official-weight throughput pending.",
       "consumer_candidates": [
+        "backend/core/models/moss_image/block_offload.py:38",
         "backend/core/models/moss_image/training_options.py:99",
         "backend/core/training/base_trainer.py:2756",
         "backend/core/training/train_runner.py:495",

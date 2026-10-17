@@ -38,7 +38,7 @@ import MingPartitionControls from "../common/MingPartitionControls";
 import AnimaPartitionControls from "../common/AnimaPartitionControls";
 import { imageDefaultsArchKey } from "@/utils/archConstraints";
 import MingOutputGroups from "../common/MingOutputGroups";
-import MossImageControls from "../common/MossImageControls";
+import MossImageControls, { useMossImageBlockSwap } from "../common/MossImageControls";
 import MingLayerControls from "../common/MingLayerControls";
 import ImageViewer from "../common/ImageViewer";
 import PostEditControls from "../common/PostEditControls";
@@ -630,6 +630,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
   const [outpaintControlNetModels, setOutpaintControlNetModels] = useState<Array<{ path: string; name: string }>>([]);
   const [isMounted, setIsMounted] = useState(false);
   const [isInitialLoad, setIsInitialLoad] = useState(true);
+  const mossSwapMaximum = useMossImageBlockSwap(modelInfo, params, setParams);
   const currentModelInfo = modelInfo ? { loaded: true, model_info: modelInfo } : null;
   // Drop a persisted unet_quantization the loaded architecture does not offer
   // (e.g. fp8_e4m3fn carried over onto a krea2 model): otherwise the <select>
@@ -4247,10 +4248,10 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                       <div className="space-y-3 mt-2 p-3 bg-blue-900/20 border border-blue-600/30 rounded-lg">
                         <Slider
                           label="Blocks to Swap"
-                          min={1}
-                          max={29}
+                          min={mossSwapMaximum === undefined ? 1 : 0}
+                          max={mossSwapMaximum ?? 29}
                           step={1}
-                          value={params.blocks_to_swap || 20}
+                          value={params.blocks_to_swap ?? 20}
                           onChange={(e) => setParams({ ...params, blocks_to_swap: parseInt(e.target.value) })}
                         />
                         <div className="flex items-center gap-2">

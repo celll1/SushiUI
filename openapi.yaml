@@ -16034,11 +16034,11 @@ components:
         enable_block_swap:
           type: boolean
           default: false
-          description: "Enable CPU/GPU block swap offloading for the diffusion backbone."
+          description: "Enable CPU/GPU block swap offloading for the diffusion backbone. MOSS uses immutable trailing joint-block streaming for all four image operations, after installing LoRA/U-Net state; Control remains supported. CUDA is required for nonzero streaming."
         blocks_to_swap:
           type: integer
           default: 20
-          description: "Number of transformer/U-Net blocks to offload to CPU when block swap is enabled."
+          description: "Number of transformer/U-Net blocks to offload to CPU when block swap is enabled. MOSS requires a nonnegative count below native depth (official 42-block weights: 0-41); zero disables streaming. Effective count, ring and transfer statistics are recorded in moss_image_actual.block_swap."
           example: 20
         use_pinned_memory:
           type: boolean

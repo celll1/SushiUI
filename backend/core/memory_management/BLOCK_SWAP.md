@@ -20,8 +20,14 @@ streams frozen base bundles while adapters stay resident, and full fine-tuning
 writes updated bundles back. Its phase evictor may additionally manage the
 layers left resident by block swap.
 
-MOSS generation retains phase offload; its generation block-streaming port is
-still pending. Other generation architectures use the common immutable engine.
+MOSS generation combines phase offload with immutable joint-block streaming through
+`FrozenModuleOffloadConductor`. It installs after LoRA/structural adapters and
+cleans up before adapter rollback, covering all four image operations and
+native/gated/parent grids. CUDA and a count below native depth are required;
+zero is a no-op. Official SFT 1024px/50-step generation with 32 swapped blocks
+produced the resident PNG hash; the text-encoder phase still sets whole-run peak
+memory. See `docs/audits/MOSS_IMAGE_GPU_GENERATION_2026_10.md`.
+Other supported generation architectures use the common immutable engine.
 SD1.5/SDXL stream top-level U-Net stages;
 Krea 2 and ACE-Step stream their native block/layer lists; SenseNova streams
 branch-qualified MoT layers; MiniMax Music 3 independently streams its AR and

@@ -70,6 +70,9 @@ for (const panel of ['Txt2Img', 'Img2Img', 'Inpaint', 'Outpaint']) {
     assert.match(body, /moss_image_options: undefined/);
     assert.match(body, /<MossImageControls value=\{params\.moss_image_options\}/);
     assert.match(body, /modelInfo\.type !== "moss_image"/);
+    assert.match(body, /max=\{mossSwapMaximum \?\? 29\}/);
+    assert.match(body, /min=\{mossSwapMaximum === undefined \? 1 : 0\}/);
+    assert.match(body, /value=\{params\.blocks_to_swap \?\? 20\}/);
     if (panel !== 'Outpaint') assert.match(body, /moss_image_options: mainParams\.moss_image_options/);
   });
 }
@@ -81,4 +84,37 @@ test('gallery replay and effective MOSS metadata remain reachable', () => {
   const body = fs.readFileSync(path.join(root, 'src/components/viewer/ImageGrid.tsx'), 'utf8');
   assert.match(body, /target\.moss_image_options/);
   assert.match(body, /selectedImage\.parameters\?\.moss_image_actual/);
+});
+
+
+test('MOSS streaming follows loaded depth and clears stale unsupported mode', () => {
+  function normalize(info, initial) {
+    let state = initial;
+    const module = { exports: {} };
+    vm.runInNewContext(result.outputText, { module, exports: module.exports, require: name => {
+      if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx };
+      if (name === 'react') return { useEffect: effect => effect() };
+      if (name === '@/contexts/StartupContext') return {};
+      throw Error(name);
+    } });
+    const maximum = module.exports.useMossImageBlockSwap(info, state, update => { state = update(state); });
+    return { maximum, state };
+  }
+  const initial = { blocks_to_swap: 60, enable_block_swap: true, block_swap_h2d_only: true, prompt: 'keep me' };
+  const bounded = normalize({ type: 'moss_image', main_blocks: 42 }, initial);
+  assert.equal(bounded.maximum, 41);
+  assert.equal(bounded.state.blocks_to_swap, 41);
+  assert.equal(bounded.state.block_swap_h2d_only, false);
+  assert.equal(bounded.state.prompt, initial.prompt);
+  assert.equal(initial.blocks_to_swap, 60);
+  const single = normalize({ type: 'moss_image', main_blocks: 1 }, initial);
+  assert.equal(single.state.enable_block_swap, false);
+  assert.equal(single.state.blocks_to_swap, 0);
+  for (const info of [undefined, { type: 'sdxl', main_blocks: 42 }, { type: 'moss_image' }]) {
+    const untouched = normalize(info, initial);
+    assert.equal(untouched.maximum, undefined);
+    assert.equal(untouched.state, initial);
+  }
+  const valid = { blocks_to_swap: 3, enable_block_swap: true };
+  assert.equal(normalize({ type: 'moss_image', main_blocks: 42 }, valid).state, valid);
 });

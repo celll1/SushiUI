@@ -390,7 +390,7 @@ def _add_training_feature_unsupported(arch: str, feature: str, reason: str,
     TRAINING_FEATURE_UNSUPPORTED.setdefault(arch, {})[feature] = entry
 
 
-for _feature in ("fused_optimizer_groups","reference_images","text_encoder_training","repa"):
+for _feature in ("fused_optimizer_groups","reference_images","text_encoder_training"):
     _add_training_feature_unsupported('moss_image',_feature,'MOSS native training does not implement this feature')
 
 assert set(CONCEPT_ORDER_SUPPORT) == set(TRAINING_DECLARED_ARCHS), (
@@ -1541,7 +1541,7 @@ for _a, _marker in _REPA_REFUSAL_MARKERS.items():
 
 for _a in sorted(TRAINING_DECLARED_ARCHS
                  - {"minit2i", "anima", "lens", "krea2", "ideogram4", "sensenova",
-                    "sd15", "sdxl", "sensenova_sdxl_chimera"}):
+                    "sd15", "sdxl", "sensenova_sdxl_chimera", "moss_image"}):
     _add_training_feature_unsupported(
         _a, "repa",
         _REPA_UNSUPPORTED_REASONS.get(_a) or

@@ -2928,6 +2928,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 />
                 <span className="text-sm text-gray-300">REPA (Representation Alignment)</span>
               </label>
+              {isMossImageModel && <p className="text-xs text-gray-500">
+                MOSS aligns the selected joint block’s image grid with a frozen pixel teacher,
+                including parent/coarse U-Net grids. Continuation requires the matching projector
+                sidecar and teacher. Fine-tuning quality and convergence remain experimental.
+              </p>}
               <div>
                 <label className="block text-xs text-gray-400 mb-1">Profile calls (0 = off)</label>
                 <input

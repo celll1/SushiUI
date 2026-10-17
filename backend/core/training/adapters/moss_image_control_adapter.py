@@ -27,11 +27,14 @@ class MossImageControlAdapter(BaseControlNetAdapter):
         return control.train()
 
     def setup_trainable_parameters(self,controlnet):
+        from core.training.repa import projector_param_groups
         return [dict(params=list(controlnet.parameters()),lr=self.trainer.unet_lr,
-            name='controlnet',component='controlnet')]
+            name='controlnet',component='controlnet')]+projector_param_groups(self.trainer,label='MOSS Control')
 
     def save_checkpoint(self,controlnet,step,epoch,output_path):
         controlnet.save(output_path,step=step,epoch=epoch,extra_metadata={'moss_training_base_sha256':self.base_digest})
+        from core.training.repa import save_projector_sidecar
+        save_projector_sidecar(self.trainer,output_path,label='MOSS Control')
 
     def load_checkpoint(self,controlnet,checkpoint_path):
         return self._load(controlnet,checkpoint_path,resuming=True)
@@ -47,6 +50,9 @@ class MossImageControlAdapter(BaseControlNetAdapter):
         if (restored.rank,restored.conditioning_channels)!=(controlnet.rank,controlnet.conditioning_channels):
             raise ValueError('MOSS Control resume rank/conditioning channels differ from this run')
         controlnet.load_state_dict(restored.state_dict(),strict=True)
+        if resuming:
+            from core.models.moss_image.repa import restore
+            restore(self.trainer,checkpoint_path)
         return int(metadata.get('step','0'))
 
     def controlnet_forward(self,*args,**kwargs):

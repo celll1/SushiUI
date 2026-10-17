@@ -593,6 +593,11 @@ class BaseLoRAAdapter(ABC):
         # Training-only state, next to the checkpoint rather than inside it: the
         # inference loader must not see the projector.
         save_projector_sidecar(self.trainer, output_path, label=type(self).__name__)
+        self.after_checkpoint_saved(lora_layers,step,epoch,output_path)
+
+    def after_checkpoint_saved(self,lora_layers,step,epoch,output_path):
+        """Architecture-owned companions follow the common adapter/projector save."""
+        pass
 
 
 class BaseFullParameterAdapter(ABC):

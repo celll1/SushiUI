@@ -374,7 +374,7 @@ class ControlNetTrainer(BaseTrainer):
         if self.controlnet_type == "standard":
             candidates = [p for p in self.output_dir.glob(f"{self.run_name}_controlnet_step_*") if p.is_dir()]
         else:
-            candidates = list(self.output_dir.glob(f"{self.run_name}_lllite_step_*.safetensors"))
+            candidates = [p for p in self.output_dir.glob(f"{self.run_name}_lllite_step_*.safetensors") if not p.name.endswith(".repa.safetensors")]
         steps = []
         for p in candidates:
             m = re.search(r"_step_(\d+)", p.stem)
@@ -518,7 +518,7 @@ class ControlNetTrainer(BaseTrainer):
         if self.controlnet_type == "standard":
             candidates = [p for p in self.output_dir.glob(f"{self.run_name}_controlnet_step_*") if p.is_dir()]
         else:
-            candidates = [p for p in self.output_dir.glob(f"{self.run_name}_lllite_step_*.safetensors") if p.is_file()]
+            candidates = [p for p in self.output_dir.glob(f"{self.run_name}_lllite_step_*.safetensors") if p.is_file() and not p.name.endswith(".repa.safetensors")]
 
         def get_step(path):
             m = re.search(r"_step_(\d+)", path.stem if path.is_file() else path.name)
@@ -538,6 +538,9 @@ class ControlNetTrainer(BaseTrainer):
                     shutil.rmtree(entry, ignore_errors=True)
                 else:
                     self._safe_unlink(entry)
+                    from core.training.repa import repa_sidecar_path
+                    projector=Path(repa_sidecar_path(str(entry)))
+                    if projector.is_file():self._safe_unlink(projector)
             except Exception as e:
                 print(f"{self.log_prefix} WARNING: could not delete {entry.name} ({e}); leaving it (non-fatal)")
 

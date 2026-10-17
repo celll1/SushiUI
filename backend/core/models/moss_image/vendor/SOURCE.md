@@ -29,3 +29,8 @@ retains native execution. See `docs/audits/MOSS_IMAGE_NAG_2026_10.md`.
 The joint execution seam supports local per-trajectory Spectrum/FBCache hooks.
 No-cache native operations remain unchanged; temporary overrides restore on
 failure/cancellation. See `docs/audits/MOSS_IMAGE_ACCELERATION_2026_10.md`.
+
+Training REPA captures image-first joint outputs after native checkpoint calls;
+per-training-forward contexts exclude guidance null, preservation and skip replay.
+Actual coarse/parent geometry and projector continuation are documented in
+`docs/audits/MOSS_IMAGE_REPA_2026_10.md`.

@@ -69,8 +69,7 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
             return export_cumulative(self,lora_layers)
         return super().export_state_dict(lora_layers)
 
-    def save_checkpoint(self,lora_layers,step,epoch,output_path):
-        super().save_checkpoint(lora_layers,step,epoch,output_path)
+    def after_checkpoint_saved(self,lora_layers,step,epoch,output_path):
         if getattr(self.trainer,'_moss_relora_history',None):
             from core.models.moss_image.relora import save_resume
             save_resume(self,lora_layers,output_path)

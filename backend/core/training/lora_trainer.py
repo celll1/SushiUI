@@ -314,7 +314,9 @@ class LoRATrainer(BaseTrainer):
             if not hasattr(self,'relora_merge_every'):
                 raise ValueError('Merged MOSS ReLoRA checkpoints require the ReLoRA trainer for continuation')
             from core.models.moss_image.relora import restore_resume
-            return restore_resume(self,checkpoint_path,metadata)
+            step=restore_resume(self,checkpoint_path,metadata)
+            self.arch.restore_repa_checkpoint(self,checkpoint_path)
+            return step
 
         if getattr(self, "is_yue2", False):
             from core.training.ops.yue2_ops import YUE2_TRAINING_PROTOCOL_VERSION
@@ -554,5 +556,7 @@ class LoRATrainer(BaseTrainer):
         if "rewiring_modules" in self.lora_layers:
             from core.rewiring.provenance import restore_record
             restore_record(self.transformer, hybrid_record)
+        restore_aux=getattr(getattr(self,'arch',None),'restore_repa_checkpoint',None)
+        if callable(restore_aux):restore_aux(self,checkpoint_path)
         print(f"{self.log_prefix} Loaded LoRA checkpoint from step {step}")
         return step

@@ -47,9 +47,10 @@ PRE_FIX_COMMIT = "c6292216"  # the batch loop as it was before this fix
 
 BASE_TRAINER_SRC = (REPO / "backend" / "core" / "training" / "base_trainer.py").read_text(
     encoding="utf-8")
-PRE_FIX_SRC = subprocess.run(
+_PRE_FIX_RESULT = subprocess.run(
     ["git", "show", f"{PRE_FIX_COMMIT}:backend/core/training/base_trainer.py"],
-    cwd=REPO, capture_output=True, text=True, encoding="utf-8", check=True).stdout
+    cwd=REPO, capture_output=True, text=True, encoding="utf-8", check=False)
+PRE_FIX_SRC = _PRE_FIX_RESULT.stdout if _PRE_FIX_RESULT.returncode == 0 else None
 
 
 
@@ -147,16 +148,23 @@ _TEACHER_CALL = {
 }
 
 
-def test_the_mirror_matches_both_sources():
-    """`_drive_item` is only evidence while it matches the real loop."""
-    for src, key in ((BASE_TRAINER_SRC, "current"), (PRE_FIX_SRC, "prefix")):
-        assert src.count(_HANDOVER[key]) == 1
-        assert src.count("                                        _repa_decoded_image = image\n") == 1
-        assert "image = Image.open(BytesIO(_danb_b))" in src
-        assert _TEACHER_CALL[key] in src
-    # ... and while the two differ only in that guard.
-    assert _HANDOVER["current"] not in PRE_FIX_SRC
+def _assert_source_mirror(src,key):
+    assert src.count(_HANDOVER[key]) == 1
+    assert src.count("                                        _repa_decoded_image = image\n") == 1
+    assert "image = Image.open(BytesIO(_danb_b))" in src
+    assert _TEACHER_CALL[key] in src
+
+
+def test_the_mirror_matches_live_source():
+    _assert_source_mirror(BASE_TRAINER_SRC,"current")
     assert _HANDOVER["prefix"] not in BASE_TRAINER_SRC
+
+
+def test_the_mirror_matches_pinned_historical_source():
+    if PRE_FIX_SRC is None:
+        pytest.skip(f"Historical Git object {PRE_FIX_COMMIT} is absent; live source remains verified")
+    _assert_source_mirror(PRE_FIX_SRC,"prefix")
+    assert _HANDOVER["current"] not in PRE_FIX_SRC
 
 
 def _drive_item(trainer, item, strategy="resize", *, repa_active=True,

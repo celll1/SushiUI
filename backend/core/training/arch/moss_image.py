@@ -71,6 +71,21 @@ class MossImageArchHandler(ArchHandler):
         from core.training.ops.moss_image_ops import setup_attention_backend
         return setup_attention_backend(trainer)
 
+    repa_sidecar_required=True
+
+    def repa_tap(self,trainer):
+        from core.training.repa import RepaTapPoint
+        model=getattr(trainer.transformer,'module',trainer.transformer)
+        return RepaTapPoint(model,int(model.config.dim),len(model.layers))
+
+    def repa_checkpoint_metadata(self,trainer,checkpoint_path):
+        from core.models.moss_image.repa import metadata
+        return metadata(trainer,checkpoint_path)
+
+    def restore_repa_checkpoint(self,trainer,checkpoint_path):
+        from core.models.moss_image.repa import restore
+        restore(trainer,checkpoint_path)
+
     def depth_blocks(self,trainer):return trainer.transformer.layers
 
     def encode_prompt(self,trainer,prompt,*,requires_grad=False):

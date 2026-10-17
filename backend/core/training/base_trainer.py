@@ -1826,7 +1826,7 @@ def _list_checkpoint_entries(
             continue
         entries.append(p)
     for p in output_dir.glob("*_step_*.safetensors"):
-        if _is_shard_member(p.name) or _is_provisional_shard(p.name):
+        if p.name.endswith(".repa.safetensors") or _is_shard_member(p.name) or _is_provisional_shard(p.name):
             continue
         if _is_excluded(p.name):
             continue
@@ -1847,7 +1847,8 @@ def _interrupted_save_steps(output_dir: Path) -> Dict[int, int]:
 def _checkpoint_member_files(entry_path: Path) -> List[Path]:
     """All on-disk files that make up a checkpoint entry (delete as a unit).
 
-    Single-file entry includes its optional MOSS resume companion. Shard-index entry -> the index plus every
+    Single-file entries include optional MOSS resume and REPA projector companions.
+    Shard-index entry -> the index plus every
     distinct shard listed in its ``weight_map`` (read from the index), falling
     back to the ``<stem>-NNNNN-of-NNNNN.safetensors`` glob for orphan tolerance.
     """
@@ -1857,9 +1858,12 @@ def _checkpoint_member_files(entry_path: Path) -> List[Path]:
     name = entry_path.name
     if not name.endswith(_INDEX_SUFFIX):
         companion = entry_path.with_suffix('.moss-resume')
-        return [entry_path, companion] if companion.is_file() else [entry_path]
+        projector=entry_path.parent / f"{_checkpoint_aux_base(entry_path)}.repa.safetensors"
+        return [entry_path]+[path for path in (companion,projector) if path.is_file()]
 
     files: List[Path] = [entry_path]
+    projector=entry_path.parent / f"{_checkpoint_aux_base(entry_path)}.repa.safetensors"
+    if projector.is_file():files.append(projector)
     directory = entry_path.parent
     seen: set = set()
     try:
@@ -3340,6 +3344,9 @@ class BaseTrainer(ABC):
         # corruption fallback) has finished, the arch handler that owns the tap
         # is bound, and no optimizer exists yet.
         self._setup_repa()
+        restore_aux=getattr(self.arch,'restore_repa_checkpoint',None)
+        if self._loaded_checkpoint_path and callable(restore_aux):
+            restore_aux(self,self._loaded_checkpoint_path)
 
     def _load_model_components(self):
         """Load model components (dispatcher for different model types)."""

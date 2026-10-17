@@ -85,7 +85,7 @@ def configure_training_topology(model,config,*,resuming=False,pending_adapter_re
         resume_spec=resume_spec,install=install)
 
 
-def run_joint(model,hidden,rope,modulation,height,width,skip_layers,*,control=None,control_features=None,control_strength=1.,attention_context=None):
+def run_joint(model,hidden,rope,modulation,height,width,skip_layers,*,control=None,control_features=None,control_strength=1.,attention_context=None,repa_sample=0):
     from core.rewiring.runtime import run_rewired_stream
     spec=validate_topology_identity(model._residual_unet_spec,model)
     count=height*width;prefix=hidden.shape[1]-count
@@ -108,6 +108,8 @@ def run_joint(model,hidden,rope,modulation,height,width,skip_layers,*,control=No
             from torch.utils.checkpoint import checkpoint
             result=checkpoint(layer,native,current_rope,modulation,use_reentrant=False,**layer_kwargs)
         else:result=layer(native,current_rope,modulation,**layer_kwargs)
+        from .repa import record as record_repa
+        record_repa(model,repa_sample,index,result,height,width)
         images=value.shape[1]-prefix
         return torch.cat((result[:,images:],result[:,:images]),1)
     common=dict(preservation=getattr(model,'rewiring_preservation',None),owner=model,context_image_first=True,context_sequence_axis=1)

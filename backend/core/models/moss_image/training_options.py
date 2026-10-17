@@ -4,7 +4,7 @@ from api.param_defaults import TRAINING_DEFAULTS as D
 
 # These controls have no consumer in the native MOSS loss or component stack.
 UNCONNECTED_FLAGS=('train_text_encoder','train_image_encoder','train_vision_encoder','use_reference_images',
-    'repa_enable','tread_enable','blockskip_enable','dit_partition_training_enabled',
+    'tread_enable','blockskip_enable','dit_partition_training_enabled',
     'dit_partition_global_adapter_enabled','qwen_partition_training_enabled',
     'qwen_partition_global_adapter_enabled','qwen_cfg_null_sigma_schedule')
 
@@ -33,6 +33,8 @@ def checkpoint_block_count(config,depth=None):
 
 def preflight_training(config,*,method):
     method='full_finetune' if method=='full' else method
+    from .repa import validate as validate_repa
+    validate_repa(config)
     if method not in {'lora','full_finetune','relora','controlnet'}:
         raise ValueError(f'MOSS {method} training is not connected; use LoRA or full fine-tuning')
     from core.adapters.capability import adapter_training_refusal_reason

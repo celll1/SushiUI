@@ -124,3 +124,17 @@ test('MOSS debug and paired-diagnostic presets preserve disabled cadence and pix
   const restored=params.presetConfigToParams(input),transported=params.passThroughParams(restored);
   for(const [key,value] of Object.entries(input))assert.equal(transported[key],value,key);
 });
+
+test('MOSS REPA presets and transport retain all eleven controls and zero values',()=>{
+  const input={repa_enable:true,repa_encoder_source:'siglip2',repa_tagger_model_dir:'tagger',repa_siglip2_repo:'local/teacher',repa_align_depth:0,repa_weight:0,repa_proj_lr_factor:0,repa_encoder_resolution:0,repa_target_source:'pixel',repa_latent_stem_path:'',repa_profile_steps:0};
+  const restored=params.presetConfigToParams(input),transported=params.passThroughParams(restored);
+  for(const [key,value] of Object.entries(input)){
+    assert.ok(params.PARAM_KEYS.includes(key),key);
+    assert.equal(restored[key],value,key);
+    assert.equal(transported[key],value,key);
+  }
+  const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+  assert.match(form,/MOSS aligns the selected joint block/);
+  const compiled=ts.transpileModule(form,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX},reportDiagnostics:true});
+  assert.equal(compiled.diagnostics.filter(x=>x.category===ts.DiagnosticCategory.Error).length,0);
+});

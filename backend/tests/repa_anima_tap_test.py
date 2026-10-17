@@ -100,10 +100,12 @@ def _forward(model, inp):
 def _anima_trainer(model=None, **config):
     cfg = {"repa_enable": True, "repa_tagger_model_dir": "unused-because-stubbed"}
     cfg.update(config)
+    model=model if model is not None else _tiny_anima()
     return SimpleNamespace(
         config=cfg,
         arch=ARCH_REGISTRY["anima"](),
-        transformer=model if model is not None else _tiny_anima(),
+        transformer=model,
+        transformer_original=model,
         device=torch.device("cpu"),
         training_dtype=torch.float32,
         model_path="",
@@ -494,7 +496,7 @@ def test_a_full_finetune_save_pairs_the_projector_with_the_file_it_wrote(tmp_pat
 # ---------------------------------------------------------------------------
 
 _WIRED = {"minit2i", "anima", "lens", "krea2", "ideogram4", "sensenova",
-          "sd15", "sdxl", "sensenova_sdxl_chimera"}
+          "sd15", "sdxl", "sensenova_sdxl_chimera", "moss_image"}
 
 
 @pytest.mark.parametrize("arch", sorted(ARCH_REGISTRY))

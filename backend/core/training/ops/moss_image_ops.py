@@ -65,8 +65,13 @@ def train_step(trainer,ctx):
                 return forward(noisy[indices],sigma[indices]*1000,null,null_mask,indices)
         null_prediction=guidance.null_prediction(plan,noisy,forward_null)
     # Native inference passes scheduler time (1000*sigma), not the unit noise fraction.
-    with precision:
+    from core.models.moss_image.repa import capture as capture_repa
+    repa_active=bool(getattr(trainer,'repa_enable',False) and ctx.repa_pixels is not None)
+    with capture_repa(trainer.transformer,clean.shape[0],repa_active) as repa_capture, precision:
         prediction=forward(noisy,sigma*1000,embeds,mask)
+    if repa_active:
+        from core.training.repa import take_repa_tap
+        repa_tap=take_repa_tap(trainer)
     if not torch.isfinite(prediction).all():raise ValueError('MOSS training prediction is nonfinite')
     per_item=(prediction-target).square().flatten(1).mean(1)
     if plan is not None:
@@ -105,6 +110,10 @@ def train_step(trainer,ctx):
                 velocity_sign=MossImageArchHandler.velocity_sign,predicted_latent=_unpack_2x2(recovered),
                 main_loss=loss,gradient_reference=prediction)
         if auxiliary is not None:loss=loss+auxiliary
+    if repa_active:
+        from core.training.repa import apply_repa_loss
+        trainer._ensure_repa_on_device()
+        loss=apply_repa_loss(trainer,loss,repa_tap,ctx.repa_pixels,*repa_capture.grid)
     from core.models.moss_image.training_debug import capture
     capture(trainer,ctx,clean=clean,noisy=noisy,prediction=prediction,target=target,recovered=recovered,sigma=sigma,
         per_item=(1-weight)*per_item+weight*per_item_recon,reconstruction=per_item_recon,loss=loss,

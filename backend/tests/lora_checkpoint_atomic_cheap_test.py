@@ -32,6 +32,9 @@ def _trainer(layers):
     trainer.lora_rank = 2
     trainer.lora_alpha = 2
     trainer.lora_layers = layers
+    trainer.transformer = nn.Module()
+    trainer.transformer.config = {}
+    trainer.config = {}
     return trainer
 
 

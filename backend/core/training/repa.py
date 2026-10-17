@@ -599,7 +599,8 @@ def preprocess_for_repa(images_m1p1: torch.Tensor, size: int) -> torch.Tensor:
     SigLIP2 normalization is mean=std=0.5, i.e. exactly the [-1,1] range MiniT2I
     uses, so no channel re-normalization is required — only a spatial resize.
     """
-    x = images_m1p1
+    # Antialiased bicubic resize has no half-precision kernel.
+    x = images_m1p1.float() if images_m1p1.dtype in (torch.float16, torch.bfloat16) else images_m1p1
     if x.shape[-1] != size or x.shape[-2] != size:
         x = F.interpolate(x, size=(size, size), mode="bicubic", align_corners=False, antialias=True)
     return x.clamp(-1.0, 1.0)
@@ -775,7 +776,7 @@ _REPA_UNWIRED = (
     "forward that stashes the aligned hidden state. REPA is architecture-neutral "
     "by design, but each architecture is wired one at a time; 'minit2i', 'anima', "
     "'lens', 'krea2', 'ideogram4', 'sensenova', 'sd15', 'sdxl' and "
-    "'sensenova_sdxl_chimera' are wired today. "
+    "'sensenova_sdxl_chimera' and 'moss_image' are wired today. "
     "Either set repa_enable=false or wire {arch}'s tap first."
 )
 
@@ -1119,15 +1120,27 @@ def save_projector_sidecar(trainer, checkpoint_path, *, label: str) -> None:
     """
     if not repa_enabled(trainer):
         return
+    temporary = None
     try:
         from safetensors.torch import save_file as _save_file
         sib = repa_sidecar_path(checkpoint_path)
         sd = {k: v.detach().cpu().contiguous().float()
               for k, v in trainer.repa_projector.state_dict().items()}
-        _save_file(sd, sib)
+        hook=getattr(getattr(trainer,'arch',None),'repa_checkpoint_metadata',None)
+        metadata=hook(trainer,checkpoint_path) if callable(hook) else None
+        temporary = sib + ".tmp"
+        _save_file(sd, temporary, metadata=metadata)
+        os.replace(temporary, sib)
         print(f"[{label}] Saved REPA projector -> {sib}")
     except Exception as _e:
         print(f"[{label}] WARNING: REPA projector save failed: {_e}")
+        if getattr(getattr(trainer,'arch',None),'repa_sidecar_required',False):
+            raise RuntimeError('Required REPA projector sidecar save failed') from _e
+
+    finally:
+        if temporary and os.path.isfile(temporary):
+            try:os.unlink(temporary)
+            except OSError:pass
 
 
 

@@ -303,7 +303,7 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
                     from core.models.moss_image.residual_unet import run_joint
                     value = run_joint(self, value, rope, mod[index:index + 1], height, width, skip_layers,
                         control=control,control_features=None if control_features is None else control.select_batch(control_features,index),
-                        control_strength=control_strength,attention_context=attention_context)
+                        control_strength=control_strength,attention_context=attention_context,repa_sample=index)
                 else:
                     for layer_index, layer in enumerate(self.layers):
                         if layer_index not in skip_layers:
@@ -314,6 +314,8 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
                                 value = checkpoint(layer, value, rope, mod[index:index + 1], use_reentrant=False,**layer_kwargs)
                             else:
                                 value = layer(value, rope, mod[index:index + 1],**layer_kwargs)
+                            from core.models.moss_image.repa import record as record_repa
+                            record_repa(self,index,layer_index,value,height,width)
                 return value
             from core.models.moss_image.inference_cache import joint
             x=joint(self,index,x,x.shape[1]-height*width,execute_joint)

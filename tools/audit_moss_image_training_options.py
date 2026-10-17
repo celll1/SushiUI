@@ -69,6 +69,8 @@ def classify(key):
     if key=='output_dtype':return 'method_dependent','Full export honors output dtype; ordinary LoRA exports its master factor dtype.'
     if key=='min_snr_gamma':return 'not_applicable','Flow-velocity loss does not consume Min-SNR gamma; shared trainer reports this.'
     if key=='train_llm_adapter' or key.startswith(FOREIGN):return 'other_architecture','Foreign architecture control; not a MOSS capability.'
+    if key=='repa_latent_stem_path':return 'not_applicable','Existing distilled latent stems are SDXL-codec-bound. MOSS requires pixel teacher targets; a matching MOSS stem would need separate distillation and acceptance.'
+    if key.startswith('repa_'):return 'conditional_repa','Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. LoRA/Full/ReLoRA/Control projector optimizer/sidecar and strict matching continuation are connected. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.'
     if key.startswith(BLOCKED):return 'pending_or_refused','Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.'
     if key.startswith(('optimizer_','lr_','ema_','use_ema','learning_rate','max_grad_','fused_grad_','per_parameter_',
                        'grad_spike_','grad_timestep_','param_tracking','stratified_','res_','activation_',

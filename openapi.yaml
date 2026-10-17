@@ -28649,7 +28649,7 @@ components:
             Only architectures with a wired REPA tap accept this. Enabling it
             for any other architecture is REFUSED at trainer construction with
             the reason, never accepted and ignored. Currently wired: MiniT2I,
-            Anima, Lens, Krea 2, Ideogram 4, SenseNova U1.5, SD1.5, SDXL.
+            Anima, Lens, Krea 2, Ideogram 4, SenseNova U1.5, SD1.5, SDXL, Chimera and MOSS-Image.
             `GET /schema/arch-capabilities`
             carries the same fact as the `repa` training feature, so a client can
             hide the control rather than discover the refusal after queuing a run.
@@ -28658,8 +28658,14 @@ components:
             a token sequence, and the alignment target is that map's own grid.
             REPA was published for diffusion TRANSFORMERS (the paper above);
             applying it to a U-Net block is an extrapolation from it, not a
-            result that paper reports. A ControlNet run refuses: its forward
-            never reads the tap and its U-Net is frozen.
+            result that paper reports. Legacy SD ControlNet paths do not consume REPA.
+            MOSS supports LoRA/Full/FP32 ReLoRA and native Control. It captures the first
+            live image-first joint invocation at the selected depth, using each actual
+            native/parent/coarse grid and excluding text, guidance null and replay taps.
+            The projector is FP32 optimizer state with a separate checkpoint sidecar;
+            MOSS continuation requires matching teacher/tap/recipe and finite projector
+            tensors. Pixel targets are supported; existing latent stems are SDXL-bound.
+            MOSS fine-tuning quality/convergence gains remain unaccepted.
           example: false
         repa_profile_steps:
           type: 'integer'

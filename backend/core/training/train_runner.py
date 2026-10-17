@@ -1700,7 +1700,9 @@ def _prepare_training_process_config(
     if ModelLoader.detect_model_type(base_model_path)=='moss_image':
         from core.models.moss_image.training_options import preflight_training
         dtype=process_config.get('dtype',{})
+        control=network_config.get('controlnet',{}) if network_type=='controlnet' else {}
         preflight_training(dict(train_config,base_model_path=base_model_path,
+            **{('controlnet_type' if key=='type' else key):value for key,value in control.items()},
             weight_dtype=dtype.get('weight',TRAINING_DEFAULTS['weight_dtype']),
             lora_dtype=network_config.get('lora_dtype',TRAINING_DEFAULTS['lora_dtype'])),method=network_type)
     if ModelLoader.detect_model_type(base_model_path) == "anima":

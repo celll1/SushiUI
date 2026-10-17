@@ -23,6 +23,7 @@ import asyncio
 import httpx
 
 from api import routes
+from api.error_handlers import ValidationError
 from api.param_defaults import GENERATION_DEFAULTS,IMG2IMG_DEFAULTS,INPAINT_DEFAULTS,OUTPAINT_DEFAULTS,MOSS_IMAGE_OPTIONS
 from core.pipeline import DiffusionPipelineManager
 from core.model_loader import ModelLoader
@@ -210,3 +211,54 @@ def test_production_lora_strength_step_range_and_cancel_restoration(manager,tmp_
         manager.generate_txt2img(params(loras=[{'path':str(file),'strength':.8}]),progress_callback=progress)
     assert not any(isinstance(layer,(CompositeAdapterLayer,LoRALinearLayer))
                    for layer in manager.moss_image_components['transformer'].modules())
+
+def test_native_control_production_generation_metadata_and_cleanup(manager,tmp_path):
+    from core.models.moss_image.control import MossImageControl
+    from core.extensions.controlnet_manager import controlnet_manager
+    model=manager.moss_image_components['transformer']
+    control=MossImageControl(model.config,rank=2,conditioning_channels=4)
+    for block in control.blocks:torch.nn.init.normal_(block.up.weight,std=.2)
+    path=tmp_path/'native-control.safetensors';control.save(path)
+    assert controlnet_manager._is_valid_controlnet_file(path)
+    assert controlnet_manager.is_lllite_model(str(path))
+    assert controlnet_manager.get_controlnet_layers(str(path))==['MMB00','MMB01']
+    image=Image.new('RGB',(48,32),(40,100,180))
+    def configured(**changes):
+        config=dict(model_path=str(path),strength=1.,start_step=0,end_step=1000,is_lllite=True,**changes)
+        return params(controlnets=[config],controlnet_images=[dict(config,image=image)])
+    baseline=manager.generate_txt2img(params())[0][0].tobytes()
+    zero=configured();zero['controlnet_images'][0]['strength']=0.
+    assert manager.generate_txt2img(zero)[0][0].tobytes()==baseline
+    off=configured();off['controlnet_images'][0]['end_step']=0
+    assert manager.generate_txt2img(off)[0][0].tobytes()==baseline
+    disabled=configured(layer_weights={'MMB00':0.,'MMB01':0.})
+    assert manager.generate_txt2img(disabled)[0][0].tobytes()==baseline
+    values=configured()
+    changed=manager.generate_txt2img(values)[0][0].tobytes()
+    assert changed!=baseline
+    actual=values['moss_image_actual']['controls'][0]
+    assert actual['format']=='moss-image-control-v1' and len(actual['sha256'])==64
+    multiple=configured()
+    multiple['controlnets']*=2;multiple['controlnet_images']*=2
+    manager.generate_txt2img(multiple)
+    assert len(multiple['moss_image_actual']['controls'])==2
+    def cancel(*args):raise RuntimeError('control cancel')
+    with pytest.raises(RuntimeError,match='control cancel'):manager.generate_txt2img(configured(),step_callback=cancel)
+    assert manager.generate_txt2img(params())[0][0].tobytes()==baseline
+    for changes in (dict(layer_weights={'IN00':1.}),dict(prompt='separate'),dict(start_step=-1),dict(strength=float('nan'))):
+        values=configured();values['controlnet_images'][0].update(changes)
+        with pytest.raises(ValidationError):manager.generate_txt2img(values)
+    with pytest.raises(ValidationError):manager.generate_txt2img(params(controlnets=[{'model_path':str(path)}]))
+
+
+def test_control_item_defaults_and_decoder_follow_schema():
+    import base64,io
+    from api.schema_routes import get_generation_defaults
+    from api.param_defaults import CONTROLNET_ITEM_DEFAULTS
+    from api.generation_utils import process_controlnet_configs
+    defaults=routes.ControlNetConfig(model_path='control.safetensors').model_dump(exclude={'model_path'})
+    assert defaults==CONTROLNET_ITEM_DEFAULTS
+    assert asyncio.run(get_generation_defaults())['controlnet_item']==CONTROLNET_ITEM_DEFAULTS
+    buffer=io.BytesIO();Image.new('RGB',(32,32)).save(buffer,format='PNG')
+    records,*_=process_controlnet_configs([dict(model_path='control.safetensors',image_base64=base64.b64encode(buffer.getvalue()).decode())])
+    assert records[0]['start_step']==0 and records[0]['end_step']==1000

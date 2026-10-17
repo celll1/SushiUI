@@ -98,3 +98,25 @@ def test_native_control_backward_through_packed_frozen_dit(tmp_path):
         optimizer.step()
     assert all(torch.equal(before[key],value) for key,value in model.state_dict().items())
     assert all(value.grad is None for value in model.parameters())
+
+def test_control_stack_ranges_weights_and_fp32_compute():
+    from core.models.moss_image.control import MossControlStack
+    torch.manual_seed(7)
+    control=MossImageControl(CONFIG,rank=2,conditioning_channels=4)
+    for block in control.blocks:torch.nn.init.normal_(block.up.weight,std=.05)
+    images=torch.rand(1,3,16,32);tokens=torch.randn(1,7,32)
+    with torch.autocast(device_type=next(control.parameters()).device.type,dtype=torch.bfloat16):
+        features=control.encode(images,batch=1,height=1,width=2)
+        residual=control.image_residual(tokens[:,:2].bfloat16(),features,0)
+    assert features.dtype==residual.dtype==torch.float32
+    entries=[dict(control=control,strength=.5,start=500,end=1000,weights={1:0.}) for _ in range(2)]
+    stack=MossControlStack(entries)
+    features=stack.encode([images,images],batch=1,height=1,width=2)
+    assert torch.equal(stack.apply_block(tokens,features,0,1,2,1.),tokens)
+    stack.set_step(1,2)
+    features=stack.encode([images,images],batch=1,height=1,width=2)
+    result=stack.apply_block(tokens,features,0,1,2,1.)
+    native=control.apply_block(tokens,features[0],0,1,2,1.)
+    torch.testing.assert_close(result,native,atol=1e-6,rtol=1e-6)
+    assert torch.equal(result[:,2:],tokens[:,2:]) and not torch.equal(result,tokens)
+    assert torch.equal(stack.apply_block(tokens,features,1,1,2,1.),tokens)

@@ -18,7 +18,7 @@ def main():
     started=time.monotonic()
     with torch.device('cuda'):
         result=pytest.main(['-q',str(root/'backend/tests/moss_image_control_test.py'),'-x'])
-    receipt=dict(scope='tiny native FP32 MOSS Control image-only residual training, checkpointing on/off, strict artifact reload, native Euler/CFG/SLG and cancellation; public API/shared dataset/U-Net/official-weight Control acceptance remain pending',
+    receipt=dict(scope='tiny native FP32 MOSS Control image-only residual training, checkpointing on/off, strict artifact reload, Euler/CFG/SLG, cancellation, step/block gating and FP32 branch computation under autocast; HTTP/shared dataset/official weights are covered by separate probes; U-Net Control remains pending',
         pytest_exit=result,seconds=time.monotonic()-started,device=torch.cuda.get_device_name(),torch_version=torch.__version__,
         peak_allocated=torch.cuda.max_memory_allocated(),peak_reserved=torch.cuda.max_memory_reserved(),
         owner_before=before,owner_after=owner_state())

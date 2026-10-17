@@ -33,8 +33,8 @@ class MossImageMixin:
         options=normalize_options(values['moss_image_options'],depth=len(model.layers))
         if values['sampler']!='euler':raise ValidationError('MOSS currently accepts its native Euler sampler')
         if values['schedule_type']!='uniform':raise ValidationError('MOSS uses its shifted nearest-training-grid schedule')
-        if values.get('controlnets') or values.get('ref_images'):
-            raise ValidationError('MOSS control/reference generation integration is pending')
+        if values.get('ref_images'):
+            raise ValidationError('MOSS reference generation integration is pending')
         width,height,batch,steps=(values[key] for key in ('width','height','batch_size','steps'))
         if any(type(value) is not int or value<1 for value in (width,height,batch,steps)) or width%16 or height%16:
             raise ValidationError('MOSS dimensions/steps/batch must be positive integers; dimensions aligned to16')
@@ -70,6 +70,7 @@ class MossImageMixin:
             from api.generation_status import add_warning
             add_warning(message,code=code)
         session=make_session(lora_manager._resolve_lora_path,warn)
+        control=None
         try:
             from core.models.moss_image.topology_adapter import load_session
             load_session(session,values.get('loras'),model,component(model))
@@ -80,6 +81,12 @@ class MossImageMixin:
                 except ValueError as exc:raise ValidationError(str(exc)) from exc
                 params['dit_rewiring_actual']=dict(spec=topology,spec_sha256=digest(topology),kv_cache=False)
             else:params.pop('dit_rewiring_actual',None)
+            from core.models.moss_image.control_generation import prepare
+            try:
+                control,control_images,control_metadata=prepare(model,values.get('controlnet_images') or [],values.get('controlnets') or [],
+                    height=height,width=width,batch=batch)
+            except (ValueError,OSError,RuntimeError) as exc:raise ValidationError(str(exc)) from exc
+            if control is not None:params['moss_image_actual']['controls']=control_metadata
             if values['vae_tiling']:vae.enable_tiling()
             else:vae.disable_tiling()
             te_device='cpu' if values['cpu_text_encoding'] else device
@@ -106,18 +113,23 @@ class MossImageMixin:
                     mask=torch.nn.functional.interpolate(mask,size=source.shape[-2:],mode='bilinear',align_corners=False).to(device).repeat(batch,1,1,1)
             cancel()
             model.to(device)
+            if control is not None:control.to(device)
             scheduler=MOSSImageScheduler(shift=options['shift'])
             def progress(index,total,clean):
                 flat=clean.flatten(2).transpose(1,2)
                 if progress_callback is not None:progress_callback(index,total,flat,None,flat)
                 if step_callback is not None:step_callback(index,None,flat)
             generators=[torch.Generator('cpu').manual_seed(seed+i) for i in range(batch)]
+            def before_step(index,total):
+                session.set_step(index,total)
+                if control is not None:control.set_step(index,total)
+            extra={} if control is None else dict(control=control,control_images=control_images)
             latent=sample_latents(model,scheduler,positive,positive_mask,negative=negative,negative_mask=negative_mask,
                 height=height,width=width,steps=steps,cfg=cfg,generator=generators,
                 uncond_skip_layers=options['uncond_skip_layers'],slg_layers=options['slg_layers'],
                 slg_scale=options['slg_scale'],slg_start=options['slg_start'],slg_stop=options['slg_stop'],
                 source=source,strength=strength,mask=mask,progress=progress,cancel_check=cancel,
-                before_step=session.set_step)
+                before_step=before_step,**extra)
             model.to('cpu')
             cancel()
             vae.to(device)
@@ -128,6 +140,7 @@ class MossImageMixin:
             return images,seed,seed
         finally:
             session.release()
+            if control is not None:control.to('cpu')
             for item in (model,te,vae):item.to('cpu')
             if device.type=='cuda':torch.cuda.empty_cache()
 

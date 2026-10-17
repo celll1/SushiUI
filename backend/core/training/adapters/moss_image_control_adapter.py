@@ -1,0 +1,51 @@
+"""MOSS Control owns its native residual module, never an SD down/mid adapter."""
+import torch
+from pathlib import Path
+from api.param_defaults import TRAINING_DEFAULTS as D
+from core.models.moss_image.control import MossImageControl
+from .base_controlnet_adapter import BaseControlNetAdapter
+
+
+class MossImageControlAdapter(BaseControlNetAdapter):
+    def create_controlnet(self,init_from_unet=D['controlnet_init_from_unet'],pretrained_path=D['controlnet_pretrained_path']):
+        if self.controlnet_type!='lllite' or self.conditioning_channels!=3:
+            raise ValueError('MOSS Control requires native RGB LLLite conditioning')
+        owner=self.trainer
+        if getattr(owner.transformer,'_residual_unet_spec',None) is not None:
+            raise ValueError('MOSS Control with inherited U-Net grids is not accepted yet')
+        from core.models.moss_image.relora import base_digest
+        self.base_digest=base_digest(owner.transformer)
+        from core.models.common.quantized_frozen_training import enable_frozen_training_fused
+        enable_frozen_training_fused(owner.transformer,label='MOSS Control frozen ConvRot')
+        owner.transformer.requires_grad_(False).train()
+        if owner.gradient_checkpointing:owner.transformer.enable_gradient_checkpointing()
+        control=MossImageControl(owner.transformer.config,rank=owner.lllite_rank,
+            conditioning_channels=owner.lllite_conditioning_channels).to(device=owner.device,dtype=torch.float32)
+        if pretrained_path:self._load(control,pretrained_path,resuming=False)
+        return control.train()
+
+    def setup_trainable_parameters(self,controlnet):
+        return [dict(params=list(controlnet.parameters()),lr=self.trainer.unet_lr,
+            name='controlnet',component='controlnet')]
+
+    def save_checkpoint(self,controlnet,step,epoch,output_path):
+        controlnet.save(output_path,step=step,epoch=epoch,extra_metadata={'moss_training_base_sha256':self.base_digest})
+
+    def load_checkpoint(self,controlnet,checkpoint_path):
+        return self._load(controlnet,checkpoint_path,resuming=True)
+
+    def _load(self,controlnet,checkpoint_path,*,resuming):
+        from safetensors import safe_open
+        with safe_open(str(checkpoint_path),framework='pt',device='cpu') as handle:metadata=handle.metadata() or {}
+        if resuming and metadata.get('moss_training_base_sha256')!=self.base_digest:
+            raise ValueError('MOSS Control continuation requires the same frozen native base')
+        if resuming and int(metadata.get('step','0'))!=self._extract_step_from_path(Path(checkpoint_path)):
+            raise ValueError('MOSS Control checkpoint step metadata does not match its filename')
+        restored=MossImageControl.load(checkpoint_path,self.trainer.transformer.config)
+        if (restored.rank,restored.conditioning_channels)!=(controlnet.rank,controlnet.conditioning_channels):
+            raise ValueError('MOSS Control resume rank/conditioning channels differ from this run')
+        controlnet.load_state_dict(restored.state_dict(),strict=True)
+        return int(metadata.get('step','0'))
+
+    def controlnet_forward(self,*args,**kwargs):
+        raise RuntimeError('MOSS Control is consumed by the native joint-token forward')

@@ -17,7 +17,8 @@ def main():
     from core.training.lora_trainer import LoRATrainer
     from core.training.full_parameter_trainer import FullParameterTrainer
     from core.training.relora_trainer import ReLoRATrainer
-    for cls in (LoRATrainer,FullParameterTrainer):
+    from core.training.controlnet_trainer import ControlNetTrainer
+    for cls in (LoRATrainer,FullParameterTrainer,ControlNetTrainer):
         original=cls.__init__
         def patched(self,*args,_original=original,**kwargs):
             kwargs['device']='cuda'
@@ -35,8 +36,8 @@ def main():
     torch.cuda.reset_peak_memory_stats()
     started=time.monotonic()
     import pytest
-    result=pytest.main(['-q',str(ROOT/'backend/tests/moss_image_trainer_test.py'),str(ROOT/'backend/tests/moss_image_training_public_test.py'),'-k','test_shared_checkpoint_weight_and_optimizer_continuation or test_relora_shared_dataset_loop_exports_merged_updates or test_relora_postmerge_continuation','-x'])
-    receipt=dict(scope='actual tiny MOSS/Qwen/Flux2 shared LoRA and Full FP32 CUDA stochastic continuation, mid-epoch ordinary and MNT2/GAS4 plus epoch-boundary; native FP32 ReLoRA dataset merge/export and post-merge continuation with seven rejection cases',
+    result=pytest.main(['-q',str(ROOT/'backend/tests/moss_image_trainer_test.py'),str(ROOT/'backend/tests/moss_image_training_public_test.py'),str(ROOT/'backend/tests/moss_image_control_training_test.py'),'-k','test_shared_checkpoint_weight_and_optimizer_continuation or test_relora_shared_dataset_loop_exports_merged_updates or test_relora_postmerge_continuation or test_control_shared_dataset_and_continuation','-x'])
+    receipt=dict(scope='actual tiny MOSS/Qwen/Flux2 shared LoRA, Full and paired Control FP32 CUDA stochastic continuation, ordinary and MNT2/GAS4 plus epoch-boundary; native FP32 ReLoRA merge/export and post-merge continuation with seven rejection cases',
         pytest_exit=result,runtime_captures=len(captures),cuda_rng_state_bytes=sorted(set(captures)),
         seconds=time.monotonic()-started,peak_allocated=torch.cuda.max_memory_allocated(),peak_reserved=torch.cuda.max_memory_reserved(),
         device=torch.cuda.get_device_name(),torch_version=torch.__version__,owner_before=before,owner_after=owner_state())

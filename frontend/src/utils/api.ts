@@ -680,7 +680,7 @@ export interface ControlNetConfig {
   strength: number;
   start_step: number;
   end_step: number;
-  layer_weights?: { down: number; mid: number; up: number };
+  layer_weights?: { [layerName: string]: number };
   prompt?: string;
   is_lllite: boolean;
   is_reference_guide?: boolean;
@@ -1893,6 +1893,7 @@ export interface OutpaintAudioParams {
 
 
 export interface GenerationDefaultsResponse {
+  controlnet_item?: Pick<ControlNetConfig, "strength" | "start_step" | "end_step" | "is_lllite" | "is_reference_guide" | "enable_preprocessor">;
   style_transfer?: Pick<ControlNetConfig, "model_path" | "strength" | "start_step" | "end_step" | "is_lllite" | "is_style_transfer" | "enable_preprocessor" | "style_adain_strength" | "style_combine_mode">;
   reference_guide?: Pick<ControlNetConfig, "model_path" | "strength" | "start_step" | "end_step" | "is_lllite" | "is_reference_guide" | "enable_preprocessor">;
   img2txt: Partial<Omit<Img2TxtParams, "image">> & Record<string, unknown>;

@@ -1,23 +1,23 @@
 # MOSS-Image integration status
 
-Updated 2026-10-17. Dedicated branch `codex/moss-image`; main is unchanged.
+Updated 2026-10-17. Changes remain on dedicated branch `codex/moss-image`.
 Code and Base/SFT weights were confirmed Apache-2.0; retained LICENSE files and
 pinned revisions remain in the deployed `<PRIVATE_PATH>` artifacts.
 
 | Surface | Implemented / verified | Remaining work / boundary |
 |---|---|---|
 | Weights | Packed Base/SFT DiT, shared packed Qwen, tokenizer and native VAE; strict readback/provenance | Broader quantization quality comparison |
-| Generation | All four image operations; native Euler/CFG/skip guidance; ordinary LoRA; masks, seed/batch, previews/cancel, phase offload and VAE tiling | Additional samplers, Control/reference, attention/caches |
-| Training API | Public LoRA and Full; conditional FP32 ReLoRA; POST/GET params/PUT and YAML preflight verified through ASGI with temporary real DBs | Owner live branch REST/UI acceptance; no server restart performed |
+| Generation | All four image operations; native Euler/CFG/skip guidance; ordinary LoRA and native multi-Control with step/MMB weights; masks, seed/batch, previews/cancel, phase offload and VAE tiling | Additional samplers, reference conditioning, attention/caches |
+| Training API | Public LoRA/Full and native paired Control; conditional FP32 ReLoRA; POST/GET params/PUT and YAML preflight verified through ASGI with temporary real DBs | Owner live branch REST/UI acceptance; no server restart performed |
 | Ownership / detailed options | DiT and caption bridge independently selected, bridge-only LoRA update verified, separate LR; token budget 1–4096; shared optimizer/LR/EMA/encoding/MNT/GAS machinery retained | Full option/dtype cross-product is not accepted merely by shared wiring |
 | Losses | FP32 native flow, reconstruction mixing, CFG-null empty caption, guidance target with canonical/legacy aliases | Crop decode, REPA, regularization/debug diagnostics refused |
-| Samples | Native Euler scheduled/on-demand path, negative prompt, seed, progress/cancel; modes, residency and RNG restored | Other preview samplers/advanced CFG/NAG/reference/Control refused |
-| U-Net | main's committed shared changes through `823d2104` merged; joint-stream residual U-Net, default 42-block preset, output-preserving gates, LoRA gate payload, Full metadata/strict reload, editor inspection | Main parent-grid changes are still uncommitted and pending port; Anima token lift and learned hybrid modules require dedicated ports |
+| Samples | Native Euler scheduled/on-demand path including paired Control previews, negative prompt, seed, progress/cancel; modes, residency and RNG restored | Other samplers/advanced CFG/NAG/reference refused |
+| U-Net | main's committed shared changes through `823d2104` merged; joint-stream residual U-Net, default 42-block preset, output-preserving gates, LoRA gate payload, Full metadata/strict reload, editor inspection | Main parent-grid changes are committed as `1cbf712e`, pending merge and MOSS port; Anima token lift and learned hybrid modules require dedicated ports |
 | ReLoRA | Floating FP32 base/LoRA, mixed precision off, GAS1; merge/reinitialize/reset/restart, cumulative inference export and post-merge continuation with exact merged-base companion and matching base/recipe tested | Packed base refused; cumulative rank grows and exact companion storage can approach dense DiT size |
-| Control | Native image-token Control module, versioned strict artifact, frozen-base gradients, native Euler/CFG/SLG and cancellation; tiny CPU/CUDA checks | Public API, shared paired-dataset training/resume, generation loader and U-Net Control remain pending; SD formats refused |
-| Resume | CPU/CUDA ordinary/MNT2/GAS4 and epoch-boundary continuation; post-merge ReLoRA restores exact base/live branch and optimizer/LR | Arbitrary optimizer/cache/augmentation changes and CUDA low-precision resume require separate acceptance |
-| GPU | Tiny native Control (5 CUDA cases) and post-merge/shared continuation (15 CUDA cases); official SFT 512px two-update U-Net/guidance LoRA with 3 previews; exported adapter reloaded for 1024px/50-step generation; frozen DiT hashes unchanged | Two updates are integration proof, not convergence or training-quality acceptance; official Full/ReLoRA GPU pending |
-| Frontend | Method capability filtering, bridge selection/rate, materialization opt-in, token-budget control, edit/preset transport, static error/cancel review | Owner build/type-check and interactive acceptance pending |
+| Control | Public API/YAML, prepared paired RGB dataset, ordinary/MNT2/GAS4 continuation, conditional previews, generation loading/multi-Control, step/MMB weights, metadata/cancellation and native strict artifacts | U-Net Control, automated training preprocessors, outpaint four-channel conditioning and SD formats remain refused; quality/convergence not accepted |
+| Resume | CPU/CUDA LoRA/Full/Control ordinary/MNT2/GAS4 and epoch-boundary continuation; post-merge ReLoRA restores exact base/live branch and optimizer/LR | Arbitrary optimizer/cache/augmentation changes and CUDA low-precision resume require separate acceptance |
+| GPU | Tiny native Control (6 CUDA cases) and shared continuation (17 CUDA cases); official native Control 512px two updates/3 previews and 1024px/50-step artifact reload; official SFT 512px two-update U-Net/guidance LoRA with 3 previews; exported adapter reloaded for 1024px/50-step generation; frozen DiT hashes unchanged | Two updates are integration proof, not convergence or training-quality acceptance; official Full/ReLoRA GPU pending |
+| Frontend | Method capability filtering, bridge selection/rate, materialization opt-in, token-budget control, edit/preset transport, native Control discovery/MMB graph, schema-owned Control defaults and stale-request protection; static error/cancel review | Owner build/type-check and interactive acceptance pending |
 
 The detailed [public-training acceptance audit](../audits/MOSS_IMAGE_PUBLIC_TRAINING_2026_10.md)
 records recipes, measurements, tested boundaries and the Control feasibility decision.

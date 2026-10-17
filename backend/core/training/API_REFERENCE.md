@@ -1974,4 +1974,7 @@ requires `full_finetune_dequantize_int8_base=true`. Residual U-Net uses the comm
 FP32 native-base ReLoRA supports post-merge continuation with the matching
 `.moss-resume` companion plus optimizer/state files. The companion stores exact
 merged FP32 target weights and live factors, so its disk/host-memory cost can
-approach the trained DiT size. Packed merges and public Control remain refused. Detailed acceptance: `docs/audits/MOSS_IMAGE_PUBLIC_TRAINING_2026_10.md`.
+approach the trained DiT size. Packed merges remain refused. Native Control uses controlnet_type=lllite with
+prepared paired RGB, resize bucketing, crop augmentation off and on-the-fly
+latents. It supports native previews and exact same-base continuation; SD formats,
+U-Net Control and outpaint conditioning are refused. Detailed acceptance: `docs/audits/MOSS_IMAGE_PUBLIC_TRAINING_2026_10.md`.

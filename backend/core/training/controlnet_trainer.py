@@ -1,9 +1,10 @@
 """
-ControlNet Trainer for Stable Diffusion models.
+Control training for SD and native MOSS image models.
 
 This is a modular implementation using model-specific adapters:
 - ControlNetSD15Adapter: SD1.5 Standard ControlNet / LLLite
-- ControlNetSDXLAdapter: SDXL Standard ControlNet / LLLite [Phase 3]
+- ControlNetSDXLAdapter: SDXL Standard ControlNet / LLLite
+- MossImageControlAdapter: native image-token residuals
 
 Implements the third training mode alongside LoRA and Full Parameter.
 ControlNet training freezes UNet/VAE/TE entirely and only trains
@@ -42,37 +43,37 @@ class ControlNetTrainer(BaseTrainer):
 
     def __init__(
         self,
-        controlnet_type: str = "standard",
-        controlnet_pretrained_path: Optional[str] = None,
-        init_from_unet: bool = True,
+        controlnet_type: str = _TRAINING_DEFAULTS['controlnet_type'],
+        controlnet_pretrained_path: Optional[str] = _TRAINING_DEFAULTS['controlnet_pretrained_path'],
+        init_from_unet: bool = _TRAINING_DEFAULTS['controlnet_init_from_unet'],
         # LLLite parameters (Phase 2)
-        lllite_conditioning_channels: int = 32,
-        lllite_rank: int = 64,
+        lllite_conditioning_channels: int = _TRAINING_DEFAULTS['lllite_conditioning_channels'],
+        lllite_rank: int = _TRAINING_DEFAULTS['lllite_rank'],
         # Condition generation (Phase 4)
-        condition_preprocessors: Optional[List[str]] = None,
-        condition_cache_mode: str = "on_the_fly",
+        condition_preprocessors: Optional[List[str]] = _TRAINING_DEFAULTS['condition_preprocessors'],
+        condition_cache_mode: str = _TRAINING_DEFAULTS['condition_cache_mode'],
         # Outpaint-native conditioning (PART B): self-supervised crop->full.
         # conditioning_mode="preprocessor" (default) = existing behavior (paired /
         # aux-preprocessor condition images). "outpaint" = build the 4-ch
         # crop+mask conditioning from each item's OWN image (no paired dataset).
-        conditioning_mode: str = "preprocessor",
-        outpaint_crop_min_area: float = 0.15,
-        outpaint_crop_max_area: float = 0.8,
-        outpaint_edge_anchor_prob: float = 0.34,
-        outpaint_corner_anchor_prob: float = 0.33,
-        outpaint_mask_channel: bool = True,
-        outpaint_known_loss_weight: float = 0.3,
-        outpaint_seam_loss_boost: float = 0.0,
-        outpaint_seam_ring_width: int = 1,
-        outpaint_seam_grad_lambda: float = 0.0,
-        outpaint_loss_normalize: bool = False,
+        conditioning_mode: str = _TRAINING_DEFAULTS['conditioning_mode'],
+        outpaint_crop_min_area: float = _TRAINING_DEFAULTS['outpaint_crop_min_area'],
+        outpaint_crop_max_area: float = _TRAINING_DEFAULTS['outpaint_crop_max_area'],
+        outpaint_edge_anchor_prob: float = _TRAINING_DEFAULTS['outpaint_edge_anchor_prob'],
+        outpaint_corner_anchor_prob: float = _TRAINING_DEFAULTS['outpaint_corner_anchor_prob'],
+        outpaint_mask_channel: bool = _TRAINING_DEFAULTS['outpaint_mask_channel'],
+        outpaint_known_loss_weight: float = _TRAINING_DEFAULTS['outpaint_known_loss_weight'],
+        outpaint_seam_loss_boost: float = _TRAINING_DEFAULTS['outpaint_seam_loss_boost'],
+        outpaint_seam_ring_width: int = _TRAINING_DEFAULTS['outpaint_seam_ring_width'],
+        outpaint_seam_grad_lambda: float = _TRAINING_DEFAULTS['outpaint_seam_grad_lambda'],
+        outpaint_loss_normalize: bool = _TRAINING_DEFAULTS['outpaint_loss_normalize'],
         # R1 (scratchpad/outpaint_boundary_structure_fix.md D3-R1): per-sample
         # randomized crop_mask_condition edge softness range, in canvas px. Both
         # default to 0.0 -> OutpaintControlPlanner.feather_for() always returns
         # 0.0 -> build_crop_mask_condition's razor-sharp default path -> byte-
         # identical to before this feature existed unless a run opts in.
-        outpaint_edge_feather_min_px: float = 0.0,
-        outpaint_edge_feather_max_px: float = 0.0,
+        outpaint_edge_feather_min_px: float = _TRAINING_DEFAULTS['outpaint_edge_feather_min_px'],
+        outpaint_edge_feather_max_px: float = _TRAINING_DEFAULTS['outpaint_edge_feather_max_px'],
         **kwargs
     ):
         """
@@ -262,7 +263,7 @@ class ControlNetTrainer(BaseTrainer):
 
         print(f"{self.log_prefix} Initialized")
         print(f"{self.log_prefix} ControlNet type: {self.controlnet_type}")
-        print(f"{self.log_prefix} Model type: {'SDXL' if self.is_sdxl else 'SD1.5'}")
+        print(f"{self.log_prefix} Model type: {self.arch.name}")
 
     def _freeze_base_models(self):
         """Freeze all base model components (UNet, VAE, TE)."""
@@ -290,7 +291,10 @@ class ControlNetTrainer(BaseTrainer):
 
     def _create_adapter(self):
         """Create model-specific ControlNet adapter based on detected model type."""
-        if self.is_sdxl:
+        if getattr(self,'is_moss_image',False):
+            from .adapters.moss_image_control_adapter import MossImageControlAdapter
+            self.adapter=MossImageControlAdapter(self,self.controlnet_type,self.conditioning_channels)
+        elif self.is_sdxl:
             self.adapter = ControlNetSDXLAdapter(self, self.controlnet_type, self.conditioning_channels)
             print(f"{self.log_prefix} Using ControlNetSDXLAdapter ({self.controlnet_type}, {self.conditioning_channels}ch cond)")
         else:
@@ -710,6 +714,18 @@ class ControlNetTrainer(BaseTrainer):
         LLLite: Applies patches to UNet before sampling, removes after
         """
         # Load condition image (per-prompt path or fallback to dataset)
+        if getattr(self,'is_moss_image',False):
+            from .arch.base_arch import SampleContext
+            return self.arch.sample(self,SampleContext(prompt=prompt,height=height,width=width,
+                num_inference_steps=num_inference_steps,guidance_scale=guidance_scale,seed=seed,
+                negative_prompt=negative_prompt,current_step=current_step,sampler=sampler,schedule_type=schedule_type,
+                cfg_schedule_type=cfg_schedule_type,cfg_schedule_min=cfg_schedule_min,cfg_schedule_max=cfg_schedule_max,
+                cfg_schedule_power=cfg_schedule_power,cfg_rescale_snr_alpha=cfg_rescale_snr_alpha,
+                dynamic_threshold_percentile=dynamic_threshold_percentile,dynamic_threshold_mimic_scale=dynamic_threshold_mimic_scale,
+                nag_enable=nag_enable,nag_scale=nag_scale,nag_tau=nag_tau,nag_alpha=nag_alpha,
+                nag_sigma_end=nag_sigma_end,nag_negative_prompt=nag_negative_prompt,
+                condition_image_path=condition_image_path,reference_image_path=reference_image_path,
+                step_progress_callback=step_progress_callback))
         loaded_condition = self._load_sample_condition_image(condition_image_path)
 
         # No condition image available: fall back to base (no ControlNet)

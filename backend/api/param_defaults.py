@@ -917,6 +917,36 @@ GENERATION_DEFAULTS: Dict[str, Any] = {
 # is an ASSERTION about the checkpoint, never a conversion: "auto" detects the
 # algebra, any other value must equal what the detector reports for that file
 # (api/adapter_types.py).
+CONTROLNET_ITEM_DEFAULTS: Dict[str, Any] = {
+    'image_base64': None,
+    'strength': 1.0,
+    'start_step': 0,
+    'end_step': 1000,
+    'layer_weights': None,
+    'prompt': None,
+    'is_lllite': False,
+    'is_reference_guide': False,
+    'preprocessor': None,
+    'enable_preprocessor': True,
+    'is_style_transfer': None,
+    'style_transfer_type': None,
+    'style_combine_mode': None,
+    'style_adain_strength': None,
+    'style_blocks': None,
+    'style_high_scale_start': None,
+    'style_high_scale_end': None,
+    'style_low_scale_start': None,
+    'style_low_scale_end': None,
+    'style_beta': None,
+    'style_value_mode': None,
+    'style_value_adain_strength': None,
+    'style_ref_value_mix': None,
+    'style_late_release': None,
+    'style_rope_offset': None,
+    'style_guidance_scale': None,
+}
+
+
 LORA_ITEM_DEFAULTS: Dict[str, Any] = {
     "adapter_type": "auto",
 }

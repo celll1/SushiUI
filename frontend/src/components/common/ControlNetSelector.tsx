@@ -72,20 +72,30 @@ function ControlNetLayerWeights({ controlnetPath, weights, onChange, disabled, l
   const [layers, setLayers] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isLllite, setIsLllite] = useState(false);
+  const layerRequest = useRef(0);
 
   useEffect(() => {
     if (controlnetPath) {
       loadLayers();
+    } else {
+      setLayers([]);
+      setIsLllite(false);
+      setIsLoading(false);
     }
+    return () => { layerRequest.current += 1; };
   }, [controlnetPath, modelLoaded]);
 
   const loadLayers = async () => {
+    const request = ++layerRequest.current;
     setIsLoading(true);
+    setLayers([]);
+    setIsLllite(false);
     try {
       const info = await loadControlNetInfo(controlnetPath);
+      if (request !== layerRequest.current) return;
       if (info) {
         setIsLllite(info.is_lllite);
-        if (info.layers && !info.is_lllite) {
+        if (info.layers && (!info.is_lllite || info.layers.some((layer) => layer.startsWith("MMB")))) {
           setLayers(info.layers);
         } else {
           setLayers([]);
@@ -94,7 +104,7 @@ function ControlNetLayerWeights({ controlnetPath, weights, onChange, disabled, l
     } catch (error) {
       console.error("Failed to load ControlNet layers:", error);
     } finally {
-      setIsLoading(false);
+      if (request === layerRequest.current) setIsLoading(false);
     }
   };
 
@@ -106,7 +116,7 @@ function ControlNetLayerWeights({ controlnetPath, weights, onChange, disabled, l
     );
   }
 
-  if (isLllite) {
+  if (isLllite && !layers.some((layer) => layer.startsWith("MMB"))) {
     return (
       <div className="p-4 bg-gray-800 rounded border border-blue-500">
         <div className="text-sm text-blue-400 font-medium mb-1">
@@ -351,7 +361,7 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
     try {
       const info = await loadControlNetInfo(controlnetPath);
       if (info && mountedRef.current) {
-        const modelType = info.is_lllite ? "LLLite" : "Standard";
+        const modelType = info.layers?.some((layer) => layer.startsWith("MMB")) ? "MOSS native" : info.is_lllite ? "LLLite" : "Standard";
         setModelTypes((prev) => new Map(prev).set(index, modelType));
       }
     } catch (error) {
@@ -360,18 +370,19 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
   };
 
   const addControlNet = () => {
-    if (availableControlNets.length === 0) return;
+    const defaults = generationDefaults?.controlnet_item;
+    if (availableControlNets.length === 0 || !defaults) return;
 
     const newControlNet: ControlNetConfig = {
       model_path: availableControlNets[0]?.path || "",
-      strength: 1.0,
-      start_step: 0,
-      end_step: 1000,
+      strength: defaults.strength,
+      start_step: defaults.start_step,
+      end_step: defaults.end_step,
       layer_weights: {},  // Will be initialized by LayerWeightGraph
-      is_lllite: false,
-      is_reference_guide: false,
+      is_lllite: defaults.is_lllite,
+      is_reference_guide: defaults.is_reference_guide,
       preprocessor: undefined,
-      enable_preprocessor: true,
+      enable_preprocessor: defaults.enable_preprocessor,
     };
     notifyChange([...value, newControlNet]);
   };
@@ -871,7 +882,7 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
                 {!cn.is_reference_guide && !cn.is_style_transfer && (
                 <div>
                   <label className="block text-sm font-medium text-gray-300 mb-2">
-                    U-Net Block Weights
+                    Block Weights
                   </label>
                   <ControlNetLayerWeights
                     controlnetPath={cn.model_path}
@@ -1089,7 +1100,7 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
             {!cn.is_reference_guide && !cn.is_style_transfer &&
             <div className="mt-3">
               <label className="block text-sm font-medium text-gray-300 mb-1">
-                Optional Prompt (for this ControlNet only)
+                {modelTypes.get(index) === "MOSS native" ? 'MOSS Control uses the main prompt; leave this empty' : 'Optional Prompt (for this ControlNet only)'}
               </label>
               <input
                 type="text"
@@ -1145,7 +1156,7 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
           {!qwenImage21NativeConditioning && !mingNativeConditioning && (
             <Button
               onClick={addControlNet}
-              disabled={disabled || availableControlNets.length === 0}
+              disabled={disabled || availableControlNets.length === 0 || !generationDefaults?.controlnet_item}
               variant="secondary"
               className="flex-1"
             >

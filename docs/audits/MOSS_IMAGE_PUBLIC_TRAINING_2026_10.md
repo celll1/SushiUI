@@ -7,7 +7,7 @@ restarted. No original floating DiT/TE source checkpoint was retained.
 
 ## Public contract
 
-LoRA and Full are public through the existing versioned training API. FP32
+LoRA, Full and native paired Control are public through the versioned training API. FP32
 ReLoRA is conditionally public. The same MOSS contract runs during request
 validation, config generation, YAML runner preflight, component loading and
 shared `train()` entry. HTTP POST, GET params and PUT use actual FastAPI ASGI
@@ -114,29 +114,50 @@ Do not compare those memory measurements as if only the architecture changed.
 
 ## Control feasibility and remaining options
 
-Control remains unavailable: API/YAML/direct trainer refuse it before component
-loading, and generation refuses Control/reference requests. The existing shared
-ControlNet trainer creates SD1.5/SDXL multiscale down/mid-block residual adapters;
-MOSS has42 joint image/text blocks and no such U-Net feature hierarchy. Sending
-MOSS through the SD1.5 fallback would be a different architecture, not support.
-The new `moss-image-control-v1` module/artifact is an internal native path; no
-public Control request, trained official-weight Control artifact or quality claim
-is accepted yet.
+Control is public through the existing `controlnet` training method and generation
+`controlnets` transport. `controlnet_type=lllite` selects the native
+`moss-image-control-v1` artifact; this does not make SD ControlNet/LLLite weights
+compatible. MOSS has42 joint image/text blocks and no SD down/mid feature contract.
 
-The native module shares LLLite encoder/low-rank primitives, uses one condition
-encoder plus a zero-initialized residual per joint block, resizes condition
-features in two dimensions and modifies only image-token slices. It requires
-aligned RGB dimensions >=32 and native grids; U-Net Control is refused.
-Conditions and module are explicit forward arguments, including all Euler CFG/SLG
-branches, so no hooks or mutable condition context survive cancellation or
-checkpoint recomputation. Strict artifacts bind the native configuration and
-FP32 tensor layout; SD formats fail. CPU/CUDA tiny checks cover zero-output
-identity, frozen-base training/checkpointing, condition sensitivity, reload and
-cancellation. Public generation loading, shared paired dataset/preview/resume
-geometry, per-step/block strength and official-weight/quality acceptance remain
-implementation work.
-Outpaint four-channel conditioning also needs its own aligned geometry/loss
-contract; image editing via masked source latents already works separately.
+A shared condition encoder and zero-initialized residual per joint block modify
+only image-token slices. Features are resized in two spatial dimensions. Native
+16px grids are accepted; if an input edge is16px, the condition encoder receives
+a 2x spatial upsample before its stride32 convolutions. Encoder/branch math and
+master parameters remain FP32 under autocast; residuals return to the DiT
+activation dtype. Conditions are explicit forward arguments, so cancellation and
+checkpoint replay do not depend on persistent patches or mutable condition hooks.
+
+Training consumes each item's first `reference_images` entry as prepared RGB.
+Target and condition must describe the same full frame. Resize bucketing, crop
+augmentation off and `swap_onthefly`/`onthefly_gpu` latent encoding keep the pixel
+geometry aligned. Disk latent caches have a different crop policy and are refused,
+including direct `train()` overrides. Automated training preprocessors and
+four-channel outpaint conditioning remain refused. Control with U-Net grids installed by a base or LoRA is refused, including
+inherited artifact headers.
+Masked-source image editing already works independently.
+
+Only the Control module is optimized; the packed/floating DiT, text encoder and
+VAE stay frozen. Flow/reconstruction, CFG-null and guidance loss share the native
+MOSS objective. Atomic native saves bind the model configuration; training resume
+also binds the frozen-base digest, rank/channels and step metadata. Intentional
+pretrained Control initialization may transfer between native bases with matching
+geometry; exact continuation requires the same base. CPU/CUDA dataset tests cover
+ordinary and MNT2/GAS4 mid-window continuation, optimizer moments, LR, preview
+RNG/modes and cancellation. Scheduled previews produce actual saved images.
+
+Generation loads native artifacts independently, validates images/configs before
+residency changes and supports multiple Control modules, relative denoising step
+ranges0..1000 and finite nonnegative `MMB00`..`MMB41` block strengths. Each residual
+reads the same input image tokens before additive composition. Native Euler CFG
+and SLG forwards use the same controls. Separate Control prompts and reference-guide
+entries are refused. Actual metadata records format, resolved artifact path/SHA256,
+strength, range and block weights. No Control module is patched onto the model.
+
+Discovery recognizes the native format without loading tensors, and returns native
+MMB names. The frontend exposes those names and rejects stale asynchronous layer
+responses after model changes. Control item defaults now come from
+`CONTROLNET_ITEM_DEFAULTS` via `/schema/generation-defaults.controlnet_item`, including
+the decoded default end value1000. This retains the existing request defaults.
 
 REPA, crop-decode/regularization/debug losses, spatial partitioning, block swap,
 non-native attention, learned hybrid modules, VAE swap, additional adapter
@@ -167,11 +188,46 @@ Caption-bridge-only LoRA now enters the shared injection dispatcher. A real
 single-image update verifies only bridge parameters change; previously the
 MOSS contract accepted the request but the dispatcher skipped all branches.
 
+## Public Control GPU acceptance
+
+Official SFT packed DiT + packed Qwen + native VAE ran512px paired Control training
+for2 updates with rank4 FP32 Control masters, BF16 DiT activations, guidance weight.5
+and3 conditional256px/2-step previews. The native checkpoint branch was invoked84
+times. Frozen DiT SHA256 remained
+`60516d41b9443bead40c3ac4eee75f4c902ab64a0e7137251cf3a51c823c6c23`.
+The run took127.985s excluding construction/base hashing, peak allocated
+9,948,667,904B, reserved11,408,506,880B; artifact4,781,224B.
+Receipt: official Control training（非公開証跡）.
+
+The saved artifact then loaded through the production native generation path at
+1024px/50 steps, CFG3, seed14, full strength/range and the same prepared RGB image.
+Generation took270.234s plus3.641s loading, peak allocated9,921,826,816B,
+reserved11,565,793,280B. All50 steps completed and topology/structural ownership
+restored. The saved image shows a sleeping red fox in snow without blank output
+or visible tiling discontinuities. Image SHA256
+`b5c545ce724572483e49ea63c3cb4f688256b818376a59183866c2810993448c`.
+Receipt: official Control generation（非公開証跡）.
+These two updates establish execution/serialization, not learned conditioning
+quality, convergence or an improvement over the starting model.
+
+The extended tiny CUDA continuation probe passes17 cases and captures59 CUDA runtime
+states, including ordinary and MNT2/GAS4 paired Control continuation plus previews.
+Peak allocated26,715,136B / reserved31,457,280B,15.813s.
+Receipt: Control/shared continuation（非公開証跡）.
+A separate6-case CUDA native Control suite covers zero residual identity,
+frozen ConvRot backward, strict reload, step/block gating, cancellation and FP32
+branch computation under BF16 autocast. See
+Control core（非公開証跡）.
+Every probe observed owner generation/training idle before and after; no server
+restart or model switch was performed. The initial official attempt stopped before
+any updates at the shared Control guidance guard; that guard now selects the native
+MOSS teacher path and is exercised by CPU and the final official run.
+
 ## Verification and frontend review
 
 Compilation and real imports cover every changed Python module, including API,
 train runner, native model, adapter and shared rewiring paths. CPU harnesses stub
-CUDA initialization and assert no context is initialized. The integrated selected run passes253 Python cases plus6 subtests and14 Node cases
+CUDA initialization and assert no context is initialized. The integrated selected run passes269 Python cases plus6 subtests and14 Node cases
 (11 native-control cases and3 training-parameter cases). This includes shared
 rewiring/output-preservation regression ports, not only MOSS fixtures.
 
@@ -187,11 +243,12 @@ prior acceptance audit; no all-repository green claim is made.
 
 ## Parallel main development inspected
 
-After this branch's merge, main acquired uncommitted `components/parent_grid.py`,
+After this branch's previous merge, main acquired `components/parent_grid.py`,
 `rewiring/parent_grid.py` and `rewiring/parent_unet.py` work. It introduces a native
 codec parent lattice and a variable prefix length through residual execution.
-Those files were read only and were not copied. MOSS currently preserves its
+Those files were read only and were not copied. Main has now committed them as
+`1cbf712e` (Preserve native codec states with shared parent-token U-Nets); merge
+and MOSS port remain next work. MOSS currently preserves its
 true-length text prefix; a later parent-grid port must supply model IO ownership,
-image-first rotary context transport and prefix-aware block callbacks after the
-shared contract is committed. Current residual/gated-teacher acceptance does not
+image-first rotary context transport and prefix-aware block callbacks against the now-committed shared contract. Current residual/gated-teacher acceptance does not
 claim parity with that in-progress parent-grid work.

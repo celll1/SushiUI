@@ -29,7 +29,10 @@ def main():
     parser.add_argument('--prompt',required=True)
     parser.add_argument('--seed',type=int,required=True)
     parser.add_argument('--lora',type=Path)
+    parser.add_argument('--control',type=Path)
+    parser.add_argument('--control-image',type=Path)
     args=parser.parse_args()
+    if bool(args.control)!=bool(args.control_image):raise ValueError('Supply both Control artifact and condition image')
     before=owner_state()
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'backend'))
     import torch
@@ -58,6 +61,13 @@ def main():
     params=image_defaults_for_arch('moss_image')
     params.update(prompt=args.prompt,width=args.size,height=args.size,steps=args.steps,seed=args.seed)
     if args.lora:params['loras']=[dict(path=str(args.lora.resolve()),strength=1.)]
+    if args.control:
+        from PIL import Image
+        from api.param_defaults import CONTROLNET_ITEM_DEFAULTS
+        config={**CONTROLNET_ITEM_DEFAULTS,'model_path':str(args.control.resolve()),'is_lllite':True,'enable_preprocessor':False}
+        params['controlnets']=[config]
+        with Image.open(args.control_image) as image:condition=image.convert('RGB').copy()
+        params['controlnet_images']=[dict(config,image=condition)]
     torch.cuda.reset_peak_memory_stats()
     started=time.monotonic()
     try:

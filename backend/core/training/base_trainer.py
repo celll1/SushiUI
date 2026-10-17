@@ -5334,36 +5334,8 @@ class BaseTrainer(ABC):
         return result
 
     def _warn_unused_loss_weighting_keys(self, arch_name: str) -> None:
-        """Warn once, in a single block, about configured loss-weighting keys
-        that this run will not read.
-
-        Consumption is verified against the actual op-dispatch code, not
-        inferred:
-          - min_snr_gamma: read only in ops/sd_sdxl_ops.py (sd15, sdxl), gated
-            on prediction_target == "epsilon". BaseTrainer.train_step_controlnet
-            (ControlNet training, self.use_condition_images) reads it too, for
-            every architecture ControlNetTrainer supports (sd15, sdxl, zimage,
-            flux2), with the same prediction_target == "epsilon" gate. No other
-            op module references min_snr_gamma.
-          - snr_regularization_loss / energy_regularization_loss: read only in
-            ops/sd_sdxl_ops.py, ops/flux2_ops.py, ops/zimage_ops.py (sd15, sdxl,
-            flux2, zimage). train_step_controlnet never reads either attribute,
-            so ControlNet training does not consume them on any architecture.
-          - reconstruction_loss_weight: per-arch consumption is declared by
-            ArchHandler.consumes_reconstruction_loss_weight, not listed here
-            (unused_loss_regularization_warning_test.py pins each declaration
-            against the arch's ops module). train_step_controlnet never reads
-            it, so a ControlNet run drops it on every architecture.
-          - crop_decode_loss_weight: same shape, declared by
-            ArchHandler.consumes_crop_decode_loss and decided by
-            crop_decode_loss_is_consumed(), which the "Crop decode auxiliary
-            loss: ENABLED" line in train() reads too so the two cannot disagree.
-        This function only prints; it does not alter self.min_snr_gamma,
-        self.snr_regularization_loss, self.energy_regularization_loss,
-        self.reconstruction_loss_weight, or self.crop_decode_loss_*, so loss
-        computation is unaffected either way.
-        """
-        use_condition_images = bool(getattr(self, "use_condition_images", False))
+        """Warn about weighting keys omitted by the selected native or SD Control loss."""
+        use_condition_images = bool(getattr(self, "use_condition_images", False)) and arch_name != 'moss_image'
         prediction_target = getattr(self, "prediction_target", "epsilon")
         min_snr_archs = {"sd15", "sdxl", "zimage", "flux2"} if use_condition_images else {"sd15", "sdxl"}
         regularization_archs = set() if use_condition_images else {"sd15", "sdxl", "flux2", "zimage"}
@@ -12373,7 +12345,8 @@ class BaseTrainer(ABC):
         if getattr(self, "is_moss_image", False):
             from core.training.arch.base_arch import TrainStepContext
             ctx=TrainStepContext(latents=mnt_latents,text_embeddings=mnt_text_embeddings,
-                attention_mask=mnt_attention_mask,timesteps=timesteps,cfg_drop_mask=cfg_drop_mask)
+                attention_mask=mnt_attention_mask,timesteps=timesteps,cfg_drop_mask=cfg_drop_mask,
+                use_condition_images=use_condition_images,condition_images=condition_images_batch)
             loss,pred_loss,recon_loss=self.arch.train_step(self,ctx)
         elif getattr(self, "is_ming_image_01", False):
             from core.models.ming_image_01.training_data import native_step_batch
@@ -16031,6 +16004,7 @@ class BaseTrainer(ABC):
         if getattr(self,'is_moss_image',False):
             from core.models.moss_image.training_options import preflight_trainer
             preflight_trainer(self,gradient_accumulation_steps=gradient_accumulation_steps,
+                latent_encoding_mode=latent_encoding_mode,
                 debug_latents=debug_latents,crop_decode_loss_enable=crop_decode_loss_enable,
                 convergence_diagnostics_enable=convergence_diagnostics_enable,
                 regularization_type=getattr(self,'regularization_type',None),
@@ -16556,7 +16530,7 @@ class BaseTrainer(ABC):
             from api.arch_capabilities import training_feature_unsupported_reason
             _guidance_refusal = (training_feature_unsupported_reason(self.arch.name, "guidance_loss")
                                  or ("ControlNet training runs its own step without a guidance teacher"
-                                     if getattr(self, "use_condition_images", False) else None)
+                                     if getattr(self, "use_condition_images", False) and not self.is_moss_image else None)
                                  or self.arch.guidance_loss_refusal(self))
             if _guidance_refusal:
                 raise ValueError(f"Guidance loss is not available for {self.arch.name}: {_guidance_refusal}")

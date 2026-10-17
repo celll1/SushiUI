@@ -12,7 +12,8 @@ from .vendor.pipeline_moss_image import MOSSImageScheduler
 @torch.no_grad()
 def generate_sample(trainer, ctx):
     from .residual_unet import spatial_alignment
-    if ctx.reference_image_path or ctx.condition_image_path:
+    control=getattr(trainer,'controlnet',None)
+    if ctx.reference_image_path or (ctx.condition_image_path and control is None):
         raise ValueError('MOSS training previews do not accept reference/control images')
     if ctx.sampler != 'euler' or ctx.schedule_type != TRAINING_DEFAULTS['sample_schedule_type']:
         raise ValueError('MOSS training previews require Euler and the native schedule')
@@ -21,7 +22,7 @@ def generate_sample(trainer, ctx):
                 'nag_enable','nag_scale','nag_tau','nag_alpha','nag_sigma_end','nag_negative_prompt'):
         if getattr(ctx,key)!=TRAINING_DEFAULTS['sample_'+key]:
             raise ValueError(f'MOSS preview option {key} is not connected')
-    modules=(trainer.transformer,trainer.text_encoder,trainer.vae)
+    modules=(trainer.transformer,trainer.text_encoder,trainer.vae)+(() if control is None else (control,))
     devices=[next(module.parameters()).device for module in modules]
     modes=[(child,child.training) for module in modules for child in module.modules()]
     device=torch.device(trainer.device)
@@ -47,6 +48,17 @@ def generate_sample(trainer, ctx):
                     device=te_device,max_sequence_length=trainer.config.get('moss_image_max_sequence_length',MOSS_IMAGE_OPTIONS['max_sequence_length']))
             trainer.text_encoder.to('cpu')
             trainer.transformer.to(device)
+            extra={}
+            if control is not None:
+                if ctx.condition_image_path:
+                    from core.training.image_preprocessing import flatten_to_rgb
+                    with Image.open(ctx.condition_image_path) as image:condition=flatten_to_rgb(image).copy()
+                else:condition=trainer._load_sample_condition_image()
+                if condition is None:raise ValueError('MOSS Control preview requires a condition image')
+                condition=condition.convert('RGB').resize((width,height),Image.Resampling.LANCZOS)
+                pixels=torch.from_numpy(np.array(condition,dtype=np.float32)/255).permute(2,0,1)[None].to(device)
+                control.to(device)
+                extra=dict(control=control,control_images=pixels)
             options=dict(MOSS_IMAGE_OPTIONS)
             options['uncond_skip_layers']=[i for i in options['uncond_skip_layers'] if i<len(trainer.transformer.layers)]
             precision=torch.autocast(device_type=device.type,dtype=trainer.training_dtype,cache_enabled=False) if trainer.mixed_precision else nullcontext()
@@ -57,7 +69,7 @@ def generate_sample(trainer, ctx):
                     height=height,width=width,steps=ctx.num_inference_steps,cfg=ctx.guidance_scale,
                     generator=torch.Generator('cpu').manual_seed(ctx.seed),uncond_skip_layers=options['uncond_skip_layers'],
                     slg_layers=options['slg_layers'],slg_scale=options['slg_scale'],slg_start=options['slg_start'],
-                    slg_stop=options['slg_stop'],progress=progress,cancel_check=cancelled)
+                    slg_stop=options['slg_stop'],progress=progress,cancel_check=cancelled,**extra)
             trainer.transformer.to('cpu');trainer.vae.to(device)
             decoded=decode_latents(trainer.vae,latent).float().clamp(-1,1)
             pixels=((decoded[0]+1)*127.5).round().byte().permute(1,2,0).cpu().numpy()

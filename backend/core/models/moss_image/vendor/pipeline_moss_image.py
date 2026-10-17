@@ -276,7 +276,7 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
                 for layer_index, layer in enumerate(self.layers):
                     if layer_index not in skip_layers:
                         if control_features is not None and control_strength:
-                            x=control.apply_block(x,control_features[index:index+1],layer_index,height,width,control_strength)
+                            x=control.apply_block(x,control.select_batch(control_features,index),layer_index,height,width,control_strength)
                         if self.training and self.gradient_checkpointing and torch.is_grad_enabled():
                             from torch.utils.checkpoint import checkpoint
                             x = checkpoint(layer, x, rope, mod[index:index + 1], use_reentrant=False)

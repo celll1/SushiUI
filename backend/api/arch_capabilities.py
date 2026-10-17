@@ -249,7 +249,6 @@ def _add_training_unsupported(arch: str, method: str, reason: str) -> None:
 # The training methods `training_method` can name (the vae_decoder form is a
 # separate config surface and is not filtered from these tables).
 TRAINING_METHODS = ("lora", "relora", "full_finetune", "controlnet")
-_add_training_unsupported('moss_image','controlnet','MOSS ControlNet conditioning and artifact integration are pending')
 
 for _method in ("relora", "controlnet"):
     _add_training_unsupported("ming_image_01", _method,
@@ -496,7 +495,7 @@ def training_sample_key_supported(arch: Optional[str], key: str) -> bool:
 # Supported sample paths whose output contract is narrower than the image
 # preview section suggests.
 TRAINING_SAMPLE_NOTES: Dict[str, str] = {
-    "moss_image": "Native shifted nearest-grid Euler, CFG and negative-branch block skipping. Negative prompts and current U-Net gates are honored; reference/control images and other sample samplers are refused. Preview restores residency, training modes and RNG. Native VAE executes in FP32.",
+    "moss_image": "Native shifted nearest-grid Euler, CFG and negative-branch block skipping. Control training previews consume paired condition images; LoRA/Full previews honor native U-Net gates. Reference images, U-Net Control and other sample samplers are refused. Preview restores residency, training modes and RNG. Native VAE executes in FP32.",
     "ideogram4": "Native resolution-aware logit-normal Euler sampling with separate conditional/unconditional DiTs. Negative prompts, NAG and reference/condition images are refused. Supports plain and weight-only FP8/NF4 components, including mixed-dtype LoRA. Small native GPU tests cover VAE swap, U-net and mutable block swap; official full-weight quality and throughput acceptance remain pending.",
     "ltx2": (
         "LTX-2.3 generates a fixed 9-frame validation clip, saves only its "
@@ -560,6 +559,15 @@ def _add_training_required_value(arch: str, param: str, value: Any, reason: str,
 for _param,_value in (('weight_dtype','fp32'),('lora_dtype','fp32'),('mixed_precision',False),('gradient_accumulation_steps',1)):
     _add_training_required_value('moss_image',_param,_value,
         'MOSS cumulative ReLoRA requires a floating FP32 base, FP32 factors, no mixed precision and GAS1',methods=['relora'])
+
+for _param,_value in (('controlnet_type','lllite'),('conditioning_mode','preprocessor'),
+    ('condition_cache_mode','on_the_fly'),('condition_preprocessors',None),('bucket_strategy','resize'),
+    ('crop_augment_enable',False)):
+    _add_training_required_value('moss_image',_param,_value,
+        'MOSS Control uses native RGB residuals with aligned prepared paired images and resize geometry',methods=['controlnet'])
+_add_training_required_value('moss_image','latent_encoding_mode','swap_onthefly',
+    'Paired conditions must follow the same target resize; the disk latent cache uses a different crop policy',
+    methods=['controlnet'],values=['swap_onthefly','onthefly_gpu'])
 
 # ---------------------------------------------------------------------------
 # TRAINING_FEATURE_ADVISORY[arch][feature] = {"level": ..., "reason": ...,
@@ -902,7 +910,7 @@ _add("minimax_music3", "unet_quantization",
 _ALL_ARCHS = ["sd15", "sdxl", "sensenova_sdxl_chimera"] + _DIT_ARCHS
 
 for _feature in FEATURE_PARAMS:
-    if _feature not in {"moss_image_options", "negative_prompt", "cpu_text_encoding", "vae_tiling", "lora"}:
+    if _feature not in {"moss_image_options", "negative_prompt", "cpu_text_encoding", "vae_tiling", "lora", "controlnets"}:
         _add("moss_image", _feature, "MOSS native generation wiring for this feature is pending")
 for _arch in _ALL_ARCHS:
     if _arch != "moss_image":
@@ -1191,12 +1199,8 @@ _add_training_unsupported(
     "qwen_image_21", "relora",
     "Qwen-Image 2.1 ReLoRA merging is not implemented; use LoRA or full_finetune")
 
-# ControlNet training implements SD1.5 and SDXL adapters only
-# (adapters/controlnet_sd15_adapter.py, adapters/controlnet_sdxl_adapter.py; the
-# selection in controlnet_trainer._create_adapter is `if is_sdxl else sd15`).
-# Z-Image/FLUX.2 are refused explicitly in ControlNetTrainer.__init__; every
-# other architecture would silently build an SD1.5 ControlNet against a DiT.
-for _a in sorted(TRAINING_DECLARED_ARCHS - {"sd15", "sdxl", "sensenova"}):
+# Other DiTs must never fall through to an SD adapter; MOSS owns native Control.
+for _a in sorted(TRAINING_DECLARED_ARCHS - {"sd15", "sdxl", "sensenova", "moss_image"}):
     _add_training_unsupported(
         _a, "controlnet",
         "ControlNet training implements SD1.5 and SDXL adapters only "

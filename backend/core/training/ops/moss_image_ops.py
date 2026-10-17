@@ -43,6 +43,16 @@ def train_step(trainer,ctx):
     target=noise-clean
     embeds=ctx.text_embeddings.to(device=trainer.device,dtype=trainer.training_dtype)
     mask=ctx.attention_mask.to(device=trainer.device) if ctx.attention_mask is not None else None
+    control=getattr(trainer,'controlnet',None)
+    images=None
+    if control is not None:
+        if not ctx.use_condition_images or ctx.condition_images is None:
+            raise ValueError('MOSS Control training requires aligned paired condition images')
+        images=ctx.condition_images.to(device=trainer.device,dtype=torch.float32)
+        control.to(trainer.device)
+    def forward(noisy,time,embeds,mask,indices=None):
+        extra={} if control is None else dict(control=control,control_images=images if indices is None else images[indices])
+        return trainer.transformer(noisy,time,embeds,mask,**extra).sample.float()
     precision=torch.autocast(device_type=torch.device(trainer.device).type,dtype=trainer.training_dtype) if trainer.mixed_precision else nullcontext()
     from core.training import guidance_loss as guidance
     plan=guidance.plan(trainer,sigma,ctx.cfg_drop_mask)
@@ -51,11 +61,11 @@ def train_step(trainer,ctx):
         def forward_null(indices):
             null,null_mask=guidance.null_rows(trainer,len(indices),trainer.device,trainer.training_dtype)
             with precision:
-                return trainer.transformer(noisy[indices],sigma[indices]*1000,null,null_mask).sample.float()
+                return forward(noisy[indices],sigma[indices]*1000,null,null_mask,indices)
         null_prediction=guidance.null_prediction(plan,noisy,forward_null)
     # Native inference passes scheduler time (1000*sigma), not the unit noise fraction.
     with precision:
-        prediction=trainer.transformer(noisy,sigma*1000,embeds,mask).sample.float()
+        prediction=forward(noisy,sigma*1000,embeds,mask)
     if not torch.isfinite(prediction).all():raise ValueError('MOSS training prediction is nonfinite')
     per_item=(prediction-target).square().flatten(1).mean(1)
     if plan is not None:

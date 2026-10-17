@@ -33,7 +33,12 @@ def classify(key):
     if key in VERIFIED:
         return 'verified_path','Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.'
     if key.startswith(('controlnet_','lllite_','condition_','conditioning_mode','outpaint_')):
-        return 'pending_control','Control is refused as a whole method; existing SD ControlNet/LLLite formats cannot operate on the native joint DiT.'
+        if key in {'controlnet_type','controlnet_pretrained_path','lllite_rank','lllite_conditioning_channels'}:
+            return 'conditional_control','Native image-token Control artifact only; prepared paired RGB, aligned resize, no disk latent cache or U-Net. Shared dataset/resume/preview and official packed GPU updates exercised.'
+        if key=='controlnet_init_from_unet':return 'not_applicable','Native lightweight Control uses zero-initialized residuals; this SD Standard-ControlNet copy switch has no native source layers.'
+        if key in {'conditioning_mode','condition_cache_mode'}:
+            return 'fixed_native','Control accepts prepared paired RGB in preprocessor/on_the_fly mode; automated preprocessors and outpaint conditioning remain refused.'
+        return 'pending_control','Automated condition preprocessing and outpaint-native conditioning are not connected; prepared paired RGB Control is available.'
     if key.startswith(('relora_','restart_warmup','optimizer_reset_strategy','optimizer_pruning_ratio')):
         return 'conditional_relora','Floating FP32 native base and FP32 LoRA, no mixed precision, GAS1; cumulative inference export; post-merge continuation needs the matching exact merged-base companion and optimizer/state files.'
     if key in {'sample_sampler','sample_schedule_type'}:

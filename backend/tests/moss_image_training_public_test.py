@@ -171,7 +171,7 @@ def test_relora_refuses_packed_base_before_loading(tmp_path):
     with pytest.raises(ValueError,match='floating base'):require_floating_artifact(tmp_path/'base')
 
 
-@pytest.mark.parametrize('method',['lora','full_finetune','relora'])
+@pytest.mark.parametrize('method',['lora','full_finetune','relora','controlnet'])
 def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method):
     import asyncio
     import httpx
@@ -200,7 +200,7 @@ def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method)
             return await client.request(verb,path,**kwargs)
     body=dict(base_model_path=str(tmp_path/'base'),training_method=method,run_name='moss-http',
         dataset_configs=[{'dataset_id':1}],total_steps=2,epochs=None,optimizer='adamw',sample_every=0,
-        moss_image_max_sequence_length=512,train_adapter=True,adapter_lr=.0002,
+        moss_image_max_sequence_length=512,train_adapter=method!='controlnet',adapter_lr=None if method=='controlnet' else .0002,controlnet_type='lllite',
         train_text_encoder=False,full_finetune_dequantize_int8_base=method=='full_finetune',
         weight_dtype='fp32',mixed_precision=False)
     response=asyncio.run(request('POST','/api/v1/training/runs',json=body))
@@ -212,7 +212,7 @@ def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method)
         assert row.status=='pending'
     process,config,_,network=_prepare_training_process_config(original,body['base_model_path'])
     assert network==method and config['moss_image_max_sequence_length']==512
-    assert config['adapter_lr']==.0002
+    assert config.get('adapter_lr')==(None if method=='controlnet' else .0002)
     response=asyncio.run(request('GET',f'/api/v1/training/runs/{run_id}/params'))
     assert response.status_code==200,response.text
     assert response.json()['moss_image_max_sequence_length']==512

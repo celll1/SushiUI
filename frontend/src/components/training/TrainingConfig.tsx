@@ -991,9 +991,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       moss_image_max_sequence_length: params.moss_image_max_sequence_length,
       ming_conditioner_groups: isMingImageModel && trainingMethod === "full_finetune" ? params.ming_conditioner_groups : null,
       ming_conditioner_lrs: isMingImageModel && trainingMethod === "full_finetune" ? params.ming_conditioner_lrs : null,
-      train_adapter: (trainingMethod === "lora" || trainingMethod === "full_finetune") &&
+      train_adapter: (trainingMethod === "lora" || trainingMethod === "full_finetune" || (isMossImageModel && trainingMethod === "relora")) &&
         (isQwenImage21Model || isAnimaModel(baseModelPath) || isMingImageModel || isMossImageModel) ? params.train_adapter : null,
-      adapter_lr: (trainingMethod === "lora" || trainingMethod === "full_finetune") &&
+      adapter_lr: (trainingMethod === "lora" || trainingMethod === "full_finetune" || (isMossImageModel && trainingMethod === "relora")) &&
         (isQwenImage21Model || isAnimaModel(baseModelPath) || isMingImageModel || isMossImageModel) ? params.adapter_lr : null,
       qwen_convrot_training_forward: params.qwen_convrot_training_forward,
       full_finetune_dequantize_int8_base: (isQwenImage21Model || isMingImageModel || isMossImageModel) && trainingMethod === "full_finetune"
@@ -2718,7 +2718,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 className="text-blue-600 focus:ring-blue-500"
               />
               <span className={`text-sm ${controlnetBlocked ? 'text-gray-500' : ''}`}>
-                ControlNet (SD1.5/SDXL){controlnetReason ? ' (not supported for this model)' : ''}
+                {isMossImageModel ? 'Control (MOSS native)' : 'ControlNet (SD1.5/SDXL)'}{controlnetReason ? ' (not supported for this model)' : ''}
               </span>
             </label>
               );
@@ -3274,9 +3274,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 onChange={(e) => updateParam("controlnet_type", e.target.value as "standard" | "lllite")}
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               >
-                <option value="standard">Standard (diffusers ControlNetModel)</option>
-                <option value="lllite" disabled={conditioningMode === "outpaint"}>LLLite (kohya-ss sd-scripts compatible){conditioningMode === "outpaint" ? " - unavailable in Outpaint-native mode" : ""}</option>
+                <option value="standard" disabled={isMossImageModel}>Standard (diffusers ControlNetModel)</option>
+                <option value="lllite" disabled={conditioningMode === "outpaint"}>{isMossImageModel ? 'MOSS native image-token Control' : 'LLLite (kohya-ss sd-scripts compatible)'}{conditioningMode === "outpaint" ? " - unavailable in Outpaint-native mode" : ""}</option>
               </select>
+              {isMossImageModel && <p className="mt-1 text-xs text-gray-400">Use prepared RGB condition images paired with targets. Resize bucketing keeps them aligned. SD Control checkpoints and Control with U-Net grids are unavailable.</p>}
             </div>
 
             <div>
@@ -3295,7 +3296,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               >
                 <option value="preprocessor">Preprocessor (paired / aux)</option>
-                <option value="outpaint">Outpaint-native (crop→full)</option>
+                <option value="outpaint" disabled={isMossImageModel}>Outpaint-native (crop→full)</option>
               </select>
               <p className="text-xs text-gray-500 mt-1">Outpaint-native builds a self-supervised crop-to-full conditioning pair from each dataset item's own image (no paired condition images needed).</p>
             </div>

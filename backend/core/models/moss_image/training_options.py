@@ -12,8 +12,37 @@ UNCONNECTED_FLAGS=('train_text_encoder','train_image_encoder','train_vision_enco
 
 def preflight_training(config,*,method):
     method='full_finetune' if method=='full' else method
-    if method not in {'lora','full_finetune','relora'}:
+    if method not in {'lora','full_finetune','relora','controlnet'}:
         raise ValueError(f'MOSS {method} training is not connected; use LoRA or full fine-tuning')
+    if method=='controlnet':
+        for key in ('lllite_rank','lllite_conditioning_channels'):
+            value=config.get(key,D[key])
+            if type(value) is not int or value<1:raise ValueError(f'MOSS Control requires positive integer {key}')
+        for key,required in (('controlnet_type','lllite'),('conditioning_mode','preprocessor'),
+                             ('condition_cache_mode','on_the_fly'),('bucket_strategy','resize')):
+            if config.get(key,D[key])!=required:raise ValueError(f'MOSS Control requires {key}={required}')
+        if config.get('crop_augment_enable',D['crop_augment_enable']) or config.get('latent_encoding_mode',D['latent_encoding_mode'])=='pre_encoded_cache':
+            raise ValueError('MOSS Control requires aligned resize geometry without crop augmentation or disk latent cache')
+        if config.get('dit_rewiring_mode',D['dit_rewiring_mode'])!='inherit' or config.get('dit_rewiring_spec') is not None:
+            raise ValueError('MOSS Control with U-Net grids is not accepted yet')
+        if config.get('train_adapter') is True:
+            raise ValueError('MOSS Control trains only its native Control module')
+        if config.get('condition_preprocessors'):
+            raise ValueError('MOSS Control currently requires paired prepared RGB conditions')
+        path=config.get('base_model_path') or config.get('model_path')
+        if path:
+            import json
+            from pathlib import Path
+            from safetensors import safe_open
+            from .model import _package_files
+            from core.rewiring.spec import read_checkpoint_metadata
+            _,_,entry=_package_files(Path(path))
+            if entry.name.endswith('.index.json'):
+                metadata=json.loads(entry.read_text(encoding='utf-8-sig')).get('metadata',{})
+            else:
+                with safe_open(str(entry),framework='pt',device='cpu') as handle:metadata=handle.metadata() or {}
+            if read_checkpoint_metadata(metadata) is not None:
+                raise ValueError('MOSS Control with inherited U-Net grids is not accepted yet')
     if method=='relora':
         if config.get('weight_dtype',D['weight_dtype'])!='fp32' or config.get('lora_dtype',D['lora_dtype'])!='fp32' or config.get('mixed_precision',D['mixed_precision']):
             raise ValueError('MOSS ReLoRA acceptance requires FP32 base/LoRA and mixed_precision=false')
@@ -52,7 +81,7 @@ def preflight_training(config,*,method):
         raise ValueError('MOSS INT8 materialization requires full fine-tuning')
     if config.get('adapter_algorithm',D['adapter_algorithm'])!='lora' or config.get('weight_decompose'):
         raise ValueError('MOSS training currently accepts ordinary LoRA only')
-    if not config.get('train_unet',D['train_unet']) and config.get('train_adapter') is not True:
+    if method!='controlnet' and not config.get('train_unet',D['train_unet']) and config.get('train_adapter') is not True:
         raise ValueError('MOSS training requires DiT or caption bridge ownership')
     choice=config.get('train_adapter')
     if choice is not None and type(choice) is not bool:raise ValueError('MOSS train_adapter must be null or boolean')
@@ -83,4 +112,7 @@ def preflight_trainer(trainer,**overrides):
         attention_backend=trainer.attention_backend,blocks_to_swap=trainer.blocks_to_swap,
         model_path=trainer.model_path,weight_dtype=dtype(trainer.weight_dtype),
         lora_dtype=dtype(getattr(trainer,'lora_dtype',D['lora_dtype'])),mixed_precision=trainer.mixed_precision)
+    if method=='controlnet':
+        values.update({key:getattr(trainer,key) for key in ('controlnet_type','conditioning_mode',
+            'condition_cache_mode','condition_preprocessors')})
     preflight_training(dict(values,**overrides),method=method)

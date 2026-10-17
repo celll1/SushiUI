@@ -1362,7 +1362,7 @@ class TrainingConfigGenerator:
         """
         p = _prepare_params(p, legacy_kwargs)
         arch = _detect_arch(base_model_path)
-        if arch=='moss_image':p=dict(p,base_model_path=base_model_path)
+        if arch=='moss_image':p=dict(p,base_model_path=base_model_path,training_method='controlnet')
         p = resolve_training_sample_defaults(
             p, p.get("_explicit_fields"), _sample_defaults_arch(base_model_path, arch)
         )

@@ -1,4 +1,4 @@
-"""Bounded official MOSS LoRA image-dataset GPU integration probe, without server mutation."""
+"""Bounded official MOSS LoRA/Control image-dataset GPU probe, without server mutation."""
 import argparse
 import gc
 import hashlib
@@ -14,6 +14,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--checkpoint',required=True)
     parser.add_argument('--image',type=Path,action='append',required=True)
+    parser.add_argument('--control-image',type=Path,action='append')
     parser.add_argument('--prompt',required=True)
     parser.add_argument('--size',type=int,required=True)
     parser.add_argument('--output',type=Path,required=True)
@@ -29,14 +30,26 @@ def main():
     if not torch.cuda.is_available() or torch.cuda.mem_get_info()[0]<32*1024**3:
         raise RuntimeError('Probe requires32 GiB currently free CUDA memory')
     if any(not image.is_file() for image in args.image):raise FileNotFoundError('Probe image is missing')
+    if args.control_image:
+        if args.unet:raise ValueError('MOSS Control U-Net acceptance is pending')
+        if len(args.control_image)!=len(args.image) or any(not image.is_file() for image in args.control_image):
+            raise ValueError('Supply one existing control image per target')
     output=args.output.resolve()
     if output.exists():raise FileExistsError('Use a fresh output directory')
     output.mkdir(parents=True)
-    trainer=LoRATrainer(model_path=args.checkpoint,output_dir=str(output/'run'),device='cuda',
-        lora_rank=4,lora_alpha=4,lora_dtype='fp32',weight_dtype='bf16',training_dtype='bf16',
+    method=dict(lora_rank=4,lora_alpha=4,lora_dtype='fp32')
+    factory=LoRATrainer
+    if args.control_image:
+        from core.training.controlnet_trainer import ControlNetTrainer
+        factory=ControlNetTrainer
+        method=dict(controlnet_type='lllite',lllite_rank=4)
+    trainer=factory(model_path=args.checkpoint,output_dir=str(output/'run'),device='cuda',
+        **method,weight_dtype='bf16',training_dtype='bf16',
         vae_dtype='fp32',mixed_precision=True,attention_backend='native',
         train_config={'seed':17,'gradient_checkpointing':True,'latent_encoding_mode':'swap_onthefly',
-                      'text_encoding_mode':'swap_onthefly','dit_rewiring_mode':'configure' if args.unet else 'inherit',
+                      'text_encoding_mode':'swap_onthefly','bucket_strategy':'resize',
+                      'controlnet_type':'lllite' if args.control_image else None,
+                      'dit_rewiring_mode':'configure' if args.unet else 'inherit',
                       'moss_image_max_sequence_length':512,'guidance_loss_weight':args.guidance_weight,
                       'guidance_loss_mix_mode':'blend','sample_every':1 if args.sample_size else 0})
     def digest():
@@ -50,9 +63,10 @@ def main():
         initial=digest()
         from PIL import Image
         items=[]
-        for image in args.image:
+        for index,image in enumerate(args.image):
             with Image.open(image) as decoded:width,height=decoded.size
-            items.append(dict(image_path=str(image.resolve()),caption=args.prompt,width=width,height=height))
+            items.append(dict(image_path=str(image.resolve()),caption=args.prompt,width=width,height=height,
+                reference_images=[str(args.control_image[index].resolve())] if args.control_image else []))
         dataset=SimpleNamespace(unique_id='moss-official-gpu-probe',dataset_root=output,items=items,
             reload_for_epoch=lambda **kwargs:None)
         progress=[]
@@ -70,8 +84,9 @@ def main():
             checkpoint_calls.append(1)
             return native_checkpoint(*values,**kwargs)
         checkpoint_module.checkpoint=record_checkpoint
+        prompts=[{'positive':args.prompt,'negative':'',**({'condition_image_path':str(args.control_image[0].resolve())} if args.control_image else {})}]
         trainer.train([dataset],num_epochs=2,total_steps=2,batch_size=1,save_every_n_steps=1,
-            sample_every_n_steps=1 if args.sample_size else 0,sample_prompts=[{'positive':args.prompt,'negative':''}],
+            sample_every_n_steps=1 if args.sample_size else 0,sample_prompts=prompts,
             sample_width=args.sample_size or args.size,sample_height=args.sample_size or args.size,
             sample_steps=args.sample_steps,sample_guidance_scale=3.,sample_seed=14,
             enable_bucketing=False,base_resolutions=[args.size],
@@ -86,7 +101,9 @@ def main():
         if args.unet:assert gates and any(value!=0 for value in gates.values())
         checkpoints=list(trainer.output_dir.glob('*step_000002.safetensors'))
         assert len(checkpoints)==1
-        receipt=dict(scope='official packed DiT+Qwen+VAE, public LoRATrainer image-dataset2 updates with optional output-preserving U-Net, guidance and native samples; standalone process',
+        receipt=dict(scope='official packed DiT+Qwen+VAE shared image-dataset2 updates with optional Control, output-preserving U-Net, guidance and native samples; standalone process',
+            training_method='controlnet' if args.control_image else 'lora',
+            control_images=[path.name for path in args.control_image or []],
             checkpoint=args.checkpoint,images=[image.name for image in args.image],prompt=args.prompt,size=args.size,
             steps=2,rank=4,seed=17,optimizer='AdamW',unet=args.unet,unet_gates=gates,
             guidance_weight=args.guidance_weight,sample_size=args.sample_size,sample_steps=args.sample_steps,
@@ -99,7 +116,7 @@ def main():
         (output/'receipt.json').write_text(json.dumps(receipt,indent=2)+'\n')
         print(json.dumps(receipt),flush=True)
     finally:
-        for key in ('transformer','text_encoder','vae'):
+        for key in ('transformer','text_encoder','vae','controlnet'):
             module=getattr(trainer,key,None)
             if module is not None:module.to('cpu')
         gc.collect();torch.cuda.empty_cache()

@@ -10,6 +10,7 @@ import base64
 from io import BytesIO
 import math
 import os
+from api.param_defaults import CONTROLNET_ITEM_DEFAULTS as _CONTROL_DEFAULTS
 
 
 
@@ -124,9 +125,9 @@ def process_controlnet_configs(
                 controlnet_images.append({
                     "model_path": cn_config["model_path"],
                     "image": image,
-                    "strength": cn_config.get("strength", 1.0),
-                    "start_step": cn_config.get("start_step", 0.0),
-                    "end_step": cn_config.get("end_step", 1.0),
+                    "strength": cn_config.get("strength", _CONTROL_DEFAULTS['strength']),
+                    "start_step": cn_config.get("start_step", _CONTROL_DEFAULTS['start_step']),
+                    "end_step": cn_config.get("end_step", _CONTROL_DEFAULTS['end_step']),
                     "layer_weights": cn_config.get("layer_weights"),
                     "prompt": cn_config.get("prompt"),
                     "is_lllite": cn_config.get("is_lllite", False),

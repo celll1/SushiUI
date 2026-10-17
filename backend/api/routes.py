@@ -49,6 +49,7 @@ from api.training_media import PreviewSize
 from core.datasets.previews import DatasetPreviewSize
 from auth import create_access_token, verify_credentials, require_auth
 from api.param_defaults import (
+    CONTROLNET_ITEM_DEFAULTS,
     GENERATION_DEFAULTS, IMG2TXT_DEFAULTS, TXT2IMG_DEFAULTS, IMG2IMG_DEFAULTS, INPAINT_DEFAULTS,
     OUTPAINT_DEFAULTS, OUTPAINT_VIDEO_DEFAULTS, INPAINT_VIDEO_DEFAULTS,
     UPSCALE_DEFAULTS, TXT2VID_DEFAULTS, IMG2VID_DEFAULTS, REF2VID_DEFAULTS,
@@ -317,43 +318,43 @@ class LoRAConfig(BaseModel):
 
 class ControlNetConfig(BaseModel):
     model_path: str
-    image_base64: Optional[str] = None  # Base64 encoded image
-    strength: float = 1.0
-    start_step: int = 0      # 0-1000, step number to start applying ControlNet
-    end_step: int = 1000     # 0-1000, step number to end applying ControlNet
-    layer_weights: Optional[dict] = None  # Per-layer weights like {"IN00": 1.0, ..., "MID": 1.0}
-    prompt: Optional[str] = None  # Optional separate prompt
-    is_lllite: bool = False
-    is_reference_guide: bool = False  # Reference Guide mode: blend latent toward reference image
-    preprocessor: Optional[str] = None  # Preprocessor type (auto-detected if None)
-    enable_preprocessor: bool = True  # Whether to apply preprocessing
+    image_base64: Optional[str] = CONTROLNET_ITEM_DEFAULTS['image_base64']  # Base64 encoded image
+    strength: float = CONTROLNET_ITEM_DEFAULTS['strength']
+    start_step: int = CONTROLNET_ITEM_DEFAULTS['start_step']  # 0-1000, step number to start applying ControlNet
+    end_step: int = CONTROLNET_ITEM_DEFAULTS['end_step']  # 0-1000, step number to end applying ControlNet
+    layer_weights: Optional[dict] = CONTROLNET_ITEM_DEFAULTS['layer_weights']  # Per-layer weights like {"IN00": 1.0, ..., "MID": 1.0}
+    prompt: Optional[str] = CONTROLNET_ITEM_DEFAULTS['prompt']  # Optional separate prompt
+    is_lllite: bool = CONTROLNET_ITEM_DEFAULTS['is_lllite']
+    is_reference_guide: bool = CONTROLNET_ITEM_DEFAULTS['is_reference_guide']  # Reference Guide mode: blend latent toward reference image
+    preprocessor: Optional[str] = CONTROLNET_ITEM_DEFAULTS['preprocessor']  # Preprocessor type (auto-detected if None)
+    enable_preprocessor: bool = CONTROLNET_ITEM_DEFAULTS['enable_preprocessor']  # Whether to apply preprocessing
     # Training-free reference-style transfer (StyleAligned/VSP-style KV injection).
     # When true, this entry is NOT a real ControlNet: image_base64 is the style
     # reference image, strength maps to ref_k_strength, start_step/end_step gate
     # the denoise-loop step range. See core.inference.reference_style.
-    is_style_transfer: Optional[bool] = None
-    style_transfer_type: Optional[str] = None  # "style" (default) or "character"; see StyleTransferConfig
+    is_style_transfer: Optional[bool] = CONTROLNET_ITEM_DEFAULTS['is_style_transfer']
+    style_transfer_type: Optional[str] = CONTROLNET_ITEM_DEFAULTS['style_transfer_type']  # "style" (default) or "character"; see StyleTransferConfig
     # Multi-reference combine mode ("stack" / "common_concept"); read off the
     # FIRST style entry by process_controlnet_configs.
-    style_combine_mode: Optional[str] = None
-    style_adain_strength: Optional[float] = None
-    style_blocks: Optional[str] = None  # "lo-hi" block range string; None = all blocks
+    style_combine_mode: Optional[str] = CONTROLNET_ITEM_DEFAULTS['style_combine_mode']
+    style_adain_strength: Optional[float] = CONTROLNET_ITEM_DEFAULTS['style_adain_strength']
+    style_blocks: Optional[str] = CONTROLNET_ITEM_DEFAULTS['style_blocks']  # "lo-hi" block range string; None = all blocks
     # RoPE-frequency-scale curve endpoints. No literal fallback: None propagates so
     # style_config_from_dict applies the StyleTransferConfig dataclass default
     # (a literal here would be a second, stale source of truth).
-    style_high_scale_start: Optional[float] = None
-    style_high_scale_end: Optional[float] = None
-    style_low_scale_start: Optional[float] = None
+    style_high_scale_start: Optional[float] = CONTROLNET_ITEM_DEFAULTS['style_high_scale_start']
+    style_high_scale_end: Optional[float] = CONTROLNET_ITEM_DEFAULTS['style_high_scale_end']
+    style_low_scale_start: Optional[float] = CONTROLNET_ITEM_DEFAULTS['style_low_scale_start']
     # Deferred/advanced knobs (carried for parity; no-op at these defaults).
-    style_low_scale_end: Optional[float] = None
-    style_beta: Optional[float] = None
-    style_value_mode: Optional[str] = None
-    style_value_adain_strength: Optional[float] = None
-    style_ref_value_mix: Optional[float] = None
-    style_late_release: Optional[float] = None
-    style_rope_offset: Optional[int] = None
+    style_low_scale_end: Optional[float] = CONTROLNET_ITEM_DEFAULTS['style_low_scale_end']
+    style_beta: Optional[float] = CONTROLNET_ITEM_DEFAULTS['style_beta']
+    style_value_mode: Optional[str] = CONTROLNET_ITEM_DEFAULTS['style_value_mode']
+    style_value_adain_strength: Optional[float] = CONTROLNET_ITEM_DEFAULTS['style_value_adain_strength']
+    style_ref_value_mix: Optional[float] = CONTROLNET_ITEM_DEFAULTS['style_ref_value_mix']
+    style_late_release: Optional[float] = CONTROLNET_ITEM_DEFAULTS['style_late_release']
+    style_rope_offset: Optional[int] = CONTROLNET_ITEM_DEFAULTS['style_rope_offset']
     # CFG-decoupled style guidance (SDXL/SD1.5 prototype only). None/<=0 = disabled.
-    style_guidance_scale: Optional[float] = None
+    style_guidance_scale: Optional[float] = CONTROLNET_ITEM_DEFAULTS['style_guidance_scale']
 
 class AddTagRequest(BaseModel):
     tag: str
@@ -10889,7 +10890,7 @@ async def get_controlnet_info(controlnet_path: str):
     try:
         def inspect_controlnet():
             is_lllite = controlnet_manager.is_lllite_model(controlnet_path)
-            layers = controlnet_manager.get_controlnet_layers(controlnet_path) if not is_lllite else []
+            layers = controlnet_manager.get_controlnet_layers(controlnet_path) if not is_lllite or controlnet_manager.get_moss_control_config(controlnet_path) else []
             return is_lllite, layers
 
         is_lllite, layers = await asyncio.to_thread(inspect_controlnet)
@@ -16401,6 +16402,8 @@ def _check_adapter_params(request: "TrainingRunCreateRequest") -> None:
     from core.training.training_config import _detect_arch
 
     arch = _detect_arch(request.base_model_path)
+    if arch=='moss_image' and request.training_method=='controlnet' and request.train_adapter in (None,False) and request.adapter_lr is None:
+        return
     if arch not in {"qwen_image_21", "anima", "ming_image_01", "moss_image"}:
         raise HTTPException(
             status_code=400,

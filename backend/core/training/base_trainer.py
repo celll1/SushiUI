@@ -2787,29 +2787,17 @@ class BaseTrainer(ABC):
                       "dropout - the skip pattern varies each step (dynamic control "
                       "flow), causing recompiles; prefer torch_compile=off.")
 
-        # DiT-BlockSkip (arXiv 2603.20755) — training-only MEMORY-REDUCTION for
-        # LoRA fine-tuning. Skips the first `front` and last `back` transformer
-        # blocks; LoRA lives ONLY in the unskipped middle blocks. Each training
-        # step the arch ops attach this dict to the transformer, whose forward
-        # then (a) runs a no_grad full pass to capture the skipped spans' residual
-        # features Delta and (b) runs a gradient pass over ONLY the middle blocks,
-        # re-adding Delta at the span boundaries. Backprop flows only through the
-        # middle blocks, so the skipped blocks retain NO backward activations and
-        # hold NO optimizer state (frozen, no LoRA). Wired for the Anima DiT
-        # (anima_ops.py) and for LTX-2.3 video (ltx2_ops.py + the DUAL-stream
-        # fold in Ltx2BlockLoopWrapper._blockskip_forward, which folds BOTH the
-        # video and audio streams); other archs ignore self.blockskip_config.
-        # Default OFF.
+        # Folded BlockSkip keeps detached boundaries and trains the middle span.
+        # Adapters exclude skipped targets; block loops own the approximate Jacobian.
         self.blockskip_config = None
         if bool(_tc.get("blockskip_enable", _TRAINING_DEFAULTS["blockskip_enable"])):
             trainer_cls = type(self).__name__
-            # Adapters own parameter exclusion; forward implementations own the detached spans.
-            if trainer_cls not in ("LoRATrainer", "FullParameterTrainer"):
+            if trainer_cls not in ("LoRATrainer", "FullParameterTrainer", "ReLoRATrainer"):
                 raise ValueError(
-                    "blockskip_enable is supported only for LoRA and full "
-                    f"fine-tune training (trainer is {trainer_cls}). BlockSkip "
+                    "blockskip_enable requires LoRA, full fine-tuning or MOSS ReLoRA "
+                    f"(trainer is {trainer_cls}). BlockSkip "
                     "freezes the first/last blocks and trains only the middle "
-                    "blocks; ReLoRA and ControlNet are unsupported. Disable "
+                    "blocks; ControlNet is unsupported. Disable "
                     "blockskip_enable or switch to LoRA / full-parameter training."
                 )
             _bs_front = int(_tc.get("blockskip_front", _TRAINING_DEFAULTS["blockskip_front"]))
@@ -3339,6 +3327,8 @@ class BaseTrainer(ABC):
         """Load model components (dispatcher for different model types)."""
         from core.model_loader import ModelLoader
         model_type = ModelLoader.detect_model_type(self.model_path)
+        if getattr(self,'blockskip_config',None) is not None and hasattr(self,'relora_merge_every') and model_type!='moss_image':
+            raise ValueError('DiT-BlockSkip ReLoRA is supported only for MOSS')
         self.is_zimage = (model_type == "zimage")
         self.is_flux2 = (model_type == "flux2")
         self.is_anima = (model_type == "anima")

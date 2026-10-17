@@ -100,10 +100,12 @@ def test_invalid_or_conflicting_options(change):
     with pytest.raises(ValueError):depth.validate(dict(OPTIONS,**change),2)
 
 
-@pytest.mark.parametrize('method',['relora','controlnet'])
+@pytest.mark.parametrize('method',['controlnet'])
 def test_method_preload_refusal(method):
     from core.models.moss_image.training_options import preflight_training
-    with pytest.raises(ValueError):preflight_training(dict(OPTIONS,controlnet_type='lllite'),method=method)
+    with pytest.raises(ValueError,match='DiT-BlockSkip'):
+        preflight_training(dict(OPTIONS,controlnet_type='lllite',bucket_strategy='resize',
+            crop_augment_enable=False,latent_encoding_mode='swap_onthefly'),method=method)
 
 
 def test_repa_inside_only_and_recipe_backward_compatibility(tmp_path):
@@ -171,7 +173,7 @@ def test_depth_capabilities_do_not_leave_hidden_active_flags_on_foreign_models()
         assert training_feature_unsupported_reason('sdxl',feature,'lora')
         assert training_feature_unsupported_reason('qwen_image_21',feature,'lora')
         assert training_feature_unsupported_reason('moss_image',feature,'lora') is None
-    assert training_feature_unsupported_reason('moss_image','dit_blockskip','relora')
+    assert training_feature_unsupported_reason('moss_image','dit_blockskip','relora') is None
     assert training_feature_unsupported_reason('moss_image','dit_blockskip','controlnet')
     assert training_feature_unsupported_reason('anima','dit_blockskip','lora') is None
     assert training_feature_unsupported_reason('ltx2','token_routing','lora') is None

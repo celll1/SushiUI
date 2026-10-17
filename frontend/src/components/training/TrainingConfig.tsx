@@ -3614,7 +3614,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 </label>
               ))}
             </div>
-            <p className="text-xs text-amber-400">Native resident topology only; U-Net rewiring, Control and Block Swap are refused. Text rows stay intact. Stochastic depth accepts 0–0.35 and excludes the routed span. REPA needs a protected tap outside that span. DiT-BlockSkip supports LoRA/Full, excludes skipped block parameters, and uses an approximate identity gradient through the frozen spans; it cannot combine with TREAD or stochastic depth. Previews run the full model. Quality and speed gains are unverified.</p>
+            <p className="text-xs text-amber-400">Native resident topology only; U-Net rewiring, Control and Block Swap are refused. Text rows stay intact. Stochastic depth accepts 0–0.35 and excludes the routed span. REPA needs a protected tap outside that span. DiT-BlockSkip supports LoRA/Full/ReLoRA, excludes skipped block parameters, and uses an approximate identity gradient through the frozen spans; it cannot combine with TREAD or stochastic depth. Previews run the full model. Quality and speed gains are unverified.</p>
           </div>
         )}
 

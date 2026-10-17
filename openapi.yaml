@@ -6384,6 +6384,30 @@ paths:
                   lora_rank: 8
                   lora_alpha: 8
                   sample_every: 0
+              moss_blockskip_relora:
+                summary: MOSS resident BlockSkip ReLoRA with accumulated middle-target updates
+                value:
+                  training_method: relora
+                  base_model_path: <PRIVATE_PATH>
+                  run_name: moss-blockskip-relora
+                  dataset_configs: [{dataset_id: 1}]
+                  total_steps: 1000
+                  train_unet: true
+                  train_adapter: true
+                  train_text_encoder: false
+                  full_finetune_dequantize_int8_base: true
+                  weight_dtype: fp32
+                  training_dtype: fp32
+                  lora_dtype: fp32
+                  mixed_precision: false
+                  gradient_accumulation_steps: 3
+                  multi_noise_timesteps: 2
+                  blockskip_enable: true
+                  blockskip_front: 8
+                  blockskip_back: 8
+                  lora_rank: 8
+                  lora_alpha: 8
+                  sample_every: 0
       responses:
         '201':
           description: Training run created
@@ -29023,7 +29047,7 @@ components:
           default: false
           description: |
             DiT-BlockSkip (arXiv 2603.20755) — training-only MEMORY-REDUCTION for
-            LoRA and full fine-tune training (Anima and native resident MOSS). MOSS reuses detached boundary states over both image and text rows, then trains the middle joint blocks and selected non-block components with identity transport through skipped spans. This is an approximate gradient; it is not full-network backpropagation. Native MOSS refuses ReLoRA, Control, rewiring, Block Swap, TREAD and stochastic-depth combinations. Skips the first blockskip_front
+            LoRA and full fine-tune training (Anima and native resident MOSS), plus native resident MOSS ReLoRA. MOSS reuses detached boundary states over both image and text rows, then trains the middle joint blocks and selected non-block components with identity transport through skipped spans. This is an approximate gradient; it is not full-network backpropagation. Native MOSS ReLoRA merges only owned middle/non-block targets; floating or explicitly materialized FP32 targets and the normal accumulation/update-boundary contract apply. Native MOSS refuses Control, rewiring, Block Swap, TREAD and stochastic-depth combinations. Skips the first blockskip_front
             and last blockskip_back transformer blocks; only the unskipped middle
             blocks train (LoRA injected there, or full parameters when
             training_method=full_finetune — the skipped blocks are frozen and
@@ -29032,8 +29056,8 @@ components:
             are re-added during the gradient forward so backprop flows only through
             the middle blocks — eliminating the skipped blocks' backward-activation
             memory (and, for full-FT, their gradient + optimizer-state memory).
-            Supported for LoRA and full fine-tune; unsupported for ReLoRA and
-            ControlNet. Mutually exclusive with tread_enable, block_skip_rate and
+            Supported for LoRA and full fine-tune, and MOSS ReLoRA; unsupported
+            for other ReLoRA architectures and ControlNet. Mutually exclusive with tread_enable, block_skip_rate and
             blocks_to_swap. Default off.
         blockskip_front:
           type: 'integer'

@@ -103,7 +103,8 @@ def test_actual_pending_and_postmerge_continuation(tmp_path,monkeypatch,role,mnt
     assert files
     for file in files:shutil.copy2(file,destination/file.name)
     state_path=next(destination.glob('*_state.json'));state=json.loads(state_path.read_text(encoding='utf-8'))
-    assert state['moss_relora_accumulation']['last_merge_step']<=checkpoint
+    if gas>1:assert state['moss_relora_accumulation']['last_merge_step']<=checkpoint
+    else:assert 'moss_relora_accumulation' not in state
     assert state['global_step']==checkpoint
     traces.clear();merges.clear()
     resumed=owner(tmp_path,destination,role,gas=gas,unit=unit,every=every,resume='latest',extra=extra);track(resumed)

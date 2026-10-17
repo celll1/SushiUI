@@ -401,7 +401,9 @@ for _feature, _wired in (("token_routing", {"anima","ltx2","moss_image"}),
                          ("dit_blockskip", {"anima","ltx2","moss_image"})):
     for _arch in TRAINING_DECLARED_ARCHS - _wired:
         _add_training_feature_unsupported(_arch,_feature,"This architecture has no training block-loop consumer for this feature")
-_add_training_feature_unsupported("moss_image","dit_blockskip","MOSS DiT-BlockSkip supports LoRA/Full only",methods=["relora","controlnet"])
+_add_training_feature_unsupported("moss_image","dit_blockskip","MOSS DiT-BlockSkip supports resident LoRA/Full/ReLoRA only",methods=["controlnet"])
+for _arch in ('anima','ltx2'):
+    _add_training_feature_unsupported(_arch,'dit_blockskip','DiT-BlockSkip ReLoRA is supported only for MOSS',methods=['relora'])
 
 for _feature in ("fused_optimizer_groups","reference_images"):
     _add_training_feature_unsupported('moss_image',_feature,'MOSS native training does not implement this feature')

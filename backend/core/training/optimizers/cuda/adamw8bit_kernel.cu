@@ -109,7 +109,8 @@ __global__ void adamw_8bit_update_kernel(
     // Quantization block index (256 elements per quantization block)
     const int qblock_id = tid / QUANTIZATION_BLOCKSIZE;
 
-    if (tid >= numel) return;
+    // Padded lanes must participate in every block reduction.
+    const bool active = tid < numel;
 
     // ============================================================
     // Step 1: Dequantize optimizer states
@@ -118,11 +119,11 @@ __global__ void adamw_8bit_update_kernel(
     float current_absmax1 = absmax1[qblock_id];
     float current_absmax2 = absmax2[qblock_id];
 
-    uint8_t q1 = state1[tid];
-    uint8_t q2 = state2[tid];
+    uint8_t q1 = active ? state1[tid] : 0;
+    uint8_t q2 = active ? state2[tid] : 0;
 
-    float exp_avg = dequantize_value(q1, d_qmap_signed, current_absmax1);
-    float exp_avg_sq = dequantize_value(q2, d_qmap_unsigned, current_absmax2);
+    float exp_avg = active ? dequantize_value(q1, d_qmap_signed, current_absmax1) : 0.0f;
+    float exp_avg_sq = active ? dequantize_value(q2, d_qmap_unsigned, current_absmax2) : 0.0f;
 
     // ============================================================
     // Step 2: Update momentum (FP32 for numerical stability)
@@ -131,11 +132,11 @@ __global__ void adamw_8bit_update_kernel(
     // Convert gradient to FP32 (handles FP32/FP16/BF16)
     float g;
     if constexpr (std::is_same<T, float>::value) {
-        g = grad[tid] * gnorm_scale;
+        g = active ? grad[tid] * gnorm_scale : 0.0f;
     } else if constexpr (std::is_same<T, __half>::value) {
-        g = __half2float(grad[tid]) * gnorm_scale;
+        g = active ? __half2float(grad[tid]) * gnorm_scale : 0.0f;
     } else if constexpr (std::is_same<T, __nv_bfloat16>::value) {
-        g = __bfloat162float(grad[tid]) * gnorm_scale;
+        g = active ? __bfloat162float(grad[tid]) * gnorm_scale : 0.0f;
     }
 
     exp_avg = beta1 * exp_avg + (1.0f - beta1) * g;
@@ -147,7 +148,7 @@ __global__ void adamw_8bit_update_kernel(
     // Mask out updates where momentum and gradient disagree in sign
     // Based on: https://arxiv.org/abs/2411.16085
 
-    float mask_val = 1.0f;
+    float mask_val = active ? 1.0f : 0.0f;
     if (cautious) {
         // Check sign alignment: exp_avg * g > 0 means same direction
         mask_val = (exp_avg * g > 0.0f) ? 1.0f : 0.0f;
@@ -174,7 +175,8 @@ __global__ void adamw_8bit_update_kernel(
 
         if (local_tid == 0) {
             // Mean of mask values in this block, clamped to avoid division by zero (eps in paper)
-            shared_mask_mean = fmaxf(block_mask_sum / THREADS_PER_BLOCK, 1e-3f);
+            const int valid = min(THREADS_PER_BLOCK, numel - blockIdx.x * blockDim.x);
+            shared_mask_mean = fmaxf(block_mask_sum / valid, 1e-3f);
         }
         __syncthreads();
 
@@ -203,6 +205,8 @@ __global__ void adamw_8bit_update_kernel(
     // ============================================================
     // Step 4: Quantize with updated absmax
     // ============================================================
+
+    if (!active) return;
 
     float new_absmax1 = absmax1[qblock_id];
     float new_absmax2 = absmax2[qblock_id];

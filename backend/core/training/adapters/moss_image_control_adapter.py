@@ -52,8 +52,9 @@ class MossImageControlAdapter(BaseControlNetAdapter):
         if resuming and int(metadata.get('step','0'))!=self._extract_step_from_path(Path(checkpoint_path)):
             raise ValueError('MOSS Control checkpoint step metadata does not match its filename')
         restored=MossImageControl.load(checkpoint_path,self.trainer.transformer.config,topology=controlnet.topology,codec_geometry=controlnet.codec_geometry)
-        if (restored.rank,restored.conditioning_channels)!=(controlnet.rank,controlnet.conditioning_channels):
-            raise ValueError('MOSS Control resume rank/conditioning channels differ from this run')
+        if (restored.rank,restored.conditioning_channels,restored.input_channels,restored.conditioning_mode)!=(
+                controlnet.rank,controlnet.conditioning_channels,controlnet.input_channels,controlnet.conditioning_mode):
+            raise ValueError('MOSS Control rank/input mode/conditioning channels differ from this run')
         controlnet.load_state_dict(restored.state_dict(),strict=True)
         if resuming:
             from core.models.moss_image.repa import restore

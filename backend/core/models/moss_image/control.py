@@ -10,30 +10,36 @@ from .model import CONFIG_FIELDS
 FORMAT='moss-image-control-v1'
 UNET_FORMAT='moss-image-control-unet-v1'
 CODEC_FORMAT='moss-image-control-codec-v1'
+OUTPAINT_FORMAT='moss-image-control-outpaint-v1'
 
 
 class MossImageControl(nn.Module):
-    def __init__(self,config,*,rank=None,conditioning_channels=None,topology=None,codec_geometry=None):
+    def __init__(self,config,*,rank=None,conditioning_channels=None,topology=None,codec_geometry=None,input_channels=3,conditioning_mode=None):
         super().__init__()
         from core.training.lllite_module import LLLiteConditioningEncoder,LLLiteLinearLayers
         self.native_config={key:config[key] for key in CONFIG_FIELDS}
         self.codec_geometry=codec_geometry
+        self.conditioning_mode=D['conditioning_mode'] if conditioning_mode is None else conditioning_mode
+        self.input_channels=input_channels
+        if (self.conditioning_mode not in ('preprocessor','outpaint') or type(input_channels) is not int
+                or input_channels not in (3,4) or self.conditioning_mode=='preprocessor' and input_channels!=3):
+            raise ValueError('MOSS Control input channels must match RGB or outpaint crop-mask mode')
         from .residual_unet import validate_topology_identity
         self.topology=None if topology is None else validate_topology_identity(topology,config)
         self.rank=D['lllite_rank'] if rank is None else rank
         self.conditioning_channels=D['lllite_conditioning_channels'] if conditioning_channels is None else conditioning_channels
         if any(type(value) is not int or value<1 for value in (self.rank,self.conditioning_channels)):
             raise ValueError('MOSS Control rank and conditioning channels must be positive integers')
-        self.encoder=LLLiteConditioningEncoder(conditioning_channels=self.conditioning_channels)
+        self.encoder=LLLiteConditioningEncoder(in_channels=self.input_channels,conditioning_channels=self.conditioning_channels)
         self.blocks=nn.ModuleList([LLLiteLinearLayers(config['dim'],self.conditioning_channels,self.rank)
             for _ in range(config['num_layers'])])
 
     @property
-    def artifact_format(self):return CODEC_FORMAT if self.codec_geometry is not None else UNET_FORMAT if self.topology is not None else FORMAT
+    def artifact_format(self):return OUTPAINT_FORMAT if self.conditioning_mode=='outpaint' else CODEC_FORMAT if self.codec_geometry is not None else UNET_FORMAT if self.topology is not None else FORMAT
 
     def encode(self,images,*,batch,height,width,pixel_stride=16):
-        if images is None or images.ndim!=4 or images.shape[:2]!=(batch,3) or images.shape[-2:]!=(height*pixel_stride,width*pixel_stride):
-            raise ValueError(f'MOSS Control requires aligned RGB [B,3,H*{pixel_stride},W*{pixel_stride}] conditions')
+        if images is None or images.ndim!=4 or images.shape[:2]!=(batch,self.input_channels) or images.shape[-2:]!=(height*pixel_stride,width*pixel_stride):
+            raise ValueError(f'MOSS Control requires aligned RGB/mask [B,{self.input_channels},H*{pixel_stride},W*{pixel_stride}] conditions')
         if not torch.isfinite(images).all() or torch.any((images<0)|(images>1)):
             raise ValueError('MOSS Control conditions must be finite in [0,1]')
         reference=next(self.parameters())
@@ -65,6 +71,9 @@ class MossImageControl(nn.Module):
             raise ValueError('MOSS Control artifacts require finite FP32 parameters')
         metadata=dict(extra_metadata or {},moss_control_codec=json.dumps(self.codec_geometry,sort_keys=True),moss_control_topology=json.dumps(self.topology,sort_keys=True),format=self.artifact_format,model_type='moss_image',moss_control_config=json.dumps(self.native_config,sort_keys=True),
             rank=str(self.rank),conditioning_channels=str(self.conditioning_channels),step=str(step),epoch=str(epoch))
+        if self.conditioning_mode=='outpaint':
+            metadata.update(conditioning_mode=self.conditioning_mode,input_channels=str(self.input_channels),
+                moss_control_condition='crop_rgb_known_mask_v1' if self.input_channels==4 else 'crop_rgb_mask_ablation_v1')
         path=Path(path);temporary=path.with_name(path.name+'.tmp')
         try:
             save_file({key:value.detach().cpu().contiguous() for key,value in self.state_dict().items()},str(temporary),metadata=metadata)
@@ -79,16 +88,31 @@ class MossImageControl(nn.Module):
             with safe_open(str(path),framework='pt',device='cpu') as handle:metadata=handle.metadata() or {}
         except (SafetensorError,OSError) as exc:raise ValueError('Invalid MOSS Control artifact header') from exc
         expected={key:config[key] for key in CONFIG_FIELDS}
-        if metadata.get('format')!=(CODEC_FORMAT if codec_geometry is not None else UNET_FORMAT if topology is not None else FORMAT) or json.loads(metadata.get('moss_control_config','null'))!=expected:
+        outpaint=metadata.get('format')==OUTPAINT_FORMAT
+        if metadata.get('format')!=(OUTPAINT_FORMAT if outpaint else CODEC_FORMAT if codec_geometry is not None else UNET_FORMAT if topology is not None else FORMAT) or json.loads(metadata.get('moss_control_config','null'))!=expected:
             raise ValueError('MOSS Control artifact format/native model identity or U-Net topology mismatch')
         try:rank=int(metadata['rank']);channels=int(metadata['conditioning_channels'])
         except (KeyError,ValueError,TypeError) as exc:raise ValueError('Invalid MOSS Control rank/channel metadata') from exc
-        control=cls(config,rank=rank,conditioning_channels=channels,topology=topology,codec_geometry=codec_geometry)
+        mode='preprocessor';inputs=3
+        if outpaint:
+            try:inputs=int(metadata['input_channels'])
+            except (KeyError,TypeError,ValueError) as exc:raise ValueError('Missing MOSS outpaint input channel declaration') from exc
+            mode=metadata.get('conditioning_mode')
+            contract='crop_rgb_known_mask_v1' if inputs==4 else 'crop_rgb_mask_ablation_v1'
+            if mode!='outpaint' or metadata.get('moss_control_condition')!=contract:
+                raise ValueError('MOSS outpaint conditioning contract mismatch')
+        elif any(key in metadata for key in ('conditioning_mode','input_channels','moss_control_condition')):
+            raise ValueError('MOSS RGB Control cannot carry outpaint declarations')
+        control=cls(config,rank=rank,conditioning_channels=channels,topology=topology,codec_geometry=codec_geometry,
+            input_channels=inputs,conditioning_mode=mode)
         if json.loads(metadata.get('moss_control_codec','null'))!=control.codec_geometry:
             raise ValueError('MOSS Control codec identity mismatch')
         if json.loads(metadata.get('moss_control_topology','null'))!=control.topology:
             raise ValueError('MOSS Control artifact U-Net topology mismatch')
         values=load_file(str(path))
+        first=values.get('encoder.layers.0.weight')
+        if first is None or first.ndim!=4 or first.shape[1]!=control.input_channels:
+            raise ValueError('MOSS Control input convolution disagrees with its conditioning declaration')
         if any(value.dtype!=torch.float32 or not torch.isfinite(value).all() for value in values.values()):
             raise ValueError('MOSS Control artifacts require finite FP32 parameters')
         control.load_state_dict(values,strict=True)

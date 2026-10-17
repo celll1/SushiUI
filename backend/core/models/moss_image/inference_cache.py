@@ -78,6 +78,8 @@ class TrajectoryCache:
                 self.mode = 'fbcache'
             else:
                 self.reason = 'zero_threshold'
+        if self.mode != 'off' and getattr(model, 'latent_detail_refiner', None) is not None:
+            raise ValueError('MOSS local refiner does not support inference reuse caches')
         if self.mode != 'off' and model.training:
             raise ValueError('MOSS inference caches require model.eval()')
 

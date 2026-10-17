@@ -15,6 +15,8 @@ def preflight_config(config, model_path, *, method):
     metadata = (read_metadata(str(path)) if path.suffix == ".safetensors" or str(path).endswith(".safetensors.index.json")
                 or Path(str(path)+".index.json").is_file() else {})
     manifest = read_manifest(metadata)
+    if manifest is not None and ModelLoader.detect_model_type(model_path) == "moss_image":
+        raise ValueError("MOSS local-refiner training lifecycle is not yet connected")
     request = config.get("latent_refiner", DEFAULTS["latent_refiner"])
     profile = config.get("latent_refiner_profile", DEFAULTS["latent_refiner_profile"])
     mode = config.get("latent_refiner_training_mode", DEFAULTS["latent_refiner_training_mode"])

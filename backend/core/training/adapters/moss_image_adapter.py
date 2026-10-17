@@ -138,10 +138,14 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
         from core.models.components.spatial_swap import artifact_metadata
         metadata.update(codec_metadata)
         metadata.update(artifact_metadata(model))
+        from core.models.components.local_refiner import metadata_for
+        from core.models.moss_image.local_refiner import validate_export
+        validate_export(model,metadata)
+        metadata.update(metadata_for(model))
         writer=ShardWriter(str(output_path),metadata,DEFAULT_EXPORT_SHARD_BYTES)
         try:
             for key,value in model.state_dict().items():
-                dtype=self.trainer.output_dtype if value.is_floating_point() and key!='rope.bands' and not key.startswith('rewiring_preservation.') else value.dtype
+                dtype=self.trainer.output_dtype if value.is_floating_point() and key!='rope.bands' and not key.startswith(('rewiring_preservation.','latent_detail_refiner.')) else value.dtype
                 writer.add(key,value.detach().to(device='cpu',dtype=dtype,copy=True).contiguous())
             if bundled:
                 vae=getattr(self.trainer.vae,'inner',self.trainer.vae)

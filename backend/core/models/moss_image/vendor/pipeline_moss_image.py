@@ -247,6 +247,22 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
     def forward(self, hidden_states, timestep, encoder_hidden_states,
                 encoder_attention_mask=None, return_dict=True, skip_layers=None,
                 control=None,control_images=None,control_strength=1.0,nag=None):
+        if getattr(self, 'latent_detail_refiner', None) is None:
+            return self._forward_base(hidden_states,timestep,encoder_hidden_states,
+                encoder_attention_mask,return_dict,skip_layers,control,control_images,control_strength,nag)
+        from core.models.moss_image.local_refiner import validate_execution,base_context,refine
+        validate_execution(self,skip_layers=skip_layers,control=control,nag=nag)
+        features=[]
+        with base_context(self):
+            base=self._forward_base(hidden_states,timestep,encoder_hidden_states,
+                encoder_attention_mask,False,skip_layers,control,control_images,control_strength,nag,
+                _refiner_features=features)[0]
+        sample=refine(self,hidden_states,base,features,timestep)
+        return Transformer2DModelOutput(sample=sample) if return_dict else (sample,)
+
+    def _forward_base(self, hidden_states, timestep, encoder_hidden_states,
+                encoder_attention_mask=None, return_dict=True, skip_layers=None,
+                control=None,control_images=None,control_strength=1.0,nag=None,*,_refiner_features=None):
         skip_layers = _validate_skip_layers(skip_layers, len(self.layers))
         from core.models.moss_image.vae_alignment import input_boundary,output_boundary
         hidden_states,codec_context=input_boundary(self,hidden_states,timestep)
@@ -325,6 +341,8 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
                 return value
             from core.models.moss_image.inference_cache import joint
             x=joint(self,index,x,x.shape[1]-height*width,execute_joint)
+            if _refiner_features is not None:
+                _refiner_features.append(x[:1,:height*width].reshape(1,height,width,-1))
             x = self.final_norm_video(x[:, :height * width].to(self.final_norm_video.weight.dtype))
             x = x * (1 + head[index:index + 1, 1, None]) + head[index:index + 1, 0, None]
             x = self.final_linear_video(x.to(_activation_dtype(self.final_linear_video)))

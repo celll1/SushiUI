@@ -136,6 +136,8 @@ def load_components(trainer):
     components=native_load(trainer.model_path,torch_dtype=trainer.weight_dtype)
     from core.models.moss_image.training_options import checkpoint_block_count
     model=components['transformer']
+    if getattr(model,'latent_detail_refiner',None) is not None:
+        raise ValueError('MOSS local-refiner training lifecycle is not yet connected')
     model._training_gradient_checkpointing_blocks=checkpoint_block_count(trainer.config,len(model.layers))
     trainer.moss_full_dequantized_from_int8=bool(getattr(components['transformer'],'_moss_full_dequantized_from_int8',False))
     from core.training.vae_swap import resolve_vae_swap_source

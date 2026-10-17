@@ -42,3 +42,7 @@ and inference has no active context. See `docs/audits/MOSS_IMAGE_TRAINING_DEPTH_
 The same training-only seam now supports folded native DiT-BlockSkip over full
 image/text joint streams. Detached boundary states and gradient-middle execution
 add no inference tensors; see `docs/audits/MOSS_IMAGE_BLOCKSKIP_2026_10.md`.
+
+The native forward now has an optional common local-refiner prediction port.
+It passes the current image-prefix feature on the stack and refines only the
+external target-codec prediction; see `docs/audits/MOSS_IMAGE_LOCAL_REFINER_2026_10.md`.

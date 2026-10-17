@@ -185,3 +185,5 @@ and must not be referenced as current contracts.
 - [MOSS PNG/WebP training samples](../audits/MOSS_IMAGE_SAMPLE_FORMAT_2026_10.md)
 
 - [MOSS folded DiT-BlockSkip training](../audits/MOSS_IMAGE_BLOCKSKIP_2026_10.md)
+
+- [MOSS native local-refiner prediction port](../audits/MOSS_IMAGE_LOCAL_REFINER_2026_10.md)

@@ -75,7 +75,8 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
                 'format':'pt','lora_rank':str(self.lora_rank*(len(self.trainer._moss_relora_history)+1) if hasattr(self.trainer,'_moss_relora_history') else self.lora_rank),
                 'lora_alpha':str(self.lora_rank*(len(self.trainer._moss_relora_history)+1) if getattr(self.trainer,'_moss_relora_history',None) else self.lora_alpha),
                 **({'moss_relora_merges':str(len(self.trainer._moss_relora_history)),
-                    'moss_relora_export':'cumulative_fp32_v1'} if hasattr(self.trainer,'_moss_relora_history') else {})}
+                    'moss_relora_export':'cumulative_fp32_v1',
+                    **({'moss_relora_materialization':json.dumps(self.trainer._moss_relora_materialization,sort_keys=True)} if getattr(self.trainer,'_moss_relora_materialization',None) else {})} if hasattr(self.trainer,'_moss_relora_history') else {})}
 
     def export_state_dict(self,lora_layers):
         if getattr(self.trainer,'_moss_relora_failed',False):raise ValueError('Cannot export an incomplete MOSS ReLoRA merge')

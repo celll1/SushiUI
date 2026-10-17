@@ -102,6 +102,10 @@ class ConvRotInt8Linear(Int8Linear):
             convrot_groupsize=self.convrot_groupsize,
         )
 
+    def forward_adapter_base(self,x:torch.Tensor,policy:str)->torch.Tensor:
+        if policy!='dequantized':raise ValueError('Unsupported ConvRot adapter base execution policy')
+        return self._dequant_forward(x)
+
     def _dequant_forward(self, x: torch.Tensor) -> torch.Tensor:
         """Recover the quantized weight's original basis for an autograd-visible matmul."""
         import comfy_kitchen  # noqa: F401 - registers the torch custom op

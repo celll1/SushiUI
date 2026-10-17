@@ -66,6 +66,7 @@ class CompositeAdapterLayer(nn.Module):
         self._names: List[str] = []
         self._active: Dict[str, bool] = {}
         self._strengths: Dict[str, Optional[float]] = {}
+        self._base_execution_requests = {}
 
     @classmethod
     def attach(cls, parent: nn.Module, slot: Union[str, int]) -> "CompositeAdapterLayer":
@@ -197,8 +198,19 @@ class CompositeAdapterLayer(nn.Module):
         self._index(name)
         return self._active[name]
 
+    def add_base_execution(self,name,policy,enabled):
+        if name in self._base_execution_requests:raise ValueError('Duplicate base execution owner')
+        if not isinstance(policy,str) or not callable(enabled) or not callable(getattr(self.original_module,'forward_adapter_base',None)):
+            raise TypeError('Base execution requires a supporting base and activity predicate')
+        self._base_execution_requests[name]=(policy,enabled)
+
+    def remove_base_execution(self,name):
+        self._base_execution_requests.pop(name,None)
+
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        out = self.original_module(x)
+        policies={policy for policy,enabled in self._base_execution_requests.values() if enabled()}
+        if len(policies)>1:raise ValueError('Active adapters request conflicting base execution policies')
+        out = self.original_module.forward_adapter_base(x,next(iter(policies))) if policies else self.original_module(x)
         delta = None
         for name, branch in zip(self._names, self.branches):
             if not self._active[name]:

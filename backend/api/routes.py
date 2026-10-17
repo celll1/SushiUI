@@ -16490,11 +16490,11 @@ def _check_qwen_full_finetune_params(request: "TrainingRunCreateRequest") -> Non
 
     arch = _detect_arch(request.base_model_path)
     if request.full_finetune_dequantize_int8_base and (
-        arch not in {"qwen_image_21", "ming_image_01", "moss_image"} or request.training_method != "full_finetune"
+        arch not in {"qwen_image_21", "ming_image_01", "moss_image"} or (request.training_method != "full_finetune" and not (arch=="moss_image" and request.training_method=="relora"))
     ):
         raise HTTPException(
             status_code=400,
-            detail="full_finetune_dequantize_int8_base requires Qwen, Ming or MOSS full fine-tuning",
+            detail="full_finetune_dequantize_int8_base requires Qwen/Ming/MOSS Full or MOSS ReLoRA training",
         )
     if request.training_export_format == "int8_convrot" and (
         arch not in {"qwen_image_21", "ming_image_01"} or request.training_method != "full_finetune"

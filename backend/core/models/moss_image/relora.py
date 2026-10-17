@@ -18,9 +18,12 @@ def base_digest(model):
 
 def initialize(trainer):
     if hasattr(trainer,'_moss_relora_history'):return
+    from .relora_materialization import materialize_owned
+    converted=materialize_owned(trainer)
+    if converted is not None:trainer._moss_relora_materialization=converted
     identity=base_digest(trainer.transformer)
     from api.param_defaults import TRAINING_DEFAULTS as D
-    if getattr(trainer,'train_text_encoder',D['train_text_encoder']):
+    if converted is not None or getattr(trainer,'train_text_encoder',D['train_text_encoder']):
         import hashlib
         from .text_adapters import bind_frozen_identity
         identity=hashlib.sha256((identity+bind_frozen_identity(trainer)).encode()).hexdigest()
@@ -55,8 +58,11 @@ def file_digest(path):
 
 def resume_recipe(trainer):
     import json
-    return json.dumps({key:getattr(trainer,key) for key in ('relora_merge_every','relora_merge_unit',
-        'restart_warmup_steps','optimizer_reset_strategy','optimizer_pruning_ratio')},sort_keys=True)
+    recipe={key:getattr(trainer,key) for key in ('relora_merge_every','relora_merge_unit',
+        'restart_warmup_steps','optimizer_reset_strategy','optimizer_pruning_ratio')}
+    converted=getattr(trainer,'_moss_relora_materialization',None)
+    if converted is not None:recipe['materialization']=converted
+    return json.dumps(recipe,sort_keys=True)
 
 
 def save_resume(adapter,layers,path):

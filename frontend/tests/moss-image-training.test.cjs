@@ -24,7 +24,7 @@ test('Training controls and API types declare the MOSS field and architecture ga
   assert.match(form, /moss_image_max_sequence_length: params.moss_image_max_sequence_length/);
   assert.match(form, /DEFAULT_PARAMS.moss_image_max_sequence_length/);
   assert.match(api, /moss_image_max_sequence_length\?: number/);
-  assert.match(form, /full_finetune_dequantize_int8_base: \(isQwenImage21Model \|\| isMingImageModel \|\| isMossImageModel\)/);
+  assert.match(form, /full_finetune_dequantize_int8_base: \(\(isQwenImage21Model \|\| isMingImageModel \|\| isMossImageModel\)/);
 });
 
 

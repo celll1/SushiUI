@@ -142,10 +142,15 @@ def load_session(session,configs,model,component,extra_components=()):
     transaction=TopologyTransaction(model,structural)
     components=[component,*extra_components]
     session.load(files,components)
-    try:transaction.install()
+    try:
+        transaction.install()
+        from .relora_materialization import install_execution
+        restore_execution=install_execution(session,files,components)
     except BaseException:
+        transaction.restore()
         session.unload(components);raise
     session.own_cleanup(component,transaction.restore)
+    session.own_cleanup(component,restore_execution)
 
 
 def text_only(metadata,keys):

@@ -85,6 +85,8 @@ def preflight_training(config,*,method):
         from .control_conditions import validate
         validate(config)
     if method=='relora':
+        if config.get('training_dtype') not in (None,'fp32'):
+            raise ValueError('MOSS ReLoRA acceptance requires training_dtype=fp32')
         if config.get('weight_dtype',D['weight_dtype'])!='fp32' or config.get('lora_dtype',D['lora_dtype'])!='fp32' or config.get('mixed_precision',D['mixed_precision']):
             raise ValueError('MOSS ReLoRA acceptance requires FP32 base/LoRA and mixed_precision=false')
         if config.get('dit_rewiring_mode',D['dit_rewiring_mode'])!='inherit' or config.get('dit_rewiring_spec') not in (None,source):
@@ -94,8 +96,9 @@ def preflight_training(config,*,method):
         path=config.get('base_model_path') or config.get('model_path')
         if path:
             from .relora import require_floating_artifact
-            if owns_body:require_floating_artifact(path)
-            if config.get('train_text_encoder',D['train_text_encoder']):
+            materialize=config.get('full_finetune_dequantize_int8_base',D['full_finetune_dequantize_int8_base'])
+            if owns_body and not materialize:require_floating_artifact(path)
+            if not materialize and config.get('train_text_encoder',D['train_text_encoder']):
                 from .relora import require_floating_text_artifact
                 require_floating_text_artifact(path)
     path=config.get('base_model_path') or config.get('model_path')
@@ -196,8 +199,8 @@ def preflight_training(config,*,method):
     checkpoint_block_count(config,depth)
     for key in ('dit_partition_gradient_checkpointing_blocks','qwen_partition_gradient_checkpointing_blocks'):
         if config.get(key) is not None:raise ValueError('MOSS partition checkpointing is not implemented')
-    if config.get('full_finetune_dequantize_int8_base') and method!='full_finetune':
-        raise ValueError('MOSS INT8 materialization requires full fine-tuning')
+    if config.get('full_finetune_dequantize_int8_base') and method not in ('full_finetune','relora'):
+        raise ValueError('MOSS INT8 materialization requires Full or ReLoRA training')
     if method!='controlnet' and not config.get('train_unet',D['train_unet']) and config.get('train_adapter') is not True and not config.get('train_text_encoder',D['train_text_encoder']):
         raise ValueError('MOSS training requires DiT, caption bridge or Qwen LoRA ownership')
     choice=config.get('train_adapter')
@@ -233,7 +236,7 @@ def preflight_trainer(trainer,**overrides):
         weight_decompose=getattr(trainer,'weight_decompose',trainer.config.get('weight_decompose',D['weight_decompose'])),
         attention_backend=trainer.attention_backend,blocks_to_swap=trainer.blocks_to_swap,
         gradient_checkpointing=trainer.gradient_checkpointing,
-        model_path=trainer.model_path,weight_dtype=dtype(trainer.weight_dtype),
+        model_path=trainer.model_path,weight_dtype=dtype(trainer.weight_dtype),training_dtype=dtype(trainer.training_dtype),
         lora_dtype=dtype(getattr(trainer,'lora_dtype',D['lora_dtype'])),mixed_precision=trainer.mixed_precision)
     if method=='controlnet':
         values.update({key:getattr(trainer,key) for key in ('controlnet_type','conditioning_mode',

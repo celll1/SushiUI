@@ -1719,6 +1719,7 @@ def _prepare_training_process_config(
             sample_every=sample.get('sample_every',TRAINING_DEFAULTS['sample_every']),
             **{('controlnet_type' if key=='type' else key):value for key,value in control.items()},
             weight_dtype=dtype.get('weight',TRAINING_DEFAULTS['weight_dtype']),
+            training_dtype=dtype.get('training',TRAINING_DEFAULTS['training_dtype']),
             lora_dtype=network_config.get('lora_dtype',TRAINING_DEFAULTS['lora_dtype']),
             lora_rank=network_config.get('linear',TRAINING_DEFAULTS['lora_rank']),
             lora_alpha=network_config.get('linear_alpha',TRAINING_DEFAULTS['lora_alpha']),

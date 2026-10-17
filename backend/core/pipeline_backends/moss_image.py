@@ -125,6 +125,7 @@ class MossImageMixin:
             except (ValueError,OSError,RuntimeError) as exc:raise ValidationError(str(exc)) from exc
             params['moss_image_actual']['control_text_adapters']=automatic
             load_session(session,loras,model,component(model),[text_component(te)])
+            params['moss_image_actual']['adapter_materialization']=list(getattr(session,'_moss_materialization_receipts',[]))
             topology=getattr(model,'_residual_unet_spec',None)
             if topology is not None:
                 from core.rewiring.spec import digest,preview_native_plan

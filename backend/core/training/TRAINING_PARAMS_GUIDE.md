@@ -302,7 +302,7 @@ exact resumeは保存時のtrainable/frozen所有権を維持する。完結し�
 
 ## MOSS ReLoRAとQwen TE学習
 
-`train_text_encoder=true`でTE単独またはDiT/captionとの同時ReLoRAを選べる。通常LoRAのみ、所有対象の浮動小数点ベース・LoRAはFP32、mixed precision無効、GAS1が必要。QwenのConvRot所有対象は事前検査で拒否する。TE単独ならDiTのpacked/equipped U-Netを凍結したまま使える。Hybrid DiT自体のReLoRAは未対応。
+`train_text_encoder=true`でTE単独またはDiT/captionとの同時ReLoRAを選べる。通常LoRAのみ、所有対象の浮動小数点ベース・LoRAはFP32、mixed precision無効、GAS1が必要。Qwen/DiTのConvRot所有対象は`full_finetune_dequantize_int8_base=true`で明示的にFP32へ展開できる。無指定時は事前検査で拒否する。TE単独ならDiTのpacked/equipped U-Netを凍結したまま使える。Hybrid DiT自体のReLoRAは未対応。
 
 推論用artifactは全merge分とlive branchを結合して元ベースへ適用する。マージ後の継続には同じベース・トークナイザー・所有範囲・merge recipeと`.moss-resume` companionが必要。通常LoRAとしてのexact resumeや所有対象の変更は拒否する。ReLoRAの5設定はAPI取得・編集でも維持する。[CPU受入範囲](../../../docs/audits/MOSS_IMAGE_RELORA_TEXT_2026_10.md)を参照する。GPU/品質検証は保留。
 
@@ -312,3 +312,10 @@ exact resumeは保存時のtrainable/frozen所有権を維持する。完結し�
 Fullでは`train_text_encoder=true`によりQwen言語モデル全体（埋め込み・normを含む）を学習する。vision塔は凍結し、TE単独またはDiT/captionとの同時学習と独立`text_encoder_lr`に対応する。所有するConvRot重みは`full_finetune_dequantize_int8_base=true`で明示的に浮動小数点へ展開する。TE単独では未所有のpacked DiTを保持できる。
 
 更新したQwenはFull checkpoint内へ保存し、大きい場合は共通shard writerで分割する。元のQwen重みは復元時に不要だが、記録したtokenizerは必要。TEの上書きやtokenizer変更、exact resumeでの所有範囲変更は拒否する。fresh Full warmstartでTEを凍結する場合もTEを再保存し、conditioner固有のキャッシュキーを使う。CPUのsafetensors配置に起因する丸め差を抑えるため、この経路では必要な重みの配置を揃える。[受入範囲](../../../docs/audits/MOSS_IMAGE_FULL_TEXT_2026_10.md)を参照する。GPU・公式重み学習と品質の検証は保留。
+
+
+## MOSS packed ReLoRAの明示展開
+
+既存`full_finetune_dequantize_int8_base`はMOSS ReLoRAでも利用できる。API既定値falseは維持し、DiT/caption/Qwenの所有層だけをFP32へ展開する。weights・training・LoRAの各dtypeはFP32、mixed precision無効、GAS1が必要。元の量子化誤差は残り、メモリ消費は増える。
+
+展開した所有層と、勾配経路上で復元重みを使う凍結層を別々に記録する。凍結層の重みはpackedのまま保持する。所有TEが既に浮動小数点で下流DiTだけpackedの場合も、展開なしでこの演算契約を自動記録する。推論では同じartifactの非ゼロbranchが有効な間だけ、記録層を復元重みで計算する。強度0・区間外・解除後は元のpacked演算へ戻す。生成metadataにもこの契約を記録する。元packedベース・tokenizer・所有範囲・展開/merge recipeとexact companionを揃えて再開する。[受入範囲](../../../docs/audits/MOSS_IMAGE_RELORA_MATERIALIZATION_2026_10.md)を参照する。公式重みGPUのメモリ・性能・品質検証は保留。

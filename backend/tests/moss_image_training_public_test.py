@@ -220,6 +220,7 @@ def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,
         moss_image_max_sequence_length=512,dit_gradient_checkpointing_blocks=checkpoint_blocks,train_adapter=method!='controlnet',adapter_lr=None if method=='controlnet' else .0002,controlnet_type='lllite',
         train_text_encoder=False,full_finetune_dequantize_int8_base=method=='full_finetune',
         weight_dtype='fp32',mixed_precision=False,vae_swap_source=source,bundle_vae=True)
+    if method=='relora':body['training_dtype']='fp32'
     body.update(adapter_algorithm=algorithm,adapter_config=adapter_options or {},weight_decompose=decompose)
     if preview_guidance:body.update(preview_guidance,sample_every=1)
     body.update(extra_training_options or {})
@@ -240,6 +241,7 @@ def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,
             actual=process['network']['relora'][{'relora_merge_every': 'merge_every', 'relora_merge_unit': 'merge_unit', 'restart_warmup_steps': 'restart_warmup_steps', 'optimizer_reset_strategy': 'optimizer_reset_strategy', 'optimizer_pruning_ratio': 'optimizer_pruning_ratio'}.get(key,key)]
         elif method=='controlnet' and key in {'controlnet_pretrained_path','lllite_rank','lllite_conditioning_channels'}:
             actual=process['network']['controlnet'][{'controlnet_pretrained_path':'pretrained_path'}.get(key,key)]
+        elif key=='training_dtype':actual=process['dtype']['training']
         elif key=='sample_image_format':actual=process['sample']['image_format']
         else:actual=process['network']['controlnet'][key] if (key in {'condition_preprocessors','condition_cache_mode','conditioning_mode'} or key.startswith('outpaint_')) and method=='controlnet' else config[key]
         assert actual==value

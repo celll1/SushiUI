@@ -6320,6 +6320,26 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/TrainingRunCreateRequest'
+            examples:
+              moss_convrot_relora:
+                summary: MOSS ReLoRA with explicit owned-target FP32 materialization
+                value:
+                  training_method: relora
+                  base_model_path: <PRIVATE_PATH>
+                  run_name: moss-relora
+                  dataset_configs: [{dataset_id: 1}]
+                  total_steps: 1000
+                  train_unet: true
+                  train_text_encoder: true
+                  full_finetune_dequantize_int8_base: true
+                  weight_dtype: fp32
+                  training_dtype: fp32
+                  lora_dtype: fp32
+                  mixed_precision: false
+                  gradient_accumulation_steps: 1
+                  lora_rank: 8
+                  lora_alpha: 8
+                  sample_every: 0
       responses:
         '201':
           description: Training run created
@@ -28446,7 +28466,7 @@ components:
         train_text_encoder:
           type: 'boolean'
           default: false
-          description: MOSS LoRA and native Control can train Qwen3.5 language-layer Linear adapters with live prompt encoding and text_encoder_lr. Control stores its TE adapters in the same artifact and applies them globally on generation; an explicit LoRA entry for that artifact overrides the automatic TE settings. For a fresh native Control run, train_text_encoder=false inherits any embedded pretrained text adapters frozen and retains compatible text caches. Exact resume preserves saved ownership and can use its self-contained checkpoint without the original initialization artifact. MOSS ReLoRA also supports TE-only or joint ordinary LoRA on floating FP32 targets, with GAS1 and mixed_precision=false; cumulative inference weights and exact merged-base resume companions include Qwen. MOSS Full TE trains Qwen language weights including embeddings/norms with a frozen vision tower, independent TE LR and bundled Qwen export. Owned packed targets require explicit full_finetune_dequantize_int8_base; exact resume retains component ownership and tokenizer identity.
+          description: MOSS LoRA and native Control can train Qwen3.5 language-layer Linear adapters with live prompt encoding and text_encoder_lr. Control stores its TE adapters in the same artifact and applies them globally on generation; an explicit LoRA entry for that artifact overrides the automatic TE settings. For a fresh native Control run, train_text_encoder=false inherits any embedded pretrained text adapters frozen and retains compatible text caches. Exact resume preserves saved ownership and can use its self-contained checkpoint without the original initialization artifact. MOSS ReLoRA also supports TE-only or joint ordinary LoRA with FP32 weights/computation/factors, GAS1 and mixed_precision=false; owned ConvRot targets accept explicit materialization, with reversible decoded-base execution bound to active adapters; cumulative inference weights and exact merged-base resume companions include Qwen. MOSS Full TE trains Qwen language weights including embeddings/norms with a frozen vision tower, independent TE LR and bundled Qwen export. Owned packed targets require explicit full_finetune_dequantize_int8_base; exact resume retains component ownership and tokenizer identity.
         train_image_encoder:
           type: 'boolean'
           default: false
@@ -28488,7 +28508,11 @@ components:
             conditioner when native conditioner groups are trainable into
             floating weights on the full-fine-tune backward path once before
             optimizer creation. Quantization loss remains in the starting
-            weights. Unsupported for other architectures and training methods.
+            weights. MOSS Full supports owned ConvRot components. MOSS ReLoRA
+            also accepts this opt-in, materializing only owned DiT/caption/Qwen
+            ConvRot targets to FP32 before adapter installation. Frozen unowned
+            targets retain packed storage; memory usage increases. Other methods
+            and architectures retain their existing restrictions.
         training_export_format:
           type: string
           enum: [none, int8_convrot]

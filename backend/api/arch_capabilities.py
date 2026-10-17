@@ -576,9 +576,9 @@ def _add_training_required_value(arch: str, param: str, value: Any, reason: str,
         entry["unless"] = dict(unless)
     TRAINING_REQUIRED_VALUES.setdefault(arch, {})[param] = entry
 
-for _param,_value in (('weight_dtype','fp32'),('lora_dtype','fp32'),('mixed_precision',False),('gradient_accumulation_steps',1)):
+for _param,_value in (('weight_dtype','fp32'),('training_dtype','fp32'),('lora_dtype','fp32'),('mixed_precision',False),('gradient_accumulation_steps',1)):
     _add_training_required_value('moss_image',_param,_value,
-        'MOSS cumulative ReLoRA requires floating FP32 owned targets, FP32 factors, no mixed precision and GAS1',methods=['relora'])
+        'MOSS ReLoRA requires FP32 weights/computation/factors, no mixed precision and GAS1; owned ConvRot targets need explicit materialization',methods=['relora'])
 
 for _param,_value in (('controlnet_type','lllite'),
     ('bucket_strategy','resize'),
@@ -1382,7 +1382,7 @@ _add_training_feature_unsupported(
     methods=["lora", "relora", "controlnet"])
 
 # --- SenseNova latent refiner ----------------------------------------------
-_add_training_feature_advisory('moss_image','text_encoder_training','experimental','Qwen3.5 uses live prompt encoding and independent TE learning rate. LoRA/Control/ReLoRA own language Linear adapters with frozen vision/embeddings/norms. Control saves its TE adapters in the same artifact and generation applies them globally; explicit LoRA settings override the automatic TE application. ReLoRA supports ordinary FP32 floating text targets with its exact resume companion. Full owns the language model including embeddings/norms, bundles Qwen weights and requires explicit materialization for owned ConvRot targets; vision remains frozen.',methods=['lora','controlnet','relora','full_finetune'])
+_add_training_feature_advisory('moss_image','text_encoder_training','experimental','Qwen3.5 uses live prompt encoding and independent TE learning rate. LoRA/Control/ReLoRA own language Linear adapters with frozen vision/embeddings/norms. Control saves its TE adapters in the same artifact and generation applies them globally; explicit LoRA settings override the automatic TE application. ReLoRA supports ordinary FP32 targets with its exact resume companion; owned ConvRot targets accept explicit materialization, with increased memory and saved decoded-base execution scope. Full owns the language model including embeddings/norms, bundles Qwen weights and requires explicit materialization for owned ConvRot targets; vision remains frozen.',methods=['lora','controlnet','relora','full_finetune'])
 for _a in sorted(TRAINING_DECLARED_ARCHS - {"anima", "moss_image"}):
     _add_training_feature_unsupported(_a, "latent_refiner",
         "the common refiner's prediction/feature port is not integrated for this architecture")

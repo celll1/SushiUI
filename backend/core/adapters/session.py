@@ -880,6 +880,13 @@ class AdapterSession:
                     if composite.has_branch(owned.branch_name):
                         composite.set_active(owned.branch_name, is_active)
 
+    def file_active(self,file) -> bool:
+        """Whether this file currently contributes a nonzero owned branch."""
+        return any(owned.file is file and (composite:=owned.composite()) is not None
+            and composite.has_branch(owned.branch_name) and composite.is_active(owned.branch_name)
+            and composite.get_strength(owned.branch_name)!=0
+            for state in self._states.values() for owned in state.owned)
+
     def execution_signature(self, component_names=None) -> tuple:
         """Current branch activity for inference-cache invalidation."""
         return tuple((id(composite), owned.branch_name, composite.is_active(owned.branch_name))

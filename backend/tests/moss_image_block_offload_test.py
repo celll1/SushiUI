@@ -100,7 +100,7 @@ def test_gated_teacher_swap_refuses_before_allocating():
 @pytest.mark.skipif(not torch.cuda.is_available(),reason='actual CUDA trainer integration')
 @pytest.mark.parametrize('method,profile',[('full','native'),('lora','native'),('controlnet','native'),('relora','native'),
     ('full','parent'),('lora','parent'),('controlnet','parent'),('relora','parent'),('full','residual'),('lora','residual'),('controlnet','residual'),('lora','packed'),('full','pinned'),('full','swap'),('lora','adamw8bit'),('full','adamw8bit_ringbuffer'),('lora','lion8bit_ringbuffer')])
-def test_cuda_shared_training_preview_save_and_resume(tmp_path,method,profile,optimizer_override=None,pinned_override=None,storage='gpu',preview_sampler=None,preview_schedule=None,algorithm='lora',decompose=False,preview_guidance=None,crop_options=None):
+def test_cuda_shared_training_preview_save_and_resume(tmp_path,method,profile,optimizer_override=None,pinned_override=None,storage='gpu',preview_sampler=None,preview_schedule=None,algorithm='lora',decompose=False,preview_guidance=None,crop_options=None,regularization_options=None):
     from moss_image_training_public_test import package,topology
     from moss_image_parent_grid_test import parent_spec
     from core.models.moss_image.residual_unet import restore_topology,native_config,model_topology_metadata
@@ -165,6 +165,7 @@ def test_cuda_shared_training_preview_save_and_resume(tmp_path,method,profile,op
         options['train_config'].update(preview_guidance)
         values.update(preview_guidance)
     options['train_config'].update(crop_options or {})
+    options['train_config'].update(regularization_options or {})
     values.update(crop_options or {})
     trainer=owner();conductor=trainer.layer_offload_conductor
     assert conductor is not None

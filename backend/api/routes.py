@@ -16133,15 +16133,15 @@ class TrainingRunCreateRequest(BaseModel):
         default=TRAINING_DEFAULTS["trajectory_blend_alpha"], ge=0.0, le=1.0)
     timestep_sampling: Optional[Dict[str, Any]] = None  # Timestep sampling config (distribution, min/max)
 
-    # Regularization settings (prevent overbaking)
-    regularization_type: Optional[str] = None  # "snr", "energy", or None
-    snr_regularization_weight: float = 0.1
-    snr_timestep_adaptive: bool = True
-    snr_penalty_mode: str = "relu"
-    energy_regularization_weight: float = 0.05
-    energy_timestep_adaptive: bool = True
-    energy_penalty_mode: str = "abs"
-    energy_normalize_by_pixels: bool = True
+    # Normalized-latent regularization settings
+    regularization_type: Optional[str] = TRAINING_DEFAULTS["regularization_type"]
+    snr_regularization_weight: float = TRAINING_DEFAULTS["snr_regularization_weight"]
+    snr_timestep_adaptive: bool = TRAINING_DEFAULTS["snr_timestep_adaptive"]
+    snr_penalty_mode: str = TRAINING_DEFAULTS["snr_penalty_mode"]
+    energy_regularization_weight: float = TRAINING_DEFAULTS["energy_regularization_weight"]
+    energy_timestep_adaptive: bool = TRAINING_DEFAULTS["energy_timestep_adaptive"]
+    energy_penalty_mode: str = TRAINING_DEFAULTS["energy_penalty_mode"]
+    energy_normalize_by_pixels: bool = TRAINING_DEFAULTS["energy_normalize_by_pixels"]
 
     # Sample generation parameters
     sample_width: int = TRAINING_DEFAULTS["sample_width"]

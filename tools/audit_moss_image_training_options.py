@@ -12,7 +12,7 @@ FOREIGN=('anima_','lens_','ideogram4_','minit2i_','krea2_','yue2_','sensenova_',
 BLOCKED=('blocks_to_swap','block_swap_','use_pinned_memory','num_optimizer_groups','repa_','tread_',
     'blockskip_','block_skip_','dit_partition_','qwen_partition_','qwen_convrot_','qwen_full_kv_',
     'qwen_cfg_null_','debug_latents','qwen_debug_','convergence_diagnostics_',
-    'regularization_type','snr_','energy_','latent_refiner','fp8_base_dtype','torch_compile',
+    'latent_refiner','fp8_base_dtype','torch_compile',
     'train_text_encoder','train_image_encoder','train_vision_encoder','text_encoder_lr','text_encoder_1_lr',
     'text_encoder_2_lr','image_encoder_lr','vision_encoder','use_reference_images','gradient_routing_ve',
     'concept_batch_order','training_export_format')
@@ -28,6 +28,8 @@ VERIFIED={'dit_gradient_checkpointing_blocks','moss_image_max_sequence_length','
 
 
 def classify(key):
+    if key=='regularization_type' or key.startswith(('snr_regularization_','snr_timestep_','snr_penalty_','energy_')):
+        return 'conditional_regularization','Eight existing controls; none/SNR/Energy/both. Shared latent moment/norm penalties on recovered x0, outer2x2 unpack before channel variance, native sigma adaptive weighting. No decode. Strict active-option validation, SSOT defaults, direct trainer/runner/API/YAML and synchronized UI toggles. CPU/CUDA objective/gradient and native/parent/swapped continuation; eight mutable Full/LoRA/ReLoRA/Control paths. Zero-energy subgradient is finite; official packed SFT 512px two LoRA updates preserve frozen DiT/VAE hashes. Quality/convergence unaccepted.'
     if key.startswith('crop_decode_loss_'):
         return 'conditional_crop_decode','All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Decoder may remain device-resident; quality/convergence and diagnostics are separate.'
     if key in {'adapter_algorithm','adapter_config','weight_decompose'}:

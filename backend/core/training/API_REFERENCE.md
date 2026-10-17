@@ -2125,3 +2125,23 @@ not decode. No API defaults changed. Independent objective/gradient oracles,
 API CRUD/YAML, continuation and CUDA streaming are verified; two official SFT
 512px LoRA updates establish execution, not convergence. See
 `docs/audits/MOSS_IMAGE_CROP_DECODE_2026_10.md`. Latent diagnostics remain refused.
+
+
+MOSS also consumes the eight existing latent regularization controls.
+`regularization_type` accepts null/`none`, `snr`, `energy`, or `both`. Only
+selected terms are constructed; zero weight bypasses the term. Weights are
+finite/nonnegative, adaptive/normalization flags are booleans, SNR modes are
+`relu`/`abs`, and Energy modes are `abs`/`under`. Defaults come from
+`param_defaults.py`; restoring nonzero default weights alone never enables a
+term. Direct trainers and LoRA/Full/ReLoRA/Control runner paths share setup.
+The UI toggles update the explicit selection as well as the weight.
+
+The penalties use FP32 `x0 = noisy - sigma*velocity`, with the outer2x2 packing
+undone before per-channel spatial statistics. This remains the normalized
+training domain, not the raw VAE decoder domain. Adaptive weight is1-sigma;
+model time1000*sigma is not passed to these penalties. The terms are added after
+flow/guidance/reconstruction mixing and before optional crop decode. No VAE
+decode is needed; existing per-sample flow metrics retain their previous meaning
+and the weighted penalties have separate metrics. Shared Energy norm calculation
+now uses a finite zero-norm subgradient. Image quality/convergence is unaccepted.
+See `docs/audits/MOSS_IMAGE_REGULARIZATION_2026_10.md`.

@@ -28,7 +28,14 @@ def main():
     parser.add_argument('--crop-decode-loss-out-cells',type=int)
     parser.add_argument('--crop-decode-loss-metric')
     parser.add_argument('--crop-decode-loss-snr-range')
+    parser.add_argument('--regularization-type',choices=('snr','energy','both'))
+    for name in ('snr','energy'):
+        parser.add_argument('--'+name+'-regularization-weight',type=float)
+        parser.add_argument('--'+name+'-penalty-mode')
+        parser.add_argument('--'+name+'-timestep-adaptive',action=argparse.BooleanOptionalAction,default=None)
+    parser.add_argument('--energy-normalize-by-pixels',action=argparse.BooleanOptionalAction,default=None)
     args=parser.parse_args()
+    regularization={key:getattr(args,key) for key in ('regularization_type','snr_regularization_weight','snr_penalty_mode','snr_timestep_adaptive','energy_regularization_weight','energy_penalty_mode','energy_timestep_adaptive','energy_normalize_by_pixels') if getattr(args,key) is not None}
     crop={key:getattr(args,key) for key in ('crop_decode_loss_weight','crop_decode_loss_margin_cells','crop_decode_loss_out_cells','crop_decode_loss_metric','crop_decode_loss_snr_range') if getattr(args,key) is not None}
     if args.crop_decode_loss_enable:crop['crop_decode_loss_enable']=True
     before=owner_state()
@@ -59,7 +66,7 @@ def main():
                       'controlnet_type':'lllite' if args.control_image else None,
                       'dit_rewiring_mode':'configure' if args.unet else 'inherit',
                       'moss_image_max_sequence_length':512,'guidance_loss_weight':args.guidance_weight,
-                      'guidance_loss_mix_mode':'blend','sample_every':1 if args.sample_size else 0,**crop})
+                      'guidance_loss_mix_mode':'blend','sample_every':1 if args.sample_size else 0,**crop,**regularization})
     def digest():
         values={key.replace('.original_module.','.') : value for key,value in trainer.transformer.state_dict().items()
                 if '.lora_down.' not in key and '.lora_up.' not in key and not key.startswith('rewiring_preservation.')}
@@ -72,9 +79,10 @@ def main():
         for key,value in sorted(trainer.vae.state_dict().items()):
             result.update(key.encode());result.update(value.detach().contiguous().cpu().reshape(-1).view(torch.uint8).numpy().tobytes())
         return result.hexdigest()
-    crop_metrics=[]
+    crop_metrics=[];regularization_metrics=[]
     native_metric=trainer.log_extra_metric
     def metric(name,value):
+        if name in ('snr_regularization_loss','energy_regularization_loss'):regularization_metrics.append(dict(name=name,value=float(value.detach().cpu() if torch.is_tensor(value) else value)))
         if name.startswith('crop_decode_'):crop_metrics.append(dict(name=name,value=float(value.detach().cpu() if torch.is_tensor(value) else value)))
         return native_metric(name,value)
     trainer.log_extra_metric=metric
@@ -132,7 +140,7 @@ def main():
             sample_files=[file.name for file in sample_files],checkpoint_calls=len(checkpoint_calls),gradient_checkpointing=trainer.transformer.gradient_checkpointing,
             applied_updates=trainer._optimizer_update_step,progress=progress,
             frozen_sha256_before=initial,frozen_sha256_after=final,vae_sha256_before=vae_initial,vae_sha256_after=vae_final,
-            crop_options=crop,crop_metrics=crop_metrics,seconds=seconds,
+            crop_options=crop,crop_metrics=crop_metrics,regularization_options=regularization,regularization_metrics=regularization_metrics,seconds=seconds,
             peak_allocated=torch.cuda.max_memory_allocated(),peak_reserved=torch.cuda.max_memory_reserved(),
             device=torch.cuda.get_device_name(),torch_version=torch.__version__,owner_before=before,owner_after=owner_state(),
             adapter_file=checkpoints[0].name,adapter_bytes=checkpoints[0].stat().st_size)

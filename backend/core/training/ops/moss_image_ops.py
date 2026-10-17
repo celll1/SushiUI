@@ -75,7 +75,9 @@ def train_step(trainer,ctx):
     prediction_loss=per_item.mean()
     from core.training.ops.crop_decode_loss import crop_decode_loss_active
     crop_active=crop_decode_loss_active(trainer)
-    with torch.set_grad_enabled(weight>0 or crop_active):
+    snr_regularization_loss=getattr(trainer,'snr_regularization_loss',None)
+    energy_regularization_loss=getattr(trainer,'energy_regularization_loss',None)
+    with torch.set_grad_enabled(weight>0 or crop_active or snr_regularization_loss is not None or energy_regularization_loss is not None):
         from core.training.ops.x0_recovery import predict_x0
         from core.training.arch.moss_image import MossImageArchHandler
         recovered=predict_x0('flow','velocity',noisy,prediction,sigma,
@@ -83,6 +85,16 @@ def train_step(trainer,ctx):
         per_item_recon=(recovered-clean).square().flatten(1).mean(1)
         reconstruction=per_item_recon.mean()
     loss=(1-weight)*prediction_loss+weight*reconstruction
+    if snr_regularization_loss is not None or energy_regularization_loss is not None:
+        from core.models.components.vae_registry import _unpack_2x2
+        # SNR channel variance must use the physical grid, not packed phase channels.
+        estimate=_unpack_2x2(recovered).contiguous();truth=_unpack_2x2(clean).contiguous()
+        for name,module in (('snr',snr_regularization_loss),('energy',energy_regularization_loss)):
+            if module is None:continue
+            penalty=module(estimate,truth,sigma)
+            if not torch.isfinite(penalty):raise ValueError(f'MOSS {name} regularization is nonfinite')
+            loss=loss+penalty
+            if hasattr(trainer,'log_extra_metric'):trainer.log_extra_metric(name+'_regularization_loss',penalty.detach())
     if crop_active:
         from core.models.components.vae_registry import _unpack_2x2
         from core.training.ops.crop_decode_loss import compute_crop_decode_loss
@@ -102,6 +114,8 @@ def train_step(trainer,ctx):
 def load_components(trainer):
     from core.models.moss_image.training_options import preflight_trainer
     preflight_trainer(trainer)
+    from core.models.moss_image.regularization import configure as configure_regularization
+    configure_regularization(trainer,trainer.config)
     from core.models.moss_image.loader import load_components as native_load
     from core.models.components.wiring import MOSS_IMAGE_WIRING
     from core.models.moss_image.residual_unet import configure_training_topology

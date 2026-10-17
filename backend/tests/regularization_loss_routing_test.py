@@ -1,13 +1,4 @@
-"""SNR/Energy regularization must land on the trainer attribute its name says.
-
-``train_runner.py`` has three (LoRA / Full-FT / Tagger) copies of the same
-``regularization_type in {"snr", "energy"}`` setup block. All three previously
-assigned the energy-regularization module to ``trainer.snr_regularization_loss``,
-leaving ``trainer.energy_regularization_loss`` permanently None (dead branch in
-every ``*_ops.py`` consumer, and unusable for the "both simultaneously" case the
-consumers already support -- see the "can use both simultaneously" comments in
-sd_sdxl_ops.py/flux2_ops.py/zimage_ops.py).
-"""
+"""SNR/Energy runner setup must retain the matching trainer attributes."""
 
 from __future__ import annotations
 
@@ -54,6 +45,8 @@ def _zimage_trainer(**overrides):
         log_prefix="[test]",
     )
     base.update(overrides)
+    base.setdefault("config",{})
+    base["transformer_original"]=base["transformer"]
     return SimpleNamespace(**base)
 
 

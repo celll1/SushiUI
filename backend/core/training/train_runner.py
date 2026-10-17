@@ -3584,7 +3584,11 @@ def main():
                 _validate_latent_io(trainer, train_config)
 
             regularization_type = train_config.get('regularization_type', None)
-            if regularization_type:
+            if getattr(trainer,'is_moss_image',False):
+                from core.models.moss_image.regularization import configure as configure_regularization
+                configure_regularization(trainer,train_config)
+                print(f'[TrainRunner] MOSS regularization: {trainer.regularization_type}')
+            elif regularization_type:
                 print(f"[TrainRunner] Initializing {regularization_type.upper()} regularization...")
                 trainer.config = train_config  # Pass config for factory function
 
@@ -4029,7 +4033,11 @@ def main():
             # Setup Regularization Loss (same as LoRA)
             # ============================================================
             regularization_type = train_config.get('regularization_type', None)
-            if regularization_type:
+            if getattr(trainer,'is_moss_image',False):
+                from core.models.moss_image.regularization import configure as configure_regularization
+                configure_regularization(trainer,train_config)
+                print(f'[TrainRunner] MOSS regularization: {trainer.regularization_type}')
+            elif regularization_type:
                 print(f"[TrainRunner] Initializing {regularization_type.upper()} regularization...")
                 trainer.config = train_config
 
@@ -4484,7 +4492,11 @@ def main():
                 _validate_latent_io(trainer, train_config)
 
             regularization_type = train_config.get('regularization_type', None)
-            if regularization_type:
+            if getattr(trainer,'is_moss_image',False):
+                from core.models.moss_image.regularization import configure as configure_regularization
+                configure_regularization(trainer,train_config)
+                print(f'[TrainRunner] MOSS regularization: {trainer.regularization_type}')
+            elif regularization_type:
                 print(f"[TrainRunner] Initializing {regularization_type.upper()} regularization...")
                 trainer.config = train_config  # Pass config for factory function
 

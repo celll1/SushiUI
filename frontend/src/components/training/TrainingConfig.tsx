@@ -20,6 +20,7 @@ import DanbooruAugmentationSection from "./DanbooruAugmentationSection";
 import { formatCacheBytes } from "../dataset/LatentCacheRow";
 import {
   trainingSampleOptions,
+  toggleMossRegularization,
   PARAM_KEYS,
   PRESET_EXCLUDED_KEYS,
   PRESET_CLEARABLE_NUMERIC_KEYS,
@@ -557,14 +558,22 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
   // Regularization settings (prevent overbaking)
   // Regularization (Phase 3j: migrated to params)
-  const regularizationType = params.regularization_type ?? "none";
-  const snrRegularizationWeight = params.snr_regularization_weight ?? 0.0;
-  const snrTimestepAdaptive = params.snr_timestep_adaptive ?? true;
-  const snrPenaltyMode = params.snr_penalty_mode ?? "relu";
-  const energyRegularizationWeight = params.energy_regularization_weight ?? 0.0;
-  const energyTimestepAdaptive = params.energy_timestep_adaptive ?? true;
-  const energyPenaltyMode = params.energy_penalty_mode ?? "under";
-  const energyNormalizeByPixels = params.energy_normalize_by_pixels ?? true;
+  const regularizationType = isMossImageModel ? (params.regularization_type ?? "none").trim().toLowerCase() : params.regularization_type ?? "none";
+  const snrRegularizationWeight = params.snr_regularization_weight ?? DEFAULT_PARAMS.snr_regularization_weight!;
+  const snrTimestepAdaptive = params.snr_timestep_adaptive ?? DEFAULT_PARAMS.snr_timestep_adaptive!;
+  const snrPenaltyMode = params.snr_penalty_mode ?? DEFAULT_PARAMS.snr_penalty_mode!;
+  const energyRegularizationWeight = params.energy_regularization_weight ?? DEFAULT_PARAMS.energy_regularization_weight!;
+  const energyTimestepAdaptive = params.energy_timestep_adaptive ?? DEFAULT_PARAMS.energy_timestep_adaptive!;
+  const energyPenaltyMode = params.energy_penalty_mode ?? DEFAULT_PARAMS.energy_penalty_mode!;
+  const energyNormalizeByPixels = params.energy_normalize_by_pixels ?? DEFAULT_PARAMS.energy_normalize_by_pixels!;
+  const snrRegularizationEnabled = isMossImageModel ? ["snr", "both"].includes(regularizationType) : snrRegularizationWeight > 0;
+  const energyRegularizationEnabled = isMossImageModel ? ["energy", "both"].includes(regularizationType) : energyRegularizationWeight > 0;
+  const toggleRegularization = (kind: "snr" | "energy", enabled: boolean) => {
+    setParams(previous => ({ ...previous,
+      ...(isMossImageModel ? { regularization_type: toggleMossRegularization(previous.regularization_type, kind, enabled) } : {}),
+      [kind + "_regularization_weight"]: enabled ? (previous[kind === "snr" ? "snr_regularization_weight" : "energy_regularization_weight"] || DEFAULT_PARAMS[kind === "snr" ? "snr_regularization_weight" : "energy_regularization_weight"]) : 0,
+    }));
+  };
 
   // Unified Training Framework settings
   // Unified Training Framework (Phase 3j: migrated to params)
@@ -2208,6 +2217,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       return;
     }
     e.preventDefault();
+    if (regularizationType === "both" && !isMossImageModel) {
+      setError("Combined regularization requires MOSS. Select None, SNR or Energy for this model.");
+      return;
+    }
 
     if (!commonRefinerResizeAvailable && ((params.latent_refiner_width ?? 0) > 0
         || params.latent_refiner_profile === "image_p2_l4" || params.latent_refiner_resize_policy === "truncate")) {
@@ -4201,25 +4214,35 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             <div className="space-y-4 p-3 bg-gray-900/50 rounded border border-gray-700/50">
               <div>
                 <label className="block text-xs text-gray-400 mb-1 font-semibold">
-                  Regularization (Prevent Overbaking)
+                  Latent Regularization
                 </label>
                 <p className="text-xs text-gray-500 mt-1">
-                  Both SNR and Energy regularization can be enabled simultaneously for comprehensive overbaking prevention.
+                  {isMossImageModel ? "Select either or both normalized-latent penalties. These experimental penalties do not establish quality improvement." : "Configure the supported latent regularization for this training path."}
                 </p>
               </div>
+
+              <label className="block text-xs text-gray-400">
+                Active penalty
+                <select value={regularizationType} onChange={(e) => updateParam("regularization_type", e.target.value === "none" ? null : e.target.value)} className="ml-2 rounded bg-gray-800 text-gray-200">
+                  <option value="none">None</option>
+                  <option value="snr">SNR</option>
+                  <option value="energy">Energy</option>
+                  {(isMossImageModel || regularizationType === "both") && <option value="both" disabled={!isMossImageModel}>Both (MOSS)</option>}
+                </select>
+              </label>
 
               {/* SNR Regularization */}
               <div className="space-y-3 p-2 bg-gray-800/30 rounded border border-gray-700/30">
                 <div className="flex items-center justify-between">
                   <label className="block text-xs text-gray-300 font-semibold">
-                    SNR Regularization (Frequency Domain)
+                    SNR Regularization
                   </label>
                   <div className="flex items-center space-x-2">
                     <input
                       type="checkbox"
                       id="enable-snr-reg"
-                      checked={snrRegularizationWeight > 0}
-                      onChange={(e) => updateParam("snr_regularization_weight", e.target.checked ? 0.1 : 0.0)}
+                      checked={snrRegularizationEnabled}
+                      onChange={(e) => toggleRegularization("snr", e.target.checked)}
                       className="w-4 h-4"
                     />
                     <label htmlFor="enable-snr-reg" className="text-xs text-gray-400 cursor-pointer">
@@ -4228,10 +4251,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   </div>
                 </div>
                 <p className="text-xs text-gray-500">
-                  Penalizes high SNR in predicted latents (prevents over-denoising in frequency domain)
+                  Penalizes deviations in latent power-to-variance statistics.
                 </p>
 
-              {snrRegularizationWeight > 0 && (
+              {snrRegularizationEnabled && (
                 <>
                   <div>
                     <label className="block text-xs text-gray-400 mb-1">
@@ -4283,14 +4306,14 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <div className="space-y-3 p-2 bg-gray-800/30 rounded border border-gray-700/30">
                 <div className="flex items-center justify-between">
                   <label className="block text-xs text-gray-300 font-semibold">
-                    Energy Regularization (Spatial Domain)
+                    Energy Regularization
                   </label>
                   <div className="flex items-center space-x-2">
                     <input
                       type="checkbox"
                       id="enable-energy-reg"
-                      checked={energyRegularizationWeight > 0}
-                      onChange={(e) => updateParam("energy_regularization_weight", e.target.checked ? 0.1 : 0.0)}
+                      checked={energyRegularizationEnabled}
+                      onChange={(e) => toggleRegularization("energy", e.target.checked)}
                       className="w-4 h-4"
                     />
                     <label htmlFor="enable-energy-reg" className="text-xs text-gray-400 cursor-pointer">
@@ -4299,10 +4322,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   </div>
                 </div>
                 <p className="text-xs text-gray-500">
-                  Penalizes energy deviation in predicted latents (prevents detail loss in spatial domain)
+                  Penalizes deviations in predicted latent norm.
                 </p>
 
-              {energyRegularizationWeight > 0 && (
+              {energyRegularizationEnabled && (
                 <>
                   <div>
                     <label className="block text-xs text-gray-400 mb-1">

@@ -7805,6 +7805,7 @@ export interface TrainingRunCreateRequest {
   // 0 trains on the video half only. Ignored by every other architecture.
   audio_loss_weight?: number;
   // Regularization
+  // MOSS additionally accepts "both"; other architectures retain their own loss boundary.
   regularization_type?: string | null;
   snr_regularization_weight?: number;
   snr_timestep_adaptive?: boolean;

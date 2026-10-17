@@ -5330,6 +5330,7 @@ class BaseTrainer(ABC):
         prediction_target = getattr(self, "prediction_target", "epsilon")
         min_snr_archs = {"sd15", "sdxl", "zimage", "flux2"} if use_condition_images else {"sd15", "sdxl"}
         regularization_archs = set() if use_condition_images else {"sd15", "sdxl", "flux2", "zimage"}
+        if arch_name=="moss_image":regularization_archs.add(arch_name)
 
         unused = []
         if self.min_snr_gamma > 0:

@@ -873,13 +873,13 @@ def _build_train_section(
     # Regularization
     if p.get("regularization_type"):
         train["regularization_type"] = p["regularization_type"]
-    train["snr_regularization_weight"] = p.get("snr_regularization_weight", 0.1)
-    train["snr_timestep_adaptive"] = p.get("snr_timestep_adaptive", True)
-    train["snr_penalty_mode"] = p.get("snr_penalty_mode", "relu")
-    train["energy_regularization_weight"] = p.get("energy_regularization_weight", 0.05)
-    train["energy_timestep_adaptive"] = p.get("energy_timestep_adaptive", True)
-    train["energy_penalty_mode"] = p.get("energy_penalty_mode", "abs")
-    train["energy_normalize_by_pixels"] = p.get("energy_normalize_by_pixels", True)
+    train["snr_regularization_weight"] = p.get("snr_regularization_weight", TRAINING_DEFAULTS["snr_regularization_weight"])
+    train["snr_timestep_adaptive"] = p.get("snr_timestep_adaptive", TRAINING_DEFAULTS["snr_timestep_adaptive"])
+    train["snr_penalty_mode"] = p.get("snr_penalty_mode", TRAINING_DEFAULTS["snr_penalty_mode"])
+    train["energy_regularization_weight"] = p.get("energy_regularization_weight", TRAINING_DEFAULTS["energy_regularization_weight"])
+    train["energy_timestep_adaptive"] = p.get("energy_timestep_adaptive", TRAINING_DEFAULTS["energy_timestep_adaptive"])
+    train["energy_penalty_mode"] = p.get("energy_penalty_mode", TRAINING_DEFAULTS["energy_penalty_mode"])
+    train["energy_normalize_by_pixels"] = p.get("energy_normalize_by_pixels", TRAINING_DEFAULTS["energy_normalize_by_pixels"])
 
     return train
 

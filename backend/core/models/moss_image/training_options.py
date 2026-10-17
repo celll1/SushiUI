@@ -128,8 +128,8 @@ def preflight_training(config,*,method):
         from .block_offload import validate_mutable_topology
         validate_mutable_topology(topology)
     validate_crop_options(config)
-    if config.get('regularization_type') not in (None,'','none'):
-        raise ValueError('MOSS regularization losses are not connected')
+    from .regularization import validate as validate_regularization
+    validate_regularization(config)
     if config.get('vision_encoder_path'):raise ValueError('MOSS external vision conditioning is not connected')
     from core.training.vae_swap import resolve_vae_swap_source,initialization_mode
     if resolve_vae_swap_source(config):

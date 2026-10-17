@@ -366,3 +366,11 @@ export function trainingSampleOptions(choices: string[] | undefined, values: { i
   if (choices && !choices.includes(selected)) options.unshift({ id: selected, name: `${selected} (unsupported)`, unsupported: true });
   return options;
 }
+
+
+export function toggleMossRegularization(current: string | null | undefined, kind: "snr" | "energy", enabled: boolean): string | null {
+  current = (current ?? "").trim().toLowerCase();
+  const selected = new Set(current === "both" ? ["snr", "energy"] : current === "snr" || current === "energy" ? [current] : []);
+  if (enabled) selected.add(kind); else selected.delete(kind);
+  return selected.size === 2 ? "both" : selected.values().next().value ?? null;
+}

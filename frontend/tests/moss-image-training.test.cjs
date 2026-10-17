@@ -100,3 +100,20 @@ test('MOSS NAG preview controls follow the served capability list',()=>{
  assert.match(control,/noise\/signal scale/);
  assert.match(control,/0.75/);
 });
+
+
+test('MOSS regularization toggles keep none/snr/energy/both in sync through restoration and transport',()=>{
+  let kind=null;
+  kind=params.toggleMossRegularization(kind,'snr',true);assert.equal(kind,'snr');
+  kind=params.toggleMossRegularization(kind,'energy',true);assert.equal(kind,'both');
+  kind=params.toggleMossRegularization(kind,'snr',false);assert.equal(kind,'energy');
+  kind=params.toggleMossRegularization(kind,'energy',false);assert.equal(kind,null);
+  assert.equal(params.toggleMossRegularization(' BOTH ','energy',false),'snr');
+  for(const value of [null,'none','snr','energy','both']){
+    const input={regularization_type:value,snr_regularization_weight:0,energy_regularization_weight:.13,energy_normalize_by_pixels:false};
+    const restored=params.presetConfigToParams(input);
+    assert.equal(restored.regularization_type,value);
+    const transported=params.passThroughParams(restored);
+    for(const [key,expected] of Object.entries(input))if(key!=="regularization_type")assert.equal(transported[key],expected,key);
+  }
+});

@@ -87,7 +87,7 @@ class EnergyRegularizationLoss(nn.Module):
         latent_flat = latent.view(B, -1)  # [B, C*H*W]
 
         # L2 norm (Frobenius norm for matrices)
-        energy = latent_flat.pow(2).sum(dim=1).sqrt()  # [B]
+        energy = torch.linalg.vector_norm(latent_flat, dim=1)  # Finite subgradient at zero.
 
         # Normalize by number of pixels (makes metric resolution-independent)
         if self.normalize_by_pixels:

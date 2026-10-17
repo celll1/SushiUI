@@ -29682,6 +29682,9 @@ components:
         regularization_type:
           type: 'string'
           nullable: true
+          default: null
+          description: Optional normalized-latent penalty selection. MOSS accepts null/none, snr, energy or both on native LoRA/Full/ReLoRA/Control, including inherited U-Net and swapped codecs. MOSS uses x0 = noisy - sigma*velocity and unpacks the outer 2x2 grid before per-channel statistics; finite nonnegative weights and valid modes are checked before component loading. No decoder is used. Other architectures retain their existing method restrictions.
+          example: both
         snr_regularization_weight:
           type: 'number'
           default: 0.1

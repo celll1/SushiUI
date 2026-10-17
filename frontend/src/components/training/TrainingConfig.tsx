@@ -6324,6 +6324,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             {commonRefinerUnsupported ? <p className="text-xs text-yellow-500">{commonRefinerUnsupported}</p> : (
               <>
                 <p className="text-xs text-gray-500">Attach or resize at a stopped optimizer boundary. Expansion preserves the current prediction; reduction requires Truncate.</p>
+                {isMossImageModel && <p className="text-xs text-gray-500">MOSS supports NAG previews. With REPA, select Joint or Base only; Refiner only is unavailable.</p>}
                 <div className="grid grid-cols-2 gap-3">
                   <label className="text-xs text-gray-400">State
                     <select value={params.latent_refiner ?? commonRefinerDefaults?.latent_refiner}

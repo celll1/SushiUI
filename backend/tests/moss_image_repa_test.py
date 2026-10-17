@@ -33,9 +33,18 @@ def configure(owner):
 
 
 @pytest.mark.parametrize('checkpointing',[False,True])
-def test_native_loss_and_all_gradients_match_independent_image_token_oracle(tmp_path,checkpointing,device='cpu'):
+def test_native_loss_and_all_gradients_match_independent_image_token_oracle(tmp_path,checkpointing,device='cpu',refiner=False,refiner_mode='joint'):
     from moss_image_crop_decode_test import fixture
     owner,ctx,noise=fixture(tmp_path,device);owner.crop_decode_loss_enable=False;configure(owner)
+    if refiner:
+        from moss_image_local_refiner_grid_test import equip
+        from core.models.moss_image.codec_artifact import native_metadata
+        from core.models.common.vae_source import read_vae_declaration
+        branch=equip(owner.transformer,read_vae_declaration(native_metadata(owner.vae)))
+        owner.transformer.local_refiner_training_mode=refiner_mode
+        with torch.no_grad():branch.out.weight.normal_(std=.01)
+        from core.models.moss_image.local_refiner import prepare_training
+        prepare_training(owner.transformer)
     ctx.repa_pixels=torch.linspace(-1,1,3*3*16*24,device=device).reshape(3,3,16,24)
     ctx.attention_mask=torch.tensor([[1,1,0,0,0],[1,1,1,1,1],[1,1,1,0,0]],device=device,dtype=torch.bool)
     reference=deepcopy(owner.transformer);projector=deepcopy(owner.repa_projector)

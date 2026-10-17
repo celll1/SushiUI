@@ -1,5 +1,7 @@
 # MOSS REPA acceptance
 
+Correction 2026-10-18: the shared MOSS dispatcher omitted the prepared REPA pixels from `TrainStepContext`. Direct loss/gradient tests were valid, but saved-projector/continuation equality alone did not prove shared training updated it. The [pixel transport and refiner-combination audit](MOSS_IMAGE_REFINER_REPA_NAG_2026_10.md) records the repair, actual updates in all four methods and the new strict runtime marker.
+
 Updated 2026-10-17 on `codex/moss-image`. This ports the existing shared
 REPA implementation; no new training defaults or public parameters are added.
 The implementation verdict is **viable with caveats**: MOSS has a spatial image

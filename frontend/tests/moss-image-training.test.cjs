@@ -226,3 +226,13 @@ test('MOSS outpaint UI syntax and generation feather transport remain connected'
   const api = fs.readFileSync(path.join(root, 'src/utils/api.ts'), 'utf8');
   assert.ok(api.includes('formData.append("outpaint_controlnet_edge_feather_px", String(paramsWithImages.outpaint_controlnet_edge_feather_px))'));
 });
+
+test('MOSS refiner REPA/NAG combination survives presets and explains mode ownership',()=>{
+  const values={latent_refiner:'inherit',latent_refiner_training_mode:'joint',repa_enable:true,sample_nag_enable:true,sample_nag_scale:4};
+  const restored=params.presetConfigToParams(values);
+  for(const [key,value] of Object.entries(values))assert.equal(restored[key],value);
+  const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+  assert.ok(form.includes('With REPA, select Joint or Base only'));
+  const compiled=ts.transpileModule(form,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2021},reportDiagnostics:true});
+  assert.deepEqual((compiled.diagnostics||[]).filter(item=>item.category===ts.DiagnosticCategory.Error),[]);
+});

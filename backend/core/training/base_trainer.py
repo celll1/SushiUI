@@ -12332,7 +12332,7 @@ class BaseTrainer(ABC):
         if getattr(self, "is_moss_image", False):
             from core.training.arch.base_arch import TrainStepContext
             ctx=TrainStepContext(latents=mnt_latents,text_embeddings=mnt_text_embeddings,
-                attention_mask=mnt_attention_mask,timesteps=timesteps,cfg_drop_mask=cfg_drop_mask,
+                attention_mask=mnt_attention_mask,timesteps=timesteps,cfg_drop_mask=cfg_drop_mask,repa_pixels=mnt_repa_pixels,
                 use_condition_images=use_condition_images,condition_images=condition_images_batch,loss_weight_map=loss_weight_maps_batch,
                 debug_save_path=debug_save_path,debug_captions=batch_captions,debug_reference_image_paths=batch_reference_paths)
             loss,pred_loss,recon_loss=self.arch.train_step(self,ctx)

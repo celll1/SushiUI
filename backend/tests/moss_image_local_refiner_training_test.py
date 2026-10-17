@@ -266,9 +266,9 @@ def test_packed_native_source_materializes_once_before_refiner_attach(tmp_path,m
 
 
 @pytest.mark.parametrize('options',[
-    dict(bundle_vae=False),dict(train_unet=False),dict(repa_enable=True),dict(tread_enable=True),
+    dict(bundle_vae=False),dict(train_unet=False),dict(repa_enable=True,latent_refiner_training_mode="refiner_only"),dict(tread_enable=True),
     dict(blockskip_enable=True),dict(block_skip_rate=.1),dict(blocks_to_swap=1),dict(torch_compile='default'),
-    dict(sample_nag_enable=True),dict(latent_refiner_lr_factor=True),
+    dict(latent_refiner_lr_factor=True),
     dict(latent_refiner_lr_factor=float('nan')),dict(latent_refiner_width=-1),dict(latent_refiner_training_mode='wrong'),
 ])
 def test_enabled_options_refuse_unaccepted_cross_products(options):

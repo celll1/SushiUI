@@ -279,3 +279,8 @@ Top-levelパラメータにもdataset_params.pyと同様の一元管理（`TRAIN
 既存の12個の`outpaint_*`設定（crop面積、edge/corner確率、mask channel、feather範囲、known weight、seam boost/ring/gradient、loss normalize）に対応する。
 損失は2×2パッキングを戻した実VAE格子で計算する。差し替えVAEの圧縮率にも追従する。継続時は全12設定と格子ポリシーが一致する必要がある。
 CPU検証・GPU未検証の境界は[監査表](../../../docs/audits/MOSS_IMAGE_OUTPAINT_CONTROL_TRAINING_2026_10.md)を参照する。
+
+## MOSS refiner と REPA / NAG
+
+MOSS Full FTのlocal refinerは、joint/base_onlyモードでpixel REPAを併用できる。refiner_onlyではbackbone特徴からrefinerへ勾配が届かないため拒否する。NAGは生成・scheduled/manual previewに対応し、学習forwardへの指定は拒否する。
+MOSSの共有学習ディスパッチにREPA画素の欠落があったため修正した。修正前のREPA optimizer/runtime状態は、目的関数が異なるため厳密な継続として受け入れない。REPA無効のruntime契約は変わらない。[受入範囲](../../../docs/audits/MOSS_IMAGE_REFINER_REPA_NAG_2026_10.md)を参照する。

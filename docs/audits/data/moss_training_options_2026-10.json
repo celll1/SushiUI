@@ -67,7 +67,7 @@
       "status": "shared_or_request",
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/local_refiner.py:258",
+        "backend/core/models/moss_image/local_refiner.py:265",
         "backend/core/training/training_config.py:1209",
         "backend/core/training/training_config.py:1262",
         "backend/core/training/training_config.py:214",
@@ -182,9 +182,9 @@
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
         "backend/core/models/moss_image/control_conditions.py:90",
-        "backend/core/models/moss_image/local_refiner.py:190",
-        "backend/core/models/moss_image/local_refiner.py:203",
-        "backend/core/models/moss_image/local_refiner.py:223",
+        "backend/core/models/moss_image/local_refiner.py:196",
+        "backend/core/models/moss_image/local_refiner.py:209",
+        "backend/core/models/moss_image/local_refiner.py:229",
         "backend/core/models/moss_image/local_refiner.py:81",
         "backend/core/training/base_trainer.py:14180",
         "backend/core/training/base_trainer.py:16166",
@@ -1457,7 +1457,6 @@
       "status": "conditional_nag",
       "assessment": "Joint image-attention NAG on positive and SLG branches; CFG null unchanged. True-length caption refinement/RoPE and masked padding; native/packed/parent/hybrid execution. Noise/signal sigma cutoff maps to native flow. CPU/CUDA native/packed/parent/hybrid and streaming with LoRA/Control, mutable Full previews/continuation and API/YAML wiring verified. Official-weight quality remains bounded.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/local_refiner.py:262",
         "backend/core/training/base_trainer.py:13708",
         "backend/core/training/base_trainer.py:13785",
         "backend/core/training/base_trainer.py:15910",
@@ -1927,8 +1926,8 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/local_refiner.py:181",
-        "backend/core/models/moss_image/local_refiner.py:258",
+        "backend/core/models/moss_image/local_refiner.py:187",
+        "backend/core/models/moss_image/local_refiner.py:265",
         "backend/core/models/moss_image/training_options.py:163",
         "backend/core/models/moss_image/training_options.py:189",
         "backend/core/training/base_trainer.py:7342",
@@ -2412,7 +2411,7 @@
       "status": "method_dependent",
       "assessment": "Full native and swapped codecs support embedded payloads or external locators. Native FLUX.2 bundles preserve FP32/BN identity and restore single/sharded artifacts without the original VAE directory; TE remains external. LoRA/ReLoRA/Control do not embed codecs.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/local_refiner.py:260",
+        "backend/core/models/moss_image/local_refiner.py:267",
         "backend/core/models/moss_image/training_options.py:101",
         "backend/core/training/base_trainer.py:3113",
         "backend/core/training/train_runner.py:1953",
@@ -2581,7 +2580,7 @@
       "assessment": "CUDA mutable joint-block transfers; checkpointing, fused-backward optimizer and GAS1 required. Native, parent, plain residual and learned hybrid grids; Full/LoRA/Control and native/parent FP32 ReLoRA. Hybrid corrections stay resident with GPU/CPU saved skips. Swapped tails always checkpoint. Pinned/ring1/2, packed LoRA, previews and continuation tested on tiny CUDA. H2D-only, EMA, gated teacher replay, compressed-skip replay and optimizer groups refused; official-weight throughput pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/block_offload.py:44",
-        "backend/core/models/moss_image/local_refiner.py:265",
+        "backend/core/models/moss_image/local_refiner.py:273",
         "backend/core/models/moss_image/training_depth.py:59",
         "backend/core/models/moss_image/training_options.py:113",
         "backend/core/models/moss_image/training_options.py:123",
@@ -3413,7 +3412,7 @@
       "status": "conditional_training_depth",
       "assessment": "Native resident LoRA/Full/ReLoRA: image-only TREAD gather/scatter retains all text rows and their true rotary coordinates; stochastic-depth mask is batch-shared and excludes routed/protected blocks, with inverted residual scaling. Ordinary/MNT2/GAS4 and post-merge ReLoRA continuation, packed LoRA gradients, FP32/BF16 checkpointed gradient oracles, API/YAML/UI transport and full-network previews verified on CPU. Runtime recipes refuse setting changes. U-Net, Control and Block Swap remain refused; GPU and quality/speed acceptance pending.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/local_refiner.py:262",
+        "backend/core/models/moss_image/local_refiner.py:270",
         "backend/core/models/moss_image/training_depth.py:131",
         "backend/core/models/moss_image/training_depth.py:14",
         "backend/core/models/moss_image/training_depth.py:61",
@@ -3467,7 +3466,7 @@
       "status": "conditional_training_depth",
       "assessment": "Native resident LoRA/Full/ReLoRA: image-only TREAD gather/scatter retains all text rows and their true rotary coordinates; stochastic-depth mask is batch-shared and excludes routed/protected blocks, with inverted residual scaling. Ordinary/MNT2/GAS4 and post-merge ReLoRA continuation, packed LoRA gradients, FP32/BF16 checkpointed gradient oracles, API/YAML/UI transport and full-network previews verified on CPU. Runtime recipes refuse setting changes. U-Net, Control and Block Swap remain refused; GPU and quality/speed acceptance pending.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/local_refiner.py:264",
+        "backend/core/models/moss_image/local_refiner.py:272",
         "backend/core/models/moss_image/training_depth.py:132",
         "backend/core/models/moss_image/training_depth.py:20",
         "backend/core/models/moss_image/training_depth.py:65",
@@ -3509,7 +3508,7 @@
       "status": "conditional_blockskip",
       "assessment": "Native resident LoRA/Full only: detached teacher boundary states retain the complete image/text joint stream, middle blocks run with gradients, and selected non-block components use identity transport through frozen spans. Skipped joint blocks have no LoRA targets or Full optimizer parameters. FP32/BF16 checkpointed forward/approximate-gradient oracles, packed LoRA, REPA-middle tap, previews and ordinary/MNT2/GAS4 continuation verified on CPU. ReLoRA/Control/U-Net/Block Swap/TREAD/stochastic-depth combinations refused. GPU memory, speed and quality gains unverified.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/local_refiner.py:262",
+        "backend/core/models/moss_image/local_refiner.py:270",
         "backend/core/models/moss_image/training_depth.py:133",
         "backend/core/models/moss_image/training_depth.py:134",
         "backend/core/models/moss_image/training_depth.py:166",
@@ -4400,9 +4399,9 @@
       "parameter": "latent_refiner",
       "default": "off",
       "status": "conditional_local_refiner",
-      "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Legacy source-grid views, block swap, REPA/routing/dropout, NAG and reuse caches remain refused; GPU/quality and owner UI acceptance pending.",
+      "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Pixel REPA supports joint/base_only (refiner_only refused), with live shared-batch pixel transport and actual projector updates across all four MOSS methods. NAG generation/previews preserve actual positive-branch restored features. Legacy source-grid views, block swap, routing/dropout and reuse caches remain refused; GPU/quality and owner UI acceptance pending.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/local_refiner.py:158",
+        "backend/core/models/moss_image/local_refiner.py:164",
         "backend/core/models/moss_image/training_options.py:167",
         "backend/core/training/ops/moss_image_ops.py:152",
         "backend/core/training/training_config.py:251"
@@ -4412,10 +4411,10 @@
       "parameter": "latent_refiner_profile",
       "default": "",
       "status": "conditional_local_refiner",
-      "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Legacy source-grid views, block swap, REPA/routing/dropout, NAG and reuse caches remain refused; GPU/quality and owner UI acceptance pending.",
+      "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Pixel REPA supports joint/base_only (refiner_only refused), with live shared-batch pixel transport and actual projector updates across all four MOSS methods. NAG generation/previews preserve actual positive-branch restored features. Legacy source-grid views, block swap, routing/dropout and reuse caches remain refused; GPU/quality and owner UI acceptance pending.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/local_refiner.py:159",
-        "backend/core/models/moss_image/local_refiner.py:291",
+        "backend/core/models/moss_image/local_refiner.py:165",
+        "backend/core/models/moss_image/local_refiner.py:299",
         "backend/core/training/training_config.py:252"
       ]
     },
@@ -4423,11 +4422,11 @@
       "parameter": "latent_refiner_width",
       "default": 0,
       "status": "conditional_local_refiner",
-      "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Legacy source-grid views, block swap, REPA/routing/dropout, NAG and reuse caches remain refused; GPU/quality and owner UI acceptance pending.",
+      "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Pixel REPA supports joint/base_only (refiner_only refused), with live shared-batch pixel transport and actual projector updates across all four MOSS methods. NAG generation/previews preserve actual positive-branch restored features. Legacy source-grid views, block swap, routing/dropout and reuse caches remain refused; GPU/quality and owner UI acceptance pending.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/local_refiner.py:160",
-        "backend/core/models/moss_image/local_refiner.py:269",
-        "backend/core/models/moss_image/local_refiner.py:292",
+        "backend/core/models/moss_image/local_refiner.py:166",
+        "backend/core/models/moss_image/local_refiner.py:277",
+        "backend/core/models/moss_image/local_refiner.py:300",
         "backend/core/training/training_config.py:253"
       ]
     },
@@ -4435,11 +4434,11 @@
       "parameter": "latent_refiner_resize_policy",
       "default": "preserve",
       "status": "conditional_local_refiner",
-      "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Legacy source-grid views, block swap, REPA/routing/dropout, NAG and reuse caches remain refused; GPU/quality and owner UI acceptance pending.",
+      "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Pixel REPA supports joint/base_only (refiner_only refused), with live shared-batch pixel transport and actual projector updates across all four MOSS methods. NAG generation/previews preserve actual positive-branch restored features. Legacy source-grid views, block swap, routing/dropout and reuse caches remain refused; GPU/quality and owner UI acceptance pending.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/local_refiner.py:205",
-        "backend/core/models/moss_image/local_refiner.py:274",
-        "backend/core/models/moss_image/local_refiner.py:301",
+        "backend/core/models/moss_image/local_refiner.py:211",
+        "backend/core/models/moss_image/local_refiner.py:282",
+        "backend/core/models/moss_image/local_refiner.py:309",
         "backend/core/training/training_config.py:254"
       ]
     },
@@ -4447,16 +4446,18 @@
       "parameter": "latent_refiner_training_mode",
       "default": "joint",
       "status": "conditional_local_refiner",
-      "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Legacy source-grid views, block swap, REPA/routing/dropout, NAG and reuse caches remain refused; GPU/quality and owner UI acceptance pending.",
+      "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Pixel REPA supports joint/base_only (refiner_only refused), with live shared-batch pixel transport and actual projector updates across all four MOSS methods. NAG generation/previews preserve actual positive-branch restored features. Legacy source-grid views, block swap, routing/dropout and reuse caches remain refused; GPU/quality and owner UI acceptance pending.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/local_refiner.py:174",
-        "backend/core/models/moss_image/local_refiner.py:175",
-        "backend/core/models/moss_image/local_refiner.py:228",
-        "backend/core/models/moss_image/local_refiner.py:229",
-        "backend/core/models/moss_image/local_refiner.py:273",
-        "backend/core/models/moss_image/local_refiner.py:303",
-        "backend/core/models/moss_image/local_refiner.py:306",
-        "backend/core/models/moss_image/local_refiner.py:307",
+        "backend/core/models/moss_image/local_refiner.py:180",
+        "backend/core/models/moss_image/local_refiner.py:181",
+        "backend/core/models/moss_image/local_refiner.py:234",
+        "backend/core/models/moss_image/local_refiner.py:235",
+        "backend/core/models/moss_image/local_refiner.py:269",
+        "backend/core/models/moss_image/local_refiner.py:281",
+        "backend/core/models/moss_image/local_refiner.py:311",
+        "backend/core/models/moss_image/local_refiner.py:314",
+        "backend/core/models/moss_image/local_refiner.py:315",
+        "backend/core/models/moss_image/local_refiner.py:316",
         "backend/core/training/training_config.py:255",
         "backend/core/training/training_config.py:256"
       ]
@@ -4465,9 +4466,9 @@
       "parameter": "latent_refiner_lr_factor",
       "default": 1.0,
       "status": "conditional_local_refiner",
-      "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Legacy source-grid views, block swap, REPA/routing/dropout, NAG and reuse caches remain refused; GPU/quality and owner UI acceptance pending.",
+      "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Pixel REPA supports joint/base_only (refiner_only refused), with live shared-batch pixel transport and actual projector updates across all four MOSS methods. NAG generation/previews preserve actual positive-branch restored features. Legacy source-grid views, block swap, routing/dropout and reuse caches remain refused; GPU/quality and owner UI acceptance pending.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/local_refiner.py:270",
+        "backend/core/models/moss_image/local_refiner.py:278",
         "backend/core/training/training_config.py:258"
       ]
     },
@@ -5257,9 +5258,9 @@
       "parameter": "repa_enable",
       "default": false,
       "status": "conditional_repa",
-      "assessment": "Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. LoRA/Full/ReLoRA/Control projector optimizer/sidecar and strict matching continuation are connected. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
+      "assessment": "Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/local_refiner.py:262",
+        "backend/core/models/moss_image/local_refiner.py:336",
         "backend/core/models/moss_image/repa.py:14",
         "backend/core/models/moss_image/training_depth.py:40",
         "backend/core/training/base_trainer.py:10658",
@@ -5278,7 +5279,7 @@
       "parameter": "repa_encoder_source",
       "default": "tagger",
       "status": "conditional_repa",
-      "assessment": "Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. LoRA/Full/ReLoRA/Control projector optimizer/sidecar and strict matching continuation are connected. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
+      "assessment": "Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
         "backend/core/models/moss_image/repa.py:18",
         "backend/core/training/base_trainer.py:3551",
@@ -5289,7 +5290,7 @@
       "parameter": "repa_tagger_model_dir",
       "default": "",
       "status": "conditional_repa",
-      "assessment": "Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. LoRA/Full/ReLoRA/Control projector optimizer/sidecar and strict matching continuation are connected. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
+      "assessment": "Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:3552",
         "backend/core/training/training_config.py:747"
@@ -5299,7 +5300,7 @@
       "parameter": "repa_siglip2_repo",
       "default": "google/siglip2-so400m-patch14-384",
       "status": "conditional_repa",
-      "assessment": "Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. LoRA/Full/ReLoRA/Control projector optimizer/sidecar and strict matching continuation are connected. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
+      "assessment": "Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:3553",
         "backend/core/training/training_config.py:748"
@@ -5309,7 +5310,7 @@
       "parameter": "repa_align_depth",
       "default": -1,
       "status": "conditional_repa",
-      "assessment": "Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. LoRA/Full/ReLoRA/Control projector optimizer/sidecar and strict matching continuation are connected. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
+      "assessment": "Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
         "backend/core/models/moss_image/repa.py:20",
         "backend/core/models/moss_image/training_depth.py:47",
@@ -5321,7 +5322,7 @@
       "parameter": "repa_weight",
       "default": 0.5,
       "status": "conditional_repa",
-      "assessment": "Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. LoRA/Full/ReLoRA/Control projector optimizer/sidecar and strict matching continuation are connected. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
+      "assessment": "Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
         "backend/core/models/moss_image/repa.py:25",
         "backend/core/training/base_trainer.py:3615",
@@ -5332,7 +5333,7 @@
       "parameter": "repa_proj_lr_factor",
       "default": 1.0,
       "status": "conditional_repa",
-      "assessment": "Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. LoRA/Full/ReLoRA/Control projector optimizer/sidecar and strict matching continuation are connected. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
+      "assessment": "Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
         "backend/core/models/moss_image/repa.py:25",
         "backend/core/training/base_trainer.py:3616",
@@ -5343,7 +5344,7 @@
       "parameter": "repa_encoder_resolution",
       "default": 0,
       "status": "conditional_repa",
-      "assessment": "Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. LoRA/Full/ReLoRA/Control projector optimizer/sidecar and strict matching continuation are connected. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
+      "assessment": "Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
         "backend/core/models/moss_image/repa.py:20",
         "backend/core/training/base_trainer.py:3597",
@@ -5354,7 +5355,7 @@
       "parameter": "repa_target_source",
       "default": "pixel",
       "status": "conditional_repa",
-      "assessment": "Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. LoRA/Full/ReLoRA/Control projector optimizer/sidecar and strict matching continuation are connected. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
+      "assessment": "Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
         "backend/core/models/moss_image/repa.py:16",
         "backend/core/training/base_trainer.py:10659",
@@ -5381,7 +5382,7 @@
       "parameter": "repa_profile_steps",
       "default": 0,
       "status": "conditional_repa",
-      "assessment": "Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. LoRA/Full/ReLoRA/Control projector optimizer/sidecar and strict matching continuation are connected. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
+      "assessment": "Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
         "backend/core/models/moss_image/repa.py:20",
         "backend/core/training/base_trainer.py:19245",
@@ -5456,7 +5457,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/local_refiner.py:267",
+        "backend/core/models/moss_image/local_refiner.py:275",
         "backend/core/models/moss_image/training_options.py:172",
         "backend/core/training/train_runner.py:1226",
         "backend/core/training/train_runner.py:1312",
@@ -5479,7 +5480,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/local_refiner.py:266",
+        "backend/core/models/moss_image/local_refiner.py:274",
         "backend/core/models/moss_image/training_options.py:170",
         "backend/core/training/base_trainer.py:15809",
         "backend/core/training/base_trainer.py:16688",

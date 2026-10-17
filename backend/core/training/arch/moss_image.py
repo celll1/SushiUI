@@ -14,7 +14,10 @@ class MossImageArchHandler(ArchHandler):
         quantized_base_reason="Additive LoRA/LoHa/LoKr preserve the frozen ConvRot base forward; DoRA requires a floating base checkpoint")
     def training_runtime_recipe(self,trainer):
         from core.models.moss_image.training_depth import recipe
-        return recipe(getattr(trainer,'config',{}))
+        from api.param_defaults import TRAINING_DEFAULTS as defaults
+        config=getattr(trainer,'config',{})
+        value=recipe(config)
+        return dict(value or {},repa_pixel_transport='moss-shared-pixels-v1') if config.get('repa_enable',defaults['repa_enable']) else value
 
     pixel_align=16
     timestep_convention='t0'

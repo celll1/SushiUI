@@ -97,8 +97,14 @@ def validate_execution(model, *, skip_layers=None, control=None, nag=None):
             alignment=getattr(getattr(model,'vae_latent_bridge',None),'declaration',None),topology=getattr(model,'_residual_unet_spec',None))
         if expected != module.spec:
             raise ValueError('MOSS refiner codec/topology changed without explicit removal')
+    if nag is not None and torch.is_grad_enabled() and (model.training or module.training):
+        raise ValueError('MOSS refiner NAG is an inference/preview mechanism')
+    from .repa import _ACTIVE as repa_capture
+    capture=repa_capture.get()
+    if capture is not None and capture.model is model:
+        validate_repa_mode(dict(repa_enable=True),getattr(model,'local_refiner_training_mode',getattr(model,'local_refiner_saved_mode',None)))
     if (skip_layers and model.latent_detail_refiner.training and torch.is_grad_enabled()
-            or control is not None or nag is not None
+            or control is not None
             or getattr(model,'latent_detail_refiner',None) is not None and model.latent_detail_refiner.spec.feature_tap != feature_tap(getattr(model,'_residual_unet_spec',None))
             or getattr(model, "_layer_offload_conductor", None) is not None
             or hasattr(model, "_orig_mod") or training_depth.get() is not None
@@ -230,6 +236,7 @@ def configure_training(trainer):
         mode = getattr(model, "local_refiner_saved_mode", None) or mode
     if getattr(trainer, "local_refiner_newly_attached", False) and mode == "base_only":
         raise ValueError("A newly attached zero local refiner must be trained")
+    validate_repa_mode(config,mode)
     model.local_refiner_training_mode = mode
     source = Path(trainer.model_path)
     state_file = source.with_name(source.name.split(".safetensors", 1)[0]+"_state.json")
@@ -259,7 +266,8 @@ def validate_options(config):
         raise ValueError('MOSS local refiner requires full_finetune with train_unet=true')
     if not resolve_bundle_vae(config.get('bundle_vae', defaults['bundle_vae']), 'moss_image'):
         raise ValueError('MOSS local refiner requires bundle_vae=true')
-    for key in ('repa_enable','tread_enable','blockskip_enable','fbcache_enable','spectrum_enable','nag_enable','sample_nag_enable'):
+    validate_repa_mode(config,config.get('latent_refiner_training_mode',defaults['latent_refiner_training_mode']))
+    for key in ('tread_enable','blockskip_enable','fbcache_enable','spectrum_enable'):
         if config.get(key):raise ValueError(f'MOSS local refiner does not support {key}')
     if (config.get('block_skip_rate',defaults['block_skip_rate']) > 0
             or config.get('blocks_to_swap',defaults['blocks_to_swap']) > 0
@@ -305,6 +313,7 @@ def preflight_training_config(config, model_path, *, method, metadata, manifest)
     config['_local_refiner_source_mode']=metadata.get('sushi.latent_refiner.training_mode')
     if not config.get('_local_refiner_mode_explicit','latent_refiner_training_mode' in config):
         config['latent_refiner_training_mode']=config['_local_refiner_source_mode'] or mode
+    validate_repa_mode(config,config.get('latent_refiner_training_mode',mode))
 
 
 def feature_tap(topology):
@@ -320,3 +329,9 @@ def training_codec(trainer):
         from .codec_artifact import native_metadata
         metadata = native_metadata(trainer.vae)
     return read_vae_declaration(metadata)
+
+
+def validate_repa_mode(config,mode):
+    from api.param_defaults import TRAINING_DEFAULTS as defaults
+    if config.get('repa_enable',defaults['repa_enable']) and mode=='refiner_only':
+        raise ValueError('MOSS REPA requires joint/base_only refiner mode; its backbone feature tap cannot train a refiner-only branch')

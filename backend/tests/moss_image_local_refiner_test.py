@@ -156,14 +156,13 @@ def test_invalid_saved_contract_fails_closed(tmp_path,damage):
     with pytest.raises(ValueError):load_transformer(path,dtype=torch.bfloat16)
 
 
-@pytest.mark.parametrize('option',['skip','control','nag','topology','swap'])
+@pytest.mark.parametrize('option',['skip','control','topology','swap'])
 def test_unaccepted_execution_paths_refused(option):
     model=MOSSImageTransformer(**CONFIG)
     attach(model,read_vae_declaration(native_metadata(codec())))
     kwargs={}
     if option=='skip':kwargs['skip_layers']=[0]
     elif option=='control':kwargs['control']=object()
-    elif option=='nag':kwargs['nag']={}
     elif option=='topology':model._residual_unet_spec={}
     else:model._layer_offload_conductor=object()
     with pytest.raises(ValueError,match='native resident'):

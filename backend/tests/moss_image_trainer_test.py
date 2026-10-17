@@ -48,7 +48,7 @@ def test_actual_shared_trainer_one_image_update_and_save(tmp_path,monkeypatch,me
 
 @pytest.mark.parametrize('method',['full','lora'])
 @pytest.mark.parametrize('mnt,gas,total,checkpoint_step',[(1,1,2,1),(2,4,8,2),(1,1,4,2)])
-def test_shared_checkpoint_weight_and_optimizer_continuation(tmp_path,monkeypatch,method,mnt,gas,total,checkpoint_step,rejection=None,parent=False,swap=False,algorithm="lora",adapter_options=None,decompose=False,crop_options=None,resolution=32,regularization_options=None,depth_options=None):
+def test_shared_checkpoint_weight_and_optimizer_continuation(tmp_path,monkeypatch,method,mnt,gas,total,checkpoint_step,rejection=None,parent=False,swap=False,algorithm="lora",adapter_options=None,decompose=False,crop_options=None,resolution=32,regularization_options=None,depth_options=None,refiner_options=None):
     import shutil
     from core.training.ops import moss_image_ops
     from core.training.checkpoint_runtime import RUNTIME_KEY
@@ -98,6 +98,7 @@ def test_shared_checkpoint_weight_and_optimizer_continuation(tmp_path,monkeypatc
         options['train_config'].update(crop_options or {})
         options['train_config'].update(regularization_options or {})
         options['train_config'].update(depth_options or {})
+        options['train_config'].update(refiner_options or {})
         return FullParameterTrainer(**options) if method=='full' else LoRATrainer(**options,lora_rank=2,lora_alpha=2,adapter_algorithm=algorithm,adapter_config=adapter_options or {},weight_decompose=decompose)
     items=[]
     for index in range(4 if mnt==2 else 2):
@@ -150,12 +151,14 @@ def test_shared_checkpoint_weight_and_optimizer_continuation(tmp_path,monkeypatc
     train(resumed,'latest')
     assert loaded and all(success for success,_entries in loaded)
     assert len(traces)==total-checkpoint_step
-    if swap:
+    if swap or refiner_options:
         for key,value in baseline.vae.state_dict().items():
             assert value.dtype==resumed.vae.state_dict()[key].dtype and torch.equal(value,resumed.vae.state_dict()[key]),key
     for expected,actual in zip(baseline_traces[checkpoint_step:],traces):
         for index,(a,b) in enumerate(zip(expected,actual)):
-            assert torch.equal(a,b),(index,float((a-b).abs().max()))
+            if refiner_options and index==0:
+                torch.testing.assert_close(a,b,atol=1e-6,rtol=1e-6)
+            else:assert torch.equal(a,b),(index,float((a-b).abs().max()))
     assert all(torch.equal(a,b) for a,b in zip(baseline_noises[checkpoint_step:],noises))
     for key,value in baseline.transformer.state_dict().items():
         torch.testing.assert_close(value,resumed.transformer.state_dict()[key],atol=1e-6,rtol=1e-6)

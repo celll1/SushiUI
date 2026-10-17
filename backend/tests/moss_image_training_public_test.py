@@ -181,7 +181,7 @@ def test_relora_refuses_packed_base_before_loading(tmp_path):
 
 
 @pytest.mark.parametrize('method',['lora','full_finetune','relora','controlnet'])
-def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,unet=False,parent=False,checkpoint_blocks=None,vae_scale=None,swapped_blocks=0,algorithm="lora",adapter_options=None,decompose=False,preview_guidance=None,extra_training_options=None):
+def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,unet=False,parent=False,checkpoint_blocks=None,vae_scale=None,swapped_blocks=0,algorithm="lora",adapter_options=None,decompose=False,preview_guidance=None,extra_training_options=None,model_path_override=None,return_config=False):
     import asyncio
     import httpx
     import yaml
@@ -215,7 +215,7 @@ def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,
     async def request(verb,path,**kwargs):
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url='http://test') as client:
             return await client.request(verb,path,**kwargs)
-    body=dict(base_model_path=str(tmp_path/'base'),training_method=method,run_name='moss-http',
+    body=dict(base_model_path=model_path_override or str(tmp_path/'base'),training_method=method,run_name='moss-http',
         dataset_configs=[{'dataset_id':1}],total_steps=2,epochs=None,optimizer='adamw',sample_every=0,
         moss_image_max_sequence_length=512,dit_gradient_checkpointing_blocks=checkpoint_blocks,train_adapter=method!='controlnet',adapter_lr=None if method=='controlnet' else .0002,controlnet_type='lllite',
         train_text_encoder=False,full_finetune_dequantize_int8_base=method=='full_finetune',
@@ -262,6 +262,7 @@ def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,
     with factory() as db:assert db.query(TrainingRun).count()==1
     assert not (tmp_path/'runs'/'refused').exists()
     engine.dispose()
+    if return_config:return process,config
 
 
 @pytest.mark.parametrize('mode',['swap_onthefly','pre_encoded_cache'])

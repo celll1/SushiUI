@@ -94,6 +94,12 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
         trainer.transformer.text_embedder.requires_grad_(train_dit if choice is None else bool(choice))
         from core.models.moss_image.training_depth import freeze_skipped_blocks
         freeze_skipped_blocks(trainer)
+        if getattr(trainer.transformer,'latent_detail_refiner',None) is not None:
+            names={id(p):name for name,p in trainer.transformer.named_parameters()}
+            trainer.local_refiner_parameter_recipe=[dict(component=group['component'],
+                names=[names[id(p)] for p in group['params']]) for group in self.arch_param_groups()]
+        from core.models.moss_image.local_refiner import prepare_training as prepare_refiner
+        prepare_refiner(trainer.transformer)
         trainer.text_encoder.requires_grad_(False).eval()
         trainer.vae.requires_grad_(False).eval()
         if trainer.gradient_checkpointing:trainer.transformer.enable_gradient_checkpointing()
@@ -103,12 +109,20 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
         reject_quantized_base(self.trainer.transformer,model_label='MOSS full fine-tuning')
         bridge=self.trainer.transformer.text_embedder
         bridge_ids={id(p) for p in bridge.parameters()}
-        dit=[p for p in self.trainer.transformer.parameters() if p.requires_grad and id(p) not in bridge_ids]
+        refiner=getattr(self.trainer.transformer,'latent_detail_refiner',None)
+        refiner_params=[] if refiner is None else [p for p in refiner.parameters() if p.requires_grad]
+        refiner_ids={id(p) for p in refiner_params}
+        dit=[p for p in self.trainer.transformer.parameters() if p.requires_grad and id(p) not in bridge_ids|refiner_ids]
         text=[p for p in bridge.parameters() if p.requires_grad]
         lr=resolve_component_lr(self.trainer,'unet_lr',label='MOSS DiT')
         bridge_lr=self.trainer.config.get('adapter_lr')
-        return [dict(params=params,lr=rate,name=name,component=name)
+        groups=[dict(params=params,lr=rate,name=name,component=name)
             for params,rate,name in ((dit,lr,'unet'),(text,lr if bridge_lr is None else float(bridge_lr),'adapter')) if params]
+        if refiner_params:
+            from api.param_defaults import TRAINING_DEFAULTS as defaults
+            groups.append(dict(params=refiner_params,lr=lr*float(self.trainer.config.get(
+                'latent_refiner_lr_factor',defaults['latent_refiner_lr_factor'])),name='latent_detail_refiner',component='unet'))
+        return groups
 
     def write_checkpoint(self,step,epoch,output_path):
         import json

@@ -160,8 +160,9 @@ def preflight_training(config,*,method):
             raise ValueError('MOSS VAE swap requires Full training with train_unet=true')
         if initialization_mode(config,'moss_image')!='paired_spatial':
             raise ValueError('MOSS VAE swap requires paired_spatial initialization')
-    if config.get('latent_refiner',D['latent_refiner'])!='off':
-        raise ValueError('MOSS latent refiner is not connected')
+    if config.get('latent_refiner',D['latent_refiner']) not in ('off','detach'):
+        from .local_refiner import validate_options as validate_refiner
+        validate_refiner(dict(config,training_method='full_finetune' if method=='full_finetune' else method))
     if config.get('torch_compile',D['torch_compile'])!='off':
         raise ValueError('MOSS torch.compile training is not accepted yet')
     if config.get('fp8_base_dtype'):

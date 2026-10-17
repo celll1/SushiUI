@@ -136,12 +136,10 @@ def load_components(trainer):
     components=native_load(trainer.model_path,torch_dtype=trainer.weight_dtype)
     from core.models.moss_image.training_options import checkpoint_block_count
     model=components['transformer']
-    if getattr(model,'latent_detail_refiner',None) is not None:
-        raise ValueError('MOSS local-refiner training lifecycle is not yet connected')
     model._training_gradient_checkpointing_blocks=checkpoint_block_count(trainer.config,len(model.layers))
     trainer.moss_full_dequantized_from_int8=bool(getattr(components['transformer'],'_moss_full_dequantized_from_int8',False))
     from core.training.vae_swap import resolve_vae_swap_source
-    if (resolve_vae_swap_source(trainer.config) or (trainer.config.get('dit_rewiring_spec') or {}).get('parent_grid')) and trainer.config.get('full_finetune_dequantize_int8_base'):
+    if (resolve_vae_swap_source(trainer.config) or (trainer.config.get('dit_rewiring_spec') or {}).get('parent_grid') or trainer.config.get('latent_refiner')=='attach') and trainer.config.get('full_finetune_dequantize_int8_base'):
         from core.models.common.convrot_int8_linear import materialize_convrot_linears
         trainer.moss_full_dequantized_from_int8=bool(materialize_convrot_linears(components['transformer'],trainer.weight_dtype)) or trainer.moss_full_dequantized_from_int8
     for name in ('transformer','text_encoder','tokenizer','vae','scheduler'):setattr(trainer,name,components[name])
@@ -171,6 +169,8 @@ def load_components(trainer):
         pending_adapter_resume=bool(getattr(trainer,'_manages_own_resume',False)))
     from core.training.arch.moss_image import MossImageArchHandler
     trainer.wiring=MossImageArchHandler(None).resolve_wiring(trainer)
+    from core.models.moss_image.local_refiner import configure_training as configure_refiner
+    configure_refiner(trainer)
     for name in ('transformer','text_encoder','vae'):getattr(trainer,name).requires_grad_(False).eval()
     trainer.layer_offload_conductor=None
     setup_attention_backend(trainer)

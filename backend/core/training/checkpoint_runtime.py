@@ -36,6 +36,7 @@ def capture_runtime(trainer,*,step):
 
 
 def queue_runtime(trainer,payload):
+    trainer._empty_runtime_optimizer_verified=False
     runtime=payload.pop(RUNTIME_KEY,None)
     setattr(trainer,PENDING_ATTR,runtime if runtime is not None else {'missing':True})
     if (not isinstance(runtime,dict) or type(runtime.get('schema_version')) is not int
@@ -52,7 +53,10 @@ def queue_runtime(trainer,payload):
         current=[[names[id(p)] for p in group['params']] for group in trainer.optimizer.param_groups]
         if payload.get('_sushi_param_names')!=current or payload.get('_sushi_opt_class')!=type(trainer.optimizer).__name__:
             raise ValueError('Pending-gradient optimizer ownership differs from this run')
-        payload.pop('_sushi_param_names')
+        trainer._empty_runtime_optimizer_verified=True
+        from core.training.local_refiner import active_model
+        if active_model(trainer) is None and not getattr(trainer,'local_refiner_detached',None):
+            payload.pop('_sushi_param_names')
     if type(runtime['run_seed']) is not int:raise ValueError('Saved runtime seed must be an integer')
     if trainer.run_seed_drawn:trainer.run_seed=runtime['run_seed']
     elif trainer.run_seed!=runtime['run_seed']:raise ValueError('Saved runtime seed differs from configured run seed')

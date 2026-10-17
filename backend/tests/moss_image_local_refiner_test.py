@@ -212,11 +212,12 @@ def test_invalid_physical_clock_refused(time):
 
 
 @pytest.mark.parametrize('action',['attach','inherit','off','detach'])
-def test_unpublished_training_lifecycle_rejected_before_load(tmp_path,action):
+def test_native_training_lifecycle_preflight(tmp_path,action):
     from core.training.local_refiner import preflight_config
     _,path,_,_=saved(tmp_path)
-    with pytest.raises(ValueError,match='lifecycle is not yet connected'):
-        preflight_config(dict(latent_refiner=action),str(path),method='full_finetune')
+    preflight_config(dict(latent_refiner=action,bundle_vae=True),str(path),method='full_finetune')
+    with pytest.raises(ValueError):
+        preflight_config(dict(latent_refiner=action,bundle_vae=True),str(path),method='lora')
 
 
 @pytest.mark.parametrize('cfg',[1.,3.])
@@ -290,3 +291,26 @@ def test_real_convrot_subclass_execution_refused_before_gpu_work(tmp_path):
     text=torch.randn(1,5,model.config.text_dim)
     with pytest.raises(ValueError,match='native resident'):
         model(image,time,text)
+
+
+@pytest.mark.parametrize('cfg,skips,slg',[(3.,[1],[]),(3.,[1],[0]),(1.,[],[0])])
+def test_actual_eval_sampler_skip_guidance_uses_current_branch_features(cfg,skips,slg):
+    from moss_image_runtime_test import fixture,arguments
+    from core.models.moss_image.runtime import sample_latents
+    model,positive,negative=fixture()
+    values=arguments(model,positive,negative)
+    values.update(cfg=cfg,uncond_skip_layers=skips,slg_layers=slg,slg_scale=2. if slg else 0.)
+    baseline=sample_latents(**values)
+    branch=attach(model,read_vae_declaration(native_metadata(codec())))
+    calls=[]
+    hook=branch.register_forward_pre_hook(lambda *args:calls.append(1))
+    values.update(generator=torch.Generator().manual_seed(148),receipt={})
+    zero=sample_latents(**values)
+    assert torch.equal(zero,baseline)
+    assert len(calls)==values['receipt']['model_evaluations']
+    with torch.no_grad():branch.out.weight.normal_(std=.01)
+    calls.clear();values['generator']=torch.Generator().manual_seed(148)
+    changed=sample_latents(**values)
+    assert not torch.equal(changed,baseline)
+    assert len(calls)==values['receipt']['model_evaluations']
+    hook.remove()

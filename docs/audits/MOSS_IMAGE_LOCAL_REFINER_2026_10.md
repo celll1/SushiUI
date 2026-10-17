@@ -1,5 +1,7 @@
 # MOSS native local-refiner prediction port
 
+Superseded for training enablement by the [Full lifecycle audit](MOSS_IMAGE_LOCAL_REFINER_TRAINING_2026_10.md). The text below records the prediction-port stage at `c8db6008`.
+
 Date: 2026-10-17. Status: prediction/artifact integration implemented; public
 training lifecycle remains pending. This is a port of the existing
 [common contract](../decisions/LOCAL_LATENT_REFINER_DESIGN.md), not an additional

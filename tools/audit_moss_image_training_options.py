@@ -28,6 +28,8 @@ VERIFIED={'dit_gradient_checkpointing_blocks','moss_image_max_sequence_length','
 
 
 def classify(key):
+    if key.startswith('latent_refiner'):
+        return 'conditional_local_refiner','Native resident floating Full FT with bundle_vae=true. Attach/inherit/off/detach, joint/refiner_only/base_only, separate LR factor, width expansion or explicit truncation, common optimizer parking/EMA/migration, ordinary/MNT2/GAS4 continuation and boundary-change refusal, public create/edit/YAML and actual previews verified on CPU. Packed source may be explicitly materialized before attach. U-Net, codec swaps, block swap, REPA/routing/dropout, NAG and reuse caches remain refused; GPU/quality and owner UI acceptance pending.'
     if key.startswith('blockskip_'):
         return 'conditional_blockskip','Native resident LoRA/Full only: detached teacher boundary states retain the complete image/text joint stream, middle blocks run with gradients, and selected non-block components use identity transport through frozen spans. Skipped joint blocks have no LoRA targets or Full optimizer parameters. FP32/BF16 checkpointed forward/approximate-gradient oracles, packed LoRA, REPA-middle tap, previews and ordinary/MNT2/GAS4 continuation verified on CPU. ReLoRA/Control/U-Net/Block Swap/TREAD/stochastic-depth combinations refused. GPU memory, speed and quality gains unverified.'
     if key=='sample_image_format':

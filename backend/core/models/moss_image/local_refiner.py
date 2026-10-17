@@ -1,12 +1,16 @@
 """Native packed-flow port for the common target-codec refiner."""
 from contextlib import nullcontext
 import json
+import math
+from copy import deepcopy
+from dataclasses import asdict
+from pathlib import Path
 
 import torch
 
 from core.models.components.local_refiner import (
     CodecGridSpec, PredictionPort, RefinerSpec, StepSpec, MODULE_NAME,
-    canonical_digest, create_refiner, read_manifest,
+    canonical_digest, create_refiner, read_manifest, manifest_entry, make_manifest, expected_shapes,
 )
 from core.models.components.vae_registry import _pack_2x2, _unpack_2x2
 
@@ -21,12 +25,7 @@ def make_spec(config, codec, profile, *, width=0, normalization_channels=None, s
     channels = codec["config"]["latent_channels"]
     if config["latent_channels"] != channels * 4:
         raise ValueError("MOSS local refiner packed channels disagree with the codec")
-    if profile not in (*PROFILES, "image_p2_l4") or type(width) is not int or width < 0:
-        raise ValueError("Invalid MOSS local-refiner profile/width")
-    width = width or PROFILES.get(profile, 0)
-    if not width:
-        raise ValueError("Custom MOSS local-refiner profile requires positive width")
-    profile = profile if PROFILES.get(profile) == width else "image_p2_l4"
+    profile, width = resolve_profile(profile, width)
     if profile == "image_p2_l4" or width % 2 or width < channels:
         normalization_channels = normalization_channels or width
         step_embedding_width = step_embedding_width or width
@@ -67,7 +66,8 @@ def validate_execution(model, *, skip_layers=None, control=None, nag=None):
     from .inference_cache import _ACTIVE as inference_cache
     from .training_depth import _ACTIVE as training_depth
     cache = inference_cache.get()
-    if (skip_layers or control is not None or nag is not None
+    if (skip_layers and model.latent_detail_refiner.training and torch.is_grad_enabled()
+            or control is not None or nag is not None
             or getattr(model, "vae_latent_bridge", None) is not None
             or getattr(model, "_residual_unet_spec", None) is not None
             or getattr(model, "_layer_offload_conductor", None) is not None
@@ -93,7 +93,7 @@ def refine(model, states, prediction, features, timestep):
         raise ValueError("MOSS local refiner requires the current timestep in [0,1000] for every image")
     hidden = torch.cat(features)
     raw = module.predict(_unpack_2x2(states), _unpack_2x2(prediction), hidden,
-        (times / 1000).reshape(batch, 1), checkpoint_blocks=model.training and model.gradient_checkpointing)
+        (times / 1000).reshape(batch, 1), checkpoint_blocks=module.training and model.gradient_checkpointing)
     return _pack_2x2(raw)
 
 
@@ -107,3 +107,168 @@ def validate_export(model, metadata):
         normalization_channels=spec.normalization_channels, step_embedding_width=spec.step_embedding_width)
     if spec != expected:
         raise ValueError("MOSS local-refiner export codec differs from its prediction contract")
+
+
+def resolve_profile(profile, width=0, *, saved=None):
+    if type(width) is not int or width < 0:
+        raise ValueError("Local refiner width must be a nonnegative integer")
+    if profile not in (None, "", "image_p2_l4", *PROFILES):
+        raise ValueError("Unsupported local refiner profile")
+    resolved = width or (saved.width if saved is not None else PROFILES.get(profile, 0))
+    if not resolved:
+        raise ValueError("First local-refiner attach requires an explicit profile or positive width")
+    selected = profile if PROFILES.get(profile) == resolved else "image_p2_l4"
+    return selected, resolved
+
+
+def configure_training(trainer):
+    from api.param_defaults import TRAINING_DEFAULTS as defaults
+    model, config = trainer.transformer, trainer.config
+    request = config.get("latent_refiner", defaults["latent_refiner"])
+    profile = config.get("latent_refiner_profile", defaults["latent_refiner_profile"])
+    width = config.get("latent_refiner_width", defaults["latent_refiner_width"])
+    module = getattr(model, MODULE_NAME, None)
+    if request not in ("off", "inherit", "attach", "detach"):
+        raise ValueError("Invalid MOSS local-refiner request")
+    if request in ("off", "detach"):
+        if module is not None:
+            from core.training.ops.training_method import is_full_finetune
+            if not is_full_finetune(trainer):
+                raise ValueError('Removing an equipped local refiner requires full_finetune export')
+        from core.training.local_refiner import detach
+        detach(trainer, model)
+        return
+    if request == "inherit" and module is None:
+        mode = config.get("latent_refiner_training_mode", defaults["latent_refiner_training_mode"])
+        if profile or width or mode != defaults["latent_refiner_training_mode"]:
+            raise ValueError("A local-refiner profile requires explicit attach or an equipped artifact")
+        return
+    from core.training.ops.training_method import is_full_finetune
+    if not is_full_finetune(trainer):
+        raise ValueError("MOSS local refiner training requires full_finetune")
+    if not getattr(trainer, "train_unet", config.get("train_unet", defaults["train_unet"])):
+        raise ValueError("MOSS local refiner requires train_unet=true")
+    validate_options(dict(config, training_method="full_finetune"))
+    validate_execution(model)
+    if request == "attach" and module is None:
+        from .codec_artifact import native_metadata
+        from core.models.common.vae_source import read_vae_declaration
+        codec = read_vae_declaration(native_metadata(trainer.vae))
+        resolved = make_spec(model.config, codec, profile, width=width)
+        seed = (int(getattr(trainer, "seed", config.get("seed", defaults["seed"])) or 0)
+                + int(canonical_digest({"spec": resolved.profile, "parent": str(trainer.model_path)})[:15], 16)) % (2**63)
+        module = create_refiner(resolved, seed=seed).to(device=next(model.parameters()).device)
+        model.add_module(MODULE_NAME, module)
+        model.local_refiner_manifest = make_manifest([manifest_entry(resolved, prefix=PREFIX, seed=seed)])
+        trainer.local_refiner_newly_attached = True
+    elif module is not None and (profile or width):
+        selected, requested_width = resolve_profile(profile, width, saved=module.spec)
+        if requested_width != module.spec.width:
+            from core.models.components.local_refiner_resize import resize_refiner
+            source_manifest = deepcopy(model.local_refiner_manifest)
+            entry = source_manifest["entries"][0]
+            seed = (entry["seed"] + int(canonical_digest({"width": requested_width,
+                    "source": asdict(module.spec)})[:15], 16)) % (2**63)
+            policy = config.get("latent_refiner_resize_policy", defaults["latent_refiner_resize_policy"])
+            resized = resize_refiner(module, requested_width, seed=seed, profile=selected,
+                                     allow_shrink=policy == "truncate")
+            source = Path(trainer.model_path)
+            state_file = source.with_name(source.name.split(".safetensors", 1)[0]+"_state.json")
+            saved_state = json.loads(state_file.read_text(encoding="utf-8")) if state_file.is_file() else {}
+            saved_step = saved_state.get("global_step", 0)
+            source_mode = (saved_state.get("local_refiner_state") or {}).get("mode")
+            source_mode = source_mode or getattr(model, "local_refiner_saved_mode",
+                                                getattr(model, "local_refiner_training_mode", None))
+            record = dict(stream=entry["stream"], from_width=module.spec.width, to_width=requested_width,
+                policy=policy, seed=seed, step=saved_step, parent=str(source),
+                source_spec=canonical_digest(asdict(module.spec)), target_spec=canonical_digest(asdict(resized.spec)))
+            trainer.local_refiner_resize = dict(source_manifest=source_manifest, source_spec=module.spec,
+                source_shapes=expected_shapes(module.spec), seed=seed, record=record,
+                source_mode=source_mode)
+            model.add_module(MODULE_NAME, resized)
+            model.local_refiner_manifest = make_manifest(
+                [manifest_entry(resized.spec, prefix=PREFIX, seed=entry["seed"])],
+                resizes=[*source_manifest.get("resizes", []), record])
+            print(f"[LocalRefiner] Width {module.spec.width} -> {requested_width} ({policy}); "
+                  "preserving mapped weights/EMA and resetting branch optimizer moments only")
+            module = resized
+    mode = config.get("latent_refiner_training_mode", defaults["latent_refiner_training_mode"])
+    if not config.get("_local_refiner_mode_explicit", "latent_refiner_training_mode" in config):
+        mode = getattr(model, "local_refiner_saved_mode", None) or mode
+    if getattr(trainer, "local_refiner_newly_attached", False) and mode == "base_only":
+        raise ValueError("A newly attached zero local refiner must be trained")
+    model.local_refiner_training_mode = mode
+    source = Path(trainer.model_path)
+    state_file = source.with_name(source.name.split(".safetensors", 1)[0]+"_state.json")
+    if state_file.is_file():
+        from core.training.local_refiner import guard_resume_state
+        guard_resume_state(trainer, json.loads(state_file.read_text(encoding="utf-8")))
+
+
+def prepare_training(model):
+    module = getattr(model, MODULE_NAME, None)
+    if module is None:
+        return
+    mode = model.local_refiner_training_mode
+    if mode == "refiner_only":
+        model.requires_grad_(False).eval()
+        module.requires_grad_(True).train()
+    elif mode == "base_only":
+        module.requires_grad_(False)
+    elif mode != "joint":
+        raise ValueError("Unknown local refiner training mode")
+
+
+
+def validate_options(config):
+    from api.param_defaults import TRAINING_DEFAULTS as defaults, resolve_bundle_vae
+    if config.get('training_method') != 'full_finetune' or not config.get('train_unet', defaults['train_unet']):
+        raise ValueError('MOSS local refiner requires full_finetune with train_unet=true')
+    if not resolve_bundle_vae(config.get('bundle_vae', defaults['bundle_vae']), 'moss_image'):
+        raise ValueError('MOSS local refiner requires bundle_vae=true')
+    for key in ('repa_enable','tread_enable','blockskip_enable','fbcache_enable','spectrum_enable','nag_enable','sample_nag_enable'):
+        if config.get(key):raise ValueError(f'MOSS local refiner does not support {key}')
+    if (config.get('block_skip_rate',defaults['block_skip_rate']) > 0
+            or config.get('blocks_to_swap',defaults['blocks_to_swap']) > 0
+            or config.get('torch_compile',defaults['torch_compile']) != 'off'
+            or config.get('dit_rewiring_spec') or config.get('dit_rewiring_mode',defaults['dit_rewiring_mode']) == 'configure'
+            or config.get('loras') or config.get('controlnets') or config.get('fp8_base_dtype')):
+        raise ValueError('MOSS local refiner requires native resident floating execution')
+    from core.training.vae_swap import resolve_vae_swap_source
+    if resolve_vae_swap_source(config):raise ValueError('MOSS local refiner codec swaps are not accepted yet')
+    width=config.get('latent_refiner_width',defaults['latent_refiner_width'])
+    factor=config.get('latent_refiner_lr_factor',defaults['latent_refiner_lr_factor'])
+    if (type(width) is not int or width<0 or isinstance(factor,bool) or not isinstance(factor,(int,float))
+            or not math.isfinite(factor) or factor<=0
+            or config.get('latent_refiner_training_mode',defaults['latent_refiner_training_mode']) not in ('joint','refiner_only','base_only')
+            or config.get('latent_refiner_resize_policy',defaults['latent_refiner_resize_policy']) not in ('preserve','truncate')):
+        raise ValueError('Invalid MOSS local-refiner width/mode/LR factor/resize policy')
+
+
+def preflight_training_config(config, model_path, *, method, metadata, manifest):
+    from api.param_defaults import TRAINING_DEFAULTS as defaults
+    from core.models.common.vae_source import read_vae_declaration
+    from core.models.components.spatial_swap import read_declaration
+    from core.rewiring.spec import read_checkpoint_metadata
+    from .model import _package_files
+    validate_options(dict(config,training_method=method))
+    _,native,_=_package_files(Path(model_path))
+    if read_declaration(metadata) is not None or read_checkpoint_metadata(metadata) is not None:
+        raise ValueError('MOSS local refiner requires a native unequipped backbone')
+    saved=RefinerSpec.from_dict(manifest['entries'][0]['spec']) if manifest else None
+    profile,width=resolve_profile(config.get('latent_refiner_profile',defaults['latent_refiner_profile']),
+        config.get('latent_refiner_width',defaults['latent_refiner_width']),saved=saved)
+    if saved is not None:
+        codec=read_vae_declaration(metadata)
+        entry=manifest['entries'][0]
+        if (len(manifest['entries'])!=1 or entry['prefix']!=PREFIX or entry['stream']!='image' or entry['owner']!='unet'
+                or saved!=make_spec(native,codec,saved.profile,width=saved.width,
+                    normalization_channels=saved.normalization_channels,step_embedding_width=saved.step_embedding_width)):
+            raise ValueError('MOSS local-refiner saved prediction contract mismatch')
+        if width<saved.width and config.get('latent_refiner_resize_policy',defaults['latent_refiner_resize_policy'])!='truncate':
+            raise ValueError("Local refiner width reduction requires resize policy 'truncate'")
+    mode=config.get('latent_refiner_training_mode',defaults['latent_refiner_training_mode'])
+    if saved is None and mode=='base_only':raise ValueError('A new zero local refiner must be trained')
+    config['_local_refiner_source_mode']=metadata.get('sushi.latent_refiner.training_mode')
+    if not config.get('_local_refiner_mode_explicit','latent_refiner_training_mode' in config):
+        config['latent_refiner_training_mode']=config['_local_refiner_source_mode'] or mode

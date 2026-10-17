@@ -1379,7 +1379,7 @@ _add_training_feature_unsupported(
     methods=["lora", "relora", "controlnet"])
 
 # --- SenseNova latent refiner ----------------------------------------------
-for _a in sorted(TRAINING_DECLARED_ARCHS - {"anima"}):
+for _a in sorted(TRAINING_DECLARED_ARCHS - {"anima", "moss_image"}):
     _add_training_feature_unsupported(_a, "latent_refiner",
         "the common refiner's prediction/feature port is not integrated for this architecture")
 _add_training_feature_unsupported("anima", "latent_refiner",
@@ -1387,6 +1387,12 @@ _add_training_feature_unsupported("anima", "latent_refiner",
     methods=["lora", "relora", "controlnet"])
 _add_training_feature_advisory("anima", "latent_refiner", "experimental",
     "Optional and off by default. Supports v2 full-passthrough and v3 source-grid swaps; matched quality acceptance remains pending.",
+    methods=["full_finetune"])
+_add_training_feature_unsupported("moss_image", "latent_refiner",
+    "MOSS local refiner requires full-fine-tune ownership and a bundled native codec",
+    methods=["lora", "relora", "controlnet"])
+_add_training_feature_advisory("moss_image", "latent_refiner", "experimental",
+    "Native resident floating Full FT only; bundle_vae=true. Supports joint/refiner-only/base-only, boundary detach and width migration. Codec swaps, U-Net, block swap, routing, REPA and reuse caches are refused; quality acceptance remains pending.",
     methods=["full_finetune"])
 for _a in sorted(TRAINING_DECLARED_ARCHS - {"sensenova"}):
     _add_training_feature_unsupported(

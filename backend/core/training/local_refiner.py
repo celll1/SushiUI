@@ -14,9 +14,10 @@ def preflight_config(config, model_path, *, method):
     path = Path(model_path)
     metadata = (read_metadata(str(path)) if path.suffix == ".safetensors" or str(path).endswith(".safetensors.index.json")
                 or Path(str(path)+".index.json").is_file() else {})
+    if path.is_dir() and ModelLoader.detect_model_type(model_path) == "moss_image":
+        from core.models.moss_image.model import _package_files
+        metadata = read_metadata(str(_package_files(path)[2]))
     manifest = read_manifest(metadata)
-    if manifest is not None and ModelLoader.detect_model_type(model_path) == "moss_image":
-        raise ValueError("MOSS local-refiner training lifecycle is not yet connected")
     request = config.get("latent_refiner", DEFAULTS["latent_refiner"])
     profile = config.get("latent_refiner_profile", DEFAULTS["latent_refiner_profile"])
     mode = config.get("latent_refiner_training_mode", DEFAULTS["latent_refiner_training_mode"])
@@ -36,8 +37,11 @@ def preflight_config(config, model_path, *, method):
         if (profile or width or mode != DEFAULTS["latent_refiner_training_mode"]) and not config.get("resume_from_checkpoint"):
             raise ValueError("Local refiner options require an attached branch")
         return
+    if ModelLoader.detect_model_type(model_path) == "moss_image":
+        from core.models.moss_image.local_refiner import preflight_training_config
+        return preflight_training_config(config, model_path, method=method, metadata=metadata, manifest=manifest)
     if ModelLoader.detect_model_type(model_path) != "anima" or method != "full_finetune":
-        raise ValueError("The local refiner prediction port currently supports Anima full_finetune only")
+        raise ValueError("The local refiner prediction port supports Anima or native MOSS full_finetune only")
     from core.models.anima.local_refiner import validate_options, resolve_profile
     from core.models.components.local_refiner import RefinerSpec
     validate_options(dict(config, training_method=method))
@@ -300,3 +304,30 @@ def restore_ema(trainer, shadow):
         if name not in trainer.ema_shadow:
             trainer.ema_shadow[name] = value.to(device="cpu", dtype=torch.float32)
             trainer._ema_param_order.append((name, parameters[name]))
+
+
+def seed_inactive_state(trainer, optimizers):
+    """Retain declared inactive ownership even before its first optimizer update."""
+    model = active_model(trainer)
+    recipe = getattr(trainer, 'local_refiner_parameter_recipe', ())
+    if model is None or not recipe or not optimizers:
+        return
+    classes = {type(optimizer).__name__ for optimizer in optimizers}
+    if len(classes) != 1:
+        raise ValueError('Local refiner inactive ownership requires one optimizer algorithm')
+    names = trainer._build_ema_param_name_map()
+    active = {id(p) for optimizer in optimizers for group in optimizer.param_groups for p in group['params']}
+    records = dict(getattr(trainer, '_local_refiner_parked', {}).get('entries', {}))
+    for group in recipe:
+        for path in group['names']:
+            parameter = model.get_parameter(path)
+            if id(parameter) in active:
+                continue
+            name = names[id(parameter)]
+            records.setdefault(name, dict(shape=list(parameter.shape), optimizer_class=next(iter(classes)),
+                group=dict(component=group['component']), state=None))
+            if getattr(trainer, 'use_ema', False) and name not in trainer.ema_shadow:
+                device = parameter.device if trainer.ema_device == 'cuda' else torch.device('cpu')
+                trainer.ema_shadow[name] = parameter.detach().to(device=device, dtype=torch.float32, copy=True)
+                trainer._ema_param_order.append((name, parameter))
+    trainer._local_refiner_parked = dict(version=1, entries=records)

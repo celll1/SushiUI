@@ -189,3 +189,18 @@ test('MOSS folded BlockSkip fields retain zero spans through presets and request
   const compiled=ts.transpileModule(form,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX},reportDiagnostics:true});
   assert.equal(compiled.diagnostics.filter(x=>x.category===ts.DiagnosticCategory.Error).length,0);
 });
+
+test('Common refiner controls retain native MOSS Full attach and continuation requests', () => {
+  const values = { latent_refiner: 'inherit', latent_refiner_profile: 'image_p2_l4',
+    latent_refiner_width: 9, latent_refiner_resize_policy: 'truncate',
+    latent_refiner_training_mode: 'base_only', latent_refiner_lr_factor: 0.3 };
+  for (const [key, value] of Object.entries(values)) {
+    assert.ok(params.PARAM_KEYS.includes(key));
+    assert.equal(params.presetConfigToParams(values)[key], value);
+    assert.equal(params.passThroughParams(values)[key], value);
+  }
+  const form = fs.readFileSync(path.join(root, 'src/components/training/TrainingConfig.tsx'), 'utf8');
+  assert.match(form, /commonRefinerAdvisory && trainingMethod === "full_finetune"/);
+  assert.match(form, /commonRefinerUnsupported/);
+  assert.match(form, /params.latent_refiner \?\? commonRefinerDefaults\?\.latent_refiner/);
+});

@@ -5786,6 +5786,8 @@ class BaseTrainer(ABC):
         # Tag the optimizer class so a resume that switches optimizer (e.g. bnb
         # AdamW8bit -> AdamW8bit_RingBuffer) can detect the source format and
         # convert the state instead of crashing.
+        from core.training.local_refiner import seed_inactive_state
+        seed_inactive_state(self, optimizers)
         states = []
         name_builder = getattr(self, "_build_ema_param_name_map", None)
         parameter_names = name_builder() if callable(name_builder) else {}
@@ -6259,13 +6261,17 @@ class BaseTrainer(ABC):
                         raise RuntimeError(f"duplicate optimizer parameter name {name!r}")
                     saved_by_name[name] = saved_state[saved_id]
 
-        if (getattr(self, "_concept_multiplier_active", False) and not saved_state
+        from core.training.local_refiner import active_model
+        unchanged_refiner = ((active_model(self) is not None or getattr(self, "local_refiner_detached", None))
+            and getattr(self, "_empty_runtime_optimizer_verified", False)
+            and not getattr(self, "local_refiner_resize", None) and not getattr(self, "local_refiner_newly_attached", False))
+        if ((getattr(self, "_concept_multiplier_active", False) or unchanged_refiner) and not saved_state
                 and saved_names == current_names
                 and optimizer_state.get("_sushi_opt_class") == type(optimizer).__name__):
             # Before the first GAS update, empty moments still have a valid owner.
             optimizer.load_state_dict({key: value for key, value in optimizer_state.items()
                                        if key != "_sushi_param_names"})
-            print(f"{self.log_prefix} Restored empty pre-update exposure optimizer from {label}")
+            print(f"{self.log_prefix} Restored empty pre-update named optimizer from {label}")
             return True
 
         live = optimizer.state_dict()
@@ -9648,6 +9654,8 @@ class BaseTrainer(ABC):
                 shadow_device = param.device if self.ema_device == "cuda" else torch.device("cpu")
                 self.ema_shadow[name] = param.detach().to(dtype=torch.float32, device=shadow_device, copy=True)
 
+        from core.training.local_refiner import seed_inactive_state
+        seed_inactive_state(self, all_optimizers(self))
         if unnamed:
             print(f"{self.log_prefix} WARNING: {unnamed} trainable EMA tensor(s) could not be matched "
                   f"to a real parameter name; using fallback synthetic names for those only")

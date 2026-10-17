@@ -189,3 +189,5 @@ and must not be referenced as current contracts.
 - [MOSS native local-refiner prediction port](../audits/MOSS_IMAGE_LOCAL_REFINER_2026_10.md)
 
 - [MOSS native local-refiner Full training](../audits/MOSS_IMAGE_LOCAL_REFINER_TRAINING_2026_10.md)
+
+- [MOSS local refiner on restored U-Net and codec grids](../audits/MOSS_IMAGE_LOCAL_REFINER_GRID_2026_10.md)

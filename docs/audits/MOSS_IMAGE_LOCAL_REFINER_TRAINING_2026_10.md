@@ -1,5 +1,7 @@
 # MOSS native local-refiner Full training
 
+Geometry support was extended by the [restored-grid audit](MOSS_IMAGE_LOCAL_REFINER_GRID_2026_10.md). This document records the `10e9409d` native-codec stage.
+
 Date: 2026-10-17. Experimental native Full training is connected to the public
 API/YAML and the existing capability-driven UI. This extends the
 [prediction/artifact port](MOSS_IMAGE_LOCAL_REFINER_2026_10.md); the

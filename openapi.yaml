@@ -29960,7 +29960,7 @@ components:
           enum: ['off', inherit, attach, detach]
           default: 'off'
           example: attach
-          description: Off (the default) or detach removes the optional branch, including its saved weights, EMA and optimizer moments. Inherit explicitly retains an equipped artifact; attach adds a branch. Removal during continuation requires an optimizer boundary. Attach supports Anima Full FT and native floating MOSS Full FT. MOSS requires bundle_vae=true; codec swaps, U-Net, quantized execution, block swap, routing, REPA, NAG and reuse caches are refused.
+          description: Off (the default) or detach removes the optional branch, including its saved weights, EMA and optimizer moments. Inherit explicitly retains an equipped artifact; attach adds a branch. Removal during continuation requires an optimizer boundary. Attach supports Anima Full FT and floating MOSS Full FT, including restored-grid U-Net and leak-free target-native image codec swaps. MOSS requires bundle_vae=true; codec/topology are bound to the saved refiner. Legacy source-grid views, quantized execution, block swap, routing, REPA, NAG and reuse caches are refused.
         latent_refiner_profile:
           type: string
           enum: ['', image_p2_l4, image_p2_k128_l4, image_p2_k256_l4]

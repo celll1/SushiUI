@@ -1392,7 +1392,7 @@ _add_training_feature_unsupported("moss_image", "latent_refiner",
     "MOSS local refiner requires full-fine-tune ownership and a bundled native codec",
     methods=["lora", "relora", "controlnet"])
 _add_training_feature_advisory("moss_image", "latent_refiner", "experimental",
-    "Native resident floating Full FT only; bundle_vae=true. Supports joint/refiner-only/base-only, boundary detach and width migration. Codec swaps, U-Net, block swap, routing, REPA and reuse caches are refused; quality acceptance remains pending.",
+    "Resident floating Full FT; bundle_vae=true. Supports leak-free target-native codec swaps, restored-grid U-Net/parent/hybrid, all update modes and boundary width/removal changes. Codec/topology are immutable while equipped; legacy source-grid views, block swap, routing, REPA, NAG and reuse caches remain refused; quality acceptance is pending.",
     methods=["full_finetune"])
 for _a in sorted(TRAINING_DECLARED_ARCHS - {"sensenova"}):
     _add_training_feature_unsupported(

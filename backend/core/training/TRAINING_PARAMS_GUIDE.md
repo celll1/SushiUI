@@ -9,8 +9,8 @@
 run-levelの`latent_refiner`（inherit/attach）、`latent_refiner_profile`、`latent_refiner_width`、
 `latent_refiner_resize_policy`（preserve/truncate）、
 `latent_refiner_training_mode`（joint/refiner_only/base_only）、`latent_refiner_lr_factor`を使う。
-Animaのv2 full-passthrough Full FTと、native MOSS Full FTに対応する。MOSSは`bundle_vae=true`を要し、swap/U-Netは未対応。
-MOSSの[受入範囲](../../../docs/audits/MOSS_IMAGE_LOCAL_REFINER_TRAINING_2026_10.md)を参照する。profileは
+Animaのv2 full-passthrough Full FTと、MOSS Full FTに対応する。MOSSは`bundle_vae=true`を要し、target-native paired swapと復元格子U-Net/parent/hybridに対応する。
+MOSSの[受入範囲](../../../docs/audits/MOSS_IMAGE_LOCAL_REFINER_GRID_2026_10.md)を参照する。profileは
 `image_p2_l4`（任意幅）と旧presetの`image_p2_k128_l4` / `image_p2_k256_l4`。
 幅0は保存値を継承し、初回attachだけpresetを使う。正整数はoverrideする。奇数・target channel未満の低rank幅も指定できる。
 停止境界から拡張でき、縮小はtruncateを明示する。幅変更時は枝momentsだけをリセットして

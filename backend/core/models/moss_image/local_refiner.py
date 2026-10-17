@@ -18,24 +18,46 @@ PREFIX = MODULE_NAME + "."
 PROFILES = {"image_p2_k128_l4": 128, "image_p2_k256_l4": 256}
 
 
-def make_spec(config, codec, profile, *, width=0, normalization_channels=None, step_embedding_width=None):
+def make_spec(config, codec, profile, *, width=0, normalization_channels=None, step_embedding_width=None, alignment=None, topology=None):
     from .codec_artifact import is_native_bundle
-    if not is_native_bundle(codec):
-        raise ValueError("MOSS local refiner requires a declared native bundled codec")
-    channels = codec["config"]["latent_channels"]
-    if config["latent_channels"] != channels * 4:
-        raise ValueError("MOSS local refiner packed channels disagree with the codec")
+    if alignment is None:
+        if not is_native_bundle(codec):
+            raise ValueError("MOSS local refiner requires a declared native bundled codec")
+        channels = codec["config"]["latent_channels"]
+        if config["latent_channels"] != channels * 4:
+            raise ValueError("MOSS local refiner packed channels disagree with the codec")
+        source = target = codec["hash"]
+        contract = codec
+        scale = 8
+    else:
+        from core.models.components.latent_adapter import validate_declaration, uses_exposure_noise, backbone_width
+        from core.models.components.parent_grid import native_codec_declaration
+        from core.models.common.vae_source import latent_space_hash
+        alignment = native_codec_declaration(dict(validate_declaration(alignment)))
+        if any(not isinstance(alignment.get(key),str) or not alignment[key] for key in ('source_identity','target_identity')):
+            raise ValueError('MOSS refiner requires explicit codec identities')
+        if uses_exposure_noise(alignment):
+            raise ValueError('MOSS refiner requires a leak-free external codec prediction')
+        channels,scale = alignment['new_channels'],alignment['new_scale']
+        if (not codec.get('embedded') or str(codec.get('channels')) != str(channels)
+                or codec.get('scale_factor') != scale or codec.get('norm') != alignment['norm']
+                or codec.get('norm_pack') != alignment['norm_pack']
+                or config['latent_channels'] != backbone_width(alignment)*4
+                or not isinstance(codec.get('config'),dict) or not isinstance(codec.get('hash'),str) or not codec['hash']
+                or latent_space_hash(codec.get('hash'),codec.get('config') or {}) != alignment['target_identity']):
+            raise ValueError('MOSS refiner target codec disagrees with its alignment')
+        source,target = alignment['source_identity'],alignment['target_identity']
+        contract = dict(codec=codec,alignment=alignment)
     profile, width = resolve_profile(profile, width)
     if profile == "image_p2_l4" or width % 2 or width < channels:
         normalization_channels = normalization_channels or width
         step_embedding_width = step_embedding_width or width
-    identity = codec["hash"]
     normalization = json.dumps({k: codec[k] for k in ("norm", "norm_pack", "config")}, sort_keys=True)
-    grid = CodecGridSpec(channels, ("height", "width"), identity, identity,
-        canonical_digest(codec), normalization, "target_native_image_scale_8")
+    grid = CodecGridSpec(channels, ("height", "width"), source, target,
+        canonical_digest(contract), normalization, "target_native_image_scale_"+str(scale))
     return RefinerSpec(grid, PredictionPort("eps_minus_x0",
         StepSpec(("sigma",), "t0_clean_physical_sigma")), profile,
-        "last_joint_image_before_final_norm", config["dim"], (2, 2), width, 4, (3, 3),
+        feature_tap(topology), config["dim"], (2, 2), width, 4, (3, 3),
         normalization_channels=normalization_channels, step_embedding_width=step_embedding_width)
 
 
@@ -43,13 +65,13 @@ def install_from_metadata(model, metadata, codec, *, state_dict, quant_layers=()
     manifest = read_manifest(metadata, state_dict)
     if manifest is None:
         return
-    if (quant_layers or getattr(model, "vae_latent_bridge", None) is not None
-            or getattr(model, "_residual_unet_spec", None) is not None or len(manifest["entries"]) != 1):
+    if quant_layers or len(manifest["entries"]) != 1:
         raise ValueError("MOSS local refiner requires native resident floating execution")
     entry = manifest["entries"][0]
     saved = RefinerSpec.from_dict(entry["spec"])
     expected = make_spec(model.config, codec, saved.profile, width=saved.width,
-        normalization_channels=saved.normalization_channels, step_embedding_width=saved.step_embedding_width)
+        normalization_channels=saved.normalization_channels, step_embedding_width=saved.step_embedding_width,
+        alignment=getattr(getattr(model,'vae_latent_bridge',None),'declaration',None),topology=getattr(model,'_residual_unet_spec',None))
     if (entry["prefix"] != PREFIX or entry["stream"] != "image" or entry["owner"] != "unet"
             or saved != expected):
         raise ValueError("MOSS local-refiner codec/clock/feature declaration mismatch")
@@ -57,6 +79,7 @@ def install_from_metadata(model, metadata, codec, *, state_dict, quant_layers=()
     if mode is not None and mode not in ("joint", "refiner_only", "base_only"):
         raise ValueError("Invalid saved MOSS local-refiner training mode")
     model.add_module(MODULE_NAME, create_refiner(saved, seed=entry["seed"]))
+    model._moss_refiner_codec = codec
     model.local_refiner_manifest = manifest
     model.local_refiner_saved_mode = mode
 
@@ -66,10 +89,17 @@ def validate_execution(model, *, skip_layers=None, control=None, nag=None):
     from .inference_cache import _ACTIVE as inference_cache
     from .training_depth import _ACTIVE as training_depth
     cache = inference_cache.get()
+    module = getattr(model, MODULE_NAME, None)
+    codec = getattr(model, '_moss_refiner_codec', None)
+    if module is not None and codec is not None:
+        expected = make_spec(model.config,codec,module.spec.profile,width=module.spec.width,
+            normalization_channels=module.spec.normalization_channels,step_embedding_width=module.spec.step_embedding_width,
+            alignment=getattr(getattr(model,'vae_latent_bridge',None),'declaration',None),topology=getattr(model,'_residual_unet_spec',None))
+        if expected != module.spec:
+            raise ValueError('MOSS refiner codec/topology changed without explicit removal')
     if (skip_layers and model.latent_detail_refiner.training and torch.is_grad_enabled()
             or control is not None or nag is not None
-            or getattr(model, "vae_latent_bridge", None) is not None
-            or getattr(model, "_residual_unet_spec", None) is not None
+            or getattr(model,'latent_detail_refiner',None) is not None and model.latent_detail_refiner.spec.feature_tap != feature_tap(getattr(model,'_residual_unet_spec',None))
             or getattr(model, "_layer_offload_conductor", None) is not None
             or hasattr(model, "_orig_mod") or training_depth.get() is not None
             or cache is not None and cache.model is model
@@ -104,7 +134,8 @@ def validate_export(model, metadata):
     from core.models.common.vae_source import read_vae_declaration
     spec = module.spec
     expected = make_spec(model.config, read_vae_declaration(metadata), spec.profile, width=spec.width,
-        normalization_channels=spec.normalization_channels, step_embedding_width=spec.step_embedding_width)
+        normalization_channels=spec.normalization_channels, step_embedding_width=spec.step_embedding_width,
+        alignment=getattr(getattr(model,'vae_latent_bridge',None),'declaration',None),topology=getattr(model,'_residual_unet_spec',None))
     if spec != expected:
         raise ValueError("MOSS local-refiner export codec differs from its prediction contract")
 
@@ -137,6 +168,7 @@ def configure_training(trainer):
                 raise ValueError('Removing an equipped local refiner requires full_finetune export')
         from core.training.local_refiner import detach
         detach(trainer, model)
+        model.__dict__.pop('_moss_refiner_codec',None)
         return
     if request == "inherit" and module is None:
         mode = config.get("latent_refiner_training_mode", defaults["latent_refiner_training_mode"])
@@ -151,14 +183,15 @@ def configure_training(trainer):
     validate_options(dict(config, training_method="full_finetune"))
     validate_execution(model)
     if request == "attach" and module is None:
-        from .codec_artifact import native_metadata
-        from core.models.common.vae_source import read_vae_declaration
-        codec = read_vae_declaration(native_metadata(trainer.vae))
-        resolved = make_spec(model.config, codec, profile, width=width)
+        codec = training_codec(trainer)
+        resolved = make_spec(model.config, codec, profile, width=width,
+            alignment=getattr(getattr(model,'vae_latent_bridge',None),'declaration',None),
+            topology=getattr(model,'_residual_unet_spec',None))
         seed = (int(getattr(trainer, "seed", config.get("seed", defaults["seed"])) or 0)
                 + int(canonical_digest({"spec": resolved.profile, "parent": str(trainer.model_path)})[:15], 16)) % (2**63)
         module = create_refiner(resolved, seed=seed).to(device=next(model.parameters()).device)
         model.add_module(MODULE_NAME, module)
+        model._moss_refiner_codec = codec
         model.local_refiner_manifest = make_manifest([manifest_entry(resolved, prefix=PREFIX, seed=seed)])
         trainer.local_refiner_newly_attached = True
     elif module is not None and (profile or width):
@@ -231,11 +264,8 @@ def validate_options(config):
     if (config.get('block_skip_rate',defaults['block_skip_rate']) > 0
             or config.get('blocks_to_swap',defaults['blocks_to_swap']) > 0
             or config.get('torch_compile',defaults['torch_compile']) != 'off'
-            or config.get('dit_rewiring_spec') or config.get('dit_rewiring_mode',defaults['dit_rewiring_mode']) == 'configure'
             or config.get('loras') or config.get('controlnets') or config.get('fp8_base_dtype')):
         raise ValueError('MOSS local refiner requires native resident floating execution')
-    from core.training.vae_swap import resolve_vae_swap_source
-    if resolve_vae_swap_source(config):raise ValueError('MOSS local refiner codec swaps are not accepted yet')
     width=config.get('latent_refiner_width',defaults['latent_refiner_width'])
     factor=config.get('latent_refiner_lr_factor',defaults['latent_refiner_lr_factor'])
     if (type(width) is not int or width<0 or isinstance(factor,bool) or not isinstance(factor,(int,float))
@@ -253,8 +283,10 @@ def preflight_training_config(config, model_path, *, method, metadata, manifest)
     from .model import _package_files
     validate_options(dict(config,training_method=method))
     _,native,_=_package_files(Path(model_path))
-    if read_declaration(metadata) is not None or read_checkpoint_metadata(metadata) is not None:
-        raise ValueError('MOSS local refiner requires a native unequipped backbone')
+    alignment,topology = read_declaration(metadata),read_checkpoint_metadata(metadata)
+    if topology is not None:
+        from .residual_unet import validate_topology_identity
+        validate_topology_identity(topology,native)
     saved=RefinerSpec.from_dict(manifest['entries'][0]['spec']) if manifest else None
     profile,width=resolve_profile(config.get('latent_refiner_profile',defaults['latent_refiner_profile']),
         config.get('latent_refiner_width',defaults['latent_refiner_width']),saved=saved)
@@ -263,7 +295,8 @@ def preflight_training_config(config, model_path, *, method, metadata, manifest)
         entry=manifest['entries'][0]
         if (len(manifest['entries'])!=1 or entry['prefix']!=PREFIX or entry['stream']!='image' or entry['owner']!='unet'
                 or saved!=make_spec(native,codec,saved.profile,width=saved.width,
-                    normalization_channels=saved.normalization_channels,step_embedding_width=saved.step_embedding_width)):
+                    normalization_channels=saved.normalization_channels,step_embedding_width=saved.step_embedding_width,
+                    alignment=alignment,topology=topology)):
             raise ValueError('MOSS local-refiner saved prediction contract mismatch')
         if width<saved.width and config.get('latent_refiner_resize_policy',defaults['latent_refiner_resize_policy'])!='truncate':
             raise ValueError("Local refiner width reduction requires resize policy 'truncate'")
@@ -272,3 +305,18 @@ def preflight_training_config(config, model_path, *, method, metadata, manifest)
     config['_local_refiner_source_mode']=metadata.get('sushi.latent_refiner.training_mode')
     if not config.get('_local_refiner_mode_explicit','latent_refiner_training_mode' in config):
         config['latent_refiner_training_mode']=config['_local_refiner_source_mode'] or mode
+
+
+def feature_tap(topology):
+    return ('last_joint_image_before_final_norm' if topology is None else
+            'restored_joint_image_before_final_norm:'+canonical_digest(topology))
+
+
+def training_codec(trainer):
+    from core.models.common.vae_source import read_vae_declaration
+    from core.training.vae_swap import swap_metadata
+    swapped,_,metadata = swap_metadata(trainer)
+    if swapped is None:
+        from .codec_artifact import native_metadata
+        metadata = native_metadata(trainer.vae)
+    return read_vae_declaration(metadata)

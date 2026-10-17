@@ -48,7 +48,7 @@ def test_actual_shared_trainer_one_image_update_and_save(tmp_path,monkeypatch,me
 
 @pytest.mark.parametrize('method',['full','lora'])
 @pytest.mark.parametrize('mnt,gas,total,checkpoint_step',[(1,1,2,1),(2,4,8,2),(1,1,4,2)])
-def test_shared_checkpoint_weight_and_optimizer_continuation(tmp_path,monkeypatch,method,mnt,gas,total,checkpoint_step,rejection=None,parent=False,swap=False,algorithm="lora",adapter_options=None,decompose=False,crop_options=None,resolution=32,regularization_options=None,depth_options=None,refiner_options=None):
+def test_shared_checkpoint_weight_and_optimizer_continuation(tmp_path,monkeypatch,method,mnt,gas,total,checkpoint_step,rejection=None,parent=False,swap=False,algorithm="lora",adapter_options=None,decompose=False,crop_options=None,resolution=32,regularization_options=None,depth_options=None,refiner_options=None,numerical_tolerance=1e-6):
     import shutil
     from core.training.ops import moss_image_ops
     from core.training.checkpoint_runtime import RUNTIME_KEY
@@ -161,14 +161,14 @@ def test_shared_checkpoint_weight_and_optimizer_continuation(tmp_path,monkeypatc
             else:assert torch.equal(a,b),(index,float((a-b).abs().max()))
     assert all(torch.equal(a,b) for a,b in zip(baseline_noises[checkpoint_step:],noises))
     for key,value in baseline.transformer.state_dict().items():
-        torch.testing.assert_close(value,resumed.transformer.state_dict()[key],atol=1e-6,rtol=1e-6)
+        torch.testing.assert_close(value,resumed.transformer.state_dict()[key],atol=numerical_tolerance,rtol=numerical_tolerance)
     expected_optimizer=baseline.optimizer.state_dict()['state']
     actual_optimizer=resumed.optimizer.state_dict()['state']
     assert expected_optimizer.keys()==actual_optimizer.keys()
     for index,state in expected_optimizer.items():
         assert state.keys()==actual_optimizer[index].keys()
         for key,value in state.items():
-            if isinstance(value,torch.Tensor):torch.testing.assert_close(value.cpu(),actual_optimizer[index][key].cpu(),atol=1e-6,rtol=1e-6)
+            if isinstance(value,torch.Tensor):torch.testing.assert_close(value.cpu(),actual_optimizer[index][key].cpu(),atol=numerical_tolerance,rtol=numerical_tolerance)
             else:assert value==actual_optimizer[index][key]
     assert resumed._optimizer_update_step==baseline._optimizer_update_step==total//gas
     assert resumed.lr_scheduler.last_epoch==baseline.lr_scheduler.last_epoch

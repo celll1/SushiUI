@@ -28,6 +28,8 @@ VERIFIED={'dit_gradient_checkpointing_blocks','moss_image_max_sequence_length','
 
 
 def classify(key):
+    if key in {'adapter_algorithm','adapter_config','weight_decompose'}:
+        return 'conditional_additive_adapter','LoRA/LoHa/LoKr use the shared builder/codec on floating and frozen ConvRot bases; saved/resumed/inference and mutable swap paths are verified. LoKr factor/decompose_both are supported with strict integer/boolean validation. Scalar training, DoRA/DoHa/DoKr and nonordinary ReLoRA/Control/Full are refused.'
     if key=='block_swap_h2d_only':return 'pending_or_refused','MOSS mutable transfers require CPU writeback for updated block/adapters; frozen-base-only H2D streaming is not wired. Enablement is refused.'
     if key in {'blocks_to_swap','use_pinned_memory','block_swap_ring_size'}:
         return 'conditional_block_swap','CUDA mutable joint-block transfers; checkpointing, fused-backward optimizer and GAS1 required. Native, parent, plain residual and learned hybrid grids; Full/LoRA/Control and native/parent FP32 ReLoRA. Hybrid corrections stay resident with GPU/CPU saved skips. Swapped tails always checkpoint. Pinned/ring1/2, packed LoRA, previews and continuation tested on tiny CUDA. H2D-only, EMA, gated teacher replay, compressed-skip replay and optimizer groups refused; official-weight throughput pending.'

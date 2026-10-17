@@ -50,3 +50,23 @@ test('served preview choices stay independent of the loaded model sampler list',
   assert.deepEqual(available,[{id:'euler',name:'Euler'}]);
   assert.equal(params.trainingSampleOptions(undefined,available,'euler')[0].name,'Euler');
 });
+
+
+const capabilityModule = { exports: {} };
+const capabilitySource = fs.readFileSync(path.join(root, 'src/utils/trainingCapabilities.ts'), 'utf8');
+vm.runInNewContext(ts.transpileModule(capabilitySource, {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2021}}).outputText,
+  {module:capabilityModule,exports:capabilityModule.exports});
+const capsHelpers=capabilityModule.exports;
+test('MOSS offered algorithms follow served training transfer support',()=>{
+  const caps={adapter_families:{moss_image:{trainable:['lora','loha','lokr'],training_block_swap_bare_parameters:true},
+    krea2:{trainable:['lora','loha','lokr'],training_block_swap_bare_parameters:false}}};
+  const choices=(arch,method,blocks)=>Array.from(capsHelpers.trainableAdapterAlgorithmsForRun(caps,arch,method,blocks));
+  assert.deepEqual(choices('moss_image','lora',3),['lora','loha','lokr']);
+  assert.deepEqual(choices('krea2','lora',3),['lora']);
+  assert.deepEqual(choices('krea2','lora',0),['lora','loha','lokr']);
+  for(const method of ['full_finetune','relora','controlnet'])assert.deepEqual(choices('moss_image',method,3),['lora']);
+  assert.deepEqual(choices('unknown','lora',3),['lora']);
+  assert.deepEqual(Array.from(capsHelpers.trainableAdapterAlgorithmsForRun(null,'moss_image','lora',3)),['lora']);
+  assert.equal(capsHelpers.trainingAdapterBlockSwapSupported(caps,'moss_image'),true);
+  assert.equal(capsHelpers.trainingAdapterBlockSwapSupported(caps,'unknown'),false);
+});

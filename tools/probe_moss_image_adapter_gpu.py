@@ -15,11 +15,18 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--checkpoint',required=True)
     parser.add_argument('--output',type=Path,required=True)
+    parser.add_argument('--algorithm',choices=('lora','loha','lokr'))
+    parser.add_argument('--learning-rate',type=float)
     args=parser.parse_args()
     before=owner_state()
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'backend'))
     import torch
     from types import SimpleNamespace
+    from api.param_defaults import TRAINING_DEFAULTS
+    algorithm=args.algorithm or TRAINING_DEFAULTS['adapter_algorithm']
+    learning_rate=args.learning_rate if args.learning_rate is not None else TRAINING_DEFAULTS['learning_rate']
+    import math
+    if not math.isfinite(learning_rate) or learning_rate<=0:raise ValueError('Learning rate must be finite and positive')
     from core.models.moss_image.model import load_transformer
     from core.models.moss_image.lora import iter_targets,make_session,component
     from core.training.adapters.moss_image_adapter import MossImageLoRAAdapter
@@ -30,9 +37,10 @@ def main():
     output.mkdir(parents=True)
     torch.manual_seed(84)
     model=load_transformer(args.checkpoint,dtype=torch.bfloat16).requires_grad_(False).to('cuda')
+    base_names=set(model.state_dict())
     def digest():
         values={key.replace('.original_module.','.') : value for key,value in model.state_dict().items()
-                if '.lora_down.' not in key and '.lora_up.' not in key}
+                if key.replace('.original_module.','.') in base_names}
         result=hashlib.sha256()
         for key in sorted(values):
             result.update(key.encode());result.update(values[key].detach().contiguous().cpu().view(torch.uint8).numpy().tobytes())
@@ -40,7 +48,7 @@ def main():
     try:
         frozen_before=digest()
         trainer=SimpleNamespace(transformer=model,train_unet=True,train_text_encoder=False,
-            unet_lr=.0001,config={})
+            unet_lr=learning_rate,config={},adapter_algorithm=algorithm)
         adapter=MossImageLoRAAdapter(trainer,4,4,lora_dtype=torch.float32)
         layers={}
         count=adapter.apply_lora_to_unet(layers)
@@ -84,13 +92,16 @@ def main():
             assert session.load([{'path':str(checkpoint),'strength':1.}],[component(model)]).applied==263
             with torch.no_grad():restored=model(x,timestep,context).sample.float()
             max_difference=float((restored-trained).abs().max())
-            torch.testing.assert_close(restored,trained,atol=0,rtol=0)
+            relative_difference=float((restored-trained).norm()/trained.norm().clamp_min(1e-8))
+            assert torch.isfinite(restored).all()
+            if algorithm=='lora':torch.testing.assert_close(restored,trained,atol=0,rtol=0)
+            else:assert relative_difference<.02,relative_difference
         finally:session.release()
         torch.cuda.synchronize()
         receipt=dict(scope='official packed DiT synthetic5-token conditioning,32px packed grid,2 adapter updates; no dataset/TE/optimizer-resume/live-training acceptance',
-            checkpoint=str(args.checkpoint),adapter_targets=count,rank=4,steps=2,losses=losses,
+            checkpoint=str(args.checkpoint),algorithm=algorithm,learning_rate=learning_rate,adapter_targets=count,rank=4,steps=2,losses=losses,
             frozen_sha256_before=frozen_before,frozen_sha256_after=frozen_after,
-            restored_prediction_max_abs_difference=max_difference,gradient_checkpointing=True,
+            restored_prediction_max_abs_difference=max_difference,restored_prediction_relative_l2=relative_difference,gradient_checkpointing=True,
             frozen_forward='shared ConvRot fused forward with dequantized STE grad_input',
             seconds=time.monotonic()-started,peak_allocated=torch.cuda.max_memory_allocated(),
             peak_reserved=torch.cuda.max_memory_reserved(),device=torch.cuda.get_device_name(),

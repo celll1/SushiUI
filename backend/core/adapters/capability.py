@@ -65,7 +65,7 @@ ENABLED_ADAPTER_PAIRS: Mapping[str, FrozenSet[AdapterPair]] = MappingProxyType({
     "krea2": _ADDITIVE_LYCORIS,
     "qwen_image_21": _ORDINARY_ONLY,
     "ming_image_01": _ORDINARY_ONLY,
-    "moss_image": _ORDINARY_ONLY,
+    "moss_image": _ADDITIVE_LYCORIS,
     "flux2": _ADDITIVE_LYCORIS,
     "ltx2": _ADDITIVE_LYCORIS,
     "minimax_h3": _ADDITIVE_LYCORIS,
@@ -98,7 +98,7 @@ TRAINABLE_ADAPTER_PAIRS: Mapping[str, FrozenSet[AdapterPair]] = MappingProxyType
     "krea2": _ADDITIVE_LYCORIS,
     "qwen_image_21": _ORDINARY_ONLY,
     "ming_image_01": _ORDINARY_ONLY,
-    "moss_image": _ORDINARY_ONLY,
+    "moss_image": _ADDITIVE_LYCORIS,
     "flux2": _ADDITIVE_LYCORIS,
     "ltx2": _ADDITIVE_LYCORIS,
     "minimax_h3": _ORDINARY_ONLY,
@@ -259,6 +259,7 @@ BLOCK_SWAP_ADAPTER_ORDER: Mapping[str, str] = MappingProxyType({
     # The hook conductor snapshots every recursive parameter after adapter
     # installation, including bare LyCORIS factors, into the block bundle.
     "krea2": PACKED_WITH_BLOCK,
+    "moss_image": PACKED_WITH_BLOCK,
     "acestep": PACKED_WITH_BLOCK,
     "sensenova": PACKED_WITH_BLOCK,
     "yue2": NO_BLOCK_SWAP,
@@ -273,6 +274,14 @@ BLOCK_SWAP_ADAPTER_ORDER: Mapping[str, str] = MappingProxyType({
     "lens": AFTER_SPLIT,
     "ideogram4": AFTER_SPLIT,
 })
+
+# Verified recursive mutable transfers, independent of generation install order.
+BARE_PARAMETER_TRAINING_SWAP_ARCHS = frozenset({'moss_image'})
+
+
+def training_block_swap_moves_bare_parameters(architecture: Optional[str]) -> bool:
+    return architecture in BARE_PARAMETER_TRAINING_SWAP_ARCHS
+
 
 #: The refusal, and the advisory. Both name the mechanism, because "not
 #: supported" without it reads as a policy choice rather than a missing move.
@@ -296,6 +305,8 @@ __all__ = [
     "AFTER_SPLIT",
     "BEFORE_SPLIT",
     "BLOCK_SWAP_ADAPTER_ORDER",
+    "BARE_PARAMETER_TRAINING_SWAP_ARCHS",
+    "training_block_swap_moves_bare_parameters",
     "BLOCK_SWAP_REFUSAL_CODE",
     "BLOCK_SWAP_WARNING_CODE",
     "NO_BLOCK_SWAP",

@@ -37,7 +37,8 @@ def require_trainable_algebra(trainer, arch) -> None:
     refuse_untrainable_algebra(resolve_training_adapter_spec(trainer),
                                arch.adapter_capability,
                                getattr(trainer, "blocks_to_swap", 0) or 0,
-                               config.get("fp8_base_dtype") or None)
+                               config.get("fp8_base_dtype") or None,
+                               architecture=getattr(arch, "name", None))
 
 
 def resolve_lora_resume_checkpoint(trainer, requested):

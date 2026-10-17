@@ -28,6 +28,20 @@ export const trainableAdapterAlgorithms = (
   return trainable.length ? [...trainable] : ["lora"];
 };
 
+export const trainingAdapterBlockSwapSupported = (
+  caps: ArchCapabilities | null | undefined,
+  arch: string | null | undefined
+): boolean => !!arch && caps?.adapter_families?.[arch]?.training_block_swap_bare_parameters === true;
+
+export const trainableAdapterAlgorithmsForRun = (
+  caps: ArchCapabilities | null | undefined,
+  arch: string | null | undefined,
+  method: string,
+  blocksToSwap: number
+): Array<"lora" | "loha" | "lokr"> =>
+  method !== "lora" || (blocksToSwap > 0 && !trainingAdapterBlockSwapSupported(caps, arch))
+    ? ["lora"] : trainableAdapterAlgorithms(caps, arch);
+
 // The decomposed family name for a base algebra: DoRA is an epilogue on three
 // algebras, not a fourth, so the pair is (algorithm, weight_decompose).
 export const decomposedAdapterFamily = (

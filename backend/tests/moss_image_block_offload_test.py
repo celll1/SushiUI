@@ -100,7 +100,7 @@ def test_gated_teacher_swap_refuses_before_allocating():
 @pytest.mark.skipif(not torch.cuda.is_available(),reason='actual CUDA trainer integration')
 @pytest.mark.parametrize('method,profile',[('full','native'),('lora','native'),('controlnet','native'),('relora','native'),
     ('full','parent'),('lora','parent'),('controlnet','parent'),('relora','parent'),('full','residual'),('lora','residual'),('controlnet','residual'),('lora','packed'),('full','pinned'),('full','swap'),('lora','adamw8bit'),('full','adamw8bit_ringbuffer'),('lora','lion8bit_ringbuffer')])
-def test_cuda_shared_training_preview_save_and_resume(tmp_path,method,profile,optimizer_override=None,pinned_override=None,storage='gpu',preview_sampler=None,preview_schedule=None):
+def test_cuda_shared_training_preview_save_and_resume(tmp_path,method,profile,optimizer_override=None,pinned_override=None,storage='gpu',preview_sampler=None,preview_schedule=None,algorithm='lora'):
     from moss_image_training_public_test import package,topology
     from moss_image_parent_grid_test import parent_spec
     from core.models.moss_image.residual_unet import restore_topology,native_config,model_topology_metadata
@@ -153,7 +153,7 @@ def test_cuda_shared_training_preview_save_and_resume(tmp_path,method,profile,op
         if method=='full':return FullParameterTrainer(**chosen,**extra)
         if method=='controlnet':return ControlNetTrainer(**chosen,**extra,controlnet_type='lllite',lllite_rank=2,lllite_conditioning_channels=4)
         if method=='relora':return ReLoRATrainer(**chosen,**extra,lora_rank=2,lora_alpha=2,relora_merge_every=1,restart_warmup_steps=0)
-        return LoRATrainer(**chosen,**extra,lora_rank=2,lora_alpha=2)
+        return LoRATrainer(**chosen,**extra,lora_rank=2,lora_alpha=2,adapter_algorithm=algorithm)
     values=dict(num_epochs=3,total_steps=1,batch_size=1,save_every_n_steps=1,
         sample_every_n_steps=1,sample_prompts=[{'positive':'a cat'}],sample_width=32,sample_height=32,
         sample_steps=2,sample_guidance_scale=1.,enable_bucketing=False,base_resolutions=[32],

@@ -36,6 +36,15 @@ def preflight_training(config,*,method):
     method='full_finetune' if method=='full' else method
     if method not in {'lora','full_finetune','relora','controlnet'}:
         raise ValueError(f'MOSS {method} training is not connected; use LoRA or full fine-tuning')
+    from core.adapters.capability import adapter_training_refusal_reason
+    algorithm=config.get('adapter_algorithm',D['adapter_algorithm'])
+    decompose=config.get('weight_decompose',D['weight_decompose'])
+    reason=adapter_training_refusal_reason('moss_image',algorithm,decompose)
+    if reason:raise ValueError(reason)
+    from core.adapters.layers import validate_adapter_options
+    validate_adapter_options(algorithm,config.get("adapter_config"))
+    if method!='lora' and algorithm!='lora':
+        raise ValueError('MOSS extended adapter algorithms require LoRA training, not Full/ReLoRA/Control')
     path=config.get('base_model_path') or config.get('model_path')
     source=artifact_topology(path) if path and method!='full_finetune' else None
     if method=='relora' and (source or config.get('dit_rewiring_spec') or {}).get('method')=='hybrid_unet_ssdit':
@@ -144,8 +153,6 @@ def preflight_training(config,*,method):
         if config.get(key) is not None:raise ValueError('MOSS partition checkpointing is not implemented')
     if config.get('full_finetune_dequantize_int8_base') and method!='full_finetune':
         raise ValueError('MOSS INT8 materialization requires full fine-tuning')
-    if config.get('adapter_algorithm',D['adapter_algorithm'])!='lora' or config.get('weight_decompose'):
-        raise ValueError('MOSS training currently accepts ordinary LoRA only')
     if method!='controlnet' and not config.get('train_unet',D['train_unet']) and config.get('train_adapter') is not True:
         raise ValueError('MOSS training requires DiT or caption bridge ownership')
     choice=config.get('train_adapter')
@@ -176,6 +183,9 @@ def preflight_trainer(trainer,**overrides):
     method=('controlnet' if any(cls.__name__=='ControlNetTrainer' for cls in type(trainer).__mro__) else
             'relora' if hasattr(trainer,'relora_merge_every') else resolve_training_method(trainer))
     values=dict(trainer.config,train_unet=trainer.train_unet,train_text_encoder=trainer.train_text_encoder,
+        adapter_algorithm=getattr(trainer,'adapter_algorithm',trainer.config.get('adapter_algorithm',D['adapter_algorithm'])),
+        adapter_config=getattr(trainer,'adapter_config',trainer.config.get('adapter_config',D['adapter_config'])),
+        weight_decompose=getattr(trainer,'weight_decompose',trainer.config.get('weight_decompose',D['weight_decompose'])),
         attention_backend=trainer.attention_backend,blocks_to_swap=trainer.blocks_to_swap,
         gradient_checkpointing=trainer.gradient_checkpointing,
         model_path=trainer.model_path,weight_dtype=dtype(trainer.weight_dtype),

@@ -14082,6 +14082,10 @@ components:
             type: string
           example:
             doha: "zimage: doha adapters are not enabled -- dense DoRA ships here, but DoHa and DoKr do not: the engine builds all three the same way, and each decomposed pair still needs its own per-architecture round trip"
+        training_block_swap_bare_parameters:
+          type: boolean
+          description: Whether the verified training transfer engine carries bare adapter factors. This does not enable a family outside trainable or lift the model's other swap constraints. Missing means unsupported. MOSS supports LoHa/LoKr with its mutable joint-block engine.
+          example: true
         trainable:
           type: array
           description: >-
@@ -23441,7 +23445,7 @@ components:
             first-class value for LoRA files whose key structure doesn't match
             any recognized signature -- it is not an error.
           enum: [sd15, sdxl, zimage, anima, lens, ideogram4, minit2i, krea2, qwen_image_21,
-                 flux2, ltx2, minimax_h3, acestep, sensenova, unknown]
+                 ming_image_01, moss_image, flux2, ltx2, minimax_h3, acestep, sensenova, sensenova_sdxl_chimera, yue2, unknown]
           example: "sdxl"
         adapter_type:
           type: string
@@ -26810,7 +26814,7 @@ components:
           example: 3
 
     TrainingRunCreateRequest:
-      description: MOSS-Image supports a validated first-N joint-block checkpoint count; null selects all native blocks and the global checkpoint switch takes precedence. MOSS-Image exposes native LoRA and full-parameter training, caption-bridge ownership, CFG-null and guidance losses, native and alternate flow-solver previews and residual U-Net topology. Unsupported features are refused before loading. Full training of ConvRot weights requires explicit materialization. Native-codec parent-token grids support Full training, previews and continuation; equipped parent profiles support LoRA/ReLoRA/Control inheritance and paired Full VAE swap supports calibrated native-codec bridges, bundled or hash-checked local codecs and strict restoration. New swaps require a native unequipped base and train_unet=true. Parent LoRA freezes equipped IO and exact continuation requires its original base hash. ReLoRA accepts a native or equipped-parent floating FP32 base and exports cumulative adapters; post-merge continuation requires its matching merged-base resume companion and optimizer/state files. Native Control training uses controlnet_type=lllite with paired aligned RGB images, resize bucketing, crop augmentation off and on-the-fly latent encoding. Control may inherit an equipped residual or parent-token U-Net checkpoint without topology edits; artifacts bind that topology. SD Control artifacts, outpaint conditioning and topology edits during Control training are refused.
+      description: MOSS-Image supports a validated first-N joint-block checkpoint count; null selects all native blocks and the global checkpoint switch takes precedence. MOSS-Image exposes native LoRA/LoHa/LoKr and full-parameter training, caption-bridge ownership, CFG-null and guidance losses, native and alternate flow-solver previews and residual U-Net topology. Unsupported features are refused before loading. Full training of ConvRot weights requires explicit materialization. Native-codec parent-token grids support Full training, previews and continuation; equipped parent profiles support LoRA/ReLoRA/Control inheritance and paired Full VAE swap supports calibrated native-codec bridges, bundled or hash-checked local codecs and strict restoration. New swaps require a native unequipped base and train_unet=true. Parent LoRA freezes equipped IO and exact continuation requires its original base hash. ReLoRA accepts a native or equipped-parent floating FP32 base and exports cumulative adapters; post-merge continuation requires its matching merged-base resume companion and optimizer/state files. Native Control training uses controlnet_type=lllite with paired aligned RGB images, resize bucketing, crop augmentation off and on-the-fly latent encoding. Control may inherit an equipped residual or parent-token U-Net checkpoint without topology edits; artifacts bind that topology. SD Control artifacts, outpaint conditioning and topology edits during Control training are refused.
       type: object
       required:
         - training_method
@@ -27381,9 +27385,10 @@ components:
             architecture whose training row is closed, for
             `training_method` other than `lora` (ReLoRA's merge/reinitialize
             and optimizer reset are defined for the ordinary branch only), and
-            together with a non-zero `blocks_to_swap` (a block offloader moves
-            modules whose class name ends in `Linear`, and these algebras own
-            bare parameters). Every refusal is raised from the run's config
+            together with a non-zero `blocks_to_swap` unless the architecture
+            advertises `training_block_swap_bare_parameters`. MOSS carries the
+            factors through its verified mutable joint-block engine. Legacy
+            Linear-selective offloaders still refuse them. Every refusal is raised from the run's config
             before the model loads, and its reason becomes the run's error.
             Query the enabled set with
             `adapter_families[arch].trainable` of
@@ -27426,7 +27431,9 @@ components:
             - `lora` — no options.
             - `lokr` — `factor` (integer, default -1: the balanced
               factorization of both dimensions) and `decompose_both` (boolean:
-              store `w1` low-rank as well, which requires rank > 0).
+              store `w1` low-rank as well, which requires rank > 0). Factor must
+              be -1 or a positive integer; fractional/boolean factors and
+              non-boolean decompose_both are refused before weight loading.
 
             `use_scalar` is refused on both LyCORIS algebras: the exporter
             folds `scalar` into the first factor and every reader forces

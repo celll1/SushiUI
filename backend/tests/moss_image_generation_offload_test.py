@@ -65,12 +65,26 @@ def install(tmp_path,profile):
     return manager
 
 
-def adapters(tmp_path,model):
+def adapters(tmp_path,model,algorithm="lora"):
     values={}
     for path,layer in [('layers.2.proj.q',model.layers[2].proj['q']),('text_embedder.proj',model.text_embedder.proj)]:
         stem=flatten_to_key(path)
         values[stem+'.lora_down.weight']=torch.randn(2,layer.in_features)*.01
         values[stem+'.lora_up.weight']=torch.randn(layer.out_features,2)*.01
+    if algorithm != 'lora':
+        from types import SimpleNamespace
+        from core.training.adapters.moss_image_adapter import MossImageLoRAAdapter
+        trainer=SimpleNamespace(adapter_algorithm=algorithm,transformer=model,config={})
+        adapter=MossImageLoRAAdapter(trainer,2,2)
+        values={}
+        for path,layer in [('layers.2.proj.q',model.layers[2].proj['q']),('text_embedder.proj',model.text_embedder.proj)]:
+            stem=flatten_to_key(path)
+            branch=adapter.build_branch(layer,stem)
+            with torch.no_grad():
+                for name,value in branch.named_parameters():
+                    if not name.startswith('original_module.'):value.normal_(std=.3)
+            values.update({stem+'.'+key:value for key,value in branch.export_tensors().items()})
+            values[stem+'.alpha']=torch.tensor(2.)
     lora=tmp_path/'lora.safetensors'
     save_file(values,str(lora),metadata=dict(model_type='moss_image',lora_alpha='2',**model_topology_metadata(model)))
     from core.models.moss_image.control import MossImageControl
@@ -111,11 +125,11 @@ def assert_restored(owner,before,hooks):
 @pytest.mark.parametrize('profile',['native','gated','parent','packed','hybrid','parent_hybrid'])
 @pytest.mark.parametrize('operation',['txt','img','mask','out'])
 @pytest.mark.parametrize('pinned',[False,True])
-def test_production_streaming_matches_resident_with_lora_control_and_cfg(tmp_path,monkeypatch,profile,operation,pinned,cuda=False):
+def test_production_streaming_matches_resident_with_lora_control_and_cfg(tmp_path,monkeypatch,profile,operation,pinned,cuda=False,algorithm="lora"):
     if not cuda:cpu_transfers(monkeypatch)
     torch.manual_seed(71)
     owner=install(tmp_path,profile);model=owner.moss_image_components['transformer']
-    extra=adapters(tmp_path,model)
+    extra=adapters(tmp_path,model,algorithm)
     before={key:value.cpu().clone() for key,value in model.state_dict().items()}
     hooks=[(len(layer._forward_pre_hooks),len(layer._forward_hooks)) for layer in model.layers]
     reference_steps=[];actual_steps=[]
@@ -138,10 +152,10 @@ def test_production_streaming_matches_resident_with_lora_control_and_cfg(tmp_pat
 
 
 @pytest.mark.parametrize('failure',['cancel','forward'])
-def test_streaming_cancellation_and_forward_error_restore_next_generation(tmp_path,monkeypatch,failure,cuda=False):
+def test_streaming_cancellation_and_forward_error_restore_next_generation(tmp_path,monkeypatch,failure,cuda=False,algorithm="lora"):
     if not cuda:cpu_transfers(monkeypatch)
     owner=install(tmp_path,'gated');model=owner.moss_image_components['transformer']
-    extra=adapters(tmp_path,model)
+    extra=adapters(tmp_path,model,algorithm)
     before={key:value.cpu().clone() for key,value in model.state_dict().items()}
     hooks=[(len(layer._forward_pre_hooks),len(layer._forward_hooks)) for layer in model.layers]
     expected=generate(owner,'txt',request('txt',extra,enabled=False,pinned=False))

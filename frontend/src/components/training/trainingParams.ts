@@ -130,7 +130,7 @@ export const PARAM_KEYS: (keyof TrainingRunCreateRequest)[] = [
   "noise_process", "prediction_target", "strict_validation",
   // vae_swap_source is the current key; sdxl_vae_type stays listed so an older
   // run still restores its (read-only) alias.
-  "vae_swap_source", "vae_swap_new_channel_init", "vae_swap_calibration_samples",
+  "vae_swap_source", "vae_swap_token_policy", "vae_swap_new_channel_init", "vae_swap_calibration_samples",
   "vae_swap_calibration_resolution", "vae_swap_io_lr_factor", "vae_swap_bridge_lr_factor", "sdxl_vae_type", "sensenova_gen_patch",
   "latent_refiner", "latent_refiner_profile", "latent_refiner_width", "latent_refiner_resize_policy",
   "latent_refiner_training_mode", "latent_refiner_lr_factor",

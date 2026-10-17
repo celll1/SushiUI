@@ -1213,7 +1213,7 @@ for _a in sorted(TRAINING_DECLARED_ARCHS - {"sd15", "sdxl", "sensenova", "moss_i
 # --- Block Swap -------------------------------------------------------------
 _add_training_feature_advisory(
     "moss_image", "block_swap", "experimental",
-    "MOSS mutable joint-block swap requires CUDA, checkpointing, a fused-backward optimizer and GAS1. Native/parent/plain residual and hybrid grids support Full, LoRA and Control; native/parent FP32 ReLoRA is supported. Swapped tails always checkpoint. Hybrid corrections stay resident and GPU/CPU skips are supported. Hybrid ReLoRA, gated teacher replay, compressed-skip replay, EMA, H2D-only and fused optimizer groups remain refused. Tiny CUDA continuation/previews are verified; official-weight throughput is pending.")
+    "MOSS mutable joint-block swap requires CUDA, checkpointing, a fused-backward optimizer and GAS1. Native/parent/plain residual and hybrid grids support Full, LoRA/LoHa/LoKr and Control; native/parent FP32 ReLoRA is supported. Swapped tails always checkpoint. Hybrid corrections stay resident and GPU/CPU skips are supported. Hybrid ReLoRA, gated teacher replay, compressed-skip replay, EMA, H2D-only and fused optimizer groups remain refused. Tiny CUDA continuation/previews are verified; official-weight throughput is pending.")
 # `blocks_to_swap` is consumed on the training path by the per-arch
 # `ops/<arch>_ops.setup_block_swap` (anima, lens, ideogram4, krea2, minit2i,
 # ltx2, acestep, minimax_h3, sensenova) or inside the loader (zimage, flux2).
@@ -2025,7 +2025,8 @@ def adapter_families_payload() -> Dict[str, Dict[str, Any]]:
                                           ENABLED_ADAPTER_PAIRS,
                                           TRAINABLE_ADAPTER_PAIRS,
                                           adapter_refusal_reason,
-                                          adapter_training_refusal_reason)
+                                          adapter_training_refusal_reason,
+                                          training_block_swap_moves_bare_parameters)
     from core.adapters.spec import FAMILY_NAMES
 
     # Legacy Linear-selective offloaders can strand bare LyCORIS factors; the
@@ -2042,6 +2043,7 @@ def adapter_families_payload() -> Dict[str, Dict[str, Any]]:
     payload: Dict[str, Dict[str, Any]] = {}
     for arch, supported in ENABLED_ADAPTER_PAIRS.items():
         entry: Dict[str, Any] = {
+            "training_block_swap_bare_parameters": training_block_swap_moves_bare_parameters(arch),
             "supported": [FAMILY_NAMES[pair] for pair in ADAPTER_PAIRS
                           if pair in supported],
             "unsupported": {

@@ -27,15 +27,16 @@ def base(tmp_path,packed):
 
 @pytest.mark.parametrize('packed',[False,True])
 @pytest.mark.parametrize('checkpointing',[False,True])
-def test_shared_adapter_update_save_generation_restore(tmp_path,packed,checkpointing):
+def test_shared_adapter_update_save_generation_restore(tmp_path,packed,checkpointing,algorithm="lora",adapter_options=None,rank=4):
     model=base(tmp_path,packed).requires_grad_(False).train()
     frozen={key:value.clone() for key,value in model.state_dict().items()}
     reference=deepcopy(model)
     trainer=SimpleNamespace(transformer=model,train_unet=True,train_text_encoder=False,
-        unet_lr=.01,config={})
-    adapter=MossImageLoRAAdapter(trainer,lora_rank=4,lora_alpha=4,lora_dtype=torch.float32)
+        unet_lr=.01,config={},adapter_algorithm=algorithm,adapter_config=adapter_options or {})
+    adapter=MossImageLoRAAdapter(trainer,lora_rank=rank,lora_alpha=rank,lora_dtype=torch.float32)
     layers={}
     assert adapter.apply_lora_to_unet(layers)==23
+    assert adapter.apply_lora_to_unet(layers)==0
     assert adapter.apply_lora_to_text_encoders(layers)==0
     groups=adapter.setup_trainable_parameters(layers)
     assert {group['component'] for group in groups}=={'unet','adapter'}

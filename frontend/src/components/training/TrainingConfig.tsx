@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { X, Save, FolderOpen, Trash2 } from "lucide-react";
-import { getDiTRewiringSchema, createTrainingRun, updateTrainingRun, listDatasets, Dataset, TrainingRun, getModels, DatasetConfigItem, SenseNovaTaskView, getRandomCaption, getSamplers, getScheduleTypes, listTrainingPresets, createTrainingPreset, deleteTrainingPreset, TrainingPreset, getTrainingRunParams, updateTrainingConfig, getControlNets, SamplePrompt, TrainingRunCreateRequest, listTrainingRuns, trainingMethodUnsupportedReason, trainingFeatureUnsupportedReason, trainingRequiredValues, TrainingRequiredValue, trainingFeatureAdvisory, TrainingFeatureAdvisory, archDisplayName, cfgUncondDropDefault, trainingSampleParameterSupported, trainingSampleNote, trainableAdapterAlgorithms, adapterTrainingRefusalReason, weightDecomposeTrainable, decomposedAdapterFamily, getLrSchedulePreview, LrSchedulePreview, getDatasetLatentCache, LatentCacheStatus } from "@/utils/api";
+import { getDiTRewiringSchema, createTrainingRun, updateTrainingRun, listDatasets, Dataset, TrainingRun, getModels, DatasetConfigItem, SenseNovaTaskView, getRandomCaption, getSamplers, getScheduleTypes, listTrainingPresets, createTrainingPreset, deleteTrainingPreset, TrainingPreset, getTrainingRunParams, updateTrainingConfig, getControlNets, SamplePrompt, TrainingRunCreateRequest, listTrainingRuns, trainingMethodUnsupportedReason, trainingFeatureUnsupportedReason, trainingRequiredValues, TrainingRequiredValue, trainingFeatureAdvisory, TrainingFeatureAdvisory, archDisplayName, cfgUncondDropDefault, trainingSampleParameterSupported, trainingSampleNote, trainableAdapterAlgorithmsForRun, trainingAdapterBlockSwapSupported, adapterTrainingRefusalReason, weightDecomposeTrainable, decomposedAdapterFamily, getLrSchedulePreview, LrSchedulePreview, getDatasetLatentCache, LatentCacheStatus } from "@/utils/api";
 import { useStartup } from "@/contexts/StartupContext";
 import { fetchTrainingDefaults } from "@/utils/api";
 import { saveTempImage, loadTempImage, deleteTempImageRef } from "@/utils/tempImageStorage";
@@ -871,40 +871,24 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const requiredValue = (param: string): TrainingRequiredValue | undefined =>
     requiredValues[param];
 
-  // Which adapter algebras this base model can actually TRAIN, from the
-  // backend's own table. ReLoRA takes the ordinary branch only (its merge and
-  // optimizer reset are not defined for the others), so the choice collapses
-  // there rather than offering a run the backend refuses. Block swap does the
-  // same: no offloader moves a LoHa/LoKr factor.
+  const extendedAdapterBlockSwap = trainingAdapterBlockSwapSupported(archCapabilities, baseModelArch);
   const adapterAlgorithmChoices = useMemo<Array<"lora" | "loha" | "lokr">>(
-    () => (
-      trainingMethod !== "lora" || blocksToSwap > 0
-        ? ["lora"]
-        : trainableAdapterAlgorithms(archCapabilities, baseModelArch)
-    ),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    () => trainableAdapterAlgorithmsForRun(archCapabilities, baseModelArch, trainingMethod, blocksToSwap),
     [archCapabilities, baseModelArch, trainingMethod, blocksToSwap]
   );
-  // Why the choice collapsed, when it did. The two settings-driven causes are
-  // the non-obvious ones -- without this the control simply vanishes when block
-  // swap goes on or the method changes.
+  // Explain method and transfer constraints when only one family is offered.
   const adapterAlgorithmCollapsedNote: string | undefined = (
     adapterAlgorithmChoices.length > 1 ? undefined
     : trainingMethod !== "lora"
       ? "ReLoRA trains the ordinary low-rank branch only: its merge, reinitialize and optimizer reset are not defined for LoHa or LoKr."
-    : blocksToSwap > 0
-      ? "Block swap is on, so only ordinary LoRA is offered: a LoHa or LoKr branch owns bare parameters, which no block offloader moves."
+    : blocksToSwap > 0 && !extendedAdapterBlockSwap
+      ? "This architecture’s block swap cannot transfer bare LoHa/LoKr factors, so only ordinary LoRA is offered."
     : adapterTrainingRefusalReason(archCapabilities, baseModelArch, "loha")
   );
-  // Weight decomposition (DoRA/DoHa/DoKr) is the SECOND axis, not a fourth
-  // algorithm, so it is offered per (algorithm, arch) pair. The two settings
-  // that contradict it are refused from the run's config before the model
-  // loads, so the control is hidden rather than left to earn a 400: no block
-  // offloader moves a bare dora_scale, and fp8_base_dtype quantizes the very
-  // base weight the magnitude epilogue divides by.
+  // Decomposition also needs compatible swap and base-weight geometry.
   const weightDecomposeAvailable = (
     trainingMethod === "lora"
-    && blocksToSwap === 0
+    && (blocksToSwap === 0 || extendedAdapterBlockSwap)
     && !params.fp8_base_dtype
     && weightDecomposeTrainable(archCapabilities, baseModelArch, adapterAlgorithm)
   );
@@ -912,8 +896,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     weightDecomposeAvailable ? undefined
     : trainingMethod !== "lora"
       ? "ReLoRA trains the ordinary low-rank branch only."
-    : blocksToSwap > 0
-      ? "Block swap is on: no block offloader moves a bare dora_scale, so a decomposed branch would stay on the host."
+    : blocksToSwap > 0 && !extendedAdapterBlockSwap
+      ? "This architecture’s block swap cannot transfer a bare dora_scale."
     : params.fp8_base_dtype
       ? "An FP8 base is selected: the magnitude epilogue reads the base weight's direction and norm every forward."
     // Silent where the architecture simply has no LyCORIS row: the algorithm

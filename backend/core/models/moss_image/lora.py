@@ -1,24 +1,25 @@
 """MOSS target addresses and the shared adapter key codec/session boundary."""
 import math
+import torch
 import torch.nn as nn
 from core.adapters import (AdapterComponent, AdapterSession, PreparedBranch, SHAPE_MISMATCH,
-    CompositeAdapterLayer, LoRALinearLayer, MiniMaxH3LoRALinearLayer, build_adapter_branch, lora_branch_dtype)
+    is_adapter_covered, MiniMaxH3LoRALinearLayer, build_adapter_branch, lora_branch_dtype)
 from core.models.common.convrot_int8_linear import ConvRotInt8Linear
 from core.models.krea2.krea2_lora import (declared_branch_count,
     flatten_to_key, normalise_lora_state_dict)
 
 
 def iter_targets(model):
-    types=(nn.Linear,ConvRotInt8Linear,LoRALinearLayer,CompositeAdapterLayer)
+    types=(nn.Linear,ConvRotInt8Linear)
     for index,block in enumerate(model.layers):
         for key,current in block.proj.items():
-            if isinstance(current,types):yield f'layers.{index}.proj.{key}',block.proj,key,current
+            if isinstance(current,types) or is_adapter_covered(current):yield f'layers.{index}.proj.{key}',block.proj,key,current
     projection=model.text_embedder
-    if isinstance(projection.proj,types):yield 'text_embedder.proj',projection,'proj',projection.proj
+    if isinstance(projection.proj,types) or is_adapter_covered(projection.proj):yield 'text_embedder.proj',projection,'proj',projection.proj
     for index,block in enumerate(projection.blocks):
         for attr in ('qkv','proj','ffn_gate','ffn_up','ffn_down'):
             current=getattr(block,attr)
-            if isinstance(current,types):yield f'text_embedder.blocks.{index}.{attr}',block,attr,current
+            if isinstance(current,types) or is_adapter_covered(current):yield f'text_embedder.blocks.{index}.{attr}',block,attr,current
 
 
 def iter_slots(model):
@@ -35,8 +36,16 @@ def block_name(path):
 def build_branch(request):
     group=request.prepared.get(request.module_path)
     if group is None:return None
-    branch=build_adapter_branch(request.base,group,layer_cls=MiniMaxH3LoRALinearLayer,
-        lora_dtype=getattr(request.base,'compute_dtype',lora_branch_dtype(request.base)),lora_name=request.module_path)
+    dtype=getattr(request.base,'compute_dtype',lora_branch_dtype(request.base))
+    if group.algorithm!='lora':
+        # Rounding Hadamard/Kronecker factors can amplify errors across the deep DiT.
+        factor_dtype=None
+        for name,value in group.items():
+            if name!='alpha' and value.is_floating_point():
+                factor_dtype=value.dtype if factor_dtype is None else torch.promote_types(factor_dtype,value.dtype)
+        if factor_dtype is not None:dtype=factor_dtype
+    branch=build_adapter_branch(request.base,group,layer_cls=MiniMaxH3LoRALinearLayer if group.algorithm=="lora" else None,
+        lora_dtype=dtype,lora_name=request.module_path)
     weights=request.file.unet_layer_weights
     multiplier=weights.get(request.module_path,weights.get(block_name(request.module_path),1.))
     return branch if branch is SHAPE_MISMATCH else PreparedBranch(branch,request.file.strength*multiplier)

@@ -157,7 +157,27 @@ def _minit2i_load(models, path):
     return backend._load_lora_minit2i(prepared)
 
 
+def _moss_build():
+    from core.models.moss_image.model import MOSSImageTransformer
+    from moss_image_native_test import CONFIG
+    return (MOSSImageTransformer(**CONFIG).requires_grad_(False),)
+
+
+def _moss(models, algorithm):
+    from core.training.adapters.moss_image_adapter import MossImageLoRAAdapter
+    trainer=_stub(transformer=models[0],train_unet=True,train_text_encoder=False,unet_lr=1e-4)
+    return MossImageLoRAAdapter(_spec(trainer,algorithm),RANK,ALPHA,torch.float32)
+
+
+def _moss_load(models, path):
+    from core.models.moss_image.lora import make_session,component
+    session=make_session(lambda value:value,lambda *args:None)
+    models[0]._test_adapter_session=session
+    return session.load([{'path':path,'strength':1.}],[component(models[0])]).applied
+
+
 ARCHES = [
+    Arch("moss_image",_moss_build,_moss,_moss_load),
     Arch("krea2", lambda: (krea2_gate.build_model(),), _krea2,
          lambda m, p: krea2_gate._Backend(m[0])._load_lora_krea2(
              [{"path": p, "strength": 1.0}])),

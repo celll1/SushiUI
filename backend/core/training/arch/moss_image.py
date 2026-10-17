@@ -1,6 +1,6 @@
 """Native MOSS shared-trainer handler."""
 from core.training.arch.base_arch import (ArchHandler,declare_adapter_capability,
-    PHASE2_PENDING,QUANTIZED_ADDITIVE_PENDING)
+    PHASE2_PENDING)
 from core.models.components.wiring import MOSS_IMAGE_WIRING
 
 
@@ -10,7 +10,8 @@ class MossImageArchHandler(ArchHandler):
     training_runtime_contract='moss-image-v1'
     wiring=MOSS_IMAGE_WIRING
     adapter_capability=declare_adapter_capability('moss_image',additive_family=True,
-        initial_dora='deferred',additive_reason=PHASE2_PENDING,quantized_base_reason=QUANTIZED_ADDITIVE_PENDING)
+        initial_dora='deferred',additive_reason=PHASE2_PENDING,quantized_base_additive_family=True,
+        quantized_base_reason="Additive LoRA/LoHa/LoKr preserve the frozen ConvRot base forward; weight decomposition remains deferred")
     pixel_align=16
     timestep_convention='t0'
     velocity_sign='eps_minus_x0'

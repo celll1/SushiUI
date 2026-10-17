@@ -610,7 +610,7 @@ export interface LoRAConfig {
 // (NOT the currently loaded model). "unknown" is a first-class value.
 export type LoRAArch =
   | "sd15" | "sdxl" | "zimage" | "anima" | "lens" | "ideogram4" | "minit2i"
-  | "krea2" | "qwen_image_21" | "flux2" | "ltx2" | "minimax_h3" | "acestep" | "sensenova" | "yue2"
+  | "krea2" | "qwen_image_21" | "ming_image_01" | "moss_image" | "flux2" | "ltx2" | "minimax_h3" | "acestep" | "sensenova" | "sensenova_sdxl_chimera" | "yue2"
   | "unknown";
 
 // What GET /loras reports per file, detected from the file, never from the
@@ -2115,19 +2115,19 @@ export const fetchBundleVaeDefaultsByArch = async (): Promise<Record<string, boo
 // One architecture's adapter-family enablement. `unsupported` carries the
 // backend's own refusal sentence. `block_swap` is present only where the
 // architecture declared its install order: a LoHa/LoKr branch's factors are
-// bare parameters no offloader moves, so the combination is refused up front
-// or correct-but-not-offloaded.
+// bare parameters require a transfer engine that carries recursive state.
 export interface ArchAdapterFamilies {
   supported: AdapterFamily[];
   unsupported: Partial<Record<AdapterFamily, string>>;
   // The TRAINING axis, and it is a different list: an architecture may load a
   // family whose trainer does not exist yet. A training UI must read this one.
   // Optional so an older backend without the keys still type-checks.
+  training_block_swap_bare_parameters?: boolean;
   trainable?: AdapterFamily[];
   untrainable?: Partial<Record<AdapterFamily, string>>;
   block_swap?: {
-    order: "before_split" | "after_split" | "no_block_swap";
-    effect: "refused" | "not_offloaded" | "not_applicable";
+    order: "before_split" | "after_split" | "no_block_swap" | "packed_with_block";
+    effect: "refused" | "not_offloaded" | "not_applicable" | "offloaded";
     code: string | null;
   };
 }
@@ -2309,6 +2309,8 @@ export {
   effectiveSegmentFrames,
 } from "./videoChainMath";
 export {
+  trainableAdapterAlgorithmsForRun,
+  trainingAdapterBlockSwapSupported,
   trainableAdapterAlgorithms,
   decomposedAdapterFamily,
   weightDecomposeTrainable,

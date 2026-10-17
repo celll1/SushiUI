@@ -1223,7 +1223,8 @@ def _assert_adapter_algebra_contract(
         return  # the trainer's own backstop answers for an unknown name
     refuse_untrainable_algebra(spec, handler.adapter_capability,
                                int(train_config.get('blocks_to_swap', 0) or 0),
-                               train_config.get('fp8_base_dtype') or None)
+                               train_config.get('fp8_base_dtype') or None,
+                               architecture=handler.name)
 
 
 def _apply_reference_training_contract(
@@ -1710,7 +1711,10 @@ def _prepare_training_process_config(
         preflight_training(dict(train_config,base_model_path=base_model_path,
             **{('controlnet_type' if key=='type' else key):value for key,value in control.items()},
             weight_dtype=dtype.get('weight',TRAINING_DEFAULTS['weight_dtype']),
-            lora_dtype=network_config.get('lora_dtype',TRAINING_DEFAULTS['lora_dtype'])),method=network_type)
+            lora_dtype=network_config.get('lora_dtype',TRAINING_DEFAULTS['lora_dtype']),
+            adapter_algorithm=network_config.get('adapter_algorithm',TRAINING_DEFAULTS['adapter_algorithm']),
+            adapter_config=network_config.get('adapter_config',TRAINING_DEFAULTS['adapter_config']),
+            weight_decompose=network_config.get('weight_decompose',TRAINING_DEFAULTS['weight_decompose'])),method=network_type)
     if ModelLoader.detect_model_type(base_model_path) == "anima":
         from core.models.anima.partition_training import validate_training_options
         validate_training_options(train_config, method=network_type)

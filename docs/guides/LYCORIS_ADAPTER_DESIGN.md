@@ -24,6 +24,7 @@ all session-backed architectures without an architecture name list.
 | SD1.5, SDXL | LoRA | LoRA |
 | Z-Image, Lens, MiniT2I | LoRA, LoHa, LoKr, DoRA | LoRA, LoHa, LoKr, DoRA |
 | Anima, Ideogram 4, Krea 2, FLUX.2, LTX-2.3, ACE-Step | LoRA, LoHa, LoKr | LoRA, LoHa, LoKr |
+| MOSS-Image | LoRA, LoHa, LoKr | LoRA, LoHa, LoKr |
 | MiniMax-H3, SenseNova | LoRA, LoHa, LoKr | LoRA |
 
 DoHa and DoKr are refused on every architecture. A generation capability means
@@ -121,3 +122,25 @@ capability.
 3. Verify block-swap placement and quantized-base behavior for that row.
 4. Exercise stacked apply, rollback, unload, save, and resume.
 5. Keep unsupported pairs as explicit refusals until all gates pass.
+
+
+## MOSS transfer acceptance
+
+MOSS uses the shared algebra builder and codec for both native Linears and
+frozen ConvRot targets. LoHa/LoKr support DiT/caption-bridge ownership and
+native/parent/hybrid structural artifacts. Its generation conductor carries
+recursive branch factors with their joint block. Training uses the shared
+mutable conductor, including previews and continuation, under the usual MOSS
+checkpointing, fused-backward optimizer and GAS1 constraints.
+
+`BARE_PARAMETER_TRAINING_SWAP_ARCHS` records verified recursive mutable transfer
+engines independently of the generation install-order table. The public
+`adapter_families[arch].training_block_swap_bare_parameters` flag drives training
+choices; the backend's YAML and direct-trainer gates read the same fact. It does
+not enable a pair outside the two family tables. Legacy transfer engines keep
+their refusal. MOSS still refuses decomposed families and nonordinary
+ReLoRA/Full/Control settings. LoKr factor/decompose_both have strict integer/boolean validation; scalar
+training remains refused by the shared resume contract.
+
+See [MOSS acceptance](../audits/MOSS_IMAGE_LYCORIS_2026_10.md) for bounded CPU/CUDA
+evidence; official-weight adapter quality is not established by tiny fixtures.

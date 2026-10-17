@@ -2057,3 +2057,16 @@ effective grids/steps, solver class and model-forward counts. Heun correctors
 share each logical step's LoRA/Control/skip-guidance settings and preserve masks
 at the intermediate stage. Alpha-zero startup guards retain finite DPM/UniPC
 history. See `docs/audits/MOSS_IMAGE_SAMPLING_2026_10.md`.
+
+
+MOSS LoRA runs also accept `adapter_algorithm: loha` or `lokr`. Both use the
+shared algebra codec, optimizer/resume machinery and generation loader on
+floating or frozen ConvRot bases. LoKr `adapter_config.factor` and
+`decompose_both` preserve their factor geometry across save/reload/resume.
+`use_scalar=true` and decomposed families remain refused. DiT/caption-bridge
+selection and independent learning rates apply to each additive family.
+MOSS mutable block swap carries bare factors; the public capability flag
+`training_block_swap_bare_parameters` drives the training UI. This does not lift
+GAS1/checkpointing/fused-backward or structural replay restrictions. ReLoRA,
+Control and Full retain their own methods; extended algorithms require a LoRA
+run. See `docs/audits/MOSS_IMAGE_LYCORIS_2026_10.md`.

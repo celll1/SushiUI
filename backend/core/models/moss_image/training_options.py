@@ -70,8 +70,9 @@ def preflight_training(config,*,method):
     if method=='lora' and (source or {}).get('parent_grid'):
         if config.get('dit_rewiring_mode',D['dit_rewiring_mode'])!='inherit' or config.get('dit_rewiring_spec') not in (None,source):
             raise ValueError('MOSS parent LoRA requires the equipped checkpoint topology without edits')
-    if method=='relora' and owns_dit and source is not None and not source.get('parent_grid'):
-        raise ValueError('MOSS ReLoRA requires native topology or an equipped parent checkpoint')
+    if (method=='relora' and owns_dit and source is not None and not source.get('parent_grid')
+            and (source['method']!='residual_delta_unet' or source.get('preserve_output'))):
+        raise ValueError('MOSS body ReLoRA requires native, equipped parent or ungated residual topology')
     if method=='controlnet':
         for key in ('lllite_rank','lllite_conditioning_channels'):
             value=config.get(key,D[key])

@@ -43,6 +43,9 @@ class MossImageArchHandler(ArchHandler):
         from core.models.moss_image.relora import frozen_caption_recipe
         caption=frozen_caption_recipe(trainer)
         if caption is not None:value=dict(value or {},frozen_caption_relora=caption)
+        from core.models.moss_image.relora import residual_body_recipe
+        body=residual_body_recipe(trainer)
+        if body is not None:value=dict(value or {},residual_body_relora=body)
         return value
 
     pixel_align=16

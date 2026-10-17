@@ -191,3 +191,14 @@ def frozen_caption_recipe(trainer):
     conditioner=getattr(trainer,'_moss_external_conditioner_cache_recipe',None) or getattr(trainer,'_moss_frozen_text_recipe',None)
     return dict(format='frozen-caption-relora-v1',base_sha256=trainer._moss_relora_base_digest,
         topology=spec,scope=ownership(trainer),conditioner=conditioner)
+
+
+def residual_body_recipe(trainer):
+    if not hasattr(trainer,'relora_merge_every') or not trainer.train_unet:return None
+    spec=getattr(trainer.transformer,'_residual_unet_spec',None)
+    if (spec is None or spec['method']!='residual_delta_unet'
+            or spec.get('parent_grid') or spec.get('preserve_output')):return None
+    from .text_adapters import ownership
+    conditioner=getattr(trainer,'_moss_external_conditioner_cache_recipe',None) or getattr(trainer,'_moss_frozen_text_recipe',None)
+    return dict(format='residual-body-relora-v1',base_sha256=trainer._moss_relora_base_digest,
+        topology=spec,scope=ownership(trainer),conditioner=conditioner)

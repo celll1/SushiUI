@@ -14,7 +14,7 @@ The requirement/evidence audit and remaining owner evaluation are recorded in
 ## Use from Training
 
 1. Select a native Anima, Ming or Qwen2.1 base checkpoint. In the topology
-   editor choose **Configure a new U-Net**, then **New hybrid U-Net preset**.
+   editor choose **Configure a new U-Net**, then **Add SDXL-like modules (keep topology)**.
    Edit boundaries, local refiners, compressed skips and their storage in the
    graph/module controls. The standard preset uses rank64 branches and no
    full-rank boundary fusion. For matching Anima28-block/2048-width/patch2
@@ -41,6 +41,31 @@ The requirement/evidence audit and remaining owner evaluation are recorded in
 5. Generate from the saved checkpoint or adapter artifact using its inherited
    topology and declared codec. Confirm the graph, native/shared versus added
    parameter counts and calibration metadata correspond to that artifact.
+
+### Native-codec parent U-Net option
+
+For an existing ND-preserving Anima/Qwen/Ming parent U-Net, the same **Add
+SDXL-like modules (keep topology)** action retains the selected region intervals,
+operators, parent positions and token transport. Down/up corrections, local
+convolutions and compressed skips start with zero final projections. Native VAE
+C/H/W and block D remain unchanged. No fine teacher is replayed; the coarse middle
+runs immediately. The optional full-width fusion also starts at zero.
+
+These parent topologies currently require Full FT. Their initialization preserves
+the preceding swapped U-Net, including already-trained parent features; native
+teacher fitting is neither needed nor accepted for them. Existing native hybrid
+teacher fitting remains available. New modules require a fresh optimizer layout;
+ordinary resumes retain their saved structural weights and topology.
+
+Adding deeper compression or changing operators changes the baseline. Partition
+halos are converted from fine hidden cells to native codec tokens and may expand
+for convolution context; comparison of partitioned initial predictions requires
+the same input tiles/halo. This does not make tiled attention equal to full-frame
+attention. Non-2x regions keep their original pooling and receive local/skip
+additions, but have no learned down/up boundary under the existing 2x contract.
+
+The plan and initial parity evidence are in
+[SDXL_LIKE_PARENT_UNET.md](../decisions/SDXL_LIKE_PARENT_UNET.md).
 
 Edit config refreshes the model index, including checkpoints added outside the
 UI. Windows path spelling differences do not hide architecture controls, and

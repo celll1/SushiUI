@@ -35,6 +35,8 @@ def frozen_native_teacher(model):
     This context does not roll back fitted module weights.
     """
     declaration = validate_hybrid_spec(getattr(model, "_residual_unet_spec", None))
+    if declaration.get('token_lift') or declaration.get('parent_grid'):
+        raise ValueError('Parent hybrid additions use zero-output initialization; native-teacher fitting requires a native topology')
     if getattr(model, "_hybrid_initialization", None) is not None:
         from .provenance import validate_record
         validate_record(model._hybrid_initialization, declaration)

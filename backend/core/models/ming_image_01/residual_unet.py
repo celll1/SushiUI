@@ -172,6 +172,7 @@ def run_rewired_ming(model, hidden, modulation, rotary, mask, image_positions,
         output = modules.forward_stream(transported, "main", frames*h, w, prefix,
             (rotary, mask), execute, coarse_context, grid_groups=frames,
             allow_encoder_replay=offloader is None,
+            owner=model, context_image_first=True,
             checkpoint_modules=model.gradient_checkpointing and getattr(model, "_training_gradient_checkpointing_blocks", len(model.layers)) > 0,
             preservation=getattr(model, 'rewiring_preservation', None))
     else:

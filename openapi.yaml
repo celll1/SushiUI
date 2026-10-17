@@ -4034,8 +4034,9 @@ paths:
       summary: Initialize a new hybrid U-Net from the loaded native DiT
       description: >-
         Reserves the model lifecycle gate before returning. Refuses generation,
-        training, adapters, existing rewiring and VAE swap. Encodes selected dataset
-        items with native VAE/TE residency, fits only added modules and publishes
+        training, adapters, existing rewiring and VAE swap. Parent-token hybrid
+        declarations use zero-output additions and are refused by this fitting endpoint.
+        Encodes selected dataset items with native VAE/TE residency, fits only added modules and publishes
         a new Anima standalone checkpoint or Qwen/Ming package beside the source
         without overwriting it. Qwen reuses unchanged TE/VAE source assets by reference.
         Restores the loaded native model after completion, cancellation or failure.
@@ -4118,7 +4119,7 @@ paths:
     post:
       tags: [models]
       summary: Canonicalize an explicitly requested hybrid U-Net graph
-      description: Recomputes the learned-module hash and validates all placements. Does not load weights, modify a checkpoint, or prove model compatibility. All fields are required; module lists may be empty.
+      description: Recomputes the learned-module hash and validates all placements. With use_default_modules enabled, adds zero-output SDXL-like modules to the selected base topology without changing its regions, token lift, parent grid or operators; the supplied module lists must be empty. Does not load weights, modify a checkpoint, or prove model compatibility. All other fields are required; module lists may be empty.
       requestBody:
         required: true
         content:
@@ -4133,6 +4134,11 @@ paths:
                 boundaries: {type: array, maxItems: 128, items: {$ref: '#/components/schemas/HybridDiTBoundary'}}
                 refiners: {type: array, maxItems: 128, items: {$ref: '#/components/schemas/HybridDiTRefiner'}}
                 skips: {type: array, maxItems: 128, items: {$ref: '#/components/schemas/HybridDiTSkip'}}
+                use_default_modules:
+                  type: boolean
+                  default: false
+                  example: true
+                  description: Build default zero-output learned branches on the exact base topology. Supply empty boundaries/refiners/skips. Remains opt-in.
       responses:
         '200':
           description: Canonical hybrid graph and hash
@@ -12402,7 +12408,7 @@ components:
         token_lift:
           type: string
           enum: [anima_parent_2x2_v1]
-          description: Validated Anima parent-token lift for leak-free v2 full-passthrough swaps. Four fine children, zero-initialized fine inputs and phase/position paths; one nearest-delta region with parent-average RoPE reduces compute immediately. An empty region list declares the lifted flat model. Diffusion remains on the native replacement VAE grid.
+          description: Validated Anima parent-token lift for leak-free v2 full-passthrough swaps. Available in residual and opt-in hybrid topologies. Hybrid additions retain the selected pooling and parent positions and start with zero-output learned branches. An empty region list declares the lifted flat model. Diffusion remains on the native replacement VAE grid.
         parent_grid:
           type: object
           additionalProperties: false
@@ -12413,7 +12419,7 @@ components:
             source_stride: {type: integer, minimum: 1}
             target_stride: {type: integer, minimum: 1}
             dimensions: {type: integer, enum: [1, 2], description: One temporal axis or two spatial axes; omitted for spatial grids.}
-          description: Hidden-only parent lattice with native VAE diffusion states. Uniform copies include joint-attention condition tokens and parent positions. No teacher replay. Nonredundant pooling is an approximate initialization. Empty regions select the ND-preserving flat model.
+          description: Hidden-only parent lattice with native VAE diffusion states. Supported by residual topology and the Anima/Qwen/Ming hybrid ports. Uniform copies include joint-attention condition tokens and parent positions. Hybrid modules are optional zero-output additions to the same selected topology; changing pooling remains an approximation. No teacher replay. Empty regions select the ND-preserving flat model.
         preserve_output:
           type: string
           enum: [gated_teacher_v1]

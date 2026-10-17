@@ -316,12 +316,13 @@ def inspect_model(model_path):
         info["video_geometry"] = adapter.video_geometry(config)
     if architecture == "acestep":
         info["temporal_geometry"] = adapter.temporal_geometry(config)
-    if architecture in ("anima", "qwen_image_21") and not ((info['default_spec'] or {}).get('token_lift') or (topology or {}).get('parent_grid')):
+    if architecture in ("anima", "qwen_image_21"):
         from .hybrid_spec import default_hybrid_spec, measured_hybrid_candidates
         width = config["model_channels"] if architecture == "anima" else config["num_attention_heads"] * config["attention_head_dim"]
-        info["hybrid_default_spec"] = default_hybrid_spec(info["default_spec"] or initial, {"main": width})
-        info["hybrid_candidates"] = measured_hybrid_candidates(initial, {"main": width},
-            native_patch_spatial=config.get("patch_spatial"))
+        base = topology or info['default_spec'] or initial
+        info["hybrid_default_spec"] = default_hybrid_spec(base, {"main": width})
+        info["hybrid_candidates"] = [] if base.get('token_lift') or base.get('parent_grid') else measured_hybrid_candidates(
+            initial, {"main": width}, native_patch_spatial=config.get("patch_spatial"))
         info["initialization"] = initialization
     return info
 
@@ -384,12 +385,17 @@ def _inspect_ming(path):
         start_block=edges, end_block=count-edges,
         down_factor=DIT_REWIRING_REGION_DEFAULTS["down_factor"], **OPERATORS)], config)
     from .hybrid_spec import default_hybrid_spec
-    return dict(architecture="ming_image_01", streams=streams, base_config_sha256=digest(config),
+    info = dict(architecture="ming_image_01", streams=streams, base_config_sha256=digest(config),
         initialization=initialization,
         block_layout_sha256=digest(streams), topology=topology,
         topology_sha256=None if topology is None else digest(topology),
         default_spec=adapter.default_topology(config), initial_spec=initial,
-        hybrid_default_spec=default_hybrid_spec(adapter.default_topology(config) or initial, {"main": config["dim"]}),
+        hybrid_default_spec=default_hybrid_spec(topology or adapter.default_topology(config) or initial, {"main": config["dim"]}),
         latent_scale_factor=16, pixel_alignment=16, parameter_counts=parameter_counts("ming_image_01", config),
         ming_partition_global=None if artifact.global_summary is None else
             {**{key:artifact.global_summary[key] for key in ('metadata','parameters','storage_bytes')},'loaded_in_model':False})
+    if (topology or {}).get('parent_grid'):
+        for key in ('default_spec', 'initial_spec'):
+            if info[key] is not None:
+                info[key] = dict(info[key], parent_grid=topology['parent_grid'])
+    return info

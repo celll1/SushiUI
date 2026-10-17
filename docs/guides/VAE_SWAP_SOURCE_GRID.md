@@ -66,7 +66,9 @@ The shared initializer consumes the architecture's native config, topology port
 and latent IO declaration. A future architecture needs its block callback, native
 coordinate/mask context and codec boundary; it can reuse ratio validation, zero
 initialization, prefix transport, pooling, residual restore and artifact validation.
-Hybrid learned topology initialization remains a separate explicit operation.
+Hybrid learned topology remains opt-in. Anima/Qwen/Ming can add zero-output
+SDXL-like modules to the selected residual parent topology while retaining its
+regions and operators; see [the hybrid option](HYBRID_UNET_SSDIT.md#native-codec-parent-u-net-option).
 
 ## Noise and prediction contract
 

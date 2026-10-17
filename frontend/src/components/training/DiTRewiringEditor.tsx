@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { inspectDiTRewiring, previewDiTRewiring, temporalRewiringGrid } from "@/utils/api";
+import { addHybridDiTRewiring, inspectDiTRewiring, previewDiTRewiring, temporalRewiringGrid } from "@/utils/api";
 import type { DiTRewiringModelInfo, DiTRewiringPlan, DiTRewiringSpec } from "@/utils/api";
 import DiTRewiringGraph from "../common/DiTRewiringGraph";
 import MingGlobalSummary from "../common/MingGlobalSummary";
@@ -26,6 +26,7 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, o
   const [plan, setPlan] = useState<DiTRewiringPlan | null>(null);
   const [validatedSpec, setValidatedSpec] = useState<DiTRewiringSpec | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [conversionError, setConversionError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string>("");
   const [selectedStream, setSelectedStream] = useState<string>("");
   const [pixels, setPixels] = useState({ height: resolution, width: resolution });
@@ -52,6 +53,33 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, o
   }, [modelPath, onValidated]);
   const configuring = mode === "configure";
   const current = configuring ? (spec ?? info?.default_spec ?? null) : (spec ?? info?.topology ?? null);
+  const conversion = useRef(0);
+  const conversionSource = useRef({ current, modelPath, mode });
+  conversionSource.current = { current, modelPath, mode };
+  useEffect(() => {
+    conversion.current++; setConversionError(null);
+    hybridEditingRef.current = false; setHybridEditing(false);
+  }, [modelPath, mode, current]);
+  useEffect(() => () => { conversion.current++; }, []);
+  const addHybrid = async () => {
+    if (!current || !info?.hybrid_default_spec) return;
+    const original = current;
+    const stamp = ++conversion.current;
+    const isCurrent = () => stamp === conversion.current && conversionSource.current.current === original
+      && conversionSource.current.modelPath === modelPath && conversionSource.current.mode === mode;
+    setPending(true); setConversionError(null); onHybridEditingChange(true);
+    try {
+      const value = await addHybridDiTRewiring(original, info.hybrid_default_spec.stream_widths);
+      if (!isCurrent()) return;
+      setPlan(null); onValidated?.(null); onChange("configure", value.spec);
+    } catch (failure) {
+      if (isCurrent()) setConversionError(message(failure));
+    } finally {
+      if (isCurrent()) {
+        setPending(false); onHybridEditingChange(false);
+      }
+    }
+  };
   const editable = configuring && current?.method !== "hybrid_unet_ssdit";
   useEffect(() => {
     let cancelled = false;
@@ -176,17 +204,16 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, o
     <div className="flex flex-wrap items-center gap-3">
       <select aria-label="Topology source" value={mode ?? ""} disabled={!info}
         className="rounded bg-gray-800 p-2" onChange={e => onChange(e.target.value as "inherit" | "configure",
-          e.target.value === "configure" ? (spec ?? info?.default_spec ?? null) : null)}>
+          e.target.value === "configure" ? (spec ?? info?.topology ?? info?.default_spec ?? null) : null)}>
         {mode === undefined && <option value="">Loading training defaults…</option>}
         <option value="inherit">Inherit checkpoint</option>
         <option value="configure">Configure a new U-Net</option>
       </select>
       {configuring && <button type="button" disabled={!info?.default_spec} className="rounded bg-gray-700 px-3 py-2"
         onClick={() => onChange("configure", info?.default_spec ?? null)}>Model preset</button>}
-      {configuring && info?.hybrid_default_spec && <button type="button" disabled={pending}
-        className="rounded bg-gray-700 px-3 py-2" onClick={() => {
-          onValidated?.(null); onChange("configure", info.hybrid_default_spec ?? null);
-        }}>New hybrid U-Net preset</button>}
+      {current?.method === "residual_delta_unet" && info?.hybrid_default_spec && <button type="button" disabled={pending || hybridEditing}
+        className="rounded bg-gray-700 px-3 py-2" onClick={addHybrid}>
+        Add SDXL-like modules (keep topology)</button>}
       {configuring && info?.hybrid_candidates?.map(candidate => <button key={candidate.id} type="button"
         disabled={pending} title={candidate.description} className="rounded bg-gray-700 px-3 py-2"
         onClick={() => { onValidated?.(null); onChange("configure", candidate.spec); }}>
@@ -207,6 +234,7 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, o
           if (layout) { onChange("configure", layout); setSelected(layout.regions[0].id); }
         }}>Start custom layout</button>}
     </div>
+    {conversionError && <p role="alert" className="text-red-400">{conversionError}</p>}
     <MingGlobalSummary info={info?.ming_partition_global} />
     {current?.preserve_output && <p className="text-gray-400">
       Native teacher retained: zero region gates preserve the initial prediction, including text and audio paths.
@@ -222,10 +250,14 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, o
       The coarse middle runs immediately. Initial output is preserved for uniform parent copies;
       pooling independent tokens or changing the stride by a fractional ratio uses an approximation.
     </p>}
+    {current?.method === "hybrid_unet_ssdit" && (current.token_lift || current.parent_grid) && <p className="text-gray-400">
+      SDXL-like additions retain this parent topology. New down/up, local and skip projections start at zero;
+      adding modules preserves the preceding U-Net prediction without teacher replay. Changing regions or operators changes that baseline.
+    </p>}
     {configuring && info?.hybrid_candidates?.map(candidate => <p key={candidate.id} className="text-gray-400">
       {candidate.label}: {candidate.description}
     </p>)}
-    {onInitialized && info && !info.topology &&
+    {onInitialized && info && !info.topology && !current?.token_lift && !current?.parent_grid &&
       <HybridInitializationPanel key={modelPath} modelPath={modelPath} architecture={info.architecture}
         spec={!pending && !error && !hybridEditing && validatedSpec?.method === "hybrid_unet_ssdit" ? validatedSpec : null}
         onUse={onInitialized} />}
@@ -234,7 +266,7 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, o
         ? `Checkpoint initialized with a native teacher: ${info.initialization.sample_count} samples, ${info.initialization.phases.reduce((total, phase) => total + phase.updates, 0)} updates, seed ${info.initialization.seed}. This records its origin; weights may have been fine-tuned since initialization.`
         : "Checkpoint initialization lineage is unknown."}
     </p>}
-    {current?.method === "hybrid_unet_ssdit" && <p className="text-gray-400">Experimental learned spatial convolutions and compressed skips. Full-parameter and LoRA training are supported; LoRA checkpoints also save the complete spatial and skip weights. {current.architecture === "anima" ? "Training Block Swap supports full-frame execution without EMA; partition training and encoder replay require Block Swap disabled." : "Training Block Swap must be disabled (0 blocks)."} Activation offload is supported. Selecting this preset creates a new module layout and does not convert checkpoint weights.</p>}
+    {current?.method === "hybrid_unet_ssdit" && <p className="text-gray-400">Experimental learned spatial convolutions and compressed skips. {current.token_lift || current.parent_grid ? "Parent-token topologies require full-parameter training." : "Full-parameter and LoRA training are supported; LoRA checkpoints also save the complete spatial and skip weights."} {current.architecture === "anima" ? "Training Block Swap supports full-frame execution without EMA; partition training and encoder replay require Block Swap disabled." : "Training Block Swap must be disabled (0 blocks)."} Activation offload is supported. Partition halos may expand to cover the learned convolutions. Adding modules creates a new layout; resuming an optimizer requires the saved layout.</p>}
     {info && <DiTParameterSummary counts={info.parameter_counts} plan={plan} spec={current} />}
     {current && <>
       {info?.video_geometry && <p className="my-2 text-gray-400">Spatial grids and skip connections apply independently to each video frame. Frame count and audio tokens stay at native resolution.</p>}

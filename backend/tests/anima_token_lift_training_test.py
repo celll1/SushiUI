@@ -56,11 +56,15 @@ def test_native_training_forward_matches_teacher_and_runs_expected_blocks(dtype,
     torch.testing.assert_close(actual, expected, atol=tolerance, rtol=tolerance)
 
 
-def test_full_adapter_registers_lift_gradients_and_resume_round_trip(tmp_path):
+@pytest.mark.parametrize('with_hybrid', [False, True])
+def test_full_adapter_registers_lift_gradients_and_resume_round_trip(tmp_path, with_hybrid):
     from core.training.adapters.anima_adapter import AnimaFullParameterAdapter
     from core.models.anima.anima_loader import load_anima_dit
     model = tiny(refiner=True).train().requires_grad_(True)
     spec = topology(model)
+    if with_hybrid:
+        from core.rewiring.hybrid_spec import default_hybrid_spec
+        spec = default_hybrid_spec(spec, {'main': model.model_channels})
     restore_topology(model, spec)
     model.enable_gradient_checkpointing()
     trainer = SimpleNamespace(transformer=model, config=dict(learning_rate=1e-4, training_method='full_finetune'),

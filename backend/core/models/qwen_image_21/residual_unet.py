@@ -93,6 +93,7 @@ def run_rewired_qwen(model, hidden, modulation, rotary, mask, target_mask,
         return modules.forward_stream(hidden, "main", height, width, prefix,
             (rotary, mask, target_mask, key_valid), execute, coarse_context,
             checkpoint_modules=model.gradient_checkpointing and getattr(model, "_training_gradient_checkpointing_blocks", len(model.transformer_blocks)) > 0,
+            owner=model,
             preservation=getattr(model, 'rewiring_preservation', None))
     return run_rewired_stream(hidden, spec, "main", height, width, prefix,
                              (rotary, mask, target_mask, key_valid), execute, coarse_context,

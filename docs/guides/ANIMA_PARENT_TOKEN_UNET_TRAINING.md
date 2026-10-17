@@ -65,6 +65,16 @@ Eを親の複製、Pを2×2平均、Fを中央block列とすると、復元は
 既存local refinerには、最後のfine hiddenを4子平均したcontextを渡して元のmanifestを保つ。
 refinerのjoint/base_only/refiner_onlyの学習範囲も既存規約に従う。
 
+## 任意のSDXL-like追加枝
+
+Topology editorの **Add SDXL-like modules (keep topology)** で、現在のparent
+U-netのblock配置・平均pool・nearest残差復元・親RoPEを保持したまま、学習可能な
+down/up補正・局所畳み込み・複数の圧縮skipを追加できる。追加は既定で無効。
+最終projectionのゼロ初期化により、追加前のU-net予測から開始する。
+Full FTで学習・保存・復元し、teacherの再実行や校正を追加しない。
+中間Nをさらに減らす変更は、この初期出力保持には含まない。
+[設計・検証](../decisions/SDXL_LIKE_PARENT_UNET.md)を参照する。
+
 ## 保存・生成・分割
 
 `token_lift_io.*`は通常のモデルparameterで、Full FTのgroup/EMA/保存に含まれる。

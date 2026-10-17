@@ -201,3 +201,11 @@ checkpoint付き逆伝播、strict保存復元とpreflight、非対応格子の�
 frontendのAPI型・refiner設定・rewiring editorを静的確認し、追加の組合せ拒否は見つからなかった。
 frontend build/type-checkは所有者実行で、この検証では実行していない。
 run 184の設定・学習checkpointは変更せず、GPU検証終了後も停止状態とする。
+
+## 可逆codec座標による追加実験
+
+[実験設計と測定値](../decisions/VAE_SWAP_CODEC_FLOW_INITIALIZATION.md)に記録した。
+全phaseの独立N5152・D2048を保ち、同じ可逆写像でstateとvelocityを変換した。
+40-step後の内部sourceは人物45.72 dB／風景36.79 dBで元の経路に近づいたが、
+Qwen VAEでの最終decodeは30.66 dB／22.64 dBに留まり、未受入。
+この結果で元VAEからの新規swap、U-Net、実学習sampleの達成条件を満たしたとは扱わない。

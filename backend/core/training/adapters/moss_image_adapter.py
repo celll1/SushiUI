@@ -108,6 +108,8 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
         trainer.transformer.text_embedder.requires_grad_(train_dit if choice is None else bool(choice))
         from core.models.moss_image.training_depth import freeze_skipped_blocks
         freeze_skipped_blocks(trainer)
+        from core.models.moss_image.execution import configure_training
+        configure_training(trainer)
         if getattr(trainer.transformer,'latent_detail_refiner',None) is not None:
             names={id(p):name for name,p in trainer.transformer.named_parameters()}
             trainer.local_refiner_parameter_recipe=[dict(component=group['component'],
@@ -177,6 +179,8 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
         validate_export(model,metadata)
         metadata.update(metadata_for(model))
         metadata.update(text_metadata)
+        from core.models.moss_image.execution import metadata_for as execution_metadata
+        metadata.update(execution_metadata(model))
         writer=ShardWriter(str(output_path),metadata,DEFAULT_EXPORT_SHARD_BYTES)
         try:
             for key,value in model.state_dict().items():

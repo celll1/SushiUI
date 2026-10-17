@@ -172,6 +172,8 @@ def load_transformer(path, *, dtype=torch.bfloat16, device="cpu"):
     install_from_metadata(model,metadata,codec,state_dict=state,quant_layers=quant_layers)
     swap_linears_to_convrot_int8(model, state, quant_layers, dtype)
     model.load_state_dict(state, strict=True, assign=True)
+    from .execution import restore as restore_execution
+    restore_execution(model,metadata)
     from core.rewiring.provenance import restore_record,read_checkpoint_metadata as read_initialization
     restore_record(model,read_initialization(metadata,getattr(model,'_residual_unet_spec',None)))
     validate_loaded(model)

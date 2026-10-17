@@ -80,9 +80,10 @@ class MossImageMixin:
             if init_image is None or not isinstance(mask_image,Image.Image):raise ValidationError('MOSS inpaint requires an image/mask pair')
             mask_image=mask_image.convert('L').resize((width,height),Image.Resampling.LANCZOS)
             if values['mask_blur']>0:mask_image=mask_image.filter(ImageFilter.GaussianBlur(values['mask_blur']))
+        from core.models.moss_image.execution import receipt as execution_receipt
         codec=self.moss_image_components.get('codec_identity') or self.moss_image_components.get('declared_vae')
         params['moss_image_actual']=dict(options=options,sampler=values['sampler'],schedule_type=values['schedule_type'],steps=steps,cfg_scale=cfg,attention_backend_requested=values['attention_type'],
-            provenance=self.moss_image_components.get('provenance'),
+            provenance=self.moss_image_components.get('provenance'),checkpoint_execution=execution_receipt(model),
             codec=codec.facts() if codec is not None else None,batch_seeds=[seed+i for i in range(batch)],
             ancestral_seeds=[ancestral+i for i in range(batch)],sampling=dict(effective_steps=0,model_evaluations=0,guidance=guidance,guidance_trace=[],nag=dict(options=nag,native_sigma_end=native_cutoff(nag),paired_evaluations=0)))
         def cancel():

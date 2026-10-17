@@ -31,6 +31,8 @@ class MossImageArchHandler(ArchHandler):
         if converted is not None:value=dict(value or {},relora_materialization=converted)
         frozen=getattr(trainer,'_moss_frozen_text_recipe',None)
         if frozen is not None:value=dict(value or {},qwen_frozen_conditioner=frozen)
+        execution=getattr(getattr(trainer,'transformer',None),'_moss_dit_execution',None)
+        if execution is not None:value=dict(value or {},dit_execution=execution)
         return value
 
     pixel_align=16

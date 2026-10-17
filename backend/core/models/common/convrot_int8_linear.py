@@ -79,6 +79,18 @@ class ConvRotInt8Linear(Int8Linear):
             torch.empty(marker_numel, dtype=torch.uint8, device=device),
         )
 
+    def _apply(self, fn, recurse=True):
+        scale = self.weight_scale
+
+        def preserve_scale(value):
+            moved = fn(value)
+            # Casting back cannot recover scale bits rounded by a dtype move.
+            if value is scale and moved.dtype != torch.float32:
+                return value.to(device=moved.device)
+            return moved
+
+        return super()._apply(preserve_scale, recurse=recurse)
+
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         if self._force_dequant or (torch.is_grad_enabled() and x.requires_grad):
             if self._frozen_training_fused and not self._force_dequant:

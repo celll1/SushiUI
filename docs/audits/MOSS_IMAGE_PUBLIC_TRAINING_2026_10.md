@@ -487,3 +487,74 @@ Latest selected regression:524 Python cases plus6 subtests pass, with changed-fi
 compilation and real API/trainer imports without CUDA initialization. Existing
 and added Node checks pass15 cases. No live backend restart or model switch was
 performed; frontend build and semantic type-check are still owner-run.
+
+
+## Replacement-codec runtime groundwork
+
+MOSS conditioning now accepts `NormalizedImageVAE` without reapplying native
+FLUX.2 BN normalization. Its C-outer2x2 packing remains explicit. Native codec
+arithmetic is unchanged. `latent_geometry` distinguishes external4C target-codec
+state from internal4C backbone width, using2x the target codec compression for
+pixel stride. Training loss/latent validation, sampler allocation, preview/canvas
+alignment, production generation and Control conditions consume that geometry.
+Outpaint alignment additionally includes the current pooled/parent grid factors.
+
+A calibrated `SpatialAlignmentPair` maps native target x_t before the DiT and maps
+its velocity afterward. The affine input bias is scaled by1-sigma; output velocity
+uses the negative clean bias. v2 noise correction receives current native x_t and
+scheduler sigma, without a teacher image or actual training noise at runtime.
+Bridge input/output are cast to their compute dtype, retaining the native FP32
+sampler state for estimated output correction. Uncalibrated, malformed, stale-width
+and legacy exposure-noise contracts are refused. v3 source-grid diffusion states
+remain refused by the common native-codec validator.
+
+CPU tests use real AutoencoderKL codecs at2x/8x/16x with nontrivial shift/scale,
+an independent affine-convolution oracle, contraction/equal/expansion parent grids,
+variable text prefixes and backward to both bridges and DiT. Production manager
+txt2img/img2img/inpaint runs use synthetic calibrated bridges with real codecs;
+this is not a saved or trained swap artifact. Native-state CFG/SLG, masked editing,
+Control conditions, malformed-state refusal, FP32/BF16 estimated noise and shared
+flow/reconstruction loss are exercised. Calibration statistics are fitted on CPU
+before moving the tested native modules to CUDA, matching shared calibration's
+CPU-accumulator contract.
+
+The bounded CUDA probe passes12 cases in11.75s, peak allocated23,608,832 bytes,
+with owner generation/training idle before and after. See
+data/moss_codec_boundary_cuda_2026-10.json（非公開証跡）
+and `tools/probe_moss_image_codec_gpu.py`. It uses tiny actual modules and proves
+runtime boundaries; it does not prove official-weight swapped-codec quality or
+public swap support.
+
+### Remaining VAE swap integration
+
+The existing public refusal stays in place until the complete artifact path works:
+
+1. Add MOSS handler wiring/compatibility, paired calibration and apply_swap using
+   `initialize_image_swap` with source BN norm-pack2 and model patch2. IO resizing
+   must synchronize MOSS `config.latent_channels=4*backbone_channels` explicitly;
+   the generic in_channels/out_channels config sync does not name this field.
+   Rebase topology, install the shared parent recipe and materialize packed Full
+   bases with the existing opt-in before changing IO. Restore calibrated bases
+   without installing a second bridge or rerunning calibration.
+2. Write common codec declaration, bridge metadata/weights and optional bundled
+   inner VAE through Full export. Read the declaration before native component
+   assembly; an embedded replacement codec must not require an old native VAE
+   directory. Strictly install bridge/parent modules before state assignment,
+   reject orphan bridge/VAE tensors and verify ready/finiteness after load.
+3. Connect `apply_latent_space` before optimizer construction and run the handler
+   calibration callback before the first step. Resolve normalized raw-channel/scale wiring and cache
+   identity. Preserve file/registry locator hashes when not bundling. Bind inherited
+   adapters/Control to the saved codec identity as well as topology where required.
+4. Exercise actual Full swap train/export/reload/generation/resume, pending gradients,
+   bundled and locator variants, target-channel expansion/contraction and U-Net
+   grids. Then remove API/registry refusals, expose the UI path and update OpenAPI
+   and the implementation census. Official-weight acceptance remains separate.
+
+
+Latest selected regression passes538 Python cases plus6 subtests, including14
+codec-boundary cases; changed files compile and actual API/trainer/native imports
+complete without CUDA initialization. Existing15 Node tests and four TS/TSX syntax
+transpiles pass. Loaded model info exposes optional external packed-channel count
+and pixel stride with matching OpenAPI/frontend types. No new VAE-swap request
+capability is advertised. Owner build/type-check and official-weight acceptance
+remain pending.

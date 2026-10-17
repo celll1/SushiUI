@@ -20853,6 +20853,15 @@ components:
                 type: object
                 additionalProperties: {type: integer, minimum: 0}
           description: Unique loaded parameter objects by DiT and native conditioner/VAE ownership group. Logical bytes are not measured VRAM; buffers and quantization payloads are excluded.
+        packed_latent_channels:
+          type: integer
+          minimum: 1
+          description: MOSS external packed BCHW state width (four times the codec raw channels), distinct from any internal bridge width.
+        latent_pixel_stride:
+          type: integer
+          minimum: 1
+          description: MOSS physical pixels per external packed latent cell. Native FLUX.2 uses 16; an internally equipped normalized codec derives this from its compression. Public VAE swap remains gated until artifact restoration is connected.
+          example: 16
         main_blocks: {type: integer, minimum: 0}
         noise_refiner_blocks: {type: integer, minimum: 0}
         context_refiner_blocks: {type: integer, minimum: 0}

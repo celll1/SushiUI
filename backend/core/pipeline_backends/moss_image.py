@@ -13,12 +13,14 @@ class MossImageMixin:
         self.is_moss_image_model=True
         self.current_model=model_id
         self.current_attention_type='normal'
+        from core.models.moss_image.vae_alignment import latent_geometry
+        packed_channels,stride=latent_geometry(result['transformer'])
         self.current_model_info=dict(type='moss_image',model_type='moss_image',source_type=source_type,
             source=source,is_video=False,is_audio=False,is_v_prediction=False,generation_available=True,
-            latent_channels=result['vae'].config.latent_channels,vae_type='flux2',
+            latent_channels=result['vae'].config.latent_channels,vae_type='aligned' if hasattr(result['transformer'],'vae_latent_bridge') else 'flux2',
             provenance=result.get('provenance'),prediction_type='velocity',noise_process='flow',
             main_blocks=len(result['transformer'].layers),
-            packed_latent_channels=result['transformer'].config.latent_channels)
+            packed_latent_channels=packed_channels,latent_pixel_stride=stride)
 
     def _moss_image_run(self,params,progress_callback=None,step_callback=None,*,init_image=None,mask_image=None):
         from api.error_handlers import ValidationError
@@ -36,8 +38,10 @@ class MossImageMixin:
         if values.get('ref_images'):
             raise ValidationError('MOSS reference generation integration is pending')
         width,height,batch,steps=(values[key] for key in ('width','height','batch_size','steps'))
-        if any(type(value) is not int or value<1 for value in (width,height,batch,steps)) or width%16 or height%16:
-            raise ValidationError('MOSS dimensions/steps/batch must be positive integers; dimensions aligned to16')
+        from core.models.moss_image.vae_alignment import latent_geometry
+        _,stride=latent_geometry(model)
+        if any(type(value) is not int or value<1 for value in (width,height,batch,steps)) or width%stride or height%stride:
+            raise ValidationError(f'MOSS dimensions/steps/batch must be positive integers; dimensions aligned to {stride}')
         seed=values['seed']
         if type(seed) is not int or not -1<=seed<2**63:raise ValidationError('Invalid MOSS seed')
         if seed==-1:seed=random.SystemRandom().randrange(2**31)
@@ -77,7 +81,7 @@ class MossImageMixin:
             topology=getattr(model,'_residual_unet_spec',None)
             if topology is not None:
                 from core.rewiring.spec import digest,preview_plan
-                try:preview_plan(topology,height//16,width//16)
+                try:preview_plan(topology,height//stride,width//stride)
                 except ValueError as exc:raise ValidationError(str(exc)) from exc
                 params['dit_rewiring_actual']=dict(spec=topology,spec_sha256=digest(topology),kv_cache=False)
             else:params.pop('dit_rewiring_actual',None)
@@ -156,7 +160,12 @@ class MossImageMixin:
     def _generate_outpaint_moss_image(self,params,input_image,progress_callback=None,step_callback=None):
         from api.param_defaults import OUTPAINT_DEFAULTS
         from core.inference.outpaint_utils import build_outpaint_canvas,build_outpaint_mask
-        canvas,placed,rect=build_outpaint_canvas(input_image,params,align=16)
+        from core.models.moss_image.vae_alignment import latent_geometry
+        from core.models.moss_image.residual_unet import spatial_alignment
+        model=self.moss_image_components['transformer']
+        _,stride=latent_geometry(model)
+        ah,aw=spatial_alignment(model)
+        canvas,placed,rect=build_outpaint_canvas(input_image,params,align=stride*math.lcm(ah,aw))
         mask=build_outpaint_mask(canvas.size,rect,params.get('mask_blur',OUTPAINT_DEFAULTS['mask_blur']))
         work={**params,'width':canvas.width,'height':canvas.height,'mask_blur':0}
         images,seed,ancestral=self._moss_image_run(work,progress_callback,step_callback,init_image=canvas,mask_image=mask)

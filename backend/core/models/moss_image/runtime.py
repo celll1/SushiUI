@@ -14,8 +14,10 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
                    slg_layers, slg_scale, slg_start, slg_stop, source=None,
                    strength=None, mask=None, progress=None, cancel_check=None, before_step=None,
                    control=None,control_images=None,control_strength=1.0):
-    if any(type(value) is not int or value < 1 for value in (height,width,steps)) or height%16 or width%16:
-        raise ValueError('MOSS dimensions/steps must be positive integers; dimensions aligned to16')
+    from .vae_alignment import latent_geometry
+    channels,stride=latent_geometry(model)
+    if any(type(value) is not int or value < 1 for value in (height,width,steps)) or height%stride or width%stride:
+        raise ValueError(f'MOSS dimensions/steps must be positive integers; dimensions aligned to {stride}')
     if isinstance(cfg,bool) or not isinstance(cfg,(int,float)) or not math.isfinite(cfg) or cfg<0:
         raise ValueError('MOSS CFG must be finite and nonnegative')
     if not math.isfinite(slg_scale) or slg_scale<0 or not 0<=slg_start<=slg_stop<=1:
@@ -25,7 +27,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
     device=positive.device
     control_kwargs={} if control is None and control_images is None else dict(
         control=control,control_images=control_images,control_strength=control_strength)
-    shape=(positive.shape[0],model.config.latent_channels,height//16,width//16)
+    shape=(positive.shape[0],channels,height//stride,width//stride)
     if cfg!=1 and negative is None:
         raise ValueError('MOSS CFG requires negative conditioning')
     if cancel_check is None:

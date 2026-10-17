@@ -27,9 +27,11 @@ def generate_sample(trainer, ctx):
     modes=[(child,child.training) for module in modules for child in module.modules()]
     device=torch.device(trainer.device)
     rng_devices=[device.index if device.index is not None else torch.cuda.current_device()] if device.type=='cuda' else []
+    from .vae_alignment import latent_geometry
+    _,stride=latent_geometry(trainer.transformer)
     ah,aw=spatial_alignment(trainer.transformer)
-    width=((ctx.width+16*aw-1)//(16*aw))*16*aw
-    height=((ctx.height+16*ah-1)//(16*ah))*16*ah
+    width=((ctx.width+stride*aw-1)//(stride*aw))*stride*aw
+    height=((ctx.height+stride*ah-1)//(stride*ah))*stride*ah
     def cancelled():trainer._check_stop_requested()
     def progress(index,total,_clean):
         cancelled()

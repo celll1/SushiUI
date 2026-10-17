@@ -240,6 +240,8 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
                 encoder_attention_mask=None, return_dict=True, skip_layers=None,
                 control=None,control_images=None,control_strength=1.0):
         skip_layers = _validate_skip_layers(skip_layers, len(self.layers))
+        from core.models.moss_image.vae_alignment import input_boundary,output_boundary
+        hidden_states,codec_context=input_boundary(self,hidden_states,timestep)
         if hidden_states.ndim != 4 or hidden_states.shape[1] != self.config.latent_channels:
             raise ValueError('hidden_states must be [B, latent_channels, H, W].')
         batch, _, height, width = hidden_states.shape
@@ -292,7 +294,7 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
             x = x * (1 + head[index:index + 1, 1, None]) + head[index:index + 1, 0, None]
             x = self.final_linear_video(x.to(_activation_dtype(self.final_linear_video)))
             outputs.append(x.transpose(1, 2).reshape(1, -1, height, width))
-        sample = torch.cat(outputs)
+        sample = output_boundary(self,torch.cat(outputs),codec_context)
         return Transformer2DModelOutput(sample=sample) if return_dict else (sample,)
 
 

@@ -29,9 +29,9 @@ class MossImageControl(nn.Module):
     @property
     def artifact_format(self):return UNET_FORMAT if self.topology is not None else FORMAT
 
-    def encode(self,images,*,batch,height,width):
-        if images is None or images.ndim!=4 or images.shape[:2]!=(batch,3) or images.shape[-2:]!=(height*16,width*16):
-            raise ValueError('MOSS Control requires aligned RGB [B,3,H*16,W*16] conditions')
+    def encode(self,images,*,batch,height,width,pixel_stride=16):
+        if images is None or images.ndim!=4 or images.shape[:2]!=(batch,3) or images.shape[-2:]!=(height*pixel_stride,width*pixel_stride):
+            raise ValueError(f'MOSS Control requires aligned RGB [B,3,H*{pixel_stride},W*{pixel_stride}] conditions')
         if not torch.isfinite(images).all() or torch.any((images<0)|(images>1)):
             raise ValueError('MOSS Control conditions must be finite in [0,1]')
         reference=next(self.parameters())
@@ -104,8 +104,8 @@ class MossControlStack(nn.Module):
 
     def set_step(self,index,total):self.position=1000*index/total
 
-    def encode(self,images,*,batch,height,width):
-        return [control.encode(image,batch=batch,height=height,width=width)
+    def encode(self,images,*,batch,height,width,pixel_stride=16):
+        return [control.encode(image,batch=batch,height=height,width=width,pixel_stride=pixel_stride)
             if entry['start']<=self.position<entry['end'] and entry['strength'] else None
             for control,image,entry in zip(self.controls,images,self.entries)]
 
@@ -134,4 +134,5 @@ def validate_control(model,control,images,strength,height,width,batch):
         raise ValueError('MOSS Control strength must be finite and nonnegative')
     if next(control.parameters()).device!=next(model.parameters()).device:
         raise ValueError('MOSS Control and DiT must reside on the same device')
-    return control.encode(images,batch=batch,height=height,width=width)
+    from .vae_alignment import latent_geometry
+    return control.encode(images,batch=batch,height=height,width=width,pixel_stride=latent_geometry(model)[1])

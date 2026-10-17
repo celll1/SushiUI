@@ -495,6 +495,8 @@ export interface ModelInfo {
   // Latent channels the loaded model runs with (GET /models/current). The
   // architecture's own count unless the checkpoint declares a swapped VAE.
   latent_channels?: number | null;
+  packed_latent_channels?: number;
+  latent_pixel_stride?: number;
   // The four below are present only when the loaded checkpoint declares a VAE
   // that is not the architecture's own. struct_native answers "same latent
   // shape", identity_native "same VAE weights": a fine-tuned copy of the

@@ -9,9 +9,18 @@ from core.models.components.vae_registry import normalize, denormalize, _pack_2x
 from core.models.components.wiring import FLUX2_WIRING
 
 
+def codec_stride(vae):
+    from core.models.components.latent_adapter import NormalizedImageVAE
+    return vae.spatial_scale_factor*2 if isinstance(vae,NormalizedImageVAE) else 16
+
+
 def pack_latents(raw, vae):
     if raw.ndim != 4 or raw.shape[-2] % 2 or raw.shape[-1] % 2:
         raise ValueError('MOSS VAE latents must be [B,C,H,W] with even H/W')
+    from core.models.components.latent_adapter import NormalizedImageVAE
+    if isinstance(vae,NormalizedImageVAE):
+        if raw.shape[1]!=vae.config.latent_channels:raise ValueError('MOSS normalized codec channel mismatch')
+        return _pack_2x2(raw)
     if raw.shape[1] * 4 != vae.bn.running_mean.numel():
         raise ValueError('MOSS VAE channels do not match packed normalization statistics')
     return _pack_2x2(normalize(raw, vae, FLUX2_WIRING))
@@ -20,14 +29,19 @@ def pack_latents(raw, vae):
 def unpack_latents(packed, vae):
     if packed.ndim != 4 or packed.shape[1] % 4:
         raise ValueError('MOSS packed latents must be [B,4C,H,W]')
+    from core.models.components.latent_adapter import NormalizedImageVAE
+    if isinstance(vae,NormalizedImageVAE):
+        if packed.shape[1]!=4*vae.config.latent_channels:raise ValueError('MOSS normalized codec channel mismatch')
+        return _unpack_2x2(packed)
     if packed.shape[1] != vae.bn.running_mean.numel():
         raise ValueError('MOSS packed channels do not match VAE statistics')
     return denormalize(_unpack_2x2(packed), vae, FLUX2_WIRING)
 
 
 def encode_images(vae, images, *, generator=None, sample=True):
-    if images.ndim != 4 or images.shape[1] != 3 or any(size % 16 for size in images.shape[-2:]):
-        raise ValueError('MOSS images must be [B,3,H,W], aligned to16 pixels')
+    stride=codec_stride(vae)
+    if images.ndim != 4 or images.shape[1] != 3 or any(size % stride for size in images.shape[-2:]):
+        raise ValueError(f'MOSS images must be [B,3,H,W], aligned to {stride} pixels')
     distribution = vae.encode(images.to(dtype=vae.dtype)).latent_dist
     raw = distribution.sample(generator=generator) if sample else distribution.mode()
     return pack_latents(raw, vae)

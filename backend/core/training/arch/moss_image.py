@@ -21,7 +21,8 @@ class MossImageArchHandler(ArchHandler):
         if trainer is not None and hasattr(trainer,'wiring'):self.wiring=trainer.wiring
 
     def validate_runtime_latent(self,trainer,value):
-        if value.ndim!=4 or value.shape[0]!=1 or value.shape[1]!=trainer.transformer.config.latent_channels:
+        from core.models.moss_image.vae_alignment import latent_geometry
+        if value.ndim!=4 or value.shape[0]!=1 or value.shape[1]!=latent_geometry(trainer.transformer)[0]:
             raise ValueError('MOSS runtime latents must match the packed BCHW model channels')
 
     def lora_adapter_class(self):

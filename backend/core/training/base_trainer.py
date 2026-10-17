@@ -15177,8 +15177,9 @@ class BaseTrainer(ABC):
         if getattr(self, 'is_moss_image', False):
             import math
             from core.models.moss_image.residual_unet import spatial_alignment
+            from core.models.moss_image.vae_alignment import latent_geometry
             h,w=spatial_alignment(self.transformer)
-            alignment *= math.lcm(h,w)
+            alignment = latent_geometry(self.transformer)[1]*math.lcm(h,w)
         if getattr(self, "is_anima", False):
             import math
             from core.models.anima.vae_alignment import generation_token_stride

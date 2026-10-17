@@ -24,7 +24,8 @@ def vae_decode(trainer,latents,**_kwargs):
 
 def train_step(trainer,ctx):
     clean=ctx.latents.to(device=trainer.device,dtype=torch.float32)
-    if clean.ndim!=4 or clean.shape[1]!=trainer.transformer.config.latent_channels:
+    from core.models.moss_image.vae_alignment import latent_geometry
+    if clean.ndim!=4 or clean.shape[1]!=latent_geometry(trainer.transformer)[0]:
         raise ValueError('MOSS training requires packed BCHW latents matching the model')
     if not torch.isfinite(clean).all():raise ValueError('MOSS clean latents must be finite')
     sigma=ctx.timesteps

@@ -76,6 +76,8 @@ def export_moss_full_checkpoint(checkpoint,output_dir,*,overwrite=False):
         model=MOSSImageTransformer(**config)
         install(model,read_declaration(metadata));restore_topology(model,read_checkpoint_metadata(metadata))
         install_from_metadata(model,metadata,read_vae_declaration(metadata),state_dict=refiner_state,quant_layers=packed)
+        from core.models.moss_image.partition_global import install as install_global
+        install_global(model,metadata)
     expected={key:tuple(value.shape) for key,value in model.state_dict().items()}
     actual={key:tuple(value['shape']) for key,value in headers.items()
         if not key.startswith(('text_encoder.','vae.')) and not key.endswith(('.weight_scale','.comfy_quant'))}

@@ -177,10 +177,12 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
         metadata.update(text_metadata)
         from core.models.moss_image.execution import metadata_for as execution_metadata
         metadata.update(execution_metadata(model))
+        from core.models.moss_image.partition_global import metadata_for as global_metadata
+        metadata.update(global_metadata(model))
         writer=ShardWriter(str(output_path),metadata,DEFAULT_EXPORT_SHARD_BYTES)
         try:
             for key,value in model.state_dict().items():
-                dtype=self.trainer.output_dtype if value.is_floating_point() and key!='rope.bands' and not key.endswith('.weight_scale') and not key.startswith(('rewiring_preservation.','latent_detail_refiner.')) else value.dtype
+                dtype=self.trainer.output_dtype if value.is_floating_point() and key!='rope.bands' and not key.endswith('.weight_scale') and not key.startswith(('rewiring_preservation.','latent_detail_refiner.','moss_partition_global_adapter.')) else value.dtype
                 writer.add(key,value.detach().to(device='cpu',dtype=dtype,copy=True).contiguous())
             if text_metadata:
                 for key,value in self.trainer.text_encoder.state_dict().items():

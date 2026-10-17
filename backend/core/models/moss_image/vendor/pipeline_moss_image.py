@@ -1,4 +1,4 @@
-# Modified by SushiUI: packed runtime seams, tile coordinates and full-KV query chunks.
+# Modified by SushiUI: packed runtime, global summaries, tile coordinates and query chunks.
 """MOSSImage modeling and text-to-image pipeline (no Motor/TorchTitan imports).
 
 Dependencies: torch>=2.9, diffusers>=0.38, transformers>=5.3, safetensors,
@@ -250,10 +250,10 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
 
     def forward(self, hidden_states, timestep, encoder_hidden_states,
                 encoder_attention_mask=None, return_dict=True, skip_layers=None,
-                control=None,control_images=None,control_strength=1.0,nag=None,partition=None):
+                control=None,control_images=None,control_strength=1.0,nag=None,partition=None,full_canvas=None):
         if getattr(self, 'latent_detail_refiner', None) is None:
             return self._forward_base(hidden_states,timestep,encoder_hidden_states,
-                encoder_attention_mask,return_dict,skip_layers,control,control_images,control_strength,nag,partition=partition)
+                encoder_attention_mask,return_dict,skip_layers,control,control_images,control_strength,nag,partition=partition,**({} if full_canvas is None else dict(full_canvas=full_canvas)))
         if partition is not None:raise ValueError("MOSS partition forward does not support a local refiner")
         from core.models.moss_image.local_refiner import validate_execution,base_context,refine
         validate_execution(self,skip_layers=skip_layers,control=control,nag=nag)
@@ -267,7 +267,7 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
 
     def _forward_base(self, hidden_states, timestep, encoder_hidden_states,
                 encoder_attention_mask=None, return_dict=True, skip_layers=None,
-                control=None,control_images=None,control_strength=1.0,nag=None,*,_refiner_features=None,partition=None):
+                control=None,control_images=None,control_strength=1.0,nag=None,*,_refiner_features=None,partition=None,full_canvas=None):
         skip_layers = _validate_skip_layers(skip_layers, len(self.layers))
         from core.models.moss_image.vae_alignment import input_boundary,output_boundary
         hidden_states,codec_context=input_boundary(self,hidden_states,timestep)
@@ -276,6 +276,8 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
         if partition is not None and (codec_context is not None or getattr(self,"_residual_unet_spec",None) is not None or nag is not None):
             raise ValueError("MOSS partition forward requires native topology and codec without NAG")
         batch, _, height, width = hidden_states.shape
+        from core.models.moss_image.partition_global import residual as global_residual
+        global_features=global_residual(self,hidden_states,partition,full_canvas)
         from core.models.moss_image.control import validate_control
         control_features=validate_control(self,control,control_images,control_strength,height,width,batch)
         if encoder_hidden_states.ndim != 3 or encoder_hidden_states.shape[0] != batch:
@@ -309,6 +311,7 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
             video = hidden_states[index:index + 1].flatten(2).transpose(1, 2)
             if nag is not None:video=video.expand(2,-1,-1)
             video = self.video_embedder(video.to(_activation_dtype(self.video_embedder)).contiguous())
+            if global_features is not None:video=video+global_features[index:index+1].to(video.dtype)
             # Match the reference activation dtype under fp32 weights + autocast.
             rope_kwargs={} if partition is None else dict(partition=partition)
             rope = self.rope(height, width, context.shape[1], hidden_states.device,**rope_kwargs).to(video.dtype)

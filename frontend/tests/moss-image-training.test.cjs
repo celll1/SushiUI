@@ -295,7 +295,7 @@ test('MOSS ReLoRA accumulation setting survives preset and request transport',()
 });
 
 
-test('MOSS partition options survive presets and requests without exposing global summaries',()=>{
+test('MOSS partition options retain presets and guard unsupported global-summary methods',()=>{
   const values={dit_partition_training_enabled:true,dit_partition_mode:'fixed',dit_partition_fixed_count:4,
     dit_partition_halo_tokens:1,dit_partition_seed:37,dit_partition_profile:true,dit_partition_full_frame_max_tokens:64,
     dit_partition_split_ratio_min:.3,dit_partition_split_ratio_max:.7,dit_partition_gradient_checkpointing_blocks:2};
@@ -304,7 +304,7 @@ test('MOSS partition options survive presets and requests without exposing globa
   const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
   assert.ok(form.includes('isAnimaModel(baseModelPath) || isMossImageModel'));
   assert.ok(form.includes('MOSS counts packed latent H × W tokens'));
-  assert.ok(form.includes('MOSS global-summary adapters are unavailable.'));
+  assert.ok(form.includes('MOSS global summaries currently require native Full partition training.'));
   assert.ok(form.includes('max={isMingImageModel || isMossImageModel ? undefined'));
   assert.ok(form.includes('step={isMossImageModel ? 1 : 2}'));
 });
@@ -333,4 +333,16 @@ test('MOSS full-KV query chunks survive presets and request transport and have v
   assert.ok(form.includes('{(isQwenImage21Model || isMingImageModel || isMossImageModel) && ('));
   assert.ok(form.includes('MOSS applies this to caption and joint attention.'));
   assert.ok(form.includes('params.qwen_full_kv_query_chunk_tokens ?? DEFAULT_PARAMS.qwen_full_kv_query_chunk_tokens'));
+});
+
+
+test('MOSS native Full global summaries retain all controls and explain full-frame restoration',()=>{
+  const values={dit_partition_global_adapter_enabled:true,dit_partition_global_rank:4,dit_partition_global_tokens:3};
+  for(const [key,value] of Object.entries(values)){
+    assert.equal(params.presetConfigToParams(values)[key],value);
+    assert.equal(params.passThroughParams(values)[key],value);
+  }
+  const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+  assert.ok(form.includes('(!isMossImageModel || trainingMethod === "full_finetune")'));
+  assert.ok(form.includes('MOSS saves FP32 summary weights in Full checkpoints'));
 });

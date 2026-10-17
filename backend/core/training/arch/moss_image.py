@@ -64,6 +64,9 @@ class MossImageArchHandler(ArchHandler):
         from core.models.moss_image.attention import query_chunk_recipe
         query_chunks=query_chunk_recipe(config)
         if query_chunks is not None:value=dict(value or {},full_kv_query_chunks=query_chunks)
+        from core.models.moss_image.partition_global import metadata_for as global_metadata
+        global_record=global_metadata(getattr(trainer,'transformer',None))
+        if global_record:value=dict(value or {},partition_global=global_record)
         return value
 
     pixel_align=16

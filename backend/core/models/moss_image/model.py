@@ -113,7 +113,7 @@ def read_weight_state(entry, *, dtype, key_filter=None):
                         raise ValueError(f"Unsupported MOSS-Image floating codes: {key}")
                     if not torch.isfinite(tensor).all():
                         raise ValueError(f"Nonfinite MOSS-Image tensor: {key}")
-                    if not key.endswith(".weight_scale") and key != "rope.bands" and not key.startswith(("rewiring_preservation.", "latent_detail_refiner.")):
+                    if not key.endswith(".weight_scale") and key != "rope.bands" and not key.startswith(("rewiring_preservation.", "latent_detail_refiner.", "moss_partition_global_adapter.")):
                         tensor = tensor.to(dtype=dtype)
                 state[key] = tensor
     if weight_map is not None and set(state) != {key for key in weight_map if key_filter is None or key_filter(key)}:
@@ -170,8 +170,12 @@ def load_transformer(path, *, dtype=torch.bfloat16, device="cpu"):
     restore_topology(model,read_checkpoint_metadata(metadata))
     from .local_refiner import install_from_metadata
     install_from_metadata(model,metadata,codec,state_dict=state,quant_layers=quant_layers)
+    from .partition_global import install as install_global
+    install_global(model,metadata)
     swap_linears_to_convrot_int8(model, state, quant_layers, dtype)
     model.load_state_dict(state, strict=True, assign=True)
+    from .partition_global import validate_loaded as validate_global
+    validate_global(model)
     from .execution import restore as restore_execution
     restore_execution(model,metadata)
     from core.rewiring.provenance import restore_record,read_checkpoint_metadata as read_initialization

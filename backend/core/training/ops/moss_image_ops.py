@@ -193,6 +193,8 @@ def load_components(trainer):
     trainer.wiring=MossImageArchHandler(None).resolve_wiring(trainer)
     from core.models.moss_image.local_refiner import configure_training as configure_refiner
     configure_refiner(trainer)
+    from core.models.moss_image.partition_global import configure_training as configure_global
+    configure_global(trainer)
     for name in ('transformer','text_encoder','vae'):getattr(trainer,name).requires_grad_(False).eval()
     trainer.layer_offload_conductor=None
     setup_attention_backend(trainer)

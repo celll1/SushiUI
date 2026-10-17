@@ -3,9 +3,7 @@ import math
 from api.param_defaults import TRAINING_DEFAULTS as D
 
 # These controls have no consumer in the native MOSS loss or component stack.
-UNCONNECTED_FLAGS=('train_image_encoder','train_vision_encoder','use_reference_images',
-    'dit_partition_global_adapter_enabled',
-    'qwen_partition_global_adapter_enabled')
+UNCONNECTED_FLAGS=('train_image_encoder','train_vision_encoder','use_reference_images')
 
 
 def artifact_topology(path):
@@ -34,6 +32,8 @@ def preflight_training(config,*,method):
     method='full_finetune' if method=='full' else method
     from .cfg_null import validate_sigma_schedule
     validate_sigma_schedule(config)
+    from .partition_global import validate as validate_global
+    validate_global(config,method)
     from core.training.concept_batch_order import ConceptOrderConfig
     from core.training.concept_support import validate_concept_order
     concept=ConceptOrderConfig.parse(config.get('concept_batch_order'))
@@ -60,6 +60,13 @@ def preflight_training(config,*,method):
     if method!='lora' and not text_control and (algorithm!='lora' or decompose):
         raise ValueError('MOSS extended adapter algorithms require LoRA training, not Full/ReLoRA/Control')
     path=config.get('base_model_path') or config.get('model_path')
+    if path:
+        from pathlib import Path
+        from .model import _package_files
+        from core.models.common.single_file_format import read_metadata
+        from .partition_global import preflight_source
+        _,shape,entry=_package_files(Path(path))
+        preflight_source(config,read_metadata(str(entry)),shape)
     if decompose and not text_control and path and (config.get('train_unet',D['train_unet']) or config.get('train_adapter') is True):
         from .relora import artifact_is_packed
         if artifact_is_packed(path):

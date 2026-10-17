@@ -114,6 +114,10 @@ class Execution:
         trainer._moss_partition_last_receipt=dict(format='moss-partition-receipt-v1',full_shape=list(states.shape[-2:]),
             attention_scope='tile_joint_caption',regions=[dict(core=[r.core.top,r.core.left,r.core.bottom,r.core.right],
                 input=[r.input.top,r.input.left,r.input.bottom,r.input.right]) for r in self.plan.regions])
+        global_adapter=getattr(self.model,'moss_partition_global_adapter',None)
+        if global_adapter is not None:
+            trainer._moss_partition_last_receipt.update(attention_scope='tile_joint_caption_with_full_canvas_summaries',
+                global_summary=global_adapter.declaration())
         from .repa import current_capture
         self.repa=current_capture(self.model) is not None
         self.profile=value(trainer.config,'profile')
@@ -146,7 +150,8 @@ class Execution:
         with partition_scope(self.model,self.trainer.config),capture(self.model,len(states),self.repa) as tap:
             prediction=self.trainer.transformer(_crop(states,region.input),times,text,mask,
                 control=self.control,control_images=None if images is None else _crop(images,region.input,16),
-                control_strength=self.strength,partition=Coordinates(self.plan.full_height,self.plan.full_width,region.input)).sample.float()
+                control_strength=self.strength,partition=Coordinates(self.plan.full_height,self.plan.full_width,region.input),
+                **({} if not hasattr(self.model,'moss_partition_global_adapter') else dict(full_canvas=states))).sample.float()
         feature=take_repa_tap(self.trainer) if self.repa else prediction.new_empty(0)
         if self.repa and tap.grid!=(region.input.height,region.input.width):raise ValueError('MOSS partition REPA grid disagrees with native tokens')
         return prediction,feature

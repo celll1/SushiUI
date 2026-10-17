@@ -28,7 +28,7 @@ VERIFIED={'dit_gradient_checkpointing_blocks','moss_image_max_sequence_length','
 
 def classify(key):
     if key in {'train_text_encoder','text_encoder_lr'}:
-        return 'conditional_text_encoder','LoRA method: Qwen language Linear adapters, TE-only or joint DiT/caption training; independent text_encoder_lr and live encoding. Floating LoRA/LoHa/LoKr/DoRA and packed additive variants, BF16 checkpointing, ordinary/MNT2/GAS4 continuation, fresh stop-gradient null teacher and reversible generation verified on CPU. Frozen base/tokenizer/scope/precision are bound at resume; vision/embeddings/norms remain frozen. Full/ReLoRA/Control TE ownership and dynamic TE generation step windows remain refused; GPU and owner UI acceptance pending.'
+        return 'conditional_text_encoder','LoRA method: Qwen language Linear adapters, TE-only or joint DiT/caption training; independent text_encoder_lr and live encoding. Floating LoRA/LoHa/LoKr/DoRA and packed additive variants, BF16 checkpointing, ordinary/MNT2/GAS4 continuation, fresh stop-gradient null teacher and reversible generation verified on CPU. Frozen base/tokenizer/scope/precision are bound at resume; vision/embeddings/norms remain frozen. Generation step windows pre-encode unique TE states on CPU storage before DiT residency and switch positive/negative/NAG features at shared rounded inclusive boundaries; cache banks invalidate on state changes. Full/ReLoRA/Control TE ownership remains refused; GPU and owner UI acceptance pending.'
     if key in {'text_encoder_1_lr','text_encoder_2_lr'}:
         return 'not_applicable','MOSS has one Qwen conditioner; use text_encoder_lr rather than CLIP-specific per-encoder rates.'
     if key.startswith('latent_refiner'):

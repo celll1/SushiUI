@@ -12,13 +12,13 @@ from .vendor.pipeline_moss_image import _validate_skip_layers
 def sample_latents(model, scheduler, positive, positive_mask, *, negative, negative_mask,
                    height, width, steps, cfg, generator, uncond_skip_layers,
                    slg_layers, slg_scale, slg_start, slg_stop, source=None,
-                   strength=None, mask=None, progress=None, cancel_check=None, before_step=None,
+                   strength=None, mask=None, progress=None, cancel_check=None, before_step=None,conditioning_at_step=None,
                    control=None,control_images=None,control_strength=1.0,
                    sampler=None,schedule_type=None,ancestral_generator=None,receipt=None,guidance=None,nag=None,nag_negative=None,nag_negative_mask=None,cache_params=None):
     from api.param_defaults import GENERATION_DEFAULTS as D
     from .inference_cache import normalize as normalize_caches,TrajectoryCache
     cache_options=normalize_caches(cache_params,depth=len(model.layers))
-    from .sampling import validate_sampling,prepare_schedule,make_solver
+    from .sampling import validate_sampling,prepare_schedule,make_solver,schedule_start
     sampler=D['sampler'] if sampler is None else sampler
     schedule_type=D['schedule_type'] if schedule_type is None else schedule_type
     validate_sampling(sampler,schedule_type)
@@ -67,7 +67,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
         raise ValueError('MOSS mask/strength requires source latents')
     noise=randn_tensor(shape,generator=generator,device=device,dtype=torch.float32)
     prepare_schedule(scheduler,steps,device,schedule_type)
-    start=0 if source is None else min(len(scheduler.timesteps)-1,int(len(scheduler.timesteps)*(1-strength)))
+    start=schedule_start(scheduler,None if source is None else strength)
     times=scheduler.timesteps[start:]
     sigmas=scheduler.sigmas[start:]
     if start:
@@ -120,6 +120,11 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
         for index,time in enumerate(times):
             cancel_check()
             revision=before_step(index,len(times)) if before_step is not None else None
+            if conditioning_at_step is not None:
+                rows=conditioning_at_step(index,len(times))
+                positive,positive_mask=rows["positive"],rows["positive_mask"]
+                negative,negative_mask=rows.get("negative"),rows.get("negative_mask")
+                nag_negative,nag_negative_mask=rows.get("nag_negative"),rows.get("nag_negative_mask")
             caches.step(index,revision)
             fraction=(start+index)/len(scheduler.timesteps)
             active=slg_start<=fraction<slg_stop

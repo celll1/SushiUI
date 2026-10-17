@@ -197,7 +197,7 @@ def test_te_resume_refuses_changed_frozen_dependencies(tmp_path,mutation):
     with pytest.raises(ValueError,match='same frozen base and tokenizer'):owner(tmp_path,tmp_path/'run',resume='latest')
 
 
-def test_te_windows_and_missing_component_are_refused_before_mutation(tmp_path):
+def test_te_windows_load_and_missing_component_is_refused_before_mutation(tmp_path):
     from core.models.moss_image.lora import component,make_session
     from core.models.moss_image.text_adapters import component as text_component
     from core.models.moss_image.topology_adapter import load_session
@@ -207,9 +207,9 @@ def test_te_windows_and_missing_component_are_refused_before_mutation(tmp_path):
     before=deepcopy(te.state_dict())
     with pytest.raises(ValueError,match='loaded text encoder'):
         load_session(make_session(lambda value:value,lambda *a:None),[dict(path=str(path))],model,component(model))
-    from core.adapters import AdapterRefusal
-    with pytest.raises(AdapterRefusal,match='full step range'):
-        load_session(make_session(lambda value:value,lambda *a:None),[dict(path=str(path),step_range=[0,500])],model,component(model),[text_component(te)])
+    session=make_session(lambda value:value,lambda *a:None)
+    load_session(session,[dict(path=str(path),step_range=[0,500])],model,component(model),[text_component(te)])
+    session.release()
     assert all(torch.equal(value,te.state_dict()[key]) for key,value in before.items())
 
 

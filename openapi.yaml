@@ -23404,7 +23404,11 @@ components:
           default: [0, 1000]
           description: >-
             Denoise-progress window (0-1000) this adapter is active over.
-            Honoured on the SD1.5/SDXL diffusers path.
+            Honoured on the SD1.5/SDXL diffusers path and MOSS DiT/text components.
+            MOSS pre-encodes each distinct enabled text-adapter state, switches
+            positive/negative/NAG features together and invalidates inference
+            caches at state changes. Bounds are integer-rounded and inclusive
+            over the executed steps, including strength-truncated image edits.
           example: [0, 1000]
         adapter_type:
           type: string

@@ -60,9 +60,6 @@ def prepare_file(file):
     if file.metadata.get('moss_lora_layout','paths-v1') not in ('paths-v1','paths-v2'):
         raise AdapterIncompatible('Unsupported MOSS adapter target layout')
     groups=normalise_lora_state_dict(file.tensors)
-    if (any(path.startswith('text_encoder.') for path in groups) and file.apply_to_text_encoder
-            and file.step_range is not None and tuple(file.step_range)!=(0,1000)):
-        raise AdapterIncompatible('MOSS TE adapters require a full step range for one-shot prompt encoding')
     allowed=set(groups)|{block_name(path) for path in groups}
     for key,value in file.unet_layer_weights.items():
         if key not in allowed or isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value):

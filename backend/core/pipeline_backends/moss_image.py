@@ -29,7 +29,7 @@ class MossImageMixin:
     def _moss_image_run(self,params,progress_callback=None,step_callback=None,*,init_image=None,mask_image=None):
         from api.error_handlers import ValidationError
         from api.param_defaults import image_defaults_for_arch
-        from core.models.moss_image.conditioning import encode_prompts,encode_images,decode_latents
+        from core.models.moss_image.conditioning import encode_images,decode_latents
         from core.models.moss_image.options import normalize_options
         from core.models.moss_image.model import MOSSImageScheduler
         from core.models.moss_image.runtime import sample_latents
@@ -137,23 +137,21 @@ class MossImageMixin:
             if values['vae_tiling']:vae.enable_tiling()
             else:vae.disable_tiling()
             te_device='cpu' if values['cpu_text_encoding'] else device
-            te.to(te_device)
-            positive,positive_mask=encode_prompts(te,components['tokenizer'],[values['prompt']]*batch,
-                device=te_device,max_sequence_length=options['max_sequence_length'])
-            negative,negative_mask=None,None
-            if needs_negative(cfg,guidance):
-                cancel()
-                negative,negative_mask=encode_prompts(te,components['tokenizer'],[values['negative_prompt']]*batch,
-                    device=te_device,max_sequence_length=options['max_sequence_length'])
-            nag_negative,nag_negative_mask=None,None
-            if nag_enabled(nag):
-                cancel()
-                nag_negative,nag_negative_mask=encode_prompts(te,components['tokenizer'],[nag['nag_negative_prompt'] or values['negative_prompt']]*batch,
-                    device=te_device,max_sequence_length=options['max_sequence_length'])
-            te.to('cpu')
-            if nag_negative is not None:nag_negative,nag_negative_mask=nag_negative.to(device),nag_negative_mask.to(device)
-            positive,positive_mask=positive.to(device),positive_mask.to(device)
-            if negative is not None:negative,negative_mask=negative.to(device),negative_mask.to(device)
+            from core.models.moss_image.conditioning_timeline import ConditioningTimeline
+            from core.models.moss_image.sampling import prepare_schedule,schedule_start
+            scheduler=MOSSImageScheduler(shift=options['shift'])
+            prepare_schedule(scheduler,steps,'cpu',values['schedule_type'])
+            total=len(scheduler.timesteps)-schedule_start(scheduler,None if init_image is None else strength)
+            prompts={'positive':[values['prompt']]*batch}
+            if needs_negative(cfg,guidance):prompts['negative']=[values['negative_prompt']]*batch
+            if nag_enabled(nag):prompts['nag_negative']=[nag['nag_negative_prompt'] or values['negative_prompt']]*batch
+            conditioning=ConditioningTimeline(session,te,components['tokenizer'],prompts,steps=total,
+                te_device=te_device,device=device,max_sequence_length=options['max_sequence_length'],cancel=cancel)
+            params['moss_image_actual']['text_conditioning']=conditioning.receipt()
+            rows=conditioning(0,total)
+            positive,positive_mask=rows['positive'],rows['positive_mask']
+            negative,negative_mask=rows.get('negative'),rows.get('negative_mask')
+            nag_negative,nag_negative_mask=rows.get('nag_negative'),rows.get('nag_negative_mask')
             source,mask=None,None
             if init_image is not None:
                 cancel()
@@ -172,7 +170,6 @@ class MossImageMixin:
             conductor=setup_generation_block_swap(model,swap_settings,device)
             if conductor is None:model.to(device)
             if control is not None:control.to(device)
-            scheduler=MOSSImageScheduler(shift=options['shift'])
             def progress(index,total,clean):
                 flat=clean.flatten(2).transpose(1,2)
                 if progress_callback is not None:progress_callback(index,total,flat,None,flat)
@@ -190,7 +187,7 @@ class MossImageMixin:
                 uncond_skip_layers=options['uncond_skip_layers'],slg_layers=options['slg_layers'],
                 slg_scale=options['slg_scale'],slg_start=options['slg_start'],slg_stop=options['slg_stop'],
                 source=source,strength=strength,mask=mask,progress=progress,cancel_check=cancel,
-                before_step=before_step,**extra)
+                before_step=before_step,conditioning_at_step=conditioning,**extra)
             finish_swap()
             model.to('cpu')
             cancel()

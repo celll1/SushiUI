@@ -68,3 +68,8 @@ Structured counts, test selection and the excluded census source identities are
 in the verification receipt（非公開証跡）. No official
 Qwen weights were trained in this CPU acceptance matrix. Dataset convergence,
 GPU memory/speed and full-size prompt quality remain unaccepted.
+
+
+The later [text-window acceptance](MOSS_IMAGE_TEXT_WINDOWS_2026_10.md) supersedes
+this audit's full-step-only generation boundary. Its training-method ownership
+boundaries remain unchanged.

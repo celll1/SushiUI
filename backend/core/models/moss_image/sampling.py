@@ -34,6 +34,10 @@ def prepare_schedule(native,steps,device,schedule):
     native.num_inference_steps=len(positive)
 
 
+def schedule_start(scheduler,strength):
+    return 0 if strength is None else min(len(scheduler.timesteps)-1,int(len(scheduler.timesteps)*(1-strength)))
+
+
 def make_solver(native,sampler,start):
     if sampler in ('euler','euler_a','heun'):return None
     from diffusers import DPMSolverMultistepScheduler,DPMSolverSinglestepScheduler,UniPCMultistepScheduler

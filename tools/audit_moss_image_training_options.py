@@ -50,9 +50,11 @@ def classify(key):
     if key in {'sample_sampler','sample_schedule_type'}:
         return 'conditional_sampling','Native Euler/uniform preserved; Euler a, Heun, DPM++ 2M/SDE and UniPC plus native-snapped Karras/exponential. Preview sgm_uniform aliases native uniform. Per-image grids/counts are saved; RNG is isolated. Other algorithms remain pending.'
     if key in {'sample_'+name for name in ('cfg_schedule_type','cfg_schedule_min','cfg_schedule_max','cfg_schedule_power','cfg_rescale_snr_alpha','dynamic_threshold_percentile','dynamic_threshold_mimic_scale')}:
-        return 'conditional_guidance','Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; all six flow samplers, previews and edited partial starts. NAG remains refused.'
+        return 'conditional_guidance','Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; all six flow samplers, previews and edited partial starts. NAG is covered separately.'
+    if key in {'sample_'+name for name in ('nag_enable','nag_scale','nag_tau','nag_alpha','nag_sigma_end','nag_negative_prompt')}:
+        return 'conditional_nag','Joint image-attention NAG on positive and SLG branches; CFG null unchanged. True-length caption refinement/RoPE and masked padding; native/packed/parent/hybrid execution. Noise/signal sigma cutoff maps to native flow. CPU/CUDA native/packed/parent/hybrid and streaming with LoRA/Control, mutable Full previews/continuation and API/YAML wiring verified. Official-weight quality remains bounded.'
     if key.startswith('sample_'):
-        return 'pending_sample_option','Additional NAG/reference controls are not connected; default/inactive values may be retained.'
+        return 'pending_sample_option','Other preview controls are not connected; default/inactive values may be retained.'
     if key=='vae_dtype':return 'fixed_native','Upstream FLUX.2 VAE is loaded/executed in FP32; requested generic VAE dtype is not applied.'
     if key=='bundle_vae':
         return 'method_dependent','Full native and swapped codecs support embedded payloads or external locators. Native FLUX.2 bundles preserve FP32/BN identity and restore single/sharded artifacts without the original VAE directory; TE remains external. LoRA/ReLoRA/Control do not embed codecs.'

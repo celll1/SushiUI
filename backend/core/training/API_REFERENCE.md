@@ -2093,5 +2093,20 @@ adaptation uses independent FP64 per-image conditional-delta/null norms; zero
 null norms fall back to the configured start value. Thresholding clamps the
 final FP32 flow velocity after CFG/SLG, including CFG1, without dividing it.
 Receipts retain normalized options and actual per-stage sigma/scales/SNR.
-Constant/zero-threshold defaults retain native output. NAG remains refused.
+Constant/zero-threshold defaults retain native output. The separate NAG contract is below.
 See `docs/audits/MOSS_IMAGE_GUIDANCE_2026_10.md`.
+
+
+MOSS generation and previews now consume all six existing NAG settings
+(`sample_` prefix for training). NAG modifies only joint image attention in
+positive and SLG calls; CFG null predictions retain native behavior. Empty
+NAG-negative text falls back to the CFG negative prompt, including the empty
+caption. Disabled NAG, scale1 and alpha0 retain the native path exactly.
+`nag_sigma_end` uses noise/signal sigma, derived from the native flow state:
+sigma_noise=sigma_flow/(1-sigma_flow). Thus the native cutoff is end/(1+end);
+default3 maps to0.75 and zero keeps all stages active. Heun uses the actual
+predictor/corrector sigma. Receipts retain normalized NAG options, native cutoff,
+per-stage activation and paired Transformer call counts. The six controls are
+validated in public requests, direct YAML preparation and preview execution.
+NAG is an inference/preview mechanism, not a train-step loss. Tiny CUDA and
+streaming/resume are verified; official quality remains bounded. See `docs/audits/MOSS_IMAGE_NAG_2026_10.md`.

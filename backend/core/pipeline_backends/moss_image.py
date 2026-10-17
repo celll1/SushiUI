@@ -47,6 +47,9 @@ class MossImageMixin:
         from core.models.moss_image.guidance import normalize_guidance,needs_negative
         try:guidance=normalize_guidance(values)
         except ValueError as exc:raise ValidationError(str(exc)) from exc
+        from core.models.moss_image.nag import normalize_nag,enabled as nag_enabled,native_cutoff
+        try:nag=normalize_nag(values)
+        except ValueError as exc:raise ValidationError(str(exc)) from exc
         if values.get('ref_images'):
             raise ValidationError('MOSS reference generation integration is pending')
         width,height,batch,steps=(values[key] for key in ('width','height','batch_size','steps'))
@@ -78,7 +81,7 @@ class MossImageMixin:
         params['moss_image_actual']=dict(options=options,sampler=values['sampler'],schedule_type=values['schedule_type'],steps=steps,cfg_scale=cfg,attention_backend_requested=values['attention_type'],
             provenance=self.moss_image_components.get('provenance'),
             codec=codec.facts() if codec is not None else None,batch_seeds=[seed+i for i in range(batch)],
-            ancestral_seeds=[ancestral+i for i in range(batch)],sampling=dict(effective_steps=0,model_evaluations=0,guidance=guidance,guidance_trace=[]))
+            ancestral_seeds=[ancestral+i for i in range(batch)],sampling=dict(effective_steps=0,model_evaluations=0,guidance=guidance,guidance_trace=[],nag=dict(options=nag,native_sigma_end=native_cutoff(nag),paired_evaluations=0)))
         def cancel():
             if getattr(self,'cancel_requested',False):raise RuntimeError('Generation cancelled by user')
         cancel()
@@ -138,7 +141,13 @@ class MossImageMixin:
                 cancel()
                 negative,negative_mask=encode_prompts(te,components['tokenizer'],[values['negative_prompt']]*batch,
                     device=te_device,max_sequence_length=options['max_sequence_length'])
+            nag_negative,nag_negative_mask=None,None
+            if nag_enabled(nag):
+                cancel()
+                nag_negative,nag_negative_mask=encode_prompts(te,components['tokenizer'],[nag['nag_negative_prompt'] or values['negative_prompt']]*batch,
+                    device=te_device,max_sequence_length=options['max_sequence_length'])
             te.to('cpu')
+            if nag_negative is not None:nag_negative,nag_negative_mask=nag_negative.to(device),nag_negative_mask.to(device)
             positive,positive_mask=positive.to(device),positive_mask.to(device)
             if negative is not None:negative,negative_mask=negative.to(device),negative_mask.to(device)
             source,mask=None,None
@@ -166,7 +175,7 @@ class MossImageMixin:
                 if control is not None:control.set_step(index,total)
             extra={} if control is None else dict(control=control,control_images=control_images)
             latent=sample_latents(model,scheduler,positive,positive_mask,negative=negative,negative_mask=negative_mask,
-                sampler=values['sampler'],schedule_type=values['schedule_type'],guidance=guidance,
+                sampler=values['sampler'],schedule_type=values['schedule_type'],guidance=guidance,nag=nag,nag_negative=nag_negative,nag_negative_mask=nag_negative_mask,
                 ancestral_generator=[torch.Generator('cpu').manual_seed(ancestral+i) for i in range(batch)],receipt=params['moss_image_actual']['sampling'],
                 height=height,width=width,steps=steps,cfg=cfg,generator=generators,
                 uncond_skip_layers=options['uncond_skip_layers'],slg_layers=options['slg_layers'],

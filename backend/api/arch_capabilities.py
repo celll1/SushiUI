@@ -413,7 +413,8 @@ TRAINING_SAMPLE_CHOICES={"moss_image":{"sample_sampler":list(MOSS_SAMPLERS),"sam
 TRAINING_SAMPLE_SUPPORTED_PARAMS["moss_image"]=["sample_sampler","sample_schedule_type",
     "sample_cfg_schedule_type","sample_cfg_schedule_min","sample_cfg_schedule_max",
     "sample_cfg_schedule_power","sample_cfg_rescale_snr_alpha",
-    "sample_dynamic_threshold_percentile","sample_dynamic_threshold_mimic_scale"]
+    "sample_dynamic_threshold_percentile","sample_dynamic_threshold_mimic_scale",
+    "sample_nag_enable","sample_nag_scale","sample_nag_tau","sample_nag_alpha","sample_nag_sigma_end","sample_nag_negative_prompt"]
 for _arch in ("sd15", "sdxl"):
     TRAINING_SAMPLE_SUPPORTED_PARAMS[_arch] = [
         "sample_sampler", "sample_schedule_type",
@@ -501,7 +502,7 @@ def training_sample_key_supported(arch: Optional[str], key: str) -> bool:
 # Supported sample paths whose output contract is narrower than the image
 # preview section suggests.
 TRAINING_SAMPLE_NOTES: Dict[str, str] = {
-    "moss_image": "Native-grid Euler plus flow Euler a, Heun, DPM++ 2M, DPM++ SDE and UniPC; uniform/Karras/exponential grids (preview sgm_uniform aliases native uniform), CFG and negative-branch block skipping, native-sigma CFG curves and per-image SNR adaptation; final-velocity quantile clipping after CFG/SLG. Heun correctors use their actual sigma. Control training previews consume paired condition images; LoRA/Full previews honor native U-Net gates. Equipped residual and parent-token U-Net Control require matching saved topology. Reference images and epsilon-only samplers remain unconnected. Preview stochastic noise uses an independent generator derived from the sample seed. Preview restores residency, training modes and RNG. Native VAE executes in FP32.",
+    "moss_image": "Native-grid Euler plus flow Euler a, Heun, DPM++ 2M, DPM++ SDE and UniPC; uniform/Karras/exponential grids (preview sgm_uniform aliases native uniform), CFG and negative-branch block skipping, native-sigma CFG curves and per-image SNR adaptation; final-velocity quantile clipping after CFG/SLG. Heun correctors use their actual sigma. NAG pairs independently refined positive/negative text with true per-branch rotary positions and guides joint image-attention outputs; sigma cutoff uses noise/signal sigma: cutoff3 maps to native0.75, zero keeps all stages active. CFG null remains unguided; positive SLG uses the same NAG. Control training previews consume paired condition images; LoRA/Full previews honor native U-Net gates. Equipped residual and parent-token U-Net Control require matching saved topology. Reference images and epsilon-only samplers remain unconnected. Preview stochastic noise uses an independent generator derived from the sample seed. Preview restores residency, training modes and RNG. Native VAE executes in FP32.",
     "ideogram4": "Native resolution-aware logit-normal Euler sampling with separate conditional/unconditional DiTs. Negative prompts, NAG and reference/condition images are refused. Supports plain and weight-only FP8/NF4 components, including mixed-dtype LoRA. Small native GPU tests cover VAE swap, U-net and mutable block swap; official full-weight quality and throughput acceptance remain pending.",
     "ltx2": (
         "LTX-2.3 generates a fixed 9-frame validation clip, saves only its "
@@ -916,7 +917,7 @@ _add("minimax_music3", "unet_quantization",
 _ALL_ARCHS = ["sd15", "sdxl", "sensenova_sdxl_chimera"] + _DIT_ARCHS
 
 for _feature in FEATURE_PARAMS:
-    if _feature not in {"moss_image_options", "attention_type", "negative_prompt", "cpu_text_encoding", "vae_tiling", "lora", "controlnets", "block_swap", "block_swap_pinned_memory", "block_swap_ring_size", "cfg_schedule", "advanced_cfg"}:
+    if _feature not in {"moss_image_options", "attention_type", "negative_prompt", "cpu_text_encoding", "vae_tiling", "lora", "controlnets", "block_swap", "block_swap_pinned_memory", "block_swap_ring_size", "cfg_schedule", "advanced_cfg", "nag"}:
         _add("moss_image", _feature, "MOSS native generation wiring for this feature is pending")
 for _arch in _ALL_ARCHS:
     if _arch != "moss_image":

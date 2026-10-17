@@ -63,23 +63,30 @@ def test_joint_unet_preserves_masked_native_output_and_trains_gate(tmp_path,chec
 
 
 @pytest.mark.parametrize('method',['lora','full'])
-def test_shared_unet_updates_samples_and_reload(tmp_path,method,algorithm="lora",decompose=False):
+def test_shared_unet_updates_samples_and_reload(tmp_path,method,algorithm="lora",decompose=False,preview_nag=None):
     model=package(tmp_path);spec=topology(model)
     options=dict(model_path=str(tmp_path/'base'),output_dir=str(tmp_path/'run'),device='cpu',
         weight_dtype='fp32',training_dtype='fp32',vae_dtype='fp32',mixed_precision=False,attention_backend='native',
         train_config={'seed':17,'dit_rewiring_mode':'configure','dit_rewiring_spec':spec,
             'moss_image_max_sequence_length':12,'guidance_loss_weight':1.,'guidance_loss_mix_mode':'blend',
             'guidance_loss_scale':2.,'cfg_uncond_drop_rate':0.})
+    options['train_config'].update(preview_nag or {})
     owner=LoRATrainer(**options,lora_rank=2,lora_alpha=2,adapter_algorithm=algorithm,weight_decompose=decompose) if method=='lora' else FullParameterTrainer(**options)
     image=tmp_path/'target.png';Image.new('RGB',(32,32),(120,80,60)).save(image)
     dataset=SimpleNamespace(unique_id='moss-unet',dataset_root=tmp_path,items=[dict(image_path=str(image),caption='a cat',width=32,height=32)],reload_for_epoch=lambda **kwargs:None)
     owner.train([dataset],num_epochs=1,total_steps=1,batch_size=1,save_every_n_steps=1,
         sample_every_n_steps=1,sample_prompts=[{'positive':'a cat','negative':''}],sample_width=32,sample_height=32,
         sample_steps=2,sample_guidance_scale=3.,sample_seed=14,enable_bucketing=False,base_resolutions=[32],
-        latent_encoding_mode='swap_onthefly',text_encoding_mode='swap_onthefly')
+        latent_encoding_mode='swap_onthefly',text_encoding_mode='swap_onthefly',**(preview_nag or {}))
     assert owner._optimizer_update_step==1
     assert owner.transformer.training
     assert list((owner.output_dir/'samples').glob('*'))
+    if preview_nag:
+        from api.training_media import cached_sample_params
+        saved=cached_sample_params(next((owner.output_dir/'samples').glob('*.webp')))
+        actual=json.loads(saved['moss_image_sampling_actual'])
+        assert actual['nag']['paired_evaluations']>0
+        for key,value in preview_nag.items():assert actual['nag']['options'][key.removeprefix('sample_')]==value
     checkpoint=next(owner.output_dir.glob('*step_000001.safetensors'))
     x=torch.randn(1,8,2,2);text=torch.randn(1,5,256);mask=torch.ones(1,5,dtype=torch.bool);time=torch.tensor([400.])
     owner.transformer.eval()
@@ -103,14 +110,14 @@ def test_shared_unet_updates_samples_and_reload(tmp_path,method,algorithm="lora"
         torch.testing.assert_close(resumed.transformer(x,time,text,mask).sample,expected,atol=1e-6,rtol=1e-6)
 
 
-def test_native_preview_restores_rng_modes_devices_on_success_and_cancel(tmp_path):
+def test_native_preview_restores_rng_modes_devices_on_success_and_cancel(tmp_path,nag=None):
     components=saved_components(tmp_path)
     trainer=SimpleNamespace(**components,config={},device='cpu',training_dtype=torch.float32,mixed_precision=False,
         _check_stop_requested=lambda:None)
     trainer.transformer.train();trainer.text_encoder.eval();trainer.vae.train()
     modes=[(module,module.training) for root in (trainer.transformer,trainer.text_encoder,trainer.vae) for module in root.modules()]
     from core.models.moss_image.training_sampling import generate_sample
-    ctx=SampleContext(prompt='a cat',negative_prompt='',width=32,height=32,num_inference_steps=2,guidance_scale=3.,seed=14)
+    ctx=SampleContext(prompt='a cat',negative_prompt='',width=32,height=32,num_inference_steps=2,guidance_scale=3.,seed=14,**(nag or {}))
     rng=torch.get_rng_state().clone()
     image=generate_sample(trainer,ctx)
     assert image.size==(32,32) and torch.equal(torch.get_rng_state(),rng)
@@ -119,6 +126,8 @@ def test_native_preview_restores_rng_modes_devices_on_success_and_cancel(tmp_pat
     ctx.step_progress_callback=cancel
     with pytest.raises(RuntimeError,match='cancelled'):generate_sample(trainer,ctx)
     assert torch.equal(torch.get_rng_state(),rng) and all(module.training==mode for module,mode in modes)
+    ctx.step_progress_callback=None
+    assert generate_sample(trainer,ctx).tobytes()==image.tobytes()
 
 
 @pytest.mark.parametrize('change',[{'train_text_encoder':True},{'blocks_to_swap':1,'gradient_checkpointing':False},{'repa_enable':True},
@@ -212,7 +221,7 @@ def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,
         train_text_encoder=False,full_finetune_dequantize_int8_base=method=='full_finetune',
         weight_dtype='fp32',mixed_precision=False,vae_swap_source=source,bundle_vae=True)
     body.update(adapter_algorithm=algorithm,adapter_config=adapter_options or {},weight_decompose=decompose)
-    if preview_guidance:body.update(preview_guidance,sample_every_n_steps=1)
+    if preview_guidance:body.update(preview_guidance,sample_every=1)
     if swapped_blocks:body.update(blocks_to_swap=swapped_blocks,optimizer='adafactor',gradient_checkpointing=True,block_swap_ring_size=1)
     response=asyncio.run(request('POST','/api/v1/training/runs',json=body))
     assert response.status_code==201,response.text

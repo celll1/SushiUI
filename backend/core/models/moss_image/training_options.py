@@ -172,8 +172,8 @@ def preflight_training(config,*,method):
         validate_sampling(config.get('sample_sampler',D['sample_sampler']),training_schedule(config.get('sample_schedule_type',D['sample_schedule_type'])))
         from .guidance import normalize_guidance
         normalize_guidance(config,training=True)
-        if config.get('sample_nag_enable',D['sample_nag_enable']):
-            raise ValueError('MOSS training preview does not implement sample_nag_enable')
+        from .nag import normalize_nag
+        normalize_nag(config,training=True)
     from core.training import guidance_loss as guidance
     guidance.active(config);guidance.mix_mode(config);guidance.scale_and_schedule(config);guidance.extrapolation_cap(config)
     from core.rewiring.training import validate_training_rewiring

@@ -40,6 +40,9 @@ def main():
     parser.add_argument('--cfg-schedule-type')
     for key in ('cfg-scale','cfg-schedule-min','cfg-schedule-max','cfg-schedule-power','cfg-rescale-snr-alpha','dynamic-threshold-percentile','dynamic-threshold-mimic-scale'):
         parser.add_argument('--'+key,type=float)
+    parser.add_argument('--nag-enable',action='store_true')
+    parser.add_argument('--nag-negative-prompt')
+    for key in ('nag-scale','nag-tau','nag-alpha','nag-sigma-end'):parser.add_argument('--'+key,type=float)
     args=parser.parse_args()
     if bool(args.control)!=bool(args.control_image):raise ValueError('Supply both Control artifact and condition image')
     reference=json.loads(args.reference_receipt.read_text(encoding='utf-8')) if args.reference_receipt else None
@@ -83,6 +86,10 @@ def main():
     if args.schedule_type is not None:params['schedule_type']=args.schedule_type
     if args.ancestral_seed is not None:params['ancestral_seed']=args.ancestral_seed
     for key in ('cfg_scale','cfg_schedule_type','cfg_schedule_min','cfg_schedule_max','cfg_schedule_power','cfg_rescale_snr_alpha','dynamic_threshold_percentile','dynamic_threshold_mimic_scale'):
+        value=getattr(args,key)
+        if value is not None:params[key]=value
+    if args.nag_enable:params['nag_enable']=True
+    for key in ('nag_scale','nag_tau','nag_alpha','nag_sigma_end','nag_negative_prompt'):
         value=getattr(args,key)
         if value is not None:params[key]=value
     if args.lora:params['loras']=[dict(path=str(args.lora.resolve()),strength=1.)]

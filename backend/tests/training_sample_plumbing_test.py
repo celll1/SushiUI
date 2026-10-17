@@ -536,9 +536,21 @@ def test_controlnet_sample_paths_wire_step_progress_callback():
     build their custom_sampling_loop progress_callback through the SAME shared
     adapter as plain SD/SDXL and the base fallback -- not a fourth copy."""
     source = (ROOT / "backend/core/training/controlnet_trainer.py").read_text(encoding="utf-8")
-    # 2 super().generate_sample() fallbacks (already forwarded) + 2 real
-    # dispatch call sites (_generate_sample_standard/_generate_sample_lllite).
-    assert source.count("step_progress_callback=step_progress_callback") == 4
+    method=next(node for node in ast.walk(ast.parse(source))
+        if isinstance(node,ast.FunctionDef) and node.name=='generate_sample')
+    labels={'SampleContext','_generate_sample_standard','_generate_sample_lllite','generate_sample'}
+    targets=[]
+    for node in ast.walk(method):
+        if not isinstance(node,ast.Call):continue
+        name=node.func.id if isinstance(node.func,ast.Name) else getattr(node.func,'attr','')
+        if name not in labels:continue
+        if name=='generate_sample' and not (isinstance(node.func.value,ast.Call)
+                and isinstance(node.func.value.func,ast.Name) and node.func.value.func.id=='super'):continue
+        targets.append((name,node))
+    assert {name for name,_ in targets}==labels
+    for _,node in targets:
+        assert any(keyword.arg=='step_progress_callback' and isinstance(keyword.value,ast.Name)
+            and keyword.value.id=='step_progress_callback' for keyword in node.keywords)
     assert source.count("def _generate_sample_standard(") == 1
     assert source.count("def _generate_sample_lllite(") == 1
     assert source.count("from core.training.ops.sd_sdxl_ops import make_denoise_progress_callback") == 2
@@ -647,10 +659,10 @@ def test_sample_batch_restore_fires_with_bound_operands_before_step_exit():
     [
         ("sd15", True, True),
         ("sdxl", True, True),
-        # Unsupported for training_samples at all (sample() is a no-op) --
-        # the capability gate must suppress even if a future handler flips
-        # wires_sample_step_progress.
-        ("ideogram4", True, False),
+        ("ideogram4", True, True),
+        ("moss_image", True, True),
+        ("moss_image", False, False),
+        # Capability refusal suppresses progress even if the handler advertises it.
         ("minimax_h3", True, False),
         ("acestep", True, False),
         # Capability-supported but its handler never forwards
@@ -743,12 +755,14 @@ def test_sample_step_progress_reaches_segment_end_when_scheduler_underruns():
 
 
 def _resolve_generate_sample_callee(func: ast.FunctionDef, call: ast.Call):
-    """Resolve a ``<x>.generate_sample(...)`` call site to the actual callable
-    it targets, so its real signature can be inspected. Handles the two
-    shapes every handler uses: ``trainer.generate_sample`` (BaseTrainer's thin
-    delegator, sd15/sdxl) and ``<ops_module>.generate_sample`` where the
-    module is bound via a local ``from core.training.ops import <ops_module>``
-    inside the same function body."""
+    """Resolve handler-local ops imports and the BaseTrainer delegator."""
+    if isinstance(call.func,ast.Name):
+        for node in ast.walk(func):
+            if isinstance(node,ast.ImportFrom) and node.module and node.module.startswith('core.training.ops.'):
+                for alias in node.names:
+                    if (alias.asname or alias.name)==call.func.id:
+                        return getattr(importlib.import_module(node.module),alias.name,None)
+        return None
     if not isinstance(call.func, ast.Attribute) or not isinstance(call.func.value, ast.Name):
         return None
     base_name = call.func.value.id
@@ -768,59 +782,32 @@ def _resolve_generate_sample_callee(func: ast.FunctionDef, call: ast.Call):
 
 
 def _sample_forwards_step_progress_callback(handler_cls) -> bool:
-    """AST-inspect ``handler_cls.sample`` for a keyword argument that forwards
-    ``sample_ctx.step_progress_callback`` unchanged (``sample_ctx`` being
-    whatever the method names its ``SampleContext`` parameter). String-count
-    is deliberately NOT used here (a prior brittle string-occurrence check on
-    this same file was removed) -- this walks the real call-site AST instead.
-
-    True requires: (a) every ``*.generate_sample(...)`` call site in the
-    method forwards the keyword -- a handler with two dispatch branches that
-    wires only one of them is NOT considered forwarding (F4b); and (b) each
-    forwarding call's resolved callee actually declares a
-    ``step_progress_callback`` parameter, so a renamed callee parameter fails
-    here instead of raising a silently-swallowed TypeError at sample time
-    (F4a)."""
-    source = textwrap.dedent(inspect.getsource(handler_cls.sample))
-    func = ast.parse(source).body[0]
-    assert isinstance(func, ast.FunctionDef), f"{handler_cls.__name__}.sample is not a plain def"
-    positional = func.args.args
-    assert len(positional) >= 3, (
-        f"{handler_cls.__name__}.sample() must take (self, trainer, sample_ctx), got {[a.arg for a in positional]}"
-    )
-    ctx_param = positional[2].arg
-    target = f"{ctx_param}.step_progress_callback"
-
-    generate_sample_calls = [
-        node for node in ast.walk(func)
-        if isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Attribute)
-        and node.func.attr == "generate_sample"
-    ]
-    if not generate_sample_calls:
-        return False
-
-    forwarding_calls = [
-        call for call in generate_sample_calls
-        if any(
-            isinstance(kw, ast.keyword) and kw.arg == "step_progress_callback"
-            and ast.unparse(kw.value) == target
-            for kw in call.keywords
-        )
-    ]
-    if len(forwarding_calls) != len(generate_sample_calls):
-        return False
-
-    for call in forwarding_calls:
-        callee = _resolve_generate_sample_callee(func, call)
-        assert callee is not None, (
-            f"{handler_cls.__name__}.sample(): could not resolve callee for "
-            f"{ast.unparse(call.func)}() to verify step_progress_callback acceptance"
-        )
-        assert "step_progress_callback" in inspect.signature(callee).parameters, (
-            f"{handler_cls.__name__}.sample() forwards step_progress_callback into "
-            f"{ast.unparse(call.func)}(), but its signature has no such parameter"
-        )
+    """Verify explicit callback forwarding or intact context delegation to a reader."""
+    source=textwrap.dedent(inspect.getsource(handler_cls.sample))
+    func=ast.parse(source).body[0]
+    assert isinstance(func,ast.FunctionDef)
+    assert len(func.args.args)>=3
+    ctx_param=func.args.args[2].arg
+    target=f'{ctx_param}.step_progress_callback'
+    calls=[node for node in ast.walk(func) if isinstance(node,ast.Call)
+        and ((isinstance(node.func,ast.Attribute) and node.func.attr=='generate_sample')
+             or isinstance(node.func,ast.Name) and node.func.id=='generate_sample')]
+    if not calls:return False
+    for call in calls:
+        callee=_resolve_generate_sample_callee(func,call)
+        assert callee is not None
+        signature=inspect.signature(callee)
+        if any(keyword.arg=='step_progress_callback' and ast.unparse(keyword.value)==target for keyword in call.keywords):
+            assert 'step_progress_callback' in signature.parameters
+            continue
+        positions=[index for index,value in enumerate(call.args) if isinstance(value,ast.Name) and value.id==ctx_param]
+        if not positions:return False
+        positional=[name for name,param in signature.parameters.items()
+            if param.kind in (inspect.Parameter.POSITIONAL_ONLY,inspect.Parameter.POSITIONAL_OR_KEYWORD)]
+        callee_tree=ast.parse(textwrap.dedent(inspect.getsource(callee)))
+        if not any(index<len(positional) and any(isinstance(node,ast.Attribute) and node.attr=='step_progress_callback'
+                and isinstance(node.value,ast.Name) and node.value.id==positional[index]
+                for node in ast.walk(callee_tree)) for index in positions):return False
     return True
 
 

@@ -17,3 +17,11 @@ Mutable training block swap forces non-reentrant checkpoint replay for the strea
 Dense attention now delegates to `core.attention` after the unchanged RoPE and
 Q/K dtype casts. Caption-refinement and joint blocks carry per-module backend
 selection; their train/eval state sets the shared backward/fallback policy.
+
+Optional MOSS NAG pairs independently refined positive/negative text inside each
+native sample. Joint image-attention outputs use the shared DiT NAG algebra;
+masked padding and separate true-length rotary coordinates preserve valid text.
+Parent IO captures the paired image packet and retains both head rows until
+native readout; only the positive final prediction is returned. This is a local
+inference/preview extension, with no new checkpoint tensors. The no-NAG path
+retains native execution. See `docs/audits/MOSS_IMAGE_NAG_2026_10.md`.

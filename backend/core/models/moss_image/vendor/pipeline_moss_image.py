@@ -83,15 +83,17 @@ def _rotate(x, rope):
     return x * cos + torch.cat((-b, a), -1) * sin
 
 
-def _attention(q, k, v, rope, heads, *, backend=None, training=False):
+def _attention(q, k, v, rope, heads, *, backend=None, training=False, context=None):
     shape = (*q.shape[:2], heads, q.shape[-1] // heads)
     q = _rotate(q.reshape(shape), rope).transpose(1, 2)
     k = _rotate(k.reshape(shape), rope).transpose(1, 2)
     v = v.reshape(shape).transpose(1, 2)
     from core.attention import dispatch_attention, AttentionMode
+    kwargs={} if context is None else dict(attn_mask=context.mask(q.transpose(1,2)))
     output = dispatch_attention(q.to(v.dtype), k.to(v.dtype), v, layout='BHSD',
-        backend=backend, mode=AttentionMode.TRAINING if training else AttentionMode.INFERENCE)
-    return output.transpose(1, 2).flatten(2)
+        backend=backend, mode=AttentionMode.TRAINING if training else AttentionMode.INFERENCE, **kwargs)
+    output=output.transpose(1, 2).flatten(2)
+    return output if context is None else context.guide(output)
 
 
 def _activation_dtype(module):
@@ -145,14 +147,14 @@ class _Block(nn.Module):
         self.proj['ffn_up_gate'] = nn.Linear(dim, 2 * ffn_dim, bias=False)
         self.proj['ffn_down'] = nn.Linear(ffn_dim, dim, bias=False)
 
-    def forward(self, x, rope, modulation):
+    def forward(self, x, rope, modulation, attention_context=None):
         shift_a, scale_a, gate_a, shift_f, scale_f, gate_f = modulation.unbind(1)
         y = self.norm1(x) * (1 + scale_a[:, None]) + shift_a[:, None]
         dtype = _activation_dtype(self.proj['q'])
         y = y.to(dtype)
         q = self.q_norm(self.proj['q'](y).unflatten(-1, (self.heads, -1))).flatten(2)
         k = self.k_norm(self.proj['k'](y).unflatten(-1, (self.heads, -1))).flatten(2)
-        x = x + self.proj['o'](_attention(q, k, self.proj['v'](y), rope, self.heads, backend=getattr(self, '_attention_backend', None), training=self.training)) * gate_a[:, None]
+        x = x + self.proj['o'](_attention(q, k, self.proj['v'](y), rope, self.heads, backend=getattr(self, '_attention_backend', None), training=self.training, context=attention_context)) * gate_a[:, None]
         y = self.norm2(x) * (1 + scale_f[:, None]) + shift_f[:, None]
         hidden, gate = self.proj['ffn_up_gate'](y.to(dtype)).chunk(2, -1)
         return x + self.proj['ffn_down'](_situ(hidden, gate)) * gate_f[:, None]
@@ -244,7 +246,7 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
 
     def forward(self, hidden_states, timestep, encoder_hidden_states,
                 encoder_attention_mask=None, return_dict=True, skip_layers=None,
-                control=None,control_images=None,control_strength=1.0):
+                control=None,control_images=None,control_strength=1.0,nag=None):
         skip_layers = _validate_skip_layers(skip_layers, len(self.layers))
         from core.models.moss_image.vae_alignment import input_boundary,output_boundary
         hidden_states,codec_context=input_boundary(self,hidden_states,timestep)
@@ -260,6 +262,12 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
             mask = torch.ones(encoder_hidden_states.shape[:2], dtype=torch.bool, device=hidden_states.device)
         if mask.shape != encoder_hidden_states.shape[:2] or not torch.all((mask == 0) | (mask == 1)):
             raise ValueError('encoder_attention_mask must be a binary [B, S] mask.')
+        if nag is not None:
+            if not isinstance(nag,dict) or not {'negative','mask','options'}<=nag.keys():raise ValueError('Invalid MOSS NAG context')
+            negative,nag_mask=nag['negative'],nag['mask']
+            if negative.ndim!=3 or negative.shape[0]!=batch or negative.shape[2]!=encoder_hidden_states.shape[2]:raise ValueError('MOSS NAG negative conditioning shape mismatch')
+            if nag_mask is None:nag_mask=torch.ones(negative.shape[:2],device=negative.device,dtype=torch.bool)
+            if nag_mask.shape!=negative.shape[:2] or not torch.all((nag_mask==0)|(nag_mask==1)):raise ValueError('MOSS NAG mask must be binary [B,S]')
         times = torch.as_tensor(timestep, device=hidden_states.device, dtype=torch.float32).reshape(-1)
         times = times.expand(batch)
         # Training computes the sinusoid in float64 and feeds float32 into its MLP.
@@ -276,16 +284,24 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
             if context.shape[1] == 0:
                 raise ValueError('Each sample needs at least one valid text token.')
             video = hidden_states[index:index + 1].flatten(2).transpose(1, 2)
+            if nag is not None:video=video.expand(2,-1,-1)
             video = self.video_embedder(video.to(_activation_dtype(self.video_embedder)).contiguous())
             # Match the reference activation dtype under fp32 weights + autocast.
             rope = self.rope(height, width, context.shape[1], hidden_states.device).to(video.dtype)
-            text = self.text_embedder(context, rope[:, height * width:])
-            x = torch.cat((video, text), 1)
+            attention_context=None
+            if nag is None:
+                text = self.text_embedder(context, rope[:, height * width:])
+                x = torch.cat((video, text), 1)
+            else:
+                from core.models.moss_image.nag import prepare_joint
+                negative_text=negative[index:index+1,nag_mask[index].bool()]
+                x,rope,attention_context=prepare_joint(self,video,context,negative_text,height,width,nag['options'])
+            layer_kwargs={} if attention_context is None else dict(attention_context=attention_context)
             if getattr(self, '_residual_unet_spec', None) is not None:
                 from core.models.moss_image.residual_unet import run_joint
                 x = run_joint(self, x, rope, mod[index:index + 1], height, width, skip_layers,
                     control=control,control_features=None if control_features is None else control.select_batch(control_features,index),
-                    control_strength=control_strength)
+                    control_strength=control_strength,attention_context=attention_context)
             else:
                 for layer_index, layer in enumerate(self.layers):
                     if layer_index not in skip_layers:
@@ -293,13 +309,13 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
                             x=control.apply_block(x,control.select_batch(control_features,index),layer_index,height,width,control_strength)
                         if self._should_checkpoint_block(layer_index):
                             from torch.utils.checkpoint import checkpoint
-                            x = checkpoint(layer, x, rope, mod[index:index + 1], use_reentrant=False)
+                            x = checkpoint(layer, x, rope, mod[index:index + 1], use_reentrant=False,**layer_kwargs)
                         else:
-                            x = layer(x, rope, mod[index:index + 1])
+                            x = layer(x, rope, mod[index:index + 1],**layer_kwargs)
             x = self.final_norm_video(x[:, :height * width].to(self.final_norm_video.weight.dtype))
             x = x * (1 + head[index:index + 1, 1, None]) + head[index:index + 1, 0, None]
             x = self.final_linear_video(x.to(_activation_dtype(self.final_linear_video)))
-            outputs.append(x.transpose(1, 2).reshape(1, -1, height, width))
+            outputs.append(x[:1].transpose(1, 2).reshape(1, -1, height, width))
         sample = output_boundary(self,torch.cat(outputs),codec_context)
         return Transformer2DModelOutput(sample=sample) if return_dict else (sample,)
 

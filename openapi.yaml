@@ -14312,6 +14312,7 @@ components:
           example:
             sd15: [sample_sampler, sample_schedule_type, sample_cfg_schedule_type, sample_cfg_schedule_min, sample_cfg_schedule_max, sample_cfg_schedule_power, sample_cfg_rescale_snr_alpha, sample_dynamic_threshold_percentile, sample_dynamic_threshold_mimic_scale, sample_nag_enable, sample_nag_scale, sample_nag_tau, sample_nag_alpha, sample_nag_sigma_end, sample_nag_negative_prompt]
             sdxl: [sample_sampler, sample_schedule_type, sample_cfg_schedule_type, sample_cfg_schedule_min, sample_cfg_schedule_max, sample_cfg_schedule_power, sample_cfg_rescale_snr_alpha, sample_dynamic_threshold_percentile, sample_dynamic_threshold_mimic_scale, sample_nag_enable, sample_nag_scale, sample_nag_tau, sample_nag_alpha, sample_nag_sigma_end, sample_nag_negative_prompt]
+            moss_image: [sample_sampler, sample_schedule_type, sample_cfg_schedule_type, sample_cfg_schedule_min, sample_cfg_schedule_max, sample_cfg_schedule_power, sample_cfg_rescale_snr_alpha, sample_dynamic_threshold_percentile, sample_dynamic_threshold_mimic_scale, sample_nag_enable, sample_nag_scale, sample_nag_tau, sample_nag_alpha, sample_nag_sigma_end, sample_nag_negative_prompt]
             zimage: [sample_cfg_schedule_type, sample_cfg_schedule_min, sample_cfg_schedule_max, sample_cfg_schedule_power]
             flux2: [sample_cfg_schedule_type, sample_cfg_schedule_min, sample_cfg_schedule_max, sample_cfg_schedule_power]
             anima: [sample_cfg_schedule_type, sample_cfg_schedule_min, sample_cfg_schedule_max, sample_cfg_schedule_power]
@@ -15591,6 +15592,7 @@ components:
         nag_enable:
           type: boolean
           default: false
+          description: Enables attention-output negative guidance. MOSS pairs true-length refined text branches and applies shared L2 NAG to joint image attention, including positive SLG; CFG null is unchanged.
         nag_scale:
           type: number
           default: 5.0
@@ -15603,9 +15605,11 @@ components:
         nag_sigma_end:
           type: number
           default: 3.0
+          description: Disable NAG below this noise sigma; zero keeps it active. MOSS uses noise/signal sigma=sigma_flow/(1-sigma_flow), so the native cutoff is value/(1+value); default3 maps to native0.75. Heun stages use their actual sigma.
         nag_negative_prompt:
           type: string
           default: ""
+          description: MOSS uses this separate attention-negative caption, falling back to negative_prompt when empty.
         unet_quantization:
           type: string
           nullable: true
@@ -29762,7 +29766,7 @@ components:
         sample_nag_enable:
           type: boolean
           default: false
-          description: Enables Normalized Attention Guidance for SD1.5/SDXL previews.
+          description: Enables Normalized Attention Guidance for supported previews including MOSS joint image attention; MOSS CFG null remains unguided.
         sample_nag_scale:
           type: number
           default: 5.0
@@ -29775,6 +29779,7 @@ components:
         sample_nag_sigma_end:
           type: number
           default: 3.0
+          description: MOSS uses noise/signal sigma with native flow cutoff value/(1+value); zero keeps NAG active throughout.
         sample_nag_negative_prompt:
           type: string
           default: ''

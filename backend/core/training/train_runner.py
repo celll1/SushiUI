@@ -1708,7 +1708,12 @@ def _prepare_training_process_config(
         from core.models.moss_image.training_options import preflight_training
         dtype=process_config.get('dtype',{})
         control=network_config.get('controlnet',{}) if network_type=='controlnet' else {}
-        preflight_training(dict(train_config,base_model_path=base_model_path,
+        from core.models.moss_image.guidance import KEYS as guidance_keys
+        from core.models.moss_image.nag import KEYS as nag_keys
+        sample=process_config.get('sample',{})
+        sample_options={'sample_'+key:value for key,value in sample.items() if key in (*guidance_keys,*nag_keys,'sampler','schedule_type')}
+        preflight_training(dict(train_config,**sample_options,base_model_path=base_model_path,
+            sample_every=sample.get('sample_every',TRAINING_DEFAULTS['sample_every']),
             **{('controlnet_type' if key=='type' else key):value for key,value in control.items()},
             weight_dtype=dtype.get('weight',TRAINING_DEFAULTS['weight_dtype']),
             lora_dtype=network_config.get('lora_dtype',TRAINING_DEFAULTS['lora_dtype']),

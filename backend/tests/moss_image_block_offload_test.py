@@ -178,7 +178,9 @@ def test_cuda_shared_training_preview_save_and_resume(tmp_path,method,profile,op
         if not preview_guidance:assert actual['model_evaluations']==(3 if preview_sampler=='heun' else 2)
         else:
             assert actual['guidance_trace']
-            for key,value in preview_guidance.items():assert actual['guidance'][key.removeprefix('sample_')]==value
+            for key,value in preview_guidance.items():
+                section=actual['nag']['options'] if key.startswith('sample_nag_') else actual['guidance']
+                assert section[key.removeprefix('sample_')]==value
     resumed=owner('latest');resumed_conductor=resumed.layer_offload_conductor
     assert resumed_conductor is not None
     resumed.train([data],**dict(values,total_steps=2,resume_from_checkpoint='latest'))

@@ -1,5 +1,7 @@
 # MOSS detailed guidance acceptance — 2026-10-17
 
+The NAG boundary recorded here is superseded by the [NAG audit](MOSS_IMAGE_NAG_2026_10.md).
+
 Generation and scheduled/on-demand training previews now consume the seven
 existing CFG controls. The public default values remain in `param_defaults.py`.
 No endpoint or parameter was added. The capability payload enables generation

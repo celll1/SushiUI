@@ -85,7 +85,7 @@ def configure_training_topology(model,config,*,resuming=False,pending_adapter_re
         resume_spec=resume_spec,install=install)
 
 
-def run_joint(model,hidden,rope,modulation,height,width,skip_layers,*,control=None,control_features=None,control_strength=1.):
+def run_joint(model,hidden,rope,modulation,height,width,skip_layers,*,control=None,control_features=None,control_strength=1.,attention_context=None):
     from core.rewiring.runtime import run_rewired_stream
     spec=validate_topology_identity(model._residual_unet_spec,model)
     count=height*width;prefix=hidden.shape[1]-count
@@ -93,7 +93,8 @@ def run_joint(model,hidden,rope,modulation,height,width,skip_layers,*,control=No
     transported=torch.cat((hidden[:,count:],hidden[:,:count]),1)
     controlled=control_features is not None and bool(control_strength)
     def coarse_context(context,value,h,w,_prefix):
-        generated=model.rope(h,w,prefix,value.device).to(value.dtype)
+        generated=(model.rope(h,w,prefix,value.device).to(value.dtype) if attention_context is None
+            else attention_context.rope(model,h,w,value.device,value.dtype))
         current=torch.cat((generated[:,:h*w],text_rope),1)
         return current
     def execute(index,value,current_rope,prefix=prefix,height=height,width=width):
@@ -102,10 +103,11 @@ def run_joint(model,hidden,rope,modulation,height,width,skip_layers,*,control=No
         if controlled:
             native=control.apply_block(native,control_features,index,height,width,control_strength)
         layer=model.layers[index]
+        layer_kwargs={} if attention_context is None else dict(attention_context=attention_context.at_prefix(prefix))
         if model._should_checkpoint_block(index):
             from torch.utils.checkpoint import checkpoint
-            result=checkpoint(layer,native,current_rope,modulation,use_reentrant=False)
-        else:result=layer(native,current_rope,modulation)
+            result=checkpoint(layer,native,current_rope,modulation,use_reentrant=False,**layer_kwargs)
+        else:result=layer(native,current_rope,modulation,**layer_kwargs)
         images=value.shape[1]-prefix
         return torch.cat((result[:,images:],result[:,:images]),1)
     common=dict(preservation=getattr(model,'rewiring_preservation',None),owner=model,context_image_first=True,context_sequence_axis=1)

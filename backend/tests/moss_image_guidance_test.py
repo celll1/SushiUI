@@ -172,11 +172,11 @@ def test_capability_and_preload_guidance_contract():
     from core.models.moss_image.guidance import KEYS
     assert 'cfg_schedule' not in ARCH_UNSUPPORTED['moss_image']
     assert 'advanced_cfg' not in ARCH_UNSUPPORTED['moss_image']
-    assert 'nag' in ARCH_UNSUPPORTED['moss_image']
+    assert 'nag' not in ARCH_UNSUPPORTED['moss_image']
     assert all(training_sample_key_supported('moss_image',key) for key in KEYS)
-    assert not training_sample_key_supported('moss_image','nag_enable')
+    assert training_sample_key_supported('moss_image','nag_enable')
     for key,value in [('sample_cfg_schedule_type','unknown'),('sample_cfg_schedule_power',0),
-                      ('sample_dynamic_threshold_percentile',101),('sample_nag_enable',True)]:
+                      ('sample_dynamic_threshold_percentile',101),('sample_nag_tau',0)]:
         with pytest.raises(ValueError):preflight_training(dict(sample_every_n_steps=1,**{key:value}),method='lora')
 
 

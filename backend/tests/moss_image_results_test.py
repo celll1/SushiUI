@@ -54,7 +54,7 @@ def test_real_routes_save_every_image(manager, store, monkeypatch, mode, skip, g
         attention_type="normal", skip_gallery=str(skip).lower(),
         moss_image_options=json.dumps(dict(uncond_skip_layers=[1])),
         denoising_strength="0.6", mask_blur="0")
-    data.update({key:str(value) for key,value in (guidance_override or {}).items()})
+    data.update({key:str(value).lower() if isinstance(value,bool) else str(value) for key,value in (guidance_override or {}).items()})
     files = {}
     source = Image.new("RGB", (48, 32), (40, 80, 120))
     if mode != "txt2img":
@@ -95,6 +95,8 @@ def test_real_routes_save_every_image(manager, store, monkeypatch, mode, skip, g
                 assert receipt["guidance_trace"]
                 for key,value in guidance_override.items():
                     if key.startswith(("cfg_schedule_","dynamic_threshold_")):assert receipt["guidance"][key]==value
+                    if key.startswith('nag_'):assert receipt['nag']['options'][key]==value
+                if guidance_override.get('nag_enable'):assert receipt['nag']['paired_evaluations']>0
 
 
 @pytest.mark.parametrize("failure", ["save", "thumbnail", "flush", "commit", "cancel"])

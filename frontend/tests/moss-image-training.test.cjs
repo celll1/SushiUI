@@ -91,3 +91,12 @@ test('MOSS detailed guidance follows the served allowlist and offers SNR adaptat
   assert.match(form,/trainingSampleArch === 'moss_image' \? \['snr_based'\]/);
   assert.match(form,/Minimum velocity clamp/);
 });
+
+test('MOSS NAG preview controls follow the served capability list',()=>{
+ const keys=['sample_nag_enable','sample_nag_scale','sample_nag_tau','sample_nag_alpha','sample_nag_sigma_end','sample_nag_negative_prompt'];
+ const caps={training_sample_supported_params:{moss_image:keys}};
+ for(const key of keys)assert.equal(capsHelpers.trainingSampleParameterSupported(caps,'moss_image',key),true);
+ const control=fs.readFileSync(path.join(root,'src/components/common/MossImageControls.tsx'),'utf8');
+ assert.match(control,/noise\/signal scale/);
+ assert.match(control,/0.75/);
+});

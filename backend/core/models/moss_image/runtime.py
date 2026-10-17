@@ -14,7 +14,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
                    slg_layers, slg_scale, slg_start, slg_stop, source=None,
                    strength=None, mask=None, progress=None, cancel_check=None, before_step=None,
                    control=None,control_images=None,control_strength=1.0,
-                   sampler=None,schedule_type=None,ancestral_generator=None,receipt=None,guidance=None):
+                   sampler=None,schedule_type=None,ancestral_generator=None,receipt=None,guidance=None,nag=None,nag_negative=None,nag_negative_mask=None):
     from api.param_defaults import GENERATION_DEFAULTS as D
     from .sampling import validate_sampling,prepare_schedule,make_solver
     sampler=D['sampler'] if sampler is None else sampler
@@ -23,6 +23,11 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
     from .guidance import normalize_guidance,needs_negative,scales_at,clip_prediction
     guidance=normalize_guidance(guidance)
     use_negative=needs_negative(cfg,guidance)
+    from .nag import normalize_nag,enabled,native_cutoff,pair_options
+    nag=normalize_nag(nag)
+    use_nag=enabled(nag)
+    cutoff=native_cutoff(nag)
+    if use_nag and nag_negative is None:raise ValueError('MOSS NAG requires negative conditioning')
     from .vae_alignment import latent_geometry
     channels,stride=latent_geometry(model)
     if any(type(value) is not int or value < 1 for value in (height,width,steps)) or height%stride or width%stride:
@@ -69,10 +74,14 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
     step_generator=generator if ancestral_generator is None else ancestral_generator
     evaluations=0
     if receipt is not None:receipt.update(sampler=sampler,solver=type(solver).__name__ if solver is not None else ('MOSS Heun' if sampler=='heun' else 'MOSS stochastic Euler' if sampler=='euler_a' else type(scheduler).__name__),schedule_type=schedule_type,effective_steps=len(times),start_index=start,sigmas=scheduler.sigmas.detach().cpu().tolist(),model_evaluations=0,guidance=guidance,guidance_trace=[])
+    if receipt is not None:receipt['nag']=dict(options=nag,native_sigma_end=cutoff,paired_evaluations=0)
     def predict(latents,time,active,sigma,stage):
         nonlocal evaluations
         evaluations+=1
-        conditional=model(latents,time,positive,positive_mask,**control_kwargs).sample.float()
+        nag_active=use_nag and float(sigma)>=cutoff
+        nag_kwargs={} if not nag_active else dict(nag=dict(negative=nag_negative,mask=nag_negative_mask,options=pair_options(nag)))
+        conditional=model(latents,time,positive,positive_mask,**control_kwargs,**nag_kwargs).sample.float()
+        if receipt is not None and nag_active:receipt['nag']['paired_evaluations']+=1
         scales,ratios=scales_at(cfg,sigma,guidance,shape[0])
         adaptive=guidance['cfg_schedule_type']=='snr_based' and guidance['cfg_rescale_snr_alpha']>0
         null=None
@@ -88,7 +97,8 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
             prediction=torch.where(weights==1,conditional,null+weights*(conditional-null))
         if slg_layers and slg_scale>0 and active:
             evaluations+=1
-            skipped=model(latents,time,positive,positive_mask,skip_layers=slg_layers,**control_kwargs).sample.float()
+            skipped=model(latents,time,positive,positive_mask,skip_layers=slg_layers,**control_kwargs,**nag_kwargs).sample.float()
+            if receipt is not None and nag_active:receipt['nag']['paired_evaluations']+=1
             if all(value==1 for value in scales):prediction=skipped
             elif any(value==1 for value in scales):
                 prediction=torch.where(conditional.new_tensor(scales).reshape(-1,1,1,1)==1,skipped,prediction)
@@ -96,7 +106,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
         if not torch.isfinite(prediction).all():raise ValueError('MOSS denoising prediction is nonfinite')
         prediction=clip_prediction(prediction,guidance)
         if receipt is not None:
-            receipt['guidance_trace'].append(dict(step=index,stage=stage,sigma=float(sigma),scales=scales,snr=ratios))
+            receipt['guidance_trace'].append(dict(step=index,stage=stage,sigma=float(sigma),scales=scales,snr=ratios,nag_active=nag_active))
         if not torch.isfinite(prediction).all():
             raise ValueError('MOSS denoising prediction is nonfinite')
         if receipt is not None:receipt['model_evaluations']=evaluations

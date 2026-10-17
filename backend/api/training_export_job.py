@@ -111,8 +111,13 @@ def _execute_export(run_name: str, output_dir: str | Path, *, overwrite: bool) -
             from core.training.ming_full_export import export_ming_full_checkpoint
             result = export_ming_full_checkpoint(source, output_dir, overwrite=overwrite)
         else:
-            from core.training.qwen_full_export import export_qwen_full_checkpoint
-            result = export_qwen_full_checkpoint(source, output_dir, overwrite=overwrite, device="cpu")
+            from core.models.common.single_file_format import read_metadata
+            if read_metadata(str(source)).get('model_type')=='moss_image':
+                from core.training.moss_full_export import export_moss_full_checkpoint
+                result=export_moss_full_checkpoint(source,output_dir,overwrite=overwrite)
+            else:
+                from core.training.qwen_full_export import export_qwen_full_checkpoint
+                result = export_qwen_full_checkpoint(source, output_dir, overwrite=overwrite, device="cpu")
         status = {
             "state": "completed", "source": source.name,
             "path": str(result),

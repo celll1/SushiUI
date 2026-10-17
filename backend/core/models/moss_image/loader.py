@@ -82,6 +82,11 @@ def load_components(path, *, torch_dtype=torch.bfloat16, text_encoder_path=None,
         raise ValueError('MOSS requires an 8x FLUX.2 codec matching its packed channel width')
     manifest=paths['root']/'conversion_manifest.json'
     provenance=json.loads(manifest.read_text())['provenance'] if manifest.is_file() else None
+    if provenance is None and Path(path).is_file():
+        metadata=read_metadata(str(path))
+        if metadata.get('moss_training_export')=='int8-convrot-v1':
+            provenance=dict(kind='training_export',format='int8_convrot',source=metadata.get('moss_export_source'),
+                step=metadata.get('step'),epoch=metadata.get('epoch'))
     return dict(model_type='moss_image',transformer=transformer.eval(),text_encoder=text_encoder,
                 tokenizer=tokenizer,vae=vae,scheduler=MOSSImageScheduler(),provenance=provenance,declared_vae=declared,codec_identity=declared or native_identity,
                 full_text_record=full_text,component_paths={key:str(value) for key,value in paths.items()})

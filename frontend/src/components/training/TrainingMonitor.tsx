@@ -249,7 +249,7 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
   }, [currentRun.id]);
 
   const canExport = currentRun.training_method === "full_finetune" &&
-    (["qwen_image_21", "ming_image_01"].includes(sampleQueue?.architecture ?? "") ||
+    (["qwen_image_21", "ming_image_01", "moss_image"].includes(sampleQueue?.architecture ?? "") ||
       /qwen[-_]?image[-_]?2[._]?1|qwen21/i.test(currentRun.base_model_path)) &&
     (currentRun.status === "stopped" || currentRun.status === "completed");
 

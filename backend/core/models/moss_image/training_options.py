@@ -188,8 +188,10 @@ def preflight_training(config,*,method):
         raise ValueError('MOSS training accepts native floating or validated ConvRot weights')
     from .attention import select_backend
     select_backend(config.get('attention_backend',D['attention_backend']),training=True)
-    for key,allowed in (('noise_process',{'auto','flow'}),('prediction_target',{'auto','velocity'}),
-                        ('training_export_format',{'none'})):
+    export=config.get('training_export_format',D['training_export_format'])
+    if not isinstance(export,str) or export not in ('none','int8_convrot') or export!='none' and method!='full_finetune':
+        raise ValueError('MOSS training_export_format requires none or Full int8_convrot')
+    for key,allowed in (('noise_process',{'auto','flow'}),('prediction_target',{'auto','velocity'})):
         if config.get(key,D[key]) not in allowed:raise ValueError(f'MOSS training requires native {key}')
     depth=None
     if path and config.get('dit_gradient_checkpointing_blocks') is not None:

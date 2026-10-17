@@ -249,3 +249,14 @@ test('MOSS TE-only preset preserves ownership and independent learning rate', ()
   const selector=fs.readFileSync(path.join(root,'src/components/common/LoRASelector.tsx'),'utf8');
   assert.match(selector,/modelInfo\?\.type === "moss_image" && lora.apply_to_text_encoder/);
 });
+
+
+test('MOSS Full inference export is submitted and manually reachable',()=>{
+  const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+  const monitor=fs.readFileSync(path.join(root,'src/components/training/TrainingMonitor.tsx'),'utf8');
+  assert.ok(form.includes('training_export_format: (isQwenImage21Model || isMingImageModel || isMossImageModel) && trainingMethod === "full_finetune"'));
+  assert.ok(form.includes('{(isQwenImage21Model || isMingImageModel || isMossImageModel) && trainingMethod === "full_finetune" && ('));
+  assert.ok(monitor.includes('["qwen_image_21", "ming_image_01", "moss_image"].includes(sampleQueue?.architecture'));
+  const restored=params.presetConfigToParams({training_export_format:'int8_convrot'});
+  assert.equal(restored.training_export_format,'int8_convrot');
+});

@@ -11,15 +11,19 @@ def _packed(model):
     return {name:module for name,module in model.named_modules() if isinstance(module,ConvRotInt8Linear)}
 
 
-def _validate(model,record):
+def validate_record(record,targets):
     if (not isinstance(record,dict) or set(record)!={'format','targets'} or record['format']!=FORMAT
         or not isinstance(record['targets'],list) or not record['targets']
         or any(not isinstance(name,str) or not name for name in record['targets'])
         or len(set(record['targets']))!=len(record['targets'])):
         raise ValueError('Invalid MOSS packed DiT execution declaration')
-    packed=_packed(model)
-    if set(record['targets'])!=set(packed):
+    if set(record['targets'])!=set(targets):
         raise ValueError('MOSS packed DiT execution targets must match the loaded ConvRot layers')
+
+
+def _validate(model,record):
+    packed=_packed(model)
+    validate_record(record,packed)
     return packed
 
 

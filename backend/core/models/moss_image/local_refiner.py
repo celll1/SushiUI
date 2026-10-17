@@ -1,5 +1,5 @@
 """Native packed-flow port for the common target-codec refiner."""
-from contextlib import nullcontext
+from contextlib import nullcontext,contextmanager
 import json
 import math
 from copy import deepcopy
@@ -65,8 +65,9 @@ def install_from_metadata(model, metadata, codec, *, state_dict, quant_layers=()
     manifest = read_manifest(metadata, state_dict)
     if manifest is None:
         return
-    if quant_layers or len(manifest["entries"]) != 1:
-        raise ValueError("MOSS local refiner requires native resident floating execution")
+    from .execution import KEY
+    if (quant_layers and KEY not in metadata) or len(manifest["entries"]) != 1:
+        raise ValueError("MOSS local refiner requires floating or declared decoded-weight execution")
     entry = manifest["entries"][0]
     saved = RefinerSpec.from_dict(entry["spec"])
     expected = make_spec(model.config, codec, saved.profile, width=saved.width,
@@ -109,14 +110,21 @@ def validate_execution(model, *, skip_layers=None, control=None, nag=None):
             or getattr(model, "_layer_offload_conductor", None) is not None
             or hasattr(model, "_orig_mod") or training_depth.get() is not None
             or cache is not None and cache.model is model
-            or count_quantized_linears(model)
+            or count_quantized_linears(model) and (torch.is_grad_enabled() or model.training
+                or getattr(model,'_moss_dit_execution',None) is None)
             or any(is_adapter_covered(layer) for layer in model.modules())):
         raise ValueError("MOSS local refiner requires native resident floating execution without adapters or reuse")
 
 
-def base_context(model):
+@contextmanager
+def base_context(model,*,conditioning_requires_grad=False):
     mode = getattr(model, "local_refiner_training_mode", getattr(model, "local_refiner_saved_mode", None))
-    return torch.no_grad() if mode == "refiner_only" else nullcontext()
+    # Frozen DiT still needs checkpointed input gradients for owned Qwen weights.
+    previous=getattr(model,'_moss_refiner_conditioning_grad',False)
+    model._moss_refiner_conditioning_grad=previous or mode=='refiner_only' and conditioning_requires_grad
+    try:
+        with torch.no_grad() if mode=='refiner_only' and not conditioning_requires_grad else nullcontext():yield
+    finally:model._moss_refiner_conditioning_grad=previous
 
 
 def refine(model, states, prediction, features, timestep):

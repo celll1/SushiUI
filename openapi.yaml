@@ -6321,6 +6321,26 @@ paths:
             schema:
               $ref: '#/components/schemas/TrainingRunCreateRequest'
             examples:
+              moss_full_convrot_export:
+                summary: MOSS Full with a separate ConvRot inference export
+                value:
+                  training_method: full_finetune
+                  base_model_path: <PRIVATE_PATH>
+                  run_name: moss-full
+                  dataset_configs: [{dataset_id: 1}]
+                  total_steps: 1000
+                  train_unet: true
+                  train_text_encoder: false
+                  full_finetune_dequantize_int8_base: true
+                  training_export_format: int8_convrot
+                  weight_dtype: bf16
+                  training_dtype: bf16
+                  output_dtype: bf16
+                  vae_dtype: fp32
+                  mixed_precision: false
+                  gradient_checkpointing: true
+                  optimizer: adafactor
+                  sample_every: 0
               moss_convrot_relora:
                 summary: MOSS ReLoRA with explicit owned-target FP32 materialization
                 value:
@@ -6622,14 +6642,16 @@ paths:
               schema: {type: object, additionalProperties: true}
     post:
       tags: [training]
-      summary: Export a stopped Qwen or Ming full-fine-tune checkpoint for inference
+      summary: Export a stopped Qwen, Ming or MOSS full-fine-tune checkpoint for inference
       description: |
         Requires a stopped or completed run with no live training process and
         a complete floating checkpoint with optimizer state. Never substitutes
         the export for a resumable checkpoint. A completed run may retry a
-        failed automatic export. INT8 ConvRot supports Qwen-Image 2.1 and Ming-Image 0.1.
+        failed automatic export. INT8 ConvRot supports Qwen-Image 2.1, Ming-Image 0.1 and MOSS-Image.
         Ming emits a six-component native package with a quantized DiT and
         preserved companion components; its U-Net topology is retained.
+        MOSS emits a separate DiT safetensors artifact with saved topology, codec,
+        execution policy and component locators. Bundled Qwen/VAE keep stored precision.
       parameters:
         - name: run_id
           in: path
@@ -28524,7 +28546,9 @@ components:
             Optional inference export after normal full fine-tune completion.
             It is separate from the floating resumable checkpoint; no periodic
             export is performed. INT8 ConvRot is currently implemented for
-            Qwen-Image 2.1 and Ming-Image 0.1. Ming preserves companion stored
+            Qwen-Image 2.1, Ming-Image 0.1 and MOSS-Image. MOSS quantizes eligible
+            DiT/caption blocks and preserves bundled Qwen/VAE precision, topology,
+            execution policy and component locators. Ming preserves companion stored
             precision and writes a separate six-component native package.
         ming_conditioner_groups:
           type: array

@@ -1000,7 +1000,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       qwen_convrot_training_forward: params.qwen_convrot_training_forward,
       full_finetune_dequantize_int8_base: ((isQwenImage21Model || isMingImageModel || isMossImageModel) && trainingMethod === "full_finetune" || isMossImageModel && trainingMethod === "relora")
         ? params.full_finetune_dequantize_int8_base : undefined,
-      training_export_format: (isQwenImage21Model || isMingImageModel) && trainingMethod === "full_finetune"
+      training_export_format: (isQwenImage21Model || isMingImageModel || isMossImageModel) && trainingMethod === "full_finetune"
         ? params.training_export_format : undefined,
       train_text_encoder: textEncoderTrainingUnsupported ? false : params.train_text_encoder,
       guidance_loss_weight: guidanceLossUnsupported ? 0 : params.guidance_loss_weight,
@@ -4874,7 +4874,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               </label>
             )}
 
-            {(isQwenImage21Model || isMingImageModel) && trainingMethod === "full_finetune" && (
+            {(isQwenImage21Model || isMingImageModel || isMossImageModel) && trainingMethod === "full_finetune" && (
               <div className="mb-3">
                 <label className="block text-xs text-gray-400 mb-1">Inference export after normal completion</label>
                 <select
@@ -4885,7 +4885,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <option value="none">None</option>
                   <option value="int8_convrot">INT8 ConvRot</option>
                 </select>
-                <p className="text-xs text-gray-500 mt-1">The floating checkpoint remains available for exact resume. No periodic INT8 export is made.</p>
+                <p className="text-xs text-gray-500 mt-1">The floating checkpoint remains available for exact resume. No periodic INT8 export is made. {isMossImageModel && "MOSS compresses DiT/caption blocks; bundled Qwen/VAE keep their stored precision."}</p>
               </div>
             )}
 

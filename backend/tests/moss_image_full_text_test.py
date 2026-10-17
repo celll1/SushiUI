@@ -7,9 +7,9 @@ from moss_image_loader_test import saved_components
 from moss_image_control_training_test import dataset,train
 
 
-def owner(tmp_path,folder,*,joint=False,resume=None,checkpointing=False,output_dtype='fp32',**options):
+def owner(tmp_path,folder,*,joint=False,resume=None,checkpointing=False,output_dtype='fp32',model_path=None,**options):
     from core.training.full_parameter_trainer import FullParameterTrainer
-    return FullParameterTrainer(model_path=str(tmp_path/'base'),output_dir=str(folder),device='cpu',
+    return FullParameterTrainer(model_path=str(model_path or tmp_path/'base'),output_dir=str(folder),device='cpu',
         train_unet=joint,train_text_encoder=True,text_encoder_lr=.0003,weight_dtype='fp32',training_dtype='fp32',
         output_dtype=output_dtype,vae_dtype='fp32',mixed_precision=False,resume_from_checkpoint=resume,
         train_config=dict(seed=17,train_adapter=joint,gradient_checkpointing=checkpointing,

@@ -229,7 +229,7 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
     def _should_checkpoint_block(self,index):
         conductor=getattr(self,'_layer_offload_conductor',None)
         swapped=() if getattr(conductor,'_closed',False) else getattr(conductor,'swappable',())
-        return (self.training and self.gradient_checkpointing and torch.is_grad_enabled()
+        return ((self.training or getattr(self,'_moss_refiner_conditioning_grad',False)) and self.gradient_checkpointing and torch.is_grad_enabled()
             and (index<getattr(self,'_training_gradient_checkpointing_blocks',len(self.layers))
                 or index in swapped))
 
@@ -253,7 +253,7 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
         from core.models.moss_image.local_refiner import validate_execution,base_context,refine
         validate_execution(self,skip_layers=skip_layers,control=control,nag=nag)
         features=[]
-        with base_context(self):
+        with base_context(self,conditioning_requires_grad=encoder_hidden_states.requires_grad):
             base=self._forward_base(hidden_states,timestep,encoder_hidden_states,
                 encoder_attention_mask,False,skip_layers,control,control_images,control_strength,nag,
                 _refiner_features=features)[0]

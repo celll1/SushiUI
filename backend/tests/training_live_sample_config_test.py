@@ -62,7 +62,7 @@ def test_live_sample_edit_preserves_training_config_and_tracks_application(tmp_p
         expected_revision=0, sample_every=20,
         prompts=[{"positive": "pink dress", "negative": ""}],
         width=1024, height=1024, sample_steps=30,
-        guidance_scale=3.0, seed=42,
+        guidance_scale=3.0, seed=42, image_format="png",
     )
     status = asyncio.run(routes.update_live_training_sample_config(44, request, db))
     assert status["desired_revision"] == 1
@@ -74,6 +74,8 @@ def test_live_sample_edit_preserves_training_config_and_tracks_application(tmp_p
     assert saved["train"] == original["config"]["process"][0]["train"]
     assert saved["sample"]["sampler"] == "euler"
     assert saved["sample"]["sample_every"] == 20
+    assert saved["sample"]["image_format"] == "png"
+    assert training_sample_rpc.read_live_config(tmp_path, 44)["config"]["image_format"] == "png"
 
     with pytest.raises(HTTPException) as stale:
         asyncio.run(routes.update_live_training_sample_config(44, request, db))
@@ -121,6 +123,7 @@ def test_resume_discards_live_override_and_keeps_saved_sample_settings(tmp_path,
     assert config_path.read_text(encoding="utf-8") == run.config_yaml
     status = routes._live_sample_status(run)
     assert status["config"]["sample_every"] == 1000
+    assert status["config"]["image_format"] == routes.TRAINING_DEFAULTS["sample_image_format"]
     assert status["desired_revision"] == 0
     assert status["applied_revision"] is None
 

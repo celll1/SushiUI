@@ -209,13 +209,17 @@ def clear_all(output_dir: str | Path) -> int:
 
 
 def sample_filename(step: int, sample_index: int,
-                    request_id: Optional[str] = None) -> str:
+                    request_id: Optional[str] = None, *, image_format: Optional[str] = None) -> str:
     """The samples/ filename for a scheduled (request_id=None) or on-demand
     sample. An on-demand sample at the same global_step as a scheduled one must
     not overwrite it, and GET /training/runs/{id}/samples parses both forms."""
-    from api.training_media import SAMPLE_SUFFIX
+    from api.param_defaults import TRAINING_DEFAULTS
+    image_format = image_format if image_format is not None else TRAINING_DEFAULTS["sample_image_format"]
+    if image_format not in ("webp", "png"):
+        raise ValueError("Sample image_format must be webp or png")
+    suffix = "." + image_format
     base = f"step_{step:06d}_sample_{sample_index}"
-    return f"{base}{SAMPLE_SUFFIX}" if not request_id else f"{base}_ondemand_{request_id}{SAMPLE_SUFFIX}"
+    return f"{base}{suffix}" if not request_id else f"{base}_ondemand_{request_id}{suffix}"
 
 
 def blank_on_failure_note(arch: Optional[str]) -> Optional[str]:

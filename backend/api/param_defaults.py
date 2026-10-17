@@ -2746,6 +2746,7 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     # independently of the weights and, by default, harder. 0 = keep all.
     "max_optimizer_saves_to_keep": 1,
     "sample_every": 100,
+    "sample_image_format": "webp",
     # The fallback when a run enables previews but supplies no prompts. It
     # replaced a hardcoded "a beautiful landscape" that four call sites in
     # train_runner/training_config each carried their own copy of: such a run

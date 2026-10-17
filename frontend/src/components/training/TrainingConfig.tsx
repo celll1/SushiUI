@@ -8231,6 +8231,15 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             </p>
           </div>
 
+          <label className="block text-sm text-gray-400">Saved sample format
+            <select value={String(params.sample_image_format ?? trainingDefaults?.sample_image_format ?? "")}
+              onChange={(e) => updateParam("sample_image_format", e.target.value as "webp" | "png")}
+              className="mt-1 w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-sm">
+              <option value="" disabled>Loading default...</option>
+              <option value="webp">WebP (quality 80)</option>
+              <option value="png">PNG (lossless)</option>
+            </select>
+          </label>
           {/* Convergence Diagnostics (Phase 1) */}
           <div className="pt-2 border-t border-gray-700/60">
             <div className="flex items-center justify-between">

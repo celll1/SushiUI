@@ -99,6 +99,13 @@ export default function LiveSampleSettings({ runId, isRunning, disabledReason }:
           ))}
           {draft.prompts.length < 20 && <button type="button" className="text-blue-400" onClick={() => edit({ ...draft, prompts: [...draft.prompts, { positive: "", negative: "" }] })}>+ Add prompt</button>}
           <div className="grid grid-cols-2 gap-2">
+            <label className="space-y-1 text-gray-400">Saved sample format
+              <select value={draft.image_format} className="w-full rounded bg-gray-900 p-1.5 text-gray-100"
+                onChange={(e) => edit({ ...draft, image_format: e.target.value as "webp" | "png" })}>
+                <option value="webp">WebP (quality 80)</option>
+                <option value="png">PNG (lossless)</option>
+              </select>
+            </label>
             {([
               ["sample_every", "Every N steps"], ["sample_steps", "Inference steps"],
               ["width", "Width"], ["height", "Height"],

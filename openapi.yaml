@@ -24556,6 +24556,12 @@ components:
         width: {type: integer, minimum: 1, maximum: 8192}
         height: {type: integer, minimum: 1, maximum: 8192}
         sample_steps: {type: integer, minimum: 1, maximum: 500}
+        image_format:
+          type: string
+          enum: [webp, png]
+          default: webp
+          example: png
+          description: Saved still-image sample format. WebP uses the existing quality80 encoder; PNG preserves decoded pixels. Does not change video or audio output formats.
         guidance_scale: {type: number, minimum: 0, maximum: 100}
         seed: {type: integer, minimum: -1}
     TrainingLiveSampleConfigUpdate:
@@ -29619,6 +29625,12 @@ components:
           type: 'integer'
           default: 28
           description: Number of denoising steps for each training preview; omitted values resolve per architecture and Ming artifact profile.
+        sample_image_format:
+          type: string
+          enum: [webp, png]
+          default: webp
+          example: png
+          description: Saved training still-image format. WebP retains quality80; PNG is lossless. Stored as sample.image_format, also editable through the live sample settings. Video and audio formats are unchanged.
         sample_cfg_scale:
           type: 'number'
           default: 7.0

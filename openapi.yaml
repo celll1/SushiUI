@@ -20100,7 +20100,10 @@ components:
     GenerationResponse:
       type: object
       description: |
-        Envelope returned by media-output `/generate/*` endpoints. `success`,
+        Envelope returned by media-output `/generate/*` endpoints. MOSS returns all
+        batch images in `images`, with `image` retaining the first gallery record;
+        skip-gallery batches expose `filenames` and `image_paths` in batch order.
+        Each saved MOSS row records its own seed and ancestral seed. `success`,
         `actual_seed`, and `warnings` are always present; exactly one of
         `image`, `latent_id`, or the `filename` + `image_path` pair carries the
         result, depending on the request:
@@ -20129,9 +20132,21 @@ components:
             $ref: '#/components/schemas/GenerationWarning'
         image:
           $ref: '#/components/schemas/GeneratedImage'
+        filenames:
+          type: array
+          description: All saved MOSS batch filenames when skip_gallery is true.
+          example: [moss_first.png, moss_second.png]
+          items:
+            type: string
+        image_paths:
+          type: array
+          description: Output URLs corresponding to filenames in batch order.
+          example: [/outputs/moss_first.png, /outputs/moss_second.png]
+          items:
+            type: string
         images:
           type: array
-          description: All Ming gallery rows in batch-major group/frame order, including the auxiliary canvas.
+          description: All MOSS gallery rows in batch order, or all Ming rows in batch-major group/frame order including the auxiliary canvas.
           items:
             $ref: '#/components/schemas/GeneratedImage'
         groups:

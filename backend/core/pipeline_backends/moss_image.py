@@ -57,6 +57,7 @@ class MossImageMixin:
         ancestral=values['ancestral_seed']
         if type(ancestral) is not int or not -1<=ancestral<2**63:raise ValidationError('Invalid MOSS ancestral seed')
         ancestral=(random.SystemRandom().randrange(2**31) if ancestral==-1 else ancestral) if values['sampler'] in STOCHASTIC else seed
+        if max(seed,ancestral)+batch-1>=2**63:raise ValidationError('MOSS batch seeds exceed signed 63-bit range')
         cfg=values['cfg_scale']
         if isinstance(cfg,bool) or not isinstance(cfg,(int,float)) or not math.isfinite(cfg) or cfg<0:
             raise ValidationError('MOSS guidance must be finite and nonnegative')

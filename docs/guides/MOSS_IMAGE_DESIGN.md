@@ -8,6 +8,7 @@ pinned revisions remain in the deployed `<PRIVATE_PATH>` artifacts.
 |---|---|---|
 | Weights | Packed Base/SFT DiT, shared packed Qwen, tokenizer and native VAE; strict readback/provenance | Broader quantization quality comparison |
 | Generation | All four image operations; native Euler plus stochastic Euler, Heun, DPM++ 2M/SDE and UniPC; native/uniform, snapped Karras/exponential grids; CFG/skip guidance; ordinary LoRA and native multi-Control with step/MMB weights; masks, seed/batch, previews/cancel, phase offload, immutable generation block swap and VAE tiling | Remaining epsilon/VP sampler ports, reference conditioning and caches |
+| Generation API results | All four public routes verified through real ASGI handlers and isolated gallery; 18 focused tests and 952-test CPU regression; txt2img batches retain all images, per-image initial/ancestral seeds and replay metadata; atomic save/cancel cleanup; skip-gallery arrays reach queue/Studio | Editing APIs retain their existing single-image request contract; owner live REST/UI acceptance pending |
 | Attention | Common dense conduit for DiT caption-refinement and joint blocks; native/Flash/TQ training, native/Flash/Sage/TQ generation; strict training kernel failures, inference fallback and observed metadata; 42 tiny FP16/BF16 CUDA cases plus official SFT 1024px/50-step Flash+32-block swap generation | Sage has no backward; SLA structural attention refused; external Qwen remains Transformers SDPA; official-weight alternative-kernel quality remains bounded |
 | Training API | Public LoRA/Full and native paired Control; conditional FP32 ReLoRA; POST/GET params/PUT and YAML preflight verified through ASGI with temporary real DBs | Owner live branch REST/UI acceptance; no server restart performed |
 | Ownership / detailed options | DiT and caption bridge independently selected, bridge-only LoRA update verified, separate LR; token budget 1–4096; validated first-N joint-block checkpointing (global switch/auto/zero supported); shared optimizer/LR/EMA/encoding/MNT/GAS machinery retained | Full option/dtype cross-product is not accepted merely by shared wiring; swapped tails always checkpoint even when the resident prefix is zero |
@@ -40,6 +41,8 @@ MOSS accepts a saved structural gate payload with ordinary LoRA. It requires
 strength1, U-Net application, no step/block modulation, one gate owner and matching
 topology across selected adapters. Other architectures retain their existing
 full-only preservation contract. Unload/error/cancel restores native structure.
+
+The [public generation result audit](../audits/MOSS_IMAGE_API_RESULTS_2026_10.md) records API persistence and UI result handling.
 
 The [sampling audit](../audits/MOSS_IMAGE_SAMPLING_2026_10.md) records solver/grid semantics, scoped RNG, per-image metadata and CPU/CUDA acceptance.
 

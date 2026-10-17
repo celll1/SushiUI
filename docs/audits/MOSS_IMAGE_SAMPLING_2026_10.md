@@ -35,8 +35,9 @@ DPM2/DPM2 ancestral and epsilon/VP-oriented schedulers still require a flow
 coordinate port and numerical acceptance. Unsupported training selections remain
 visible and disabled in the UI; available choices come from the selected training
 architecture rather than whichever inference model happens to be loaded.
-Public generation batch persistence is being audited separately; standalone GPU
-receipts do not establish live REST or owner UI acceptance.
+Public generation batch persistence is accepted separately through the
+[API result audit](MOSS_IMAGE_API_RESULTS_2026_10.md); standalone GPU receipts
+do not establish live REST or owner UI acceptance.
 
 The per-option implementation census remains
 [data/moss_training_options_2026-10.md](data/moss_training_options_2026-10.md).

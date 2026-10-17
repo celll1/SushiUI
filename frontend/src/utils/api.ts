@@ -1445,6 +1445,8 @@ export interface GenerationResult {
   warnings: GenerationWarning[];
   image?: GeneratedImage;
   images?: GeneratedImage[];
+  filenames?: string[];
+  image_paths?: string[];
   groups?: MingImageResultGroup[];
   latent_id?: string | null;
   filename?: string;
@@ -2758,6 +2760,7 @@ export const getImageResultFiles = (result: Partial<GenerationResult>): ImageRes
     });
   }
   if (images.length) return images.map(image => ({ filename: image.filename, image }));
+  if (result.filenames?.length) return result.filenames.map(filename => ({ filename }));
   return result.filename ? [{ filename: result.filename }] : [];
 };
 

@@ -1336,7 +1336,7 @@ async def generate_txt2img(
     ancestral_seed: int = Form(-1),
     width: int = Form(1024),
     height: int = Form(1024),
-    batch_size: int = Form(1),
+    batch_size: int = Form(GENERATION_DEFAULTS["batch_size"]),
     prompt_chunking_mode: str = Form("a1111"),
     max_prompt_chunks: int = Form(0),
     loras: str = Form("[]"),  # JSON string of LoRA configs
@@ -1759,6 +1759,18 @@ async def generate_txt2img(
 
         params["seed"] = actual_seed
         params["ancestral_seed"] = actual_ancestral_seed
+
+        if isinstance(image, list) and "moss_image_actual" in params:
+            from api.moss_image_results import finish_moss_generation
+            record_attention_backend(params, _gen_id)
+            if fp8_gemm:
+                params["fp8_gemm"] = fp8_gemm
+            return finish_moss_generation(image, db=db, params=params,
+                generation_type="txt2img", generation_id=_gen_id,
+                model_info=pipeline_manager.current_model_info,
+                vae_info=extract_vae_info(pipeline_manager),
+                lora_configs=lora_configs, skip_gallery=skip_gallery,
+                cancelled=lambda: pipeline_manager.cancel_requested)
 
         if isinstance(image, MingGenerationOutput):
             from api.ming_image_results import finish_ming_generation
@@ -2767,6 +2779,18 @@ async def generate_img2img(
 
         params["seed"] = actual_seed
         params["ancestral_seed"] = actual_ancestral_seed
+
+        if isinstance(result_image, list) and "moss_image_actual" in params:
+            from api.moss_image_results import finish_moss_generation
+            record_attention_backend(params, _gen_id)
+            if fp8_gemm:
+                params["fp8_gemm"] = fp8_gemm
+            return finish_moss_generation(result_image, db=db, params=params,
+                generation_type="img2img", generation_id=_gen_id,
+                model_info=pipeline_manager.current_model_info,
+                vae_info=extract_vae_info(pipeline_manager),
+                lora_configs=lora_configs, skip_gallery=skip_gallery,
+                cancelled=lambda: pipeline_manager.cancel_requested, source_image=init_image if not input_latent_id else None)
 
         if isinstance(result_image, MingGenerationOutput):
             from api.ming_image_results import finish_ming_generation
@@ -8302,6 +8326,18 @@ async def generate_inpaint(
         params["seed"] = actual_seed
         params["ancestral_seed"] = actual_ancestral_seed
 
+        if isinstance(result_image, list) and "moss_image_actual" in params:
+            from api.moss_image_results import finish_moss_generation
+            record_attention_backend(params, _gen_id)
+            if fp8_gemm:
+                params["fp8_gemm"] = fp8_gemm
+            return finish_moss_generation(result_image, db=db, params=params,
+                generation_type="inpaint", generation_id=_gen_id,
+                model_info=pipeline_manager.current_model_info,
+                vae_info=extract_vae_info(pipeline_manager),
+                lora_configs=lora_configs, skip_gallery=skip_gallery,
+                cancelled=lambda: pipeline_manager.cancel_requested, source_image=init_image, mask_image=mask_image)
+
         if isinstance(result_image, MingGenerationOutput):
             from api.ming_image_results import finish_ming_generation
             record_attention_backend(params, _gen_id)
@@ -9034,6 +9070,18 @@ async def generate_outpaint(
 
         params["seed"] = actual_seed
         params["ancestral_seed"] = actual_ancestral_seed
+
+        if isinstance(result_image, list) and "moss_image_actual" in params:
+            from api.moss_image_results import finish_moss_generation
+            record_attention_backend(params, _gen_id)
+            if fp8_gemm:
+                params["fp8_gemm"] = fp8_gemm
+            return finish_moss_generation(result_image, db=db, params=params,
+                generation_type="outpaint", generation_id=_gen_id,
+                model_info=pipeline_manager.current_model_info,
+                vae_info=extract_vae_info(pipeline_manager),
+                lora_configs=lora_configs, skip_gallery=skip_gallery,
+                cancelled=lambda: pipeline_manager.cancel_requested, source_image=init_image)
 
         if isinstance(result_image, MingGenerationOutput):
             from api.ming_image_results import finish_ming_generation

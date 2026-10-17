@@ -5,7 +5,7 @@
   "counts": {
     "verified_path": 42,
     "shared_or_request": 49,
-    "pending_or_refused": 79,
+    "pending_or_refused": 72,
     "shared_unexhausted": 93,
     "conditional_adapter": 3,
     "conditional_relora": 5,
@@ -21,6 +21,7 @@
     "not_applicable": 3,
     "conditional_block_swap": 3,
     "connected": 18,
+    "conditional_training_depth": 7,
     "conditional_regularization": 8,
     "conditional_vae_swap": 7,
     "conditional_control": 4,
@@ -35,7 +36,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:179",
+        "backend/core/models/moss_image/training_options.py:190",
         "backend/core/models/moss_image/training_sampling.py:49",
         "backend/core/models/moss_image/training_sampling.py:53",
         "backend/core/models/moss_image/training_sampling.py:57",
@@ -154,7 +155,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:112",
+        "backend/core/models/moss_image/training_options.py:123",
         "backend/core/models/moss_image/training_options.py:82",
         "backend/core/training/base_trainer.py:17286",
         "backend/core/training/base_trainer.py:17315",
@@ -712,7 +713,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:111",
+        "backend/core/models/moss_image/training_options.py:122",
         "backend/core/training/base_trainer.py:8883",
         "backend/core/training/base_trainer.py:8897",
         "backend/core/training/base_trainer.py:9626",
@@ -763,7 +764,7 @@
       "status": "shared_or_request",
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:113",
+        "backend/core/models/moss_image/training_options.py:124",
         "backend/core/training/base_trainer.py:10460",
         "backend/core/training/base_trainer.py:1773",
         "backend/core/training/base_trainer.py:1781",
@@ -979,7 +980,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:207",
+        "backend/core/models/moss_image/training_options.py:218",
         "backend/core/models/moss_image/training_options.py:78",
         "backend/core/training/base_trainer.py:3087",
         "backend/core/training/train_runner.py:1719",
@@ -1001,7 +1002,7 @@
       "status": "conditional_adapter",
       "assessment": "LoRA/LoHa/LoKr use the shared builder/codec on floating and frozen ConvRot bases; DoRA requires floating targets and training rejects packed bases before component loading. Saved magnitudes/factors, shared resume, inference and mutable swap are verified. LoKr factor/decompose_both have strict integer/boolean validation. Scalar training, DoHa/DoKr and nonordinary ReLoRA/Control/Full are refused.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:201",
+        "backend/core/models/moss_image/training_options.py:212",
         "backend/core/models/moss_image/training_options.py:41",
         "backend/core/training/train_runner.py:1195",
         "backend/core/training/train_runner.py:1720",
@@ -1015,7 +1016,7 @@
       "status": "conditional_adapter",
       "assessment": "LoRA/LoHa/LoKr use the shared builder/codec on floating and frozen ConvRot bases; DoRA requires floating targets and training rejects packed bases before component loading. Saved magnitudes/factors, shared resume, inference and mutable swap are verified. LoKr factor/decompose_both have strict integer/boolean validation. Scalar training, DoHa/DoKr and nonordinary ReLoRA/Control/Full are refused.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:203",
+        "backend/core/models/moss_image/training_options.py:214",
         "backend/core/models/moss_image/training_options.py:42",
         "backend/core/training/train_runner.py:1200",
         "backend/core/training/train_runner.py:1722",
@@ -1029,7 +1030,7 @@
       "status": "conditional_adapter",
       "assessment": "LoRA/LoHa/LoKr use the shared builder/codec on floating and frozen ConvRot bases; DoRA requires floating targets and training rejects packed bases before component loading. Saved magnitudes/factors, shared resume, inference and mutable swap are verified. LoKr factor/decompose_both have strict integer/boolean validation. Scalar training, DoHa/DoKr and nonordinary ReLoRA/Control/Full are refused.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:202",
+        "backend/core/models/moss_image/training_options.py:213",
         "backend/core/models/moss_image/training_options.py:46",
         "backend/core/training/train_runner.py:1205",
         "backend/core/training/train_runner.py:1721",
@@ -1045,7 +1046,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/relora.py:32",
         "backend/core/models/moss_image/topology_adapter.py:45",
-        "backend/core/models/moss_image/training_options.py:199",
+        "backend/core/models/moss_image/training_options.py:210",
         "backend/core/training/training_config.py:1226"
       ]
     },
@@ -1167,7 +1168,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:181",
+        "backend/core/models/moss_image/training_options.py:192",
         "backend/core/training/base_trainer.py:15898",
         "backend/core/training/base_trainer.py:21345",
         "backend/core/training/train_runner.py:1716",
@@ -1229,7 +1230,7 @@
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:3677",
-        "backend/core/training/ops/moss_image_ops.py:167",
+        "backend/core/training/ops/moss_image_ops.py:168",
         "backend/core/training/train_runner.py:3154",
         "backend/core/training/train_runner.py:3702",
         "backend/core/training/train_runner.py:4126",
@@ -1296,7 +1297,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:138",
+        "backend/core/models/moss_image/training_options.py:149",
         "backend/core/training/base_trainer.py:13700",
         "backend/core/training/base_trainer.py:15901",
         "backend/core/training/base_trainer.py:21349",
@@ -1326,7 +1327,7 @@
       "status": "conditional_sampling",
       "assessment": "Native Euler/uniform preserved; Euler a, Heun, DPM++ 2M/SDE and UniPC plus native-snapped Karras/exponential. Preview sgm_uniform aliases native uniform. Per-image grids/counts are saved; RNG is isolated. Other algorithms remain pending.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:183",
+        "backend/core/models/moss_image/training_options.py:194",
         "backend/core/training/base_trainer.py:13704",
         "backend/core/training/base_trainer.py:13781",
         "backend/core/training/base_trainer.py:15905",
@@ -1339,7 +1340,7 @@
       "status": "conditional_sampling",
       "assessment": "Native Euler/uniform preserved; Euler a, Heun, DPM++ 2M/SDE and UniPC plus native-snapped Karras/exponential. Preview sgm_uniform aliases native uniform. Per-image grids/counts are saved; RNG is isolated. Other algorithms remain pending.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:183",
+        "backend/core/models/moss_image/training_options.py:194",
         "backend/core/training/base_trainer.py:13705",
         "backend/core/training/base_trainer.py:13782",
         "backend/core/training/base_trainer.py:15906",
@@ -1553,9 +1554,9 @@
       "status": "conditional_diagnostics",
       "assessment": "Five existing controls. Detached first-item packed snapshots and deferred FP32 codec previews; paired clean/noisy/text/Control state drives conditional Euler diagnostics, never unrelated preview references. Six metrics, three images and provenance receipts; interval crossings run at completed MNT batch boundaries independently of previews, depth uses sample_steps. RNG, modes, residency and mutable optimizer/gradients restored. CPU/CUDA oracles, failure/cancel checks, inherited codecs and eight mutable method/topology continuations; official packed SFT 512px two updates. Diagnostic timing/targets are explicit; no convergence or quality guarantee.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:131",
-        "backend/core/models/moss_image/training_options.py:133",
-        "backend/core/models/moss_image/training_options.py:135",
+        "backend/core/models/moss_image/training_options.py:142",
+        "backend/core/models/moss_image/training_options.py:144",
+        "backend/core/models/moss_image/training_options.py:146",
         "backend/core/training/base_trainer.py:15935",
         "backend/core/training/train_runner.py:3656",
         "backend/core/training/train_runner.py:4084",
@@ -1570,7 +1571,7 @@
       "status": "conditional_diagnostics",
       "assessment": "Five existing controls. Detached first-item packed snapshots and deferred FP32 codec previews; paired clean/noisy/text/Control state drives conditional Euler diagnostics, never unrelated preview references. Six metrics, three images and provenance receipts; interval crossings run at completed MNT batch boundaries independently of previews, depth uses sample_steps. RNG, modes, residency and mutable optimizer/gradients restored. CPU/CUDA oracles, failure/cancel checks, inherited codecs and eight mutable method/topology continuations; official packed SFT 512px two updates. Diagnostic timing/targets are explicit; no convergence or quality guarantee.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:133",
+        "backend/core/models/moss_image/training_options.py:144",
         "backend/core/training/base_trainer.py:15936",
         "backend/core/training/train_runner.py:3657",
         "backend/core/training/train_runner.py:4085",
@@ -1586,7 +1587,7 @@
       "assessment": "Five existing controls. Detached first-item packed snapshots and deferred FP32 codec previews; paired clean/noisy/text/Control state drives conditional Euler diagnostics, never unrelated preview references. Six metrics, three images and provenance receipts; interval crossings run at completed MNT batch boundaries independently of previews, depth uses sample_steps. RNG, modes, residency and mutable optimizer/gradients restored. CPU/CUDA oracles, failure/cancel checks, inherited codecs and eight mutable method/topology continuations; official packed SFT 512px two updates. Diagnostic timing/targets are explicit; no convergence or quality guarantee.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_debug.py:79",
-        "backend/core/models/moss_image/training_options.py:135",
+        "backend/core/models/moss_image/training_options.py:146",
         "backend/core/training/training_config.py:820",
         "backend/core/training/training_config.py:821"
       ]
@@ -1599,9 +1600,9 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/training_debug.py:12",
         "backend/core/models/moss_image/training_debug.py:128",
-        "backend/core/models/moss_image/training_options.py:131",
-        "backend/core/models/moss_image/training_options.py:133",
-        "backend/core/models/moss_image/training_options.py:137",
+        "backend/core/models/moss_image/training_options.py:142",
+        "backend/core/models/moss_image/training_options.py:144",
+        "backend/core/models/moss_image/training_options.py:148",
         "backend/core/training/base_trainer.py:13860",
         "backend/core/training/base_trainer.py:14363",
         "backend/core/training/base_trainer.py:15937",
@@ -1620,7 +1621,7 @@
       "status": "conditional_diagnostics",
       "assessment": "Five existing controls. Detached first-item packed snapshots and deferred FP32 codec previews; paired clean/noisy/text/Control state drives conditional Euler diagnostics, never unrelated preview references. Six metrics, three images and provenance receipts; interval crossings run at completed MNT batch boundaries independently of previews, depth uses sample_steps. RNG, modes, residency and mutable optimizer/gradients restored. CPU/CUDA oracles, failure/cancel checks, inherited codecs and eight mutable method/topology continuations; official packed SFT 512px two updates. Diagnostic timing/targets are explicit; no convergence or quality guarantee.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:133",
+        "backend/core/models/moss_image/training_options.py:144",
         "backend/core/training/base_trainer.py:15938",
         "backend/core/training/train_runner.py:3659",
         "backend/core/training/train_runner.py:4087",
@@ -1636,7 +1637,7 @@
       "status": "conditional_crop_decode",
       "assessment": "All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Decoder may remain device-resident; quality/convergence and diagnostics are separate.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:216",
+        "backend/core/models/moss_image/training_options.py:227",
         "backend/core/training/base_trainer.py:5380",
         "backend/core/training/train_runner.py:3660",
         "backend/core/training/train_runner.py:4088",
@@ -1652,7 +1653,7 @@
       "status": "conditional_crop_decode",
       "assessment": "All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Decoder may remain device-resident; quality/convergence and diagnostics are separate.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:219",
+        "backend/core/models/moss_image/training_options.py:230",
         "backend/core/training/base_trainer.py:5379",
         "backend/core/training/train_runner.py:3661",
         "backend/core/training/train_runner.py:4089",
@@ -1668,7 +1669,7 @@
       "status": "conditional_crop_decode",
       "assessment": "All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Decoder may remain device-resident; quality/convergence and diagnostics are separate.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:222",
+        "backend/core/models/moss_image/training_options.py:233",
         "backend/core/training/train_runner.py:3662",
         "backend/core/training/train_runner.py:4090",
         "backend/core/training/train_runner.py:4568",
@@ -1683,7 +1684,7 @@
       "status": "conditional_crop_decode",
       "assessment": "All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Decoder may remain device-resident; quality/convergence and diagnostics are separate.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:222",
+        "backend/core/models/moss_image/training_options.py:233",
         "backend/core/training/train_runner.py:3663",
         "backend/core/training/train_runner.py:4091",
         "backend/core/training/train_runner.py:4569",
@@ -1698,7 +1699,7 @@
       "status": "conditional_crop_decode",
       "assessment": "All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Decoder may remain device-resident; quality/convergence and diagnostics are separate.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:225",
+        "backend/core/models/moss_image/training_options.py:236",
         "backend/core/training/train_runner.py:3664",
         "backend/core/training/train_runner.py:4092",
         "backend/core/training/train_runner.py:4570",
@@ -1713,7 +1714,7 @@
       "status": "conditional_crop_decode",
       "assessment": "All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Decoder may remain device-resident; quality/convergence and diagnostics are separate.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:229",
+        "backend/core/models/moss_image/training_options.py:240",
         "backend/core/training/train_runner.py:3665",
         "backend/core/training/train_runner.py:4093",
         "backend/core/training/train_runner.py:4571",
@@ -1905,8 +1906,8 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:146",
-        "backend/core/models/moss_image/training_options.py:171",
+        "backend/core/models/moss_image/training_options.py:157",
+        "backend/core/models/moss_image/training_options.py:182",
         "backend/core/training/base_trainer.py:7349",
         "backend/core/training/base_trainer.py:7358",
         "backend/core/training/base_trainer.py:7372",
@@ -1963,7 +1964,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:175",
+        "backend/core/models/moss_image/training_options.py:186",
         "backend/core/training/base_trainer.py:7350",
         "backend/core/training/base_trainer.py:7360",
         "backend/core/training/base_trainer.py:7366",
@@ -2004,8 +2005,8 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:171",
-        "backend/core/models/moss_image/training_options.py:173",
+        "backend/core/models/moss_image/training_options.py:182",
+        "backend/core/models/moss_image/training_options.py:184",
         "backend/core/models/moss_image/training_options.py:73",
         "backend/core/training/train_runner.py:1159",
         "backend/core/training/training_config.py:374"
@@ -2017,7 +2018,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:175",
+        "backend/core/models/moss_image/training_options.py:186",
         "backend/core/training/training_config.py:375"
       ]
     },
@@ -2027,9 +2028,9 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:169",
+        "backend/core/models/moss_image/training_options.py:180",
         "backend/core/models/moss_image/training_options.py:99",
-        "backend/core/training/ops/moss_image_ops.py:141",
+        "backend/core/training/ops/moss_image_ops.py:142",
         "backend/core/training/training_config.py:376",
         "backend/core/training/training_config.py:377"
       ]
@@ -2040,7 +2041,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:159",
+        "backend/core/models/moss_image/training_options.py:170",
         "backend/core/training/train_runner.py:4724",
         "backend/core/training/training_config.py:378",
         "backend/core/training/training_config.py:379"
@@ -2416,7 +2417,7 @@
       "assessment": "Common dense conduit: native/Flash/TQ backward; Sage training and structural SLA refused. Actual CUDA FP16/BF16 native/gated/parent checkpoint off/on tested; quantized output/gradient differences are measured, not quality acceptance.",
       "consumer_candidates": [
         "backend/core/models/moss_image/attention.py:9",
-        "backend/core/models/moss_image/training_options.py:157",
+        "backend/core/models/moss_image/training_options.py:168",
         "backend/core/training/train_runner.py:3419",
         "backend/core/training/train_runner.py:3867",
         "backend/core/training/train_runner.py:4302",
@@ -2556,7 +2557,9 @@
       "assessment": "CUDA mutable joint-block transfers; checkpointing, fused-backward optimizer and GAS1 required. Native, parent, plain residual and learned hybrid grids; Full/LoRA/Control and native/parent FP32 ReLoRA. Hybrid corrections stay resident with GPU/CPU saved skips. Swapped tails always checkpoint. Pinned/ring1/2, packed LoRA, previews and continuation tested on tiny CUDA. H2D-only, EMA, gated teacher replay, compressed-skip replay and optimizer groups refused; official-weight throughput pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/block_offload.py:44",
-        "backend/core/models/moss_image/training_options.py:106",
+        "backend/core/models/moss_image/training_depth.py:50",
+        "backend/core/models/moss_image/training_options.py:107",
+        "backend/core/models/moss_image/training_options.py:117",
         "backend/core/training/base_trainer.py:1490",
         "backend/core/training/base_trainer.py:15831",
         "backend/core/training/base_trainer.py:471",
@@ -2750,7 +2753,7 @@
       "assessment": "MOSS mutable transfers require CPU writeback for updated block/adapters; frozen-base-only H2D streaming is not wired. Enablement is refused.",
       "consumer_candidates": [
         "backend/core/models/moss_image/block_offload.py:17",
-        "backend/core/models/moss_image/training_options.py:110",
+        "backend/core/models/moss_image/training_options.py:121",
         "backend/core/training/base_trainer.py:2743",
         "backend/core/training/train_runner.py:433",
         "backend/core/training/train_runner.py:503",
@@ -2764,7 +2767,7 @@
       "assessment": "CUDA mutable joint-block transfers; checkpointing, fused-backward optimizer and GAS1 required. Native, parent, plain residual and learned hybrid grids; Full/LoRA/Control and native/parent FP32 ReLoRA. Hybrid corrections stay resident with GPU/CPU saved skips. Swapped tails always checkpoint. Pinned/ring1/2, packed LoRA, previews and continuation tested on tiny CUDA. H2D-only, EMA, gated teacher replay, compressed-skip replay and optimizer groups refused; official-weight throughput pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/block_offload.py:47",
-        "backend/core/models/moss_image/training_options.py:115",
+        "backend/core/models/moss_image/training_options.py:126",
         "backend/core/training/base_trainer.py:2744",
         "backend/core/training/train_runner.py:495",
         "backend/core/training/train_runner.py:496",
@@ -2777,7 +2780,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:104",
+        "backend/core/models/moss_image/training_options.py:115",
         "backend/core/training/base_trainer.py:1491",
         "backend/core/training/base_trainer.py:1586",
         "backend/core/training/base_trainer.py:472",
@@ -2892,7 +2895,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:162",
+        "backend/core/models/moss_image/training_options.py:173",
         "backend/core/models/moss_image/training_options.py:27",
         "backend/core/training/train_runner.py:1613",
         "backend/core/training/train_runner.py:1623",
@@ -2907,7 +2910,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:167",
+        "backend/core/models/moss_image/training_options.py:178",
         "backend/core/training/train_runner.py:1600",
         "backend/core/training/train_runner.py:1611",
         "backend/core/training/train_runner.py:1672",
@@ -2921,7 +2924,8 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:121",
+        "backend/core/models/moss_image/training_options.py:113",
+        "backend/core/models/moss_image/training_options.py:132",
         "backend/core/models/moss_image/training_options.py:58",
         "backend/core/models/moss_image/training_options.py:71",
         "backend/core/models/moss_image/training_options.py:80",
@@ -2936,15 +2940,16 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:122",
-        "backend/core/models/moss_image/training_options.py:124",
+        "backend/core/models/moss_image/training_options.py:113",
+        "backend/core/models/moss_image/training_options.py:133",
+        "backend/core/models/moss_image/training_options.py:135",
         "backend/core/models/moss_image/training_options.py:55",
         "backend/core/models/moss_image/training_options.py:58",
         "backend/core/models/moss_image/training_options.py:71",
         "backend/core/models/moss_image/training_options.py:80",
         "backend/core/models/moss_image/vae_alignment.py:103",
         "backend/core/models/moss_image/vae_alignment.py:94",
-        "backend/core/training/ops/moss_image_ops.py:141",
+        "backend/core/training/ops/moss_image_ops.py:142",
         "backend/core/training/train_runner.py:1729",
         "backend/core/training/training_config.py:518"
       ]
@@ -3144,7 +3149,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:167",
+        "backend/core/models/moss_image/training_options.py:178",
         "backend/core/training/train_runner.py:1602",
         "backend/core/training/training_config.py:525"
       ]
@@ -3380,10 +3385,12 @@
     {
       "parameter": "tread_enable",
       "default": false,
-      "status": "pending_or_refused",
-      "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
+      "status": "conditional_training_depth",
+      "assessment": "Native resident LoRA/Full/ReLoRA: image-only TREAD gather/scatter retains all text rows and their true rotary coordinates; stochastic-depth mask is batch-shared and excludes routed/protected blocks, with inverted residual scaling. Ordinary/MNT2/GAS4 and post-merge ReLoRA continuation, packed LoRA gradients, FP32/BF16 checkpointed gradient oracles, API/YAML/UI transport and full-network previews verified on CPU. Runtime recipes refuse setting changes. U-Net, Control and Block Swap remain refused; GPU and quality/speed acceptance pending.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:7",
+        "backend/core/models/moss_image/training_depth.py:119",
+        "backend/core/models/moss_image/training_depth.py:14",
+        "backend/core/models/moss_image/training_depth.py:52",
         "backend/core/training/base_trainer.py:2751",
         "backend/core/training/training_config.py:647"
       ]
@@ -3391,9 +3398,12 @@
     {
       "parameter": "tread_drop_ratio",
       "default": 0.5,
-      "status": "pending_or_refused",
-      "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
+      "status": "conditional_training_depth",
+      "assessment": "Native resident LoRA/Full/ReLoRA: image-only TREAD gather/scatter retains all text rows and their true rotary coordinates; stochastic-depth mask is batch-shared and excludes routed/protected blocks, with inverted residual scaling. Ordinary/MNT2/GAS4 and post-merge ReLoRA continuation, packed LoRA gradients, FP32/BF16 checkpointed gradient oracles, API/YAML/UI transport and full-network previews verified on CPU. Runtime recipes refuse setting changes. U-Net, Control and Block Swap remain refused; GPU and quality/speed acceptance pending.",
       "consumer_candidates": [
+        "backend/core/models/moss_image/training_depth.py:119",
+        "backend/core/models/moss_image/training_depth.py:21",
+        "backend/core/models/moss_image/training_depth.py:53",
         "backend/core/training/base_trainer.py:2753",
         "backend/core/training/training_config.py:648"
       ]
@@ -3401,9 +3411,13 @@
     {
       "parameter": "tread_start_block",
       "default": 2,
-      "status": "pending_or_refused",
-      "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
+      "status": "conditional_training_depth",
+      "assessment": "Native resident LoRA/Full/ReLoRA: image-only TREAD gather/scatter retains all text rows and their true rotary coordinates; stochastic-depth mask is batch-shared and excludes routed/protected blocks, with inverted residual scaling. Ordinary/MNT2/GAS4 and post-merge ReLoRA continuation, packed LoRA gradients, FP32/BF16 checkpointed gradient oracles, API/YAML/UI transport and full-network previews verified on CPU. Runtime recipes refuse setting changes. U-Net, Control and Block Swap remain refused; GPU and quality/speed acceptance pending.",
       "consumer_candidates": [
+        "backend/core/models/moss_image/training_depth.py:119",
+        "backend/core/models/moss_image/training_depth.py:24",
+        "backend/core/models/moss_image/training_depth.py:29",
+        "backend/core/models/moss_image/training_depth.py:54",
         "backend/core/training/base_trainer.py:2754",
         "backend/core/training/training_config.py:649"
       ]
@@ -3411,9 +3425,12 @@
     {
       "parameter": "tread_end_block",
       "default": 26,
-      "status": "pending_or_refused",
-      "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
+      "status": "conditional_training_depth",
+      "assessment": "Native resident LoRA/Full/ReLoRA: image-only TREAD gather/scatter retains all text rows and their true rotary coordinates; stochastic-depth mask is batch-shared and excludes routed/protected blocks, with inverted residual scaling. Ordinary/MNT2/GAS4 and post-merge ReLoRA continuation, packed LoRA gradients, FP32/BF16 checkpointed gradient oracles, API/YAML/UI transport and full-network previews verified on CPU. Runtime recipes refuse setting changes. U-Net, Control and Block Swap remain refused; GPU and quality/speed acceptance pending.",
       "consumer_candidates": [
+        "backend/core/models/moss_image/training_depth.py:119",
+        "backend/core/models/moss_image/training_depth.py:24",
+        "backend/core/models/moss_image/training_depth.py:55",
         "backend/core/training/base_trainer.py:2755",
         "backend/core/training/training_config.py:650"
       ]
@@ -3421,10 +3438,12 @@
     {
       "parameter": "block_skip_rate",
       "default": 0.0,
-      "status": "pending_or_refused",
-      "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
+      "status": "conditional_training_depth",
+      "assessment": "Native resident LoRA/Full/ReLoRA: image-only TREAD gather/scatter retains all text rows and their true rotary coordinates; stochastic-depth mask is batch-shared and excludes routed/protected blocks, with inverted residual scaling. Ordinary/MNT2/GAS4 and post-merge ReLoRA continuation, packed LoRA gradients, FP32/BF16 checkpointed gradient oracles, API/YAML/UI transport and full-network previews verified on CPU. Runtime recipes refuse setting changes. U-Net, Control and Block Swap remain refused; GPU and quality/speed acceptance pending.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:104",
+        "backend/core/models/moss_image/training_depth.py:120",
+        "backend/core/models/moss_image/training_depth.py:17",
+        "backend/core/models/moss_image/training_depth.py:56",
         "backend/core/training/base_trainer.py:2773",
         "backend/core/training/training_config.py:654"
       ]
@@ -3432,9 +3451,13 @@
     {
       "parameter": "block_skip_protect_start",
       "default": 6,
-      "status": "pending_or_refused",
-      "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
+      "status": "conditional_training_depth",
+      "assessment": "Native resident LoRA/Full/ReLoRA: image-only TREAD gather/scatter retains all text rows and their true rotary coordinates; stochastic-depth mask is batch-shared and excludes routed/protected blocks, with inverted residual scaling. Ordinary/MNT2/GAS4 and post-merge ReLoRA continuation, packed LoRA gradients, FP32/BF16 checkpointed gradient oracles, API/YAML/UI transport and full-network previews verified on CPU. Runtime recipes refuse setting changes. U-Net, Control and Block Swap remain refused; GPU and quality/speed acceptance pending.",
       "consumer_candidates": [
+        "backend/core/models/moss_image/training_depth.py:120",
+        "backend/core/models/moss_image/training_depth.py:25",
+        "backend/core/models/moss_image/training_depth.py:35",
+        "backend/core/models/moss_image/training_depth.py:58",
         "backend/core/training/base_trainer.py:2783",
         "backend/core/training/training_config.py:655"
       ]
@@ -3442,9 +3465,13 @@
     {
       "parameter": "block_skip_protect_end",
       "default": 22,
-      "status": "pending_or_refused",
-      "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
+      "status": "conditional_training_depth",
+      "assessment": "Native resident LoRA/Full/ReLoRA: image-only TREAD gather/scatter retains all text rows and their true rotary coordinates; stochastic-depth mask is batch-shared and excludes routed/protected blocks, with inverted residual scaling. Ordinary/MNT2/GAS4 and post-merge ReLoRA continuation, packed LoRA gradients, FP32/BF16 checkpointed gradient oracles, API/YAML/UI transport and full-network previews verified on CPU. Runtime recipes refuse setting changes. U-Net, Control and Block Swap remain refused; GPU and quality/speed acceptance pending.",
       "consumer_candidates": [
+        "backend/core/models/moss_image/training_depth.py:120",
+        "backend/core/models/moss_image/training_depth.py:25",
+        "backend/core/models/moss_image/training_depth.py:36",
+        "backend/core/models/moss_image/training_depth.py:59",
         "backend/core/training/base_trainer.py:2784",
         "backend/core/training/training_config.py:656"
       ]
@@ -4160,7 +4187,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:158",
+        "backend/core/models/moss_image/training_options.py:169",
         "backend/core/training/base_trainer.py:13193",
         "backend/core/training/base_trainer.py:4873",
         "backend/core/training/train_runner.py:3535",
@@ -4194,7 +4221,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:158",
+        "backend/core/models/moss_image/training_options.py:169",
         "backend/core/training/base_trainer.py:13380",
         "backend/core/training/base_trainer.py:4871",
         "backend/core/training/base_trainer.py:4873",
@@ -4274,7 +4301,7 @@
       "status": "conditional_vae_swap",
       "assessment": "Paired Full swap from an unequipped native base; packed Full requires materialization opt-in. Calibration, preserve-N/D parent IO, bundled/locator codec export, strict reload and continuation exercised at scale2/16. Legacy zero refused. Full calibration-control cross-product and official-weight quality remain unaccepted.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:128",
+        "backend/core/models/moss_image/training_options.py:139",
         "backend/core/training/training_config.py:241"
       ]
     },
@@ -4334,7 +4361,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:150",
+        "backend/core/models/moss_image/training_options.py:161",
         "backend/core/training/training_config.py:250"
       ]
     },
@@ -4580,7 +4607,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:143",
+        "backend/core/models/moss_image/training_options.py:154",
         "backend/core/training/base_trainer.py:16175",
         "backend/core/training/train_runner.py:1166",
         "backend/core/training/train_runner.py:1241",
@@ -4663,7 +4690,7 @@
       "status": "conditional_control",
       "assessment": "Native image-token Control artifact only; prepared paired RGB, aligned resize, no disk latent cache. Equipped residual U-Net topology is inherited and bound in artifacts; parent-token Control also inherits its equipped frozen IO. Shared dataset/resume/preview and official packed GPU updates exercised.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:209",
+        "backend/core/models/moss_image/training_options.py:220",
         "backend/core/models/moss_image/training_options.py:66",
         "backend/core/training/base_trainer.py:13253",
         "backend/core/training/train_runner.py:1717",
@@ -4723,7 +4750,7 @@
         "backend/core/models/moss_image/control_conditions.py:19",
         "backend/core/models/moss_image/control_conditions.py:51",
         "backend/core/models/moss_image/control_conditions.py:53",
-        "backend/core/models/moss_image/training_options.py:210",
+        "backend/core/models/moss_image/training_options.py:221",
         "backend/core/training/train_runner.py:4764",
         "backend/core/training/training_config.py:1386",
         "backend/core/training/training_config.py:1387"
@@ -4738,7 +4765,7 @@
         "backend/core/models/moss_image/control_conditions.py:22",
         "backend/core/models/moss_image/control_conditions.py:51",
         "backend/core/models/moss_image/control_conditions.py:54",
-        "backend/core/models/moss_image/training_options.py:210",
+        "backend/core/models/moss_image/training_options.py:221",
         "backend/core/training/train_runner.py:4765",
         "backend/core/training/training_config.py:1388"
       ]
@@ -4749,7 +4776,7 @@
       "status": "fixed_native",
       "assessment": "Control uses paired or CPU-generated RGB in preprocessor mode; outpaint conditioning remains refused.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:209",
+        "backend/core/models/moss_image/training_options.py:220",
         "backend/core/models/moss_image/training_options.py:66",
         "backend/core/training/train_runner.py:4768",
         "backend/core/training/training_config.py:1390"
@@ -5147,6 +5174,7 @@
       "assessment": "Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. LoRA/Full/ReLoRA/Control projector optimizer/sidecar and strict matching continuation are connected. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
         "backend/core/models/moss_image/repa.py:14",
+        "backend/core/models/moss_image/training_depth.py:31",
         "backend/core/training/base_trainer.py:10663",
         "backend/core/training/base_trainer.py:16957",
         "backend/core/training/base_trainer.py:17794",
@@ -5197,6 +5225,7 @@
       "assessment": "Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. LoRA/Full/ReLoRA/Control projector optimizer/sidecar and strict matching continuation are connected. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
         "backend/core/models/moss_image/repa.py:20",
+        "backend/core/models/moss_image/training_depth.py:38",
         "backend/core/training/base_trainer.py:3621",
         "backend/core/training/training_config.py:748"
       ]
@@ -5308,7 +5337,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:109",
+        "backend/core/models/moss_image/training_options.py:120",
         "backend/core/training/base_trainer.py:3143",
         "backend/core/training/train_runner.py:1323",
         "backend/core/training/train_runner.py:489",
@@ -5340,7 +5369,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:154",
+        "backend/core/models/moss_image/training_options.py:165",
         "backend/core/training/train_runner.py:1226",
         "backend/core/training/train_runner.py:1312",
         "backend/core/training/training_config.py:635"
@@ -5362,7 +5391,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:152",
+        "backend/core/models/moss_image/training_options.py:163",
         "backend/core/training/base_trainer.py:15813",
         "backend/core/training/base_trainer.py:16688",
         "backend/core/training/base_trainer.py:2762",

@@ -326,7 +326,7 @@ def test_topology_inspection_and_parameter_counts_use_headers_and_native_config(
     assert not torch.cuda.is_initialized()
 
 @pytest.mark.parametrize('rejection',[None,'missing','wrong_base','wrong_rank','wrong_artifact','wrong_state','zero_state','wrong_recipe'])
-def test_relora_postmerge_continuation(tmp_path,monkeypatch,rejection,parent=False,repa_options=None):
+def test_relora_postmerge_continuation(tmp_path,monkeypatch,rejection,parent=False,repa_options=None,depth_options=None):
     import shutil,json
     from core.training.relora_trainer import ReLoRATrainer
     from core.models.moss_image.relora import resume_path
@@ -339,7 +339,7 @@ def test_relora_postmerge_continuation(tmp_path,monkeypatch,rejection,parent=Fal
         return ReLoRATrainer(model_path=str(tmp_path/'base'),output_dir=str(folder),device='cpu',
             relora_merge_every=3 if rejection=='wrong_recipe' and resume else 2,restart_warmup_steps=1,lora_rank=rank,lora_alpha=4,
             weight_dtype='fp32',training_dtype='fp32',mixed_precision=False,
-            resume_from_checkpoint=resume,train_config={'seed':17,'weight_dtype':'fp32','mixed_precision':False,**(repa_options or {})})
+            resume_from_checkpoint=resume,train_config={'seed':17,'weight_dtype':'fp32','mixed_precision':False,**(repa_options or {}),**(depth_options or {})})
     items=[]
     for index in range(4):
         image=tmp_path/f'relora{index}.png';Image.new('RGB',(32,32),(80+index*30,60,40)).save(image)

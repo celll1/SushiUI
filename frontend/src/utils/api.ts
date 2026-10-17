@@ -7581,6 +7581,13 @@ export interface TrainingRunCreateRequest {
   sdxl_te_max_len?: number;        // fixed token length
   sdxl_te_train_encoder?: boolean; // false = adapters only; true = TE body + adapters
   // REPA (Representation Alignment) — architectures advertising a REPA tap
+  tread_enable?: boolean;
+  tread_drop_ratio?: number;
+  tread_start_block?: number;
+  tread_end_block?: number;
+  block_skip_rate?: number;
+  block_skip_protect_start?: number;
+  block_skip_protect_end?: number;
   repa_enable?: boolean;
   repa_encoder_source?: string;        // "tagger" | "siglip2"
   repa_tagger_model_dir?: string;      // exact ONNX/safetensors path, or legacy dir

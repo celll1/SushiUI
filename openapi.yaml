@@ -28870,14 +28870,14 @@ components:
           type: 'boolean'
           default: false
           description: |
-            TREAD token routing (arXiv 2501.04765) for DiT training (anima).
+            TREAD token routing (arXiv 2501.04765) for DiT training (Anima and native MOSS). MOSS routes image rows only, retains every true-length text row and its rotary coordinates, and restores bypassed images at the span end. MOSS requires resident native topology and LoRA/Full/ReLoRA; Control and U-Net rewiring remain refused. A zero drop ratio is an exact no-op.
             During training forwards only, a random token subset bypasses the
             middle transformer blocks and is reintroduced before the final
             blocks; sampling always runs the full network.
         tread_drop_ratio:
           type: 'number'
           default: 0.5
-          description: "Fraction of tokens routed around the span (0-1 exclusive)."
+          description: "Fraction of tokens routed around the span. MOSS accepts [0,1); zero is an exact no-op."
         tread_start_block:
           type: 'integer'
           default: 2
@@ -28891,12 +28891,11 @@ components:
           default: 0.0
           description: |
             Low-rate stochastic depth (per-batch block dropout) for DiT training
-            (anima). Training-only regularization: each step, eligible blocks
+            (Anima and native MOSS). MOSS requires a finite rate in [0,0.35] and resident native LoRA/Full/ReLoRA topology. Training-only regularization: each step, eligible blocks
             (front/back, outside the protected middle span) are independently
             dropped with this probability; executed eligible blocks rescale their
             residual by 1/(1-rate) so the expected contribution matches the full
-            eval network. Sampling always runs every block. 0.0 = off; capped to
-            0.35 (high block dropout on a pretrained DiT degrades quality).
+            eval network. Sampling always runs every block. 0.0 = off. Legacy Anima clamps to 0.35; MOSS refuses rates above 0.35. MOSS excludes routed blocks, requires a REPA tap outside routing and protected from dropping, and binds continuation to the saved recipe.
         block_skip_protect_start:
           type: 'integer'
           default: 6

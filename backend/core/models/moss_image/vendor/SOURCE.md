@@ -34,3 +34,7 @@ Training REPA captures image-first joint outputs after native checkpoint calls;
 per-training-forward contexts exclude guidance null, preservation and skip replay.
 Actual coarse/parent geometry and projector continuation are documented in
 `docs/audits/MOSS_IMAGE_REPA_2026_10.md`.
+
+The native joint-block seam also delegates active training-only image TREAD and
+stochastic depth to `training_depth.py`; text rows retain their native coordinates,
+and inference has no active context. See `docs/audits/MOSS_IMAGE_TRAINING_DEPTH_2026_10.md`.

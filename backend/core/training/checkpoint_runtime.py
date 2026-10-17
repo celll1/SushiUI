@@ -22,7 +22,9 @@ def capture_runtime(trainer,*,step):
     numpy=np.random.get_state()
     buffer=getattr(trainer,'_runtime_latent_swap_buffer',None)
     stored=None if buffer is None else {key:(value[0].detach().to('cpu',copy=True),value[1]) for key,value in buffer.items()}
+    recipe=getattr(getattr(trainer,'arch',None),'training_runtime_recipe',None)
     return dict(schema_version=1,contract=enabled(trainer),run_seed=trainer.run_seed,
+        recipe=recipe(trainer) if callable(recipe) else None,
         latent_encoding_mode=trainer._latent_encoding_mode,text_encoding_mode=trainer._text_encoding_mode,
         latent_buffer=stored,next_latent_swap_batch=getattr(trainer,'_runtime_next_latent_swap_batch',-1),
         gradient_accumulation_steps=trainer._grad_accum_steps,torch_device=device.type,
@@ -41,6 +43,9 @@ def queue_runtime(trainer,payload):
         raise ValueError('Training runtime checkpoint schema/contract is missing or incompatible')
     required={'run_seed','gradient_accumulation_steps','torch_device','torch_cpu','torch_cuda','numpy','python','gradients','grad_scaler','latent_encoding_mode','text_encoding_mode','latent_buffer','next_latent_swap_batch'}
     if required-runtime.keys():raise ValueError('Training runtime checkpoint is incomplete')
+    recipe=getattr(getattr(trainer,'arch',None),'training_runtime_recipe',None)
+    if callable(recipe) and runtime.get('recipe')!=recipe(trainer):
+        raise ValueError('Training runtime recipe differs from the saved checkpoint')
     if not isinstance(runtime['gradients'],dict):raise ValueError('Training runtime gradients must be named tensors')
     if 'state' in payload and not payload['state']:
         names=trainer._build_ema_param_name_map()

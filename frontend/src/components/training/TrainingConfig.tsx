@@ -3559,6 +3559,33 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
           </div>
         )}
 
+        {isMossImageModel && trainingMethod !== "controlnet" && (
+          <div className="break-inside-avoid bg-gray-800/50 rounded-lg p-3 space-y-3">
+            <h3 className="text-sm font-semibold">MOSS training depth</h3>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={Boolean(params.tread_enable)} onChange={e => updateParam("tread_enable",e.target.checked)} />
+              TREAD image token routing
+            </label>
+            <div className="grid grid-cols-2 gap-3">
+              {([
+                ["tread_drop_ratio", "Routed image fraction"],
+                ["tread_start_block", "Route start block"],
+                ["tread_end_block", "Route end block (exclusive)"],
+                ["block_skip_rate", "Stochastic depth probability"],
+                ["block_skip_protect_start", "Protected start block"],
+                ["block_skip_protect_end", "Protected end block (exclusive)"],
+              ] as const).map(([key,label]) => (
+                <label key={key} className="text-xs text-gray-400">{label}
+                  <input type="number" min="0" step={key.endsWith("ratio") || key.endsWith("rate") ? "0.01" : "1"}
+                    value={params[key] ?? ""} onChange={e => updateParam(key,e.target.value === "" ? undefined : Number(e.target.value))}
+                    className="w-full px-2 py-1.5 mt-1 bg-gray-900 border border-gray-700 rounded text-sm" />
+                </label>
+              ))}
+            </div>
+            <p className="text-xs text-amber-400">Native resident topology only; U-Net rewiring, Control and Block Swap are refused. Text rows stay intact. Stochastic depth accepts 0–0.35 and excludes the routed span. REPA needs a protected tap outside that span. Previews run the full model. Quality and speed gains are unverified.</p>
+          </div>
+        )}
+
         {/* Training Parameters */}
         <div className="break-inside-avoid bg-gray-800/50 rounded-lg p-3 space-y-3">
           <h3 className="text-sm font-semibold">Training Parameters</h3>

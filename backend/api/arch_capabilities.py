@@ -572,6 +572,9 @@ for _param,_value in (('controlnet_type','lllite'),('conditioning_mode','preproc
     ('crop_augment_enable',False)):
     _add_training_required_value('moss_image',_param,_value,
         'MOSS Control uses native RGB residuals with aligned paired or CPU-generated images and resize geometry',methods=['controlnet'])
+for _param in ('tread_enable','block_skip_rate'):
+    _add_training_required_value('moss_image',_param,TRAINING_DEFAULTS[_param],
+        'MOSS Control requires full native joint blocks without image routing or stochastic depth',methods=['controlnet'])
 _add_training_required_value('moss_image','latent_encoding_mode','swap_onthefly',
     'Paired conditions must follow the same target resize; the disk latent cache uses a different crop policy',
     methods=['controlnet'],values=['swap_onthefly','onthefly_gpu'])

@@ -158,3 +158,13 @@ test('MOSS Control preprocessing survives presets and phase rendering is declare
     else assert.match(form,/condition_cache/);
   }
 });
+
+test('MOSS training depth fields survive presets and request pass-through with zeros',()=>{
+  const input={tread_enable:true,tread_drop_ratio:0,tread_start_block:0,tread_end_block:1,block_skip_rate:0,block_skip_protect_start:0,block_skip_protect_end:2};
+  const transported=params.passThroughParams(params.presetConfigToParams(input));
+  for(const [key,value] of Object.entries(input))assert.equal(transported[key],value,key);
+  const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+  assert.match(form,/MOSS training depth/);
+  const compiled=ts.transpileModule(form,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX},reportDiagnostics:true});
+  assert.equal(compiled.diagnostics.filter(x=>x.category===ts.DiagnosticCategory.Error).length,0);
+});

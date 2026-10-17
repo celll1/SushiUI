@@ -1,0 +1,120 @@
+"""Training-only image routing and stochastic depth for native MOSS joint blocks."""
+from contextlib import contextmanager
+from contextvars import ContextVar
+import math
+import torch
+from api.param_defaults import TRAINING_DEFAULTS as D
+from core.training.token_routing import select_kept_indices, gather_tokens, scatter_tokens
+from core.training.block_dropout import compute_skip_mask
+
+_ACTIVE = ContextVar('moss_training_depth', default=None)
+
+
+def validate(config, depth=None):
+    enabled = config.get('tread_enable', D['tread_enable'])
+    if type(enabled) is not bool:
+        raise ValueError('MOSS tread_enable must be boolean')
+    rate = config.get('block_skip_rate', D['block_skip_rate'])
+    if isinstance(rate, bool) or not isinstance(rate, (int,float)) or not math.isfinite(rate) or not 0 <= rate <= .35:
+        raise ValueError('MOSS block_skip_rate must be finite in [0,0.35]')
+    if enabled:
+        ratio = config.get('tread_drop_ratio', D['tread_drop_ratio'])
+        if isinstance(ratio, bool) or not isinstance(ratio, (int,float)) or not math.isfinite(ratio) or not 0 <= ratio < 1:
+            raise ValueError('MOSS tread_drop_ratio must be finite in [0,1)')
+    for active, start_key, end_key in ((enabled,'tread_start_block','tread_end_block'),
+            (rate>0,'block_skip_protect_start','block_skip_protect_end')):
+        if not active:
+            continue
+        start, end = (config.get(key,D[key]) for key in (start_key,end_key))
+        if type(start) is not int or type(end) is not int or not 0 <= start <= end or enabled and start_key=='tread_start_block' and start==end or depth is not None and end>depth:
+            raise ValueError(f'MOSS {start_key}/{end_key} must describe a valid native block span')
+    if depth is not None and config.get('repa_enable',D['repa_enable']):
+        from types import SimpleNamespace
+        from core.training.repa import resolve_align_depth, assert_repa_depth_compatible
+        route = {name:config.get('tread_'+name,D['tread_'+name]) for name in ('start_block','end_block')} if enabled else None
+        stochastic = dict(skip_rate=rate,protect_start=config.get('block_skip_protect_start',D['block_skip_protect_start']),
+            protect_end=config.get('block_skip_protect_end',D['block_skip_protect_end'])) if rate else None
+        assert_repa_depth_compatible(SimpleNamespace(tread_config=route,blockskip_config=None,block_skip_config=stochastic),
+            resolve_align_depth(config.get('repa_align_depth',D['repa_align_depth']),depth),depth)
+    return enabled or rate > 0
+
+
+@contextmanager
+def training_forward(trainer):
+    config = getattr(trainer,'config',{})
+    if not validate(config):
+        yield
+        return
+    model = getattr(trainer.transformer, 'module', trainer.transformer)
+    validate(config,len(model.layers))
+    if getattr(model,'_residual_unet_spec',None) or getattr(trainer,'blocks_to_swap',0):
+        raise ValueError('MOSS token routing/stochastic depth requires native resident joint blocks')
+    route = config.get('tread_enable',D['tread_enable'])
+    ratio = config.get('tread_drop_ratio',D['tread_drop_ratio']) if route else 0
+    start = config.get('tread_start_block',D['tread_start_block']) if route else 0
+    end = config.get('tread_end_block',D['tread_end_block']) if route else 0
+    rate = config.get('block_skip_rate',D['block_skip_rate'])
+    state = dict(model=model,start=start,end=end,ratio=ratio,rate=rate,
+        protect_start=config.get('block_skip_protect_start',D['block_skip_protect_start']),
+        protect_end=config.get('block_skip_protect_end',D['block_skip_protect_end']),
+        drop=None,eligible=None,indices=None,count=None)
+    token = _ACTIVE.set(state)
+    try:
+        yield
+    finally:
+        _ACTIVE.reset(token)
+
+
+def run(model, value, rope, modulation, height, width, *, sample, skip_layers, layer_kwargs):
+    state = _ACTIVE.get()
+    if state is None or state['model'] is not model or not model.training:
+        return None
+    if skip_layers or layer_kwargs:
+        raise ValueError('MOSS training depth transforms cannot share guidance/attention overrides')
+    count = height*width
+    if state['count'] is not None and count != state['count']:
+        raise ValueError('MOSS routing requires a common image grid across the batch')
+    state['count'] = count
+    ratio = state['ratio'] if count>1 else 0
+    if state['drop'] is None:
+        state['drop'], eligible = compute_skip_mask(len(model.layers),state['rate'],
+            state['protect_start'],state['protect_end'],value.device,
+            exclude=set(range(state['start'],state['end'])) if ratio else None)
+        state['eligible'] = set(eligible)
+    if ratio and state['indices'] is None:
+        kept = select_kept_indices(count,ratio,value.device)
+        state['indices'] = kept
+    kept = state['indices']
+    full = None
+    current_rope = rope
+    for index, layer in enumerate(model.layers):
+        if ratio and index == state['start']:
+            full = value
+            joint_indices = torch.cat((kept,torch.arange(count,value.shape[1],device=value.device)))
+            value = gather_tokens(value,joint_indices)
+            current_rope = rope.index_select(1,joint_indices)
+        if not state['drop'][index]:
+            before = value
+            if model._should_checkpoint_block(index):
+                from torch.utils.checkpoint import checkpoint
+                value = checkpoint(layer,value,current_rope,modulation,use_reentrant=False)
+            else:
+                value = layer(value,current_rope,modulation)
+            if index in state['eligible'] and state['rate']:
+                value = before+(value-before)/(1-state['rate'])
+        if ratio and index == state['end']-1:
+            value = scatter_tokens(full,value,joint_indices)
+            current_rope = rope
+        if not state['drop'][index]:
+            from .repa import record
+            if not ratio or not state['start'] <= index < state['end']:
+                record(model,sample,index,value,height,width)
+    return value
+
+
+def recipe(config):
+    if not validate(config):
+        return None
+    return dict(format='moss-training-depth-v1', **{key:config.get(key,D[key]) for key in (
+        'tread_enable','tread_drop_ratio','tread_start_block','tread_end_block',
+        'block_skip_rate','block_skip_protect_start','block_skip_protect_end')})

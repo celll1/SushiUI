@@ -305,6 +305,12 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
                         control=control,control_features=None if control_features is None else control.select_batch(control_features,index),
                         control_strength=control_strength,attention_context=attention_context,repa_sample=index)
                 else:
+                    from core.models.moss_image.training_depth import run as run_training_depth
+                    transformed=run_training_depth(self,value,rope,mod[index:index+1],height,width,
+                        sample=index,skip_layers=skip_layers,layer_kwargs=layer_kwargs)
+                    if transformed is not None:
+                        if control is not None:raise ValueError('MOSS training depth transforms do not support Control')
+                        return transformed
                     for layer_index, layer in enumerate(self.layers):
                         if layer_index not in skip_layers:
                             if control_features is not None and control_strength:

@@ -12,6 +12,10 @@ class MossImageArchHandler(ArchHandler):
     adapter_capability=declare_adapter_capability('moss_image',additive_family=True,
         initial_dora='dense',additive_reason=PHASE2_PENDING,quantized_base_additive_family=True,
         quantized_base_reason="Additive LoRA/LoHa/LoKr preserve the frozen ConvRot base forward; DoRA requires a floating base checkpoint")
+    def training_runtime_recipe(self,trainer):
+        from core.models.moss_image.training_depth import recipe
+        return recipe(getattr(trainer,'config',{}))
+
     pixel_align=16
     timestep_convention='t0'
     velocity_sign='eps_minus_x0'

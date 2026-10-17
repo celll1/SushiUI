@@ -67,7 +67,8 @@ def train_step(trainer,ctx):
     # Native inference passes scheduler time (1000*sigma), not the unit noise fraction.
     from core.models.moss_image.repa import capture as capture_repa
     repa_active=bool(getattr(trainer,'repa_enable',False) and ctx.repa_pixels is not None)
-    with capture_repa(trainer.transformer,clean.shape[0],repa_active) as repa_capture, precision:
+    from core.models.moss_image.training_depth import training_forward
+    with training_forward(trainer), capture_repa(trainer.transformer,clean.shape[0],repa_active) as repa_capture, precision:
         prediction=forward(noisy,sigma*1000,embeds,mask)
     if repa_active:
         from core.training.repa import take_repa_tap

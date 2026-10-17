@@ -4,7 +4,7 @@ from api.param_defaults import TRAINING_DEFAULTS as D
 
 # These controls have no consumer in the native MOSS loss or component stack.
 UNCONNECTED_FLAGS=('train_text_encoder','train_image_encoder','train_vision_encoder','use_reference_images',
-    'tread_enable','blockskip_enable','dit_partition_training_enabled',
+    'blockskip_enable','dit_partition_training_enabled',
     'dit_partition_global_adapter_enabled','qwen_partition_training_enabled',
     'qwen_partition_global_adapter_enabled','qwen_cfg_null_sigma_schedule')
 
@@ -101,7 +101,18 @@ def preflight_training(config,*,method):
         if artifact_is_packed(path):raise ValueError('MOSS full fine-tuning of ConvRot requires full_finetune_dequantize_int8_base=true')
     for key in UNCONNECTED_FLAGS:
         if config.get(key):raise ValueError(f'MOSS training does not implement {key}')
-    for key in ('block_skip_rate','num_optimizer_groups'):
+    from .training_depth import validate as validate_depth
+    depth_active=validate_depth(config)
+    if depth_active:
+        if method=='controlnet' or config.get('blocks_to_swap',D['blocks_to_swap']):
+            raise ValueError('MOSS training depth transforms require resident LoRA/Full/ReLoRA without Control')
+        if path:
+            from pathlib import Path
+            from .model import _package_files
+            validate_depth(config,_package_files(Path(path))[1]['num_layers'])
+        if config.get('dit_rewiring_mode',D['dit_rewiring_mode'])!='inherit' or config.get('dit_rewiring_spec') or path and artifact_topology(path):
+            raise ValueError('MOSS training depth transforms require native topology')
+    for key in ('num_optimizer_groups',):
         if config.get(key,0):raise ValueError(f'MOSS training does not implement {key}')
     blocks=config.get('blocks_to_swap',D['blocks_to_swap'])
     if type(blocks) is not int or blocks<0:raise ValueError('MOSS blocks_to_swap must be a nonnegative integer')

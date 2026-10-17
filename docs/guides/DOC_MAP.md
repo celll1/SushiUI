@@ -179,3 +179,5 @@ and must not be referenced as current contracts.
 - [MOSS training option census](../audits/data/moss_training_options_2026-10.md)
 
 - [MOSS CPU Control preprocessing](../audits/MOSS_IMAGE_CONTROL_PREPROCESSING_2026_10.md)
+
+- [MOSS TREAD and stochastic training depth](../audits/MOSS_IMAGE_TRAINING_DEPTH_2026_10.md)

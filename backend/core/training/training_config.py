@@ -208,10 +208,13 @@ def _build_train_section(
     """
     from api.param_defaults import TRAINING_DEFAULTS as _TD
 
+    if arch=='moss_image':
+        from core.models.moss_image.training_options import preflight_training
+        preflight_training(dict(p,train_unet=train_unet,train_text_encoder=train_text_encoder),method=p.get('training_method','lora'))
     lr = learning_rate if learning_rate is not None else p.get("learning_rate", 1e-4)
     train: Dict[str, Any] = {
-        # Consumed at spawn time (TrainingProcess -> CUDA_VISIBLE_DEVICES), not
-        # by the trainer: the child always sees its GPU as cuda:0.
+        "moss_image_max_sequence_length": p.get("moss_image_max_sequence_length",_TD["moss_image_max_sequence_length"]),
+        # Consumed at spawn time; the trainer sees its GPU as cuda:0.
         "gpu_index": p.get("gpu_index"),
         "batch_size": p.get("batch_size", 1),
         **({"steps": total_steps} if total_steps else {"epochs": epochs}),
@@ -1113,6 +1116,7 @@ class TrainingConfigGenerator:
         """
         p = _prepare_params(p, legacy_kwargs)
         arch = _detect_arch(base_model_path)
+        if arch=='moss_image':p=dict(p,base_model_path=base_model_path)
         p = resolve_training_sample_defaults(
             p, p.get("_explicit_fields"), _sample_defaults_arch(base_model_path, arch)
         )
@@ -1201,6 +1205,7 @@ class TrainingConfigGenerator:
         ReLoRA-specific settings (merge_every, restart_warmup_steps, etc.).
         """
         p = _prepare_params(p, legacy_kwargs)
+        p['training_method']='relora'
 
         # Generate base LoRA config YAML using the same params dict
         lora_yaml = TrainingConfigGenerator.generate_lora_config(
@@ -1253,7 +1258,9 @@ class TrainingConfigGenerator:
         - Bucketing only emitted if enable_bucketing
         """
         p = _prepare_params(p, legacy_kwargs)
+        p['training_method']='full_finetune'
         arch = _detect_arch(base_model_path)
+        if arch=='moss_image':p=dict(p,base_model_path=base_model_path)
         p = resolve_training_sample_defaults(
             p, p.get("_explicit_fields"), _sample_defaults_arch(base_model_path, arch)
         )
@@ -1272,7 +1279,7 @@ class TrainingConfigGenerator:
             "train_text_encoder": resolve_full_finetune_train_text_encoder(
                 None, arch
             ),
-            "noise_process": TRAINING_DEFAULTS["noise_process"] if arch == "ming_image_01" else "add_noise",
+            "noise_process": TRAINING_DEFAULTS["noise_process"] if arch in {"ming_image_01","moss_image"} else "add_noise",
             "strict_validation": True,
         }
         for k, v in full_ft_defaults.items():
@@ -1355,6 +1362,7 @@ class TrainingConfigGenerator:
         """
         p = _prepare_params(p, legacy_kwargs)
         arch = _detect_arch(base_model_path)
+        if arch=='moss_image':p=dict(p,base_model_path=base_model_path)
         p = resolve_training_sample_defaults(
             p, p.get("_explicit_fields"), _sample_defaults_arch(base_model_path, arch)
         )

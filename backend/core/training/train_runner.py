@@ -1697,6 +1697,12 @@ def _prepare_training_process_config(
         for key in _TRAINING_SCOPE_FLAGS:
             _normalize_scope_flag(train_config, key, key == "train_unet")
         preflight_training(train_config, method=network_type)
+    if ModelLoader.detect_model_type(base_model_path)=='moss_image':
+        from core.models.moss_image.training_options import preflight_training
+        dtype=process_config.get('dtype',{})
+        preflight_training(dict(train_config,base_model_path=base_model_path,
+            weight_dtype=dtype.get('weight',TRAINING_DEFAULTS['weight_dtype']),
+            lora_dtype=network_config.get('lora_dtype',TRAINING_DEFAULTS['lora_dtype'])),method=network_type)
     if ModelLoader.detect_model_type(base_model_path) == "anima":
         from core.models.anima.partition_training import validate_training_options
         validate_training_options(train_config, method=network_type)

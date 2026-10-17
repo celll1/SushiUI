@@ -249,8 +249,7 @@ def _add_training_unsupported(arch: str, method: str, reason: str) -> None:
 # The training methods `training_method` can name (the vae_decoder form is a
 # separate config surface and is not filtered from these tables).
 TRAINING_METHODS = ("lora", "relora", "full_finetune", "controlnet")
-for _method in TRAINING_METHODS:
-    _add_training_unsupported('moss_image',_method,'MOSS shared training loop integration is pending')
+_add_training_unsupported('moss_image','controlnet','MOSS ControlNet conditioning and artifact integration are pending')
 
 for _method in ("relora", "controlnet"):
     _add_training_unsupported("ming_image_01", _method,
@@ -392,6 +391,9 @@ def _add_training_feature_unsupported(arch: str, feature: str, reason: str,
     TRAINING_FEATURE_UNSUPPORTED.setdefault(arch, {})[feature] = entry
 
 
+for _feature in ("block_swap","fused_optimizer_groups","reference_images","text_encoder_training","vae_swap","repa"):
+    _add_training_feature_unsupported('moss_image',_feature,'MOSS native training does not implement this feature')
+
 assert set(CONCEPT_ORDER_SUPPORT) == set(TRAINING_DECLARED_ARCHS), (
     "Every declared training architecture needs a concept-order contract"
 )
@@ -494,6 +496,7 @@ def training_sample_key_supported(arch: Optional[str], key: str) -> bool:
 # Supported sample paths whose output contract is narrower than the image
 # preview section suggests.
 TRAINING_SAMPLE_NOTES: Dict[str, str] = {
+    "moss_image": "Native shifted nearest-grid Euler, CFG and negative-branch block skipping. Negative prompts and current U-Net gates are honored; reference/control images and other sample samplers are refused. Preview restores residency, training modes and RNG. Native VAE executes in FP32.",
     "ideogram4": "Native resolution-aware logit-normal Euler sampling with separate conditional/unconditional DiTs. Negative prompts, NAG and reference/condition images are refused. Supports plain and weight-only FP8/NF4 components, including mixed-dtype LoRA. Small native GPU tests cover VAE swap, U-net and mutable block swap; official full-weight quality and throughput acceptance remain pending.",
     "ltx2": (
         "LTX-2.3 generates a fixed 9-frame validation clip, saves only its "
@@ -553,6 +556,10 @@ def _add_training_required_value(arch: str, param: str, value: Any, reason: str,
     if unless:
         entry["unless"] = dict(unless)
     TRAINING_REQUIRED_VALUES.setdefault(arch, {})[param] = entry
+
+for _param,_value in (('weight_dtype','fp32'),('lora_dtype','fp32'),('mixed_precision',False),('gradient_accumulation_steps',1)):
+    _add_training_required_value('moss_image',_param,_value,
+        'MOSS cumulative ReLoRA requires a floating FP32 base, FP32 factors, no mixed precision and GAS1',methods=['relora'])
 
 # ---------------------------------------------------------------------------
 # TRAINING_FEATURE_ADVISORY[arch][feature] = {"level": ..., "reason": ...,
@@ -1543,7 +1550,7 @@ _CFG_NULL_STAGES: Dict[str, str] = {
     # prompt path as a nonempty one. Distilled variants are refused at run start.
     **{arch: "caption" for arch in (
         "sd15", "sdxl", "zimage", "anima", "flux2", "krea2",
-        "qwen_image_21", "ltx2",
+        "qwen_image_21", "ltx2", "moss_image",
     )},
     # MiniT2I's inference uncond branch is `u_text=text, u_mask=zeros_like(mask)`
     # and MMJiT.forward replaces every masked text row with the learned
@@ -1582,7 +1589,7 @@ for _a, _stage in CFG_NULL_STAGE_BY_ARCH.items():
         _add_training_feature_unsupported(_a, "cfg_uncond_drop",
                                           _CFG_NULL_ABSENT_REASON)
 
-GUIDANCE_LOSS_ARCHS = frozenset({"qwen_image_21", "ming_image_01", "anima", "zimage", "krea2", "flux2",
+GUIDANCE_LOSS_ARCHS = frozenset({"moss_image", "qwen_image_21", "ming_image_01", "anima", "zimage", "krea2", "flux2",
                                  "sensenova_sdxl_chimera", "ltx2", "lens", "minit2i",
                                  "sd15", "sdxl", "ideogram4", "sensenova"})
 _GUIDANCE_LOSS_REFUSALS = {

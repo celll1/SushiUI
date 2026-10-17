@@ -933,6 +933,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const isMiniMaxH3Model = getModelArchitecture(baseModelPath) === "minimax_h3";
   const isQwenImage21Model = getModelArchitecture(baseModelPath) === "qwen_image_21";
   const isMingImageModel = getModelArchitecture(baseModelPath) === "ming_image_01";
+  const isMossImageModel = getModelArchitecture(baseModelPath) === "moss_image";
   const preservingRestoredRecipe = restoredRecipeRef.current?.base_model_path === baseModelPath
     && restoredRecipeRef.current?.training_method === trainingMethod;
   useEffect(() => {
@@ -987,14 +988,15 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const getRequestData = useCallback((): any => {
     return {
       ...passThroughParams(params),
+      moss_image_max_sequence_length: params.moss_image_max_sequence_length,
       ming_conditioner_groups: isMingImageModel && trainingMethod === "full_finetune" ? params.ming_conditioner_groups : null,
       ming_conditioner_lrs: isMingImageModel && trainingMethod === "full_finetune" ? params.ming_conditioner_lrs : null,
       train_adapter: (trainingMethod === "lora" || trainingMethod === "full_finetune") &&
-        (isQwenImage21Model || isAnimaModel(baseModelPath) || isMingImageModel) ? params.train_adapter : null,
+        (isQwenImage21Model || isAnimaModel(baseModelPath) || isMingImageModel || isMossImageModel) ? params.train_adapter : null,
       adapter_lr: (trainingMethod === "lora" || trainingMethod === "full_finetune") &&
-        (isQwenImage21Model || isAnimaModel(baseModelPath) || isMingImageModel) ? params.adapter_lr : null,
+        (isQwenImage21Model || isAnimaModel(baseModelPath) || isMingImageModel || isMossImageModel) ? params.adapter_lr : null,
       qwen_convrot_training_forward: params.qwen_convrot_training_forward,
-      full_finetune_dequantize_int8_base: (isQwenImage21Model || isMingImageModel) && trainingMethod === "full_finetune"
+      full_finetune_dequantize_int8_base: (isQwenImage21Model || isMingImageModel || isMossImageModel) && trainingMethod === "full_finetune"
         ? params.full_finetune_dequantize_int8_base : undefined,
       training_export_format: (isQwenImage21Model || isMingImageModel) && trainingMethod === "full_finetune"
         ? params.training_export_format : undefined,
@@ -2287,7 +2289,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
     // Validate that at least one component is being trained (not applicable for ControlNet)
     if (trainingMethod !== "controlnet" && !trainUnet && !effectiveTrainTextEncoder
-        && !(isMingImageModel && (trainingMethod === "lora" || trainingMethod === "full_finetune") && params.train_adapter === true)) {
+        && !((isMingImageModel || isMossImageModel) && (trainingMethod === "lora" || trainingMethod === "full_finetune") && params.train_adapter === true)) {
       setError("At least one component (DiT/U-Net or conditioner) must be trained");
       return;
     }
@@ -4748,10 +4750,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             )}
 
             {(trainingMethod === "lora" || trainingMethod === "full_finetune") &&
-             (isQwenImage21Model || isAnimaModel(baseModelPath) || isMingImageModel) && (
+             (isQwenImage21Model || isAnimaModel(baseModelPath) || isMingImageModel || isMossImageModel) && (
               <div className="mb-3 space-y-2 rounded border border-gray-700 p-3">
                 <label className="block text-xs text-gray-300">
-                  Conditioning adapter ({isQwenImage21Model ? "Qwen txt_in" : isMingImageModel ? "Ming caption projection" : "Anima LLM Adapter"})
+                  Conditioning adapter ({isQwenImage21Model ? "Qwen txt_in" : isMingImageModel ? "Ming caption projection" : isMossImageModel ? "MOSS caption bridge" : "Anima LLM Adapter"})
                 </label>
                 <select
                   value={params.train_adapter == null ? "inherit" : String(params.train_adapter)}
@@ -4773,12 +4775,12 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 />
                 <p className="text-xs text-gray-500">
                   This is the bridge inside the denoiser, not the text encoder or LoRA algorithm.
-                  Qwen and Ming LoRA default to frozen; enable this for projection-only training. Ming full fine-tune inherits DiT trainability unless overridden. Qwen full fine-tune and Anima retain their established adapter policy.
+                  Qwen and Ming LoRA default to frozen; enable this for projection-only training. Ming full fine-tune and MOSS LoRA/full inherit DiT trainability unless overridden. Qwen full fine-tune and Anima retain their established adapter policy.
                 </p>
               </div>
             )}
 
-            {(isQwenImage21Model || isMingImageModel) && trainingMethod === "full_finetune" && (
+            {(isQwenImage21Model || isMingImageModel || isMossImageModel) && trainingMethod === "full_finetune" && (
               <label className="mb-3 flex items-start gap-2 text-xs text-gray-300">
                 <input
                   type="checkbox"
@@ -4786,7 +4788,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   onChange={(e) => updateParam("full_finetune_dequantize_int8_base", e.target.checked)}
                   className="mt-0.5 h-4 w-4"
                 />
-                <span>Allow one-time quantized-base dequantization for full fine-tuning. Ming supports INT8, E4M3 fallback and ConvRot in the DiT and trainable conditioner path; Qwen supports ConvRot. The starting weights remain lossy; training uses floating weights.</span>
+                <span>Allow one-time quantized-base dequantization for full fine-tuning. Ming supports INT8, E4M3 fallback and ConvRot in the DiT and trainable conditioner path; Qwen and MOSS support ConvRot. The starting weights remain lossy; training uses floating weights.</span>
               </label>
             )}
 
@@ -4803,6 +4805,22 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 </select>
                 <p className="text-xs text-gray-500 mt-1">The floating checkpoint remains available for exact resume. No periodic INT8 export is made.</p>
               </div>
+            )}
+
+            {isMossImageModel && trainingMethod === "relora" && (
+              <p className="mb-3 text-xs text-gray-400">
+                MOSS ReLoRA needs a floating FP32 base checkpoint. ConvRot bases and continuation after a merge are refused.
+                Cumulative adapter rank and storage grow with each merge cycle.
+              </p>
+            )}
+            {isMossImageModel && (
+              <label className="mb-3 block text-xs text-gray-400">
+                MOSS prompt token budget (including chat template; VAE uses native FP32)
+                <input type="number" min={1} max={4096} step={1}
+                  value={params.moss_image_max_sequence_length ?? DEFAULT_PARAMS.moss_image_max_sequence_length}
+                  onChange={(e) => { const value = Number(e.target.value); if (Number.isInteger(value) && value >= 1 && value <= 4096) updateParam("moss_image_max_sequence_length", value); }}
+                  className="mt-1 w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm" />
+              </label>
             )}
 
             {/* Text Encoder Learning Rates */}

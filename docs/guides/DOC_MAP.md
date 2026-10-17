@@ -172,3 +172,6 @@ Shared training memory/iteration audit and equivalent snapshot fixes:
 Local strategies, research notes, raw measurements, drafts, and historical work
 logs are intentionally not enumerated here: they may be absent in a fresh clone
 and must not be referenced as current contracts.
+
+- [MOSS public training / U-Net acceptance](../audits/MOSS_IMAGE_PUBLIC_TRAINING_2026_10.md)
+- [MOSS training option census](../audits/data/moss_training_options_2026-10.md)

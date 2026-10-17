@@ -128,7 +128,7 @@ def test_full_checkpoint_reloads_complete_local_components(tmp_path,monkeypatch,
     components=saved_components(tmp_path)
     trainer=SimpleNamespace(transformer=components['transformer'],train_unet=True,train_text_encoder=False,
         text_encoder=components['text_encoder'],vae=components['vae'],unet_lr=.01,
-        weight_dtype=torch.float32,gradient_checkpointing=True,config={},
+        weight_dtype=torch.float32,output_dtype=torch.float32,gradient_checkpointing=True,config={},
         moss_image_component_paths=components['component_paths'])
     adapter=MossImageFullParameterAdapter(trainer)
     adapter.prepare_models_for_training()

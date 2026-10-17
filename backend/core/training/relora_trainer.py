@@ -235,7 +235,11 @@ class ReLoRATrainer(LoRATrainer):
 
         self._save_pre_merge_checkpoint(global_step, epoch)
 
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.relora import collect_merge,commit_merge
+            moss_merge=collect_merge(self)
         merged_count = merge_lora_into_base(self.lora_layers)
+        if getattr(self,'is_moss_image',False):commit_merge(self,moss_merge,merged_count)
         print(f"{self.log_prefix} Merged {merged_count}/{len(self.lora_layers)} LoRA layers into base model")
 
         reinitialize_lora(self.lora_layers)

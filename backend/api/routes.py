@@ -15254,10 +15254,11 @@ class ConceptBatchOrderRequest(BaseModel):
 
 class TrainingRunCreateRequest(BaseModel):
     @model_validator(mode="after")
-    def reject_pending_moss_training(self):
+    def validate_moss_training(self):
         from core.models.moss_image.discovery import is_moss_artifact
         if is_moss_artifact(self.base_model_path):
-            raise ValueError("MOSS training integration is pending; no run was created")
+            from core.models.moss_image.training_options import preflight_training
+            preflight_training(self.model_dump(),method=self.training_method)
         return self
 
     dataset_id: Optional[int] = None  # Deprecated - use dataset_configs instead
@@ -15268,6 +15269,7 @@ class TrainingRunCreateRequest(BaseModel):
     training_method: Literal["lora", "relora", "full_finetune", "controlnet",
                              "vae_decoder"]
     base_model_path: str
+    moss_image_max_sequence_length: int = Field(default=TRAINING_DEFAULTS["moss_image_max_sequence_length"],ge=1,le=4096,strict=True)
     # Physical GPU index to pin this run's training subprocess to. None keeps
     # the previous behaviour (inherit the backend's visible devices). Validated
     # against the machine's device count at start time, not here: a run may be
@@ -16399,12 +16401,12 @@ def _check_adapter_params(request: "TrainingRunCreateRequest") -> None:
     from core.training.training_config import _detect_arch
 
     arch = _detect_arch(request.base_model_path)
-    if arch not in {"qwen_image_21", "anima", "ming_image_01"}:
+    if arch not in {"qwen_image_21", "anima", "ming_image_01", "moss_image"}:
         raise HTTPException(
             status_code=400,
             detail=f"train_adapter/adapter_lr are not supported for {arch}",
         )
-    if request.training_method not in {"lora", "full_finetune"}:
+    if request.training_method not in {"lora", "full_finetune"} and not (arch=="moss_image" and request.training_method=="relora"):
         raise HTTPException(
             status_code=400,
             detail="train_adapter/adapter_lr require LoRA or full fine-tuning",
@@ -16432,11 +16434,11 @@ def _check_qwen_full_finetune_params(request: "TrainingRunCreateRequest") -> Non
 
     arch = _detect_arch(request.base_model_path)
     if request.full_finetune_dequantize_int8_base and (
-        arch not in {"qwen_image_21", "ming_image_01"} or request.training_method != "full_finetune"
+        arch not in {"qwen_image_21", "ming_image_01", "moss_image"} or request.training_method != "full_finetune"
     ):
         raise HTTPException(
             status_code=400,
-            detail="full_finetune_dequantize_int8_base requires Qwen-Image 2.1 or Ming full fine-tuning",
+            detail="full_finetune_dequantize_int8_base requires Qwen, Ming or MOSS full fine-tuning",
         )
     if request.training_export_format == "int8_convrot" and (
         arch not in {"qwen_image_21", "ming_image_01"} or request.training_method != "full_finetune"
@@ -17067,7 +17069,7 @@ def _extract_request_params_from_yaml(process_config: dict, job: str) -> Dict[st
             continue
 
         # LoRA-specific fields are None for non-LoRA jobs
-        if field_name in _LORA_ONLY_FIELDS and job != "lora":
+        if field_name in _LORA_ONLY_FIELDS and job not in {"lora","relora"}:
             result[field_name] = None
             continue
 

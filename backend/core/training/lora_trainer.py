@@ -138,6 +138,9 @@ class LoRATrainer(BaseTrainer):
             if checkpoint is not None:
                 from core.rewiring.training_adapters import prepare_hybrid_resume
                 prepare_hybrid_resume(self, checkpoint)
+                if getattr(self,'is_moss_image',False):
+                    from core.models.moss_image.topology_adapter import prepare_resume
+                    prepare_resume(self,checkpoint)
                 self._resolved_resume_adapter_path = checkpoint
         self._apply_lora()
         if not getattr(self, "is_yue2", False):
@@ -336,7 +339,10 @@ class LoRATrainer(BaseTrainer):
                     raise ValueError(f"Ming LoRA resume {field} does not match this run")
 
         configure_topology = None
-        if getattr(self, "is_qwen_image_21", False):
+        if getattr(self,"is_moss_image",False):
+            from core.models.moss_image.residual_unet import configure_training_topology
+            configure_topology=configure_training_topology
+        elif getattr(self, "is_qwen_image_21", False):
             from core.models.qwen_image_21.residual_unet import configure_training_topology
             configure_topology = configure_training_topology
         elif getattr(self, "is_ming_image_01", False):
@@ -470,6 +476,13 @@ class LoRATrainer(BaseTrainer):
             if set(checkpoint) != expected_keys:
                 raise ValueError("Ming LoRA resume target scope does not match this run")
 
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.topology_adapter import retired,validate_retired
+            if validate_retired(metadata,resume_topology)!=retired(self.transformer):
+                raise ValueError('MOSS retired U-Net state differs from this run')
+            expected_keys={f'{name}.{key}' for name,layer in self.lora_layers.items() for key in layer.branch_tensors()}
+            expected_keys.update(f'{name}.alpha' for name,layer in self.lora_layers.items() if getattr(layer,'CHECKPOINT_WRITES_ALPHA',True))
+            if set(checkpoint)!=expected_keys:raise ValueError('MOSS LoRA resume target scope differs from this run')
         prepared = []
         from core.adapters.full_module import FullModulePayload
         for lora_name, lora_layer in self.lora_layers.items():

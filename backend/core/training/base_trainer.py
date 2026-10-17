@@ -16027,6 +16027,15 @@ class BaseTrainer(ABC):
         convergence_diagnostics_interval = normalize_interval(convergence_diagnostics_interval)
         gradient_accumulation_steps = normalize_interval(gradient_accumulation_steps, minimum=1)
 
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.training_options import preflight_trainer
+            preflight_trainer(self,gradient_accumulation_steps=gradient_accumulation_steps,
+                debug_latents=debug_latents,crop_decode_loss_enable=crop_decode_loss_enable,
+                convergence_diagnostics_enable=convergence_diagnostics_enable,
+                regularization_type=getattr(self,'regularization_type',None),
+                use_reference_images=use_reference_images,train_vision_encoder=train_vision_encoder,
+                vision_encoder_path=vision_encoder_path)
+
         from core.training.mnt import MNTNoiseWindow, normalize_mnt_noise_mode
 
         multi_noise_timesteps = max(1, int(multi_noise_timesteps or 1))

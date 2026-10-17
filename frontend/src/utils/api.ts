@@ -7468,6 +7468,7 @@ export interface TrainingRunCreateRequest {
   train_unet?: boolean;
   train_text_encoder?: boolean;
   unet_lr?: number | null;
+  moss_image_max_sequence_length?: number;
   ming_conditioner_groups?: MingConditionerGroup[] | null;
   ming_conditioner_lrs?: Partial<Record<MingConditionerGroup, number>> | null;
   train_adapter?: boolean | null;

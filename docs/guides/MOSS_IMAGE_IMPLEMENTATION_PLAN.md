@@ -70,3 +70,15 @@ types, including Qwen3.5's hybrid attention; no matrix-shape guessing.
 On failure retain only diagnosed staging needed for recovery, never delete
 pre-existing owner files. Record provenance/licenses/config and audit alongside
 final artifacts. No disk-saving deletion precedes replacement verification.
+
+
+## 2026-10-17 public-training continuation
+
+Main's committed U-Net/source-grid changes through823d2104 were merged on the
+isolated branch (38acb2ee); main was not edited. Native LoRA/Full APIs, token
+budget, CFG-null/guidance loss, scheduled previews, residual U-Net and gate
+artifacts are connected. FP32 ReLoRA exports cumulative factors; packed bases
+and post-merge continuation are refused. Official SFT U-Net training and reloaded
+1024px generation pass GPU integration probes. Control remains a documented
+native implementation gap, not an enabled SD fallback. See the current design
+table, public-training audit and404-key/444-row option census for exact scope.

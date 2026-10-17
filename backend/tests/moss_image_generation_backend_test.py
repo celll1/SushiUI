@@ -161,11 +161,15 @@ def test_edit_uses_current_vae_tiling_before_encode(manager,monkeypatch):
     assert observed==[True,False]
 
 
-def test_pending_training_refused_before_any_run(manager):
+def test_training_methods_and_options_validated_before_any_run(manager):
     from pydantic import ValidationError
-    for method in ('lora','full_finetune','relora','controlnet'):
-        with pytest.raises(ValidationError,match='MOSS training integration is pending'):
-            routes.TrainingRunCreateRequest(training_method=method,base_model_path=manager.current_model_info['source'])
+    for method in ('lora','full_finetune'):
+        request=routes.TrainingRunCreateRequest(training_method=method,base_model_path=manager.current_model_info['source'])
+        assert request.moss_image_max_sequence_length==4096
+    for change in ({'training_method':'relora'},{'training_method':'controlnet'},
+                   {'blocks_to_swap':1},{'train_text_encoder':True},{'moss_image_max_sequence_length':True}):
+        with pytest.raises(ValidationError):
+            routes.TrainingRunCreateRequest(**(dict(training_method='lora',base_model_path=manager.current_model_info['source'])|change))
 
 
 def test_saved_png_retains_moss_options_and_effective_metadata(manager,tmp_path,monkeypatch):

@@ -21,7 +21,7 @@ def test_native_training_objective_and_gradients_match_manual_reference(weight):
     mask[1,3:]=False
     trainer=SimpleNamespace(transformer=model,device='cpu',training_dtype=torch.float32,
         mixed_precision=False,reconstruction_loss_weight=weight,_active_mnt_noise=noise,
-        _collect_concept_sample_loss=True)
+        _collect_concept_sample_loss=True,config={})
     ctx=TrainStepContext(latents=clean,text_embeddings=text,attention_mask=mask,timesteps=sigma)
     loss,pred,recon=train_step(trainer,ctx)
     fraction=sigma[:,None,None,None]
@@ -53,7 +53,7 @@ def test_training_encoding_seams_match_shared_codec_and_conditioner(tmp_path):
     from core.training.ops.moss_image_ops import encode_prompt,vae_encode,vae_decode
     from core.models.moss_image.conditioning import encode_prompts,encode_images
     components=saved_components(tmp_path)
-    trainer=SimpleNamespace(**components)
+    trainer=SimpleNamespace(**components,config={})
     embeddings,mask=encode_prompt(trainer,'a cat')
     reference,reference_mask=encode_prompts(trainer.text_encoder,trainer.tokenizer,['a cat'],
         device='cpu',max_sequence_length=4096)

@@ -9,7 +9,7 @@ def encode_prompt(trainer,prompt,*,requires_grad=False):
     device=next(trainer.text_encoder.parameters()).device
     from api.param_defaults import MOSS_IMAGE_OPTIONS
     embeds,mask=encode_prompts(trainer.text_encoder,trainer.tokenizer,[prompt],device=device,
-        max_sequence_length=MOSS_IMAGE_OPTIONS['max_sequence_length'],requires_grad=requires_grad)
+        max_sequence_length=trainer.config.get('moss_image_max_sequence_length',MOSS_IMAGE_OPTIONS['max_sequence_length']),requires_grad=requires_grad)
     return (embeds,mask[0]) if requires_grad else (embeds.detach().cpu(),mask[0].detach().cpu())
 
 
@@ -44,11 +44,23 @@ def train_step(trainer,ctx):
     embeds=ctx.text_embeddings.to(device=trainer.device,dtype=trainer.training_dtype)
     mask=ctx.attention_mask.to(device=trainer.device) if ctx.attention_mask is not None else None
     precision=torch.autocast(device_type=torch.device(trainer.device).type,dtype=trainer.training_dtype) if trainer.mixed_precision else nullcontext()
+    from core.training import guidance_loss as guidance
+    plan=guidance.plan(trainer,sigma,ctx.cfg_drop_mask)
+    null_prediction=None
+    if plan is not None:
+        def forward_null(indices):
+            null,null_mask=guidance.null_rows(trainer,len(indices),trainer.device,trainer.training_dtype)
+            with precision:
+                return trainer.transformer(noisy[indices],sigma[indices]*1000,null,null_mask).sample.float()
+        null_prediction=guidance.null_prediction(plan,noisy,forward_null)
     # Native inference passes scheduler time (1000*sigma), not the unit noise fraction.
     with precision:
         prediction=trainer.transformer(noisy,sigma*1000,embeds,mask).sample.float()
     if not torch.isfinite(prediction).all():raise ValueError('MOSS training prediction is nonfinite')
     per_item=(prediction-target).square().flatten(1).mean(1)
+    if plan is not None:
+        guided=guidance.loss(trainer,plan,prediction,target,null_prediction,sigma,reduction='none')
+        if guided is not None:per_item=guided
     prediction_loss=per_item.mean()
     with torch.set_grad_enabled(weight>0):
         from core.training.ops.x0_recovery import predict_x0
@@ -65,9 +77,14 @@ def train_step(trainer,ctx):
 
 
 def load_components(trainer):
+    from core.models.moss_image.training_options import preflight_trainer
+    preflight_trainer(trainer)
     from core.models.moss_image.loader import load_components as native_load
     from core.models.components.wiring import MOSS_IMAGE_WIRING
+    from core.models.moss_image.residual_unet import configure_training_topology
     components=native_load(trainer.model_path,torch_dtype=trainer.weight_dtype)
+    configure_training_topology(components['transformer'],trainer.config,
+        pending_adapter_resume=bool(getattr(trainer,'_manages_own_resume',False)))
     for name in ('transformer','text_encoder','tokenizer','vae','scheduler'):setattr(trainer,name,components[name])
     trainer.transformer_original=trainer.transformer
     trainer.transformer_uncond=None
@@ -96,3 +113,9 @@ def setup_block_swap(trainer):
     if trainer.blocks_to_swap:
         raise ValueError('MOSS block swap is not connected yet')
     trainer.layer_offload_conductor=None
+
+
+def generate_sample(trainer,ctx,*,step_progress_callback=None):
+    from dataclasses import replace
+    from core.models.moss_image.training_sampling import generate_sample as native_sample
+    return native_sample(trainer,replace(ctx,step_progress_callback=step_progress_callback))

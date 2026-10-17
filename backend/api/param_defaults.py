@@ -112,6 +112,9 @@ DIT_HYBRID_INITIALIZATION_DEFAULTS: Dict[str, Any] = {
 }
 
 DIT_REWIRING_PRESETS: Dict[str, Any] = {
+    "moss_image": {"block_count": 42, "preserve_output": "gated_teacher_v1",
+        "regions": [{"id": "middle", "stream": "main", "parent": None,
+                     "start_block": 10, "end_block": 32, "down_factor": [2, 2]}]},
     "yue2": {
         "block_count": 28,
         "regions": [
@@ -2586,6 +2589,7 @@ DATASET_DEFAULTS: Dict[str, Any] = {
 VAE_SWAP_CALIBRATION_RESOLUTIONS = (128, 256, 512, 768, 1024, 1536)
 
 TRAINING_DEFAULTS: Dict[str, Any] = {
+    "moss_image_max_sequence_length": MOSS_IMAGE_OPTIONS["max_sequence_length"],
     # Dataset
     "dataset_configs": [],
     "run_name": None,
@@ -3620,6 +3624,8 @@ TIMESTEP_SAMPLING_DEFAULTS_BY_ARCH: Dict[str, Any] = {
 # the common 28/7 values for compatibility; config generation consults this map
 # only when those fields were omitted by the caller.
 TRAINING_SAMPLE_DEFAULTS_BY_ARCH: Dict[str, Dict[str, Any]] = {
+    "moss_image": {"sample_steps": MOSS_IMAGE_GENERATION_DEFAULTS["steps"],
+                   "sample_cfg_scale": MOSS_IMAGE_GENERATION_DEFAULTS["cfg_scale"]},
     "_default": {
         "sample_steps": TRAINING_DEFAULTS["sample_steps"],
         "sample_cfg_scale": TRAINING_DEFAULTS["sample_cfg_scale"],
@@ -3733,6 +3739,7 @@ CFG_UNCOND_DROP_DEFAULTS_BY_ARCH: Dict[str, float] = {
 # dequantize 15.1 GiB of host RAM at load instead of 7.5
 # (SENSENOVA_TRAINING_DESIGN.md 6.2 defaults to the generation half).
 FULL_FINETUNE_TRAIN_TEXT_ENCODER_DEFAULTS_BY_ARCH: Dict[str, bool] = {
+    "moss_image": False,
     "_default": True,
     "sensenova": False,
     # H3 aligned Full keeps the caption conditioner frozen.

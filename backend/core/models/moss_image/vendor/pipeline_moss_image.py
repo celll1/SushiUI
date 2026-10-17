@@ -266,13 +266,17 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
             rope = self.rope(height, width, context.shape[1], hidden_states.device).to(video.dtype)
             text = self.text_embedder(context, rope[:, height * width:])
             x = torch.cat((video, text), 1)
-            for layer_index, layer in enumerate(self.layers):
-                if layer_index not in skip_layers:
-                    if self.training and self.gradient_checkpointing and torch.is_grad_enabled():
-                        from torch.utils.checkpoint import checkpoint
-                        x = checkpoint(layer, x, rope, mod[index:index + 1], use_reentrant=False)
-                    else:
-                        x = layer(x, rope, mod[index:index + 1])
+            if getattr(self, '_residual_unet_spec', None) is not None:
+                from core.models.moss_image.residual_unet import run_joint
+                x = run_joint(self, x, rope, mod[index:index + 1], height, width, skip_layers)
+            else:
+                for layer_index, layer in enumerate(self.layers):
+                    if layer_index not in skip_layers:
+                        if self.training and self.gradient_checkpointing and torch.is_grad_enabled():
+                            from torch.utils.checkpoint import checkpoint
+                            x = checkpoint(layer, x, rope, mod[index:index + 1], use_reentrant=False)
+                        else:
+                            x = layer(x, rope, mod[index:index + 1])
             x = self.final_norm_video(x[:, :height * width].to(self.final_norm_video.weight.dtype))
             x = x * (1 + head[index:index + 1, 1, None]) + head[index:index + 1, 0, None]
             x = self.final_linear_video(x.to(_activation_dtype(self.final_linear_video)))

@@ -12,6 +12,9 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
         from core.models.common.quantized_frozen_training import enable_frozen_training_fused
         enable_frozen_training_fused(self.trainer.transformer,label='MOSS frozen ConvRot')
         if getattr(self.trainer,'gradient_checkpointing',False):self.trainer.transformer.enable_gradient_checkpointing()
+        self.trainer.transformer.train()
+        if hasattr(self.trainer,'relora_merge_every') and not hasattr(self.trainer,'_moss_relora_history'):
+            self.trainer._moss_relora_history=[]
         count=0
         train_dit=bool(self.trainer.train_unet)
         choice=self.trainer.config.get('train_adapter')
@@ -25,6 +28,8 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
             else:setattr(parent,slot,branch)
             self.register_lora_layer(lora_layers,name,branch,LORA_COMPONENT_ADAPTER if bridge else LORA_COMPONENT_UNET)
             count+=1
+        from core.models.moss_image.topology_adapter import register_gates
+        register_gates(self,lora_layers)
         return count
 
     def apply_lora_to_text_encoders(self,lora_layers):
@@ -40,8 +45,22 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
         return self.component_param_groups(lora_layers,{LORA_COMPONENT_UNET:dit_lr,LORA_COMPONENT_ADAPTER:bridge_lr})
 
     def checkpoint_metadata(self,lora_layers,step,epoch):
-        return {'model_type':'moss_image','moss_lora_layout':'paths-v1','step':str(step),'epoch':str(epoch),
-                'format':'pt','lora_rank':str(self.lora_rank),'lora_alpha':str(self.lora_alpha)}
+        import json
+        from core.models.moss_image.residual_unet import model_topology_metadata
+        from core.models.moss_image.topology_adapter import retired,RETIRED
+        return {**model_topology_metadata(self.trainer.transformer),RETIRED:json.dumps(retired(self.trainer.transformer)),
+                'model_type':'moss_image','moss_lora_layout':'paths-v1','step':str(step),'epoch':str(epoch),
+                'format':'pt','lora_rank':str(self.lora_rank*(len(self.trainer._moss_relora_history)+1) if hasattr(self.trainer,'_moss_relora_history') else self.lora_rank),
+                'lora_alpha':str(self.lora_rank*(len(self.trainer._moss_relora_history)+1) if getattr(self.trainer,'_moss_relora_history',None) else self.lora_alpha),
+                **({'moss_relora_merges':str(len(self.trainer._moss_relora_history)),
+                    'moss_relora_export':'cumulative_fp32_v1'} if hasattr(self.trainer,'_moss_relora_history') else {})}
+
+    def export_state_dict(self,lora_layers):
+        if getattr(self.trainer,'_moss_relora_failed',False):raise ValueError('Cannot export an incomplete MOSS ReLoRA merge')
+        if getattr(self.trainer,'_moss_relora_history',None):
+            from core.models.moss_image.relora import export_cumulative
+            return export_cumulative(self,lora_layers)
+        return super().export_state_dict(lora_layers)
 
 
 class MossImageFullParameterAdapter(BaseFullParameterAdapter):
@@ -90,9 +109,13 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
         config={key:model.config[key] for key in CONFIG_FIELDS}
         metadata=dict(model_type='moss_image',moss_image_config=json.dumps(config),step=str(step),epoch=str(epoch),
             moss_full_dequantized_from_int8=str(bool(getattr(self.trainer,'moss_full_dequantized_from_int8',False))).lower())
+        from core.models.moss_image.residual_unet import model_topology_metadata
+        metadata.update(model_topology_metadata(model))
         writer=ShardWriter(str(output_path),metadata,DEFAULT_EXPORT_SHARD_BYTES)
         try:
-            for key,value in model.state_dict().items():writer.add(key,value.detach().to('cpu',copy=True).contiguous())
+            for key,value in model.state_dict().items():
+                dtype=self.trainer.output_dtype if value.is_floating_point() and key!='rope.bands' and not key.startswith('rewiring_preservation.') else value.dtype
+                writer.add(key,value.detach().to(device='cpu',dtype=dtype,copy=True).contiguous())
             written=Path(writer.close())
         except BaseException:
             writer.abort()

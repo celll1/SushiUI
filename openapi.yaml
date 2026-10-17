@@ -26734,12 +26734,20 @@ components:
           example: 3
 
     TrainingRunCreateRequest:
-      description: MOSS-Image artifacts are rejected before run creation while their training integration is pending.
+      description: MOSS-Image exposes native LoRA and full-parameter training, caption-bridge ownership, CFG-null and guidance losses, native Euler previews and residual U-Net topology. Unsupported features are refused before loading. Full training of ConvRot weights requires explicit materialization. ReLoRA accepts a floating FP32 base and exports cumulative adapters; post-merge continuation and Control remain pending.
       type: object
       required:
         - training_method
         - base_model_path
       properties:
+        moss_image_max_sequence_length:
+          type: integer
+          minimum: 1
+          maximum: 4096
+          default: 4096
+          example: 1024
+          description: MOSS Qwen prompt token budget, including the native thinking template. Used for training captions, null encoding and previews.
+
         training_method:
           type: string
           enum: ["lora", "relora", "full_finetune", "controlnet", "vae_decoder"]

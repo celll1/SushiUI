@@ -1,0 +1,71 @@
+"""Native trainer previews with isolated RNG and reversible component residency."""
+from contextlib import nullcontext
+import numpy as np
+from PIL import Image
+import torch
+from api.param_defaults import MOSS_IMAGE_OPTIONS, TRAINING_DEFAULTS
+from .conditioning import encode_prompts, decode_latents
+from .runtime import sample_latents
+from .vendor.pipeline_moss_image import MOSSImageScheduler
+
+
+@torch.no_grad()
+def generate_sample(trainer, ctx):
+    from .residual_unet import spatial_alignment
+    if ctx.reference_image_path or ctx.condition_image_path:
+        raise ValueError('MOSS training previews do not accept reference/control images')
+    if ctx.sampler != 'euler' or ctx.schedule_type != TRAINING_DEFAULTS['sample_schedule_type']:
+        raise ValueError('MOSS training previews require Euler and the native schedule')
+    for key in ('cfg_schedule_type','cfg_schedule_min','cfg_schedule_max','cfg_schedule_power',
+                'cfg_rescale_snr_alpha','dynamic_threshold_percentile','dynamic_threshold_mimic_scale',
+                'nag_enable','nag_scale','nag_tau','nag_alpha','nag_sigma_end','nag_negative_prompt'):
+        if getattr(ctx,key)!=TRAINING_DEFAULTS['sample_'+key]:
+            raise ValueError(f'MOSS preview option {key} is not connected')
+    modules=(trainer.transformer,trainer.text_encoder,trainer.vae)
+    devices=[next(module.parameters()).device for module in modules]
+    modes=[(child,child.training) for module in modules for child in module.modules()]
+    device=torch.device(trainer.device)
+    rng_devices=[device.index if device.index is not None else torch.cuda.current_device()] if device.type=='cuda' else []
+    ah,aw=spatial_alignment(trainer.transformer)
+    width=((ctx.width+16*aw-1)//(16*aw))*16*aw
+    height=((ctx.height+16*ah-1)//(16*ah))*16*ah
+    def cancelled():trainer._check_stop_requested()
+    def progress(index,total,_clean):
+        cancelled()
+        if ctx.step_progress_callback is not None:ctx.step_progress_callback(index,total)
+    try:
+        with torch.random.fork_rng(devices=rng_devices):
+            for module in modules:module.eval()
+            trainer.transformer.to('cpu');trainer.vae.to('cpu')
+            te_device='cpu' if getattr(trainer,'_text_encoding_mode','')=='cpu_prefetch' else device
+            trainer.text_encoder.to(te_device)
+            positive,positive_mask=encode_prompts(trainer.text_encoder,trainer.tokenizer,[ctx.prompt],
+                device=te_device,max_sequence_length=trainer.config.get('moss_image_max_sequence_length',MOSS_IMAGE_OPTIONS['max_sequence_length']))
+            negative,negative_mask=None,None
+            if ctx.guidance_scale!=1:
+                negative,negative_mask=encode_prompts(trainer.text_encoder,trainer.tokenizer,[ctx.negative_prompt],
+                    device=te_device,max_sequence_length=trainer.config.get('moss_image_max_sequence_length',MOSS_IMAGE_OPTIONS['max_sequence_length']))
+            trainer.text_encoder.to('cpu')
+            trainer.transformer.to(device)
+            options=dict(MOSS_IMAGE_OPTIONS)
+            options['uncond_skip_layers']=[i for i in options['uncond_skip_layers'] if i<len(trainer.transformer.layers)]
+            precision=torch.autocast(device_type=device.type,dtype=trainer.training_dtype,cache_enabled=False) if trainer.mixed_precision else nullcontext()
+            with precision:
+                latent=sample_latents(trainer.transformer,MOSSImageScheduler(shift=options['shift']),
+                    positive.to(device),positive_mask.to(device),negative=None if negative is None else negative.to(device),
+                    negative_mask=None if negative_mask is None else negative_mask.to(device),
+                    height=height,width=width,steps=ctx.num_inference_steps,cfg=ctx.guidance_scale,
+                    generator=torch.Generator('cpu').manual_seed(ctx.seed),uncond_skip_layers=options['uncond_skip_layers'],
+                    slg_layers=options['slg_layers'],slg_scale=options['slg_scale'],slg_start=options['slg_start'],
+                    slg_stop=options['slg_stop'],progress=progress,cancel_check=cancelled)
+            trainer.transformer.to('cpu');trainer.vae.to(device)
+            decoded=decode_latents(trainer.vae,latent).float().clamp(-1,1)
+            pixels=((decoded[0]+1)*127.5).round().byte().permute(1,2,0).cpu().numpy()
+            return Image.fromarray(np.asarray(pixels))
+    finally:
+        failures=[]
+        for module,original_device in zip(modules,devices):
+            try:module.to(original_device)
+            except Exception as exc:failures.append(exc)
+        for module,mode in modes:module.training=mode
+        if failures:raise RuntimeError('MOSS preview residency restoration failed') from failures[0]

@@ -1,0 +1,102 @@
+"""Rebuild the MOSS training-default census without loading a model or CUDA."""
+import argparse
+import ast
+import json
+from pathlib import Path
+import runpy
+import sys
+from collections import Counter
+
+ROOT=Path(__file__).resolve().parents[1]
+FOREIGN=('anima_','lens_','ideogram4_','minit2i_','krea2_','yue2_','sensenova_','sdxl_','chimera_','ming_')
+BLOCKED=('blocks_to_swap','block_swap_','use_pinned_memory','num_optimizer_groups','repa_','tread_',
+    'blockskip_','block_skip_','dit_partition_','qwen_partition_','qwen_convrot_','qwen_full_kv_',
+    'qwen_cfg_null_','crop_decode_loss_','debug_latents','qwen_debug_','convergence_diagnostics_',
+    'regularization_type','snr_','energy_','vae_swap_','latent_refiner','fp8_base_dtype','torch_compile',
+    'train_text_encoder','train_image_encoder','train_vision_encoder','text_encoder_lr','text_encoder_1_lr',
+    'text_encoder_2_lr','image_encoder_lr','vision_encoder','use_reference_images','gradient_routing_ve',
+    'concept_batch_order','dit_gradient_checkpointing_blocks','training_export_format')
+VERIFIED={'moss_image_max_sequence_length','train_unet','train_adapter','adapter_lr','unet_lr',
+    'reconstruction_loss_weight','gradient_checkpointing','weight_dtype','training_dtype','mixed_precision',
+    'lora_rank','lora_alpha','lora_dtype','adapter_algorithm','weight_decompose','adapter_config',
+    'noise_process','prediction_target','attention_backend','latent_encoding_mode','text_encoding_mode',
+    'save_every','max_optimizer_saves_to_keep','max_step_saves_to_keep','resume_from_checkpoint',
+    'gradient_accumulation_steps','multi_noise_timesteps','multi_noise_mode','trajectory_blend_alpha',
+    'cfg_uncond_drop_rate','cfg_uncond_drop_per_mnt','dit_rewiring_mode','dit_rewiring_spec',
+    'full_finetune_dequantize_int8_base','sample_steps','sample_cfg_scale','sample_seed','sample_width','sample_height',
+    'sample_every','sample_prompts','seed','batch_size'}
+
+
+def classify(key):
+    if key.startswith(('guidance_loss_','qwen_guidance_loss_')):
+        return 'connected','Shared guidance objective; canonical/legacy aliases resolve together; selected-row teacher, ramp and RMS cap.'
+    if key in VERIFIED:
+        return 'verified_path','Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.'
+    if key.startswith(('controlnet_','lllite_','condition_','conditioning_mode','outpaint_')):
+        return 'pending_control','Control is refused as a whole method; existing SD ControlNet/LLLite formats cannot operate on the native joint DiT.'
+    if key.startswith(('relora_','restart_warmup','optimizer_reset_strategy','optimizer_pruning_ratio')):
+        return 'conditional_relora','Floating FP32 native base and FP32 LoRA, no mixed precision, GAS1; cumulative inference export; post-merge continuation refused.'
+    if key in {'sample_sampler','sample_schedule_type'}:
+        return 'fixed_native','Euler and native shifted nearest-grid schedule; alternate settings are refused when previews are armed.'
+    if key.startswith('sample_'):
+        return 'pending_sample_option','Additional CFG/NAG/threshold controls are not connected; default/inactive values may be retained.'
+    if key=='vae_dtype':return 'fixed_native','Upstream FLUX.2 VAE is loaded/executed in FP32; requested generic VAE dtype is not applied.'
+    if key=='bundle_vae':return 'locator_artifact','Full checkpoint retains local TE/VAE component locator sidecar; no embedded VAE payload.'
+    if key=='output_dtype':return 'method_dependent','Full export honors output dtype; ordinary LoRA exports its master factor dtype.'
+    if key=='min_snr_gamma':return 'not_applicable','Flow-velocity loss does not consume Min-SNR gamma; shared trainer reports this.'
+    if key=='train_llm_adapter' or key.startswith(FOREIGN):return 'other_architecture','Foreign architecture control; not a MOSS capability.'
+    if key.startswith(BLOCKED):return 'pending_or_refused','Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.'
+    if key.startswith(('optimizer_','lr_','ema_','use_ema','learning_rate','max_grad_','fused_grad_','per_parameter_',
+                       'grad_spike_','grad_timestep_','param_tracking','stratified_','res_','activation_',
+                       'cpu_offload_','async_cpu_offload_','crop_','full_crop_','danbooru_')):
+        return 'shared_unexhausted','Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.'
+    return 'shared_or_request','Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.'
+
+
+def rows(defaults):
+    def descend(path,value):
+        if isinstance(value,dict):
+            for key,item in value.items():yield from descend(path+'.'+key,item)
+        elif isinstance(value,list) and value and isinstance(value[0],dict):
+            yield from descend(path+'[]',value[0])
+        else:yield path,value
+    for key,value in defaults.items():
+        yield key,value
+        if isinstance(value,dict) or isinstance(value,list) and value and isinstance(value[0],dict):
+            yield from descend(key,value)
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output',type=Path,required=True)
+    args=parser.parse_args()
+    sys.path.insert(0,str(ROOT/'backend'))
+    defaults=runpy.run_path(str(ROOT/'backend/api/param_defaults.py'))['TRAINING_DEFAULTS']
+    candidates={}
+    files=[ROOT/'backend/core/training/training_config.py',ROOT/'backend/core/training/train_runner.py',
+        ROOT/'backend/core/training/base_trainer.py',ROOT/'backend/core/models/moss_image/training_options.py',
+        *sorted((ROOT/'backend/core/training/ops').glob('moss*.py')),
+        *sorted((ROOT/'backend/core/models/moss_image').glob('*.py'))]
+    for file in dict.fromkeys(files):
+        for node in ast.walk(ast.parse(file.read_text(encoding='utf-8-sig'))):
+            if isinstance(node,ast.Constant) and isinstance(node.value,str) and node.value in defaults:
+                candidates.setdefault(node.value,set()).add(f'{file.relative_to(ROOT).as_posix()}:{node.lineno}')
+    entries=[]
+    for key,value in rows(defaults):
+        root=key.split('.')[0].removesuffix('[]')
+        state,reason=classify(root)
+        entries.append(dict(parameter=key,default=value,status=state,assessment=reason,
+            consumer_candidates=sorted(candidates.get(root,()))))
+    result=dict(scope='TRAINING_DEFAULTS top-level and nested default members; dataset DB-only controls and dynamic mapping keys are separate surfaces',
+        top_level_count=len(defaults),entry_count=len(entries),counts=dict(Counter(item['status'] for item in entries)),parameters=entries)
+    args.output.parent.mkdir(parents=True,exist_ok=True)
+    args.output.write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+    markdown=['# MOSS training option census','',f'{len(defaults)} top-level defaults; {len(entries)} rows including nested defaults.',
+        '', 'Generated by `tools/audit_moss_image_training_options.py`. Source locations are candidate consumers found by AST string lookup, not proof of execution. Status separates accepted paths from shared but unexhausted mechanisms, fixed native behavior and pending features. Arbitrary map entries and dataset DB-only caption/augmentation settings are outside this finite default vocabulary.',
+        '', '| Parameter | Status | Assessment |','|---|---|---|']
+    markdown += [f"| `{item['parameter']}` | {item['status']} | {item['assessment']} |" for item in entries]
+    args.output.with_suffix('.md').write_text('\n'.join(markdown)+'\n',encoding='utf-8')
+    print(json.dumps({key:value for key,value in result.items() if key!='parameters'}))
+
+
+if __name__=='__main__':main()

@@ -28,6 +28,7 @@ def main():
     parser.add_argument('--size',type=int,required=True)
     parser.add_argument('--prompt',required=True)
     parser.add_argument('--seed',type=int,required=True)
+    parser.add_argument('--lora',type=Path)
     args=parser.parse_args()
     before=owner_state()
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'backend'))
@@ -56,6 +57,7 @@ def main():
         print(f'step {step}/{steps}',flush=True)
     params=image_defaults_for_arch('moss_image')
     params.update(prompt=args.prompt,width=args.size,height=args.size,steps=args.steps,seed=args.seed)
+    if args.lora:params['loras']=[dict(path=str(args.lora.resolve()),strength=1.)]
     torch.cuda.reset_peak_memory_stats()
     started=time.monotonic()
     try:
@@ -71,6 +73,9 @@ def main():
             provenance=components.get('provenance'),prompt=args.prompt,seed=seed,ancestral_seed=ancestral,
             model_type=ModelLoader.detect_model_type(args.checkpoint),steps=args.steps,size=args.size,
             actual=params.get('moss_image_actual'),images=paths,progress=records,
+            lora=None if args.lora is None else args.lora.name,
+            topology_restored=getattr(components['transformer'],'_residual_unet_spec',None) is None,
+            structural_modules_restored=not hasattr(components['transformer'],'rewiring_preservation'),
             load_seconds=load_seconds,generation_seconds=generation_seconds,
             peak_allocated=torch.cuda.max_memory_allocated(),peak_reserved=torch.cuda.max_memory_reserved(),
             device=torch.cuda.get_device_name(),torch_version=torch.__version__,owner_before=before,owner_after=owner_state())

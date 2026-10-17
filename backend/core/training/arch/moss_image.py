@@ -1,10 +1,11 @@
-"""Staged MOSS shared-trainer handler; API methods remain closed until acceptance."""
+"""Native MOSS shared-trainer handler."""
 from core.training.arch.base_arch import (ArchHandler,declare_adapter_capability,
     PHASE2_PENDING,QUANTIZED_ADDITIVE_PENDING)
 from core.models.components.wiring import MOSS_IMAGE_WIRING
 
 
 class MossImageArchHandler(ArchHandler):
+    cfg_null_stage='caption'
     name='moss_image'
     training_runtime_contract='moss-image-v1'
     wiring=MOSS_IMAGE_WIRING
@@ -57,5 +58,8 @@ class MossImageArchHandler(ArchHandler):
         from core.training.ops import moss_image_ops
         return moss_image_ops.train_step(trainer,ctx)
 
+    wires_sample_step_progress=True
+
     def sample(self,trainer,sample_ctx):
-        raise ValueError('MOSS scheduled training samples are not connected yet')
+        from core.training.ops import moss_image_ops
+        return moss_image_ops.generate_sample(trainer,sample_ctx,step_progress_callback=sample_ctx.step_progress_callback)

@@ -52,6 +52,8 @@ def _native_adapter(architecture):
 def inspect_model(model_path):
     path = Path(model_path)
     initialization = None
+    from core.models.moss_image.discovery import is_moss_artifact
+    if is_moss_artifact(path):return _inspect_moss(path)
     ming_marker = path / "transformer" / "config.json" if path.is_dir() else None
     if ming_marker is not None and ming_marker.is_file():
         with ming_marker.open(encoding="utf-8") as handle:
@@ -388,3 +390,25 @@ def _inspect_ming(path):
         latent_scale_factor=16, pixel_alignment=16, parameter_counts=parameter_counts("ming_image_01", config),
         ming_partition_global=None if artifact.global_summary is None else
             {**{key:artifact.global_summary[key] for key in ('metadata','parameters','storage_bytes')},'loaded_in_model':False})
+
+
+def _inspect_moss(path):
+    from core.models.moss_image.model import _package_files
+    from core.models.moss_image import residual_unet as adapter
+    from .spec import read_checkpoint_metadata
+    root,config,entry=_package_files(path)
+    if entry.name.endswith('.index.json'):
+        metadata=json.loads(entry.read_text(encoding='utf-8-sig')).get('metadata',{})
+    else:
+        with safe_open(str(entry),framework='pt',device='cpu') as handle:metadata=handle.metadata() or {}
+    spec=read_checkpoint_metadata(metadata)
+    if spec is not None:spec=adapter.validate_topology_identity(spec,config)
+    streams=[dict(name='main',block_count=config['num_layers'])]
+    default=adapter.default_topology(config)
+    count=config['num_layers']
+    initial=build_spec('moss_image',streams,[dict(id='r0',stream='main',parent=None,
+        start_block=1,end_block=count-1,down_factor=[2,2],**OPERATORS)],config) if count>=3 else None
+    return dict(architecture='moss_image',streams=streams,base_config_sha256=digest(config),
+        block_layout_sha256=digest(streams),topology=spec,topology_sha256=None if spec is None else digest(spec),
+        default_spec=default,initial_spec=initial,hybrid_default_spec=None,latent_scale_factor=16,pixel_alignment=16,
+        parameter_counts=adapter.parameter_counts(config))

@@ -8,8 +8,8 @@ MiniMax-H3, both of which also generate audio jointly) and 3 audio (ACE-Step
 training, and a Next.js frontend (`frontend/`). The authoritative *generation*
 list is `ModelType` in `backend/core/model_loader.py`; the authoritative
 *training-capable* list is `ARCH_REGISTRY` in
-`backend/core/training/arch/__init__.py` (18 entries, including staged MOSS — MiniMax Music 3 is
-generation-only; MOSS-Image training integration remains pending; YuE2 trains Phase-A ABC-planner LoRA only). SenseNova U1.5 trains LoRA and either
+`backend/core/training/arch/__init__.py` (18 entries, including MOSS — MiniMax Music 3 is
+generation-only; MOSS-Image exposes LoRA/Full and conditional FP32 ReLoRA; YuE2 trains Phase-A ABC-planner LoRA only). SenseNova U1.5 trains LoRA and either
 MoT half by full parameter, refuses `relora` and `controlnet`, and carries a
 per-run contract enforced before the model loads — the contract itself lives in
 `docs/guides/SENSENOVA_TRAINING_DESIGN.md`, and a copy here has already drifted
@@ -33,7 +33,7 @@ checkpoint restoration and batch-boundary continuation are verified;
 source/wiring parity is audited; owner UI/build and official-weight GPU acceptance
 remain pending. See `docs/audits/MING_IMAGE_01_PARITY_AUDIT.md` and
 `docs/guides/MING_IMAGE_01_DESIGN.md`. Layer's frame axis denotes ordered
-RGBA image layers, not video; the training registry has 18 handlers, including staged MOSS.
+RGBA image layers, not video; the training registry has 18 handlers, including MOSS.
 
 ## Non-negotiable rules
 

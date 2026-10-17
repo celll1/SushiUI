@@ -47,7 +47,7 @@ def test_actual_shared_trainer_one_image_update_and_save(tmp_path,monkeypatch,me
 
 
 @pytest.mark.parametrize('method',['full','lora'])
-@pytest.mark.parametrize('mnt,gas,total,checkpoint_step',[(1,1,2,1),(2,4,8,2)])
+@pytest.mark.parametrize('mnt,gas,total,checkpoint_step',[(1,1,2,1),(2,4,8,2),(1,1,4,2)])
 def test_shared_checkpoint_weight_and_optimizer_continuation(tmp_path,monkeypatch,method,mnt,gas,total,checkpoint_step,rejection=None):
     import shutil
     from core.training.ops import moss_image_ops
@@ -81,7 +81,7 @@ def test_shared_checkpoint_weight_and_optimizer_continuation(tmp_path,monkeypatc
         items.append({'image_path':str(image),'caption':'a cat','width':32,'height':32})
     dataset=SimpleNamespace(unique_id='moss-resume',dataset_root=tmp_path,items=items,reload_for_epoch=lambda **kwargs:None)
     def train(trainer,resume=None,accumulation=gas):
-        trainer.train([dataset],num_epochs=1,total_steps=total,batch_size=1,save_every_n_steps=checkpoint_step,
+        trainer.train([dataset],num_epochs=3,total_steps=total,batch_size=1,save_every_n_steps=checkpoint_step,
             multi_noise_timesteps=mnt,gradient_accumulation_steps=accumulation,
             max_step_saves_to_keep=4,max_optimizer_saves_to_keep=4,sample_every_n_steps=0,sample_prompts=[],
             enable_bucketing=False,base_resolutions=[32],latent_encoding_mode='swap_onthefly',
@@ -137,9 +137,9 @@ def test_shared_checkpoint_weight_and_optimizer_continuation(tmp_path,monkeypatc
     for index,state in expected_optimizer.items():
         assert state.keys()==actual_optimizer[index].keys()
         for key,value in state.items():
-            if isinstance(value,torch.Tensor):torch.testing.assert_close(value,actual_optimizer[index][key],atol=1e-6,rtol=1e-6)
+            if isinstance(value,torch.Tensor):torch.testing.assert_close(value.cpu(),actual_optimizer[index][key].cpu(),atol=1e-6,rtol=1e-6)
             else:assert value==actual_optimizer[index][key]
-    assert resumed._optimizer_update_step==baseline._optimizer_update_step==2
+    assert resumed._optimizer_update_step==baseline._optimizer_update_step==total//gas
     assert resumed.lr_scheduler.last_epoch==baseline.lr_scheduler.last_epoch
     assert list(destination.glob(f'*step_{total:06d}*.safetensors'))
 

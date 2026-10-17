@@ -17,28 +17,31 @@ def main():
     parser.add_argument('--prompt',required=True)
     parser.add_argument('--size',type=int,required=True)
     parser.add_argument('--output',type=Path,required=True)
+    parser.add_argument('--unet',action='store_true')
+    parser.add_argument('--guidance-weight',type=float,required=True)
+    parser.add_argument('--sample-size',type=int,required=True)
+    parser.add_argument('--sample-steps',type=int,required=True)
     args=parser.parse_args()
     before=owner_state()
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'backend'))
     import torch
     from core.training.lora_trainer import LoRATrainer
-    from api.arch_capabilities import TRAINING_UNSUPPORTED
     if not torch.cuda.is_available() or torch.cuda.mem_get_info()[0]<32*1024**3:
         raise RuntimeError('Probe requires32 GiB currently free CUDA memory')
     if any(not image.is_file() for image in args.image):raise FileNotFoundError('Probe image is missing')
     output=args.output.resolve()
     if output.exists():raise FileExistsError('Use a fresh output directory')
     output.mkdir(parents=True)
-    # The public gate remains closed; this isolated process exercises its staged handler.
-    TRAINING_UNSUPPORTED['moss_image']={}
     trainer=LoRATrainer(model_path=args.checkpoint,output_dir=str(output/'run'),device='cuda',
         lora_rank=4,lora_alpha=4,lora_dtype='fp32',weight_dtype='bf16',training_dtype='bf16',
         vae_dtype='fp32',mixed_precision=True,attention_backend='native',
         train_config={'seed':17,'gradient_checkpointing':True,'latent_encoding_mode':'swap_onthefly',
-                      'text_encoding_mode':'swap_onthefly'})
+                      'text_encoding_mode':'swap_onthefly','dit_rewiring_mode':'configure' if args.unet else 'inherit',
+                      'moss_image_max_sequence_length':512,'guidance_loss_weight':args.guidance_weight,
+                      'guidance_loss_mix_mode':'blend','sample_every':1 if args.sample_size else 0})
     def digest():
         values={key.replace('.original_module.','.') : value for key,value in trainer.transformer.state_dict().items()
-                if '.lora_down.' not in key and '.lora_up.' not in key}
+                if '.lora_down.' not in key and '.lora_up.' not in key and not key.startswith('rewiring_preservation.')}
         result=hashlib.sha256()
         for key in sorted(values):
             result.update(key.encode());result.update(values[key].detach().contiguous().cpu().view(torch.uint8).numpy().tobytes())
@@ -60,18 +63,34 @@ def main():
                 print(json.dumps(event),flush=True)
         torch.cuda.reset_peak_memory_stats()
         started=time.monotonic()
+        checkpoint_calls=[]
+        import torch.utils.checkpoint as checkpoint_module
+        native_checkpoint=checkpoint_module.checkpoint
+        def record_checkpoint(*values,**kwargs):
+            checkpoint_calls.append(1)
+            return native_checkpoint(*values,**kwargs)
+        checkpoint_module.checkpoint=record_checkpoint
         trainer.train([dataset],num_epochs=2,total_steps=2,batch_size=1,save_every_n_steps=1,
-            sample_every_n_steps=0,sample_prompts=[],enable_bucketing=False,base_resolutions=[args.size],
+            sample_every_n_steps=1 if args.sample_size else 0,sample_prompts=[{'positive':args.prompt,'negative':''}],
+            sample_width=args.sample_size or args.size,sample_height=args.sample_size or args.size,
+            sample_steps=args.sample_steps,sample_guidance_scale=3.,sample_seed=14,
+            enable_bucketing=False,base_resolutions=[args.size],
             latent_encoding_mode='swap_onthefly',text_encoding_mode='swap_onthefly',progress_callback=callback)
         torch.cuda.synchronize()
         seconds=time.monotonic()-started
         final=digest()
-        assert initial==final and trainer._optimizer_update_step==2
+        assert initial==final and trainer._optimizer_update_step==2 and checkpoint_calls
+        sample_files=list((trainer.output_dir/'samples').glob('*.webp')) if args.sample_size else []
+        if args.sample_size:assert len(sample_files)>=2
+        gates={name:float(value.gate.detach()) for name,value in getattr(trainer.transformer,'rewiring_preservation',SimpleNamespace(regions={})).regions.items()}
+        if args.unet:assert gates and any(value!=0 for value in gates.values())
         checkpoints=list(trainer.output_dir.glob('*step_000002.safetensors'))
         assert len(checkpoints)==1
-        receipt=dict(scope='official packed Base DiT+Qwen+VAE, real LoRATrainer image-dataset2 updates; standalone process, public methods still gated',
+        receipt=dict(scope='official packed DiT+Qwen+VAE, public LoRATrainer image-dataset2 updates with optional output-preserving U-Net, guidance and native samples; standalone process',
             checkpoint=args.checkpoint,images=[image.name for image in args.image],prompt=args.prompt,size=args.size,
-            steps=2,rank=4,seed=17,optimizer='AdamW',gradient_checkpointing=trainer.transformer.gradient_checkpointing,
+            steps=2,rank=4,seed=17,optimizer='AdamW',unet=args.unet,unet_gates=gates,
+            guidance_weight=args.guidance_weight,sample_size=args.sample_size,sample_steps=args.sample_steps,
+            sample_files=[file.name for file in sample_files],checkpoint_calls=len(checkpoint_calls),gradient_checkpointing=trainer.transformer.gradient_checkpointing,
             applied_updates=trainer._optimizer_update_step,progress=progress,
             frozen_sha256_before=initial,frozen_sha256_after=final,seconds=seconds,
             peak_allocated=torch.cuda.max_memory_allocated(),peak_reserved=torch.cuda.max_memory_reserved(),

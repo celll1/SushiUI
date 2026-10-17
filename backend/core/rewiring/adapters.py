@@ -87,7 +87,7 @@ class HybridPayloadTransaction:
         self.original = None
 
 
-def resolve_adapter_topology(model, files, validate_identity):
+def resolve_adapter_topology(model, files, validate_identity, *, preservation_payload=False):
     base = getattr(model, "_residual_unet_spec", None)
     if base is not None:
         base = validate_identity(base, dict(model.config))
@@ -100,7 +100,7 @@ def resolve_adapter_topology(model, files, validate_identity):
     required = declarations[0] if declarations else base
     if required is not None and required.get('token_lift') and base is None:
         raise ValueError('Anima token-lift adapters require an equipped full-parameter checkpoint')
-    if required is not None and required.get('preserve_output') and base is None:
+    if required is not None and required.get('preserve_output') and base is None and not preservation_payload:
         raise ValueError('Output-preserving adapters require an equipped full-parameter checkpoint')
     if any(value != required for value in declarations):
         raise ValueError("Selected LoRAs require different residual topologies")

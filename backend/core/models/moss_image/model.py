@@ -112,7 +112,7 @@ def read_weight_state(entry, *, dtype):
                         raise ValueError(f"Unsupported MOSS-Image floating codes: {key}")
                     if not torch.isfinite(tensor).all():
                         raise ValueError(f"Nonfinite MOSS-Image tensor: {key}")
-                    if not key.endswith(".weight_scale") and key != "rope.bands":
+                    if not key.endswith(".weight_scale") and key != "rope.bands" and not key.startswith("rewiring_preservation."):
                         tensor = tensor.to(dtype=dtype)
                 state[key] = tensor
     if weight_map is not None and set(state) != set(weight_map):
@@ -144,6 +144,13 @@ def load_transformer(path, *, dtype=torch.bfloat16, device="cpu"):
         raise ValueError("MOSS-Image native tensor signature missing")
     with torch.device("meta"):
         model = MOSSImageTransformer(**config)
+    if entry.name.endswith('.index.json'):
+        metadata=json.loads(entry.read_text(encoding='utf-8-sig')).get('metadata',{})
+    else:
+        with safe_open(str(entry),framework='pt',device='cpu') as handle:metadata=handle.metadata() or {}
+    from core.rewiring.spec import read_checkpoint_metadata
+    from .residual_unet import restore_topology
+    restore_topology(model,read_checkpoint_metadata(metadata))
     swap_linears_to_convrot_int8(model, state, quant_layers, dtype)
     model.load_state_dict(state, strict=True, assign=True)
     return model.to(device=device)

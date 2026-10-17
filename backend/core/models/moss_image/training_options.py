@@ -1,0 +1,86 @@
+"""One pre-load MOSS run contract for requests, YAML and direct trainers."""
+import math
+from api.param_defaults import TRAINING_DEFAULTS as D
+
+# These controls have no consumer in the native MOSS loss or component stack.
+UNCONNECTED_FLAGS=('train_text_encoder','train_image_encoder','train_vision_encoder','use_reference_images',
+    'repa_enable','tread_enable','blockskip_enable','dit_partition_training_enabled',
+    'dit_partition_global_adapter_enabled','qwen_partition_training_enabled',
+    'qwen_partition_global_adapter_enabled','qwen_cfg_null_sigma_schedule',
+    'crop_decode_loss_enable','debug_latents','convergence_diagnostics_enable')
+
+
+def preflight_training(config,*,method):
+    method='full_finetune' if method=='full' else method
+    if method not in {'lora','full_finetune','relora'}:
+        raise ValueError(f'MOSS {method} training is not connected; use LoRA or full fine-tuning')
+    if method=='relora':
+        if config.get('weight_dtype',D['weight_dtype'])!='fp32' or config.get('lora_dtype',D['lora_dtype'])!='fp32' or config.get('mixed_precision',D['mixed_precision']):
+            raise ValueError('MOSS ReLoRA acceptance requires FP32 base/LoRA and mixed_precision=false')
+        if config.get('dit_rewiring_mode',D['dit_rewiring_mode'])!='inherit' or config.get('dit_rewiring_spec') is not None:
+            raise ValueError('MOSS ReLoRA currently requires the native topology')
+        if config.get('gradient_accumulation_steps',D['gradient_accumulation_steps'])!=1:
+            raise ValueError('MOSS ReLoRA acceptance requires gradient_accumulation_steps=1')
+        path=config.get('base_model_path') or config.get('model_path')
+        if path:
+            from .relora import require_floating_artifact
+            require_floating_artifact(path)
+    path=config.get('base_model_path') or config.get('model_path')
+    if method=='full_finetune' and path and not config.get('full_finetune_dequantize_int8_base'):
+        from .relora import artifact_is_packed
+        if artifact_is_packed(path):raise ValueError('MOSS full fine-tuning of ConvRot requires full_finetune_dequantize_int8_base=true')
+    for key in UNCONNECTED_FLAGS:
+        if config.get(key):raise ValueError(f'MOSS training does not implement {key}')
+    for key in ('blocks_to_swap','block_skip_rate','num_optimizer_groups'):
+        if config.get(key,0):raise ValueError(f'MOSS training does not implement {key}')
+    if config.get('regularization_type') not in (None,'','none'):
+        raise ValueError('MOSS regularization losses are not connected')
+    if config.get('vae_swap_source') or config.get('vision_encoder_path'):
+        raise ValueError('MOSS VAE swap and external vision conditioning are not connected')
+    if config.get('latent_refiner',D['latent_refiner'])!='off':
+        raise ValueError('MOSS latent refiner is not connected')
+    if config.get('torch_compile',D['torch_compile'])!='off':
+        raise ValueError('MOSS torch.compile training is not accepted yet')
+    if config.get('fp8_base_dtype'):
+        raise ValueError('MOSS training accepts native floating or validated ConvRot weights')
+    for key,allowed in (('noise_process',{'auto','flow'}),('prediction_target',{'auto','velocity'}),
+                        ('attention_backend',{'native','sdpa','auto'}),('training_export_format',{'none'})):
+        if config.get(key,D[key]) not in allowed:raise ValueError(f'MOSS training requires native {key}')
+    for key in ('dit_gradient_checkpointing_blocks','dit_partition_gradient_checkpointing_blocks','qwen_partition_gradient_checkpointing_blocks'):
+        if config.get(key) is not None:raise ValueError('MOSS checkpointing currently covers all joint blocks')
+    if config.get('full_finetune_dequantize_int8_base') and method!='full_finetune':
+        raise ValueError('MOSS INT8 materialization requires full fine-tuning')
+    if config.get('adapter_algorithm',D['adapter_algorithm'])!='lora' or config.get('weight_decompose'):
+        raise ValueError('MOSS training currently accepts ordinary LoRA only')
+    if not config.get('train_unet',D['train_unet']) and config.get('train_adapter') is not True:
+        raise ValueError('MOSS training requires DiT or caption bridge ownership')
+    choice=config.get('train_adapter')
+    if choice is not None and type(choice) is not bool:raise ValueError('MOSS train_adapter must be null or boolean')
+    for key in ('adapter_lr','unet_lr'):
+        value=config.get(key)
+        if value is not None and (isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value) or value<0):
+            raise ValueError(f'MOSS {key} must be finite and nonnegative')
+    length=config.get('moss_image_max_sequence_length',D['moss_image_max_sequence_length'])
+    if type(length) is not int or not 1<=length<=4096:raise ValueError('MOSS text budget must be an integer in [1,4096]')
+    if config.get('sample_every',0) or config.get('sample_every_n_steps',0):
+        for key in ('sample_sampler','sample_schedule_type','sample_cfg_schedule_type','sample_cfg_schedule_min',
+                    'sample_cfg_schedule_max','sample_cfg_schedule_power','sample_cfg_rescale_snr_alpha',
+                    'sample_dynamic_threshold_percentile','sample_dynamic_threshold_mimic_scale','sample_nag_enable'):
+            if config.get(key,D[key])!=D[key]:raise ValueError(f'MOSS training preview does not implement {key}')
+    from core.training import guidance_loss as guidance
+    guidance.active(config);guidance.mix_mode(config);guidance.scale_and_schedule(config);guidance.extrapolation_cap(config)
+    from core.rewiring.training import validate_training_rewiring
+    validate_training_rewiring(config,'moss_image')
+
+
+def preflight_trainer(trainer,**overrides):
+    from core.training.ops.training_method import resolve_training_method
+    def dtype(value):
+        return {'float32':'fp32','float16':'fp16','bfloat16':'bf16'}.get(str(value).removeprefix('torch.'),str(value))
+    method=('controlnet' if any(cls.__name__=='ControlNetTrainer' for cls in type(trainer).__mro__) else
+            'relora' if hasattr(trainer,'relora_merge_every') else resolve_training_method(trainer))
+    values=dict(trainer.config,train_unet=trainer.train_unet,train_text_encoder=trainer.train_text_encoder,
+        attention_backend=trainer.attention_backend,blocks_to_swap=trainer.blocks_to_swap,
+        model_path=trainer.model_path,weight_dtype=dtype(trainer.weight_dtype),
+        lora_dtype=dtype(getattr(trainer,'lora_dtype',D['lora_dtype'])),mixed_precision=trainer.mixed_precision)
+    preflight_training(dict(values,**overrides),method=method)

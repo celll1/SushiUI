@@ -71,7 +71,15 @@ class MossImageMixin:
             add_warning(message,code=code)
         session=make_session(lora_manager._resolve_lora_path,warn)
         try:
-            session.load(values.get('loras'),[component(model)])
+            from core.models.moss_image.topology_adapter import load_session
+            load_session(session,values.get('loras'),model,component(model))
+            topology=getattr(model,'_residual_unet_spec',None)
+            if topology is not None:
+                from core.rewiring.spec import digest,preview_plan
+                try:preview_plan(topology,height//16,width//16)
+                except ValueError as exc:raise ValidationError(str(exc)) from exc
+                params['dit_rewiring_actual']=dict(spec=topology,spec_sha256=digest(topology),kv_cache=False)
+            else:params.pop('dit_rewiring_actual',None)
             if values['vae_tiling']:vae.enable_tiling()
             else:vae.disable_tiling()
             te_device='cpu' if values['cpu_text_encoding'] else device
@@ -141,4 +149,6 @@ class MossImageMixin:
         images,seed,ancestral=self._moss_image_run(work,progress_callback,step_callback,init_image=canvas,mask_image=mask)
         for image in images:image.paste(placed,rect[:2])
         params['moss_image_actual']=work['moss_image_actual']
+        if 'dit_rewiring_actual' in work:params['dit_rewiring_actual']=work['dit_rewiring_actual']
+        else:params.pop('dit_rewiring_actual',None)
         return images,seed,ancestral

@@ -1,0 +1,28 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const ts = require(process.env.SUSHIUI_TEST_TYPESCRIPT_PATH);
+const root = path.resolve(__dirname, '..');
+const source = fs.readFileSync(path.join(root, 'src/components/training/trainingParams.ts'), 'utf8');
+const result = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2021 }, reportDiagnostics: true });
+assert.equal((result.diagnostics || []).filter(entry => entry.category === ts.DiagnosticCategory.Error).length, 0);
+const moduleValue = { exports: {} };
+vm.runInNewContext(result.outputText, { module: moduleValue, exports: moduleValue.exports });
+const params = moduleValue.exports;
+test('MOSS token budget survives edit and preset restoration', () => {
+  assert.ok(params.PARAM_KEYS.includes('moss_image_max_sequence_length'));
+  assert.equal(params.presetConfigToParams({ moss_image_max_sequence_length: 512 }).moss_image_max_sequence_length, 512);
+});
+test('MOSS token budget reaches request pass-through', () => {
+  assert.equal(params.passThroughParams({ moss_image_max_sequence_length: 128 }).moss_image_max_sequence_length, 128);
+});
+test('Training controls and API types declare the MOSS field and architecture gates', () => {
+  const form = fs.readFileSync(path.join(root, 'src/components/training/TrainingConfig.tsx'), 'utf8');
+  const api = fs.readFileSync(path.join(root, 'src/utils/api.ts'), 'utf8');
+  assert.match(form, /moss_image_max_sequence_length: params.moss_image_max_sequence_length/);
+  assert.match(form, /DEFAULT_PARAMS.moss_image_max_sequence_length/);
+  assert.match(api, /moss_image_max_sequence_length\?: number/);
+  assert.match(form, /full_finetune_dequantize_int8_base: \(isQwenImage21Model \|\| isMingImageModel \|\| isMossImageModel\)/);
+});

@@ -1962,3 +1962,14 @@ regex or wildcard syntax specially. Search reads the existing snapshot only;
 no trainer RPC, CUDA work, or training locks are used. The monitor debounces
 input by 350ms, aborts superseded requests, and prevents overlapping polls.
 The existing five-second polling interval is unchanged.
+
+
+### MOSS-Image
+
+LoRA/Full use the native packed BCHW flow path. `moss_image_max_sequence_length`
+(SSOT default4096, range1–4096) controls captions/nulls/previews. `train_adapter`
+and `adapter_lr` independently select the native caption bridge. Packed Full
+requires `full_finetune_dequantize_int8_base=true`. Residual U-Net uses the common
+`dit_rewiring_mode/spec`; output-preserving LoRA carries structural gate weights.
+FP32 native-base ReLoRA is conditional; packed merges/post-merge continuation and
+Control remain refused. Detailed acceptance: `docs/audits/MOSS_IMAGE_PUBLIC_TRAINING_2026_10.md`.

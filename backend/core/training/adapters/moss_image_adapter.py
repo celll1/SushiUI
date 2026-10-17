@@ -95,12 +95,12 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
         from core.models.common.convrot_int8_linear import materialize_convrot_linears
         from .base_adapter import reject_quantized_base
         trainer=self.trainer
-        if trainer.train_text_encoder:
-            raise ValueError('MOSS Qwen encoder training is not connected yet')
-        if trainer.config.get('full_finetune_dequantize_int8_base'):
+        from core.models.moss_image.full_text import prepare as prepare_text,owns_body
+        prepare_text(trainer)
+        if owns_body(trainer) and trainer.config.get('full_finetune_dequantize_int8_base'):
             count=materialize_convrot_linears(trainer.transformer,trainer.weight_dtype)
             trainer.moss_full_dequantized_from_int8=bool(count) or bool(getattr(trainer,'moss_full_dequantized_from_int8',False))
-        reject_quantized_base(trainer.transformer,model_label='MOSS full fine-tuning')
+        if owns_body(trainer):reject_quantized_base(trainer.transformer,model_label='MOSS full fine-tuning')
         train_dit=bool(trainer.train_unet)
         choice=trainer.config.get('train_adapter')
         trainer.transformer.to(dtype=trainer.weight_dtype).requires_grad_(train_dit).train()
@@ -113,13 +113,13 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
                 names=[names[id(p)] for p in group['params']]) for group in self.arch_param_groups()]
         from core.models.moss_image.local_refiner import prepare_training as prepare_refiner
         prepare_refiner(trainer.transformer)
-        trainer.text_encoder.requires_grad_(False).eval()
         trainer.vae.requires_grad_(False).eval()
         if trainer.gradient_checkpointing:trainer.transformer.enable_gradient_checkpointing()
 
     def arch_param_groups(self):
         from .base_adapter import reject_quantized_base
-        reject_quantized_base(self.trainer.transformer,model_label='MOSS full fine-tuning')
+        from core.models.moss_image.full_text import owns_body
+        if owns_body(self.trainer):reject_quantized_base(self.trainer.transformer,model_label='MOSS full fine-tuning')
         bridge=self.trainer.transformer.text_embedder
         bridge_ids={id(p) for p in bridge.parameters()}
         refiner=getattr(self.trainer.transformer,'latent_detail_refiner',None)
@@ -135,6 +135,9 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
             from api.param_defaults import TRAINING_DEFAULTS as defaults
             groups.append(dict(params=refiner_params,lr=lr*float(self.trainer.config.get(
                 'latent_refiner_lr_factor',defaults['latent_refiner_lr_factor'])),name='latent_detail_refiner',component='unet'))
+        if self.trainer.train_text_encoder:
+            groups.append(dict(params=[p for p in self.trainer.text_encoder.parameters() if p.requires_grad],
+                lr=resolve_component_lr(self.trainer,'text_encoder_lr',label='MOSS Qwen'),name='text_encoder',component='text_encoder'))
         return groups
 
     def write_checkpoint(self,step,epoch,output_path):
@@ -144,9 +147,12 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
         from core.models.moss_image.model import CONFIG_FIELDS
         from .base_adapter import reject_quantized_base
         model=self.trainer.transformer
-        reject_quantized_base(model,model_label='MOSS full export')
+        from core.models.moss_image.full_text import owns_body
+        if owns_body(self.trainer):reject_quantized_base(model,model_label='MOSS full export')
         paths=self.trainer.moss_image_component_paths
         locators={key:str(Path(paths[key]).resolve()) for key in ('text_encoder','vae')}
+        from core.models.moss_image.full_text import export_metadata
+        text_metadata=export_metadata(self.trainer)
         from core.training.vae_swap import swap_metadata
         swapped,bundled,codec_metadata=swap_metadata(self.trainer)
         if swapped is None:
@@ -155,7 +161,7 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
             if bundled:
                 from core.models.moss_image.codec_artifact import native_metadata
                 codec_metadata=native_metadata(self.trainer.vae)
-        if not Path(locators['text_encoder']).is_dir() or swapped is None and not bundled and not Path(locators['vae']).is_dir():
+        if (not text_metadata and not Path(locators['text_encoder']).is_dir()) or swapped is None and not bundled and not Path(locators['vae']).is_dir():
             raise ValueError('MOSS full checkpoint requires resolvable local TE/VAE component locators')
         config={key:model.config[key] for key in CONFIG_FIELDS}
         metadata=dict(model_type='moss_image',moss_image_config=json.dumps(config),step=str(step),epoch=str(epoch),
@@ -169,11 +175,15 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
         from core.models.moss_image.local_refiner import validate_export
         validate_export(model,metadata)
         metadata.update(metadata_for(model))
+        metadata.update(text_metadata)
         writer=ShardWriter(str(output_path),metadata,DEFAULT_EXPORT_SHARD_BYTES)
         try:
             for key,value in model.state_dict().items():
-                dtype=self.trainer.output_dtype if value.is_floating_point() and key!='rope.bands' and not key.startswith(('rewiring_preservation.','latent_detail_refiner.')) else value.dtype
+                dtype=self.trainer.output_dtype if value.is_floating_point() and key!='rope.bands' and not key.endswith('.weight_scale') and not key.startswith(('rewiring_preservation.','latent_detail_refiner.')) else value.dtype
                 writer.add(key,value.detach().to(device='cpu',dtype=dtype,copy=True).contiguous())
+            if text_metadata:
+                for key,value in self.trainer.text_encoder.state_dict().items():
+                    writer.add('text_encoder.'+key,value.detach().to(device='cpu',dtype=self.trainer.output_dtype if value.is_floating_point() else value.dtype,copy=True).contiguous())
             if bundled:
                 vae=getattr(self.trainer.vae,'inner',self.trainer.vae)
                 for key,value in vae.state_dict().items():
@@ -182,5 +192,7 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
         except BaseException:
             writer.abort()
             raise
-        written.with_name(written.name+'.components.json').write_text(json.dumps({'format':'moss-components-v1',**locators},indent=2)+'\n')
+        locator_record={'format':'moss-components-v1',**locators}
+        if text_metadata:locator_record.update(format='moss-components-v2',tokenizer=str(Path(paths['tokenizer']).resolve()))
+        written.with_name(written.name+'.components.json').write_text(json.dumps(locator_record,indent=2)+'\n')
         return written

@@ -76,7 +76,7 @@ def _package_files(path: Path):
     return path.parent, validate_config(json.loads(metadata["moss_image_config"])), path
 
 
-def read_weight_state(entry, *, dtype):
+def read_weight_state(entry, *, dtype, key_filter=None):
     """Read and validate the shared MOSS DiT/TE floating and ConvRot contracts."""
     from core.models.common.convrot_export import read_safetensors_header
     from core.models.common.convrot_marker import int8_convrot_layers_from_markers
@@ -100,8 +100,9 @@ def read_weight_state(entry, *, dtype):
     for filename in files:
         header, _ = read_safetensors_header(str(filename))
         with safe_open(str(filename), framework="pt", device="cpu") as handle:
-            headers.update(header)
+            headers.update({key:value for key,value in header.items() if key_filter is None or key_filter(key)})
             for key in handle.keys():
+                if key_filter is not None and not key_filter(key):continue
                 if key in state:
                     raise ValueError(f"Duplicate MOSS-Image tensor: {key}")
                 if weight_map is not None and weight_map.get(key) != filename.name:
@@ -115,7 +116,7 @@ def read_weight_state(entry, *, dtype):
                     if not key.endswith(".weight_scale") and key != "rope.bands" and not key.startswith(("rewiring_preservation.", "latent_detail_refiner.")):
                         tensor = tensor.to(dtype=dtype)
                 state[key] = tensor
-    if weight_map is not None and set(state) != set(weight_map):
+    if weight_map is not None and set(state) != {key for key in weight_map if key_filter is None or key_filter(key)}:
         raise ValueError("MOSS-Image weight map has missing tensors")
     quant_layers = int8_convrot_layers_from_markers(
         SimpleNamespace(get_tensor=state.__getitem__), headers, path=str(entry))
@@ -139,7 +140,9 @@ def load_transformer(path, *, dtype=torch.bfloat16, device="cpu"):
     """Load native or marker-validated packed weights without silently casting codes."""
     from core.models.common.convrot_int8_linear import swap_linears_to_convrot_int8
     root, config, entry = _package_files(Path(path))
-    state, quant_layers = read_weight_state(entry, dtype=dtype)
+    from .full_text import read_record
+    full_text=read_record(path)
+    state, quant_layers = read_weight_state(entry, dtype=dtype,key_filter=lambda key:not key.startswith('text_encoder.'))
     if not is_moss_signature(state):
         raise ValueError("MOSS-Image native tensor signature missing")
     with torch.device("meta"):
@@ -172,5 +175,8 @@ def load_transformer(path, *, dtype=torch.bfloat16, device="cpu"):
     from core.rewiring.provenance import restore_record,read_checkpoint_metadata as read_initialization
     restore_record(model,read_initialization(metadata,getattr(model,'_residual_unet_spec',None)))
     validate_loaded(model)
+    if full_text is not None:
+        from .full_text import align_cpu_storage
+        align_cpu_storage(model)
     model._moss_full_dequantized_from_int8=metadata.get('moss_full_dequantized_from_int8')=='true'
     return model.to(device=device)

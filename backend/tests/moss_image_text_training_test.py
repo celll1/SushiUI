@@ -125,10 +125,9 @@ def test_null_condition_tracks_live_qwen_weights_without_updating_cache(tmp_path
     assert not torch.equal(before,after)
 
 
-@pytest.mark.parametrize('method',['full_finetune'])
-def test_unported_qwen_methods_remain_explicit(method):
+def test_full_qwen_method_preflight_is_available():
     from core.models.moss_image.training_options import preflight_training
-    with pytest.raises(ValueError,match='requires LoRA'):preflight_training(dict(train_text_encoder=True),method=method)
+    preflight_training(dict(train_text_encoder=True),method='full_finetune')
 
 
 @pytest.mark.parametrize('algorithm,decompose',[('lora',False),('loha',False),('lokr',False),('lora',True)])

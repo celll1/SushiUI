@@ -84,9 +84,12 @@ def frozen_identity(trainer):
     paths=trainer.moss_image_component_paths
     _,config,entry=_package_files(Path(trainer.model_path));weights('transformer',entry)
     members.append(('transformer','native_config',hashlib.sha256(json.dumps(config,sort_keys=True).encode()).hexdigest()))
-    root=Path(paths['text_encoder'])
-    members.append(('text_encoder','config.json',file_digest(root/'config.json')))
-    index=root/'model.safetensors.index.json';weights('text_encoder',index if index.is_file() else root/'model.safetensors')
+    from .full_text import read_record
+    bundled=read_record(trainer.model_path)
+    if bundled is None:
+        root=Path(paths['text_encoder'])
+        members.append(('text_encoder','config.json',file_digest(root/'config.json')))
+        index=root/'model.safetensors.index.json';weights('text_encoder',index if index.is_file() else root/'model.safetensors')
     root=Path(paths['tokenizer'])
     for name in ('tokenizer.json','tokenizer_config.json','special_tokens_map.json','added_tokens.json',
                  'tokenizer.model','spiece.model','vocab.txt','vocab.json','merges.txt','chat_template.jinja'):

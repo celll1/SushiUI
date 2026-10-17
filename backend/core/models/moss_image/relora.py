@@ -28,15 +28,18 @@ def initialize(trainer):
     trainer._moss_relora_history=[]
 
 
-def require_floating_text_artifact(path):
+def require_floating_text_artifact(path,*,label='ReLoRA'):
     import json
     from .loader import component_paths
     from core.models.common.convrot_export import read_safetensors_header
+    from .full_text import read_record
+    record=read_record(path)
+    if record is not None:return
     root=component_paths(path,require_native_vae=False)['text_encoder']
     index=root/'model.safetensors.index.json'
     keys=json.loads(index.read_text(encoding='utf-8-sig'))['weight_map'] if index.is_file() else read_safetensors_header(str(root/'model.safetensors'))[0]
     if any(key.endswith(('.weight_scale','.comfy_quant')) for key in keys):
-        raise ValueError('MOSS Qwen ReLoRA requires floating text weights; ConvRot targets cannot receive dense merges')
+        raise ValueError(f'MOSS Qwen {label} requires floating text weights; use explicit Full materialization for ConvRot ownership')
 
 
 def resume_path(path):

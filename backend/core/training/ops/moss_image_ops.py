@@ -166,6 +166,10 @@ def load_components(trainer):
     trainer.noise_scheduler=trainer.scheduler
     trainer.moss_image_component_paths=components['component_paths']
     trainer.moss_image_provenance=components['provenance']
+    trainer.moss_full_text_record=components.get('full_text_record')
+    if trainer.moss_full_text_record is not None and not trainer.train_text_encoder:
+        from core.models.moss_image.full_text import bind_frozen_conditioner
+        bind_frozen_conditioner(trainer)
     trainer.vae_dtype=torch.float32
     trainer.vae_latent_channels=trainer.vae.config.latent_channels
     trainer.wiring=MOSS_IMAGE_WIRING.replace(te_out_dim=trainer.transformer.config.text_dim,

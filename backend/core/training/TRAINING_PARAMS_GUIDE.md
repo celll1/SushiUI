@@ -292,7 +292,7 @@ MOSS native Controlでは`train_text_encoder=true`によりQwen言語層のア�
 
 保存物はControlとTEを含む単一のatomic safetensors。生成ではTEをglobal・strength1で自動適用する。Controlの区間・ブロック重みはControl残差だけに作用する。TEを変更する場合は同じartifactを`loras`に指定し、既存の強度・区間・`apply_to_text_encoder`で明示上書きする。明示指定がある場合は自動追加しない。同じControlを複数回使っても自動TE追加は一度だけ。
 
-CPUでの受入範囲とGPU未検証部分は[監査表](../../../docs/audits/MOSS_IMAGE_CONTROL_TEXT_2026_10.md)を参照する。FullでのTE所有は引き続き未対応。ReLoRAのTE所有は下記を参照。
+CPUでの受入範囲とGPU未検証部分は[監査表](../../../docs/audits/MOSS_IMAGE_CONTROL_TEXT_2026_10.md)を参照する。Full/ReLoRAのTE所有は下記を参照。
 
 
 MOSS Controlのfresh warmstartでは、`train_text_encoder=false`のまま初期化artifact内のTEを凍結継承できる。TEをoptimizerから除外し、元のTE重みを変更せず同じControlファイルに再保存する。テキストの全4モード（onthefly/swap/cpu_prefetch/pre_encoded_cache）に対応し、TE payload・ベース/トークナイザー・長さ/精度設定からキャッシュを分離する。Control残差だけを更新しても同じTEキャッシュを再利用する。
@@ -305,3 +305,10 @@ exact resumeは保存時のtrainable/frozen所有権を維持する。完結し�
 `train_text_encoder=true`でTE単独またはDiT/captionとの同時ReLoRAを選べる。通常LoRAのみ、所有対象の浮動小数点ベース・LoRAはFP32、mixed precision無効、GAS1が必要。QwenのConvRot所有対象は事前検査で拒否する。TE単独ならDiTのpacked/equipped U-Netを凍結したまま使える。Hybrid DiT自体のReLoRAは未対応。
 
 推論用artifactは全merge分とlive branchを結合して元ベースへ適用する。マージ後の継続には同じベース・トークナイザー・所有範囲・merge recipeと`.moss-resume` companionが必要。通常LoRAとしてのexact resumeや所有対象の変更は拒否する。ReLoRAの5設定はAPI取得・編集でも維持する。[CPU受入範囲](../../../docs/audits/MOSS_IMAGE_RELORA_TEXT_2026_10.md)を参照する。GPU/品質検証は保留。
+
+
+## MOSS FullとQwen言語モデル学習
+
+Fullでは`train_text_encoder=true`によりQwen言語モデル全体（埋め込み・normを含む）を学習する。vision塔は凍結し、TE単独またはDiT/captionとの同時学習と独立`text_encoder_lr`に対応する。所有するConvRot重みは`full_finetune_dequantize_int8_base=true`で明示的に浮動小数点へ展開する。TE単独では未所有のpacked DiTを保持できる。
+
+更新したQwenはFull checkpoint内へ保存し、大きい場合は共通shard writerで分割する。元のQwen重みは復元時に不要だが、記録したtokenizerは必要。TEの上書きやtokenizer変更、exact resumeでの所有範囲変更は拒否する。fresh Full warmstartでTEを凍結する場合もTEを再保存し、conditioner固有のキャッシュキーを使う。CPUのsafetensors配置に起因する丸め差を抑えるため、この経路では必要な重みの配置を揃える。[受入範囲](../../../docs/audits/MOSS_IMAGE_FULL_TEXT_2026_10.md)を参照する。GPU・公式重み学習と品質の検証は保留。

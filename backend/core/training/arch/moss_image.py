@@ -21,7 +21,8 @@ class MossImageArchHandler(ArchHandler):
         if config.get('repa_enable',defaults['repa_enable']):value=dict(value or {},repa_pixel_transport='moss-shared-pixels-v1')
         if getattr(trainer,'train_text_encoder',config.get('train_text_encoder',defaults['train_text_encoder'])):
             from core.models.moss_image.text_adapters import ownership
-            value=dict(value or {},qwen_text_training=dict(format='language-linears-v1',scope=ownership(trainer),
+            from core.training.ops.training_method import is_full_finetune
+            value=dict(value or {},qwen_text_training=dict(format='language-full-v1' if is_full_finetune(trainer) else 'language-linears-v1',scope=ownership(trainer),
                 base_sha256=getattr(trainer,'_moss_text_base_sha256',None),
                 topology=getattr(getattr(trainer,'transformer',None),'_residual_unet_spec',None),
                 weight_dtype=str(getattr(trainer,'weight_dtype',None)),lora_dtype=str(getattr(trainer,'lora_dtype',None)),

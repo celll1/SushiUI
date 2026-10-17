@@ -141,7 +141,7 @@ not enable a pair outside the two family tables. Legacy transfer engines keep
 their refusal. MOSS supports DoRA over floating owned targets. Native Control may train Qwen
 LoRA/LoHa/LoKr or floating DoRA in its self-contained artifact; its residual
 module keeps its native algebra. Control without TE ownership and ReLoRA/Full
-still refuse extended algorithms. MOSS ordinary ReLoRA can own floating FP32 Qwen language adapters, TE-only or jointly; packed owned TE targets remain refused. See [text ReLoRA acceptance](../audits/MOSS_IMAGE_RELORA_TEXT_2026_10.md). DoHa/DoKr remain refused. DoRA also retains saved factor/magnitude precision and uses the verified
+still refuse extended algorithms. MOSS ordinary ReLoRA can own floating FP32 Qwen language adapters, TE-only or jointly; packed owned TE targets remain refused. See [text ReLoRA acceptance](../audits/MOSS_IMAGE_RELORA_TEXT_2026_10.md). Full Qwen training owns native language-model parameters rather than adapter families and bundles its weights; vision remains frozen. DoHa/DoKr remain refused. DoRA also retains saved factor/magnitude precision and uses the verified
 mutable conductor. See [DoRA acceptance](../audits/MOSS_IMAGE_DORA_2026_10.md). LoKr factor/decompose_both have strict integer/boolean validation; scalar
 training remains refused by the shared resume contract.
 

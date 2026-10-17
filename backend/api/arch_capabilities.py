@@ -405,7 +405,6 @@ _add_training_feature_unsupported("moss_image","dit_blockskip","MOSS DiT-BlockSk
 
 for _feature in ("fused_optimizer_groups","reference_images"):
     _add_training_feature_unsupported('moss_image',_feature,'MOSS native training does not implement this feature')
-_add_training_feature_unsupported('moss_image','text_encoder_training','MOSS Qwen full-parameter ownership remains pending',methods=['full_finetune'])
 
 assert set(CONCEPT_ORDER_SUPPORT) == set(TRAINING_DECLARED_ARCHS), (
     "Every declared training architecture needs a concept-order contract"
@@ -1383,7 +1382,7 @@ _add_training_feature_unsupported(
     methods=["lora", "relora", "controlnet"])
 
 # --- SenseNova latent refiner ----------------------------------------------
-_add_training_feature_advisory('moss_image','text_encoder_training','experimental','Qwen3.5 language Linear adapters; frozen vision tower/embeddings/norms, live prompt encoding and independent TE learning rate. Control saves its TE adapters in the same artifact and generation applies them globally; explicit LoRA settings override the automatic TE application. ReLoRA supports ordinary FP32 floating text targets with its exact resume companion. Full ownership remains pending.',methods=['lora','controlnet','relora'])
+_add_training_feature_advisory('moss_image','text_encoder_training','experimental','Qwen3.5 uses live prompt encoding and independent TE learning rate. LoRA/Control/ReLoRA own language Linear adapters with frozen vision/embeddings/norms. Control saves its TE adapters in the same artifact and generation applies them globally; explicit LoRA settings override the automatic TE application. ReLoRA supports ordinary FP32 floating text targets with its exact resume companion. Full owns the language model including embeddings/norms, bundles Qwen weights and requires explicit materialization for owned ConvRot targets; vision remains frozen.',methods=['lora','controlnet','relora','full_finetune'])
 for _a in sorted(TRAINING_DECLARED_ARCHS - {"anima", "moss_image"}):
     _add_training_feature_unsupported(_a, "latent_refiner",
         "the common refiner's prediction/feature port is not integrated for this architecture")

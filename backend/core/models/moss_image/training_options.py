@@ -51,8 +51,6 @@ def preflight_training(config,*,method):
             if type(value) is not int or value<1:raise ValueError('MOSS Control text '+key+' must be a positive integer')
     if method!='lora' and not text_control and (algorithm!='lora' or decompose):
         raise ValueError('MOSS extended adapter algorithms require LoRA training, not Full/ReLoRA/Control')
-    if config.get('train_text_encoder',D['train_text_encoder']) and method not in ('lora','controlnet','relora'):
-        raise ValueError('MOSS Qwen encoder ownership currently requires LoRA, ReLoRA or Control training')
     path=config.get('base_model_path') or config.get('model_path')
     if decompose and not text_control and path and (config.get('train_unet',D['train_unet']) or config.get('train_adapter') is True):
         from .relora import artifact_is_packed
@@ -113,7 +111,10 @@ def preflight_training(config,*,method):
             raise ValueError('MOSS Full training from a bundled native codec requires bundle_vae=true')
     if method=='full_finetune' and path and not config.get('full_finetune_dequantize_int8_base'):
         from .relora import artifact_is_packed
-        if artifact_is_packed(path):raise ValueError('MOSS full fine-tuning of ConvRot requires full_finetune_dequantize_int8_base=true')
+        if owns_body and artifact_is_packed(path):raise ValueError('MOSS full fine-tuning of ConvRot requires full_finetune_dequantize_int8_base=true')
+        if config.get('train_text_encoder',D['train_text_encoder']):
+            from .relora import require_floating_text_artifact
+            require_floating_text_artifact(path,label='full fine-tuning')
     for key in UNCONNECTED_FLAGS:
         if config.get(key):raise ValueError(f'MOSS training does not implement {key}')
     from .training_depth import validate as validate_depth

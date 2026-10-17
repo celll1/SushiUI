@@ -158,7 +158,7 @@ def test_manager_automatic_outpaint_canvas_control(tmp_path,mask):
     receipt=values['moss_image_actual']['outpaint_control']
     assert receipt['input_channels']==(4 if mask else 3) and receipt['corner_gate_min']==.2
     assert values['moss_image_actual']['controls'][0]['format']=='moss-image-control-outpaint-v1'
-    with pytest.raises(ValueError,match='crop_mask'):
+    with pytest.raises(ValueError,match='native RGB'):
         manager.generate_outpaint({**values,'outpaint_controlnet_mode':'edge_extrapolate'},original)
 
 

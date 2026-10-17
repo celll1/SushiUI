@@ -1,5 +1,7 @@
 # MOSS native outpaint Control training and automatic canvas conditioning
 
+Follow-up 2026-10-18: [edge-extrapolation and corner pin port](MOSS_IMAGE_OUTPAINT_EDGE_PIN_2026_10.md) implements the then-pending automatic edge path. This audit retains the training milestone and its original acceptance scope.
+
 Date: 2026-10-17. Follow-up to the [artifact/input port](MOSS_IMAGE_OUTPAINT_CONTROL_PORT_2026_10.md).
 Implementation stays on `codex/moss-image`; main is unchanged at `20b3bf2c`.
 

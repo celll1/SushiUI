@@ -148,33 +148,86 @@ def preview_condition(trainer,ctx,width,height):
 
 
 def canvas_condition(model,params,canvas,rect):
+    import hashlib
     from api.param_defaults import OUTPAINT_DEFAULTS as defaults
     from core.extensions.controlnet_manager import controlnet_manager
     from core.utils.crop_mask_condition import build_crop_mask_condition
     from core.utils.outpaint_corner_gate import build_corner_gate
     from safetensors import safe_open
-    from .control import OUTPAINT_FORMAT
+    from .control import MossImageControl
     def value(key):return params.get(key,defaults[key])
-    if value('outpaint_controlnet_mode')!='crop_mask':
-        raise ValueError('MOSS automatic outpaint Control currently requires crop_mask mode')
+    mode=value('outpaint_controlnet_mode')
+    if mode not in ('crop_mask','edge_extrapolate'):raise ValueError('Unknown MOSS automatic outpaint Control mode')
     path=controlnet_manager._resolve_controlnet_path(value('outpaint_controlnet_model'))
     if path is None:raise ValueError('MOSS outpaint Control artifact was not found')
     with safe_open(str(path),framework='pt') as file:metadata=file.metadata() or {}
-    if metadata.get('format')!=OUTPAINT_FORMAT:
-        raise ValueError('MOSS automatic outpaint requires a native outpaint Control artifact')
-    channels=int(metadata.get('input_channels',0))
-    if channels not in (3,4):raise ValueError('Invalid MOSS outpaint input channel declaration')
+    from .vae_alignment import codec_contract
+    options=MossImageControl.header_options(metadata,model.config,
+        topology=getattr(model,'_residual_unet_spec',None),codec_geometry=codec_contract(model))
+    expected_mode='outpaint' if mode=='crop_mask' else 'preprocessor'
+    if options['conditioning_mode']!=expected_mode:
+        raise ValueError('MOSS crop_mask requires a native outpaint artifact; edge_extrapolate requires a native RGB preprocessor artifact')
+    channels=options['input_channels']
     start,end=(value('outpaint_controlnet_guidance_'+key) for key in ('start','end'))
     if any(isinstance(v,bool) or not isinstance(v,(int,float)) or not math.isfinite(v) or not 0<=v<=1 for v in (start,end)) or start>end:
         raise ValueError('MOSS outpaint Control guidance range must be ordered in [0,1]')
-    feather=value('outpaint_controlnet_edge_feather_px');radius=value('outpaint_controlnet_corner_radius_px')
-    gate_radius=value('outpaint_controlnet_corner_gate_radius_px');gate_min=value('outpaint_controlnet_corner_gate_min')
-    if any(isinstance(v,bool) or not isinstance(v,(int,float)) or not math.isfinite(v) or v<0 for v in (feather,radius,gate_radius,gate_min)) or gate_min>1:
-        raise ValueError('MOSS outpaint Control feather/radius must be nonnegative and corner gate minimum in [0,1]')
-    pixels,_=build_crop_mask_condition(np.asarray(canvas.convert('RGB')),rect,canvas.size,edge_feather_px=feather,corner_radius_px=radius)
-    gate=build_corner_gate(rect,canvas.size,gate_radius,gate_min)
-    record=dict(model_path=str(path),image=pixels[...,:channels],strength=value('outpaint_controlnet_scale'),
-        start_step=round(start*1000),end_step=round(end*1000),spatial_gate=gate,required_conditioning_mode='outpaint')
-    receipt=dict(mode='crop_mask',input_channels=channels,rect=list(rect),edge_feather_px=feather,
-        corner_radius_px=radius,corner_gate_radius_px=gate_radius,corner_gate_min=gate_min)
+    strength=value('outpaint_controlnet_scale')
+    if isinstance(strength,bool) or not isinstance(strength,(int,float)) or not math.isfinite(strength) or strength<0:
+        raise ValueError('MOSS outpaint Control scale must be finite and nonnegative')
+    receipt=dict(mode=mode,input_channels=channels,rect=list(rect),status='condition_ready')
+    if mode=='crop_mask':
+        feather=value('outpaint_controlnet_edge_feather_px');radius=value('outpaint_controlnet_corner_radius_px')
+        gate_radius=value('outpaint_controlnet_corner_gate_radius_px');gate_min=value('outpaint_controlnet_corner_gate_min')
+        if any(isinstance(v,bool) or not isinstance(v,(int,float)) or not math.isfinite(v) or v<0 for v in (feather,radius,gate_radius,gate_min)) or gate_min>1:
+            raise ValueError('MOSS outpaint Control feather/radius must be nonnegative and corner gate minimum in [0,1]')
+        pixels,_=build_crop_mask_condition(np.asarray(canvas.convert('RGB')),rect,canvas.size,edge_feather_px=feather,corner_radius_px=radius)
+        pixels=pixels[...,:channels]
+        gate=build_corner_gate(rect,canvas.size,gate_radius,gate_min)
+        receipt.update(edge_feather_px=feather,corner_radius_px=radius,corner_gate_radius_px=gate_radius,corner_gate_min=gate_min)
+    else:
+        detector=value('outpaint_controlnet_detector');depth=value('outpaint_controlnet_depth');taper=value('outpaint_controlnet_taper')
+        if detector not in ('canny','lineart','lineart_anime'):raise ValueError('Unknown MOSS outpaint edge detector')
+        if type(depth) is not int or depth<0:raise ValueError('MOSS outpaint Control depth must be a nonnegative integer')
+        if isinstance(taper,bool) or not isinstance(taper,(int,float)) or not math.isfinite(taper) or taper<0:
+            raise ValueError('MOSS outpaint Control taper must be finite and nonnegative')
+        from core.inference.outpaint_control import build_outpaint_control_image
+        receipt.update(depth_px=depth,taper_power=taper)
+        built=build_outpaint_control_image(canvas.crop(rect),rect,canvas.size,detector=detector,depth_px=depth,taper_power=taper,receipt=receipt)
+        if built is None:
+            receipt['status']='skipped_no_crossings'
+            return None,receipt
+        image,gate=built
+        pixels=np.asarray(image,dtype=np.float32)/255
+    receipt.update(condition_sha256=hashlib.sha256(np.ascontiguousarray(pixels).tobytes()).hexdigest(),
+        gate_sha256=hashlib.sha256(np.ascontiguousarray(gate).tobytes()).hexdigest(),gate_nonzero_pixels=int(np.count_nonzero(gate)))
+    record=dict(model_path=str(path),image=pixels,strength=strength,start_step=round(start*1000),end_step=round(end*1000),
+        spatial_gate=None if np.all(gate==1) else gate,required_conditioning_mode='outpaint' if mode=='crop_mask' else 'preprocessor')
     return record,receipt
+
+
+def pin_relaxation(params,size,rect):
+    import hashlib
+    from api.param_defaults import OUTPAINT_DEFAULTS as defaults
+    from core.utils.outpaint_corner_gate import build_corner_gate
+    radius=params.get('outpaint_pin_corner_relax_radius_px',defaults['outpaint_pin_corner_relax_radius_px'])
+    minimum=params.get('outpaint_pin_corner_relax_min',defaults['outpaint_pin_corner_relax_min'])
+    if any(isinstance(v,bool) or not isinstance(v,(int,float)) or not math.isfinite(v) or v<0 for v in (radius,minimum)) or minimum>1:
+        raise ValueError('MOSS outpaint pin radius must be nonnegative and minimum in [0,1]')
+    active=radius>0 and minimum<1
+    field=build_corner_gate(rect,size,radius,minimum) if active else None
+    receipt=dict(enabled=active,radius_px=radius,minimum=minimum,grid='raw_codec_packed_2x2')
+    if field is not None:receipt['sha256']=hashlib.sha256(field.tobytes()).hexdigest()
+    return field,receipt
+
+
+def relax_pin_mask(mask,source,field,size):
+    if field is None:return mask
+    values=torch.as_tensor(field,dtype=torch.float32)
+    if values.shape!=(size[1],size[0]) or not torch.isfinite(values).all() or torch.any((values<0)|(values>1)):
+        raise ValueError('MOSS outpaint pin field must match its canvas and lie in [0,1]')
+    if source.shape[1]%4 or mask.shape!=(source.shape[0],1,*source.shape[-2:]):
+        raise ValueError('MOSS outpaint pin relaxation requires packed source and a shared generate mask')
+    from core.models.components.vae_registry import _pack_2x2
+    coverage=F.interpolate(values[None,None],size=(2*source.shape[-2],2*source.shape[-1]),mode='area')
+    packed=_pack_2x2(coverage).repeat(source.shape[0],source.shape[1]//4,1,1).to(mask)
+    return 1-(1-mask)*packed

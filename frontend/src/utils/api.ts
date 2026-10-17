@@ -4508,7 +4508,7 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
   formData.append("boundary_relax_full_until", String(paramsWithImages.boundary_relax_full_until ?? 0.37));
   formData.append("boundary_relax_end", String(paramsWithImages.boundary_relax_end ?? 0.55));
   formData.append("boundary_relax_paste", String(paramsWithImages.boundary_relax_paste ?? "feather"));
-  // Outpaint ControlNet (structure continuity, SD/SDXL only); false = off
+  // Automatic outpaint Control for SD/SDXL or native MOSS.
   formData.append("outpaint_controlnet_enable", String(paramsWithImages.outpaint_controlnet_enable ?? false));
   formData.append("outpaint_controlnet_mode", paramsWithImages.outpaint_controlnet_mode ?? "crop_mask");
   formData.append("outpaint_controlnet_model", paramsWithImages.outpaint_controlnet_model ?? "");

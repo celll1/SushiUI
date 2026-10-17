@@ -81,12 +81,7 @@ class MossImageControl(nn.Module):
         finally:temporary.unlink(missing_ok=True)
 
     @classmethod
-    def load(cls,path,config,*,device='cpu',topology=None,codec_geometry=None):
-        from safetensors import safe_open, SafetensorError
-        from safetensors.torch import load_file
-        try:
-            with safe_open(str(path),framework='pt',device='cpu') as handle:metadata=handle.metadata() or {}
-        except (SafetensorError,OSError) as exc:raise ValueError('Invalid MOSS Control artifact header') from exc
+    def header_options(cls,metadata,config,*,topology=None,codec_geometry=None):
         expected={key:config[key] for key in CONFIG_FIELDS}
         outpaint=metadata.get('format')==OUTPAINT_FORMAT
         if metadata.get('format')!=(OUTPAINT_FORMAT if outpaint else CODEC_FORMAT if codec_geometry is not None else UNET_FORMAT if topology is not None else FORMAT) or json.loads(metadata.get('moss_control_config','null'))!=expected:
@@ -98,17 +93,31 @@ class MossImageControl(nn.Module):
             try:inputs=int(metadata['input_channels'])
             except (KeyError,TypeError,ValueError) as exc:raise ValueError('Missing MOSS outpaint input channel declaration') from exc
             mode=metadata.get('conditioning_mode')
+            if inputs not in (3,4):raise ValueError('MOSS outpaint input channels must be 3 or 4')
             contract='crop_rgb_known_mask_v1' if inputs==4 else 'crop_rgb_mask_ablation_v1'
             if mode!='outpaint' or metadata.get('moss_control_condition')!=contract:
                 raise ValueError('MOSS outpaint conditioning contract mismatch')
         elif any(key in metadata for key in ('conditioning_mode','input_channels','moss_control_condition')):
             raise ValueError('MOSS RGB Control cannot carry outpaint declarations')
-        control=cls(config,rank=rank,conditioning_channels=channels,topology=topology,codec_geometry=codec_geometry,
-            input_channels=inputs,conditioning_mode=mode)
-        if json.loads(metadata.get('moss_control_codec','null'))!=control.codec_geometry:
+        if rank<1 or channels<1:raise ValueError('MOSS Control rank/channel metadata must be positive')
+        if topology is not None:
+            from .residual_unet import validate_topology_identity
+            topology=validate_topology_identity(topology,config)
+        if json.loads(metadata.get('moss_control_codec','null'))!=codec_geometry:
             raise ValueError('MOSS Control codec identity mismatch')
-        if json.loads(metadata.get('moss_control_topology','null'))!=control.topology:
+        if json.loads(metadata.get('moss_control_topology','null'))!=topology:
             raise ValueError('MOSS Control artifact U-Net topology mismatch')
+        return dict(rank=rank,conditioning_channels=channels,topology=topology,codec_geometry=codec_geometry,input_channels=inputs,conditioning_mode=mode)
+
+    @classmethod
+    def load(cls,path,config,*,device='cpu',topology=None,codec_geometry=None):
+        from safetensors import safe_open, SafetensorError
+        from safetensors.torch import load_file
+        try:
+            with safe_open(str(path),framework='pt',device='cpu') as handle:metadata=handle.metadata() or {}
+        except (SafetensorError,OSError) as exc:raise ValueError('Invalid MOSS Control artifact header') from exc
+        options=cls.header_options(metadata,config,topology=topology,codec_geometry=codec_geometry)
+        control=cls(config,**options)
         values=load_file(str(path))
         first=values.get('encoder.layers.0.weight')
         if first is None or first.ndim!=4 or first.shape[1]!=control.input_channels:

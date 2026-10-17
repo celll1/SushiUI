@@ -163,6 +163,10 @@ class MossImageMixin:
                 if mask_image is not None:
                     mask=torch.from_numpy(np.array(mask_image,dtype=np.float32)/255)[None,None]
                     mask=torch.nn.functional.interpolate(mask,size=source.shape[-2:],mode='bilinear',align_corners=False).to(device).repeat(batch,1,1,1)
+                    if values.get('_moss_outpaint_pin_relax') is not None:
+                        from core.models.moss_image.control_outpaint import relax_pin_mask
+                        mask=relax_pin_mask(mask,source,values['_moss_outpaint_pin_relax'],(width,height))
+                        params['moss_image_actual']['outpaint_pin_relax_applied']=True
             cancel()
             conductor=setup_generation_block_swap(model,swap_settings,device)
             if conductor is None:model.to(device)
@@ -230,10 +234,17 @@ class MossImageMixin:
         if params.get('outpaint_controlnet_enable',OUTPAINT_DEFAULTS['outpaint_controlnet_enable']):
             from core.models.moss_image.control_outpaint import canvas_condition
             record,outpaint_control=canvas_condition(model,params,canvas,rect)
-            work['controlnet_images']=[*(params.get('controlnet_images') or []),record]
-            work['controlnets']=[*(params.get('controlnets') or [{} for _ in params.get('controlnet_images') or []]),{}]
+            if record is not None:
+                work['controlnet_images']=[*(params.get('controlnet_images') or []),record]
+                work['controlnets']=[*(params.get('controlnets') or [{} for _ in params.get('controlnet_images') or []]),{}]
+            if outpaint_control['mode']=='crop_mask':
+                from core.models.moss_image.control_outpaint import pin_relaxation
+                work['_moss_outpaint_pin_relax'],outpaint_control['pin_relax']=pin_relaxation(params,canvas.size,rect)
         images,seed,ancestral=self._moss_image_run(work,progress_callback,step_callback,init_image=canvas,mask_image=mask)
-        if outpaint_control is not None:work['moss_image_actual']['outpaint_control']=outpaint_control
+        if outpaint_control is not None:
+            if 'pin_relax' in outpaint_control:
+                outpaint_control['pin_relax']['applied']=work['moss_image_actual'].pop('outpaint_pin_relax_applied',False)
+            work['moss_image_actual']['outpaint_control']=outpaint_control
         for image in images:image.paste(placed,rect[:2])
         params['moss_image_actual']=work['moss_image_actual']
         if 'dit_rewiring_actual' in work:params['dit_rewiring_actual']=work['dit_rewiring_actual']

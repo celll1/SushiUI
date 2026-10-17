@@ -2256,8 +2256,8 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
             backend/api/routes.py generate_outpaint outpaint_controlnet_*
             Form params. */}
         <p className="text-xs text-gray-500">
-          MOSS-Image supports crop-mask conditioning with a native outpaint Control artifact. SD/SDXL also support edge extrapolation into the generated surround.
-          Mutually exclusive with a user-supplied ControlNet/LLLite above; forces Boundary Relax Paste Mode to Exact and disables Seam Structure Continuity while active.
+          MOSS-Image supports edge extrapolation with a native RGB Control artifact, or crop-mask conditioning with a native outpaint artifact. SD/SDXL support their corresponding ControlNet models.
+          {loadedArchType === "moss_image" ? "MOSS preserves the placed source pixels exactly and can combine this with other native Control entries." : "Mutually exclusive with a user-supplied ControlNet/LLLite above; forces Boundary Relax Paste Mode to Exact and disables Seam Structure Continuity while active."}
         </p>
         <div className="flex items-center space-x-2">
           <input

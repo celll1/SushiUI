@@ -194,3 +194,4 @@ and must not be referenced as current contracts.
 
 - [MOSS crop-mask Control artifact/input port](../audits/MOSS_IMAGE_OUTPAINT_CONTROL_PORT_2026_10.md)
 - [MOSS outpaint Control training and automatic canvas](../audits/MOSS_IMAGE_OUTPAINT_CONTROL_TRAINING_2026_10.md)
+- [MOSS outpaint edge Control and corner pin acceptance](../audits/MOSS_IMAGE_OUTPAINT_EDGE_PIN_2026_10.md)

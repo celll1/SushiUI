@@ -19645,8 +19645,10 @@ components:
               type: boolean
               default: false
               description: |
-                MOSS-Image supports native outpaint Control artifacts in crop_mask mode,
-                including mask ablation, feathering and per-corner residual attenuation.
+                MOSS-Image supports native RGB Control artifacts for edge_extrapolate,
+                and native outpaint artifacts for crop_mask (including mask ablation,
+                feathering and per-corner residual attenuation). No eligible edge
+                crossing leaves automatic Control inactive and records the reason.
                 SD/SDXL edge-extrapolation ControlNet detects
                 structures in the preserved region that cross the rect
                 boundary (a held rod, a limb, architectural lines) and
@@ -19658,7 +19660,9 @@ components:
                 tapers to 0 with distance from the boundary instead of
                 applying uniformly. This enforces a GUESSED continuation
                 geometry (not a learned one), so it is off by default.
-                Mutually exclusive with a user-supplied ControlNet or
+                Native MOSS can append this to compatible native Control requests
+                and always preserves placed pixels by exact final paste.
+                On SD/SDXL, mutually exclusive with a user-supplied ControlNet or
                 LLLite model in this version -- skipped (with a warning) if
                 one is already active, never overriding the user's own
                 request. When active, forces `boundary_relax_paste` to
@@ -19676,7 +19680,7 @@ components:
                 "crop_mask" (default, PART B): build the trained
                 outpaint-native 4-channel conditioning (crop RGB + binary
                 known-mask) -- requires a ControlNet trained with
-                conditioning_mode="outpaint" (4-ch diffusers directory),
+                conditioning_mode="outpaint" (SD diffusers directory or native MOSS outpaint artifact),
                 which LEARNED the continuation, so no extrapolation/termination
                 heuristic and a flat (untapered) residual gate over the whole
                 generate region.
@@ -19801,12 +19805,13 @@ components:
               minimum: 0.0
               description: |
                 crop_mask mode only, opt-in (L1 four-corner x0-pin
-                softening): softens the per-step x0-pin composite's
+                softening; SD/SDXL and native MOSS): softens the per-step x0-pin composite's
                 keep-weight (a different mechanism from the ControlNet
                 residual gate above) in a disk of this radius (canvas px)
                 around each of the 4 placed-rect vertices, down to
                 `outpaint_pin_corner_relax_min` at the vertex center; the
                 rect edges away from corners keep the full hard pin.
+                MOSS maps the field through its actual codec grid and 2x2 packing.
                 Clamped to 25% of the shorter placed-rect side. 0.0
                 (default, paired with `outpaint_pin_corner_relax_min`
                 defaulting to 1.0) = disabled, byte-identical to before this

@@ -4,7 +4,9 @@ import torch
 
 def tensor_digest(value):
     import hashlib
-    return hashlib.sha256(value.detach().cpu().contiguous().reshape(-1).view(torch.uint8).numpy().tobytes()).hexdigest()
+    # Hash the existing buffer without an embedding-sized bytes copy.
+    raw=value.detach().cpu().contiguous().reshape(-1).view(torch.uint8).numpy()
+    return hashlib.sha256(memoryview(raw)).hexdigest()
 
 
 def base_digest(model):

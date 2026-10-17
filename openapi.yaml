@@ -6336,7 +6336,7 @@ paths:
                   gradient_accumulation_steps: 4
                   multi_noise_timesteps: 2
                   cfg_uncond_drop_rate: 0.1
-                  cfg_uncond_drop_per_mnt: false
+                  cfg_uncond_drop_per_mnt: true
                   text_encoding_mode: swap_onthefly
                   concept_batch_order:
                     enabled: true
@@ -28716,8 +28716,11 @@ components:
             behaviour). Has no effect when cfg_uncond_drop_rate resolves to 0,
             when multi_noise_timesteps is 1, or on SenseNova's four-phase
             shared-window route, which keeps the window's one label and warns.
-            For empty-caption CFG architectures, a nonzero drop rate with
-            multi_noise_timesteps > 1 currently requires this field to be false.
+            MOSS supports per-MNT empty-caption conditioning with frozen or trainable
+            Qwen: frozen positive features are retained and null rows are replaced
+            with their true empty-caption features and masks at each transform.
+            Empty-caption routes without this implementation require this field
+            to be false when a nonzero drop rate and MNT > 1 are used.
         minit2i_lr_factor:
           type: 'number'
           minimum: 0

@@ -83,12 +83,16 @@ def bind_frozen_conditioner(trainer):
     from api.param_defaults import MOSS_IMAGE_OPTIONS
     from .relora import base_digest
     record=trainer.moss_full_text_record
-    recipe=dict(format=FORMAT,payload_sha256=base_digest(trainer.text_encoder),
-        tokenizer_sha256=record['tokenizer_sha256'],max_sequence_length=trainer.config.get(
+    recipe=dict(format=FORMAT if record is not None else 'external-qwen-frozen-v1',payload_sha256=base_digest(trainer.text_encoder),
+        tokenizer_sha256=record['tokenizer_sha256'] if record is not None else tokenizer_digest(trainer.moss_image_component_paths['tokenizer']),max_sequence_length=trainer.config.get(
             'moss_image_max_sequence_length',MOSS_IMAGE_OPTIONS['max_sequence_length']),
         weight_dtype=str(trainer.weight_dtype),training_dtype=str(trainer.training_dtype),mixed_precision=trainer.mixed_precision)
-    trainer._text_conditioner_cache_signature='moss-full-text:'+hashlib.sha256(json.dumps(recipe,sort_keys=True).encode()).hexdigest()
-    trainer._moss_frozen_text_recipe=recipe
+    if record is None:
+        recipe['config_sha256']=hashlib.sha256(json.dumps(trainer.text_encoder.config.to_dict(),sort_keys=True).encode()).hexdigest()
+        trainer._moss_external_conditioner_cache_recipe=recipe
+    else:trainer._moss_frozen_text_recipe=recipe
+    prefix='moss-full-text:' if record is not None else 'moss-frozen-text:'
+    trainer._text_conditioner_cache_signature=prefix+hashlib.sha256(json.dumps(recipe,sort_keys=True).encode()).hexdigest()
 
 
 def prepare(trainer):

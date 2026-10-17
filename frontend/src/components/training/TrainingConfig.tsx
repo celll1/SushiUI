@@ -5908,7 +5908,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <label className="flex items-center space-x-2 cursor-pointer mt-2">
                   <input
                     type="checkbox"
-                    checked={params.cfg_uncond_drop_per_mnt ?? true}
+                    checked={params.cfg_uncond_drop_per_mnt ?? DEFAULT_PARAMS.cfg_uncond_drop_per_mnt}
                     onChange={(e) => updateParam("cfg_uncond_drop_per_mnt", e.target.checked)}
                     className="w-3.5 h-3.5"
                   />
@@ -5920,9 +5920,13 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   Only applies when multi_noise_timesteps &gt; 1. With this off, one draw
                   covers the whole multi-noise-timestep window for an item instead of each
                   iteration drawing its own.
-                  For empty-caption CFG models with multi_noise_timesteps &gt; 1,
-                  turn this off; that combination cannot change an already
-                  encoded caption within the window.
+                  {isMossImageModel ? (
+                    <>MOSS supports this with frozen or trainable Qwen. Each transform uses its selected positive or empty-caption condition.</>
+                  ) : (
+                    <>For empty-caption CFG models with multi_noise_timesteps &gt; 1,
+                    turn this off; that combination cannot change an already
+                    encoded caption within the window.</>
+                  )}
                 </p>
               </div>
             )}

@@ -603,6 +603,7 @@ class ArchHandler(ABC):
     #: This is a capability declaration, not the implementation: a handler that
     #: sets a collated/encode stage must also override its named hook.
     cfg_null_stage: Optional[str] = None
+    caption_null_per_mnt: bool = False
 
     #: Whether this handler's ``generate_sample`` actually forwards
     #: ``SampleContext.step_progress_callback`` into the arch's sample loop.
@@ -813,6 +814,9 @@ class ArchHandler(ABC):
         ``cfg_null_stage == "collated"`` may override it.
         """
         self._reject_cfg_null("apply_cfg_null_collated", "collated")
+
+    def apply_caption_null_per_mnt(self,trainer,conditioning,mask,labels):
+        raise NotImplementedError('Per-MNT caption-null selection requires an architecture implementation')
 
     def guidance_null_condition(self, trainer):
         """For the guidance-target teacher: ``(conditioning, auxiliary)`` rows ->

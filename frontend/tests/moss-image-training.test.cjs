@@ -273,3 +273,13 @@ test('MOSS concept options survive edit, presets and request transport',()=>{
   assert.ok(form.includes('unsupportedTrainingFeature("concept_batch_order")'));
   assert.ok(form.includes('requestData.concept_batch_order = { ...conceptOrder! }'));
 });
+
+
+test('MOSS per-MNT CFG uses served defaults and survives presets',()=>{
+  const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+  assert.ok(form.includes('params.cfg_uncond_drop_per_mnt ?? DEFAULT_PARAMS.cfg_uncond_drop_per_mnt'));
+  for(const value of [false,true]){
+    const restored=params.presetConfigToParams({cfg_uncond_drop_rate:.5,cfg_uncond_drop_per_mnt:value});
+    assert.equal(restored.cfg_uncond_drop_per_mnt,value);
+  }
+});

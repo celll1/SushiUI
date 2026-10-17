@@ -16531,8 +16531,14 @@ class BaseTrainer(ABC):
             print(f"{self.log_prefix} Guidance loss: mode={_guidance_mode}, weight={_guidance_weight}, "
                   f"scale={_guidance_scale}, schedule={_guidance_schedule}, "
                   f"weight_schedule={_weight_schedule}")
+        self._caption_null_per_mnt=bool(_cfg_null_rate and multi_noise_timesteps>1
+            and getattr(self.arch,'caption_null_per_mnt',False)
+            and self.config.get('cfg_uncond_drop_per_mnt',_TRAINING_DEFAULTS['cfg_uncond_drop_per_mnt']))
+        if self._caption_null_per_mnt and not text_encoder_trainable:
+            self._cfg_null_blank_encoding=self._encode_cfg_null_on_gpu()
         if _cfg_null_rate:
             if (self.arch.cfg_null_stage == "caption" and multi_noise_timesteps > 1
+                    and not self._caption_null_per_mnt
                     and not self._qwen_sigma_null_enabled
                     and self.config.get("cfg_uncond_drop_per_mnt", _TRAINING_DEFAULTS["cfg_uncond_drop_per_mnt"])):
                 raise ValueError(
@@ -19577,6 +19583,7 @@ class BaseTrainer(ABC):
 
                         caption_is_cfg_null = (
                             self.arch.cfg_null_stage == "caption"
+                            and not self._caption_null_per_mnt
                             and cfg_drop_mask is not None
                             and bool(cfg_drop_mask[item_index])
                         )
@@ -20406,6 +20413,10 @@ class BaseTrainer(ABC):
                                 else:
                                     mnt_attention_mask = attention_mask.detach() if attention_mask is not None else None
                                 mnt_pooled_embeddings = pooled_embeddings.detach() if pooled_embeddings is not None else None
+
+                        if self._caption_null_per_mnt and not text_encoder_trainable:
+                            mnt_text_embeddings,mnt_attention_mask=self.arch.apply_caption_null_per_mnt(
+                                self,mnt_text_embeddings,mnt_attention_mask,mnt_cfg_drop_mask)
 
                         if self._qwen_sigma_null_enabled and self.is_qwen_image_21:
                             from core.training.ops.qwen_image_21_ops import apply_sigma_null_condition

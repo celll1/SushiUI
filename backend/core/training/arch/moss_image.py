@@ -6,6 +6,7 @@ from core.models.components.wiring import MOSS_IMAGE_WIRING
 
 class MossImageArchHandler(ArchHandler):
     cfg_null_stage='caption'
+    caption_null_per_mnt=True
     guidance_loss_live_text_encoder=True
     name='moss_image'
     training_runtime_contract='moss-image-v1'
@@ -33,6 +34,9 @@ class MossImageArchHandler(ArchHandler):
         if frozen is not None:value=dict(value or {},qwen_frozen_conditioner=frozen)
         execution=getattr(getattr(trainer,'transformer',None),'_moss_dit_execution',None)
         if execution is not None:value=dict(value or {},dit_execution=execution)
+        if getattr(trainer,'_caption_null_per_mnt',False):
+            value=dict(value or {},caption_null_per_mnt=dict(format='empty-caption-v1',rate=trainer.cfg_null_drop_rate(),
+                conditioner=getattr(trainer,'_moss_external_conditioner_cache_recipe',None)))
         return value
 
     pixel_align=16
@@ -110,6 +114,10 @@ class MossImageArchHandler(ArchHandler):
         restore(trainer,checkpoint_path)
 
     def depth_blocks(self,trainer):return trainer.transformer.layers
+
+    def apply_caption_null_per_mnt(self,trainer,embeddings,mask,labels):
+        from core.models.moss_image.cfg_null import select_empty_condition
+        return select_empty_condition(embeddings,mask,labels,trainer._cfg_null_blank_encoding)
 
     def encode_prompt(self,trainer,prompt,*,requires_grad=False):
         from core.training.ops.moss_image_ops import encode_prompt

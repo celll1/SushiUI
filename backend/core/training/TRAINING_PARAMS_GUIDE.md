@@ -272,3 +272,10 @@ architecture）を参照してください（ここには複製しません）�
 ## 将来的な改善案
 
 Top-levelパラメータにもdataset_params.pyと同様の一元管理（`TRAINING_RUN_PARAMS`辞書）を導入すべきです。ただしPydanticモデルとの二重定義を避けるため、Pydanticモデルから自動抽出する仕組みが望ましいです。現状は手動管理のため、**特にTop-levelパラメータ追加時はチェックリストを必ず実行してください**。
+
+## MOSS outpaint Control
+
+`training_method=controlnet`、`controlnet_type=lllite`、`conditioning_mode=outpaint`で、各学習画像からcrop条件を生成する。ペア参照画像は不要。Resize、crop augmentation無効、ディスクlatent cacheなしを維持する。
+既存の12個の`outpaint_*`設定（crop面積、edge/corner確率、mask channel、feather範囲、known weight、seam boost/ring/gradient、loss normalize）に対応する。
+損失は2×2パッキングを戻した実VAE格子で計算する。差し替えVAEの圧縮率にも追従する。継続時は全12設定と格子ポリシーが一致する必要がある。
+CPU検証・GPU未検証の境界は[監査表](../../../docs/audits/MOSS_IMAGE_OUTPAINT_CONTROL_TRAINING_2026_10.md)を参照する。

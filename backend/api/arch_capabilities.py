@@ -580,11 +580,14 @@ for _param,_value in (('weight_dtype','fp32'),('lora_dtype','fp32'),('mixed_prec
     _add_training_required_value('moss_image',_param,_value,
         'MOSS cumulative ReLoRA requires a floating FP32 base, FP32 factors, no mixed precision and GAS1',methods=['relora'])
 
-for _param,_value in (('controlnet_type','lllite'),('conditioning_mode','preprocessor'),
+for _param,_value in (('controlnet_type','lllite'),
     ('bucket_strategy','resize'),
     ('crop_augment_enable',False)):
     _add_training_required_value('moss_image',_param,_value,
-        'MOSS Control uses native RGB residuals with aligned paired or CPU-generated images and resize geometry',methods=['controlnet'])
+        'MOSS native Control uses aligned paired/CPU-generated RGB or crop-mask outpaint conditions and resize geometry',methods=['controlnet'])
+_add_training_required_value('moss_image','conditioning_mode',TRAINING_DEFAULTS['conditioning_mode'],
+    'MOSS Control accepts paired RGB or native crop-mask outpaint conditioning',methods=['controlnet'],
+    values=['preprocessor','outpaint'])
 for _param in ('tread_enable','block_skip_rate'):
     _add_training_required_value('moss_image',_param,TRAINING_DEFAULTS[_param],
         'MOSS Control requires full native joint blocks without image routing or stochastic depth',methods=['controlnet'])

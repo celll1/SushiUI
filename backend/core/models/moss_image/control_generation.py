@@ -32,9 +32,17 @@ def prepare(model,records,configs,*,height,width,batch):
                 or not math.isfinite(value) or value<0 for key,value in weights.items()):
             raise ValueError('MOSS Control block weights require finite nonnegative MMB00..MMBxx entries')
         control=MossImageControl.load(path,model.config,topology=getattr(model,'_residual_unet_spec',None),codec_geometry=codec_contract(model)).requires_grad_(False).eval()
+        if record.get('required_conditioning_mode') not in (None,control.conditioning_mode):
+            raise ValueError('MOSS Control conditioning mode does not match the automatic canvas input')
+        gate=record.get('spatial_gate')
+        if gate is not None:
+            gate=torch.as_tensor(gate,dtype=torch.float32)
+            if gate.shape!=(height,width) or not torch.isfinite(gate).all() or torch.any((gate<0)|(gate>1)):
+                raise ValueError('MOSS Control spatial gate must match the canvas and lie in [0,1]')
+            gate=gate[None,None]
         pixels=condition_pixels(image,control,height=height,width=width)
         images.append(pixels.repeat(batch,1,1,1))
-        entries.append(dict(control=control,strength=strength,start=start,end=end,weights={labels[key]:value for key,value in weights.items()}))
+        entries.append(dict(control=control,strength=strength,start=start,end=end,spatial_gate=gate,weights={labels[key]:value for key,value in weights.items()}))
         metadata.append(dict(path=str(path.resolve()),sha256=file_digest(path),format=control.artifact_format,strength=strength,
             start_step=start,end_step=end,layer_weights=weights,topology=control.topology,codec_geometry=control.codec_geometry,
             conditioning_mode=control.conditioning_mode,input_channels=control.input_channels))

@@ -193,3 +193,4 @@ and must not be referenced as current contracts.
 - [MOSS local refiner on restored U-Net and codec grids](../audits/MOSS_IMAGE_LOCAL_REFINER_GRID_2026_10.md)
 
 - [MOSS crop-mask Control artifact/input port](../audits/MOSS_IMAGE_OUTPAINT_CONTROL_PORT_2026_10.md)
+- [MOSS outpaint Control training and automatic canvas](../audits/MOSS_IMAGE_OUTPAINT_CONTROL_TRAINING_2026_10.md)

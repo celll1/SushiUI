@@ -8,8 +8,8 @@ from .base_controlnet_adapter import BaseControlNetAdapter
 
 class MossImageControlAdapter(BaseControlNetAdapter):
     def create_controlnet(self,init_from_unet=D['controlnet_init_from_unet'],pretrained_path=D['controlnet_pretrained_path']):
-        if self.controlnet_type!='lllite' or self.conditioning_channels!=3:
-            raise ValueError('MOSS Control requires native RGB LLLite conditioning')
+        if self.controlnet_type!='lllite':
+            raise ValueError('MOSS Control requires the native LLLite-format module')
         owner=self.trainer
         from core.models.moss_image.relora import base_digest
         self.base_digest=base_digest(owner.transformer)
@@ -20,7 +20,8 @@ class MossImageControlAdapter(BaseControlNetAdapter):
         from core.models.moss_image.vae_alignment import codec_contract
         control=MossImageControl(owner.transformer.config,rank=owner.lllite_rank,
             conditioning_channels=owner.lllite_conditioning_channels,
-            topology=getattr(owner.transformer,'_residual_unet_spec',None),codec_geometry=codec_contract(owner.transformer)).to(device=owner.device,dtype=torch.float32)
+            topology=getattr(owner.transformer,'_residual_unet_spec',None),codec_geometry=codec_contract(owner.transformer),
+            input_channels=self.conditioning_channels,conditioning_mode=owner.conditioning_mode).to(device=owner.device,dtype=torch.float32)
         if pretrained_path:self._load(control,pretrained_path,resuming=False)
         from core.models.moss_image.block_offload import setup_training_block_swap
         setup_training_block_swap(owner)

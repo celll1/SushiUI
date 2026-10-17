@@ -60,21 +60,28 @@ def generate_sample(trainer, ctx):
             move_component(trainer.transformer,device)
             extra={}
             if control is not None:
-                if ctx.condition_image_path:
-                    from core.training.image_preprocessing import flatten_to_rgb
-                    with Image.open(ctx.condition_image_path) as image:condition=flatten_to_rgb(image).copy()
+                if control.conditioning_mode=='outpaint':
+                    from .control_outpaint import preview_condition
+                    pixels,control_receipt=preview_condition(trainer,ctx,width,height)
                 else:
-                    from .control_conditions import sample_condition
-                    condition=sample_condition(trainer,ctx.width,ctx.height)
-                if condition is None:raise ValueError('MOSS Control preview requires a condition image')
-                condition=condition.convert('RGB').resize((width,height),Image.Resampling.LANCZOS)
-                pixels=torch.from_numpy(np.array(condition,dtype=np.float32)/255).permute(2,0,1)[None].to(device)
+                    if ctx.condition_image_path:
+                        from core.training.image_preprocessing import flatten_to_rgb
+                        with Image.open(ctx.condition_image_path) as image:condition=flatten_to_rgb(image).copy()
+                    else:
+                        from .control_conditions import sample_condition
+                        condition=sample_condition(trainer,ctx.width,ctx.height)
+                    if condition is None:raise ValueError('MOSS Control preview requires a condition image')
+                    condition=condition.convert('RGB').resize((width,height),Image.Resampling.LANCZOS)
+                    pixels=torch.from_numpy(np.array(condition,dtype=np.float32)/255).permute(2,0,1)[None]
+                    control_receipt=dict(conditioning_mode=control.conditioning_mode,input_channels=control.input_channels)
+                pixels=pixels.to(device)
                 control.to(device)
                 extra=dict(control=control,control_images=pixels)
             options=dict(MOSS_IMAGE_OPTIONS)
             options['uncond_skip_layers']=[i for i in options['uncond_skip_layers'] if i<len(trainer.transformer.layers)]
             precision=torch.autocast(device_type=device.type,dtype=trainer.training_dtype,cache_enabled=False) if trainer.mixed_precision else nullcontext()
             actual=dict(requested_schedule_type=ctx.schedule_type,seed=ctx.seed,ancestral_seed=ctx.seed,width=width,height=height)
+            if control is not None:actual['control_condition']=control_receipt
             with precision:
                 latent=sample_latents(trainer.transformer,MOSSImageScheduler(shift=options['shift']),
                     positive.to(device),positive_mask.to(device),negative=None if negative is None else negative.to(device),

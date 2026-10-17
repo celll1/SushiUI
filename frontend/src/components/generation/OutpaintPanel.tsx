@@ -401,6 +401,7 @@ const OUTPAINT_OPTIONS_TAB_KEYS: Record<OutpaintOptionsTabId, (keyof OutpaintPan
     "outpaint_controlnet_guidance_end",
     "outpaint_controlnet_depth",
     "outpaint_controlnet_taper",
+    "outpaint_controlnet_edge_feather_px",
     "outpaint_controlnet_corner_radius_px",
     "outpaint_controlnet_corner_gate_radius_px",
     "outpaint_controlnet_corner_gate_min",
@@ -2255,7 +2256,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
             backend/api/routes.py generate_outpaint outpaint_controlnet_*
             Form params. */}
         <p className="text-xs text-gray-500">
-          SD/SDXL only. Extrapolates edges from the placed region into the generated surround using a ControlNet, tapering out with distance from the seam.
+          MOSS-Image supports crop-mask conditioning with a native outpaint Control artifact. SD/SDXL also support edge extrapolation into the generated surround.
           Mutually exclusive with a user-supplied ControlNet/LLLite above; forces Boundary Relax Paste Mode to Exact and disables Seam Structure Continuity while active.
         </p>
         <div className="flex items-center space-x-2">
@@ -2284,7 +2285,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
             />
             <p className="text-xs text-gray-500 sm:col-span-2">
               {params.outpaint_controlnet_mode === "crop_mask"
-                ? "Crop mask: builds the trained 4-channel crop+mask conditioning. Requires a ControlNet trained with conditioning_mode=outpaint (4-ch diffusers directory). Detector/depth/taper do not apply."
+                ? "Crop mask: builds the trained 4-channel crop+mask conditioning. Requires a ControlNet trained with conditioning_mode=outpaint (SD diffusers directory or MOSS native artifact, including its mask ablation). Detector/depth/taper do not apply."
                 : "Edge extrapolate: detects and extrapolates boundary-crossing edges over a guessed geometry (any structure ControlNet)."}
             </p>
             <Select
@@ -2350,6 +2351,12 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
             />
             {params.outpaint_controlnet_mode === "crop_mask" && (
               <>
+                {typeof generationDefaults?.outpaint?.outpaint_controlnet_edge_feather_px === "number" && <Slider
+                  label="Condition Edge Feather (px)"
+                  min={0} max={64} step={1}
+                  value={Number(params.outpaint_controlnet_edge_feather_px ?? generationDefaults?.outpaint?.outpaint_controlnet_edge_feather_px)}
+                  onChange={(e) => setParams({ ...params, outpaint_controlnet_edge_feather_px: Number(e.target.value) })}
+                />}
                 <Slider
                   label="Corner Residual Gate Radius (px)"
                   min={0}

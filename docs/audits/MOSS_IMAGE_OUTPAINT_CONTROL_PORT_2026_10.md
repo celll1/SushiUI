@@ -1,5 +1,7 @@
 # MOSS crop-mask Control artifact/input port
 
+Follow-up: [outpaint training and automatic canvas implementation](MOSS_IMAGE_OUTPAINT_CONTROL_TRAINING_2026_10.md). The status below records the earlier artifact-only checkpoint.
+
 Date: 2026-10-17. Status: artifact and prepared-condition generation implemented;
 public outpaint training and automatic outpaint-canvas conditioning remain pending.
 This is the first required port for the existing twelve outpaint training controls,

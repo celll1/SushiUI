@@ -12333,7 +12333,7 @@ class BaseTrainer(ABC):
             from core.training.arch.base_arch import TrainStepContext
             ctx=TrainStepContext(latents=mnt_latents,text_embeddings=mnt_text_embeddings,
                 attention_mask=mnt_attention_mask,timesteps=timesteps,cfg_drop_mask=cfg_drop_mask,
-                use_condition_images=use_condition_images,condition_images=condition_images_batch,
+                use_condition_images=use_condition_images,condition_images=condition_images_batch,loss_weight_map=loss_weight_maps_batch,
                 debug_save_path=debug_save_path,debug_captions=batch_captions,debug_reference_image_paths=batch_reference_paths)
             loss,pred_loss,recon_loss=self.arch.train_step(self,ctx)
         elif getattr(self, "is_ming_image_01", False):
@@ -19159,7 +19159,7 @@ class BaseTrainer(ABC):
                                         latent.cpu(),
                                         caption,  # String (CPU memory, minimal overhead)
                                     )
-                                    if _danb_b is not None:
+                                    if _danb_b is not None and not (self.is_moss_image and getattr(self,'_is_outpaint_mode',False)):
                                         # Free the in-memory Danbooru bytes immediately
                                         # once its latent is buffered (incremental
                                         # cleanup — keeps CPU RAM bounded).
@@ -19384,7 +19384,7 @@ class BaseTrainer(ABC):
                                         latent = latent.to(self.device)
                                         latents_list.append(latent)
                                         self.move_vae_to_cpu()
-                                        if _danb_b is not None:
+                                        if _danb_b is not None and not (self.is_moss_image and getattr(self,'_is_outpaint_mode',False)):
                                             item["_danbooru_image_bytes"] = None
                                 except Exception as img_error:
                                     self._report_item_failure(img_error, image_path, "Batch skipped due to")
@@ -19545,7 +19545,7 @@ class BaseTrainer(ABC):
                                         time_ids_override=_spec.time_ids if _spec is not None else None,
                                     )
                                     latents_list.append(latent)
-                                    if _danb_b is not None:
+                                    if _danb_b is not None and not (self.is_moss_image and getattr(self,'_is_outpaint_mode',False)):
                                         item["_danbooru_image_bytes"] = None
                                     if _repa_pixel_mode:
                                         # encode_image rebinds its own local (crop/
@@ -19780,8 +19780,12 @@ class BaseTrainer(ABC):
                         if use_condition_images:
                             if self.is_moss_image:
                                 from core.models.moss_image.control_conditions import condition_tensor
-                                condition_images_list.append(condition_tensor(self, item, width, height, epoch))
-                                loss_weight_maps_list.append(None)
+                                if getattr(self,'_is_outpaint_mode',False):
+                                    from core.models.moss_image.control_outpaint import training_condition
+                                    condition,weights=training_condition(self,item,width,height,epoch)
+                                else:condition,weights=condition_tensor(self,item,width,height,epoch),None
+                                condition_images_list.append(condition)
+                                loss_weight_maps_list.append(weights)
                             elif getattr(self, '_is_outpaint_mode', False):
                                 # Outpaint-native conditioning (PART B): self-supervised
                                 # crop->full. Build the conditioning from the item's OWN
@@ -21033,6 +21037,7 @@ class BaseTrainer(ABC):
                                 with open(self.output_dir / "loss_vs_t.jsonl", "a") as _lf:
                                     _lf.write(_json.dumps({
                                         "step": global_step,
+                                        **({"prediction_space": "flow_velocity", "mask_grid": "raw_codec"} if self.is_moss_image else {}),
                                         "t": _lvt.get("t", []),
                                         "snr": _lvt.get("snr", []),
                                         "eps_known": _lvt.get("eps_known", []),

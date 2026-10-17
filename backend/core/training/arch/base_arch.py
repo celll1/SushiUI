@@ -104,6 +104,7 @@ class TrainStepContext:
 
     use_condition_images: bool = False
     condition_images: Optional[torch.Tensor] = None
+    loss_weight_map: Optional[torch.Tensor] = None
 
     # --- aligned CFG null condition (strategy §5) ---
     # CPU boolean [B], sampled ONCE per assembled optimization batch before any

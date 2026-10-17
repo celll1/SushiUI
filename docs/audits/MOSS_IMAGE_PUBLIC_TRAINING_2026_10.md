@@ -131,8 +131,9 @@ Training consumes each item's first `reference_images` entry as prepared RGB.
 Target and condition must describe the same full frame. Resize bucketing, crop
 augmentation off and `swap_onthefly`/`onthefly_gpu` latent encoding keep the pixel
 geometry aligned. Disk latent caches have a different crop policy and are refused,
-including direct `train()` overrides. Automated training preprocessors and
-four-channel outpaint conditioning remain refused. At the native-Control milestone, Control with U-Net grids installed by a base or LoRA was refused, including
+including direct `train()` overrides. Automated preprocessors and four-channel
+outpaint were refused at this milestone; subsequent [CPU preprocessing](MOSS_IMAGE_CONTROL_PREPROCESSING_2026_10.md)
+and [outpaint training/canvas](MOSS_IMAGE_OUTPAINT_CONTROL_TRAINING_2026_10.md) ports now implement those paths. At the native-Control milestone, Control with U-Net grids installed by a base or LoRA was refused, including
 inherited artifact headers.
 Masked-source image editing already works independently.
 

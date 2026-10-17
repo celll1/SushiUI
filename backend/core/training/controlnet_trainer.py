@@ -155,20 +155,11 @@ class ControlNetTrainer(BaseTrainer):
         # Deterministic per-(item, epoch) crop-rect sampler (built lazily; needs seed).
         self._outpaint_planner = None
 
-        # Outpaint conditioning is structurally incompatible with LLLite: the
-        # LLLiteConditioningEncoder hardcodes in_channels=3 (lllite_module.py
-        # LLLiteAttentionModule.__init__), but outpaint mode needs a 4-channel
-        # (crop RGB + known-mask) conditioning tensor. Feeding that mismatched
-        # tensor through would only surface as an opaque Conv2d shape
-        # RuntimeError deep in the first forward pass -- fail fast here instead,
-        # before any model weights are loaded.
         if self._is_outpaint_mode and self.controlnet_type == "lllite":
-            raise ValueError(
-                f"{self.__class__.__name__}: conditioning_mode='outpaint' requires "
-                f"controlnet_type='standard'. LLLite's conditioning encoder is "
-                f"hardcoded to 3 input channels and is not yet parameterized for "
-                f"the 4-channel (crop RGB + known-mask) outpaint conditioning."
-            )
+            from core.model_loader import ModelLoader
+            model_path=kwargs.get('model_path') or (args[0] if args else None)
+            if not model_path or ModelLoader.detect_model_type(model_path) != 'moss_image':
+                raise ValueError("Outpaint LLLite requires the native MOSS input port; SD outpaint requires standard ControlNet")
 
         # ControlNet module storage (set by _create_controlnet)
         self.controlnet: Optional[nn.Module] = None

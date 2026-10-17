@@ -124,6 +124,7 @@ class MossControlStack(nn.Module):
         super().__init__()
         self.controls=nn.ModuleList([entry['control'] for entry in entries])
         self.entries=entries
+        for index,entry in enumerate(entries):self.register_buffer(f'spatial_gate_{index}',entry.get('spatial_gate'),persistent=False)
         self.native_config=self.controls[0].native_config
         self.topology=self.controls[0].topology
         self.codec_geometry=self.controls[0].codec_geometry
@@ -146,11 +147,16 @@ class MossControlStack(nn.Module):
 
     def apply_block(self,tokens,features,index,height,width,strength):
         image=tokens[:,:height*width];output=image
-        for control,entry,feature in zip(self.controls,self.entries,features):
+        for entry_index,(control,entry,feature) in enumerate(zip(self.controls,self.entries,features)):
             scale=strength*entry['strength']*entry['weights'].get(index,1.)
             if feature is not None and scale:
                 feature=F.interpolate(feature,size=(height,width),mode='bilinear',align_corners=False)
-                output=output+control.image_residual(image,feature,index).to(image.dtype)*scale
+                residual=control.image_residual(image,feature,index).to(image.dtype)
+                gate=getattr(self,f'spatial_gate_{entry_index}')
+                if gate is not None:
+                    gate=F.interpolate(gate.to(device=image.device,dtype=torch.float32),size=(height,width),mode='area')
+                    residual=residual*gate.flatten(2).transpose(1,2).to(residual.dtype)
+                output=output+residual*scale
         return torch.cat((output,tokens[:,height*width:]),dim=1)
 
 

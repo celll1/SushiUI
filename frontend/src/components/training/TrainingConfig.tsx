@@ -205,17 +205,17 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const llliteRank = params.lllite_rank ?? 64;
   const conditionPreprocessors = params.condition_preprocessors ?? [];
   const conditionCacheMode = (params.condition_cache_mode ?? "on_the_fly") as "on_the_fly" | "pre_generate";
-  const conditioningMode = (params.conditioning_mode ?? "preprocessor") as "preprocessor" | "outpaint";
-  const outpaintCropMinArea = params.outpaint_crop_min_area ?? 0.15;
-  const outpaintCropMaxArea = params.outpaint_crop_max_area ?? 0.8;
-  const outpaintEdgeAnchorProb = params.outpaint_edge_anchor_prob ?? 0.34;
-  const outpaintCornerAnchorProb = params.outpaint_corner_anchor_prob ?? 0.33;
-  const outpaintMaskChannel = params.outpaint_mask_channel ?? true;
-  const outpaintKnownLossWeight = params.outpaint_known_loss_weight ?? 0.3;
-  const outpaintSeamLossBoost = params.outpaint_seam_loss_boost ?? 0.0;
-  const outpaintSeamRingWidth = params.outpaint_seam_ring_width ?? 1;
-  const outpaintSeamGradLambda = params.outpaint_seam_grad_lambda ?? 0.0;
-  const outpaintLossNormalize = params.outpaint_loss_normalize ?? false;
+  const conditioningMode = (params.conditioning_mode ?? DEFAULT_PARAMS.conditioning_mode) as "preprocessor" | "outpaint";
+  const outpaintCropMinArea = params.outpaint_crop_min_area ?? DEFAULT_PARAMS.outpaint_crop_min_area;
+  const outpaintCropMaxArea = params.outpaint_crop_max_area ?? DEFAULT_PARAMS.outpaint_crop_max_area;
+  const outpaintEdgeAnchorProb = params.outpaint_edge_anchor_prob ?? DEFAULT_PARAMS.outpaint_edge_anchor_prob;
+  const outpaintCornerAnchorProb = params.outpaint_corner_anchor_prob ?? DEFAULT_PARAMS.outpaint_corner_anchor_prob;
+  const outpaintMaskChannel = params.outpaint_mask_channel ?? DEFAULT_PARAMS.outpaint_mask_channel;
+  const outpaintKnownLossWeight = params.outpaint_known_loss_weight ?? DEFAULT_PARAMS.outpaint_known_loss_weight;
+  const outpaintSeamLossBoost = params.outpaint_seam_loss_boost ?? DEFAULT_PARAMS.outpaint_seam_loss_boost;
+  const outpaintSeamRingWidth = params.outpaint_seam_ring_width ?? DEFAULT_PARAMS.outpaint_seam_ring_width;
+  const outpaintSeamGradLambda = params.outpaint_seam_grad_lambda ?? DEFAULT_PARAMS.outpaint_seam_grad_lambda;
+  const outpaintLossNormalize = params.outpaint_loss_normalize ?? DEFAULT_PARAMS.outpaint_loss_normalize;
 
   // ReLoRA parameters (Phase 3d: migrated to params)
   const reloraMergeEvery = params.relora_merge_every ?? 500;
@@ -1135,6 +1135,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       outpaint_seam_loss_boost: trainingMethod === "controlnet" && params.conditioning_mode === "outpaint" ? params.outpaint_seam_loss_boost : undefined,
       outpaint_seam_ring_width: trainingMethod === "controlnet" && params.conditioning_mode === "outpaint" ? params.outpaint_seam_ring_width : undefined,
       outpaint_seam_grad_lambda: trainingMethod === "controlnet" && params.conditioning_mode === "outpaint" ? params.outpaint_seam_grad_lambda : undefined,
+      outpaint_edge_feather_min_px: trainingMethod === "controlnet" && params.conditioning_mode === "outpaint" ? params.outpaint_edge_feather_min_px : undefined,
+      outpaint_edge_feather_max_px: trainingMethod === "controlnet" && params.conditioning_mode === "outpaint" ? params.outpaint_edge_feather_max_px : undefined,
       outpaint_loss_normalize: trainingMethod === "controlnet" && params.conditioning_mode === "outpaint" ? params.outpaint_loss_normalize : undefined,
       rescan_before_training: params.rescan_before_training ?? "off",
       priority_training: priorityEnabled && priorityText.trim() ? {
@@ -3289,9 +3291,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               >
                 <option value="standard" disabled={isMossImageModel}>Standard (diffusers ControlNetModel)</option>
-                <option value="lllite" disabled={conditioningMode === "outpaint"}>{isMossImageModel ? 'MOSS native image-token Control' : 'LLLite (kohya-ss sd-scripts compatible)'}{conditioningMode === "outpaint" ? " - unavailable in Outpaint-native mode" : ""}</option>
+                <option value="lllite" disabled={conditioningMode === "outpaint" && !isMossImageModel}>{isMossImageModel ? 'MOSS native image-token Control' : 'LLLite (kohya-ss sd-scripts compatible)'}{conditioningMode === "outpaint" && !isMossImageModel ? " - unavailable in Outpaint-native mode" : ""}</option>
               </select>
-              {isMossImageModel && <p className="mt-1 text-xs text-gray-400">Use prepared RGB condition images paired with targets. Resize bucketing keeps them aligned. SD Control checkpoints are unavailable. For U-Net Control, select an equipped checkpoint and inherit its topology, including its parent-token profile.</p>}
+              {isMossImageModel && <p className="mt-1 text-xs text-gray-400">Use paired RGB conditions or self-supervised Outpaint-native crop-mask conditions. Resize bucketing keeps them aligned. SD Control checkpoints are unavailable. For U-Net Control, select an equipped checkpoint and inherit its topology, including its parent-token profile.</p>}
             </div>
 
             <div>
@@ -3301,23 +3303,21 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 onChange={(e) => {
                   const mode = e.target.value as "preprocessor" | "outpaint";
                   updateParam("conditioning_mode", mode);
-                  // Outpaint conditioning is structurally incompatible with LLLite
-                  // (4-ch crop+mask cond vs. LLLite's hardcoded 3-ch encoder).
-                  if (mode === "outpaint" && controlnetType === "lllite") {
+                  if (mode === "outpaint" && controlnetType === "lllite" && !isMossImageModel) {
                     updateParam("controlnet_type", "standard");
                   }
                 }}
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               >
                 <option value="preprocessor">Preprocessor (paired / aux)</option>
-                <option value="outpaint" disabled={isMossImageModel}>Outpaint-native (crop→full)</option>
+                <option value="outpaint">Outpaint-native (crop→full)</option>
               </select>
               <p className="text-xs text-gray-500 mt-1">Outpaint-native builds a self-supervised crop-to-full conditioning pair from each dataset item's own image (no paired condition images needed).</p>
             </div>
 
             {conditioningMode === "outpaint" && (
               <div className={`text-xs rounded p-2 border ${bucketStrategy === "resize" && !params.crop_augment_enable ? "border-gray-700 bg-gray-900/50 text-gray-400" : "border-yellow-700 bg-yellow-900/20 text-yellow-300"}`}>
-                Outpaint-native conditioning requires <strong>ControlNet Type = Standard</strong>, <strong>Bucketing Strategy = Resize</strong>, and <strong>Crop Augmentation = disabled</strong> (Dataset / Bucketing section). Mismatched settings will fail training at startup.
+                Outpaint-native conditioning requires <strong>{isMossImageModel ? "MOSS native Control" : "ControlNet Type = Standard"}</strong>, <strong>Bucketing Strategy = Resize</strong>, and <strong>Crop Augmentation = disabled</strong> (Dataset / Bucketing section). Mismatched settings will fail training at startup.
                 {(bucketStrategy !== "resize" || params.crop_augment_enable) && (
                   <> Current: bucket_strategy=&quot;{bucketStrategy}&quot;, crop_augment_enable={String(!!params.crop_augment_enable)}.</>
                 )}
@@ -3334,7 +3334,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       type="number"
                       value={outpaintCropMinArea}
                       onChange={(e) => updateParam("outpaint_crop_min_area", e.target.value === '' ? (undefined as any) : parseFloat(e.target.value))}
-                      onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("outpaint_crop_min_area", 0.15); }}
+                      onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("outpaint_crop_min_area", DEFAULT_PARAMS.outpaint_crop_min_area); }}
                       min="0.0"
                       max="1.0"
                       step="any"
@@ -3347,7 +3347,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       type="number"
                       value={outpaintCropMaxArea}
                       onChange={(e) => updateParam("outpaint_crop_max_area", e.target.value === '' ? (undefined as any) : parseFloat(e.target.value))}
-                      onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("outpaint_crop_max_area", 0.8); }}
+                      onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("outpaint_crop_max_area", DEFAULT_PARAMS.outpaint_crop_max_area); }}
                       min="0.0"
                       max="1.0"
                       step="any"
@@ -3360,7 +3360,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       type="number"
                       value={outpaintEdgeAnchorProb}
                       onChange={(e) => updateParam("outpaint_edge_anchor_prob", e.target.value === '' ? (undefined as any) : parseFloat(e.target.value))}
-                      onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("outpaint_edge_anchor_prob", 0.34); }}
+                      onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("outpaint_edge_anchor_prob", DEFAULT_PARAMS.outpaint_edge_anchor_prob); }}
                       min="0.0"
                       max="1.0"
                       step="any"
@@ -3373,7 +3373,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       type="number"
                       value={outpaintCornerAnchorProb}
                       onChange={(e) => updateParam("outpaint_corner_anchor_prob", e.target.value === '' ? (undefined as any) : parseFloat(e.target.value))}
-                      onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("outpaint_corner_anchor_prob", 0.33); }}
+                      onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("outpaint_corner_anchor_prob", DEFAULT_PARAMS.outpaint_corner_anchor_prob); }}
                       min="0.0"
                       max="1.0"
                       step="any"
@@ -3386,7 +3386,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       type="number"
                       value={outpaintKnownLossWeight}
                       onChange={(e) => updateParam("outpaint_known_loss_weight", e.target.value === '' ? (undefined as any) : parseFloat(e.target.value))}
-                      onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("outpaint_known_loss_weight", 0.3); }}
+                      onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("outpaint_known_loss_weight", DEFAULT_PARAMS.outpaint_known_loss_weight); }}
                       min="0.0"
                       max="0.499"
                       step="any"
@@ -3400,7 +3400,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       type="number"
                       value={outpaintSeamLossBoost}
                       onChange={(e) => updateParam("outpaint_seam_loss_boost", e.target.value === '' ? (undefined as any) : parseFloat(e.target.value))}
-                      onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("outpaint_seam_loss_boost", 0.0); }}
+                      onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("outpaint_seam_loss_boost", DEFAULT_PARAMS.outpaint_seam_loss_boost); }}
                       min="0.0"
                       max="1.0"
                       step="any"
@@ -3425,7 +3425,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       type="number"
                       value={outpaintSeamGradLambda}
                       onChange={(e) => updateParam("outpaint_seam_grad_lambda", e.target.value === '' ? (undefined as any) : parseFloat(e.target.value))}
-                      onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("outpaint_seam_grad_lambda", 0.0); }}
+                      onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("outpaint_seam_grad_lambda", DEFAULT_PARAMS.outpaint_seam_grad_lambda); }}
                       min="0.0"
                       max="1.0"
                       step="any"
@@ -3433,6 +3433,19 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     />
                     <p className="text-xs text-gray-500 mt-1">Weight of the cross-seam prediction-error continuity term. 0 (default) disables it.</p>
                   </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  {(["outpaint_edge_feather_min_px", "outpaint_edge_feather_max_px"] as const).map((key, index) => (
+                    <div key={key}>
+                      <label className="block text-xs text-gray-400 mb-1">Edge Feather {index === 0 ? "Min" : "Max"} (px)</label>
+                      <input type="number" min="0" step="any"
+                        value={params[key] ?? DEFAULT_PARAMS[key]}
+                        onChange={(e) => updateParam(key, e.target.value === "" ? undefined : Number(e.target.value))}
+                        onBlur={(e) => { if (e.target.value === "" || !Number.isFinite(Number(e.target.value))) updateParam(key, DEFAULT_PARAMS[key]); }}
+                        className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm" />
+                    </div>
+                  ))}
                 </div>
 
                 <div>
@@ -3445,7 +3458,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     />
                     <span className="text-sm">Add known-region mask channel (4-ch conditioning)</span>
                   </label>
-                  <p className="text-xs text-gray-500 mt-1">Adds a binary known/unknown mask as a 4th conditioning channel alongside crop RGB.</p>
+                  <p className="text-xs text-gray-500 mt-1">Adds a known-region mask as a 4th conditioning channel alongside crop RGB. Edge feathering softens its inner boundary.</p>
                 </div>
 
                 <div>

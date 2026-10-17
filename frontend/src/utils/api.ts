@@ -1074,6 +1074,7 @@ export interface OutpaintParams extends GenerationParams {
   // crop_mask mode only, opt-in. Corner conditioning rounding (Feature #3a,
   // secondary lever) and per-corner residual gate (Feature #2, primary
   // corner-seam fix). Defaults (0.0/0.0/1.0) = disabled = byte-identical.
+  outpaint_controlnet_edge_feather_px?: number;
   outpaint_controlnet_corner_radius_px?: number;
   outpaint_controlnet_corner_gate_radius_px?: number;
   outpaint_controlnet_corner_gate_min?: number;
@@ -4517,6 +4518,7 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
   formData.append("outpaint_controlnet_guidance_end", String(paramsWithImages.outpaint_controlnet_guidance_end ?? 0.55));
   formData.append("outpaint_controlnet_depth", String(paramsWithImages.outpaint_controlnet_depth ?? 160));
   formData.append("outpaint_controlnet_taper", String(paramsWithImages.outpaint_controlnet_taper ?? 2.0));
+  if (paramsWithImages.outpaint_controlnet_edge_feather_px !== undefined) formData.append("outpaint_controlnet_edge_feather_px", String(paramsWithImages.outpaint_controlnet_edge_feather_px));
   formData.append("outpaint_controlnet_corner_radius_px", String(paramsWithImages.outpaint_controlnet_corner_radius_px ?? 0.0));
   formData.append("outpaint_controlnet_corner_gate_radius_px", String(paramsWithImages.outpaint_controlnet_corner_gate_radius_px ?? 0.0));
   formData.append("outpaint_controlnet_corner_gate_min", String(paramsWithImages.outpaint_controlnet_corner_gate_min ?? 1.0));
@@ -7779,6 +7781,8 @@ export interface TrainingRunCreateRequest {
   outpaint_seam_ring_width?: number;
   outpaint_seam_grad_lambda?: number;
   outpaint_loss_normalize?: boolean;
+  outpaint_edge_feather_min_px?: number;
+  outpaint_edge_feather_max_px?: number;
   // Pre-flight dataset drift check + optional rescan + orphan latent
   // cache cleanup.  Modes:
   //   "off"   — skip

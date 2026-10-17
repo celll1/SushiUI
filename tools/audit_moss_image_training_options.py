@@ -59,8 +59,8 @@ def classify(key):
         if key in {'condition_preprocessors','condition_cache_mode'}:
             return 'conditional_control_preprocessing','CPU condition generation for unpaired items, registered preprocessors, deterministic seed/item/epoch selection with isolated RNG; paired references take precedence. On-the-fly or per-epoch pre-generated content/version/size-bound atomic PNG cache, metadata/pixel digest verification and cancellation. Native/parent Control continuation and previews verified on CPU; learned detector weight/quality cross-products and GPU student acceptance remain pending.'
         if key=='conditioning_mode':
-            return 'fixed_native','Control uses paired or CPU-generated RGB in preprocessor mode; outpaint conditioning remains refused.'
-        return 'pending_control','Outpaint-native conditioning is not connected; paired or CPU-generated RGB Control is available.'
+            return 'conditional_control','Paired/CPU-generated RGB or self-supervised outpaint crop-RGB/known-mask (optional mask ablation); native Control artifact semantics are strict and distinct.'
+        return 'conditional_outpaint','Self-supervised deterministic crop/anchor/feather, raw-codec area-coverage weighting, seam rings/continuity and optional normalization; weighted flow guidance/reconstruction, native/residual/parent training, MNT2/GAS4 continuation, PNG/manual previews and HTTP/YAML round trips verified on CPU. Automatic crop-mask generation includes feather/corner gates. GPU/official-weight quality and edge-extrapolation generation remain pending.'
     if key.startswith(('relora_','restart_warmup','optimizer_reset_strategy','optimizer_pruning_ratio')):
         return 'conditional_relora','Floating FP32 native or equipped residual-parent base and FP32 LoRA, no mixed precision, GAS1; hybrid structural payloads refused before weight loading; cumulative inference export; post-merge continuation needs the matching exact merged-base companion and optimizer/state files.'
     if key in {'sample_sampler','sample_schedule_type'}:

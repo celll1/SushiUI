@@ -226,7 +226,14 @@ class MossImageMixin:
         canvas,placed,rect=build_outpaint_canvas(input_image,params,align=stride*math.lcm(ah,aw))
         mask=build_outpaint_mask(canvas.size,rect,params.get('mask_blur',OUTPAINT_DEFAULTS['mask_blur']))
         work={**params,'width':canvas.width,'height':canvas.height,'mask_blur':0}
+        outpaint_control=None
+        if params.get('outpaint_controlnet_enable',OUTPAINT_DEFAULTS['outpaint_controlnet_enable']):
+            from core.models.moss_image.control_outpaint import canvas_condition
+            record,outpaint_control=canvas_condition(model,params,canvas,rect)
+            work['controlnet_images']=[*(params.get('controlnet_images') or []),record]
+            work['controlnets']=[*(params.get('controlnets') or [{} for _ in params.get('controlnet_images') or []]),{}]
         images,seed,ancestral=self._moss_image_run(work,progress_callback,step_callback,init_image=canvas,mask_image=mask)
+        if outpaint_control is not None:work['moss_image_actual']['outpaint_control']=outpaint_control
         for image in images:image.paste(placed,rect[:2])
         params['moss_image_actual']=work['moss_image_actual']
         if 'dit_rewiring_actual' in work:params['dit_rewiring_actual']=work['dit_rewiring_actual']

@@ -115,6 +115,7 @@ def condition_tensor(trainer, item, width, height, epoch):
 
 
 def prepare_epoch(trainer, batches, epoch, progress_callback=None):
+    if getattr(trainer,'_is_outpaint_mode',False):return
     if trainer.condition_cache_mode != 'pre_generate' or not trainer.condition_preprocessors:
         return
     conditions = provider(trainer)
@@ -135,6 +136,9 @@ def prepare_epoch(trainer, batches, epoch, progress_callback=None):
 
 
 def checkpoint_recipe(trainer):
+    if getattr(trainer,'_is_outpaint_mode',False):
+        from .control_outpaint import recipe
+        return recipe(trainer)
     conditions = provider(trainer)
     return json.dumps(dict(format='moss-condition-v1', processors=conditions.names,
         version=conditions.processor_version if conditions.names else None,
@@ -143,7 +147,7 @@ def checkpoint_recipe(trainer):
 
 def validate_checkpoint(trainer, metadata):
     saved = metadata.get('moss_condition_recipe')
-    if saved is None and not trainer.condition_preprocessors:
+    if saved is None and not trainer.condition_preprocessors and not getattr(trainer,'_is_outpaint_mode',False):
         return
     if saved != checkpoint_recipe(trainer):
         raise ValueError('MOSS Control continuation requires the same condition preprocessing recipe')

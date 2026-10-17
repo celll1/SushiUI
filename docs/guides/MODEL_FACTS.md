@@ -3483,3 +3483,5 @@ Paths below are relative to `backend/core/training/`.
   bridge is unaligned.
 
 MOSS Control can also generate conditions on CPU with registered shared preprocessors; paired references take precedence. Deterministic selection and atomic per-epoch PNG caching are covered in [the preprocessing audit](../audits/MOSS_IMAGE_CONTROL_PREPROCESSING_2026_10.md); learned detector quality/weight cross-products and GPU student acceptance remain pending.
+
+MOSS native outpaint Control supports all twelve existing crop/anchor/mask/feather/loss controls with self-supervised own-target conditions, physical-codec area weighting, seam continuity, guidance/reconstruction mixing and strict recipe continuation. Native/residual/parent and scale2/scale16 swapped-codec training, PNG/manual previews and automatic crop-mask canvas generation are CPU-verified; GPU/quality acceptance and automatic edge extrapolation remain pending. See [the outpaint training audit](../audits/MOSS_IMAGE_OUTPAINT_CONTROL_TRAINING_2026_10.md).

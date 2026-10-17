@@ -19645,7 +19645,9 @@ components:
               type: boolean
               default: false
               description: |
-                SD/SDXL only. Edge-extrapolation ControlNet: detects
+                MOSS-Image supports native outpaint Control artifacts in crop_mask mode,
+                including mask ablation, feathering and per-corner residual attenuation.
+                SD/SDXL edge-extrapolation ControlNet detects
                 structures in the preserved region that cross the rect
                 boundary (a held rod, a limb, architectural lines) and
                 extrapolates them a short, confidence-tapered distance into
@@ -30167,7 +30169,7 @@ components:
           default: 'on_the_fly'
         conditioning_mode:
           type: 'string'
-          description: "ControlNet conditioning mode. 'preprocessor' (default) uses paired/auxiliary-preprocessor condition images; 'outpaint' builds a self-supervised crop+mask conditioning from each item's own image (crop->full)."
+          description: "ControlNet conditioning mode. 'preprocessor' (default) uses paired/auxiliary-preprocessor condition images; 'outpaint' builds a self-supervised crop+mask conditioning from each item's own image (crop->full). MOSS uses its native LLLite-format residual module with explicit RGB/known-mask inputs; its loss map uses area coverage on the unpacked target-codec grid."
           default: 'preprocessor'
           example: 'outpaint'
         outpaint_crop_min_area:

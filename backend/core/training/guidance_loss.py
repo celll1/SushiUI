@@ -237,7 +237,7 @@ def effective_scale(trainer, step_plan, target, uncond_prediction, sigma, clean_
 
 
 def loss(trainer, step_plan, prediction, target, uncond_prediction, sigma, sample_losses=None,
-         clean_scale=None, reduction="mean"):
+         clean_scale=None, reduction="mean", sample_mse=None):
     """Mixed loss with the optional extrapolation cap, logging guidance metrics.
 
     Returns None when no row was selected; the caller keeps its ordinary MSE.
@@ -252,22 +252,24 @@ def loss(trainer, step_plan, prediction, target, uncond_prediction, sigma, sampl
     effective = effective_scale(trainer, step_plan, target, uncond_prediction, sigma, clean_scale)
     value, normal, guided = objective(prediction, target, uncond_prediction, sigma, step_plan.condition,
                                       mix=step_plan.mix, sample_losses=sample_losses,
-                                      guide_scale_override=effective, reduction=reduction)
+                                      guide_scale_override=effective, reduction=reduction, sample_mse=sample_mse)
     trainer.log_extra_metric(PREFIX + "normal", float(normal))
     trainer.log_extra_metric(PREFIX + "guided", float(guided))
     return value
 
 
 def objective(prediction, target, uncond_prediction, sigma, condition, mix=None, sample_losses=None,
-              guide_scale_override=None, reduction="mean"):
+              guide_scale_override=None, reduction="mean", sample_mse=None):
     """Mixed ordinary/guided per-image MSE; returns (loss, mean ordinary, mean guided over used rows)."""
     _, _, eligible, *_ = condition
     guide_scale = base_scale(sigma, condition) if guide_scale_override is None else guide_scale_override.detach()
     while isinstance(guide_scale, torch.Tensor) and guide_scale.ndim < target.ndim:
         guide_scale = guide_scale.unsqueeze(-1)
     guided_target = uncond_prediction.float() + guide_scale * (target.float() - uncond_prediction.float())
-    normal = (prediction.float() - target.float()).square().flatten(1).mean(1)
-    guided = (prediction.float() - guided_target).square().flatten(1).mean(1)
+    normal = ((prediction.float() - target.float()).square().flatten(1).mean(1)
+              if sample_mse is None else sample_mse(prediction,target))
+    guided = ((prediction.float() - guided_target).square().flatten(1).mean(1)
+              if sample_mse is None else sample_mse(prediction,guided_target))
     mix = (mix_for_condition(sigma, condition) if mix is None else mix).to(dtype=normal.dtype)
     per_image = (1 - mix) * normal + mix * guided
     if sample_losses is not None:

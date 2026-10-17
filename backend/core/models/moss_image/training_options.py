@@ -63,8 +63,7 @@ def preflight_training(config,*,method):
         for key in ('lllite_rank','lllite_conditioning_channels'):
             value=config.get(key,D[key])
             if type(value) is not int or value<1:raise ValueError(f'MOSS Control requires positive integer {key}')
-        for key,required in (('controlnet_type','lllite'),('conditioning_mode','preprocessor'),
-                             ('bucket_strategy','resize')):
+        for key,required in (('controlnet_type','lllite'),('bucket_strategy','resize')):
             if config.get(key,D[key])!=required:raise ValueError(f'MOSS Control requires {key}={required}')
         if config.get('crop_augment_enable',D['crop_augment_enable']) or config.get('latent_encoding_mode',D['latent_encoding_mode'])=='pre_encoded_cache':
             raise ValueError('MOSS Control requires aligned resize geometry without crop augmentation or disk latent cache')
@@ -72,6 +71,11 @@ def preflight_training(config,*,method):
             raise ValueError('MOSS Control requires the equipped checkpoint U-Net topology without edits')
         if config.get('train_adapter') is True:
             raise ValueError('MOSS Control trains only its native Control module')
+        if config.get('conditioning_mode',D['conditioning_mode']) not in ('preprocessor','outpaint'):
+            raise ValueError('MOSS conditioning_mode must be preprocessor or outpaint')
+        if config.get('conditioning_mode',D['conditioning_mode'])=='outpaint':
+            from .control_outpaint import validate as validate_outpaint
+            validate_outpaint(config)
         from .control_conditions import validate
         validate(config)
     if method=='relora':
@@ -222,6 +226,7 @@ def preflight_trainer(trainer,**overrides):
     if method=='controlnet':
         values.update({key:getattr(trainer,key) for key in ('controlnet_type','conditioning_mode',
             'condition_cache_mode','condition_preprocessors')})
+        values.update({key:getattr(trainer,key,values.get(key,D[key])) for key in D if key.startswith('outpaint_')})
     preflight_training(dict(values,**overrides),method=method)
 
 

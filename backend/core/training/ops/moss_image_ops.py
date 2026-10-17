@@ -74,9 +74,15 @@ def train_step(trainer,ctx):
         from core.training.repa import take_repa_tap
         repa_tap=take_repa_tap(trainer)
     if not torch.isfinite(prediction).all():raise ValueError('MOSS training prediction is nonfinite')
-    per_item=(prediction-target).square().flatten(1).mean(1)
+    spatial_loss=None
+    if getattr(trainer,'_is_outpaint_mode',False):
+        if ctx.loss_weight_map is None:raise ValueError('MOSS outpaint requires its aligned raw-codec loss maps')
+        from core.models.moss_image.control_outpaint import reduce_error
+        loss_maps=ctx.loss_weight_map.to(device=trainer.device,dtype=torch.float32)
+        spatial_loss=lambda value,truth:reduce_error(trainer,value,truth,loss_maps)
+    per_item=(prediction-target).square().flatten(1).mean(1) if spatial_loss is None else spatial_loss(prediction,target)
     if plan is not None:
-        guided=guidance.loss(trainer,plan,prediction,target,null_prediction,sigma,reduction='none')
+        guided=guidance.loss(trainer,plan,prediction,target,null_prediction,sigma,reduction='none',sample_mse=spatial_loss)
         if guided is not None:per_item=guided
     prediction_loss=per_item.mean()
     from core.training.ops.crop_decode_loss import crop_decode_loss_active,crop_decode_or_x0_capture_needed
@@ -88,8 +94,12 @@ def train_step(trainer,ctx):
         from core.training.arch.moss_image import MossImageArchHandler
         recovered=predict_x0('flow','velocity',noisy,prediction,sigma,
             velocity_sign=MossImageArchHandler.velocity_sign)
-        per_item_recon=(recovered-clean).square().flatten(1).mean(1)
+        per_item_recon=((recovered-clean).square().flatten(1).mean(1) if spatial_loss is None
+                        else spatial_loss(recovered,clean))
         reconstruction=per_item_recon.mean()
+    if spatial_loss is not None:
+        from core.models.moss_image.control_outpaint import metrics
+        metrics(trainer,prediction,target,recovered,clean,sigma,loss_maps)
     loss=(1-weight)*prediction_loss+weight*reconstruction
     if snr_regularization_loss is not None or energy_regularization_loss is not None:
         from core.models.components.vae_registry import _unpack_2x2

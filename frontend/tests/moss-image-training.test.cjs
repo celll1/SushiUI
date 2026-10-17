@@ -204,3 +204,25 @@ test('Common refiner controls retain native MOSS Full attach and continuation re
   assert.match(form, /commonRefinerUnsupported/);
   assert.match(form, /params.latent_refiner \?\? commonRefinerDefaults\?\.latent_refiner/);
 });
+
+test('MOSS outpaint feather survives presets, edits and explicit request construction', () => {
+  const form = fs.readFileSync(path.join(root, 'src/components/training/TrainingConfig.tsx'), 'utf8');
+  const api = fs.readFileSync(path.join(root, 'src/utils/api.ts'), 'utf8');
+  for (const key of ['outpaint_edge_feather_min_px', 'outpaint_edge_feather_max_px']) {
+    assert.ok(params.PARAM_KEYS.includes(key));
+    assert.equal(params.presetConfigToParams({ [key]: 3.5 })[key], 3.5);
+    assert.match(form, new RegExp(key + ': trainingMethod === "controlnet"'));
+    assert.ok(api.includes(key + '?: number'));
+  }
+  assert.ok(form.includes('mode === "outpaint" && controlnetType === "lllite" && !isMossImageModel'));
+});
+
+test('MOSS outpaint UI syntax and generation feather transport remain connected', () => {
+  for (const filename of ['src/components/training/TrainingConfig.tsx', 'src/components/generation/OutpaintPanel.tsx']) {
+    const text = fs.readFileSync(path.join(root, filename), 'utf8');
+    const compiled = ts.transpileModule(text, {compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2021},reportDiagnostics:true});
+    assert.deepEqual((compiled.diagnostics || []).filter(item=>item.category===ts.DiagnosticCategory.Error),[]);
+  }
+  const api = fs.readFileSync(path.join(root, 'src/utils/api.ts'), 'utf8');
+  assert.ok(api.includes('formData.append("outpaint_controlnet_edge_feather_px", String(paramsWithImages.outpaint_controlnet_edge_feather_px))'));
+});

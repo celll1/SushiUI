@@ -103,7 +103,9 @@ def resize_prefix(value, count):
     raise ValueError('Condition copies must align with the parent lattice')
 
 
-def transport_context(value, height, width, prefix, new_height, new_width, new_prefix, *, groups=1, image_first=False):
+def transport_context(value, height, width, prefix, new_height, new_width, new_prefix, *, groups=1, image_first=False, sequence_axis=None):
+    if sequence_axis is not None and (type(sequence_axis) is not int or sequence_axis<0):
+        raise ValueError('Parent context sequence axis must be a nonnegative integer')
     image_count = groups*height*width
     def indices(device, kind):
         if kind == 'prefix':
@@ -119,7 +121,7 @@ def transport_context(value, height, width, prefix, new_height, new_width, new_p
     def visit(item):
         if torch.is_tensor(item):
             shape = item.shape
-            # Positional matrices use their first sequence axis; score masks use both.
+            # Explicit token axes disambiguate square rotary matrices from score masks.
             score_mask = item.ndim >= 3 and shape[-2:] == (prefix+image_count, prefix+image_count)
             sizes = [(prefix+image_count, 'joint'), (image_count, 'image')]
             if prefix:
@@ -129,7 +131,9 @@ def transport_context(value, height, width, prefix, new_height, new_width, new_p
                 if count == 0:
                     continue
                 axes = [axis for axis, size in enumerate(shape) if size == count]
-                if score_mask:
+                if sequence_axis is not None:
+                    axes = [sequence_axis] if sequence_axis<len(shape) and shape[sequence_axis]==count else []
+                elif score_mask:
                     axes = [axis for axis in axes if axis >= item.ndim-2]
                 elif item.ndim == 2 and item.dtype == torch.bool:
                     axes = [1] if shape[1] == count else []

@@ -92,7 +92,7 @@ def run_joint(model,hidden,rope,modulation,height,width,skip_layers,*,control=No
         images=value.shape[1]-prefix
         return torch.cat((result[:,images:],result[:,:images]),1)
     result=run_rewired_stream(transported,spec,'main',height,width,prefix,rope,execute,coarse_context,
-        preservation=getattr(model,'rewiring_preservation',None),owner=model,context_image_first=True)
+        preservation=getattr(model,'rewiring_preservation',None),owner=model,context_image_first=True,context_sequence_axis=1)
     return torch.cat((result[:,prefix:],result[:,:prefix]),1)
 
 

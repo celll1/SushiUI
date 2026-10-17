@@ -10,7 +10,7 @@ from .spec import preview_plan, validate_spec
 
 def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
                        execute_block, coarse_context, *, grid_groups=1, extensions=None, stop_after=None,
-                       preservation=None, auxiliary=None, owner=None, context_image_first=False,
+                       preservation=None, auxiliary=None, owner=None, context_image_first=False, context_sequence_axis=None,
                        _parent_active=False, _native_prefix=None):
     """Callbacks own native attention, checkpointing, and block-swap execution."""
     spec = validate_spec(spec)
@@ -24,13 +24,13 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
 
         def parent_context(previous, value, current_h, current_w, current_prefix, **kwargs):
             return transport_context(original_context, native_h, native_w, prefix,
-                current_h//grid_groups, current_w, current_prefix, groups=grid_groups, image_first=context_image_first)
+                current_h//grid_groups, current_w, current_prefix, groups=grid_groups, image_first=context_image_first, sequence_axis=context_sequence_axis)
 
         context = transport_context(context, native_h, native_w, prefix, h, w, fine_prefix,
-                                    groups=grid_groups, image_first=context_image_first)
+                                    groups=grid_groups, image_first=context_image_first, sequence_axis=context_sequence_axis)
         output = run_rewired_stream(lifted, spec, stream, h*grid_groups, w, fine_prefix, context,
             execute_block, parent_context, grid_groups=grid_groups, auxiliary=auxiliary,
-            _parent_active=True, _native_prefix=prefix)
+            _parent_active=True, _native_prefix=prefix, context_sequence_axis=context_sequence_axis)
         return finish_stream(module, state, output, native_h, native_w, prefix, h, w, fine_prefix, groups=grid_groups)
     if bool(spec.get('preserve_output')) != (preservation is not None):
         raise ValueError('Output-preserving topology requires its saved region gates')

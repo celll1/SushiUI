@@ -42,11 +42,12 @@ class AnimaPartitionExecutor:
         if self.settings['mode'] == 'auto' and self.settings['max_target_tokens'] < lift**2:
             raise ValueError('Anima lifted partitions require at least four fine tokens per parent')
         settings = dict(self.settings, max_target_tokens=max(1, int(self.settings['max_target_tokens']/lift**2)))
-        from core.rewiring.hybrid_partition import source_grid_codec_radius, resolved_partition_halo
+        from core.rewiring.hybrid_partition import source_grid_codec_radius, resolved_partition_halo, spatial_codec_radius
         halo = max(settings['halo_tokens'], max(source_grid_codec_radius(getattr(self.model, 'vae_latent_bridge', None), 2)))
         topology = getattr(self.model, '_residual_unet_spec', None)
         if (topology or {}).get('method') == 'hybrid_unet_ssdit':
-            halo = resolved_partition_halo(topology, 'main', halo)
+            halo = resolved_partition_halo(topology, 'main', halo,
+                codec_radius=spatial_codec_radius(getattr(self.model, 'vae_latent_bridge', None), 2))
         settings['halo_tokens'] = (halo + 1)//2*2
         from core.models.components.latent_adapter import model_grid_alignment
         from math import lcm

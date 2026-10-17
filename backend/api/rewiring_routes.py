@@ -77,6 +77,8 @@ class HybridInitializationRequest(BaseModel):
             raise ValueError("item_ids must contain sample_count distinct positive IDs")
         if self.spec is not None and validate_spec(self.spec).get("method") != "hybrid_unet_ssdit":
             raise ValueError("Initialization requires a hybrid U-Net declaration")
+        if self.spec is not None and (self.spec.get('token_lift') or self.spec.get('parent_grid')):
+            raise ValueError('Parent hybrid additions use zero-output initialization; native-teacher fitting requires a native topology')
         for phase in self.phases:
             if phase.learning_rate * phase.skip_learning_rate_multiplier <= 0:
                 raise ValueError("Effective skip learning rate must be positive")
@@ -147,17 +149,23 @@ class HybridBuildRequest(BaseModel):
     boundaries: list[dict] = Field(max_length=128)
     refiners: list[dict] = Field(max_length=128)
     skips: list[dict] = Field(max_length=128)
+    use_default_modules: bool = DIT_HYBRID_DEFAULTS['use_default_modules']
 
 
 @router.post("/models/rewiring/hybrid/build")
 def build_hybrid(request: HybridBuildRequest):
-    from core.rewiring.hybrid_spec import build_hybrid_spec, legacy_topology
+    from core.rewiring.hybrid_spec import build_hybrid_spec, default_hybrid_spec, legacy_topology
     try:
         base = request.base_spec
         if base.get("method") == "hybrid_unet_ssdit":
             base = legacy_topology(base)
-        spec = build_hybrid_spec(base, stream_widths=request.stream_widths,
-                                boundaries=request.boundaries, refiners=request.refiners, skips=request.skips)
+        if request.use_default_modules:
+            if request.boundaries or request.refiners or request.skips:
+                raise ValueError('Default modules require empty boundaries, refiners and skips')
+            spec = default_hybrid_spec(base, request.stream_widths)
+        else:
+            spec = build_hybrid_spec(base, stream_widths=request.stream_widths,
+                                    boundaries=request.boundaries, refiners=request.refiners, skips=request.skips)
         return {"spec": spec, "spec_sha256": digest(spec)}
     except (ValueError, KeyError, TypeError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

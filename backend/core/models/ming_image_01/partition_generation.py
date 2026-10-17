@@ -11,11 +11,12 @@ def align_generation_plan(model, plan):
         return None
     from .residual_unet import spatial_alignment
     from core.inference.qwen_image_21_partition import align_plan_inputs
-    from core.rewiring.hybrid_partition import source_grid_codec_radius, resolved_partition_halo
+    from core.rewiring.hybrid_partition import source_grid_codec_radius, resolved_partition_halo, spatial_codec_radius
     topology = getattr(model, '_residual_unet_spec', None)
     halo = max(source_grid_codec_radius(getattr(model, 'vae_latent_bridge', None), 2))
     if (topology or {}).get('method') == 'hybrid_unet_ssdit':
-        halo = resolved_partition_halo(topology, 'main', halo)
+        halo = resolved_partition_halo(topology, 'main', halo,
+            codec_radius=spatial_codec_radius(getattr(model, 'vae_latent_bridge', None), 2))
     return align_plan_inputs(plan, spatial_alignment(model), halo=halo)
 
 

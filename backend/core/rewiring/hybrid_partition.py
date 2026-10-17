@@ -45,7 +45,15 @@ def convolution_halo(declaration, stream):
 
 
 def resolved_partition_halo(declaration, stream, configured, *, codec_radius=(0, 0)):
-    radius = max(a + b for a, b in zip(convolution_halo(declaration, stream), codec_radius))
+    numerator, denominator = 1, 1
+    if declaration.get('token_lift'):
+        numerator = 2
+    elif declaration.get('parent_grid'):
+        from core.models.components.parent_grid import ParentGrid
+        numerator, denominator = ParentGrid.read(declaration['parent_grid']).ratio
+    native_radius = tuple((value*denominator+numerator-1)//numerator
+                          for value in convolution_halo(declaration, stream))
+    radius = max(a + b for a, b in zip(native_radius, codec_radius))
     return max(configured, (radius + 1) // 2 * 2)
 
 

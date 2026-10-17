@@ -42,8 +42,6 @@ def validate_hybrid_spec(value):
             value = json.loads(value, object_pairs_hook=_unique_object)
         except (RecursionError, json.JSONDecodeError) as error:
             raise ValueError("Invalid hybrid JSON") from error
-    if isinstance(value, dict) and value.get('token_lift') is not None:
-        raise ValueError('Anima token lift requires residual U-Net topology')
     if (not isinstance(value, dict) or type(value.get("schema_version")) is not int
             or value.get("schema_version") != VERSION or value.get("method") != METHOD):
         raise ValueError("Unsupported hybrid topology version or method")
@@ -142,8 +140,9 @@ def default_hybrid_spec(base, stream_widths):
     settings = DIT_HYBRID_DEFAULTS
     boundaries, refiners, skips = [], [], []
     for region in base["regions"]:
-        boundaries.append(dict(id=f"downup_{region['id']}", region=region["id"],
-                               rank=min(settings["rank"], stream_widths[region["stream"]]), kernel=settings["kernel"]))
+        if region['down_factor'] == [2, 2]:
+            boundaries.append(dict(id=f"downup_{region['id']}", region=region["id"],
+                                   rank=min(settings["rank"], stream_widths[region["stream"]]), kernel=settings["kernel"]))
     for stream in base["streams"]:
         name, count = stream["name"], stream["block_count"]
         rank = min(settings["rank"], stream_widths[name])

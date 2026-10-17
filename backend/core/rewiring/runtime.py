@@ -11,7 +11,7 @@ from .spec import preview_plan, validate_spec
 def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
                        execute_block, coarse_context, *, grid_groups=1, extensions=None, stop_after=None,
                        preservation=None, auxiliary=None, owner=None, context_image_first=False, context_sequence_axis=None,
-                       _parent_active=False, _native_prefix=None):
+                       _parent_active=False, _native_prefix=None, extension_factory=None):
     """Callbacks own native attention, checkpointing, and block-swap execution."""
     spec = validate_spec(spec)
     if spec.get('parent_grid') and not _parent_active:
@@ -30,7 +30,7 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
                                     groups=grid_groups, image_first=context_image_first, sequence_axis=context_sequence_axis)
         output = run_rewired_stream(lifted, spec, stream, h*grid_groups, w, fine_prefix, context,
             execute_block, parent_context, grid_groups=grid_groups, auxiliary=auxiliary,
-            _parent_active=True, _native_prefix=prefix, context_sequence_axis=context_sequence_axis)
+            _parent_active=True, _native_prefix=prefix, context_sequence_axis=context_sequence_axis, extension_factory=extension_factory)
         return finish_stream(module, state, output, native_h, native_w, prefix, h, w, fine_prefix, groups=grid_groups)
     if bool(spec.get('preserve_output')) != (preservation is not None):
         raise ValueError('Output-preserving topology requires its saved region gates')
@@ -54,6 +54,11 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
         return execute_block(index, value, current, **{key:item for key,item in geometry.items() if key in callback_args})
 
     batch, channels = hidden.shape[0], hidden.shape[2]
+    if extension_factory is not None:
+        if extensions is not None:
+            raise ValueError('Choose installed extensions or an extension factory')
+        extensions = extension_factory(hidden, height, width, prefix, context,
+            execute_block, coarse_context, _parent_active, _native_prefix)
     regions = [r for r in spec["regions"] if r["stream"] == stream]
     starts = {r["start_block"]: r for r in regions}
     stack = []

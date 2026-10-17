@@ -9975,9 +9975,7 @@ export interface ResidualDiTRewiringSpec {
   parent_grid?: { version: 1; method: "native_parent_v1"; source_stride: number; target_stride: number; dimensions?: 1 | 2 };
   preserve_output?: "gated_teacher_v1";
 }
-export interface HybridDiTRewiringSpec extends Omit<ResidualDiTRewiringSpec, "schema_version" | "method" | "token_lift" | "parent_grid"> {
-  token_lift?: never;
-  parent_grid?: never;
+export interface HybridDiTRewiringSpec extends Omit<ResidualDiTRewiringSpec, "schema_version" | "method"> {
   schema_version: 2; method: "hybrid_unet_ssdit";
   stream_widths: Record<string, number>; module_layout_sha256: string;
   boundaries: { id: string; region: string; rank: number; kernel: 3 | 5; fusion?: "none" | "full_rank" }[];
@@ -10096,7 +10094,7 @@ export interface DiTRewiringModelInfo {
   video_geometry?: DiTRewiringVideoGeometry;
 }
 export const getDiTRewiringSchema = async (): Promise<{
-  hybrid_defaults: { rank: number; kernel: 3 | 5; refiner_interval: number; skip_interval: number; skip_storage: "gpu" | "cpu" | "recompute"; boundary_fusion: "none" | "full_rank" };
+  hybrid_defaults: { rank: number; kernel: 3 | 5; refiner_interval: number; skip_interval: number; skip_storage: "gpu" | "cpu" | "recompute"; boundary_fusion: "none" | "full_rank"; use_default_modules: boolean };
   presets: Record<string, unknown>; runtime_architectures: string[];
   initialization_defaults: HybridInitializationSettings & {
     phases: HybridInitializationRecord["phases"]; spec: null; item_ids: null;
@@ -10118,6 +10116,13 @@ export const buildHybridDiTRewiring = async (spec: HybridDiTRewiringSpec):
   (await api.post("/models/rewiring/hybrid/build", {
     base_spec: spec, stream_widths: spec.stream_widths,
     boundaries: spec.boundaries, refiners: spec.refiners, skips: spec.skips,
+  })).data;
+
+export const addHybridDiTRewiring = async (base: DiTRewiringSpec, streamWidths: Record<string, number>):
+  Promise<{ spec: HybridDiTRewiringSpec; spec_sha256: string }> =>
+  (await api.post("/models/rewiring/hybrid/build", {
+    base_spec: base, stream_widths: streamWidths, boundaries: [], refiners: [], skips: [],
+    use_default_modules: true,
   })).data;
 
 

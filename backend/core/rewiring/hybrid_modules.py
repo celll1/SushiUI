@@ -88,24 +88,27 @@ class HybridModules(nn.Module):
 
     def forward_stream(self, hidden, stream, height, width, prefix, context, execute_block, coarse_context, *,
                        grid_groups=1, checkpoint_modules=False, checkpoint_offload=False, allow_encoder_replay=True,
-                       preservation=None):
+                       preservation=None, owner=None, context_image_first=False):
         if hidden.shape[-1] != self.declaration["stream_widths"].get(stream):
             raise ValueError("Hybrid hidden width differs from declaration")
         if type(grid_groups) is not int or grid_groups < 1 or height % grid_groups:
             raise ValueError("Hybrid grid groups must evenly divide token height")
-        hybrid_preview(self.declaration, height // grid_groups, width,
-                       batch_size=hidden.shape[0] * grid_groups, element_bytes=hidden.element_size())
-        execution = HybridExecution(self, stream, grid_groups, checkpoint_modules, checkpoint_offload)
-        if torch.is_grad_enabled() and any(item["stream"] == stream and skip_storage(item) == "recompute"
-                                           for item in self.declaration["skips"]):
-            if preservation is not None:
-                raise ValueError('Output-preserving U-Net does not support compressed-skip encoder replay')
-            if not allow_encoder_replay:
-                raise ValueError("Hybrid encoder replay is incompatible with Block Swap")
-            execution.configure_replay(hidden, height, width, prefix, context, execute_block, coarse_context)
+        def make_execution(value, h, w, p, current, execute, coarse, parent_active, native_prefix):
+            hybrid_preview(self.declaration, h // grid_groups, w,
+                           batch_size=value.shape[0] * grid_groups, element_bytes=value.element_size())
+            execution = HybridExecution(self, stream, grid_groups, checkpoint_modules, checkpoint_offload)
+            if torch.is_grad_enabled() and any(item["stream"] == stream and skip_storage(item) == "recompute"
+                                               for item in self.declaration["skips"]):
+                if preservation is not None:
+                    raise ValueError('Output-preserving U-Net does not support compressed-skip encoder replay')
+                if not allow_encoder_replay:
+                    raise ValueError("Hybrid encoder replay is incompatible with Block Swap")
+                execution.configure_replay(value, h, w, p, current, execute, coarse,
+                                           parent_active=parent_active, native_prefix=native_prefix)
+            return execution
         return run_rewired_stream(hidden, legacy_topology(self.declaration), stream, height, width, prefix,
-            context, execute_block, coarse_context, grid_groups=grid_groups, extensions=execution,
-            preservation=preservation)
+            context, execute_block, coarse_context, grid_groups=grid_groups, extension_factory=make_execution,
+            preservation=preservation, owner=owner, context_image_first=context_image_first)
 
 
 class HybridExecution:
@@ -125,7 +128,8 @@ class HybridExecution:
         self.replay_input = None
         self.boundaries = {item["region"]: item["id"] for item in modules.declaration["boundaries"]}
 
-    def configure_replay(self, hidden, height, width, prefix, context, execute_block, coarse_context):
+    def configure_replay(self, hidden, height, width, prefix, context, execute_block, coarse_context,
+                         *, parent_active=False, native_prefix=None):
         from torch.utils.checkpoint import checkpoint
         device = hidden.device
         devices = [device.index if device.index is not None else torch.cuda.current_device()] if hidden.is_cuda else []
@@ -146,7 +150,8 @@ class HybridExecution:
                     execution = HybridExecution(modules, stream, groups, capture_skips=False, capture_target=item)
                     run_rewired_stream(value.to(device), topology, stream, height, width,
                         prefix, context, execute_block, coarse_context, grid_groups=groups,
-                        extensions=execution, stop_after=item["source_after"])
+                        extensions=execution, stop_after=item["source_after"],
+                        _parent_active=parent_active, _native_prefix=native_prefix)
                     return execution.captured
             return checkpoint(prefix_forward, cpu_input, use_reentrant=False)
         self.replay = replay

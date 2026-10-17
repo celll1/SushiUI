@@ -44,8 +44,8 @@ def configure_swap(model, config, architecture, declaration, native_config, *, i
     else:
         streams = [dict(name='main', block_count=resolved[counts[architecture][0]])]
     requested = config.get('dit_rewiring_spec')
-    if requested is not None and requested.get('method') != 'residual_delta_unet':
-        raise ValueError('Native parent initialization requires residual U-Net transport; choose a residual topology')
+    if requested is not None and requested.get('method') not in ('residual_delta_unet', 'hybrid_unet_ssdit'):
+        raise ValueError('Native parent initialization requires residual or hybrid U-Net transport')
     preset = port.default_topology(resolved) if config.get('dit_rewiring_mode') == 'configure' else None
     regions = (requested or preset or {}).get('regions', [])
     if requested is None and regions and grid.ratio[0] > grid.ratio[1]:
@@ -59,6 +59,10 @@ def configure_swap(model, config, architecture, declaration, native_config, *, i
             spec = build_spec(architecture, streams, regions, resolved, parent_grid=grid.declaration())
     else:
         spec = build_spec(architecture, streams, regions, resolved, parent_grid=grid.declaration())
+    if requested is not None and requested.get('method') == 'hybrid_unet_ssdit':
+        from .hybrid_spec import build_hybrid_spec
+        spec = build_hybrid_spec(spec, stream_widths=requested['stream_widths'],
+            boundaries=requested['boundaries'], refiners=requested['refiners'], skips=requested['skips'])
     if install:
         port.restore_topology(model, spec)
         config['dit_rewiring_spec'] = spec

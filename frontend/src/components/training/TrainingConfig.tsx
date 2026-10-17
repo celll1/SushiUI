@@ -3277,7 +3277,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <option value="standard" disabled={isMossImageModel}>Standard (diffusers ControlNetModel)</option>
                 <option value="lllite" disabled={conditioningMode === "outpaint"}>{isMossImageModel ? 'MOSS native image-token Control' : 'LLLite (kohya-ss sd-scripts compatible)'}{conditioningMode === "outpaint" ? " - unavailable in Outpaint-native mode" : ""}</option>
               </select>
-              {isMossImageModel && <p className="mt-1 text-xs text-gray-400">Use prepared RGB condition images paired with targets. Resize bucketing keeps them aligned. SD Control checkpoints are unavailable. For U-Net Control, select an equipped checkpoint and inherit its topology; parent-token grids are not supported.</p>}
+              {isMossImageModel && <p className="mt-1 text-xs text-gray-400">Use prepared RGB condition images paired with targets. Resize bucketing keeps them aligned. SD Control checkpoints are unavailable. For U-Net Control, select an equipped checkpoint and inherit its topology, including its parent-token profile.</p>}
             </div>
 
             <div>

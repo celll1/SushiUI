@@ -1,6 +1,7 @@
 """Residual stream execution with architecture-owned block and position callbacks."""
 from __future__ import annotations
 
+import inspect
 import torch
 import torch.nn.functional as F
 
@@ -17,14 +18,9 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
         if owner is None or extensions is not None or stop_after is not None:
             raise ValueError('Native parent grids require their model IO and a complete residual stream')
         from .parent_grid import begin_stream, finish_stream, transport_context
-        import inspect
         native_h, native_w = height//grid_groups, width
         module, state, lifted, h, w, fine_prefix = begin_stream(owner, hidden, native_h, native_w, prefix, groups=grid_groups)
         original_context = context
-        accepts_prefix = 'prefix' in inspect.signature(execute_block).parameters
-
-        def execute_parent(index, value, current, *, prefix):
-            return execute_block(index, value, current, prefix=prefix) if accepts_prefix else execute_block(index, value, current)
 
         def parent_context(previous, value, current_h, current_w, current_prefix, **kwargs):
             return transport_context(original_context, native_h, native_w, prefix,
@@ -33,7 +29,7 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
         context = transport_context(context, native_h, native_w, prefix, h, w, fine_prefix,
                                     groups=grid_groups, image_first=context_image_first)
         output = run_rewired_stream(lifted, spec, stream, h*grid_groups, w, fine_prefix, context,
-            execute_parent, parent_context, grid_groups=grid_groups, auxiliary=auxiliary,
+            execute_block, parent_context, grid_groups=grid_groups, auxiliary=auxiliary,
             _parent_active=True, _native_prefix=prefix)
         return finish_stream(module, state, output, native_h, native_w, prefix, h, w, fine_prefix, groups=grid_groups)
     if bool(spec.get('preserve_output')) != (preservation is not None):
@@ -51,6 +47,12 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
     if (hidden.ndim != 3 or type(prefix) is not int or prefix < 0
             or hidden.shape[1] != prefix + height * width):
         raise ValueError("Rewired stream requires a contiguous token-grid tail")
+    callback_args = set(inspect.signature(execute_block).parameters)
+
+    def execute(index, value, current):
+        geometry = dict(prefix=prefix, height=height, width=width)
+        return execute_block(index, value, current, **{key:item for key,item in geometry.items() if key in callback_args})
+
     batch, channels = hidden.shape[0], hidden.shape[2]
     regions = [r for r in spec["regions"] if r["stream"] == stream]
     starts = {r["start_block"]: r for r in regions}
@@ -111,7 +113,7 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
                         torch.cuda.set_rng_state(entry['cuda_rng'], hidden.device)
                     teacher = entry['full_hidden']
                     for replay in range(entry['region']['start_block'], entry['end']):
-                        teacher = execute_block(replay, teacher, context)
+                        teacher = execute(replay, teacher, context)
                     hidden = gate(teacher, hidden)
                     if auxiliary is not None:
                         auxiliary.blend(coarse_auxiliary, gate)
@@ -152,7 +154,7 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
             context = coarse_context(context, hidden, height, width, prefix, **kwargs)
         if extensions is not None:
             hidden = extensions.before(index, hidden, prefix, height, width)
-        hidden = execute_block(index, hidden, context, prefix=prefix) if _parent_active else execute_block(index, hidden, context)
+        hidden = execute(index, hidden, context)
         if hidden.shape != (batch, prefix + height * width, channels):
             raise ValueError("Block changed the declared stream token layout")
         if extensions is not None:

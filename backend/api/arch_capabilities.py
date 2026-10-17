@@ -495,7 +495,7 @@ def training_sample_key_supported(arch: Optional[str], key: str) -> bool:
 # Supported sample paths whose output contract is narrower than the image
 # preview section suggests.
 TRAINING_SAMPLE_NOTES: Dict[str, str] = {
-    "moss_image": "Native shifted nearest-grid Euler, CFG and negative-branch block skipping. Control training previews consume paired condition images; LoRA/Full previews honor native U-Net gates. Equipped residual U-Net Control is supported with matching saved topology. Reference images, parent-token Control and other sample samplers are refused. Preview restores residency, training modes and RNG. Native VAE executes in FP32.",
+    "moss_image": "Native shifted nearest-grid Euler, CFG and negative-branch block skipping. Control training previews consume paired condition images; LoRA/Full previews honor native U-Net gates. Equipped residual and parent-token U-Net Control require matching saved topology. Reference images and other sample samplers are refused. Preview restores residency, training modes and RNG. Native VAE executes in FP32.",
     "ideogram4": "Native resolution-aware logit-normal Euler sampling with separate conditional/unconditional DiTs. Negative prompts, NAG and reference/condition images are refused. Supports plain and weight-only FP8/NF4 components, including mixed-dtype LoRA. Small native GPU tests cover VAE swap, U-net and mutable block swap; official full-weight quality and throughput acceptance remain pending.",
     "ltx2": (
         "LTX-2.3 generates a fixed 9-frame validation clip, saves only its "

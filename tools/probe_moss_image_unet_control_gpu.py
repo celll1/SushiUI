@@ -13,7 +13,7 @@ def main():
     from probe_moss_image_gpu import owner_state
     before=owner_state()
     import torch,pytest
-    if not torch.cuda.is_available() or torch.cuda.mem_get_info()[0]<8*1024**3:raise RuntimeError('Requires8 GiB currently free CUDA memory')
+    if not torch.cuda.is_available() or torch.cuda.mem_get_info()[0]<8*1024**3:raise RuntimeError('Requires 8 GiB currently free CUDA memory')
     torch.set_num_threads(1);torch.cuda.reset_peak_memory_stats()
     started=time.monotonic();file=str(root/'backend/tests/moss_image_unet_control_test.py')
     with torch.device('cuda'):
@@ -27,9 +27,9 @@ def main():
             kwargs['device']='cuda'
             return original(self,*values,**kwargs)
         ControlNetTrainer.__init__=patched
-        shared=pytest.main(['-q',str(root/'backend/tests/moss_image_control_training_test.py'),'-k','unet_shared_continuation','-x'])
+        shared=pytest.main(['-q',str(root/'backend/tests/moss_image_control_training_test.py'),'-k','unet_shared_continuation or parent_shared_continuation','-x'])
     result=core or shared or 0
-    receipt=dict(scope='tiny native MOSS equipped residual U-Net Control: four CUDA variable-grid, teacher-replay, checkpoint, artifact and frozen-body cases; two shared paired-data continuation/preview cases including MNT2/GAS4; not official-weight quality acceptance',
+    receipt=dict(scope='tiny native MOSS equipped residual U-Net Control: six CUDA variable-grid, parent-token prefix, teacher-replay, checkpoint, artifact and frozen-body cases; four shared paired-data continuation/preview cases including MNT2/GAS4; not official-weight quality acceptance',
         core_exit=core,shared_exit=shared,pytest_exit=result,seconds=time.monotonic()-started,
         peak_allocated=torch.cuda.max_memory_allocated(),peak_reserved=torch.cuda.max_memory_reserved(),
         device=torch.cuda.get_device_name(),torch_version=torch.__version__,owner_before=before,owner_after=owner_state())

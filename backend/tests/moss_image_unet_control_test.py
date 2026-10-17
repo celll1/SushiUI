@@ -10,14 +10,23 @@ from moss_image_training_public_test import topology
 
 
 @pytest.mark.parametrize('checkpoint',[False,True])
-@pytest.mark.parametrize('gate',[0.,.6])
-def test_unet_control_grid_replay_and_artifact(tmp_path,checkpoint,gate):
+@pytest.mark.parametrize('parent,gate',[(False,0.),(False,.6),(True,0.)])
+def test_unet_control_grid_replay_and_artifact(tmp_path,checkpoint,parent,gate):
     torch.manual_seed(7)
     model=MOSSImageTransformer(**dict(CONFIG,num_layers=4)).to(torch.get_default_device())
-    spec=topology(model);restore_topology(model,spec)
-    with torch.no_grad():model.rewiring_preservation.regions['middle'].gate.fill_(gate)
+    from moss_image_parent_grid_test import parent_spec
+    spec=parent_spec(model) if parent else topology(model)
+    restore_topology(model,spec)
+    with torch.no_grad():
+        if parent:model.parent_token_io.features.fine_input.weight.normal_(std=.01)
+        else:model.rewiring_preservation.regions['middle'].gate.fill_(gate)
     model.requires_grad_(False).train();model.gradient_checkpointing=checkpoint
     control=MossImageControl(model.config,rank=2,conditioning_channels=4,topology=spec)
+    seen=[];apply=control.apply_block
+    def track(tokens,features,index,height,width,strength):
+        seen.append((index,height,width,tokens.shape[1]-height*width))
+        return apply(tokens,features,index,height,width,strength)
+    control.apply_block=track
     inputs=(torch.randn(2,8,4,6),torch.tensor([400.,600.]),torch.randn(2,5,16))
     mask=torch.tensor([[1,1,0,0,0],[1,1,1,1,1]])
     images=torch.rand(2,3,64,96)
@@ -26,6 +35,7 @@ def test_unet_control_grid_replay_and_artifact(tmp_path,checkpoint,gate):
     def forward(**extra):
         return model(*inputs,encoder_attention_mask=mask,control=control,control_images=images,**extra).sample
     assert torch.equal(forward(),baseline)
+    assert (0,8,12,8) in seen and (1,4,6,2) in seen if parent else (0,4,6,2) in seen and (1,2,3,2) in seen
     optimizer=torch.optim.AdamW(control.parameters(),lr=.01)
     for _ in range(2):
         optimizer.zero_grad(set_to_none=True)
@@ -35,6 +45,7 @@ def test_unet_control_grid_replay_and_artifact(tmp_path,checkpoint,gate):
         optimizer.step()
     changed=forward().detach()
     assert not torch.equal(changed,baseline)
+    assert not torch.equal(changed,model(*inputs,encoder_attention_mask=mask,control=control,control_images=1-images).sample)
     assert torch.equal(forward(control_strength=0),baseline)
     separate=torch.cat([model(inputs[0][i:i+1],inputs[1][i:i+1],inputs[2][i:i+1],mask[i:i+1],
         control=control,control_images=images[i:i+1]).sample for i in range(2)])
@@ -44,7 +55,7 @@ def test_unet_control_grid_replay_and_artifact(tmp_path,checkpoint,gate):
     loaded=MossImageControl.load(path,model.config,device=next(model.parameters()).device,topology=spec)
     assert torch.equal(model(*inputs,encoder_attention_mask=mask,control=loaded,control_images=images).sample,changed)
     with pytest.raises(ValueError,match='topology'):MossImageControl.load(path,model.config)
-    wrong=deepcopy(spec);wrong['regions'][0]['up']='nearest'
+    wrong=deepcopy(spec);wrong['regions'][0]['up']='bilinear' if parent else 'nearest'
     with pytest.raises(ValueError,match='topology'):MossImageControl.load(path,model.config,topology=wrong)
     stack=MossControlStack([dict(control=loaded,strength=1.,start=0,end=1000,weights={})])
     assert torch.equal(model(*inputs,encoder_attention_mask=mask,control=stack,control_images=[images]).sample,changed)
@@ -52,12 +63,15 @@ def test_unet_control_grid_replay_and_artifact(tmp_path,checkpoint,gate):
     assert torch.isfinite(skipped).all()
 
 
-def test_unet_control_generation_prepare_binds_topology(tmp_path,monkeypatch):
+@pytest.mark.parametrize('parent',[False,True])
+def test_unet_control_generation_prepare_binds_topology(tmp_path,monkeypatch,parent):
     from PIL import Image
     from core.models.moss_image.control_generation import prepare
     from core.extensions.controlnet_manager import controlnet_manager
     model=MOSSImageTransformer(**dict(CONFIG,num_layers=4))
-    spec=topology(model);restore_topology(model,spec)
+    from moss_image_parent_grid_test import parent_spec
+    spec=parent_spec(model) if parent else topology(model)
+    restore_topology(model,spec)
     control=MossImageControl(model.config,rank=2,conditioning_channels=4,topology=spec)
     path=tmp_path/'unet_control.safetensors';control.save(path)
     monkeypatch.setattr(controlnet_manager,'_resolve_controlnet_path',lambda value:path)

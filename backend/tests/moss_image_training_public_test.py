@@ -172,7 +172,7 @@ def test_relora_refuses_packed_base_before_loading(tmp_path):
 
 
 @pytest.mark.parametrize('method',['lora','full_finetune','relora','controlnet'])
-def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,unet=False):
+def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,unet=False,parent=False):
     import asyncio
     import httpx
     import yaml
@@ -185,7 +185,7 @@ def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,
     from core.training.train_runner import _prepare_training_process_config
     if unet:
         from moss_image_control_training_test import equip_unet
-        equip_unet(tmp_path)
+        equip_unet(tmp_path,parent=parent)
     else:saved_components(tmp_path)
     engine=create_engine('sqlite:///'+str(tmp_path/'test.db'),connect_args={'check_same_thread':False})
     DatasetBase.metadata.create_all(engine);TrainingBase.metadata.create_all(engine)
@@ -373,3 +373,7 @@ def test_bridge_only_lora_owns_caption_bridge(tmp_path):
 
 def test_public_control_equipped_unet_http_and_yaml(tmp_path,monkeypatch):
     test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,'controlnet',unet=True)
+
+
+def test_public_control_equipped_parent_http_and_yaml(tmp_path,monkeypatch):
+    test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,'controlnet',unet=True,parent=True)

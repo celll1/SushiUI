@@ -1973,13 +1973,13 @@ requires `full_finetune_dequantize_int8_base=true`. Residual U-Net uses the comm
 `dit_rewiring_mode/spec`; output-preserving LoRA carries structural gate weights.
 Native-codec parent-token grids are supported for Full training, including packed-base
 materialization, previews, strict saved topology and continuation. Parent profiles
-currently refuse LoRA/ReLoRA/Control; VAE swap remains pending.
+currently refuse LoRA/ReLoRA; Control may inherit equipped parent IO; VAE swap remains pending.
 FP32 native-base ReLoRA supports post-merge continuation with the matching
 `.moss-resume` companion plus optimizer/state files. The companion stores exact
 merged FP32 target weights and live factors, so its disk/host-memory cost can
 approach the trained DiT size. Packed merges remain refused. Native Control uses controlnet_type=lllite with
 prepared paired RGB, resize bucketing, crop augmentation off and on-the-fly
 latents. It supports native previews and exact same-base continuation; SD formats,
-parent-token Control and outpaint conditioning are refused. Control may inherit an
-equipped residual U-Net checkpoint without edits; saved artifacts require the same
+outpaint conditioning and topology edits are refused. Control may inherit an
+equipped residual or parent-token U-Net checkpoint without edits; saved artifacts require the same
 topology during generation, initialization and resume. Detailed acceptance: `docs/audits/MOSS_IMAGE_PUBLIC_TRAINING_2026_10.md`.

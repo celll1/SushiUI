@@ -4604,7 +4604,7 @@
       "parameter": "controlnet_type",
       "default": "standard",
       "status": "conditional_control",
-      "assessment": "Native image-token Control artifact only; prepared paired RGB, aligned resize, no disk latent cache. Equipped residual U-Net topology is inherited and bound in artifacts; parent-token Control is refused. Shared dataset/resume/preview and official packed GPU updates exercised.",
+      "assessment": "Native image-token Control artifact only; prepared paired RGB, aligned resize, no disk latent cache. Equipped residual U-Net topology is inherited and bound in artifacts; parent-token Control also inherits its equipped frozen IO. Shared dataset/resume/preview and official packed GPU updates exercised.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:121",
         "backend/core/models/moss_image/training_options.py:40",
@@ -4618,7 +4618,7 @@
       "parameter": "controlnet_pretrained_path",
       "default": null,
       "status": "conditional_control",
-      "assessment": "Native image-token Control artifact only; prepared paired RGB, aligned resize, no disk latent cache. Equipped residual U-Net topology is inherited and bound in artifacts; parent-token Control is refused. Shared dataset/resume/preview and official packed GPU updates exercised.",
+      "assessment": "Native image-token Control artifact only; prepared paired RGB, aligned resize, no disk latent cache. Equipped residual U-Net topology is inherited and bound in artifacts; parent-token Control also inherits its equipped frozen IO. Shared dataset/resume/preview and official packed GPU updates exercised.",
       "consumer_candidates": [
         "backend/core/training/training_config.py:1381",
         "backend/core/training/training_config.py:1382"
@@ -4637,9 +4637,9 @@
       "parameter": "lllite_conditioning_channels",
       "default": 32,
       "status": "conditional_control",
-      "assessment": "Native image-token Control artifact only; prepared paired RGB, aligned resize, no disk latent cache. Equipped residual U-Net topology is inherited and bound in artifacts; parent-token Control is refused. Shared dataset/resume/preview and official packed GPU updates exercised.",
+      "assessment": "Native image-token Control artifact only; prepared paired RGB, aligned resize, no disk latent cache. Equipped residual U-Net topology is inherited and bound in artifacts; parent-token Control also inherits its equipped frozen IO. Shared dataset/resume/preview and official packed GPU updates exercised.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/control.py:24",
+        "backend/core/models/moss_image/control.py:22",
         "backend/core/models/moss_image/training_options.py:37",
         "backend/core/training/train_runner.py:4731",
         "backend/core/training/training_config.py:1384"
@@ -4649,9 +4649,9 @@
       "parameter": "lllite_rank",
       "default": 64,
       "status": "conditional_control",
-      "assessment": "Native image-token Control artifact only; prepared paired RGB, aligned resize, no disk latent cache. Equipped residual U-Net topology is inherited and bound in artifacts; parent-token Control is refused. Shared dataset/resume/preview and official packed GPU updates exercised.",
+      "assessment": "Native image-token Control artifact only; prepared paired RGB, aligned resize, no disk latent cache. Equipped residual U-Net topology is inherited and bound in artifacts; parent-token Control also inherits its equipped frozen IO. Shared dataset/resume/preview and official packed GPU updates exercised.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/control.py:23",
+        "backend/core/models/moss_image/control.py:21",
         "backend/core/models/moss_image/training_options.py:37",
         "backend/core/training/train_runner.py:4732",
         "backend/core/training/training_config.py:1385"

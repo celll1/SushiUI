@@ -39,8 +39,8 @@ def train(trainer,data,resume=None,**changes):
 
 
 @pytest.mark.parametrize('mnt,gas,total,checkpoint',[(1,1,4,1),(2,4,8,2)])
-def test_control_shared_dataset_and_continuation(tmp_path,monkeypatch,mnt,gas,total,checkpoint,unet=False):
-    if unet:equip_unet(tmp_path)
+def test_control_shared_dataset_and_continuation(tmp_path,monkeypatch,mnt,gas,total,checkpoint,unet=False,parent=False):
+    if unet:equip_unet(tmp_path,parent=parent)
     else:saved_components(tmp_path)
     data=dataset(tmp_path)
     baseline=owner(tmp_path,tmp_path/'baseline'/'run')
@@ -104,13 +104,16 @@ def test_control_resume_refuses_changed_frozen_base(tmp_path):
     with pytest.raises(ValueError,match='same frozen native base'):owner(tmp_path,tmp_path/'run','latest')
 
 
-def equip_unet(tmp_path):
+def equip_unet(tmp_path,*,parent=False):
     import json
     from moss_image_training_public_test import package,topology
     from core.models.moss_image.residual_unet import restore_topology,model_topology_metadata,native_config
     from safetensors.torch import save_file
-    model=package(tmp_path);restore_topology(model,topology(model))
-    with torch.no_grad():model.rewiring_preservation.regions['middle'].gate.fill_(.6)
+    from moss_image_parent_grid_test import parent_spec
+    model=package(tmp_path);restore_topology(model,parent_spec(model) if parent else topology(model))
+    with torch.no_grad():
+        if parent:model.parent_token_io.features.fine_input.weight.normal_(std=.01)
+        else:model.rewiring_preservation.regions['middle'].gate.fill_(.6)
     save_file({key:value.cpu().contiguous() for key,value in model.state_dict().items()},
         str(tmp_path/'base'/'transformer'/'diffusion_pytorch_model.safetensors'),
         metadata=dict(model_type='moss_image',moss_image_config=json.dumps(native_config(model)),**model_topology_metadata(model)))
@@ -126,3 +129,8 @@ def test_control_inherited_topology_preflight(tmp_path):
 @pytest.mark.parametrize('mnt,gas,total,checkpoint',[(1,1,4,1),(2,4,8,2)])
 def test_control_unet_shared_continuation(tmp_path,monkeypatch,mnt,gas,total,checkpoint):
     test_control_shared_dataset_and_continuation(tmp_path,monkeypatch,mnt,gas,total,checkpoint,unet=True)
+
+
+@pytest.mark.parametrize('mnt,gas,total,checkpoint',[(1,1,4,1),(2,4,8,2)])
+def test_control_parent_shared_continuation(tmp_path,monkeypatch,mnt,gas,total,checkpoint):
+    test_control_shared_dataset_and_continuation(tmp_path,monkeypatch,mnt,gas,total,checkpoint,unet=True,parent=True)

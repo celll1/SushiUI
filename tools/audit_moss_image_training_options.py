@@ -34,7 +34,7 @@ def classify(key):
         return 'verified_path','Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.'
     if key.startswith(('controlnet_','lllite_','condition_','conditioning_mode','outpaint_')):
         if key in {'controlnet_type','controlnet_pretrained_path','lllite_rank','lllite_conditioning_channels'}:
-            return 'conditional_control','Native image-token Control artifact only; prepared paired RGB, aligned resize, no disk latent cache. Equipped residual U-Net topology is inherited and bound in artifacts; parent-token Control is refused. Shared dataset/resume/preview and official packed GPU updates exercised.'
+            return 'conditional_control','Native image-token Control artifact only; prepared paired RGB, aligned resize, no disk latent cache. Equipped residual U-Net topology is inherited and bound in artifacts; parent-token Control also inherits its equipped frozen IO. Shared dataset/resume/preview and official packed GPU updates exercised.'
         if key=='controlnet_init_from_unet':return 'not_applicable','Native lightweight Control uses zero-initialized residuals; this SD Standard-ControlNet copy switch has no native source layers.'
         if key in {'conditioning_mode','condition_cache_mode'}:
             return 'fixed_native','Control accepts prepared paired RGB in preprocessor/on_the_fly mode; automated preprocessors and outpaint conditioning remain refused.'

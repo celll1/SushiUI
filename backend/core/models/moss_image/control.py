@@ -18,8 +18,6 @@ class MossImageControl(nn.Module):
         self.native_config={key:config[key] for key in CONFIG_FIELDS}
         from .residual_unet import validate_topology_identity
         self.topology=None if topology is None else validate_topology_identity(topology,config)
-        if self.topology and self.topology.get('parent_grid'):
-            raise ValueError('MOSS parent-token Control is not accepted yet')
         self.rank=D['lllite_rank'] if rank is None else rank
         self.conditioning_channels=D['lllite_conditioning_channels'] if conditioning_channels is None else conditioning_channels
         if any(type(value) is not int or value<1 for value in (self.rank,self.conditioning_channels)):

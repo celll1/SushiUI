@@ -347,3 +347,46 @@ paths are retained. Control inherits its selected checkpoint, so the topology
 editor remains limited to LoRA/Full; the Control help text explains the equipped
 checkpoint requirement. Four TS/TSX files transpile syntactically; owner-run build,
 semantic type-check and interactive acceptance remain pending.
+
+
+## Equipped parent-token Control
+
+Control can now inherit a native-codec parent-token Full checkpoint. The IO,
+phase parameters and DiT remain frozen; Control owns its condition encoder and
+image residuals. The existing `moss-image-control-unet-v1` format binds the entire
+parent recipe, with the same exact-base requirement for continuation. Creating
+parent IO or editing its recipe during Control training remains refused, as do
+parent LoRA/ReLoRA, hybrid modules and replacement codecs.
+
+The shared residual runtime now supplies optional current `prefix`, `height` and
+`width` keywords only to callbacks that declare them. Height includes grouped
+frames on grouped streams. This replaces MOSS's tuple-context workaround: RoPE
+stays in its native tensor form for parent transport, while Control resizes
+condition features to the actual lifted/coarse grid. Nested teacher replay also
+receives the restored parent grid. Existing three-argument callbacks remain
+valid. A nested two-region oracle asserts every block's grid during coarse
+execution and both teacher replays; shared native-port regression tests cover
+other architecture callbacks.
+
+MOSS tests exercise a nonzero learned fine-input branch, two different text
+lengths per batch, both checkpoint settings, actual condition-dependent updates,
+zero-strength identity, unchanged DiT/parent IO and strict saved topology. Public
+POST/GET/PUT and YAML handling, generation preparation/discovery and ordinary/
+MNT2-GAS4 paired-data continuation/previews also cover equipped parent profiles.
+
+The bounded CUDA probe passes6 core and4 shared trainer cases in23.187s with
+peak allocated24,337,408 bytes. Owner generation/training was idle before and
+after. The probe uses tiny real native modules and does not establish
+large official-weight performance, convergence or conditioning quality. See
+data/moss_parent_control_cuda_2026-10.json（非公開証跡）
+and `tools/probe_moss_image_unet_control_gpu.py`.
+
+The frontend retains automatic checkpoint inheritance, existing error/cancel
+paths and schema defaults; its explanatory text now includes parent profiles.
+Four TS/TSX syntax transpiles pass. Owner build/type-check remains pending.
+
+
+Latest selected CPU regression:475 cases plus6 subtests pass, including shared
+nested runtime and native preservation ports. Changed Python files compile and
+actual API/trainer/runtime imports complete without CUDA initialization. Existing
+14 Node tests pass; frontend changes also pass syntax transpilation only.

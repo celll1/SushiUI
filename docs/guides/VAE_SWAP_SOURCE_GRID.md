@@ -161,3 +161,8 @@ opt-in tiny Anima/Flux2 CUDA update/round-trip probe. These are wiring and
 initial-preservation checks, not full-weight quality or convergence acceptance.
 The [implementation audit](../audits/VAE_SWAP_SOURCE_GRID_20261017.md) records
 the test totals, CUDA results and remaining acceptance boundary.
+The [Anima before/after audit](../audits/VAE_SWAP_COMMONIZATION_PARITY_20261017.md)
+records bit-identical real-weight predictions and generations for the saved v2
+swap, parent lift and production U-Net across the commonization commit. That
+comparison retains the trained refiner; it does not establish equivalence of a
+fresh v3 source-grid initialization to the earlier parent-lift initialization.

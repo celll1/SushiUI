@@ -38,3 +38,15 @@ test('MOSS checkpoint count preserves zero, partial counts and inherited presets
   assert.match(form, /Checkpointed MOSS joint blocks/);
   assert.match(form, /disabled=\{params\.gradient_checkpointing === false\}/);
 });
+
+
+test('served preview choices stay independent of the loaded model sampler list', () => {
+  const available=[{id:'euler',name:'Euler'}];
+  const options=params.trainingSampleOptions(['euler','heun'],available,'ddim');
+  assert.deepEqual(Array.from(options,value=>value.id),['ddim','euler','heun']);
+  assert.equal(options[0].unsupported,true);
+  assert.equal(options[2].unsupported,false);
+  assert.equal(options[2].name,'heun');
+  assert.deepEqual(available,[{id:'euler',name:'Euler'}]);
+  assert.equal(params.trainingSampleOptions(undefined,available,'euler')[0].name,'Euler');
+});

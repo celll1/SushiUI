@@ -790,3 +790,6 @@ Full and ordinary LoRA structural payloads, plus equipped Control inheritance.
 Hybrid ReLoRA and official-weight hybrid quality remain pending. The mutable
 streaming follow-up in the hybrid audit supports GPU/CPU saved skips for Full,
 ordinary LoRA and equipped Control; replay/EMA/H2D-only modes remain refused.
+
+
+Follow-up: [2026-10-17 flow sampling acceptance](MOSS_IMAGE_SAMPLING_2026_10.md) supersedes the earlier Euler-only sampling boundary.

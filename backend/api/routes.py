@@ -10720,7 +10720,9 @@ async def get_samplers():
     """Get samplers compatible with the currently loaded model."""
     try:
         if getattr(pipeline_manager,"is_moss_image_model",False):
-            return {"samplers": [{"id": "euler", "name": "Euler (MOSS native flow)"}], "is_flow_matching": True}
+            from core.models.moss_image.sampling import SAMPLERS
+            from core.inference.schedulers import SAMPLER_NAMES
+            return {"samplers": [{"id": name,"name": SAMPLER_NAMES[name]+" (MOSS flow)"} for name in SAMPLERS], "is_flow_matching": True}
         # Check if current model is Flow Matching (Z-Image, FLUX.2)
         is_flow_matching = (
             pipeline_manager.is_zimage_model or

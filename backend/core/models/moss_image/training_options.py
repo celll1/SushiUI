@@ -157,7 +157,9 @@ def preflight_training(config,*,method):
     length=config.get('moss_image_max_sequence_length',D['moss_image_max_sequence_length'])
     if type(length) is not int or not 1<=length<=4096:raise ValueError('MOSS text budget must be an integer in [1,4096]')
     if config.get('sample_every',0) or config.get('sample_every_n_steps',0):
-        for key in ('sample_sampler','sample_schedule_type','sample_cfg_schedule_type','sample_cfg_schedule_min',
+        from .sampling import validate_sampling,training_schedule
+        validate_sampling(config.get('sample_sampler',D['sample_sampler']),training_schedule(config.get('sample_schedule_type',D['sample_schedule_type'])))
+        for key in ('sample_cfg_schedule_type','sample_cfg_schedule_min',
                     'sample_cfg_schedule_max','sample_cfg_schedule_power','sample_cfg_rescale_snr_alpha',
                     'sample_dynamic_threshold_percentile','sample_dynamic_threshold_mimic_scale','sample_nag_enable'):
             if config.get(key,D[key])!=D[key]:raise ValueError(f'MOSS training preview does not implement {key}')

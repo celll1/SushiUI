@@ -116,7 +116,8 @@ def test_detection_schema_defaults_transport_and_sampler(manager,tmp_path,monkey
         assert json.loads(inspect.signature(function).parameters['moss_image_options'].default.default)==MOSS_IMAGE_OPTIONS
     monkeypatch.setattr(routes,'pipeline_manager',manager)
     result=get_json('/api/v1/samplers')
-    assert [item['id'] for item in result['samplers']]==['euler']
+    from core.models.moss_image.sampling import SAMPLERS
+    assert [item['id'] for item in result['samplers']]==list(SAMPLERS)
     assert result['is_flow_matching']
     assert routes._parse_moss_image_options({'shift':3.},arch='moss_image')['shift']==3.
     with pytest.raises(Exception,match='MOSS options require'):

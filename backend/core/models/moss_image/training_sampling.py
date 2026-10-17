@@ -16,8 +16,9 @@ def generate_sample(trainer, ctx):
     control=getattr(trainer,'controlnet',None)
     if ctx.reference_image_path or (ctx.condition_image_path and control is None):
         raise ValueError('MOSS training previews do not accept reference/control images')
-    if ctx.sampler != 'euler' or ctx.schedule_type != TRAINING_DEFAULTS['sample_schedule_type']:
-        raise ValueError('MOSS training previews require Euler and the native schedule')
+    from .sampling import validate_sampling,training_schedule
+    schedule=training_schedule(ctx.schedule_type)
+    validate_sampling(ctx.sampler,schedule)
     for key in ('cfg_schedule_type','cfg_schedule_min','cfg_schedule_max','cfg_schedule_power',
                 'cfg_rescale_snr_alpha','dynamic_threshold_percentile','dynamic_threshold_mimic_scale',
                 'nag_enable','nag_scale','nag_tau','nag_alpha','nag_sigma_end','nag_negative_prompt'):
@@ -65,18 +66,22 @@ def generate_sample(trainer, ctx):
             options=dict(MOSS_IMAGE_OPTIONS)
             options['uncond_skip_layers']=[i for i in options['uncond_skip_layers'] if i<len(trainer.transformer.layers)]
             precision=torch.autocast(device_type=device.type,dtype=trainer.training_dtype,cache_enabled=False) if trainer.mixed_precision else nullcontext()
+            actual=dict(requested_schedule_type=ctx.schedule_type,seed=ctx.seed,ancestral_seed=ctx.seed,width=width,height=height)
             with precision:
                 latent=sample_latents(trainer.transformer,MOSSImageScheduler(shift=options['shift']),
                     positive.to(device),positive_mask.to(device),negative=None if negative is None else negative.to(device),
                     negative_mask=None if negative_mask is None else negative_mask.to(device),
                     height=height,width=width,steps=ctx.num_inference_steps,cfg=ctx.guidance_scale,
+                    sampler=ctx.sampler,schedule_type=schedule,receipt=actual,ancestral_generator=torch.Generator('cpu').manual_seed(ctx.seed),
                     generator=torch.Generator('cpu').manual_seed(ctx.seed),uncond_skip_layers=options['uncond_skip_layers'],
                     slg_layers=options['slg_layers'],slg_scale=options['slg_scale'],slg_start=options['slg_start'],
                     slg_stop=options['slg_stop'],progress=progress,cancel_check=cancelled,**extra)
             move_component(trainer.transformer,'cpu');trainer.vae.to(device)
             decoded=decode_latents(trainer.vae,latent).float().clamp(-1,1)
             pixels=((decoded[0]+1)*127.5).round().byte().permute(1,2,0).cpu().numpy()
-            return Image.fromarray(np.asarray(pixels))
+            image=Image.fromarray(np.asarray(pixels))
+            image._moss_sampling_actual=actual
+            return image
     finally:
         failures=[]
         for module,original_device in zip(modules,devices):

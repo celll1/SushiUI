@@ -86,6 +86,11 @@ class MossImageArchHandler(ArchHandler):
 
     wires_sample_step_progress=True
 
+    def sample_metadata(self,trainer,sample):
+        import json
+        actual=getattr(sample,'_moss_sampling_actual',None)
+        return {} if actual is None else {'moss_image_sampling_actual':json.dumps(actual,sort_keys=True)}
+
     def sample(self,trainer,sample_ctx):
         from core.training.ops import moss_image_ops
         return moss_image_ops.generate_sample(trainer,sample_ctx,step_progress_callback=sample_ctx.step_progress_callback)

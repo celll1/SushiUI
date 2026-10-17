@@ -357,3 +357,12 @@ export function presetConfigToParams(config: Record<string, any>): Record<string
   }
   return incoming;
 }
+
+
+export function trainingSampleOptions(choices: string[] | undefined, values: { id: string; name: string }[], selected: string) {
+  const options = (choices ?? values.map(value => value.id)).map(id => ({
+    id, name: values.find(value => value.id === id)?.name ?? id, unsupported: false,
+  }));
+  if (choices && !choices.includes(selected)) options.unshift({ id: selected, name: `${selected} (unsupported)`, unsupported: true });
+  return options;
+}

@@ -408,6 +408,9 @@ for _concept_arch, _concept_support in CONCEPT_ORDER_SUPPORT.items():
 TRAINING_SAMPLE_SUPPORTED_PARAMS: Dict[str, List[str]] = {
     arch: [] for arch in TRAINING_DECLARED_ARCHS
 }
+from core.models.moss_image.sampling import SAMPLERS as MOSS_SAMPLERS,SCHEDULES as MOSS_SCHEDULES
+TRAINING_SAMPLE_CHOICES={"moss_image":{"sample_sampler":list(MOSS_SAMPLERS),"sample_schedule_type":list(dict.fromkeys((TRAINING_DEFAULTS["sample_schedule_type"],*MOSS_SCHEDULES)))}}
+TRAINING_SAMPLE_SUPPORTED_PARAMS["moss_image"]=["sample_sampler","sample_schedule_type"]
 for _arch in ("sd15", "sdxl"):
     TRAINING_SAMPLE_SUPPORTED_PARAMS[_arch] = [
         "sample_sampler", "sample_schedule_type",
@@ -495,7 +498,7 @@ def training_sample_key_supported(arch: Optional[str], key: str) -> bool:
 # Supported sample paths whose output contract is narrower than the image
 # preview section suggests.
 TRAINING_SAMPLE_NOTES: Dict[str, str] = {
-    "moss_image": "Native shifted nearest-grid Euler, CFG and negative-branch block skipping. Control training previews consume paired condition images; LoRA/Full previews honor native U-Net gates. Equipped residual and parent-token U-Net Control require matching saved topology. Reference images and other sample samplers are refused. Preview restores residency, training modes and RNG. Native VAE executes in FP32.",
+    "moss_image": "Native-grid Euler plus flow Euler a, Heun, DPM++ 2M, DPM++ SDE and UniPC; uniform/Karras/exponential grids (preview sgm_uniform aliases native uniform), CFG and negative-branch block skipping. Control training previews consume paired condition images; LoRA/Full previews honor native U-Net gates. Equipped residual and parent-token U-Net Control require matching saved topology. Reference images and epsilon-only samplers remain unconnected. Preview stochastic noise uses an independent generator derived from the sample seed. Preview restores residency, training modes and RNG. Native VAE executes in FP32.",
     "ideogram4": "Native resolution-aware logit-normal Euler sampling with separate conditional/unconditional DiTs. Negative prompts, NAG and reference/condition images are refused. Supports plain and weight-only FP8/NF4 components, including mixed-dtype LoRA. Small native GPU tests cover VAE swap, U-net and mutable block swap; official full-weight quality and throughput acceptance remain pending.",
     "ltx2": (
         "LTX-2.3 generates a fixed 9-frame validation clip, saves only its "

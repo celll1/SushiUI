@@ -100,7 +100,7 @@ def test_gated_teacher_swap_refuses_before_allocating():
 @pytest.mark.skipif(not torch.cuda.is_available(),reason='actual CUDA trainer integration')
 @pytest.mark.parametrize('method,profile',[('full','native'),('lora','native'),('controlnet','native'),('relora','native'),
     ('full','parent'),('lora','parent'),('controlnet','parent'),('relora','parent'),('full','residual'),('lora','residual'),('controlnet','residual'),('lora','packed'),('full','pinned'),('full','swap'),('lora','adamw8bit'),('full','adamw8bit_ringbuffer'),('lora','lion8bit_ringbuffer')])
-def test_cuda_shared_training_preview_save_and_resume(tmp_path,method,profile,optimizer_override=None,pinned_override=None,storage='gpu'):
+def test_cuda_shared_training_preview_save_and_resume(tmp_path,method,profile,optimizer_override=None,pinned_override=None,storage='gpu',preview_sampler=None,preview_schedule=None):
     from moss_image_training_public_test import package,topology
     from moss_image_parent_grid_test import parent_spec
     from core.models.moss_image.residual_unet import restore_topology,native_config,model_topology_metadata
@@ -158,12 +158,21 @@ def test_cuda_shared_training_preview_save_and_resume(tmp_path,method,profile,op
         sample_every_n_steps=1,sample_prompts=[{'positive':'a cat'}],sample_width=32,sample_height=32,
         sample_steps=2,sample_guidance_scale=1.,enable_bucketing=False,base_resolutions=[32],
         optimizer_type=optimizer,latent_encoding_mode='swap_onthefly',text_encoding_mode='swap_onthefly')
+    if preview_sampler is not None:
+        options['train_config'].update(sample_sampler=preview_sampler,sample_schedule_type=preview_schedule)
+        values.update(sample_sampler=preview_sampler,sample_schedule_type=preview_schedule)
     trainer=owner();conductor=trainer.layer_offload_conductor
     assert conductor is not None
     trainer.train([data],**values)
     conductor.flush();assert not conductor.engine.active
     assert list(trainer.output_dir.glob('*step_000001.safetensors'))
     assert list((trainer.output_dir/'samples').glob('*.webp'))
+    if preview_sampler is not None:
+        from api.training_media import cached_sample_params
+        saved=cached_sample_params(next((trainer.output_dir/'samples').glob('*.webp')))
+        actual=json.loads(saved['moss_image_sampling_actual'])
+        assert actual['sampler']==preview_sampler and actual['schedule_type']==preview_schedule
+        assert actual['model_evaluations']==(3 if preview_sampler=='heun' else 2)
     resumed=owner('latest');resumed_conductor=resumed.layer_offload_conductor
     assert resumed_conductor is not None
     resumed.train([data],**dict(values,total_steps=2,resume_from_checkpoint='latest'))

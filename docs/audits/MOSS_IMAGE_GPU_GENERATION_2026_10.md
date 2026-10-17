@@ -84,3 +84,6 @@ and the real API/training modules import with CUDA initialization stubbed.
 Frontend types, API controls, depth changes, cancellation/error paths and adapter
 cleanup were statically reviewed. Owner build/type-check and live REST/UI
 acceptance remain pending. No server was started or restarted.
+
+
+Follow-up: [2026-10-17 flow sampling acceptance](MOSS_IMAGE_SAMPLING_2026_10.md) supersedes the earlier Euler-only sampling boundary.

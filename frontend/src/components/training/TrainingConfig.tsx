@@ -19,6 +19,7 @@ import VaeSwapSourceSelector from "./VaeSwapSourceSelector";
 import DanbooruAugmentationSection from "./DanbooruAugmentationSection";
 import { formatCacheBytes } from "../dataset/LatentCacheRow";
 import {
+  trainingSampleOptions,
   PARAM_KEYS,
   PRESET_EXCLUDED_KEYS,
   PRESET_CLEARABLE_NUMERIC_KEYS,
@@ -692,6 +693,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const repaUnsupported = unsupportedTrainingFeature("repa");
   const trainingSamplesUnsupported = unsupportedTrainingFeature("training_samples");
   const trainingSampleArch = getModelArchitecture(baseModelPath);
+  const sampleChoices = archCapabilities?.training_sample_choices?.[trainingSampleArch ?? ""];
+  const samplerOptions = trainingSampleOptions(sampleChoices?.sample_sampler, samplers, sampleSampler);
+  const scheduleOptions = trainingSampleOptions(sampleChoices?.sample_schedule_type, scheduleTypes, sampleScheduleType);
   const sampleSamplerSupported = trainingSampleParameterSupported(
     archCapabilities, trainingSampleArch, "sample_sampler");
   const sampleScheduleSupported = trainingSampleParameterSupported(
@@ -8647,8 +8651,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 onChange={(e) => updateParam("sample_sampler", e.target.value)}
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               >
-                {samplers.map((sampler) => (
-                  <option key={sampler.id} value={sampler.id}>
+                {samplerOptions.map((sampler) => (
+                  <option key={sampler.id} value={sampler.id} disabled={sampler.unsupported}>
                     {sampler.name}
                   </option>
                 ))}
@@ -8661,8 +8665,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 onChange={(e) => updateParam("sample_schedule_type", e.target.value)}
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               >
-                {scheduleTypes.map((scheduleType) => (
-                  <option key={scheduleType.id} value={scheduleType.id}>
+                {scheduleOptions.map((scheduleType) => (
+                  <option key={scheduleType.id} value={scheduleType.id} disabled={scheduleType.unsupported}>
                     {scheduleType.name}
                   </option>
                 ))}

@@ -1,0 +1,42 @@
+# MOSS flow sampling acceptance — 2026-10-17
+
+Generation and training previews now implement Euler, Euler ancestral, Heun,
+DPM++ 2M, DPM++ SDE and UniPC in native flow coordinates. Uniform preserves the
+vendor schedule; Karras (rho 7) and exponential preserve its endpoints, snap to
+the native training grid and deduplicate timesteps. Preview `sgm_uniform` is an
+explicit alias for native uniform, preserving the shared default.
+
+DPM solvers use diffusers flow-prediction kernels. Sigma-one startup uses an
+order-one warmup before finite-history higher-order updates. Heun evaluates a
+second guided prediction except at the final zero-sigma endpoint. Stochastic
+solvers have separate per-image ancestral generators; deterministic solvers
+preserve the existing seed result. Receipts report actual sigmas, effective
+steps, solver and Transformer call count. Saved previews carry their own receipt.
+
+## Verification
+
+| Scope | Result | Evidence |
+| --- | --- | --- |
+| CPU MOSS/shared regression suite | 916 passed, 45 skipped, 6 subtests | Local `tmp/moss_sampling_final_cpu.log` |
+| CUDA analytic oracles and four production operations, six solvers × three grids | 180 passed | receipt（非公開証跡） |
+| CUDA mutable Full hybrid training, saved previews and exact resume, six × three | 18 passed | receipt（非公開証跡） |
+| CUDA native Euler bitwise parity across CFG/SLG combinations | 6 passed | receipt（非公開証跡） |
+| Official packed SFT, 512px, 20 steps, Heun/Karras, Flash, 32-block streaming | 121.078 seconds; peak allocated 9,922,159,104 bytes; 78 model calls | receipt（非公開証跡） |
+| Frontend contract/helper tests | 17 passed; 10 source files syntax-transpiled | Owner build/typecheck pending |
+
+The official output was visually inspected: the requested fox on snow is visible.
+This is one generation acceptance example, not a broad image-quality evaluation.
+GPU tests checked the owner's generation/training were idle before and after;
+no server was started or restarted. CPU imports stub CUDA initialization.
+
+## Remaining boundaries
+
+DPM2/DPM2 ancestral and epsilon/VP-oriented schedulers still require a flow
+coordinate port and numerical acceptance. Unsupported training selections remain
+visible and disabled in the UI; available choices come from the selected training
+architecture rather than whichever inference model happens to be loaded.
+Public generation batch persistence is being audited separately; standalone GPU
+receipts do not establish live REST or owner UI acceptance.
+
+The per-option implementation census remains
+[data/moss_training_options_2026-10.md](data/moss_training_options_2026-10.md).

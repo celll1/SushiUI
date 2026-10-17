@@ -920,6 +920,9 @@ class ArchHandler(ABC):
         Returns (loss, pred_loss, recon_loss) — identical contract to today."""
         raise NotImplementedError
 
+    def sample_metadata(self, trainer, sample):
+        return {}
+
     @abstractmethod
     def sample(self, trainer, sample_ctx: SampleContext):
         """Was ``_generate_sample_<arch>`` / ``generate_sample``

@@ -1,4 +1,4 @@
-"""MOSS FP32 Euler/CFG runtime with shared cancellation and RGB-edit latent masks."""
+"""MOSS FP32 flow/CFG runtime with shared cancellation and RGB-edit latent masks."""
 from __future__ import annotations
 
 import math
@@ -13,7 +13,13 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
                    height, width, steps, cfg, generator, uncond_skip_layers,
                    slg_layers, slg_scale, slg_start, slg_stop, source=None,
                    strength=None, mask=None, progress=None, cancel_check=None, before_step=None,
-                   control=None,control_images=None,control_strength=1.0):
+                   control=None,control_images=None,control_strength=1.0,
+                   sampler=None,schedule_type=None,ancestral_generator=None,receipt=None):
+    from api.param_defaults import GENERATION_DEFAULTS as D
+    from .sampling import validate_sampling,prepare_schedule,make_solver
+    sampler=D['sampler'] if sampler is None else sampler
+    schedule_type=D['schedule_type'] if schedule_type is None else schedule_type
+    validate_sampling(sampler,schedule_type)
     from .vae_alignment import latent_geometry
     channels,stride=latent_geometry(model)
     if any(type(value) is not int or value < 1 for value in (height,width,steps)) or height%stride or width%stride:
@@ -49,32 +55,62 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
     elif mask is not None or strength is not None:
         raise ValueError('MOSS mask/strength requires source latents')
     noise=randn_tensor(shape,generator=generator,device=device,dtype=torch.float32)
-    scheduler.set_timesteps(steps,device=device)
+    prepare_schedule(scheduler,steps,device,schedule_type)
     start=0 if source is None else min(len(scheduler.timesteps)-1,int(len(scheduler.timesteps)*(1-strength)))
     times=scheduler.timesteps[start:]
     sigmas=scheduler.sigmas[start:]
     if start:
         scheduler.set_begin_index(start)
     latents=noise if source is None else (1-sigmas[0])*source+sigmas[0]*noise
-    for index,time in enumerate(times):
-        cancel_check()
-        if before_step is not None:before_step(index,len(times))
-        fraction=(start+index)/len(scheduler.timesteps)
-        active=slg_start<=fraction<slg_stop
+    solver=make_solver(scheduler,sampler,start)
+    step_generator=generator if ancestral_generator is None else ancestral_generator
+    evaluations=0
+    if receipt is not None:receipt.update(sampler=sampler,solver=type(solver).__name__ if solver is not None else ('MOSS Heun' if sampler=='heun' else 'MOSS stochastic Euler' if sampler=='euler_a' else type(scheduler).__name__),schedule_type=schedule_type,effective_steps=len(times),start_index=start,sigmas=scheduler.sigmas.detach().cpu().tolist(),model_evaluations=0)
+    def predict(latents,time,active):
+        nonlocal evaluations
+        evaluations+=1
         conditional=model(latents,time,positive,positive_mask,**control_kwargs).sample.float()
         prediction=conditional
         if cfg!=1:
+            evaluations+=1
             skipped=uncond_skip_layers if active else ()
             null=model(latents,time,negative,negative_mask,skip_layers=skipped,**control_kwargs).sample.float()
             prediction=null+cfg*(conditional-null)
         if slg_layers and slg_scale>0 and active:
+            evaluations+=1
             skipped=model(latents,time,positive,positive_mask,skip_layers=slg_layers,**control_kwargs).sample.float()
             if cfg==1:prediction=skipped
             prediction=prediction+slg_scale*(conditional-skipped)
         if not torch.isfinite(prediction).all():
             raise ValueError('MOSS denoising prediction is nonfinite')
+        if receipt is not None:receipt['model_evaluations']=evaluations
+        return prediction
+    for index,time in enumerate(times):
+        cancel_check()
+        if before_step is not None:before_step(index,len(times))
+        fraction=(start+index)/len(scheduler.timesteps)
+        active=slg_start<=fraction<slg_stop
+        prediction=predict(latents,time,active)
         clean=latents-sigmas[index]*prediction
-        latents=scheduler.step(prediction,time,latents,return_dict=False)[0].float()
+        if sampler=='euler_a':
+            fresh=randn_tensor(shape,generator=step_generator,device=device,dtype=torch.float32)
+            latents=(1-sigmas[index+1])*clean+sigmas[index+1]*fresh
+        elif sampler=='heun' and sigmas[index+1]>0:
+            delta=sigmas[index+1]-sigmas[index]
+            trial=latents+delta*prediction
+            if source is not None and mask is not None:
+                original=(1-sigmas[index+1])*source+sigmas[index+1]*noise
+                trial=trial*mask+original*(1-mask)
+            cancel_check()
+            corrected=predict(trial,sigmas[index+1]*scheduler.config.num_train_timesteps,active)
+            latents=latents+delta*(prediction+corrected)*.5
+        elif sampler=='heun':latents=latents+(sigmas[index+1]-sigmas[index])*prediction
+        elif solver is not None:
+            kwargs=dict(generator=step_generator) if sampler=='dpmpp_sde' else {}
+            latents=solver.step(prediction,time,latents,return_dict=False,**kwargs)[0].float()
+            if sampler=='unipc' and start+index==0 and sigmas[index]==1:solver.lower_order_nums=0
+        else:latents=scheduler.step(prediction,time,latents,return_dict=False)[0].float()
+        if not torch.isfinite(latents).all():raise ValueError('MOSS solver produced nonfinite latents')
         if source is not None and mask is not None:
             original=(1-sigmas[index+1])*source+sigmas[index+1]*noise
             latents=latents*mask+original*(1-mask)

@@ -2201,6 +2201,7 @@ export interface ArchCapabilities {
   // list means the architecture uses fixed sampling internals.
   training_sample_supported_params?: Record<string, string[]>;
   training_sample_notes?: Record<string, string>;
+  training_sample_choices?: Record<string, Partial<Record<"sample_sampler" | "sample_schedule_type", string[]>>>;
   // Architecture id -> its user-facing spelling ("sensenova" -> "SenseNova
   // U1.5"), from the backend's ARCH_DISPLAY_NAMES. An id with no entry falls
   // back to the id, so a new architecture shows up (unprettified) rather than

@@ -4979,6 +4979,7 @@ paths:
     get:
       tags: [models]
       summary: List available samplers
+      description: MOSS returns its implemented flow algorithms (Euler, stochastic Euler, Heun, DPM++ 2M, DPM++ SDE, UniPC); no epsilon-only aliases are substituted.
       operationId: listSamplers
       responses:
         '200':
@@ -14316,6 +14317,18 @@ components:
             sensenova: [sample_cfg_schedule_type, sample_cfg_schedule_min, sample_cfg_schedule_max, sample_cfg_schedule_power, sensenova_sample_timestep_shift, sensenova_sample_img_cfg_scale, sensenova_sample_cfg_norm]
             sensenova_sdxl_chimera: [sample_cfg_schedule_type, sample_cfg_schedule_min, sample_cfg_schedule_max, sample_cfg_schedule_power, sensenova_sample_timestep_shift, sensenova_sample_cfg_norm]
             ltx2: []
+        training_sample_choices:
+          type: object
+          description: Architecture-specific selectable training-preview values, derived from the active sampler registry; absent architectures retain their existing choices.
+          additionalProperties:
+            type: object
+            additionalProperties:
+              type: array
+              items: {type: string}
+          example:
+            moss_image:
+              sample_sampler: [euler, euler_a, heun, dpmpp_2m, dpmpp_sde, unipc]
+              sample_schedule_type: [sgm_uniform, uniform, karras, exponential]
         training_sample_notes:
           type: object
           description: Architecture name -> user-facing note about a supported training-preview output contract.
@@ -15221,6 +15234,12 @@ components:
           default: uniform
           example: "karras"
           description: |
+            MOSS generation accepts uniform, karras and exponential. Uniform preserves
+            its native shifted nearest-training-grid schedule. The other schedules
+            interpolate the native shifted endpoints (Karras rho7 or logarithmic),
+            snap to the native training grid and deduplicate repeated sigmas.
+            MOSS refuses unknown schedule values and records effective grids/steps.
+
             Noise schedule for the SD1.5/SDXL sampling loop. The values served
             by `GET /schedule-types` are the implemented ones; any other value
             is accepted and treated as `uniform`.
@@ -15358,7 +15377,7 @@ components:
         moss_image_options:
           type: object
           additionalProperties: false
-          description: MOSS-Image native text budget, shifted nearest-grid Euler and skip guidance. Multipart transports encode this object as JSON. Nondefault values require MOSS-Image. Omitted members inherit schema-owned defaults.
+          description: MOSS-Image native text budget, shifted nearest-grid flow sampling and skip guidance. Euler/uniform preserves the native path; generation and previews additionally support Euler a, Heun, DPM++ 2M, DPM++ SDE and UniPC with Karras/exponential grids. Effective sigma grids, steps, model-call counts and per-image ancestral seeds are retained in moss_image_actual. Multipart transports encode this object as JSON. Nondefault values require MOSS-Image. Omitted members inherit schema-owned defaults.
           properties:
             max_sequence_length: {type: integer, minimum: 1, maximum: 4096, default: 4096}
             shift: {type: number, exclusiveMinimum: true, minimum: 0, default: 5.0}
@@ -26776,7 +26795,7 @@ components:
           example: 3
 
     TrainingRunCreateRequest:
-      description: MOSS-Image supports a validated first-N joint-block checkpoint count; null selects all native blocks and the global checkpoint switch takes precedence. MOSS-Image exposes native LoRA and full-parameter training, caption-bridge ownership, CFG-null and guidance losses, native Euler previews and residual U-Net topology. Unsupported features are refused before loading. Full training of ConvRot weights requires explicit materialization. Native-codec parent-token grids support Full training, previews and continuation; equipped parent profiles support LoRA/ReLoRA/Control inheritance and paired Full VAE swap supports calibrated native-codec bridges, bundled or hash-checked local codecs and strict restoration. New swaps require a native unequipped base and train_unet=true. Parent LoRA freezes equipped IO and exact continuation requires its original base hash. ReLoRA accepts a native or equipped-parent floating FP32 base and exports cumulative adapters; post-merge continuation requires its matching merged-base resume companion and optimizer/state files. Native Control training uses controlnet_type=lllite with paired aligned RGB images, resize bucketing, crop augmentation off and on-the-fly latent encoding. Control may inherit an equipped residual or parent-token U-Net checkpoint without topology edits; artifacts bind that topology. SD Control artifacts, outpaint conditioning and topology edits during Control training are refused.
+      description: MOSS-Image supports a validated first-N joint-block checkpoint count; null selects all native blocks and the global checkpoint switch takes precedence. MOSS-Image exposes native LoRA and full-parameter training, caption-bridge ownership, CFG-null and guidance losses, native and alternate flow-solver previews and residual U-Net topology. Unsupported features are refused before loading. Full training of ConvRot weights requires explicit materialization. Native-codec parent-token grids support Full training, previews and continuation; equipped parent profiles support LoRA/ReLoRA/Control inheritance and paired Full VAE swap supports calibrated native-codec bridges, bundled or hash-checked local codecs and strict restoration. New swaps require a native unequipped base and train_unet=true. Parent LoRA freezes equipped IO and exact continuation requires its original base hash. ReLoRA accepts a native or equipped-parent floating FP32 base and exports cumulative adapters; post-merge continuation requires its matching merged-base resume companion and optimizer/state files. Native Control training uses controlnet_type=lllite with paired aligned RGB images, resize bucketing, crop augmentation off and on-the-fly latent encoding. Control may inherit an equipped residual or parent-token U-Net checkpoint without topology edits; artifacts bind that topology. SD Control artifacts, outpaint conditioning and topology edits during Control training are refused.
       type: object
       required:
         - training_method
@@ -29677,11 +29696,11 @@ components:
         sample_sampler:
           type: 'string'
           default: 'euler'
-          description: Sampler used by SD1.5 and SDXL training previews. Other architectures use their architecture-specific sampler.
+          description: Sampler used by architecture-supported training previews. MOSS supports Euler, Euler a, Heun, DPM++ 2M, DPM++ SDE and UniPC; see training_sample_choices for the selectable registry.
         sample_schedule_type:
           type: 'string'
           default: 'sgm_uniform'
-          description: Timestep schedule requested for training previews; support is architecture-specific. Resolved by the same code as `GenerationParams.schedule_type`, so the 2026-09-09 change to `exponential` moves preview images for runs that select it.
+          description: MOSS previews accept uniform/Karras/exponential and retain sgm_uniform as a compatibility alias for native uniform. Per-image effective grids, counts and seed-derived ancestral generators are saved under moss_image_sampling_actual. Timestep schedule requested for training previews; support is architecture-specific. Resolved by the same code as `GenerationParams.schedule_type`, so the 2026-09-09 change to `exponential` moves preview images for runs that select it.
         sample_cfg_schedule_type:
           type: string
           default: constant

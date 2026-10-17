@@ -41,8 +41,9 @@ class MossImageMixin:
         except ValueError as exc:raise ValidationError(str(exc)) from exc
         self.current_attention_type=backend
         options=normalize_options(values['moss_image_options'],depth=len(model.layers))
-        if values['sampler']!='euler':raise ValidationError('MOSS currently accepts its native Euler sampler')
-        if values['schedule_type']!='uniform':raise ValidationError('MOSS uses its shifted nearest-training-grid schedule')
+        from core.models.moss_image.sampling import validate_sampling,STOCHASTIC
+        try:validate_sampling(values['sampler'],values['schedule_type'])
+        except ValueError as exc:raise ValidationError(str(exc)) from exc
         if values.get('ref_images'):
             raise ValidationError('MOSS reference generation integration is pending')
         width,height,batch,steps=(values[key] for key in ('width','height','batch_size','steps'))
@@ -53,6 +54,9 @@ class MossImageMixin:
         seed=values['seed']
         if type(seed) is not int or not -1<=seed<2**63:raise ValidationError('Invalid MOSS seed')
         if seed==-1:seed=random.SystemRandom().randrange(2**31)
+        ancestral=values['ancestral_seed']
+        if type(ancestral) is not int or not -1<=ancestral<2**63:raise ValidationError('Invalid MOSS ancestral seed')
+        ancestral=(random.SystemRandom().randrange(2**31) if ancestral==-1 else ancestral) if values['sampler'] in STOCHASTIC else seed
         cfg=values['cfg_scale']
         if isinstance(cfg,bool) or not isinstance(cfg,(int,float)) or not math.isfinite(cfg) or cfg<0:
             raise ValidationError('MOSS guidance must be finite and nonnegative')
@@ -67,14 +71,15 @@ class MossImageMixin:
             mask_image=mask_image.convert('L').resize((width,height),Image.Resampling.LANCZOS)
             if values['mask_blur']>0:mask_image=mask_image.filter(ImageFilter.GaussianBlur(values['mask_blur']))
         codec=self.moss_image_components.get('codec_identity') or self.moss_image_components.get('declared_vae')
-        params['moss_image_actual']=dict(options=options,sampler='euler',steps=steps,cfg_scale=cfg,attention_backend_requested=values['attention_type'],
+        params['moss_image_actual']=dict(options=options,sampler=values['sampler'],schedule_type=values['schedule_type'],steps=steps,cfg_scale=cfg,attention_backend_requested=values['attention_type'],
             provenance=self.moss_image_components.get('provenance'),
-            codec=codec.facts() if codec is not None else None,batch_seeds=[seed+i for i in range(batch)])
+            codec=codec.facts() if codec is not None else None,batch_seeds=[seed+i for i in range(batch)],
+            ancestral_seeds=[ancestral+i for i in range(batch)],sampling=dict(effective_steps=0,model_evaluations=0))
         def cancel():
             if getattr(self,'cancel_requested',False):raise RuntimeError('Generation cancelled by user')
         cancel()
         if init_image is not None and (strength==0 or (mask_image is not None and mask_image.getbbox() is None)):
-            return [init_image.copy() for _ in range(batch)],seed,seed
+            return [init_image.copy() for _ in range(batch)],seed,ancestral
         device=torch.device(self.device)
         components=self.moss_image_components
         te,vae=components['text_encoder'],components['vae']
@@ -157,6 +162,8 @@ class MossImageMixin:
                 if control is not None:control.set_step(index,total)
             extra={} if control is None else dict(control=control,control_images=control_images)
             latent=sample_latents(model,scheduler,positive,positive_mask,negative=negative,negative_mask=negative_mask,
+                sampler=values['sampler'],schedule_type=values['schedule_type'],
+                ancestral_generator=[torch.Generator('cpu').manual_seed(ancestral+i) for i in range(batch)],receipt=params['moss_image_actual']['sampling'],
                 height=height,width=width,steps=steps,cfg=cfg,generator=generators,
                 uncond_skip_layers=options['uncond_skip_layers'],slg_layers=options['slg_layers'],
                 slg_scale=options['slg_scale'],slg_start=options['slg_start'],slg_stop=options['slg_stop'],
@@ -170,7 +177,7 @@ class MossImageMixin:
             pixels=((decoded+1)*127.5).round().byte().permute(0,2,3,1).cpu().numpy()
             images=[Image.fromarray(value) for value in pixels]
             if mask_image is not None:images=[Image.composite(image,init_image,mask_image) for image in images]
-            return images,seed,seed
+            return images,seed,ancestral
         finally:
             cleanup=[finish_swap,session.release]
             if control is not None:cleanup.append(lambda:control.to('cpu'))

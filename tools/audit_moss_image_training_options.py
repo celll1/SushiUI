@@ -46,7 +46,7 @@ def classify(key):
     if key.startswith(('relora_','restart_warmup','optimizer_reset_strategy','optimizer_pruning_ratio')):
         return 'conditional_relora','Floating FP32 native or equipped residual-parent base and FP32 LoRA, no mixed precision, GAS1; hybrid structural payloads refused before weight loading; cumulative inference export; post-merge continuation needs the matching exact merged-base companion and optimizer/state files.'
     if key in {'sample_sampler','sample_schedule_type'}:
-        return 'fixed_native','Euler and native shifted nearest-grid schedule; alternate settings are refused when previews are armed.'
+        return 'conditional_sampling','Native Euler/uniform preserved; Euler a, Heun, DPM++ 2M/SDE and UniPC plus native-snapped Karras/exponential. Preview sgm_uniform aliases native uniform. Per-image grids/counts are saved; RNG is isolated. Other algorithms remain pending.'
     if key.startswith('sample_'):
         return 'pending_sample_option','Additional CFG/NAG/threshold controls are not connected; default/inactive values may be retained.'
     if key=='vae_dtype':return 'fixed_native','Upstream FLUX.2 VAE is loaded/executed in FP32; requested generic VAE dtype is not applied.'

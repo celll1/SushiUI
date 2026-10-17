@@ -14213,6 +14213,9 @@ class BaseTrainer(ABC):
         if reference_image_path:
             metadata.add_text("reference_image_path", reference_image_path)
         metadata.add_text("sample_settings_revision", str(getattr(self, "_live_sample_revision", 0)))
+        extra_metadata=getattr(getattr(self,"arch",None),"sample_metadata",None)
+        if extra_metadata is not None:
+            for key,value in extra_metadata(self,sample).items():metadata.add_text(key,value)
         if getattr(sample, "_ming_result_group", None) is not None:
             from core.models.ming_image_01.training_sampling import publish_training_sample
             from core.models.ming_image_01.residual_unet import model_topology_metadata

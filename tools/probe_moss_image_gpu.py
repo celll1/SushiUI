@@ -36,6 +36,7 @@ def main():
     parser.add_argument('--pinned-memory',action='store_true')
     parser.add_argument('--reference-receipt',type=Path)
     parser.add_argument('--attention-type')
+    parser.add_argument('--sampler');parser.add_argument('--schedule-type');parser.add_argument('--ancestral-seed',type=int)
     args=parser.parse_args()
     if bool(args.control)!=bool(args.control_image):raise ValueError('Supply both Control artifact and condition image')
     reference=json.loads(args.reference_receipt.read_text(encoding='utf-8')) if args.reference_receipt else None
@@ -75,6 +76,9 @@ def main():
     if args.block_swap_ring_size is not None:params['block_swap_ring_size']=args.block_swap_ring_size
     if args.pinned_memory:params['use_pinned_memory']=True
     if args.attention_type is not None:params['attention_type']=args.attention_type
+    if args.sampler is not None:params['sampler']=args.sampler
+    if args.schedule_type is not None:params['schedule_type']=args.schedule_type
+    if args.ancestral_seed is not None:params['ancestral_seed']=args.ancestral_seed
     if args.lora:params['loras']=[dict(path=str(args.lora.resolve()),strength=1.)]
     if args.control:
         from PIL import Image

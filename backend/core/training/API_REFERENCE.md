@@ -2042,3 +2042,18 @@ teacher replay remain refused with streaming. Hybrid ReLoRA and native-teacher
 fitting remain refused/unconnected; inherited hybrid ReLoRA is rejected before
 loading its weights. Generation block swap supports hybrid grids with correction modules
 resident. See `docs/audits/MOSS_IMAGE_HYBRID_2026_10.md`.
+
+
+MOSS generation and previews support Euler, stochastic Euler, Heun, DPM++ 2M,
+DPM++ SDE and UniPC on native/uniform, Karras-rho7 or exponential grids snapped
+to its training times. Standard Euler/uniform preserves the original path. The
+legacy preview `sgm_uniform` spelling aliases native uniform; no API default
+changes. Public sampler discovery and `training_sample_choices` serve the
+implemented registry; unknown choices are refused when previews are armed.
+Generation uses separate initial/ancestral per-image generators. Previews derive
+a separate ancestral generator from their sample seed and restore exposure RNG.
+`moss_image_actual.sampling` and preview `moss_image_sampling_actual` retain
+effective grids/steps, solver class and model-forward counts. Heun correctors
+share each logical step's LoRA/Control/skip-guidance settings and preserve masks
+at the intermediate stage. Alpha-zero startup guards retain finite DPM/UniPC
+history. See `docs/audits/MOSS_IMAGE_SAMPLING_2026_10.md`.

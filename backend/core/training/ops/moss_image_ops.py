@@ -118,6 +118,9 @@ def load_components(trainer):
         latent_channels=trainer.vae_latent_channels)
     from core.training.vae_swap import apply_latent_space
     apply_latent_space(trainer,components.get('declared_vae'))
+    if getattr(trainer,'vae_identity',None) is None and components.get('codec_identity') is not None:
+        trainer.vae_identity=components['codec_identity']
+        trainer.base_vae_identity=components['codec_identity']
     if components.get('declared_vae') is not None:
         from core.models.moss_image.vae_alignment import restore_run_topology_config
         restore_run_topology_config(trainer)

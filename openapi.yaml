@@ -27284,7 +27284,11 @@ components:
             consumed by A1111/ComfyUI, which require the `first_stage_model.*` VAE
             section), `false` for all other architectures (their loaders fall back to
             the default VAE resolution when the section is absent). An explicit
-            boolean always wins. Ignored for LoRA and for pixel-space MiniT2I (no VAE).
+            boolean always wins. MOSS native and swapped Full artifacts support embedded
+            codecs; native FLUX.2 payloads retain FP32/BN statistics and restore from
+            single or sharded checkpoints without the original VAE directory. The
+            text encoder remains external. Starting Full training from a native bundled
+            MOSS checkpoint requires true to retain the authoritative codec. Ignored for LoRA and for pixel-space MiniT2I (no VAE).
           example: null
         use_flash_attention:
           type: boolean

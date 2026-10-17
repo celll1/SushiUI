@@ -70,6 +70,16 @@ def preflight_training(config,*,method):
             from .relora import require_floating_artifact
             require_floating_artifact(path)
     path=config.get('base_model_path') or config.get('model_path')
+    if method=='full_finetune' and path:
+        from pathlib import Path
+        from api.param_defaults import resolve_bundle_vae
+        from .model import _package_files
+        from .codec_artifact import is_native_bundle
+        from core.models.common.single_file_format import read_metadata
+        from core.models.common.vae_source import read_vae_declaration
+        entry=_package_files(Path(path))[2]
+        if is_native_bundle(read_vae_declaration(read_metadata(str(entry)))) and not resolve_bundle_vae(config.get('bundle_vae'),'moss_image'):
+            raise ValueError('MOSS Full training from a bundled native codec requires bundle_vae=true')
     if method=='full_finetune' and path and not config.get('full_finetune_dequantize_int8_base'):
         from .relora import artifact_is_packed
         if artifact_is_packed(path):raise ValueError('MOSS full fine-tuning of ConvRot requires full_finetune_dequantize_int8_base=true')

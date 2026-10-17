@@ -21,7 +21,7 @@ class MossImageMixin:
             provenance=result.get('provenance'),prediction_type='velocity',noise_process='flow',
             main_blocks=len(result['transformer'].layers),
             packed_latent_channels=packed_channels,latent_pixel_stride=stride)
-        declared=result.get('declared_vae')
+        declared=result.get('codec_identity') or result.get('declared_vae')
         if declared is not None:
             self.current_model_info.update(vae_type=declared.family,vae_hash=declared.latent_hash,
                 vae_struct_native=bool(declared.struct_native),vae_identity_native=bool(declared.identity_native))
@@ -62,9 +62,10 @@ class MossImageMixin:
             if init_image is None or not isinstance(mask_image,Image.Image):raise ValidationError('MOSS inpaint requires an image/mask pair')
             mask_image=mask_image.convert('L').resize((width,height),Image.Resampling.LANCZOS)
             if values['mask_blur']>0:mask_image=mask_image.filter(ImageFilter.GaussianBlur(values['mask_blur']))
+        codec=self.moss_image_components.get('codec_identity') or self.moss_image_components.get('declared_vae')
         params['moss_image_actual']=dict(options=options,sampler='euler',steps=steps,cfg_scale=cfg,
             provenance=self.moss_image_components.get('provenance'),
-            codec=self.moss_image_components['declared_vae'].facts() if self.moss_image_components.get('declared_vae') is not None else None,batch_seeds=[seed+i for i in range(batch)])
+            codec=codec.facts() if codec is not None else None,batch_seeds=[seed+i for i in range(batch)])
         def cancel():
             if getattr(self,'cancel_requested',False):raise RuntimeError('Generation cancelled by user')
         cancel()

@@ -2000,5 +2000,8 @@ identity together; `bundle_vae` controls target-codec embedding versus a checked
 locator. Restoration and previews do not require the old native VAE directory.
 Legacy zero and swapping an already equipped base are refused. Existing aligned
 Full artifacts can be reused for Full/LoRA/ReLoRA/Control; codec-bound Control
-uses `moss-image-control-codec-v1`. Native Full export still uses a native VAE
-locator even when `bundle_vae=true`. Official-weight swap quality is unaccepted.
+uses `moss-image-control-codec-v1`. Native Full export also honors `bundle_vae`: embedded FP32 FLUX.2 weights and BN
+statistics restore without the old VAE directory, including sharded artifacts.
+Full training from a bundled native checkpoint requires `bundle_vae=true` to
+retain its codec. Production metadata retains the saved codec identity. Text encoders remain
+external. Official-weight swap quality is unaccepted.

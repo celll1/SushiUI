@@ -46,19 +46,26 @@ def component_paths(path, *, text_encoder_path=None, vae_path=None,require_nativ
 def load_components(path, *, torch_dtype=torch.bfloat16, text_encoder_path=None, vae_path=None):
     from core.models.common.vae_source import load_declared_latent_io
     declared=load_declared_latent_io(str(path),arch='moss_image',download=False) if Path(path).is_file() else None
-    if declared is not None and vae_path is not None:raise ValueError('A saved MOSS codec cannot be overridden')
-    paths=component_paths(path,text_encoder_path=text_encoder_path,vae_path=vae_path,require_native_vae=declared is None)
+    from core.models.common.single_file_format import read_metadata
+    from core.models.common.vae_source import read_vae_declaration
+    from .codec_artifact import is_native_bundle,load_native_bundle
+    codec=read_vae_declaration(read_metadata(str(path))) if Path(path).is_file() else {}
+    native_bundle=is_native_bundle(codec)
+    if (declared is not None or native_bundle) and vae_path is not None:raise ValueError('A saved MOSS codec cannot be overridden')
+    paths=component_paths(path,text_encoder_path=text_encoder_path,vae_path=vae_path,require_native_vae=declared is None and not native_bundle)
     transformer=load_transformer(paths['transformer'],dtype=torch_dtype)
     text_encoder=load_text_encoder(paths['text_encoder'],dtype=torch_dtype)
     tokenizer=AutoTokenizer.from_pretrained(str(paths['tokenizer']),local_files_only=True,trust_remote_code=False)
     pair=getattr(transformer,'vae_latent_bridge',None)
+    native_identity=None
     if declared is not None:
         if pair is None:raise ValueError('Saved MOSS codec is missing its alignment')
         from core.models.components.spatial_swap import restored_image_codec
         vae,declared=restored_image_codec(declared.load_module(torch_dtype=torch.float32),declared,pair.declaration)
     else:
         if pair is not None:raise ValueError('MOSS alignment is missing its saved codec')
-        vae=AutoencoderKLFlux2.from_pretrained(str(paths['vae']),torch_dtype=torch.float32,local_files_only=True).eval()
+        if native_bundle:vae,native_identity=load_native_bundle(path,codec)
+        else:vae=AutoencoderKLFlux2.from_pretrained(str(paths['vae']),torch_dtype=torch.float32,local_files_only=True).eval()
     if text_encoder.config.text_config.hidden_size!=transformer.config.text_dim:
         raise ValueError('MOSS text hidden width does not match the transformer')
     if declared is None and (vae.config.latent_channels*4!=transformer.config.latent_channels or len(vae.config.block_out_channels)!=4):
@@ -66,5 +73,5 @@ def load_components(path, *, torch_dtype=torch.bfloat16, text_encoder_path=None,
     manifest=paths['root']/'conversion_manifest.json'
     provenance=json.loads(manifest.read_text())['provenance'] if manifest.is_file() else None
     return dict(model_type='moss_image',transformer=transformer.eval(),text_encoder=text_encoder,
-                tokenizer=tokenizer,vae=vae,scheduler=MOSSImageScheduler(),provenance=provenance,declared_vae=declared,
+                tokenizer=tokenizer,vae=vae,scheduler=MOSSImageScheduler(),provenance=provenance,declared_vae=declared,codec_identity=declared or native_identity,
                 component_paths={key:str(value) for key,value in paths.items()})

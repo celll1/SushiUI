@@ -154,10 +154,14 @@ def load_transformer(path, *, dtype=torch.bfloat16, device="cpu"):
     from core.models.common.vae_source import read_vae_declaration
     alignment=read_declaration(metadata)
     codec=read_vae_declaration(metadata)
-    if (alignment is not None)!=bool(codec):
+    from .codec_artifact import is_native_bundle
+    native_bundle=is_native_bundle(codec)
+    if native_bundle and alignment is not None:raise ValueError('Native MOSS codec cannot carry alignment')
+    if not native_bundle and (alignment is not None)!=bool(codec):
         raise ValueError('MOSS saved codec and alignment declarations must appear together')
     embedded=[key for key in state if key.startswith('vae.')]
     if embedded and (not codec or not codec.get('embedded')):raise ValueError('Orphan MOSS embedded VAE tensors')
+    if codec.get('embedded') and not embedded:raise ValueError('MOSS embedded VAE tensors are missing')
     state={key:value for key,value in state.items() if not key.startswith('vae.')}
     install(model,alignment)
     restore_topology(model,read_checkpoint_metadata(metadata))

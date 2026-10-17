@@ -22,7 +22,7 @@ Qwen encoder training is refused. Packed Full requires the existing explicit
 materialization opt-in before loading. Native VAE stays FP32. Ordinary LoRA
 exports master factor precision; Full honors output dtype except native rotary
 and preservation constants. Full files retain strict configs and TE/VAE locator
-sidecars. Native Full retains external components; paired VAE swaps can embed the target codec as described in the latest acceptance section below.
+sidecars. Native and paired-swap Full artifacts can embed the codec as described in the latest acceptance sections below; text encoders remain external.
 
 The [generated census](data/moss_training_options_2026-10.md) covers404 top-level
 SSOT keys and444 rows including nested default values. JSON also lists candidate
@@ -584,9 +584,9 @@ together. `bundle_vae=true` embeds the inner replacement VAE; false retains its
 checked locator/hash. Restoration reads this declaration before assembling
 components, so neither variant needs the old native VAE directory. Loader checks
 reject missing bridge/parent weights, uncalibrated or nonfinite bridges, missing
-codec declarations and locator weight drift. The native Full writer still uses
-a native VAE locator even with `bundle_vae=true`; native embedding is a remaining
-option gap. The text encoder remains external in all these artifacts.
+codec declarations and locator weight drift. At this milestone the native Full writer still used
+a native VAE locator even with `bundle_vae=true`; the following native bundle
+section closes this option gap. The text encoder remains external in all these artifacts.
 
 Saved aligned Full models support subsequent LoRA, FP32 ReLoRA and paired RGB
 Control training and production generation. Adapter sessions receive common
@@ -633,3 +633,50 @@ compile and actual API/trainer/native imports complete without CUDA initializati
 The final method-specific experimental advisory and Full-only UI gate additionally
 pass53 registry/capability/public-training regression cases, including explicit
 non-Full, disabled-DiT and legacy-zero refusals.
+
+
+## Native Full VAE embedding
+
+`bundle_vae=true` now embeds the native FLUX.2 codec as well as replacement
+codecs. It uses the SSOT bundle resolver; the native default remains false.
+The writer records class/config, raw channel count, spatial8/temporal1 geometry,
+BN/pack2 normalization and a content hash, with original FP32 codec weights and
+BN buffers under `vae.`. Both single-file and sharded exports use the same
+component declaration. The text encoder/tokenizer remain external.
+
+The loader recognizes a native bundle separately from paired alignment. It
+checks class, channel/config agreement, geometry and weight hash, materializes
+the native codec, and keeps the native BN packing path without an alignment
+bridge. A declared embedded codec cannot be overridden by a different VAE path.
+Starting Full training from a bundled native codec requires `bundle_vae=true`
+so it cannot discard the only authoritative codec payload; this is checked
+before loading weights. Full and LoRA training receive the saved codec identity for caches; production
+model info and generation metadata include its latent hash and native flags.
+Ordinary native LoRA retains the common channel-only adapter declaration.
+
+`backend/tests/moss_image_native_bundle_test.py` passes10 CPU and10 CUDA cases.
+Two actual tiny Full runs cover single/sharded train/export/preview, removal of
+the original VAE directory, bitwise FP32/BN restoration, production generation,
+step2 continuation and inherited LoRA train/export/generate. Eight negative
+cases use otherwise resolvable artifacts and reject hash drift, changed weights,
+missing weights/payload/declaration, wrong normalization, channel declaration and
+class. This closes the native embedding gap recorded in the prior section.
+
+Run `tools/probe_moss_image_vae_swap_gpu.py --scope native_bundle --output <fresh-directory>`
+for the bounded CUDA probe. The
+receipt（非公開証跡） records9.157s,6 CUDA
+runtime/RNG captures, peak26,586,112 bytes allocated /31,457,280 reserved and
+owner generation/training idle before and after. These are tiny FP32 integration
+checks; official-weight Full artifact training/quality acceptance remains open.
+
+OpenAPI documents the existing bundle option's native MOSS behavior. No API
+parameter/default or frontend control was added. Static review confirms that
+the current Bundle VAE control and generic metadata JSON transport cover this
+path. Frontend build/type-check and interactive acceptance remain owner-run.
+The option census now has7 conditional VAE-swap rows and2 method-dependent
+export rows; its404 top-level keys /444 total rows are unchanged.
+
+Final regression including the bundle-retention preflight passes564 Python cases
+plus6 subtests, with changed-file compilation and actual API/trainer/native
+imports without CUDA initialization. The existing15 Node cases and OpenAPI YAML
+parse pass. Owner servers and the main checkout were not changed.

@@ -8,6 +8,7 @@ def main():
     sys.path[:0]=[str(root/'backend'),str(root/'backend/tests'),str(root/'tools')]
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output',type=Path,required=True)
+    parser.add_argument('--scope',choices=('swap','native_bundle'),default='swap')
     args=parser.parse_args()
     if args.output.exists():raise FileExistsError('Use a fresh output directory')
     from probe_moss_image_gpu import owner_state
@@ -35,11 +36,13 @@ def main():
         return value
     checkpoint_runtime.capture_runtime=capture
     torch.cuda.reset_peak_memory_stats();started=time.monotonic()
-    result=pytest.main(['-q',str(root/'backend/tests/moss_image_vae_swap_test.py'),'-k','not public_http','-x'])
-    receipt=dict(scope='tiny actual MOSS/Qwen/Flux2 to AutoencoderKL paired Full swaps: channel contraction/expansion, scale2/16, bundled/locator restoration without native VAE folder, previews and production generation, parent IO resume, MNT2/GAS4 pending gradients, inherited LoRA/ReLoRA/Control and strict corrupt artifact refusal; FP32; not official-weight quality acceptance',
+    testfile='moss_image_vae_swap_test.py' if args.scope=='swap' else 'moss_image_native_bundle_test.py'
+    result=pytest.main(['-q',str(root/'backend/tests'/testfile),'-k','not public_http','-x'])
+    receipt=dict(test_scope=args.scope,scope='tiny actual MOSS/Qwen/Flux2 to AutoencoderKL paired Full swaps: channel contraction/expansion, scale2/16, bundled/locator restoration without native VAE folder, previews and production generation, parent IO resume, MNT2/GAS4 pending gradients, inherited LoRA/ReLoRA/Control and strict corrupt artifact refusal; FP32; not official-weight quality acceptance',
         pytest_exit=result,runtime_captures=len(captures),cuda_rng_state_bytes=sorted(set(captures)),seconds=time.monotonic()-started,
         peak_allocated=torch.cuda.max_memory_allocated(),peak_reserved=torch.cuda.max_memory_reserved(),
         device=torch.cuda.get_device_name(),torch_version=torch.__version__,owner_before=before,owner_after=owner_state())
+    if args.scope=='native_bundle':receipt['scope']='tiny actual native MOSS Full single/sharded bundled Flux2 codec: BN/FP32 identity, train/preview/export/production generation/resume and inherited LoRA without original VAE directory, strict corrupt payload rejection; not official-weight acceptance'
     args.output.mkdir(parents=True)
     (args.output/'receipt.json').write_text(json.dumps(receipt,indent=2)+'\n',encoding='utf-8')
     print(json.dumps(receipt),flush=True)

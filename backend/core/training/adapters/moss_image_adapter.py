@@ -119,7 +119,13 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
         locators={key:str(Path(paths[key]).resolve()) for key in ('text_encoder','vae')}
         from core.training.vae_swap import swap_metadata
         swapped,bundled,codec_metadata=swap_metadata(self.trainer)
-        if not Path(locators['text_encoder']).is_dir() or swapped is None and not Path(locators['vae']).is_dir():
+        if swapped is None:
+            from api.param_defaults import resolve_bundle_vae
+            bundled=resolve_bundle_vae(getattr(self.trainer,'bundle_vae',None),'moss_image')
+            if bundled:
+                from core.models.moss_image.codec_artifact import native_metadata
+                codec_metadata=native_metadata(self.trainer.vae)
+        if not Path(locators['text_encoder']).is_dir() or swapped is None and not bundled and not Path(locators['vae']).is_dir():
             raise ValueError('MOSS full checkpoint requires resolvable local TE/VAE component locators')
         config={key:model.config[key] for key in CONFIG_FIELDS}
         metadata=dict(model_type='moss_image',moss_image_config=json.dumps(config),step=str(step),epoch=str(epoch),

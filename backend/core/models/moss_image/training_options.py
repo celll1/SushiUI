@@ -7,7 +7,7 @@ UNCONNECTED_FLAGS=('train_text_encoder','train_image_encoder','train_vision_enco
     'repa_enable','tread_enable','blockskip_enable','dit_partition_training_enabled',
     'dit_partition_global_adapter_enabled','qwen_partition_training_enabled',
     'qwen_partition_global_adapter_enabled','qwen_cfg_null_sigma_schedule',
-    'crop_decode_loss_enable','debug_latents','convergence_diagnostics_enable')
+    'debug_latents','convergence_diagnostics_enable')
 
 
 def artifact_topology(path):
@@ -127,6 +127,7 @@ def preflight_training(config,*,method):
         if resolve_vae_swap_source(config) and config.get('vae_swap_token_policy',D['vae_swap_token_policy'])=='preserve_nd':topology=None
         from .block_offload import validate_mutable_topology
         validate_mutable_topology(topology)
+    validate_crop_options(config)
     if config.get('regularization_type') not in (None,'','none'):
         raise ValueError('MOSS regularization losses are not connected')
     if config.get('vision_encoder_path'):raise ValueError('MOSS external vision conditioning is not connected')
@@ -198,3 +199,21 @@ def preflight_trainer(trainer,**overrides):
         values.update({key:getattr(trainer,key) for key in ('controlnet_type','conditioning_mode',
             'condition_cache_mode','condition_preprocessors')})
     preflight_training(dict(values,**overrides),method=method)
+
+
+
+def validate_crop_options(config):
+    enabled=config.get('crop_decode_loss_enable',D['crop_decode_loss_enable'])
+    if type(enabled) is not bool:raise ValueError('MOSS crop_decode_loss_enable must be boolean')
+    if not enabled:return
+    weight=config.get('crop_decode_loss_weight',D['crop_decode_loss_weight'])
+    if isinstance(weight,bool) or not isinstance(weight,(int,float)) or not math.isfinite(weight) or weight<0:
+        raise ValueError('MOSS crop decode weight must be finite and nonnegative')
+    for key,minimum in (('crop_decode_loss_margin_cells',0),('crop_decode_loss_out_cells',4)):
+        value=config.get(key,D[key])
+        if type(value) is not int or value<minimum:raise ValueError(f'MOSS {key} must be an integer >= {minimum}')
+    metric=config.get('crop_decode_loss_metric',D['crop_decode_loss_metric'])
+    if not isinstance(metric,str) or metric.strip().lower() not in ('mse','l1','lpips','ycbcr_dc'):
+        raise ValueError('MOSS crop decode metric must be mse, l1, lpips or ycbcr_dc')
+    from core.training.ops.crop_decode_loss import parse_snr_range
+    parse_snr_range(config.get('crop_decode_loss_snr_range',D['crop_decode_loss_snr_range']))

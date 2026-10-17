@@ -11,7 +11,7 @@ ROOT=Path(__file__).resolve().parents[1]
 FOREIGN=('anima_','lens_','ideogram4_','minit2i_','krea2_','yue2_','sensenova_','sdxl_','chimera_','ming_')
 BLOCKED=('blocks_to_swap','block_swap_','use_pinned_memory','num_optimizer_groups','repa_','tread_',
     'blockskip_','block_skip_','dit_partition_','qwen_partition_','qwen_convrot_','qwen_full_kv_',
-    'qwen_cfg_null_','crop_decode_loss_','debug_latents','qwen_debug_','convergence_diagnostics_',
+    'qwen_cfg_null_','debug_latents','qwen_debug_','convergence_diagnostics_',
     'regularization_type','snr_','energy_','latent_refiner','fp8_base_dtype','torch_compile',
     'train_text_encoder','train_image_encoder','train_vision_encoder','text_encoder_lr','text_encoder_1_lr',
     'text_encoder_2_lr','image_encoder_lr','vision_encoder','use_reference_images','gradient_routing_ve',
@@ -28,6 +28,8 @@ VERIFIED={'dit_gradient_checkpointing_blocks','moss_image_max_sequence_length','
 
 
 def classify(key):
+    if key.startswith('crop_decode_loss_'):
+        return 'conditional_crop_decode','All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Decoder may remain device-resident; quality/convergence and diagnostics are separate.'
     if key in {'adapter_algorithm','adapter_config','weight_decompose'}:
         return 'conditional_adapter','LoRA/LoHa/LoKr use the shared builder/codec on floating and frozen ConvRot bases; DoRA requires floating targets and training rejects packed bases before component loading. Saved magnitudes/factors, shared resume, inference and mutable swap are verified. LoKr factor/decompose_both have strict integer/boolean validation. Scalar training, DoHa/DoKr and nonordinary ReLoRA/Control/Full are refused.'
     if key=='block_swap_h2d_only':return 'pending_or_refused','MOSS mutable transfers require CPU writeback for updated block/adapters; frozen-base-only H2D streaming is not wired. Enablement is refused.'

@@ -2407,30 +2407,21 @@ def _repa_pixel_cache_entries(size: int) -> int:
 
 
 def crop_decode_loss_is_consumed(trainer, arch_name: str) -> bool:
-    """Whether this run's forward folds the crop-decode auxiliary loss in.
-
-    ControlNet training answers False on every architecture: its forward is
-    ``BaseTrainer.train_step_controlnet``, which never calls
-    ``compute_crop_decode_loss``. Otherwise the run's own ArchHandler decides,
-    via ``consumes_crop_decode_loss``; the registry is only the fallback for a
-    trainer that has not bound one yet.
-    """
-    if bool(getattr(trainer, "use_condition_images", False)):
-        return False
-    arch_handler = getattr(trainer, "arch", None)
+    """Whether this run's actual training forward folds crop-decode loss in."""
+    arch_handler=getattr(trainer,'arch',None)
     if arch_handler is None:
         from core.training.arch import ARCH_REGISTRY
-        arch_handler = ARCH_REGISTRY.get(arch_name)
-    return bool(getattr(arch_handler, "consumes_crop_decode_loss", False))
+        arch_handler=ARCH_REGISTRY.get(arch_name)
+    if bool(getattr(trainer,'use_condition_images',False)) and not getattr(arch_handler,'consumes_control_crop_decode_loss',False):
+        return False
+    return bool(getattr(arch_handler,'consumes_crop_decode_loss',False))
 
 
 def predicted_latent_is_supplied(trainer, arch_name: str) -> bool:
     """Whether this run's forward reaches the producer of the diagnostics' x_0.
 
-    Same shape and same ControlNet caveat as ``crop_decode_loss_is_consumed``:
-    ``train_step_controlnet`` never calls ``compute_crop_decode_loss``, which is
-    the sole producer, so a ControlNet run answers False on every architecture.
-    Otherwise the run's own ArchHandler decides via
+    Control diagnostics remain unwired, including native Control forwards that
+    consume crop loss. Other runs use the ArchHandler declaration via
     ``supplies_predicted_latent``; the registry is only the fallback for a
     trainer that has not bound one yet.
     """
@@ -16015,6 +16006,9 @@ class BaseTrainer(ABC):
             preflight_trainer(self,gradient_accumulation_steps=gradient_accumulation_steps,
                 latent_encoding_mode=latent_encoding_mode,
                 debug_latents=debug_latents,crop_decode_loss_enable=crop_decode_loss_enable,
+                crop_decode_loss_weight=crop_decode_loss_weight,crop_decode_loss_metric=crop_decode_loss_metric,
+                crop_decode_loss_margin_cells=crop_decode_loss_margin_cells,crop_decode_loss_out_cells=crop_decode_loss_out_cells,
+                crop_decode_loss_snr_range=crop_decode_loss_snr_range,
                 convergence_diagnostics_enable=convergence_diagnostics_enable,
                 regularization_type=getattr(self,'regularization_type',None),
                 use_reference_images=use_reference_images,train_vision_encoder=train_vision_encoder,

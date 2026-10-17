@@ -8275,20 +8275,20 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             </p>
           </div>
 
-          {/* Crop decode is consumed only by these four training paths. */}
-          {(["sd15", "sdxl", "sensenova", "zimage"].includes(baseModelArch ?? "")) &&
+          {/* Native MOSS Control shares its architecture training loss. */}
+          {(["sd15", "sdxl", "sensenova", "zimage", "moss_image"].includes(baseModelArch ?? "")) &&
           <div className="pt-2 border-t border-gray-700/60">
             <div className="flex items-center justify-between">
               <label className="text-sm text-gray-300">Crop Decode Auxiliary Loss</label>
               <input
                 type="checkbox"
-                checked={params.crop_decode_loss_enable ?? false}
+                checked={params.crop_decode_loss_enable ?? DEFAULT_PARAMS.crop_decode_loss_enable}
                 onChange={(e) => updateParam("crop_decode_loss_enable", e.target.checked)}
                 className="rounded bg-gray-700 border-gray-600 text-blue-600 focus:ring-blue-500"
               />
             </div>
             <p className="text-xs text-gray-400 mt-1">
-              Decodes a context-padded crop into pixel space to apply auxiliary reconstruction loss, eliminating grid artifacts without whole-image decode overhead.
+              Decodes a context-padded crop for auxiliary pixel reconstruction loss. MOSS uses raw target-codec cells and a frozen FP32 decoder, which may remain on the training device.
             </p>
             {params.crop_decode_loss_enable && (
               <div className="mt-3 grid grid-cols-2 gap-3 pl-2 border-l-2 border-blue-600/40">
@@ -8298,15 +8298,15 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     type="number"
                     step="0.01"
                     min="0"
-                    value={params.crop_decode_loss_weight ?? 0.0}
-                    onChange={(e) => updateParam("crop_decode_loss_weight", parseFloat(e.target.value) || 0.0)}
+                    value={params.crop_decode_loss_weight ?? DEFAULT_PARAMS.crop_decode_loss_weight}
+                    onChange={(e) => updateParam("crop_decode_loss_weight", Number.isFinite(e.target.valueAsNumber) ? e.target.valueAsNumber : DEFAULT_PARAMS.crop_decode_loss_weight)}
                     className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs text-white"
                   />
                 </div>
                 <div>
                   <label className="block text-xs text-gray-400 mb-1">Metric</label>
                   <select
-                    value={params.crop_decode_loss_metric ?? "lpips"}
+                    value={params.crop_decode_loss_metric ?? DEFAULT_PARAMS.crop_decode_loss_metric}
                     onChange={(e) => updateParam("crop_decode_loss_metric", e.target.value)}
                     className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs text-white"
                   >
@@ -8321,8 +8321,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <input
                     type="number"
                     min="0"
-                    value={params.crop_decode_loss_margin_cells ?? 16}
-                    onChange={(e) => updateParam("crop_decode_loss_margin_cells", parseInt(e.target.value) || 0)}
+                    value={params.crop_decode_loss_margin_cells ?? DEFAULT_PARAMS.crop_decode_loss_margin_cells}
+                    onChange={(e) => updateParam("crop_decode_loss_margin_cells", Number.isFinite(e.target.valueAsNumber) ? Math.trunc(e.target.valueAsNumber) : DEFAULT_PARAMS.crop_decode_loss_margin_cells)}
                     className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs text-white"
                   />
                 </div>
@@ -8331,8 +8331,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <input
                     type="number"
                     min="4"
-                    value={params.crop_decode_loss_out_cells ?? 32}
-                    onChange={(e) => updateParam("crop_decode_loss_out_cells", parseInt(e.target.value) || 32)}
+                    value={params.crop_decode_loss_out_cells ?? DEFAULT_PARAMS.crop_decode_loss_out_cells}
+                    onChange={(e) => updateParam("crop_decode_loss_out_cells", Number.isFinite(e.target.valueAsNumber) ? Math.trunc(e.target.valueAsNumber) : DEFAULT_PARAMS.crop_decode_loss_out_cells)}
                     className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs text-white"
                   />
                 </div>
@@ -8341,7 +8341,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <input
                     type="text"
                     placeholder="e.g. 0.1,10.0 or leave empty for full range"
-                    value={params.crop_decode_loss_snr_range ?? ""}
+                    value={params.crop_decode_loss_snr_range ?? DEFAULT_PARAMS.crop_decode_loss_snr_range}
                     onChange={(e) => updateParam("crop_decode_loss_snr_range", e.target.value)}
                     className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs text-white"
                   />

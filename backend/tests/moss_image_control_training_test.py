@@ -39,14 +39,14 @@ def train(trainer,data,resume=None,**changes):
 
 
 @pytest.mark.parametrize('mnt,gas,total,checkpoint',[(1,1,4,1),(2,4,8,2)])
-def test_control_shared_dataset_and_continuation(tmp_path,monkeypatch,mnt,gas,total,checkpoint,unet=False,parent=False):
+def test_control_shared_dataset_and_continuation(tmp_path,monkeypatch,mnt,gas,total,checkpoint,unet=False,parent=False,crop_options=None):
     if unet:equip_unet(tmp_path,parent=parent)
     else:saved_components(tmp_path)
     data=dataset(tmp_path)
-    baseline=owner(tmp_path,tmp_path/'baseline'/'run')
+    baseline=owner(tmp_path,tmp_path/'baseline'/'run',train_config=crop_options or {})
     initial={key:value.clone() for key,value in baseline.transformer.state_dict().items()}
     control={key:value.clone() for key,value in baseline.controlnet.state_dict().items()}
-    options=dict(multi_noise_timesteps=mnt,gradient_accumulation_steps=gas,total_steps=total,save_every_n_steps=checkpoint)
+    options=dict(multi_noise_timesteps=mnt,gradient_accumulation_steps=gas,total_steps=total,save_every_n_steps=checkpoint,**(crop_options or {}))
     if mnt==1:
         options.update(sample_every_n_steps=1,sample_width=32,sample_height=32,sample_steps=2,sample_guidance_scale=1.,
             sample_prompts=[dict(positive='a cat',condition_image_path=data.items[0]['reference_images'][0])])
@@ -57,7 +57,7 @@ def test_control_shared_dataset_and_continuation(tmp_path,monkeypatch,mnt,gas,to
     destination=tmp_path/'resumed'/'run';destination.mkdir(parents=True)
     for pattern in (f'run_step_{checkpoint:06d}*',f'run_lllite_step_{checkpoint:06d}*'):
         for file in baseline.output_dir.glob(pattern):shutil.copy2(file,destination/file.name)
-    resumed=owner(tmp_path,destination,'latest')
+    resumed=owner(tmp_path,destination,'latest',train_config=crop_options or {})
     train(resumed,data,'latest',**options)
     assert resumed._optimizer_update_step==baseline._optimizer_update_step==total//gas
     assert resumed.lr_scheduler.last_epoch==baseline.lr_scheduler.last_epoch

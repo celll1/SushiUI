@@ -129,7 +129,7 @@ def trained_swap(tmp_path):
 
 
 @pytest.mark.parametrize('method',['lora','controlnet','relora'])
-def test_inherited_codec_adapter_training_and_generation(trained_swap,tmp_path,method,decompose=False):
+def test_inherited_codec_adapter_training_and_generation(trained_swap,tmp_path,method,decompose=False,crop_options=None):
     from core.training.lora_trainer import LoRATrainer
     from core.training.relora_trainer import ReLoRATrainer
     from core.training.controlnet_trainer import ControlNetTrainer
@@ -141,12 +141,21 @@ def test_inherited_codec_adapter_training_and_generation(trained_swap,tmp_path,m
         weight_dtype='fp32',training_dtype='fp32',vae_dtype='fp32',mixed_precision=False,
         train_config=dict(seed=17,bucket_strategy='resize',controlnet_type='lllite',
             text_encoding_mode='swap_onthefly',latent_encoding_mode='swap_onthefly'))
+    options['train_config'].update(crop_options or {})
     if method=='controlnet':owner=ControlNetTrainer(**options,controlnet_type='lllite',lllite_rank=2,lllite_conditioning_channels=4)
     elif method=='relora':owner=ReLoRATrainer(**options,lora_rank=2,lora_alpha=2,relora_merge_every=1,restart_warmup_steps=0)
     else:owner=LoRATrainer(**options,lora_rank=2,lora_alpha=2,weight_decompose=decompose)
+    metrics=[]
+    if crop_options:
+        native_metric=owner.log_extra_metric
+        def metric(name,value):
+            metrics.append(name)
+            return native_metric(name,value)
+        owner.log_extra_metric=metric
     owner.train([data],num_epochs=1,total_steps=1,batch_size=1,save_every_n_steps=1,
         sample_every_n_steps=0,sample_prompts=[],enable_bucketing=False,base_resolutions=[32],
-        text_encoding_mode='swap_onthefly',latent_encoding_mode='swap_onthefly')
+        text_encoding_mode='swap_onthefly',latent_encoding_mode='swap_onthefly',**(crop_options or {}))
+    if crop_options:assert 'crop_decode_loss' in metrics and 'crop_decode_grad_norm_ratio' in metrics
     artifact=next(owner.output_dir.glob('*step_000001.safetensors'))
     if method=='controlnet':
         control=MossImageControl.load(artifact,owner.transformer.config,topology=owner.transformer._residual_unet_spec,

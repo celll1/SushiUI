@@ -16,6 +16,8 @@ class MossImageArchHandler(ArchHandler):
     timestep_convention='t0'
     velocity_sign='eps_minus_x0'
     consumes_reconstruction_loss_weight=True
+    consumes_crop_decode_loss=True
+    consumes_control_crop_decode_loss=True
 
     def __init__(self,trainer=None):
         super().__init__(trainer)

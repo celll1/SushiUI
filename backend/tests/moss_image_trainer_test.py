@@ -48,7 +48,7 @@ def test_actual_shared_trainer_one_image_update_and_save(tmp_path,monkeypatch,me
 
 @pytest.mark.parametrize('method',['full','lora'])
 @pytest.mark.parametrize('mnt,gas,total,checkpoint_step',[(1,1,2,1),(2,4,8,2),(1,1,4,2)])
-def test_shared_checkpoint_weight_and_optimizer_continuation(tmp_path,monkeypatch,method,mnt,gas,total,checkpoint_step,rejection=None,parent=False,swap=False,algorithm="lora",adapter_options=None,decompose=False):
+def test_shared_checkpoint_weight_and_optimizer_continuation(tmp_path,monkeypatch,method,mnt,gas,total,checkpoint_step,rejection=None,parent=False,swap=False,algorithm="lora",adapter_options=None,decompose=False,crop_options=None,resolution=32):
     import shutil
     from core.training.ops import moss_image_ops
     from core.training.checkpoint_runtime import RUNTIME_KEY
@@ -95,19 +95,20 @@ def test_shared_checkpoint_weight_and_optimizer_continuation(tmp_path,monkeypatc
             config=native_config(components['transformer'])
             options['train_config'].update(dit_rewiring_mode='configure',dit_rewiring_spec=build_spec('moss_image',
                 [dict(name='main',block_count=config['num_layers'])],[],config,parent_grid=ParentGrid(16,32).declaration()))
+        options['train_config'].update(crop_options or {})
         return FullParameterTrainer(**options) if method=='full' else LoRATrainer(**options,lora_rank=2,lora_alpha=2,adapter_algorithm=algorithm,adapter_config=adapter_options or {},weight_decompose=decompose)
     items=[]
     for index in range(4 if mnt==2 else 2):
         image=tmp_path/f'image{index}.png'
-        Image.new('RGB',(32,32),(80+index*40,60,40)).save(image)
-        items.append({'image_path':str(image),'caption':'a cat','width':32,'height':32})
+        Image.new('RGB',(resolution,resolution),(80+index*40,60,40)).save(image)
+        items.append({'image_path':str(image),'caption':'a cat','width':resolution,'height':resolution})
     dataset=SimpleNamespace(unique_id='moss-resume',dataset_root=tmp_path,items=items,reload_for_epoch=lambda **kwargs:None)
     def train(trainer,resume=None,accumulation=gas):
         trainer.train([dataset],num_epochs=3,total_steps=total,batch_size=1,save_every_n_steps=checkpoint_step,
             multi_noise_timesteps=mnt,gradient_accumulation_steps=accumulation,
             max_step_saves_to_keep=4,max_optimizer_saves_to_keep=4,sample_every_n_steps=0,sample_prompts=[],
-            enable_bucketing=False,base_resolutions=[32],latent_encoding_mode='swap_onthefly',
-            text_encoding_mode='swap_onthefly',resume_from_checkpoint=resume)
+            enable_bucketing=False,base_resolutions=[resolution],latent_encoding_mode='swap_onthefly',
+            text_encoding_mode='swap_onthefly',resume_from_checkpoint=resume,**(crop_options or {}))
     baseline=owner(tmp_path/'baseline'/'run')
     train(baseline)
     destination=tmp_path/'resumed'/'run';destination.mkdir(parents=True)
@@ -147,6 +148,9 @@ def test_shared_checkpoint_weight_and_optimizer_continuation(tmp_path,monkeypatc
     train(resumed,'latest')
     assert loaded and all(success for success,_entries in loaded)
     assert len(traces)==total-checkpoint_step
+    if swap:
+        for key,value in baseline.vae.state_dict().items():
+            assert value.dtype==resumed.vae.state_dict()[key].dtype and torch.equal(value,resumed.vae.state_dict()[key]),key
     for expected,actual in zip(baseline_traces[checkpoint_step:],traces):
         for index,(a,b) in enumerate(zip(expected,actual)):
             assert torch.equal(a,b),(index,float((a-b).abs().max()))

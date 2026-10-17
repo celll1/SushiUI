@@ -2110,3 +2110,18 @@ per-stage activation and paired Transformer call counts. The six controls are
 validated in public requests, direct YAML preparation and preview execution.
 NAG is an inference/preview mechanism, not a train-step loss. Tiny CUDA and
 streaming/resume are verified; official quality remains bounded. See `docs/audits/MOSS_IMAGE_NAG_2026_10.md`.
+
+
+MOSS consumes all six `crop_decode_loss_*` controls on LoRA, Full, conditional
+ReLoRA and native Control training, including inherited parent/hybrid U-Net and
+saved swapped-codec paths. Metrics are `mse`, `l1`, `lpips` and `ycbcr_dc`.
+The outer model 2x2 packing is undone before whole-grid codec denormalization;
+margin/output sizes refer to raw target-codec cells. Decoding is FP32 with frozen
+VAE weights but retains gradients to the model, even at reconstruction weight0.
+The decoder may remain on the training device. Empty/`none` SNR endpoints are
+open; nonempty bounds must be finite, nonnegative and ordered. Disabled or
+zero-weight crop loss preserves the native loss; an empty selected band does
+not decode. No API defaults changed. Independent objective/gradient oracles,
+API CRUD/YAML, continuation and CUDA streaming are verified; two official SFT
+512px LoRA updates establish execution, not convergence. See
+`docs/audits/MOSS_IMAGE_CROP_DECODE_2026_10.md`. Latent diagnostics remain refused.

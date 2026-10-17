@@ -35,17 +35,22 @@ from core.training.vae.vae_losses import VaeLossBank
 
 
 def parse_snr_range(snr_str: str) -> Tuple[Optional[float], Optional[float]]:
-    """Parse comma-separated SNR range 'min,max' or return (None, None) if empty."""
-    if not snr_str or not snr_str.strip():
-        return None, None
-    parts = [p.strip() for p in snr_str.split(",") if p.strip()]
-    if len(parts) == 1:
-        return float(parts[0]), None
-    if len(parts) >= 2:
-        snr_min = float(parts[0]) if parts[0].lower() not in ("none", "") else None
-        snr_max = float(parts[1]) if parts[1].lower() not in ("none", "") else None
-        return snr_min, snr_max
-    return None, None
+    """Parse inclusive nonnegative SNR bounds, retaining empty/open endpoints."""
+    if not isinstance(snr_str,str):raise ValueError('Crop decode SNR range must be a string')
+    if not snr_str.strip():return None,None
+    parts=snr_str.split(',')
+    if len(parts)>2:raise ValueError('Crop decode SNR range needs at most two bounds')
+    bounds=[]
+    for part in parts:
+        text=part.strip().lower()
+        value=None if text in ('','none') else float(text)
+        if value is not None and (not math.isfinite(value) or value<0):
+            raise ValueError('Crop decode SNR bounds must be finite and nonnegative')
+        bounds.append(value)
+    if len(bounds)==1:bounds.append(None)
+    if all(value is not None for value in bounds) and bounds[0]>bounds[1]:
+        raise ValueError('Crop decode SNR lower bound exceeds upper bound')
+    return tuple(bounds)
 
 
 def crop_decode_loss_active(trainer: Any) -> bool:
@@ -200,6 +205,7 @@ def compute_crop_decode_loss(
     predicted_latent: Optional[torch.Tensor] = None,
     main_loss: Optional[torch.Tensor] = None,
     crop_bounds: Optional[Tuple[int, int, int, int]] = None,
+    gradient_reference: Optional[torch.Tensor] = None,
 ) -> Tuple[Optional[torch.Tensor], float]:
     """Compute crop decode auxiliary loss and log gradient norm diagnostics (Phase 3-2 & 3-3).
 
@@ -352,14 +358,15 @@ def compute_crop_decode_loss(
     # Phase 3-3: Gradient Norm Ratio Diagnostic (||grad_aux|| / ||grad_main||)
     if main_loss is not None and hasattr(trainer, "log_extra_metric"):
         try:
-            # Measure gradient norms with respect to model_pred_sub (retains backward graph)
+            # Packed callers can retain the original prediction as the shared gradient reference.
+            reference=model_pred_sub if gradient_reference is None else gradient_reference
             g_aux = torch.autograd.grad(
-                raw_aux_loss, model_pred_sub,
+                raw_aux_loss, reference,
                 retain_graph=True, create_graph=False,
                 allow_unused=True
             )[0]
             g_main = torch.autograd.grad(
-                main_loss, model_pred_sub,
+                main_loss, reference,
                 retain_graph=True, create_graph=False,
                 allow_unused=True
             )[0]

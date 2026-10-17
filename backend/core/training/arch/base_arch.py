@@ -568,35 +568,15 @@ class ArchHandler(ABC):
     # Opt-in continuation of named gradients, RNG and encoding buffers.
     training_runtime_contract: Optional[str] = None
 
-    #: Whether this architecture's ``train_step`` folds
-    #: ``trainer.reconstruction_loss_weight`` into the loss. ``False`` -- the
-    #: unset default -- makes ``BaseTrainer._warn_unused_loss_weighting_keys``
-    #: report a configured weight as dropped instead of dropping it silently.
-    #: Orthogonal to the run's forward: a ControlNet run never consumes the
-    #: weight whatever this says, because its forward is
-    #: ``train_step_controlnet``. Pinned against ``ops/`` by
-    #: ``unused_loss_regularization_warning_test.py``.
+    #: Whether native training consumes reconstruction mixing; Control dispatch is checked separately.
     consumes_reconstruction_loss_weight: bool = False
 
-    #: Whether this architecture's ``train_step`` folds the crop-decode
-    #: auxiliary loss (``ops/crop_decode_loss.compute_crop_decode_loss``) into
-    #: the loss. ``False`` -- the unset default -- suppresses the "Crop decode
-    #: auxiliary loss: ENABLED" line and reports the configured weight as
-    #: dropped instead. Same forward caveat as above: a ControlNet run never
-    #: consumes it. Pinned against ``ops/`` by
-    #: ``unused_loss_regularization_warning_test.py``.
+    #: Whether native training folds the shared crop-decode loss in.
     consumes_crop_decode_loss: bool = False
+    #: Native Control dispatch may opt in; the SD/SDXL Control forward does not.
+    consumes_control_crop_decode_loss: bool = False
 
-    #: Whether this architecture's ``train_step`` hands the convergence
-    #: diagnostics a decodable single-step x_0. The one producer is
-    #: ``ops/crop_decode_loss.compute_crop_decode_loss``, so this is true exactly
-    #: of the architectures that reach that op -- under the widened
-    #: ``crop_decode_or_x0_capture_needed`` gate, not the crop-decode weight.
-    #: ``False`` -- the unset default -- makes ``train()`` say so on the
-    #: "Convergence diagnostics: ENABLED" line rather than promise latent
-    #: metrics that cannot appear. Same forward caveat as above: a ControlNet
-    #: run supplies nothing on any architecture. Pinned against ``ops/`` by
-    #: ``convergence_diagnostics_test.py``.
+    #: Whether the diagnostics gate produces a decoder-domain x0; crop loss alone does not imply this.
     supplies_predicted_latent: bool = False
 
     #: At which stage this architecture can build the SAME null condition its

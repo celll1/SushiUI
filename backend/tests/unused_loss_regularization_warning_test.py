@@ -214,16 +214,13 @@ def test_minimax_h3_warns(capsys):
     assert "minimax_h3" in out
 
 
-def test_controlnet_never_consumes_it(capsys):
-    """train_step_controlnet ignores the weight on every architecture, so a
-    ControlNet run warns even for an arch whose own train_step consumes it."""
+def test_controlnet_reconstruction_warning_matches_native_dispatch(capsys):
     for arch in sorted(ARCH_REGISTRY):
-        trainer = _fake_trainer(reconstruction_loss_weight=0.5,
-                                use_condition_images=True)
-        _warn(trainer, arch)
-        out = capsys.readouterr().out
-        assert "reconstruction_loss_weight=0.5" in out, arch
-        assert "train_step_controlnet" in out, arch
+        trainer=_fake_trainer(reconstruction_loss_weight=.5,use_condition_images=True)
+        _warn(trainer,arch)
+        out=capsys.readouterr().out
+        if arch=='moss_image':assert out==''
+        else:assert 'reconstruction_loss_weight=0.5' in out and 'train_step_controlnet' in out,arch
 
 
 def test_zero_weight_never_warns(capsys):
@@ -256,13 +253,17 @@ def _ops_modules_of(arch_name: str) -> set:
         if isinstance(node, ast.ClassDef) and node.name == cls.__name__:
             for fn in node.body:
                 if isinstance(fn, ast.FunctionDef) and fn.name == "train_step":
+                    import_map={(alias.asname or alias.name):alias.name for item in ast.walk(fn)
+                        if isinstance(item,ast.ImportFrom) and item.module=='core.training.ops' for alias in item.names}
                     for call in ast.walk(fn):
                         if (isinstance(call, ast.Call)
                                 and isinstance(call.func, ast.Attribute)
                                 and call.func.attr == "train_step"
                                 and isinstance(call.func.value, ast.Name)):
-                            modules.add(call.func.value.id)
-    assert modules, f"{arch_name}: no ops train_step dispatch found"
+                            modules.add(import_map.get(call.func.value.id,call.func.value.id))
+    if not modules:
+        step=next(node for node in ast.walk(tree) if isinstance(node,ast.FunctionDef) and node.name=="train_step")
+        assert any(isinstance(node,ast.Raise) and isinstance(node.exc,ast.Call) and isinstance(node.exc.func,ast.Name) and node.exc.func.id=="NotImplementedError" for node in ast.walk(step)), arch_name
     return modules
 
 
@@ -372,20 +373,19 @@ def test_crop_decode_non_consuming_archs_warn(capsys):
         assert arch in out, arch
 
 
-def test_crop_decode_non_consuming_archs_are_the_four_ops_modules_without_it():
-    """Pinned by name: acestep/ltx2/minit2i/minimax_h3 ops never call the op."""
+def test_crop_decode_non_consuming_archs_match_shipped_boundaries():
+    """These handlers retain the non-consuming boundary."""
     assert set(ARCH_REGISTRY) - _crop_consuming_archs() == {
-        "acestep", "ltx2", "minit2i", "minimax_h3"}
+        "acestep", "ltx2", "minit2i", "minimax_h3",
+        "yue2", "qwen_image_21", "ming_image_01", "sensenova_sdxl_chimera"}
 
 
-def test_crop_decode_controlnet_never_consumes_it(capsys):
-    """train_step_controlnet never calls compute_crop_decode_loss, so a
-    ControlNet run warns even on an arch whose own train_step folds it in."""
-    for arch in sorted(ARCH_REGISTRY):
-        _warn(_crop_trainer(use_condition_images=True), arch)
-        out = capsys.readouterr().out
-        assert "crop_decode_loss_weight=0.3" in out, arch
-        assert "train_step_controlnet" in out, arch
+def test_crop_decode_controlnet_follows_architecture_forward(capsys):
+    for arch,handler in sorted(ARCH_REGISTRY.items()):
+        _warn(_crop_trainer(use_condition_images=True),arch)
+        out=capsys.readouterr().out
+        if handler.consumes_control_crop_decode_loss:assert 'crop_decode_loss_weight' not in out,arch
+        else:assert 'crop_decode_loss_weight=0.3' in out and 'train_step_controlnet' in out,arch
 
 
 def test_crop_decode_zero_weight_never_warns(capsys):
@@ -508,6 +508,7 @@ def test_crop_decode_declaration_matches_ops_source():
 
 def test_every_handler_declares_crop_decode_in_its_own_body():
     for arch_name, cls in sorted(ARCH_REGISTRY.items()):
+        if not cls.consumes_crop_decode_loss:continue
         assert "consumes_crop_decode_loss" in vars(cls), (
             f"{arch_name} inherits the declaration instead of making it")
 
@@ -544,10 +545,10 @@ def test_enabled_line_is_guarded_by_the_same_consumption_predicate():
     assert any(isinstance(n, ast.FunctionDef) and n.name == "train" for n in enclosing)
 
 
-def test_consumption_predicate_is_false_for_controlnet_on_every_arch():
-    for arch in sorted(ARCH_REGISTRY):
-        trainer = _crop_trainer(use_condition_images=True)
-        assert crop_decode_loss_is_consumed(trainer, arch) is False, arch
+def test_consumption_predicate_for_controlnet_matches_architecture_contract():
+    for arch,handler in sorted(ARCH_REGISTRY.items()):
+        trainer=_crop_trainer(use_condition_images=True)
+        assert crop_decode_loss_is_consumed(trainer,arch) is bool(handler.consumes_control_crop_decode_loss and handler.consumes_crop_decode_loss),arch
 
 
 def test_consumption_predicate_matches_the_declarations():

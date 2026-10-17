@@ -73,7 +73,9 @@ def train_step(trainer,ctx):
         guided=guidance.loss(trainer,plan,prediction,target,null_prediction,sigma,reduction='none')
         if guided is not None:per_item=guided
     prediction_loss=per_item.mean()
-    with torch.set_grad_enabled(weight>0):
+    from core.training.ops.crop_decode_loss import crop_decode_loss_active
+    crop_active=crop_decode_loss_active(trainer)
+    with torch.set_grad_enabled(weight>0 or crop_active):
         from core.training.ops.x0_recovery import predict_x0
         from core.training.arch.moss_image import MossImageArchHandler
         recovered=predict_x0('flow','velocity',noisy,prediction,sigma,
@@ -81,6 +83,16 @@ def train_step(trainer,ctx):
         per_item_recon=(recovered-clean).square().flatten(1).mean(1)
         reconstruction=per_item_recon.mean()
     loss=(1-weight)*prediction_loss+weight*reconstruction
+    if crop_active:
+        from core.models.components.vae_registry import _unpack_2x2
+        from core.training.ops.crop_decode_loss import compute_crop_decode_loss
+        # Native packing is undone before shared normalization and crop geometry.
+        with torch.autocast(device_type=torch.device(trainer.device).type,enabled=False):
+            auxiliary,_=compute_crop_decode_loss(trainer,_unpack_2x2(prediction),_unpack_2x2(noisy),sigma,
+                _unpack_2x2(clean),'flow','velocity',trainer.noise_scheduler,
+                velocity_sign=MossImageArchHandler.velocity_sign,predicted_latent=_unpack_2x2(recovered),
+                main_loss=loss,gradient_reference=prediction)
+        if auxiliary is not None:loss=loss+auxiliary
     if getattr(trainer,'_collect_concept_sample_loss',False):
         trainer._pending_concept_sample_loss=((1-weight)*per_item+weight*per_item_recon).detach()
     trainer._last_loss_per_sample=per_item.detach()

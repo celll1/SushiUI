@@ -22,7 +22,15 @@ def main():
     parser.add_argument('--guidance-weight',type=float,required=True)
     parser.add_argument('--sample-size',type=int,required=True)
     parser.add_argument('--sample-steps',type=int,required=True)
+    parser.add_argument('--crop-decode-loss-enable',action='store_true')
+    parser.add_argument('--crop-decode-loss-weight',type=float)
+    parser.add_argument('--crop-decode-loss-margin-cells',type=int)
+    parser.add_argument('--crop-decode-loss-out-cells',type=int)
+    parser.add_argument('--crop-decode-loss-metric')
+    parser.add_argument('--crop-decode-loss-snr-range')
     args=parser.parse_args()
+    crop={key:getattr(args,key) for key in ('crop_decode_loss_weight','crop_decode_loss_margin_cells','crop_decode_loss_out_cells','crop_decode_loss_metric','crop_decode_loss_snr_range') if getattr(args,key) is not None}
+    if args.crop_decode_loss_enable:crop['crop_decode_loss_enable']=True
     before=owner_state()
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'backend'))
     import torch
@@ -51,7 +59,7 @@ def main():
                       'controlnet_type':'lllite' if args.control_image else None,
                       'dit_rewiring_mode':'configure' if args.unet else 'inherit',
                       'moss_image_max_sequence_length':512,'guidance_loss_weight':args.guidance_weight,
-                      'guidance_loss_mix_mode':'blend','sample_every':1 if args.sample_size else 0})
+                      'guidance_loss_mix_mode':'blend','sample_every':1 if args.sample_size else 0,**crop})
     def digest():
         values={key.replace('.original_module.','.') : value for key,value in trainer.transformer.state_dict().items()
                 if '.lora_down.' not in key and '.lora_up.' not in key and not key.startswith('rewiring_preservation.')}
@@ -59,8 +67,20 @@ def main():
         for key in sorted(values):
             result.update(key.encode());result.update(values[key].detach().contiguous().cpu().view(torch.uint8).numpy().tobytes())
         return result.hexdigest()
+    def vae_digest():
+        result=hashlib.sha256()
+        for key,value in sorted(trainer.vae.state_dict().items()):
+            result.update(key.encode());result.update(value.detach().contiguous().cpu().reshape(-1).view(torch.uint8).numpy().tobytes())
+        return result.hexdigest()
+    crop_metrics=[]
+    native_metric=trainer.log_extra_metric
+    def metric(name,value):
+        if name.startswith('crop_decode_'):crop_metrics.append(dict(name=name,value=float(value.detach().cpu() if torch.is_tensor(value) else value)))
+        return native_metric(name,value)
+    trainer.log_extra_metric=metric
     try:
         initial=digest()
+        vae_initial=vae_digest()
         from PIL import Image
         items=[]
         for index,image in enumerate(args.image):
@@ -90,10 +110,12 @@ def main():
             sample_width=args.sample_size or args.size,sample_height=args.sample_size or args.size,
             sample_steps=args.sample_steps,sample_guidance_scale=3.,sample_seed=14,
             enable_bucketing=False,base_resolutions=[args.size],
-            latent_encoding_mode='swap_onthefly',text_encoding_mode='swap_onthefly',progress_callback=callback)
+            latent_encoding_mode='swap_onthefly',text_encoding_mode='swap_onthefly',progress_callback=callback,**crop)
         torch.cuda.synchronize()
         seconds=time.monotonic()-started
         final=digest()
+        vae_final=vae_digest()
+        assert vae_initial==vae_final
         assert initial==final and trainer._optimizer_update_step==2 and checkpoint_calls
         sample_files=list((trainer.output_dir/'samples').glob('*.webp')) if args.sample_size else []
         if args.sample_size:assert len(sample_files)>=2
@@ -109,7 +131,8 @@ def main():
             guidance_weight=args.guidance_weight,sample_size=args.sample_size,sample_steps=args.sample_steps,
             sample_files=[file.name for file in sample_files],checkpoint_calls=len(checkpoint_calls),gradient_checkpointing=trainer.transformer.gradient_checkpointing,
             applied_updates=trainer._optimizer_update_step,progress=progress,
-            frozen_sha256_before=initial,frozen_sha256_after=final,seconds=seconds,
+            frozen_sha256_before=initial,frozen_sha256_after=final,vae_sha256_before=vae_initial,vae_sha256_after=vae_final,
+            crop_options=crop,crop_metrics=crop_metrics,seconds=seconds,
             peak_allocated=torch.cuda.max_memory_allocated(),peak_reserved=torch.cuda.max_memory_reserved(),
             device=torch.cuda.get_device_name(),torch_version=torch.__version__,owner_before=before,owner_after=owner_state(),
             adapter_file=checkpoints[0].name,adapter_bytes=checkpoints[0].stat().st_size)

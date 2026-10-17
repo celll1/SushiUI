@@ -28371,7 +28371,7 @@ components:
         crop_decode_loss_enable:
           type: boolean
           default: false
-          description: Enable differentiable pixel-space crop reconstruction on architectures declaring support. Anima supports full-frame and partition training, including VAE swap and U-Net topology. Partition training samples one core by area, provides a decoder-context halo, and restores the VAE device after backward.
+          description: Enable differentiable pixel-space crop reconstruction on architectures declaring support. MOSS supports native, swapped-codec and U-Net LoRA/Full/ReLoRA/Control paths; the 2x2 model packing is undone before target-codec normalization and crop selection. Its decoder executes FP32 and may remain on the execution device. Anima supports full-frame and partition training, including VAE swap and U-Net topology. Partition training samples one core by area, provides a decoder-context halo, and restores the VAE device after backward.
           example: true
         crop_decode_loss_weight:
           type: number
@@ -28392,11 +28392,11 @@ components:
         crop_decode_loss_metric:
           type: string
           default: lpips
-          description: Auxiliary decoded-crop metric. Recognized values are lpips, l1, mse and ycbcr_dc; unrecognized values fall back to lpips.
+          description: Auxiliary decoded-crop metric. Recognized values are lpips, l1, mse and ycbcr_dc; unrecognized values fall back to lpips on legacy paths; MOSS rejects unknown metrics before component loading.
         crop_decode_loss_snr_range:
           type: string
           default: ''
-          description: Optional minimum,maximum SNR band. Empty applies to all samples; batches with no eligible samples skip VAE initialization and decode.
+          description: Optional minimum,maximum SNR band. Empty applies to all samples; blank or none endpoints are open bounds. Bounds must be finite, nonnegative and ordered. Batches with no eligible samples skip VAE initialization and decode.
           example: '1,100'
         reconstruction_loss_weight:
           type: 'number'

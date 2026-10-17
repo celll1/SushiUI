@@ -205,3 +205,6 @@ The [outpaint Control input-port audit](../audits/MOSS_IMAGE_OUTPAINT_CONTROL_PO
 
 
 MOSS also accepts `qwen_cfg_null_sigma_schedule=true` with active stochastic guidance and positive `cfg_uncond_drop_rate=q`. The existing shared per-row draw selects guided loss with probability `p(sigma)`, ordinary native-null MSE with `(1-p)*q`, or ordinary positive MSE with `(1-p)*(1-q)`. Frozen empty-caption encodings and live Qwen re-encoding apply after the sigma draw, including MNT=1. MNT>1 requires `cfg_uncond_drop_per_mnt=true`. Runtime and ReLoRA companion recipes bind the schedule. See [sigma-null audit](../audits/MOSS_IMAGE_SIGMA_NULL_2026_10.md).
+
+
+MOSS honors `qwen_full_kv_query_chunk_tokens` in caption-bridge and joint attention. It splits queries after Q/K norms and full-position RoPE while preserving every K/V row in the current stream; partition training retains the tile context. Runtime/ReLoRA companion recipes bind enabled counts, and fresh inference artifacts retain the original tensor/config schema. CPU arithmetic/continuation and deferred GPU memory/kernel acceptance are recorded in the [full-KV query audit](../audits/MOSS_IMAGE_QUERY_CHUNKS_2026_10.md).

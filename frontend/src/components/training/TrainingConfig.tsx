@@ -6779,7 +6779,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               )}
             </div>
 
-            {(isQwenImage21Model || isMingImageModel) && (
+            {(isQwenImage21Model || isMingImageModel || isMossImageModel) && (
               <div className="pt-2 border-t border-gray-700">
                 <label className="block text-xs text-gray-400 mb-1">Full-KV Query Chunk Tokens</label>
                 <input type="number" min={0} step={128}
@@ -6791,7 +6791,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   }}
                   className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200" />
                 <p className="text-xs text-gray-500 mt-1">
-                  Chunk query rows while retaining full-canvas keys and values. 0 disables it.
+                  Chunk query rows while retaining the complete attention context in keys and values. 0 disables it.
+                  {isMossImageModel && " MOSS applies this to caption and joint attention. Partitions retain each tile’s full context."}
                   {isMingImageModel && " Ming retains every target layer, reference and caption in the joint context."}
                   FlashAttention may already provide the same memory behavior internally.
                 </p>

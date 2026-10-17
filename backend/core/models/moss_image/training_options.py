@@ -193,7 +193,8 @@ def preflight_training(config,*,method):
         raise ValueError('MOSS torch.compile training is not accepted yet')
     if config.get('fp8_base_dtype'):
         raise ValueError('MOSS training accepts native floating or validated ConvRot weights')
-    from .attention import select_backend
+    from .attention import select_backend,validate_query_chunk
+    validate_query_chunk(config.get('qwen_full_kv_query_chunk_tokens'))
     select_backend(config.get('attention_backend',D['attention_backend']),training=True)
     export=config.get('training_export_format',D['training_export_format'])
     if not isinstance(export,str) or export not in ('none','int8_convrot') or export!='none' and method!='full_finetune':

@@ -2182,3 +2182,6 @@ The existing `dit_partition_*` fields apply to native MOSS image training (LoRA/
 
 
 MOSS supports `qwen_cfg_null_sigma_schedule=true` for active stochastic guidance and a positive aligned CFG-null rate. A shared per-image/sigma draw chooses guided loss with `p(sigma)`; ordinary native-null MSE receives probability `(1-p)*cfg_uncond_drop_rate`. MNT>1 requires `cfg_uncond_drop_per_mnt=true`. Frozen and trainable Qwen conditioning follows the selected label at MNT=1 and MNT>1; runtime/companion recipes bind the settings. See `docs/audits/MOSS_IMAGE_SIGMA_NULL_2026_10.md`.
+
+
+MOSS consumes `qwen_full_kv_query_chunk_tokens` in caption-bridge/joint attention; zero retains dense dispatch. Queries split after RoPE and retain complete current-stream K/V. With partitions this is tile-local context. Positive counts bind runtime/ReLoRA continuation recipes; GPU memory/performance remains unaccepted. See `docs/audits/MOSS_IMAGE_QUERY_CHUNKS_2026_10.md`.

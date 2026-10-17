@@ -27,6 +27,8 @@ VERIFIED={'dit_gradient_checkpointing_blocks','moss_image_max_sequence_length','
 
 
 def classify(key):
+    if key=='qwen_full_kv_query_chunk_tokens':
+        return 'conditional_attention','MOSS caption-bridge and joint attention split query rows after Q/K norms and RoPE while retaining all K/V in the current stream. Query-dependent masks are sliced; NAG guides only after output stitching. Floating/BF16 Q/K/V and model-gradient dense oracles, native/U-Net contexts, packed sources, partition/REPA, Control, Full Qwen, refiner/codec and strict continuation are CPU verified. Zero retains dense dispatch and old recipes; optimized GPU kernels, memory/speed and remaining combinations unaccepted.'
     if key=='qwen_cfg_null_sigma_schedule':
         return 'conditional_cfg_null','Shared one-draw sigma schedule: guided p(sigma), ordinary null (1-p)*q, ordinary positive (1-p)*(1-q). Active stochastic guidance and positive null rate required; MNT>1 requires per-MNT labels. Frozen/live Qwen, native partitions, LoRA/Full/ReLoRA/paired Control, API/YAML and recipe-bound continuation verified on CPU; official-weight GPU acceptance and remaining cross-products pending.'
     if key in {'cfg_uncond_drop_rate','cfg_uncond_drop_per_mnt'}:

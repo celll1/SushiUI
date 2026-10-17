@@ -342,3 +342,8 @@ native LoRA/Full/ReLoRA、caption/Qwen、paired/outpaint Controlが対象。4分
 ## MOSS σ依存CFG-null選択
 
 `qwen_cfg_null_sigma_schedule=true`は、共通乱数でguided lossを確率`p(σ)`、通常MSE＋empty captionを`(1-p)*cfg_uncond_drop_rate`、通常MSE＋positive captionを残りの確率で選ぶ。activeなstochastic guidanceと正のCFG-null率が必要。MNT>1では`cfg_uncond_drop_per_mnt=true`が必要で、MNT=1ではfalseも許す。MNT=1もσ選択後にnull条件を反映し、学習中のQwenは選んだcaptionから再エンコードする。保存したruntime／ReLoRA companion recipeはσスケジュール設定を固定する。CPU受入範囲とGPU未確認事項は[σ-null監査](../../../docs/audits/MOSS_IMAGE_SIGMA_NULL_2026_10.md)を参照する。
+
+
+## MOSS Full-KV Query分割
+
+`qwen_full_kv_query_chunk_tokens`はMOSSのcaption bridgeとjoint blockのquery行を分割する。0は従来のdense dispatch。Q/K正規化とRoPEの後に分割し、各queryはそのstreamの全K/Vを参照する。partition併用時の全K/Vはtile内のimage/captionを意味し、tile間attentionを復元するものではない。NAGは分割出力を結合してから適用する。正の設定はruntime／ReLoRA companion recipeへ保存する。CPUで出力・勾配・再開を確認し、GPUのVRAM・速度効果は未確認。[監査記録](../../../docs/audits/MOSS_IMAGE_QUERY_CHUNKS_2026_10.md)を参照する。

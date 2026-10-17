@@ -322,3 +322,15 @@ test('MOSS sigma-null option survives preset and request transport and is expose
   assert.ok(objective.includes('arch === "moss_image"'));
   assert.ok(form.includes('qwen_cfg_null_sigma_schedule: (isQwenImage21Model || isMingImageModel || isMossImageModel)'));
 });
+
+
+test('MOSS full-KV query chunks survive presets and request transport and have visible controls',()=>{
+  for(const count of [0,3,512]){
+    assert.equal(params.presetConfigToParams({qwen_full_kv_query_chunk_tokens:count}).qwen_full_kv_query_chunk_tokens,count);
+    assert.equal(params.passThroughParams({qwen_full_kv_query_chunk_tokens:count}).qwen_full_kv_query_chunk_tokens,count);
+  }
+  const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+  assert.ok(form.includes('{(isQwenImage21Model || isMingImageModel || isMossImageModel) && ('));
+  assert.ok(form.includes('MOSS applies this to caption and joint attention.'));
+  assert.ok(form.includes('params.qwen_full_kv_query_chunk_tokens ?? DEFAULT_PARAMS.qwen_full_kv_query_chunk_tokens'));
+});

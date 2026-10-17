@@ -1,4 +1,4 @@
-# Modified by SushiUI: packed training/runtime seams and full-canvas tile coordinates.
+# Modified by SushiUI: packed runtime seams, tile coordinates and full-KV query chunks.
 """MOSSImage modeling and text-to-image pipeline (no Motor/TorchTitan imports).
 
 Dependencies: torch>=2.9, diffusers>=0.38, transformers>=5.3, safetensors,
@@ -83,14 +83,15 @@ def _rotate(x, rope):
     return x * cos + torch.cat((-b, a), -1) * sin
 
 
-def _attention(q, k, v, rope, heads, *, backend=None, training=False, context=None):
+def _attention(q, k, v, rope, heads, *, backend=None, training=False, context=None, query_chunk_tokens=None):
     shape = (*q.shape[:2], heads, q.shape[-1] // heads)
     q = _rotate(q.reshape(shape), rope).transpose(1, 2)
     k = _rotate(k.reshape(shape), rope).transpose(1, 2)
     v = v.reshape(shape).transpose(1, 2)
-    from core.attention import dispatch_attention, AttentionMode
+    from core.attention import AttentionMode
+    from core.models.moss_image.attention import full_kv_attention
     kwargs={} if context is None else dict(attn_mask=context.mask(q.transpose(1,2)))
-    output = dispatch_attention(q.to(v.dtype), k.to(v.dtype), v, layout='BHSD',
+    output = full_kv_attention(q.to(v.dtype), k.to(v.dtype), v,query_chunk_tokens=query_chunk_tokens,
         backend=backend, mode=AttentionMode.TRAINING if training else AttentionMode.INFERENCE, **kwargs)
     output=output.transpose(1, 2).flatten(2)
     return output if context is None else context.guide(output)
@@ -117,7 +118,7 @@ class _TextBlock(nn.Module):
         q, k, v = self.qkv(self.norm1(x)).chunk(3, -1)
         q = self.q_norm(q.unflatten(-1, (self.heads, -1))).flatten(2)
         k = self.k_norm(k.unflatten(-1, (self.heads, -1))).flatten(2)
-        x = x + self.proj(_attention(q, k, v, rope, self.heads, backend=getattr(self, '_attention_backend', None), training=self.training))
+        x = x + self.proj(_attention(q, k, v, rope, self.heads, backend=getattr(self, '_attention_backend', None), training=self.training,query_chunk_tokens=getattr(self,'_attention_query_chunk_tokens',None)))
         y = self.norm2(x)
         return x + self.ffn_down(_situ(self.ffn_up(y), self.ffn_gate(y)))
 
@@ -154,7 +155,7 @@ class _Block(nn.Module):
         y = y.to(dtype)
         q = self.q_norm(self.proj['q'](y).unflatten(-1, (self.heads, -1))).flatten(2)
         k = self.k_norm(self.proj['k'](y).unflatten(-1, (self.heads, -1))).flatten(2)
-        x = x + self.proj['o'](_attention(q, k, self.proj['v'](y), rope, self.heads, backend=getattr(self, '_attention_backend', None), training=self.training, context=attention_context)) * gate_a[:, None]
+        x = x + self.proj['o'](_attention(q, k, self.proj['v'](y), rope, self.heads, backend=getattr(self, '_attention_backend', None), training=self.training, context=attention_context,query_chunk_tokens=getattr(self,'_attention_query_chunk_tokens',None))) * gate_a[:, None]
         y = self.norm2(x) * (1 + scale_f[:, None]) + shift_f[:, None]
         hidden, gate = self.proj['ffn_up_gate'](y.to(dtype)).chunk(2, -1)
         return x + self.proj['ffn_down'](_situ(hidden, gate)) * gate_f[:, None]

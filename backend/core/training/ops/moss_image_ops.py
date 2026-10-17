@@ -200,7 +200,8 @@ def load_components(trainer):
 
 def setup_attention_backend(trainer):
     from core.models.moss_image.attention import install_attention
-    install_attention(trainer.transformer,trainer.attention_backend,training=True)
+    install_attention(trainer.transformer,trainer.attention_backend,training=True,
+        query_chunk_tokens=trainer.config.get('qwen_full_kv_query_chunk_tokens'))
 
 
 def setup_block_swap(trainer):

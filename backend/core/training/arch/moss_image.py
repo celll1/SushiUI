@@ -61,6 +61,9 @@ class MossImageArchHandler(ArchHandler):
         from core.models.moss_image.cfg_null import sigma_recipe
         sigma=sigma_recipe(config)
         if sigma is not None:value=dict(value or {},sigma_null=sigma)
+        from core.models.moss_image.attention import query_chunk_recipe
+        query_chunks=query_chunk_recipe(config)
+        if query_chunks is not None:value=dict(value or {},full_kv_query_chunks=query_chunks)
         return value
 
     pixel_align=16

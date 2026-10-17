@@ -76,6 +76,9 @@ def resume_recipe(trainer):
     from .cfg_null import sigma_recipe
     sigma=sigma_recipe(getattr(trainer,'config',{}))
     if sigma is not None:recipe['sigma_null']=sigma
+    from .attention import query_chunk_recipe
+    query_chunks=query_chunk_recipe(getattr(trainer,'config',{}))
+    if query_chunks is not None:recipe['full_kv_query_chunks']=query_chunks
     return json.dumps(recipe,sort_keys=True)
 
 

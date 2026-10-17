@@ -43,6 +43,7 @@ VAE_CLASS_BY_ARCH: Dict[str, Optional[str]] = {
     "sdxl": "AutoencoderKL",
     "zimage": "AutoencoderKL",
     "flux2": "AutoencoderKLFlux2",
+    "moss_image": "AutoencoderKLFlux2",
     "lens": "AutoencoderKLFlux2",
     "ideogram4": "AutoencoderKLFlux2",
     "anima": "AutoencoderKLQwenImage",

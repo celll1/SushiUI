@@ -117,18 +117,27 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
         reject_quantized_base(model,model_label='MOSS full export')
         paths=self.trainer.moss_image_component_paths
         locators={key:str(Path(paths[key]).resolve()) for key in ('text_encoder','vae')}
-        if not all(Path(value).is_dir() for value in locators.values()):
+        from core.training.vae_swap import swap_metadata
+        swapped,bundled,codec_metadata=swap_metadata(self.trainer)
+        if not Path(locators['text_encoder']).is_dir() or swapped is None and not Path(locators['vae']).is_dir():
             raise ValueError('MOSS full checkpoint requires resolvable local TE/VAE component locators')
         config={key:model.config[key] for key in CONFIG_FIELDS}
         metadata=dict(model_type='moss_image',moss_image_config=json.dumps(config),step=str(step),epoch=str(epoch),
             moss_full_dequantized_from_int8=str(bool(getattr(self.trainer,'moss_full_dequantized_from_int8',False))).lower())
         from core.models.moss_image.residual_unet import model_topology_metadata
         metadata.update(model_topology_metadata(model))
+        from core.models.components.spatial_swap import artifact_metadata
+        metadata.update(codec_metadata)
+        metadata.update(artifact_metadata(model))
         writer=ShardWriter(str(output_path),metadata,DEFAULT_EXPORT_SHARD_BYTES)
         try:
             for key,value in model.state_dict().items():
                 dtype=self.trainer.output_dtype if value.is_floating_point() and key!='rope.bands' and not key.startswith('rewiring_preservation.') else value.dtype
                 writer.add(key,value.detach().to(device='cpu',dtype=dtype,copy=True).contiguous())
+            if bundled:
+                vae=getattr(self.trainer.vae,'inner',self.trainer.vae)
+                for key,value in vae.state_dict().items():
+                    writer.add('vae.'+key,value.detach().to(device='cpu',copy=True).contiguous())
             written=Path(writer.close())
         except BaseException:
             writer.abort()

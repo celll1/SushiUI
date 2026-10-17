@@ -390,7 +390,7 @@ def _add_training_feature_unsupported(arch: str, feature: str, reason: str,
     TRAINING_FEATURE_UNSUPPORTED.setdefault(arch, {})[feature] = entry
 
 
-for _feature in ("block_swap","fused_optimizer_groups","reference_images","text_encoder_training","vae_swap","repa"):
+for _feature in ("block_swap","fused_optimizer_groups","reference_images","text_encoder_training","repa"):
     _add_training_feature_unsupported('moss_image',_feature,'MOSS native training does not implement this feature')
 
 assert set(CONCEPT_ORDER_SUPPORT) == set(TRAINING_DECLARED_ARCHS), (
@@ -1390,6 +1390,10 @@ _add_training_feature_unsupported(
 # --- VAE swap ---------------------------------------------------------------
 # Evidence and remaining limits: VAE_SWAP_MIGRATION_DESIGN.md.
 _add_training_feature_advisory(
+    "moss_image", "vae_swap", "experimental",
+    "MOSS paired Full VAE swaps require an unequipped native base and train_unet=true; packed weights need explicit materialization. Tiny CPU/CUDA tests cover calibration, parent IO, bundled/locator codec restoration, generation, continuation and inherited adapters. Legacy zero is refused. Official-weight swap quality and convergence remain unverified.",
+    methods=["full_finetune"])
+_add_training_feature_advisory(
     "ltx2", "vae_swap", "experimental",
     "LTX defaults to paired_spatial on the target spatial/temporal grid. Full fine-tuning requires an unquantized DiT, train_unet=true and a bundled RGB codec. Official full-weight training, optimizer continuation to step 5, codec/bridge and U-net restoration, and repeated API generation are verified. Image codecs use independent frames; supported video codecs have a causal first-frame contract. The audio codec is retained. The tested H3-codec swap produced a blue grid rather than recognizable objects; quality recovery and long-run throughput remain unverified.",
     methods=["full_finetune"])
@@ -1413,7 +1417,7 @@ _add_training_feature_advisory(
     "sensenova", "vae_swap", "experimental",
     "SenseNova defaults to paired_spatial on the target-native grid, retaining the decoder, understanding tower and reference path. Full fine-tuning requires generation fm_modules enabled, including the learned bridges. Token width is checkpoint patch size times VAE scale. Official full-weight paired training, step-2 resume with 567 optimizer states and none fresh, bundled restoration, U-net coexistence and API generation are verified. Dense patched generation retains coarse objects with blur; U-net initial quality remains degraded. This does not establish quality recovery or sustained throughput. Legacy zero remains explicit; evidence is recorded in VAE_SWAP_MIGRATION_DESIGN.md.",
     methods=["full_finetune"])
-for _a in ("sd15", "sdxl", "zimage", "krea2", "anima", "flux2", "lens", "minit2i", "sensenova", "ming_image_01", "qwen_image_21", "ideogram4", "sensenova_sdxl_chimera", "ltx2", "acestep", "minimax_h3"):
+for _a in ("sd15", "sdxl", "zimage", "krea2", "anima", "flux2", "lens", "minit2i", "sensenova", "ming_image_01", "qwen_image_21", "ideogram4", "sensenova_sdxl_chimera", "ltx2", "acestep", "minimax_h3", "moss_image"):
     _add_training_feature_unsupported(
         _a, "vae_swap",
         "a VAE swap resizes the backbone's latent input/output layers; LoRA trains neither and its save path persists neither, so the trained pieces would be lost (core/training/vae_swap.check_swap_method)",

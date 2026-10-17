@@ -98,11 +98,10 @@ def load_components(trainer):
     model=components['transformer']
     model._training_gradient_checkpointing_blocks=checkpoint_block_count(trainer.config,len(model.layers))
     trainer.moss_full_dequantized_from_int8=bool(getattr(components['transformer'],'_moss_full_dequantized_from_int8',False))
-    if (trainer.config.get('dit_rewiring_spec') or {}).get('parent_grid') and trainer.config.get('full_finetune_dequantize_int8_base'):
+    from core.training.vae_swap import resolve_vae_swap_source
+    if (resolve_vae_swap_source(trainer.config) or (trainer.config.get('dit_rewiring_spec') or {}).get('parent_grid')) and trainer.config.get('full_finetune_dequantize_int8_base'):
         from core.models.common.convrot_int8_linear import materialize_convrot_linears
         trainer.moss_full_dequantized_from_int8=bool(materialize_convrot_linears(components['transformer'],trainer.weight_dtype)) or trainer.moss_full_dequantized_from_int8
-    configure_training_topology(components['transformer'],trainer.config,
-        pending_adapter_resume=bool(getattr(trainer,'_manages_own_resume',False)))
     for name in ('transformer','text_encoder','tokenizer','vae','scheduler'):setattr(trainer,name,components[name])
     trainer.transformer_original=trainer.transformer
     trainer.transformer_uncond=None
@@ -117,7 +116,17 @@ def load_components(trainer):
     trainer.vae_latent_channels=trainer.vae.config.latent_channels
     trainer.wiring=MOSS_IMAGE_WIRING.replace(te_out_dim=trainer.transformer.config.text_dim,
         latent_channels=trainer.vae_latent_channels)
-    for name in ('transformer','text_encoder','vae'):components[name].requires_grad_(False).eval()
+    from core.training.vae_swap import apply_latent_space
+    apply_latent_space(trainer,components.get('declared_vae'))
+    if components.get('declared_vae') is not None:
+        from core.models.moss_image.vae_alignment import restore_run_topology_config
+        restore_run_topology_config(trainer)
+    configure_training_topology(trainer.transformer,trainer.config,
+        resuming=bool(getattr(trainer,'resume_from_checkpoint',None)) and not getattr(trainer,'_manages_own_resume',False),
+        pending_adapter_resume=bool(getattr(trainer,'_manages_own_resume',False)))
+    from core.training.arch.moss_image import MossImageArchHandler
+    trainer.wiring=MossImageArchHandler(None).resolve_wiring(trainer)
+    for name in ('transformer','text_encoder','vae'):getattr(trainer,name).requires_grad_(False).eval()
     trainer.layer_offload_conductor=None
     setup_attention_backend(trainer)
 

@@ -150,8 +150,19 @@ def load_transformer(path, *, dtype=torch.bfloat16, device="cpu"):
         with safe_open(str(entry),framework='pt',device='cpu') as handle:metadata=handle.metadata() or {}
     from core.rewiring.spec import read_checkpoint_metadata
     from .residual_unet import restore_topology
+    from core.models.components.spatial_swap import read_declaration,install,validate_loaded
+    from core.models.common.vae_source import read_vae_declaration
+    alignment=read_declaration(metadata)
+    codec=read_vae_declaration(metadata)
+    if (alignment is not None)!=bool(codec):
+        raise ValueError('MOSS saved codec and alignment declarations must appear together')
+    embedded=[key for key in state if key.startswith('vae.')]
+    if embedded and (not codec or not codec.get('embedded')):raise ValueError('Orphan MOSS embedded VAE tensors')
+    state={key:value for key,value in state.items() if not key.startswith('vae.')}
+    install(model,alignment)
     restore_topology(model,read_checkpoint_metadata(metadata))
     swap_linears_to_convrot_int8(model, state, quant_layers, dtype)
     model.load_state_dict(state, strict=True, assign=True)
+    validate_loaded(model)
     model._moss_full_dequantized_from_int8=metadata.get('moss_full_dequantized_from_int8')=='true'
     return model.to(device=device)

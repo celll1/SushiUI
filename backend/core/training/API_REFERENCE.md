@@ -1973,7 +1973,7 @@ requires `full_finetune_dequantize_int8_base=true`. Residual U-Net uses the comm
 `dit_rewiring_mode/spec`; output-preserving LoRA carries structural gate weights.
 Native-codec parent-token grids are supported for Full training, including packed-base
 materialization, previews, strict saved topology and continuation. Parent profiles
-allow LoRA/ReLoRA/Control to inherit equipped frozen IO; VAE swap remains pending. Parent LoRA continuation additionally checks the frozen
+allow LoRA/ReLoRA/Control to inherit equipped frozen IO, including saved aligned codecs. Parent LoRA continuation additionally checks the frozen
 base hash; inference may transfer to another weight set with the same recipe.
 FP32 native/equipped-parent ReLoRA supports post-merge continuation with the matching
 `.moss-resume` companion plus optimizer/state files. The companion stores exact
@@ -1991,3 +1991,14 @@ Null resolves to the actual depth; zero leaves joint blocks uncheckpointed.
 The global checkpoint switch takes precedence. Validation reads native depth
 before loading weights, and the same count applies to residual teacher replay
 and parent grids. Partition checkpoint controls remain unsupported.
+
+MOSS paired VAE swap requires Full training with the DiT selected and a native
+unequipped base; packed bases additionally require explicit materialization.
+Shared calibration and preserve-N/D parent IO run before optimization. Full
+artifacts save the calibrated bridge, learned parent weights and target codec
+identity together; `bundle_vae` controls target-codec embedding versus a checked
+locator. Restoration and previews do not require the old native VAE directory.
+Legacy zero and swapping an already equipped base are refused. Existing aligned
+Full artifacts can be reused for Full/LoRA/ReLoRA/Control; codec-bound Control
+uses `moss-image-control-codec-v1`. Native Full export still uses a native VAE
+locator even when `bundle_vae=true`. Official-weight swap quality is unaccepted.

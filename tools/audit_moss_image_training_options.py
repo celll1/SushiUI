@@ -12,7 +12,7 @@ FOREIGN=('anima_','lens_','ideogram4_','minit2i_','krea2_','yue2_','sensenova_',
 BLOCKED=('blocks_to_swap','block_swap_','use_pinned_memory','num_optimizer_groups','repa_','tread_',
     'blockskip_','block_skip_','dit_partition_','qwen_partition_','qwen_convrot_','qwen_full_kv_',
     'qwen_cfg_null_','crop_decode_loss_','debug_latents','qwen_debug_','convergence_diagnostics_',
-    'regularization_type','snr_','energy_','vae_swap_','latent_refiner','fp8_base_dtype','torch_compile',
+    'regularization_type','snr_','energy_','latent_refiner','fp8_base_dtype','torch_compile',
     'train_text_encoder','train_image_encoder','train_vision_encoder','text_encoder_lr','text_encoder_1_lr',
     'text_encoder_2_lr','image_encoder_lr','vision_encoder','use_reference_images','gradient_routing_ve',
     'concept_batch_order','training_export_format')
@@ -46,7 +46,8 @@ def classify(key):
     if key.startswith('sample_'):
         return 'pending_sample_option','Additional CFG/NAG/threshold controls are not connected; default/inactive values may be retained.'
     if key=='vae_dtype':return 'fixed_native','Upstream FLUX.2 VAE is loaded/executed in FP32; requested generic VAE dtype is not applied.'
-    if key=='bundle_vae':return 'locator_artifact','Full checkpoint retains local TE/VAE component locator sidecar; no embedded VAE payload.'
+    if key=='bundle_vae' or key.startswith('vae_swap_'):
+        return 'conditional_vae_swap','Paired Full swap from an unequipped native base; packed Full requires materialization opt-in. Calibration, preserve-N/D parent IO, bundled/locator codec export, strict reload and continuation exercised at scale2/16. Legacy zero refused; native Full still uses a VAE locator regardless of bundle_vae. Full calibration-control cross-product and official-weight quality remain unaccepted.'
     if key=='output_dtype':return 'method_dependent','Full export honors output dtype; ordinary LoRA exports its master factor dtype.'
     if key=='min_snr_gamma':return 'not_applicable','Flow-velocity loss does not consume Min-SNR gamma; shared trainer reports this.'
     if key=='train_llm_adapter' or key.startswith(FOREIGN):return 'other_architecture','Foreign architecture control; not a MOSS capability.'

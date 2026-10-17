@@ -29,6 +29,19 @@ def test_planner_training_has_no_codec_alignment():
         initialization_mode({}, "yue2")
 
 
-def test_moss_codec_swap_is_explicitly_pending():
-    with pytest.raises(ValueError,match='codec-boundary integration'):
-        initialization_mode({},'moss_image')
+def test_moss_codec_swap_declares_paired_alignment():
+    assert initialization_mode({},'moss_image')=='paired_spatial'
+    from api.arch_capabilities import training_feature_unsupported_reason,training_feature_advisories
+    from core.models.moss_image.training_options import preflight_training
+    assert training_feature_unsupported_reason('moss_image','vae_swap','full_finetune') is None
+    assert training_feature_advisories('moss_image','full_finetune')['vae_swap']['level']=='experimental'
+    for method in ('lora','relora','controlnet'):
+        assert training_feature_unsupported_reason('moss_image','vae_swap',method)
+        with pytest.raises(ValueError,match='Full training'):
+            preflight_training(dict(vae_swap_source='registry:sdxl',weight_dtype='fp32',lora_dtype='fp32',
+                mixed_precision=False,controlnet_type='lllite',bucket_strategy='resize',crop_augment_enable=False,
+                condition_cache_mode='on_the_fly',conditioning_mode='preprocessor',latent_encoding_mode='swap_onthefly'),method=method)
+    with pytest.raises(ValueError,match='train_unet'):
+        preflight_training({'vae_swap_source':'registry:sdxl','train_unet':False},method='full_finetune')
+    with pytest.raises(ValueError,match='paired_spatial'):
+        preflight_training({'vae_swap_source':'registry:sdxl','vae_swap_new_channel_init':'zero'},method='full_finetune')

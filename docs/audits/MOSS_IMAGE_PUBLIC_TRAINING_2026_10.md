@@ -22,7 +22,7 @@ Qwen encoder training is refused. Packed Full requires the existing explicit
 materialization opt-in before loading. Native VAE stays FP32. Ordinary LoRA
 exports master factor precision; Full honors output dtype except native rotary
 and preservation constants. Full files retain strict configs and TE/VAE locator
-sidecars; they do not bundle those external components.
+sidecars. Native Full retains external components; paired VAE swaps can embed the target codec as described in the latest acceptance section below.
 
 The [generated census](data/moss_training_options_2026-10.md) covers404 top-level
 SSOT keys and444 rows including nested default values. JSON also lists candidate
@@ -525,9 +525,9 @@ and `tools/probe_moss_image_codec_gpu.py`. It uses tiny actual modules and prove
 runtime boundaries; it does not prove official-weight swapped-codec quality or
 public swap support.
 
-### Remaining VAE swap integration
+### VAE swap integration checklist at the groundwork milestone
 
-The existing public refusal stays in place until the complete artifact path works:
+The following checklist records the boundary at the groundwork milestone; the next section supersedes its public refusal after completing this artifact path:
 
 1. Add MOSS handler wiring/compatibility, paired calibration and apply_swap using
    `initialize_image_swap` with source BN norm-pack2 and model patch2. IO resizing
@@ -558,3 +558,78 @@ transpiles pass. Loaded model info exposes optional external packed-channel coun
 and pixel stride with matching OpenAPI/frontend types. No new VAE-swap request
 capability is advertised. Owner build/type-check and official-weight acceptance
 remain pending.
+
+
+## Public paired VAE swap and strict artifact acceptance
+
+The prior groundwork checklist is implemented. MOSS now advertises `vae_swap`
+through the public capability schema. The existing SSOT source, initialization,
+calibration, token-policy and bundle controls reach the shared migration port;
+OpenAPI and the frontend explanation describe the Full/DiT and fresh-base gates.
+No new default or request parameter was introduced. The common registry declares
+MOSS `paired_spatial`; legacy zero remains refused.
+
+Fresh migration starts from an unequipped native base. INT8 ConvRot weights must
+be materialized with the existing explicit Full opt-in before resizing. Native
+FLUX.2 BN/pack2 source wiring and actual text width are captured before replacing
+the VAE. The MOSS config width is synchronized explicitly. Shared paired
+calibration fits input/output boundaries and the shared preserve-N/D parent
+grid is installed before optimization. An already aligned artifact restores its
+codec and bridge without a second calibration pass. Original run recipes are
+translated to saved parent geometry without reinstalling learned parent IO;
+strict resume checks the resulting recipe.
+
+Full export writes the codec declaration, calibrated bridge and parent weights
+together. `bundle_vae=true` embeds the inner replacement VAE; false retains its
+checked locator/hash. Restoration reads this declaration before assembling
+components, so neither variant needs the old native VAE directory. Loader checks
+reject missing bridge/parent weights, uncalibrated or nonfinite bridges, missing
+codec declarations and locator weight drift. The native Full writer still uses
+a native VAE locator even with `bundle_vae=true`; native embedding is a remaining
+option gap. The text encoder remains external in all these artifacts.
+
+Saved aligned Full models support subsequent LoRA, FP32 ReLoRA and paired RGB
+Control training and production generation. Adapter sessions receive common
+latent identity. New Control artifacts use `moss-image-control-codec-v1` and bind
+target codec identity/geometry as well as native config and topology. Native and
+prior U-Net Control formats remain available for their matching bases. Generation
+validates the native codec grid through the parent-aware planning helper.
+
+`backend/tests/moss_image_vae_swap_test.py` passes16 CPU cases using actual tiny
+MOSS/Qwen/FLUX.2 and AutoencoderKL modules:
+
+- Compression2/channel1 and compression16/channel3, bundled and locator exports,
+  previews, saved production txt2img and exact parent-weight restoration.
+- Full continuation, MNT2/GAS4 pending-gradient continuation and public HTTP
+  POST/GET/PUT plus YAML preflight using temporary real databases.
+- Inherited LoRA/ReLoRA/Control train/export/generate, packed-base materialization
+  opt-in/provenance and five structural corruption refusals plus locator drift.
+
+The corresponding bounded CUDA probe passes15 cases (the HTTP case is CPU-only)
+in28.407s, with38 CUDA runtime/RNG captures and peak129,279,488 bytes allocated /
+142,606,336 bytes reserved on RTX6000 Ada. Owner generation and training were idle
+before and after. The reproducible entry point is
+`tools/probe_moss_image_vae_swap_gpu.py`; its
+receipt（非公開証跡） records the exact scope. These are
+FP32 integration/continuation checks, not official-weight swap quality or
+convergence acceptance.
+
+Frontend static review confirms the served capability exposes the shared VAE
+selector, Full method gating, paired initialization and disabled legacy zero;
+the added explanation names native-base and materialization constraints. API
+types, defaults ownership, edit/preset paths and existing cancellation/error
+paths were reviewed. Existing15 Node checks and four TS/TSX syntax transpiles
+pass. Owner frontend build/type-check and interactive acceptance remain pending;
+no backend/frontend server was started or restarted.
+
+The regenerated census still covers404 top-level defaults /444 rows:46 verified
+paths,8 conditional VAE-swap rows and112 pending/refused rows, with shared but
+unexhausted controls explicitly separated. Official-weight swapped-codec Full
+and ReLoRA validation, learned hybrid U-Net modules, block swap, additional
+attention/cache backends and the other marked options remain work to complete.
+
+Final broad regression:554 Python cases plus6 subtests pass; changed Python files
+compile and actual API/trainer/native imports complete without CUDA initialization.
+The final method-specific experimental advisory and Full-only UI gate additionally
+pass53 registry/capability/public-training regression cases, including explicit
+non-Full, disabled-DiT and legacy-zero refusals.

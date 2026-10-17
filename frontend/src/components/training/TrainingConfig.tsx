@@ -4474,6 +4474,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                             && " Select U-Net or Joint; Bridge Alignment does not train the latent bridges."}
                         </p>
                       )}
+                      {isMossImageModel && <p className="text-xs text-amber-400">MOSS starts a paired Full VAE swap from a native unequipped base with DiT training enabled. Packed weights require the materialization opt-in. Saved swaps restore their codec and calibrated parent IO.</p>}
                       <label className="block text-xs text-gray-400">
                         Initialization
                         <select value={params.vae_swap_new_channel_init ?? ""}

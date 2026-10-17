@@ -20,6 +20,31 @@ class MossImageArchHandler(ArchHandler):
         super().__init__(trainer)
         if trainer is not None and hasattr(trainer,'wiring'):self.wiring=trainer.wiring
 
+    def resolve_wiring(self,trainer):
+        from core.models.components.latent_adapter import NormalizedImageVAE
+        vae=getattr(trainer,'vae',None)
+        model=getattr(trainer,'transformer',None)
+        wiring=self.wiring.replace(te_out_dim=model.config.text_dim) if model is not None else self.wiring
+        if isinstance(vae,NormalizedImageVAE):
+            self.pixel_align=vae.pixel_alignment(2)
+            return wiring.replace(latent_channels=vae.config.latent_channels,
+                vae_scale_factor=vae.spatial_scale_factor,vae_norm='identity',vae_norm_pack=1)
+        return getattr(trainer,'wiring',None) or wiring
+
+    def apply_vae_swap(self,trainer,resolved,module=None):
+        from core.models.moss_image.vae_alignment import apply_swap
+        return apply_swap(trainer,resolved,handler=self,module=module)
+
+    def check_vae_compatibility(self,facts,*,trainer=None,base_model_path=None):
+        scale=facts.get('scale_factor')
+        if facts.get('ndim') not in (4,5) or type(scale) is not int or scale<1:
+            return False,'MOSS requires declared independent image codec geometry'
+        return True,None
+
+    def calibrate_before_training(self,trainer,datasets,bucket_manager):
+        from core.models.moss_image.vae_alignment import calibrate
+        calibrate(trainer,datasets)
+
     def validate_runtime_latent(self,trainer,value):
         from core.models.moss_image.vae_alignment import latent_geometry
         if value.ndim!=4 or value.shape[0]!=1 or value.shape[1]!=latent_geometry(trainer.transformer)[0]:

@@ -12,6 +12,7 @@ def prepare(model,records,configs,*,height,width,batch):
     if not records:return None,None,[]
     from core.extensions.controlnet_manager import controlnet_manager
     from .relora import file_digest
+    from .vae_alignment import codec_contract
     entries=[];images=[];metadata=[]
     for record in records:
         if record.get('is_reference_guide') or record.get('prompt'):
@@ -30,10 +31,10 @@ def prepare(model,records,configs,*,height,width,batch):
         if not isinstance(weights,dict) or any(key not in labels or isinstance(value,bool) or not isinstance(value,(int,float))
                 or not math.isfinite(value) or value<0 for key,value in weights.items()):
             raise ValueError('MOSS Control block weights require finite nonnegative MMB00..MMBxx entries')
-        control=MossImageControl.load(path,model.config,topology=getattr(model,'_residual_unet_spec',None)).requires_grad_(False).eval()
+        control=MossImageControl.load(path,model.config,topology=getattr(model,'_residual_unet_spec',None),codec_geometry=codec_contract(model)).requires_grad_(False).eval()
         pixels=np.array(image.convert('RGB').resize((width,height),Image.Resampling.LANCZOS),dtype=np.float32)/255
         images.append(torch.from_numpy(pixels).permute(2,0,1)[None].repeat(batch,1,1,1))
         entries.append(dict(control=control,strength=strength,start=start,end=end,weights={labels[key]:value for key,value in weights.items()}))
         metadata.append(dict(path=str(path.resolve()),sha256=file_digest(path),format=control.artifact_format,strength=strength,
-            start_step=start,end_step=end,layer_weights=weights,topology=control.topology))
+            start_step=start,end_step=end,layer_weights=weights,topology=control.topology,codec_geometry=control.codec_geometry))
     return MossControlStack(entries),images,metadata

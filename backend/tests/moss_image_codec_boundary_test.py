@@ -9,7 +9,7 @@ from core.models.components.grid_transport import align_declaration
 from core.models.components.vae_registry import _pack_2x2,_unpack_2x2
 from core.models.moss_image.model import MOSSImageTransformer,MOSSImageScheduler
 from core.models.moss_image.conditioning import encode_images,decode_latents,pack_latents,unpack_latents
-from core.models.moss_image.vae_alignment import latent_geometry,input_boundary
+from core.models.moss_image.vae_alignment import latent_geometry,input_boundary,codec_contract
 from moss_image_native_test import CONFIG
 from moss_image_generation_backend_test import manager
 
@@ -97,7 +97,7 @@ def test_native_codec_runtime_cfg_edit_and_control_use_external_grid(scale):
     result=run();assert result.shape==(1,channels,64//stride,96//stride) and torch.isfinite(result).all()
     source=torch.randn_like(result)
     assert torch.equal(run(source=source,strength=.5,mask=torch.zeros_like(source[:,:1])),source)
-    control=MossImageControl(model.config,rank=2,conditioning_channels=4,topology=model._residual_unet_spec)
+    control=MossImageControl(model.config,rank=2,conditioning_channels=4,topology=model._residual_unet_spec,codec_geometry=codec_contract(model))
     image=torch.rand(1,3,64,96)
     assert torch.equal(run(control=control,control_images=image,control_strength=0.),result)
     for layer in control.blocks:torch.nn.init.normal_(layer.up.weight,std=.1)

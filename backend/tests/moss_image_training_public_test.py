@@ -172,7 +172,7 @@ def test_relora_refuses_packed_base_before_loading(tmp_path):
 
 
 @pytest.mark.parametrize('method',['lora','full_finetune','relora','controlnet'])
-def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,unet=False,parent=False,checkpoint_blocks=None):
+def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,unet=False,parent=False,checkpoint_blocks=None,vae_scale=None):
     import asyncio
     import httpx
     import yaml
@@ -183,7 +183,12 @@ def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,
     from database.models import DatasetBase,TrainingBase,Dataset,TrainingRun
     from core.training import training_utils
     from core.training.train_runner import _prepare_training_process_config
-    if unet:
+    source=''
+    if vae_scale is not None:
+        package(tmp_path)
+        from moss_image_vae_swap_test import target_codec
+        source='file:'+str(target_codec(tmp_path,vae_scale,3))
+    elif unet:
         from moss_image_control_training_test import equip_unet
         equip_unet(tmp_path,parent=parent)
     else:saved_components(tmp_path)
@@ -205,7 +210,7 @@ def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,
         dataset_configs=[{'dataset_id':1}],total_steps=2,epochs=None,optimizer='adamw',sample_every=0,
         moss_image_max_sequence_length=512,dit_gradient_checkpointing_blocks=checkpoint_blocks,train_adapter=method!='controlnet',adapter_lr=None if method=='controlnet' else .0002,controlnet_type='lllite',
         train_text_encoder=False,full_finetune_dequantize_int8_base=method=='full_finetune',
-        weight_dtype='fp32',mixed_precision=False)
+        weight_dtype='fp32',mixed_precision=False,vae_swap_source=source,bundle_vae=True)
     response=asyncio.run(request('POST','/api/v1/training/runs',json=body))
     assert response.status_code==201,response.text
     created=response.json();run_id=created['id']

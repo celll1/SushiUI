@@ -90,7 +90,7 @@ VAEのchannel数と空間圧縮率を区別する。旧Qwen-Image系は16ch・�
 全解像度self-attentionのスコア行列は理論上1/16になるが、全stepの速度/容量は別途測定する。
 
 初期化方式の対応宣言は`core/training/vae_swap.py:VAE_SWAP_ALIGNMENT`に集約する。
-登録済み18 training archのうちMOSS以外の画像/動画15系統はpaired_spatial、MOSSのVAE swapは未対応、ACE-Stepはpaired_temporal、
+登録済み18 training archのうち画像/動画16系統はpaired_spatial、ACE-Stepはpaired_temporal、
 YuE2はplanner-onlyのため交換対象外。未宣言archのautoをzeroへ暗黙fallbackさせない。
 `vae_swap_registry_contract_test.py`がARCH_REGISTRYとの一致を検証するため、
 今後のarch追加では初期化/除外の宣言も必須になる。これは公式重みのGPU検証を代替しない。
@@ -3905,3 +3905,14 @@ and `vae_registry._pack_2x2/_unpack_2x2` (`[C,py,px]` flatten order).
 and packed config channel widths, with paths relative to the transformer root.
 The native codec still uses BN normalization and outer2x2 packing; a hidden
 parent topology does not change the diffusion state or imply VAE-swap acceptance.
+
+
+MOSS paired Full migration is now connected through the public training contract.
+Fresh swaps start from an unequipped native base, calibrate both flow boundaries
+and install the shared preserve-N/D parent grid. Full artifacts restore the
+bridge, parent weights and embedded/locator target codec together, without the old
+native VAE directory. Tiny CPU/CUDA tests cover channel contraction/expansion,
+scale2/16, packed-base materialization, previews/generation, ordinary and MNT/GAS
+continuation, inherited LoRA/ReLoRA/Control and corrupt artifact rejection.
+Legacy zero remains refused; official-weight swap quality remains unaccepted.
+See `docs/audits/MOSS_IMAGE_PUBLIC_TRAINING_2026_10.md` for bounded evidence.

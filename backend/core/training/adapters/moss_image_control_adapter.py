@@ -17,9 +17,10 @@ class MossImageControlAdapter(BaseControlNetAdapter):
         enable_frozen_training_fused(owner.transformer,label='MOSS Control frozen ConvRot')
         owner.transformer.requires_grad_(False).train()
         if owner.gradient_checkpointing:owner.transformer.enable_gradient_checkpointing()
+        from core.models.moss_image.vae_alignment import codec_contract
         control=MossImageControl(owner.transformer.config,rank=owner.lllite_rank,
             conditioning_channels=owner.lllite_conditioning_channels,
-            topology=getattr(owner.transformer,'_residual_unet_spec',None)).to(device=owner.device,dtype=torch.float32)
+            topology=getattr(owner.transformer,'_residual_unet_spec',None),codec_geometry=codec_contract(owner.transformer)).to(device=owner.device,dtype=torch.float32)
         if pretrained_path:self._load(control,pretrained_path,resuming=False)
         return control.train()
 
@@ -40,7 +41,7 @@ class MossImageControlAdapter(BaseControlNetAdapter):
             raise ValueError('MOSS Control continuation requires the same frozen native base')
         if resuming and int(metadata.get('step','0'))!=self._extract_step_from_path(Path(checkpoint_path)):
             raise ValueError('MOSS Control checkpoint step metadata does not match its filename')
-        restored=MossImageControl.load(checkpoint_path,self.trainer.transformer.config,topology=controlnet.topology)
+        restored=MossImageControl.load(checkpoint_path,self.trainer.transformer.config,topology=controlnet.topology,codec_geometry=controlnet.codec_geometry)
         if (restored.rank,restored.conditioning_channels)!=(controlnet.rank,controlnet.conditioning_channels):
             raise ValueError('MOSS Control resume rank/conditioning channels differ from this run')
         controlnet.load_state_dict(restored.state_dict(),strict=True)

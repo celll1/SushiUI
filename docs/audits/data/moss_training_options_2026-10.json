@@ -5,14 +5,14 @@
   "counts": {
     "verified_path": 46,
     "shared_or_request": 49,
-    "pending_or_refused": 119,
+    "pending_or_refused": 112,
     "shared_unexhausted": 93,
     "conditional_relora": 5,
     "other_architecture": 75,
     "fixed_native": 5,
     "pending_sample_option": 13,
     "method_dependent": 1,
-    "locator_artifact": 1,
+    "conditional_vae_swap": 8,
     "not_applicable": 2,
     "connected": 18,
     "conditional_control": 4,
@@ -25,7 +25,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:113",
+        "backend/core/models/moss_image/training_options.py:118",
         "backend/core/models/moss_image/training_sampling.py:46",
         "backend/core/models/moss_image/training_sampling.py:50",
         "backend/core/training/ops/moss_image_ops.py:12",
@@ -963,7 +963,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:135",
+        "backend/core/models/moss_image/training_options.py:140",
         "backend/core/models/moss_image/training_options.py:62",
         "backend/core/training/base_trainer.py:3099",
         "backend/core/training/train_runner.py:1713",
@@ -985,7 +985,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:103",
+        "backend/core/models/moss_image/training_options.py:108",
         "backend/core/training/train_runner.py:1195",
         "backend/core/training/train_runner.py:3456",
         "backend/core/training/training_config.py:1145"
@@ -997,7 +997,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:103",
+        "backend/core/models/moss_image/training_options.py:108",
         "backend/core/training/train_runner.py:1200",
         "backend/core/training/train_runner.py:3457",
         "backend/core/training/training_config.py:1146"
@@ -1022,7 +1022,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/relora.py:32",
         "backend/core/models/moss_image/topology_adapter.py:45",
-        "backend/core/models/moss_image/training_options.py:131",
+        "backend/core/models/moss_image/training_options.py:136",
         "backend/core/training/training_config.py:1226"
       ]
     },
@@ -1144,7 +1144,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:115",
+        "backend/core/models/moss_image/training_options.py:120",
         "backend/core/training/base_trainer.py:15896",
         "backend/core/training/base_trainer.py:21326",
         "backend/core/training/train_runner.py:2963",
@@ -1205,6 +1205,7 @@
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:3686",
+        "backend/core/training/ops/moss_image_ops.py:125",
         "backend/core/training/train_runner.py:3143",
         "backend/core/training/train_runner.py:3687",
         "backend/core/training/train_runner.py:4107",
@@ -1300,7 +1301,7 @@
       "status": "fixed_native",
       "assessment": "Euler and native shifted nearest-grid schedule; alternate settings are refused when previews are armed.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:116",
+        "backend/core/models/moss_image/training_options.py:121",
         "backend/core/training/base_trainer.py:13708",
         "backend/core/training/base_trainer.py:13785",
         "backend/core/training/base_trainer.py:15903",
@@ -1313,7 +1314,7 @@
       "status": "fixed_native",
       "assessment": "Euler and native shifted nearest-grid schedule; alternate settings are refused when previews are armed.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:116",
+        "backend/core/models/moss_image/training_options.py:121",
         "backend/core/models/moss_image/training_sampling.py:18",
         "backend/core/training/base_trainer.py:13709",
         "backend/core/training/base_trainer.py:13786",
@@ -1327,7 +1328,7 @@
       "status": "pending_sample_option",
       "assessment": "Additional CFG/NAG/threshold controls are not connected; default/inactive values may be retained.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:116",
+        "backend/core/models/moss_image/training_options.py:121",
         "backend/core/training/base_trainer.py:13710",
         "backend/core/training/base_trainer.py:13787",
         "backend/core/training/base_trainer.py:15905",
@@ -1340,7 +1341,7 @@
       "status": "pending_sample_option",
       "assessment": "Additional CFG/NAG/threshold controls are not connected; default/inactive values may be retained.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:116",
+        "backend/core/models/moss_image/training_options.py:121",
         "backend/core/training/base_trainer.py:13711",
         "backend/core/training/base_trainer.py:13788",
         "backend/core/training/base_trainer.py:15906",
@@ -1353,7 +1354,7 @@
       "status": "pending_sample_option",
       "assessment": "Additional CFG/NAG/threshold controls are not connected; default/inactive values may be retained.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:117",
+        "backend/core/models/moss_image/training_options.py:122",
         "backend/core/training/base_trainer.py:13712",
         "backend/core/training/base_trainer.py:13789",
         "backend/core/training/base_trainer.py:15907",
@@ -1366,7 +1367,7 @@
       "status": "pending_sample_option",
       "assessment": "Additional CFG/NAG/threshold controls are not connected; default/inactive values may be retained.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:117",
+        "backend/core/models/moss_image/training_options.py:122",
         "backend/core/training/base_trainer.py:13713",
         "backend/core/training/base_trainer.py:13790",
         "backend/core/training/base_trainer.py:15908",
@@ -1379,7 +1380,7 @@
       "status": "pending_sample_option",
       "assessment": "Additional CFG/NAG/threshold controls are not connected; default/inactive values may be retained.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:117",
+        "backend/core/models/moss_image/training_options.py:122",
         "backend/core/training/base_trainer.py:13714",
         "backend/core/training/base_trainer.py:13791",
         "backend/core/training/base_trainer.py:15909",
@@ -1392,7 +1393,7 @@
       "status": "pending_sample_option",
       "assessment": "Additional CFG/NAG/threshold controls are not connected; default/inactive values may be retained.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:118",
+        "backend/core/models/moss_image/training_options.py:123",
         "backend/core/training/base_trainer.py:13715",
         "backend/core/training/base_trainer.py:13792",
         "backend/core/training/base_trainer.py:15910",
@@ -1405,7 +1406,7 @@
       "status": "pending_sample_option",
       "assessment": "Additional CFG/NAG/threshold controls are not connected; default/inactive values may be retained.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:118",
+        "backend/core/models/moss_image/training_options.py:123",
         "backend/core/training/base_trainer.py:13716",
         "backend/core/training/base_trainer.py:13793",
         "backend/core/training/base_trainer.py:15911",
@@ -1418,7 +1419,7 @@
       "status": "pending_sample_option",
       "assessment": "Additional CFG/NAG/threshold controls are not connected; default/inactive values may be retained.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:118",
+        "backend/core/models/moss_image/training_options.py:123",
         "backend/core/training/base_trainer.py:13717",
         "backend/core/training/base_trainer.py:13794",
         "backend/core/training/base_trainer.py:15912",
@@ -1869,7 +1870,8 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:105",
+        "backend/core/models/moss_image/training_options.py:110",
+        "backend/core/models/moss_image/training_options.py:85",
         "backend/core/training/base_trainer.py:7357",
         "backend/core/training/base_trainer.py:7366",
         "backend/core/training/base_trainer.py:7380",
@@ -1926,7 +1928,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:109",
+        "backend/core/models/moss_image/training_options.py:114",
         "backend/core/training/base_trainer.py:7358",
         "backend/core/training/base_trainer.py:7368",
         "backend/core/training/base_trainer.py:7374",
@@ -1967,8 +1969,8 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:105",
-        "backend/core/models/moss_image/training_options.py:107",
+        "backend/core/models/moss_image/training_options.py:110",
+        "backend/core/models/moss_image/training_options.py:112",
         "backend/core/models/moss_image/training_options.py:57",
         "backend/core/training/train_runner.py:1159",
         "backend/core/training/training_config.py:374"
@@ -1980,7 +1982,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:109",
+        "backend/core/models/moss_image/training_options.py:114",
         "backend/core/training/training_config.py:375"
       ]
     },
@@ -1990,9 +1992,9 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:101",
+        "backend/core/models/moss_image/training_options.py:106",
         "backend/core/models/moss_image/training_options.py:73",
-        "backend/core/training/ops/moss_image_ops.py:101",
+        "backend/core/training/ops/moss_image_ops.py:102",
         "backend/core/training/training_config.py:376",
         "backend/core/training/training_config.py:377"
       ]
@@ -2003,7 +2005,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:91",
+        "backend/core/models/moss_image/training_options.py:96",
         "backend/core/training/train_runner.py:4701",
         "backend/core/training/training_config.py:378",
         "backend/core/training/training_config.py:379"
@@ -2348,8 +2350,8 @@
     {
       "parameter": "bundle_vae",
       "default": null,
-      "status": "locator_artifact",
-      "assessment": "Full checkpoint retains local TE/VAE component locator sidecar; no embedded VAE payload.",
+      "status": "conditional_vae_swap",
+      "assessment": "Paired Full swap from an unequipped native base; packed Full requires materialization opt-in. Calibration, preserve-N/D parent IO, bundled/locator codec export, strict reload and continuation exercised at scale2/16. Legacy zero refused; native Full still uses a VAE locator regardless of bundle_vae. Full calibration-control cross-product and official-weight quality remain unaccepted.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:3138",
         "backend/core/training/train_runner.py:1942",
@@ -2377,7 +2379,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:91",
+        "backend/core/models/moss_image/training_options.py:96",
         "backend/core/training/train_runner.py:3408",
         "backend/core/training/train_runner.py:3852",
         "backend/core/training/train_runner.py:4283",
@@ -2848,7 +2850,7 @@
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:28",
-        "backend/core/models/moss_image/training_options.py:94",
+        "backend/core/models/moss_image/training_options.py:99",
         "backend/core/training/train_runner.py:1612",
         "backend/core/training/train_runner.py:1622",
         "backend/core/training/train_runner.py:1670",
@@ -2862,7 +2864,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:99",
+        "backend/core/models/moss_image/training_options.py:104",
         "backend/core/training/train_runner.py:1599",
         "backend/core/training/train_runner.py:1610",
         "backend/core/training/train_runner.py:1671",
@@ -2879,6 +2881,7 @@
         "backend/core/models/moss_image/training_options.py:42",
         "backend/core/models/moss_image/training_options.py:55",
         "backend/core/models/moss_image/training_options.py:64",
+        "backend/core/models/moss_image/vae_alignment.py:100",
         "backend/core/training/train_runner.py:1719",
         "backend/core/training/training_config.py:517"
       ]
@@ -2892,7 +2895,9 @@
         "backend/core/models/moss_image/training_options.py:42",
         "backend/core/models/moss_image/training_options.py:55",
         "backend/core/models/moss_image/training_options.py:64",
-        "backend/core/training/ops/moss_image_ops.py:101",
+        "backend/core/models/moss_image/vae_alignment.py:103",
+        "backend/core/models/moss_image/vae_alignment.py:94",
+        "backend/core/training/ops/moss_image_ops.py:102",
         "backend/core/training/train_runner.py:1720",
         "backend/core/training/training_config.py:518"
       ]
@@ -3092,7 +3097,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:99",
+        "backend/core/models/moss_image/training_options.py:104",
         "backend/core/training/train_runner.py:1601",
         "backend/core/training/training_config.py:525"
       ]
@@ -4106,7 +4111,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:90",
+        "backend/core/models/moss_image/training_options.py:95",
         "backend/core/training/base_trainer.py:13197",
         "backend/core/training/base_trainer.py:4882",
         "backend/core/training/train_runner.py:3524",
@@ -4140,7 +4145,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:90",
+        "backend/core/models/moss_image/training_options.py:95",
         "backend/core/training/base_trainer.py:13384",
         "backend/core/training/base_trainer.py:4880",
         "backend/core/training/base_trainer.py:4882",
@@ -4196,10 +4201,9 @@
     {
       "parameter": "vae_swap_source",
       "default": "",
-      "status": "pending_or_refused",
-      "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
+      "status": "conditional_vae_swap",
+      "assessment": "Paired Full swap from an unequipped native base; packed Full requires materialization opt-in. Calibration, preserve-N/D parent IO, bundled/locator codec export, strict reload and continuation exercised at scale2/16. Legacy zero refused; native Full still uses a VAE locator regardless of bundle_vae. Full calibration-control cross-product and official-weight quality remain unaccepted.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:82",
         "backend/core/training/train_runner.py:1554",
         "backend/core/training/train_runner.py:260",
         "backend/core/training/training_config.py:240"
@@ -4208,8 +4212,8 @@
     {
       "parameter": "vae_swap_new_channel_init",
       "default": "auto",
-      "status": "pending_or_refused",
-      "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
+      "status": "conditional_vae_swap",
+      "assessment": "Paired Full swap from an unequipped native base; packed Full requires materialization opt-in. Calibration, preserve-N/D parent IO, bundled/locator codec export, strict reload and continuation exercised at scale2/16. Legacy zero refused; native Full still uses a VAE locator regardless of bundle_vae. Full calibration-control cross-product and official-weight quality remain unaccepted.",
       "consumer_candidates": [
         "backend/core/training/training_config.py:242",
         "backend/core/training/training_config.py:243"
@@ -4218,8 +4222,8 @@
     {
       "parameter": "vae_swap_token_policy",
       "default": "preserve_nd",
-      "status": "pending_or_refused",
-      "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
+      "status": "conditional_vae_swap",
+      "assessment": "Paired Full swap from an unequipped native base; packed Full requires materialization opt-in. Calibration, preserve-N/D parent IO, bundled/locator codec export, strict reload and continuation exercised at scale2/16. Legacy zero refused; native Full still uses a VAE locator regardless of bundle_vae. Full calibration-control cross-product and official-weight quality remain unaccepted.",
       "consumer_candidates": [
         "backend/core/training/training_config.py:241"
       ]
@@ -4227,8 +4231,8 @@
     {
       "parameter": "vae_swap_calibration_samples",
       "default": 32,
-      "status": "pending_or_refused",
-      "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
+      "status": "conditional_vae_swap",
+      "assessment": "Paired Full swap from an unequipped native base; packed Full requires materialization opt-in. Calibration, preserve-N/D parent IO, bundled/locator codec export, strict reload and continuation exercised at scale2/16. Legacy zero refused; native Full still uses a VAE locator regardless of bundle_vae. Full calibration-control cross-product and official-weight quality remain unaccepted.",
       "consumer_candidates": [
         "backend/core/training/training_config.py:244"
       ]
@@ -4236,8 +4240,8 @@
     {
       "parameter": "vae_swap_calibration_resolution",
       "default": 256,
-      "status": "pending_or_refused",
-      "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
+      "status": "conditional_vae_swap",
+      "assessment": "Paired Full swap from an unequipped native base; packed Full requires materialization opt-in. Calibration, preserve-N/D parent IO, bundled/locator codec export, strict reload and continuation exercised at scale2/16. Legacy zero refused; native Full still uses a VAE locator regardless of bundle_vae. Full calibration-control cross-product and official-weight quality remain unaccepted.",
       "consumer_candidates": [
         "backend/core/training/training_config.py:245"
       ]
@@ -4245,8 +4249,8 @@
     {
       "parameter": "vae_swap_io_lr_factor",
       "default": 10.0,
-      "status": "pending_or_refused",
-      "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
+      "status": "conditional_vae_swap",
+      "assessment": "Paired Full swap from an unequipped native base; packed Full requires materialization opt-in. Calibration, preserve-N/D parent IO, bundled/locator codec export, strict reload and continuation exercised at scale2/16. Legacy zero refused; native Full still uses a VAE locator regardless of bundle_vae. Full calibration-control cross-product and official-weight quality remain unaccepted.",
       "consumer_candidates": [
         "backend/core/training/training_config.py:246"
       ]
@@ -4254,8 +4258,8 @@
     {
       "parameter": "vae_swap_bridge_lr_factor",
       "default": 1.0,
-      "status": "pending_or_refused",
-      "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
+      "status": "conditional_vae_swap",
+      "assessment": "Paired Full swap from an unequipped native base; packed Full requires materialization opt-in. Calibration, preserve-N/D parent IO, bundled/locator codec export, strict reload and continuation exercised at scale2/16. Legacy zero refused; native Full still uses a VAE locator regardless of bundle_vae. Full calibration-control cross-product and official-weight quality remain unaccepted.",
       "consumer_candidates": [
         "backend/core/training/training_config.py:247"
       ]
@@ -4280,7 +4284,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:84",
+        "backend/core/models/moss_image/training_options.py:89",
         "backend/core/training/training_config.py:250"
       ]
     },
@@ -4609,7 +4613,7 @@
       "status": "conditional_control",
       "assessment": "Native image-token Control artifact only; prepared paired RGB, aligned resize, no disk latent cache. Equipped residual U-Net topology is inherited and bound in artifacts; parent-token Control also inherits its equipped frozen IO. Shared dataset/resume/preview and official packed GPU updates exercised.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:137",
+        "backend/core/models/moss_image/training_options.py:142",
         "backend/core/models/moss_image/training_options.py:50",
         "backend/core/training/base_trainer.py:13257",
         "backend/core/training/train_runner.py:1711",
@@ -4642,7 +4646,7 @@
       "status": "conditional_control",
       "assessment": "Native image-token Control artifact only; prepared paired RGB, aligned resize, no disk latent cache. Equipped residual U-Net topology is inherited and bound in artifacts; parent-token Control also inherits its equipped frozen IO. Shared dataset/resume/preview and official packed GPU updates exercised.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/control.py:22",
+        "backend/core/models/moss_image/control.py:24",
         "backend/core/models/moss_image/training_options.py:47",
         "backend/core/training/train_runner.py:4737",
         "backend/core/training/training_config.py:1384"
@@ -4654,7 +4658,7 @@
       "status": "conditional_control",
       "assessment": "Native image-token Control artifact only; prepared paired RGB, aligned resize, no disk latent cache. Equipped residual U-Net topology is inherited and bound in artifacts; parent-token Control also inherits its equipped frozen IO. Shared dataset/resume/preview and official packed GPU updates exercised.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/control.py:21",
+        "backend/core/models/moss_image/control.py:23",
         "backend/core/models/moss_image/training_options.py:47",
         "backend/core/training/train_runner.py:4738",
         "backend/core/training/training_config.py:1385"
@@ -4666,7 +4670,7 @@
       "status": "pending_control",
       "assessment": "Automated condition preprocessing and outpaint-native conditioning are not connected; prepared paired RGB Control is available.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:138",
+        "backend/core/models/moss_image/training_options.py:143",
         "backend/core/models/moss_image/training_options.py:59",
         "backend/core/training/train_runner.py:4741",
         "backend/core/training/training_config.py:1386",
@@ -4679,7 +4683,7 @@
       "status": "fixed_native",
       "assessment": "Control accepts prepared paired RGB in preprocessor/on_the_fly mode; automated preprocessors and outpaint conditioning remain refused.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:138",
+        "backend/core/models/moss_image/training_options.py:143",
         "backend/core/models/moss_image/training_options.py:51",
         "backend/core/training/train_runner.py:4742",
         "backend/core/training/training_config.py:1388"
@@ -4691,7 +4695,7 @@
       "status": "fixed_native",
       "assessment": "Control accepts prepared paired RGB in preprocessor/on_the_fly mode; automated preprocessors and outpaint conditioning remain refused.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:137",
+        "backend/core/models/moss_image/training_options.py:142",
         "backend/core/models/moss_image/training_options.py:50",
         "backend/core/training/train_runner.py:4745",
         "backend/core/training/training_config.py:1390"
@@ -5273,7 +5277,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:88",
+        "backend/core/models/moss_image/training_options.py:93",
         "backend/core/training/train_runner.py:1226",
         "backend/core/training/train_runner.py:1311",
         "backend/core/training/training_config.py:635"
@@ -5295,7 +5299,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:86",
+        "backend/core/models/moss_image/training_options.py:91",
         "backend/core/training/base_trainer.py:15811",
         "backend/core/training/base_trainer.py:16677",
         "backend/core/training/base_trainer.py:2774",

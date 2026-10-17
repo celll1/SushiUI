@@ -55,9 +55,9 @@ def prepare_file(file):
     return groups
 
 
-def make_session(resolve_path,warn):
+def make_session(resolve_path,warn,*,base_latent=None):
     return AdapterSession(resolve_path=resolve_path,warn=warn,architecture='moss_image',
-        label='MOSS-Image adapter',prepare_file=prepare_file,
+        label='MOSS-Image adapter',prepare_file=prepare_file,base_latent=base_latent,
         count_declared_branches=lambda tensors,_components:declared_branch_count(tensors))
 
 

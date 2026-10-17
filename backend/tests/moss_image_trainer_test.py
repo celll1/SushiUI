@@ -48,7 +48,7 @@ def test_actual_shared_trainer_one_image_update_and_save(tmp_path,monkeypatch,me
 
 @pytest.mark.parametrize('method',['full','lora'])
 @pytest.mark.parametrize('mnt,gas,total,checkpoint_step',[(1,1,2,1),(2,4,8,2),(1,1,4,2)])
-def test_shared_checkpoint_weight_and_optimizer_continuation(tmp_path,monkeypatch,method,mnt,gas,total,checkpoint_step,rejection=None,parent=False):
+def test_shared_checkpoint_weight_and_optimizer_continuation(tmp_path,monkeypatch,method,mnt,gas,total,checkpoint_step,rejection=None,parent=False,swap=False):
     import shutil
     from core.training.ops import moss_image_ops
     from core.training.checkpoint_runtime import RUNTIME_KEY
@@ -66,7 +66,12 @@ def test_shared_checkpoint_weight_and_optimizer_continuation(tmp_path,monkeypatc
     monkeypatch.setattr(moss_image_ops,'training_noise_like',record_noise)
     from core.training import latent_cache
     monkeypatch.setattr(latent_cache,'get_cache_base_dir',lambda:str(tmp_path/'cache'))
-    if parent and method=='lora':
+    if swap:
+        from moss_image_training_public_test import package
+        from moss_image_vae_swap_test import target_codec
+        components={'transformer':package(tmp_path)}
+        target=target_codec(tmp_path,16,3)
+    elif parent and method=='lora':
         from moss_image_control_training_test import equip_unet
         equip_unet(tmp_path,parent=True)
         components={}
@@ -80,6 +85,9 @@ def test_shared_checkpoint_weight_and_optimizer_continuation(tmp_path,monkeypatc
             weight_dtype='fp32',training_dtype='fp32',vae_dtype='fp32',mixed_precision=False,
             attention_backend='native',resume_from_checkpoint=resume,train_config={'seed':17,
             'latent_encoding_mode':'swap_onthefly','text_encoding_mode':'swap_onthefly'})
+        if swap:
+            options['train_config'].update(vae_swap_source='file:'+str(target),bundle_vae=True,
+                vae_swap_calibration_samples=2,vae_swap_calibration_resolution=128)
         if parent and method=='full':
             from core.rewiring.spec import build_spec
             from core.models.moss_image.residual_unet import native_config

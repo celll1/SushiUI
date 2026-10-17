@@ -40,3 +40,71 @@ def output_boundary(model,prediction,context):
     pair=model.vae_latent_bridge
     mapped=pair.flow_velocity(_unpack_2x2(prediction).to(dtype=pair.output.projection.weight.dtype),convention='eps_minus_x0',x_t=raw,sigma=sigma)
     return _pack_2x2(mapped)
+
+
+def apply_swap(trainer,resolved,*,handler,module=None):
+    from dataclasses import replace
+    from core.models.components.latent_adapter import NormalizedImageVAE
+    from core.models.components.latent_io import resize_latent_io,ResizeReport
+    from core.models.components.spatial_swap import initialize_image_swap
+    from core.models.components.wiring import MOSS_IMAGE_LATENT_IO
+    from .residual_unet import native_config
+    model=trainer.transformer
+    pair=getattr(model,'vae_latent_bridge',None)
+    if pair is not None:
+        if module is None and resolved.source!=pair.declaration['source']:
+            raise ValueError('Changing an aligned MOSS codec requires a fresh base')
+        if not isinstance(trainer.vae,NormalizedImageVAE):
+            raise ValueError('Saved MOSS alignment requires its normalized codec')
+        trainer.vae_identity=replace(resolved,state_dict=None)
+        trainer.vae_latent_channels=pair.declaration['new_channels']
+        trainer.wiring=handler.resolve_wiring(trainer)
+        channels=model.config.latent_channels//4
+        return ResizeReport((),channels,channels,channels,0,0)
+    if module is not None:raise ValueError('MOSS codec declaration is missing its alignment')
+    if getattr(model,'_residual_unet_spec',None) is not None:
+        raise ValueError('Start a new MOSS VAE swap from a native unequipped base')
+    from core.training.adapters.base_adapter import reject_quantized_base
+    reject_quantized_base(model,model_label='MOSS VAE swap')
+    def resize(channels):
+        report=resize_latent_io(model,MOSS_IMAGE_LATENT_IO,channels)
+        model.register_to_config(latent_channels=channels*4)
+        return report
+    source_wiring=handler.resolve_wiring(trainer)
+    from core.models.components.gaussian_alignment import POLICY
+    noise_policy=POLICY if resolved.scale_factor>source_wiring.vae_scale_factor and resolved.latent_channels>=model.config.latent_channels//4 else None
+    return initialize_image_swap(trainer,resolved,handler=handler,model=model,
+        old_channels=model.config.latent_channels//4,source_wiring=source_wiring,patch_size=2,
+        resize=resize,pending_key='_moss_vae_calibration_source',topology_config=lambda:native_config(model),
+        noise_policy=noise_policy)
+
+
+def calibrate(trainer,datasets):
+    from core.models.components.spatial_swap import calibrate_images
+    calibrate_images(trainer,datasets,model=trainer.transformer,pending_key='_moss_vae_calibration_source')
+
+
+def restore_run_topology_config(trainer):
+    """Translate the original run recipe without discarding its saved parent IO."""
+    from .residual_unet import native_config,validate_topology_identity
+    from core.rewiring.spec import digest,rebase_spec
+    from core.rewiring.parent_grid import configure_swap
+    model=trainer.transformer;pair=getattr(model,'vae_latent_bridge',None)
+    if pair is None:return
+    requested=trainer.config.get('dit_rewiring_spec')
+    current=native_config(model)
+    if requested is not None and requested['base_config_sha256']!=digest(current):
+        source=dict(current,latent_channels=pair.declaration['old_channels']*4)
+        validate_topology_identity(requested,source)
+        requested=rebase_spec(requested,current)
+    if pair.declaration.get('hidden_grid') and (requested is not None or trainer.config.get('dit_rewiring_mode')=='configure'):
+        config=dict(trainer.config,dit_rewiring_spec=requested)
+        requested=configure_swap(model,config,'moss_image',pair.declaration,lambda:current,install=False)
+    if requested is not None:trainer.config['dit_rewiring_spec']=requested
+
+
+def codec_contract(model):
+    pair=getattr(model,'vae_latent_bridge',None)
+    if pair is None:return None
+    d=pair.declaration
+    return {key:d.get(key) for key in ('new_channels','new_scale','norm','norm_pack','ndim','target_identity')}

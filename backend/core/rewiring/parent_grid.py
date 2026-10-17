@@ -20,7 +20,7 @@ class ParentAxis(int):
         return value
 
 
-def configure_swap(model, config, architecture, declaration, native_config):
+def configure_swap(model, config, architecture, declaration, native_config, *, install=True):
     """Install the hidden contract after native latent IO has been resized."""
     if declaration.get('hidden_grid') is None:
         return
@@ -59,8 +59,10 @@ def configure_swap(model, config, architecture, declaration, native_config):
             spec = build_spec(architecture, streams, regions, resolved, parent_grid=grid.declaration())
     else:
         spec = build_spec(architecture, streams, regions, resolved, parent_grid=grid.declaration())
-    port.restore_topology(model, spec)
-    config['dit_rewiring_spec'] = spec
+    if install:
+        port.restore_topology(model, spec)
+        config['dit_rewiring_spec'] = spec
+    return spec
 
 
 def _state(module):

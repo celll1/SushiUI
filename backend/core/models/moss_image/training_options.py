@@ -79,8 +79,13 @@ def preflight_training(config,*,method):
         if config.get(key,0):raise ValueError(f'MOSS training does not implement {key}')
     if config.get('regularization_type') not in (None,'','none'):
         raise ValueError('MOSS regularization losses are not connected')
-    if config.get('vae_swap_source') or config.get('vision_encoder_path'):
-        raise ValueError('MOSS VAE swap and external vision conditioning are not connected')
+    if config.get('vision_encoder_path'):raise ValueError('MOSS external vision conditioning is not connected')
+    from core.training.vae_swap import resolve_vae_swap_source,initialization_mode
+    if resolve_vae_swap_source(config):
+        if method!='full_finetune' or not config.get('train_unet',D['train_unet']):
+            raise ValueError('MOSS VAE swap requires Full training with train_unet=true')
+        if initialization_mode(config,'moss_image')!='paired_spatial':
+            raise ValueError('MOSS VAE swap requires paired_spatial initialization')
     if config.get('latent_refiner',D['latent_refiner'])!='off':
         raise ValueError('MOSS latent refiner is not connected')
     if config.get('torch_compile',D['torch_compile'])!='off':

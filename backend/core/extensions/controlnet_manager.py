@@ -123,7 +123,7 @@ class ControlNetManager:
 
                 with safe_open(file_path, framework="pt", device="cpu") as f:
                     keys = list(f.keys())
-                    is_moss_control=(f.metadata() or {}).get('format') in ('moss-image-control-v1','moss-image-control-unet-v1') and any(key.startswith('encoder.layers.') for key in keys)
+                    is_moss_control=(f.metadata() or {}).get('format') in ('moss-image-control-v1','moss-image-control-unet-v1','moss-image-control-codec-v1') and any(key.startswith('encoder.layers.') for key in keys)
 
                     # ControlNet architecture detection based on actual model structures
                     #
@@ -275,7 +275,7 @@ class ControlNetManager:
                 from safetensors import safe_open
                 with safe_open(str(full_path), framework="pt", device="cpu") as f:
                     keys = list(f.keys())
-                    if (f.metadata() or {}).get('format') in ('moss-image-control-v1','moss-image-control-unet-v1'):return True
+                    if (f.metadata() or {}).get('format') in ('moss-image-control-v1','moss-image-control-unet-v1','moss-image-control-codec-v1'):return True
             else:
                 import torch
                 state_dict = torch.load(str(full_path), map_location="cpu")
@@ -312,7 +312,7 @@ class ControlNetManager:
         from safetensors import safe_open
         try:
             with safe_open(str(path),framework='pt',device='cpu') as handle:metadata=handle.metadata() or {}
-            if metadata.get('format') not in ('moss-image-control-v1','moss-image-control-unet-v1'):return None
+            if metadata.get('format') not in ('moss-image-control-v1','moss-image-control-unet-v1','moss-image-control-codec-v1'):return None
             import json
             config=json.loads(metadata['moss_control_config'])
             return config if type(config.get('num_layers')) is int and config['num_layers']>0 else None

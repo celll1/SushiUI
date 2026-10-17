@@ -21,6 +21,10 @@ class MossImageMixin:
             provenance=result.get('provenance'),prediction_type='velocity',noise_process='flow',
             main_blocks=len(result['transformer'].layers),
             packed_latent_channels=packed_channels,latent_pixel_stride=stride)
+        declared=result.get('declared_vae')
+        if declared is not None:
+            self.current_model_info.update(vae_type=declared.family,vae_hash=declared.latent_hash,
+                vae_struct_native=bool(declared.struct_native),vae_identity_native=bool(declared.identity_native))
 
     def _moss_image_run(self,params,progress_callback=None,step_callback=None,*,init_image=None,mask_image=None):
         from api.error_handlers import ValidationError
@@ -59,7 +63,8 @@ class MossImageMixin:
             mask_image=mask_image.convert('L').resize((width,height),Image.Resampling.LANCZOS)
             if values['mask_blur']>0:mask_image=mask_image.filter(ImageFilter.GaussianBlur(values['mask_blur']))
         params['moss_image_actual']=dict(options=options,sampler='euler',steps=steps,cfg_scale=cfg,
-            provenance=self.moss_image_components.get('provenance'),batch_seeds=[seed+i for i in range(batch)])
+            provenance=self.moss_image_components.get('provenance'),
+            codec=self.moss_image_components['declared_vae'].facts() if self.moss_image_components.get('declared_vae') is not None else None,batch_seeds=[seed+i for i in range(batch)])
         def cancel():
             if getattr(self,'cancel_requested',False):raise RuntimeError('Generation cancelled by user')
         cancel()
@@ -73,15 +78,15 @@ class MossImageMixin:
         def warn(message,code):
             from api.generation_status import add_warning
             add_warning(message,code=code)
-        session=make_session(lora_manager._resolve_lora_path,warn)
+        session=make_session(lora_manager._resolve_lora_path,warn,base_latent=getattr(self,'base_latent_identity',None))
         control=None
         try:
             from core.models.moss_image.topology_adapter import load_session
             load_session(session,values.get('loras'),model,component(model))
             topology=getattr(model,'_residual_unet_spec',None)
             if topology is not None:
-                from core.rewiring.spec import digest,preview_plan
-                try:preview_plan(topology,height//stride,width//stride)
+                from core.rewiring.spec import digest,preview_native_plan
+                try:preview_native_plan(topology,height//stride,width//stride)
                 except ValueError as exc:raise ValidationError(str(exc)) from exc
                 params['dit_rewiring_actual']=dict(spec=topology,spec_sha256=digest(topology),kv_cache=False)
             else:params.pop('dit_rewiring_actual',None)

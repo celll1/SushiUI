@@ -70,6 +70,10 @@ def apply_swap(trainer, resolved, *, handler, module=None):
     declaration = image.declaration(source=resolved.source, source_identity=source_identity,
         target_identity=resolved.latent_hash, old_channels=inner.config.in_channels,
         old_scale=source_contract.image.spatial_scale)
+    from core.models.components.grid_transport import align_video_declaration
+    declaration, contract = align_video_declaration(declaration, trainer.config,
+        source=source_contract, native=contract, patch=2)
+    image = contract.image
     from core.rewiring.training import prepare_topology_io_rebase
     from .residual_unet import native_config
     finish_topology = prepare_topology_io_rebase(trainer.config,"minimax_h3",native_config(inner.config))
@@ -78,7 +82,7 @@ def apply_swap(trainer, resolved, *, handler, module=None):
     wrapper = install_video_alignment(model, alignment, contract, defer_calibration=True)
     trainer.transformer = wrapper
     trainer.transformer_original = inner
-    trainer.vae = NormalizedVideoVAE(target, contract)
+    trainer.vae = NormalizedVideoVAE(target, contract, declaration=declaration)
     trainer.vae_dtype = target.dtype
     trainer.vae_identity = replace(resolved, state_dict=None)
     trainer.vae_latent_channels = image.latent_channels
@@ -133,8 +137,10 @@ def calibrate(trainer, datasets):
         source_contract=source, target_contract=target.contract)
     spatial = lcm(source.image.spatial_scale, target.contract.image.spatial_scale)
     canvas = max(spatial, (side//spatial)*spatial)
+    from core.models.components.latent_adapter import calibration_canvas_side
+    canvas = calibration_canvas_side(canvas, alignment.declaration, source_pack=source.image.normalization_pack)
     teacher_canvas = calibration_source_side(canvas, alignment.declaration)
-    frames = paired_calibration_frames(source, target.contract)
+    frames = paired_calibration_frames(source, target.native_contract)
 
     def pixels(sample, size=canvas):
         video, path = sample

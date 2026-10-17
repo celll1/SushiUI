@@ -31,17 +31,17 @@ class TrainingContracts(unittest.TestCase):
     def test_ming_partition_rewiring_request_uses_detected_architecture(self):
         from unittest.mock import patch
         with patch("core.training.training_config._detect_arch", return_value="ming_image_01"):
-            request = TrainingRunCreateRequest(training_method="lora", base_model_path="test",
+            request = TrainingRunCreateRequest(training_method="full_finetune", base_model_path="test",
                 total_steps=1, dit_rewiring_mode="configure", dit_partition_training_enabled=True,
                 dit_partition_global_adapter_enabled=True)
             self.assertTrue(request.dit_partition_training_enabled)
         with patch("core.training.training_config._detect_arch", return_value="qwen_image_21"):
-            with self.assertRaisesRegex(ValueError, "incompatible with dit_partition_training_enabled"):
-                TrainingRunCreateRequest(training_method="lora", base_model_path="test",
+            request = TrainingRunCreateRequest(training_method="full_finetune", base_model_path="test",
                     total_steps=1, dit_rewiring_mode="configure", dit_partition_training_enabled=True)
+            self.assertTrue(request.dit_partition_training_enabled)
 
     def test_request_and_yaml(self):
-        request = TrainingRunCreateRequest(training_method="lora",base_model_path="test",
+        request = TrainingRunCreateRequest(training_method="full_finetune",base_model_path="test",
                                            total_steps=1,dit_rewiring_mode="configure")
         section = _build_train_section(request.model_dump(),total_steps=1,epochs=None,
             train_unet=True,train_text_encoder=False,arch="qwen_image_21")
@@ -118,7 +118,7 @@ class TrainingContracts(unittest.TestCase):
 
     def test_incompatible_options_do_not_mutate_model(self):
         m = model()
-        for key in ("dit_partition_training_enabled","tread_enable","repa_enable","blockskip_enable","block_skip_rate"):
+        for key in ("tread_enable","repa_enable","blockskip_enable","block_skip_rate"):
             with self.assertRaisesRegex(ValueError,"incompatible"):
                 configure_training_topology(m,{"dit_rewiring_mode":"configure",key:True})
             self.assertFalse(hasattr(m,"_residual_unet_spec"))

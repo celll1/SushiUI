@@ -78,7 +78,7 @@ def validate_topology_identity(spec, config):
 
 def default_topology(config):
     from api.param_defaults import DIT_REWIRING_PRESETS
-    from core.rewiring.spec import OPERATORS, build_spec
+    from core.rewiring.spec import OPERATORS, build_preset_spec as build_spec
     resolved = native_config(config)
     preset = DIT_REWIRING_PRESETS["sensenova"]
     count = resolved["llm_config"]["num_hidden_layers"]
@@ -90,6 +90,9 @@ def default_topology(config):
 
 def restore_topology(model, spec):
     decoder = getattr(getattr(model, "language_model", None), "model", None)
+    if decoder is not None:
+        from core.rewiring.preservation import install
+        install(decoder, spec)
     if spec is None:
         for module in (model, decoder):
             if module is not None:
@@ -191,7 +194,8 @@ def run_rewired_generation(model, hidden, indexes, prefix_cache, *,
 
         return checkpoint(block, states, use_reentrant=False) if checkpoint_layers else block(states)
 
-    return run_rewired_stream(hidden, spec, "main", height, width, 0, context, execute, coarse_context)
+    return run_rewired_stream(hidden, spec, "main", height, width, 0, context, execute, coarse_context,
+                              preservation=getattr(model, 'rewiring_preservation', None))
 
 
 def preflight_checkpoint(path, *, _seen=None):
@@ -315,9 +319,13 @@ def inspect_artifact(path):
         alignment = read_declaration(metadata)
         expected = channels
         if alignment is not None:
-            if (channels, scale) != (alignment["new_channels"], alignment["new_scale"]):
+            from core.models.components.grid_transport import native_declaration
+            from core.models.components.latent_adapter import backbone_width
+            native = native_declaration(alignment)
+            if (channels, scale) != (native["new_channels"], native["new_scale"]):
                 raise ValueError("SenseNova editor VAE geometry disagrees with spatial alignment")
-            expected = max(alignment["old_channels"], channels)
+            expected = backbone_width(alignment)
+            scale = alignment['new_scale']
         if type(scale) is not int or scale < 1 or expected != resolved["gen_in_channels"]:
             raise ValueError("SenseNova editor requires matching VAE channels and positive spatial compression")
     return config, topology, resolved["gen_patch_size"] * scale

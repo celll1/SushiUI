@@ -11,6 +11,8 @@ NOTE — Lens text encoder VRAM:
   ~9.7 GB of VRAM is therefore permanently consumed while a Lens model is loaded.
 """
 
+from core.models.components.latent_adapter import backbone_width as alignment_backbone_width
+
 import os
 
 import torch
@@ -56,6 +58,7 @@ def load_lens_components(
             state, _ = read_state_dict(str(weights_path))
             refuse_quantized_state_dict(state, arch="lens", path=str(weights_path), label="DiT")
             transformer = LensTransformer2DModel(**saved_config)
+            restore_topology(transformer, topology)
             info = transformer.load_state_dict(state, strict=False)
             if info.missing_keys or info.unexpected_keys:
                 raise ValueError("Rewired Lens directory weights do not match their native config")
@@ -289,7 +292,7 @@ def load_lens_single_file(
         from core.models.components.wiring import LENS_WIRING
         print(f"[LensLoader] Declares a non-native VAE ({declared_vae.provenance}, "
               f"{declared_vae.latent_channels}ch, {declared_vae.vae_class})")
-        channels = (max(alignment["old_channels"],alignment["new_channels"])
+        channels = (alignment_backbone_width(alignment)
             if alignment is not None else declared_vae.latent_channels)
         resize_latent_io(components["transformer"], LENS_WIRING.latent_io,channels)
         install(components["transformer"],alignment)
@@ -307,6 +310,7 @@ def load_lens_single_file(
 
     if topology is not None:
         validate_topology_identity(topology, dict(components["transformer"].config))
+        restore_topology(components["transformer"], topology)
     info = components["transformer"].load_state_dict(dit_sd, strict=False)
     missing = getattr(info, "missing_keys", [])
     unexpected = getattr(info, "unexpected_keys", [])

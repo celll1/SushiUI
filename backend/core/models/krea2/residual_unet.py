@@ -19,6 +19,8 @@ def validate_topology_identity(spec, config):
 
 
 def restore_topology(model, spec):
+    from core.rewiring.preservation import install
+    install(model, spec)
     if spec is None:
         model.__dict__.pop("_residual_unet_spec", None)
     else:
@@ -101,7 +103,8 @@ def run_rewired_krea(model, hidden, modulation, rotary, mask, position_ids, pref
         return block(value, modulation, current_rotary, current_mask)
 
     return run_rewired_stream(hidden, spec, "main", height, width, prefix,
-                              (rotary, mask), execute, coarse_context)
+                              (rotary, mask), execute, coarse_context,
+                              preservation=getattr(model, 'rewiring_preservation', None))
 
 
 
@@ -118,7 +121,7 @@ def configure_training_topology(model, config, *, resuming=False, pending_adapte
 def default_topology(config):
     from copy import deepcopy
     from api.param_defaults import DIT_REWIRING_PRESETS
-    from core.rewiring.spec import OPERATORS, build_spec
+    from core.rewiring.spec import OPERATORS, build_preset_spec as build_spec
     preset = deepcopy(DIT_REWIRING_PRESETS["krea2"])
     resolved = native_config(config)
     if resolved["num_layers"] != preset["block_count"]:

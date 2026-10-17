@@ -343,6 +343,8 @@ class AnimaMixin:
         try:
             if height % stride or width % stride:
                 raise ValueError("Anima rewiring requires the native token grid")
+            from core.models.anima.token_lift import hidden_stride
+            stride = hidden_stride(transformer)
             preview_plan(topology, height // stride, width // stride)
         except ValueError as exc:
             raise ValidationError(str(exc)) from exc

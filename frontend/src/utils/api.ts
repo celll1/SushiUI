@@ -7530,6 +7530,7 @@ export interface TrainingRunCreateRequest {
   // "file:<path>" | "model:<path>"; "" keeps the base model's own VAE.
   // Candidates come from GET /training/vae-sources; full_finetune only.
   vae_swap_source?: string;
+  vae_swap_token_policy?: "preserve_nd" | "target_native";
   vae_swap_new_channel_init?: "auto" | "zero" | "paired_spatial" | "paired_temporal";
   vae_swap_calibration_samples?: number;
   vae_swap_calibration_resolution?: 128 | 256 | 512 | 768 | 1024 | 1536;
@@ -7542,7 +7543,7 @@ export interface TrainingRunCreateRequest {
   // A token covers patch * vae_scale_factor pixels, so a coarser patch is the
   // only thing that reduces the token count.
   sensenova_gen_patch?: number;
-  latent_refiner?: "inherit" | "attach";
+  latent_refiner?: "off" | "inherit" | "attach" | "detach";
   latent_refiner_profile?: "" | "image_p2_l4" | "image_p2_k128_l4" | "image_p2_k256_l4";
   latent_refiner_width?: number;
   latent_refiner_resize_policy?: "preserve" | "truncate";
@@ -9957,8 +9958,8 @@ export const getTaggerVocabularyPreview = async (
 export interface DiTRewiringRegion {
   id: string; stream: string; parent: string | null;
   start_block: number; end_block: number; down_factor: [number, number];
-  down: "avg_pool" | "rms_pool"; up: "bilinear"; align_corners: false;
-  merge: "identity_delta_add"; position_policy: "coarse_integer";
+  down: "avg_pool" | "rms_pool"; up: "bilinear" | "nearest"; align_corners: false;
+  merge: "identity_delta_add"; position_policy: "coarse_integer" | "parent_average";
   grid_policy: "require_divisible"; delta_dtype: "float32";
 }
 export interface ResidualDiTRewiringSpec {
@@ -9966,8 +9967,11 @@ export interface ResidualDiTRewiringSpec {
   streams: { name: string; block_count: number }[];
   regions: DiTRewiringRegion[];
   base_config_sha256: string; block_layout_sha256: string;
+  token_lift?: "anima_parent_2x2_v1";
+  preserve_output?: "gated_teacher_v1";
 }
-export interface HybridDiTRewiringSpec extends Omit<ResidualDiTRewiringSpec, "schema_version" | "method"> {
+export interface HybridDiTRewiringSpec extends Omit<ResidualDiTRewiringSpec, "schema_version" | "method" | "token_lift"> {
+  token_lift?: never;
   schema_version: 2; method: "hybrid_unet_ssdit";
   stream_widths: Record<string, number>; module_layout_sha256: string;
   boundaries: { id: string; region: string; rank: number; kernel: 3 | 5; fusion?: "none" | "full_rank" }[];

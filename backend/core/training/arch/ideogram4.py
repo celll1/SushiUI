@@ -37,7 +37,7 @@ class Ideogram4ArchHandler(ArchHandler):
         from core.models.components.latent_adapter import NormalizedImageVAE
         vae = getattr(trainer,"vae",None)
         if isinstance(vae,NormalizedImageVAE):
-            self.pixel_align = vae.spatial_scale_factor*2
+            self.pixel_align = vae.pixel_alignment(2)
             return self.wiring.replace(latent_channels=vae.config.latent_channels,
                 vae_scale_factor=vae.spatial_scale_factor,vae_norm="identity",vae_norm_pack=1)
         return getattr(trainer,"wiring",None) or self.wiring
@@ -54,8 +54,6 @@ class Ideogram4ArchHandler(ArchHandler):
         scale = facts.get("scale_factor")
         if facts.get("ndim") not in (4,5) or type(scale) is not int or scale < 1:
             return False,"Ideogram requires an image codec with declared spatial compression"
-        if scale%8 and 8%scale:
-            return False,"Ideogram requires integer spatial compression relative to 8x"
         return True,None
 
     def lora_adapter_class(self):

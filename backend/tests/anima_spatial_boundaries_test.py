@@ -114,7 +114,7 @@ def test_native_teacher_calibration_and_coarse_training_encode(tmp_path,old_c,ne
         [dict(id="s",stream="main",parent=None,start_block=1,end_block=2,
             down_factor=[2,2],**OPERATORS)],native_config(value)))
     trainer=SimpleNamespace(transformer=value,vae=teacher,
-        config={"training_method":"full_finetune","vae_swap_calibration_samples":2,
+        config={"vae_swap_token_policy":"target_native", "training_method":"full_finetune","vae_swap_calibration_samples":2,
             "vae_swap_calibration_resolution":128,"vae_swap_source":resolved.source},device="cpu",weight_dtype=torch.float32,
         vae_dtype=torch.float32,wiring=ANIMA_WIRING.replace(latent_channels=old_c),
         text_encoder=None,text_encoder_2=None,log_prefix="[SyntheticAnima]",is_anima=True,

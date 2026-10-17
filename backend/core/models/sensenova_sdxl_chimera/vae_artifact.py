@@ -1,4 +1,6 @@
 """Strict target-codec and prediction identity for aligned Chimera artifacts."""
+
+from core.models.components.latent_adapter import backbone_width as alignment_backbone_width
 import json
 
 from .flow import FLOW_V1_PREDICTION, FLOW_V2_PREDICTION, FLOW_V2_VELOCITY_PREDICTION, FLOW_V3_PREDICTION, FLOW_V4_PREDICTION
@@ -35,7 +37,7 @@ def validate_documents(manifest, runtime):
     if len(json.dumps(record, allow_nan=False).encode("utf-8")) > 65536:
         raise ValueError("Chimera VAE alignment record exceeds its bounded size")
     declaration = validate_declaration(record.get("declaration"))
-    width = max(declaration["old_channels"], declaration["new_channels"])
+    width = alignment_backbone_width(declaration)
     if declaration["old_channels"] != 4 or declaration["input_channels"] not in (3, 4):
         raise ValueError("Chimera alignment requires its four-channel source and an RGB or RGBA target codec")
     _contract(record.get("source_prediction"), width)
@@ -49,7 +51,9 @@ def validate_documents(manifest, runtime):
         raise ValueError("Chimera polar boundary drift contract is missing or incompatible")
     if runtime["unet"].get("in_channels") != width or runtime["unet"].get("out_channels") != width:
         raise ValueError("Chimera native UNet width disagrees with its spatial bridge")
-    if manifest["vae"].get("latent_channels") != declaration["new_channels"] or manifest["vae"].get("scale_factor") != declaration["new_scale"]:
+    from core.models.components.grid_transport import native_declaration
+    native = native_declaration(declaration)
+    if manifest["vae"].get("latent_channels") != native["new_channels"] or manifest["vae"].get("scale_factor") != native["new_scale"]:
         raise ValueError("Chimera target codec geometry disagrees with its alignment")
     statistics = record.get("calibration") or {}
     if any(type(statistics.get(key)) is not int or statistics[key] < 1
@@ -86,7 +90,7 @@ def prepare_export(manifest, runtime, unet, vae, *, metadata, prediction, calibr
         raise ValueError("Chimera target codec class differs from its weight metadata")
     if json.loads(metadata.get("component.vae.config", "null")) != config:
         raise ValueError("Chimera codec metadata disagrees with its native configuration")
-    width = max(pair.declaration["old_channels"], pair.declaration["new_channels"])
+    width = alignment_backbone_width(pair.declaration)
     source = _contract(getattr(unet, "_chimera_source_prediction", None), width)
     target = _contract(dict(prediction or {}), pair.declaration["new_channels"])
     prior = manifest.get("vae_alignment") or {}
@@ -100,8 +104,10 @@ def prepare_export(manifest, runtime, unet, vae, *, metadata, prediction, calibr
     runtime["unet"], runtime["vae"] = dict(unet.config), config
     manifest["unet"].update(config_hash=config_hash(runtime["unet"]),
                            parameter_count=sum(p.numel() for p in unet.parameters()))
+    from core.models.components.grid_transport import native_declaration
+    native = native_declaration(pair.declaration)
     manifest["vae"].update(config_hash=config_hash(config),
-        latent_channels=pair.declaration["new_channels"], scale_factor=pair.declaration["new_scale"],
+        latent_channels=native["new_channels"], scale_factor=native["new_scale"],
         scale_temporal=int(metadata.get("component.vae.scale_temporal", 1)),
         embedded=True, ndim=pair.declaration["ndim"],
         source=pair.declaration["source"], form=pair.declaration["source"].split(":", 1)[0],
@@ -137,9 +143,11 @@ def validate_metadata(manifest, runtime, metadata):
         if json.loads(metadata.get("component.vae.config", "null")) != runtime["vae"]:
             raise ValueError("Chimera target codec metadata disagrees with its runtime configuration")
         from core.models.common.vae_source import latent_space_hash
+        from core.models.components.grid_transport import native_declaration
+        native = native_declaration(declaration)
         for field, key in (("channels", "new_channels"), ("scale_factor", "new_scale"),
                            ("norm_pack", "norm_pack")):
-            if int(metadata.get("component.vae."+field, 0)) != declaration[key]:
+            if int(metadata.get("component.vae."+field, 0)) != native[key]:
                 raise ValueError("Chimera target codec metadata geometry disagrees with its alignment")
         if metadata.get("component.vae.norm") != declaration["norm"]:
             raise ValueError("Chimera target codec normalization disagrees with its alignment")

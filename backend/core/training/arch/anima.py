@@ -47,7 +47,7 @@ class AnimaArchHandler(ArchHandler):
         from core.models.components.latent_adapter import NormalizedImageVAE
         vae=getattr(trainer,"vae",None)
         if isinstance(vae,NormalizedImageVAE):
-            self.pixel_align=vae.spatial_scale_factor*2
+            self.pixel_align=vae.pixel_alignment(2)
             return self.wiring.replace(latent_channels=vae.config.latent_channels,
                 latent_ndim=4,vae_scale_factor=vae.spatial_scale_factor,
                 vae_norm="identity",vae_norm_pack=1)
@@ -92,8 +92,6 @@ class AnimaArchHandler(ArchHandler):
         scale=facts.get("scale_factor")
         if facts.get("ndim") not in (4,5) or type(scale) is not int or scale<1:
             return False,"Anima VAE swap requires declared image codec geometry"
-        if scale%8 and 8%scale:
-            return False,"Anima VAE swap requires integer spatial scale relative to 8x"
         return True,None
 
     def lora_adapter_class(self):

@@ -1,4 +1,8 @@
 """Inner-channel packed image boundaries for the dual Ideogram DiTs."""
+
+from core.models.components.latent_adapter import backbone_width as alignment_backbone_width
+
+from core.rewiring.spec import rebase_spec
 import torch
 
 
@@ -55,6 +59,9 @@ def initialize_swap(trainer,resolved,*,handler):
         topology_config=lambda:native_config(dict(model.config)))
     if hasattr(model,"vae_latent_bridge"):
         twin.add_module("vae_latent_bridge",deepcopy(model.vae_latent_bridge))
+        from core.models.components.latent_io import seed_passthrough_input
+        from core.models.components.wiring import IDEOGRAM4_LATENT_IO
+        seed_passthrough_input(twin.input_proj, IDEOGRAM4_LATENT_IO, model.vae_latent_bridge.declaration)
     return report
 
 
@@ -83,7 +90,7 @@ def restore_model_alignment(model,declaration):
     from core.models.components.spatial_swap import install
     if declaration is None:
         return
-    channels = max(declaration["old_channels"],declaration["new_channels"])
+    channels = alignment_backbone_width(declaration)
     if model.in_channels != channels*4 or model.final_layer.linear.out_features != channels*4:
         raise ValueError("Ideogram native IO disagrees with the saved internal latent width")
     install(model,declaration)
@@ -116,8 +123,7 @@ def resize_pair(transformer, unconditional_transformer, channels):
         model.in_channels = model.out_channels = channels*4
         model.register_to_config(in_channels=channels*4)
         if topology is not None:
-            restore_topology(model,build_spec("ideogram4",[{"name":"main","block_count":len(model.layers)}],
-                topology["regions"],native_config(model)))
+            restore_topology(model,rebase_spec(topology, native_config(model)))
     return ResizeReport(tuple(prefix+path for prefix,report in zip(("transformer.","unconditional_transformer."),reports)
         for path in report.replaced),old,old,channels,
         sum(report.copied_elements for report in reports),sum(report.new_elements for report in reports))

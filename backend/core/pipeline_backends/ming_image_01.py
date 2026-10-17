@@ -54,8 +54,14 @@ class MingImage01Mixin:
         width, height, steps, cfg = (resolved[key] for key in ("width", "height", "steps", "cfg_scale"))
         if any(type(value) is not int or value <= 0 for value in (width, height, steps)):
             raise ValidationError("Ming dimensions/steps must be positive integers")
-        if width % 16 or height % 16:
-            raise ValidationError("Ming output dimensions require the native 16-pixel token grid")
+        from core.models.components.wiring import MING_IMAGE_01_WIRING
+        from core.models.ming_image_01.residual_unet import spatial_alignment
+        stride = 2*getattr(components.vae, 'spatial_scale_factor', MING_IMAGE_01_WIRING.vae_scale_factor)
+        ah, aw = spatial_alignment(components.transformer)
+        multiple = math.lcm(stride*ah, stride*aw,
+            components.vae.pixel_alignment(2) if hasattr(components.vae, 'pixel_alignment') else stride)
+        if width % multiple or height % multiple:
+            raise ValidationError(f"Ming output dimensions require the codec/topology {multiple}-pixel grid")
         if not isinstance(cfg, (float, int)) or isinstance(cfg, bool) or not math.isfinite(cfg) or cfg < 0:
             raise ValidationError("Ming guidance must be finite and nonnegative")
         batch = resolved["batch_size"]
@@ -72,10 +78,11 @@ class MingImage01Mixin:
         layers = resolved["ming_image_01_layers"] if profile == "layer_decompose" else 1
         if type(layers) is not int or layers < 1:
             raise ValidationError("Ming layer count must be a positive integer")
-        from core.models.ming_image_01.partition_generation import resolve_partition_plan,plan_metadata
+        from core.models.ming_image_01.partition_generation import resolve_partition_plan,plan_metadata,align_generation_plan
         frames=layers+1 if profile=="layer_decompose" else 1
         try:
-            plan=resolve_partition_plan(resolved.get("ming_image_01_partition"),height//16,width//16,frames)
+            plan=resolve_partition_plan(resolved.get("ming_image_01_partition"),height//stride,width//stride,frames)
+            plan=align_generation_plan(components.transformer,plan)
         except ValueError as exc:
             raise ValidationError(str(exc)) from exc
         generator = MingGenerator(components)
@@ -163,7 +170,7 @@ class MingImage01Mixin:
             if topology is not None:
                 from core.rewiring.spec import digest, preview_plan
                 try:
-                    preview_plan(topology, height // 16, width // 16)
+                    preview_plan(topology, height // stride, width // stride)
                     if plan is not None:
                         for box in plan.inputs:preview_plan(topology,box.height,box.width)
                 except ValueError as exc:

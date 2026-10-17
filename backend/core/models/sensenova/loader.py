@@ -96,6 +96,8 @@ every other loader in this repo.
 
 from __future__ import annotations
 
+from core.models.components.latent_adapter import backbone_width as alignment_backbone_width
+
 import json
 import os
 from contextlib import ExitStack
@@ -1359,9 +1361,11 @@ def _assert_declared_latent_geometry(config, declared_vae, *, path: str, alignme
     if alignment is not None:
         from core.models.components.latent_adapter import validate_declaration
         validate_declaration(alignment)
-        if (alignment["new_channels"], alignment["new_scale"]) != (expected, declared_vae.scale_factor):
+        from core.models.components.grid_transport import native_declaration
+        native = native_declaration(alignment)
+        if (native["new_channels"], native["new_scale"]) != (expected, declared_vae.scale_factor):
             raise ValueError("SenseNova spatial alignment disagrees with its declared VAE")
-        expected = max(alignment["old_channels"], alignment["new_channels"])
+        expected = alignment_backbone_width(alignment)
     if int(gen_channels) != expected:
         raise ValueError(
             f"{path} builds a {gen_channels}-channel generation grid but declares "
@@ -1465,6 +1469,8 @@ def load_sensenova_from_path(
     with init_empty_weights():
         model = NEOChatModel(config)
         install(model, alignment)
+        if topology is not None:
+            restore_topology(model, topology)
         model.to(torch_dtype)
 
     _assert_built_latent_geometry(model, config, path=model_path)
@@ -1506,10 +1512,12 @@ def load_sensenova_from_path(
         declared_vae = _dc_replace(declared_vae, state_dict=None)
         if alignment is not None:
             vae, declared_vae = restored_image_codec(vae, declared_vae, alignment)
-        stamp_vae_scale_factor(model, declared_vae.scale_factor)
+        exposed_scale = alignment["new_scale"] if alignment is not None else declared_vae.scale_factor
+        exposed_channels = alignment["new_channels"] if alignment is not None else declared_vae.latent_channels
+        stamp_vae_scale_factor(model, exposed_scale)
         wiring = SENSENOVA_WIRING.replace(
-            latent_channels=declared_vae.latent_channels,
-            vae_scale_factor=declared_vae.scale_factor,
+            latent_channels=exposed_channels,
+            vae_scale_factor=exposed_scale,
             vae_norm="identity" if alignment is not None else declared_vae.norm,
             vae_norm_pack=1 if alignment is not None else declared_vae.norm_pack,
         )

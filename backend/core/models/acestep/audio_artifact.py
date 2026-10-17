@@ -40,16 +40,25 @@ def read_record(metadata, owner_config):
             "source_config", "target_config", "source_hash", "target_hash", "source_dtype"}
     if isinstance(record, dict) and record.get("version") == 2:
         fields.add("position_policy")
+    if isinstance(record, dict) and record.get("version") == 3:
+        fields.update(("position_policy", "grid_transport"))
     if not isinstance(record, dict) or set(record) != fields:
         raise ValueError("Invalid ACE audio alignment record fields")
-    if type(record["version"]) is not int or record["version"] not in (1, 2) or (
+    if type(record["version"]) is not int or record["version"] not in (1, 2, 3) or (
             record["method"], record["token_policy"], record["normalization"]) != (
-                "paired_temporal", "target_native", "identity"):
+                "paired_temporal", "source_grid_v1" if record['version'] == 3 else "target_native", "identity"):
         raise ValueError("Unsupported ACE audio alignment contract")
     policy = record.get("position_policy", "target_index_v1")
     if policy not in ("source_hop_v1", "target_index_v1"):
         raise ValueError("Unsupported ACE audio position policy")
     source, target = _contract(record["source_config"]), _contract(record["target_config"])
+    if record.get("grid_transport") is not None:
+        from dataclasses import replace
+        from core.models.components.grid_transport import TemporalGridTransport
+        grid = TemporalGridTransport.from_declaration(record["grid_transport"])
+        if (grid.channels, grid.native_scale, grid.model_scale) != (target.latent_channels, target.hop_length, source.hop_length):
+            raise ValueError("ACE source-grid view disagrees with its native codecs")
+        target = replace(target, latent_channels=grid.model_channels, hop_length=grid.model_scale)
     source.check_pair(target)
     if not isinstance(record["source"], dict) or not isinstance(record["target"], dict):
         raise ValueError("ACE audio codec geometry must be an object")
@@ -107,6 +116,9 @@ def export_bundle(model, codec, source_codec=None):
         source=asdict(pair.source), target=asdict(pair.target), source_config=source_identity["config"],
         target_config=dict(codec.config), source_hash=source_identity["hash"], target_hash=content_hash_for_state_dict(state),
         source_dtype=source_identity["dtype"])
+    grid = getattr(pair, "grid_transport", None)
+    if grid is not None:
+        record.update(version=3, token_policy='source_grid_v1', grid_transport=grid.declaration())
     metadata = {KEY: json.dumps(record, sort_keys=True, allow_nan=False),
                 DECODER_KEY: json.dumps(decoder.config.to_dict(), sort_keys=True, allow_nan=False),
                 "component.audio_vae.embedded": "1", "component.audio_vae.prefix": "vae."}
@@ -153,6 +165,9 @@ def preflight_headers(handle, record):
 def prepare_restore(model, record):
     from .vae_boundary import install_decoder_alignment
     pair = AudioAlignmentPair(AudioCodecContract(**record["source"]), AudioCodecContract(**record["target"]))
+    if record.get("grid_transport") is not None:
+        from core.models.components.grid_transport import TemporalGridTransport
+        pair.grid_transport = TemporalGridTransport.from_declaration(record["grid_transport"])
     install_decoder_alignment(model, pair, position_policy=record.get("position_policy", "target_index_v1"))
     model._audio_source_codec_identity = dict(config=record["source_config"], hash=record["source_hash"], dtype=record["source_dtype"])
 
@@ -164,8 +179,9 @@ def resolved_codec_identity(model, codec, path):
         return None
     if AudioCodecContract.from_oobleck(codec) != pair.target or not pair.ready:
         raise ValueError("ACE codec identity requires its restored calibrated boundary")
+    native = _contract(dict(codec.config))
     return ResolvedVAE(source="model:"+str(path), form="model", family="custom",
-        latent_channels=pair.target.latent_channels, scale_factor=1, scale_temporal=pair.target.hop_length,
+        latent_channels=native.latent_channels, scale_factor=1, scale_temporal=native.hop_length,
         ndim=3, norm="identity", norm_pack=1, vae_class="AutoencoderOobleck",
         config=dict(codec.config, _class_name="AutoencoderOobleck"), content_hash=content_hash_for_state_dict(codec.state_dict()),
         provenance="bundled ACE audio codec", locator=None, struct_native=False, identity_native=False,
@@ -178,6 +194,9 @@ def restore_codec(record, state, dtype):
         raise ValueError("ACE bundled target codec weight identity differs")
     codec = AutoencoderOobleck.from_config(record["target_config"])
     codec.load_state_dict(state, strict=True)
+    if record.get("grid_transport") is not None:
+        from core.models.components.grid_transport import TemporalGridTransport, bind_audio_grid
+        bind_audio_grid(codec, TemporalGridTransport.from_declaration(record["grid_transport"]))
     if AudioCodecContract.from_oobleck(codec) != AudioCodecContract(**record["target"]):
         raise ValueError("Restored ACE target codec geometry differs")
     return codec.to(dtype=dtype).requires_grad_(False).eval()

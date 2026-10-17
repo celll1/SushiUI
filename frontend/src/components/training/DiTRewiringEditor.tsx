@@ -67,8 +67,9 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, o
     if (!configuring && spec && !info.topology) {
       setError("The inherited topology assertion differs from the checkpoint."); setPlan(null); return;
     }
-    const heightScale = info.video_geometry?.height_scale_factor ?? info.latent_scale_factor;
-    const widthScale = info.video_geometry?.width_scale_factor ?? info.latent_scale_factor;
+    const lift = current.token_lift ? 2 : 1;
+    const heightScale = (info.video_geometry?.height_scale_factor ?? info.latent_scale_factor) / lift;
+    const widthScale = (info.video_geometry?.width_scale_factor ?? info.latent_scale_factor) / lift;
     if (!info.temporal_geometry && (pixels.height % (info.video_geometry ? heightScale : info.pixel_alignment) || pixels.width % (info.video_geometry ? widthScale : info.pixel_alignment))) {
       setError(`Spatial dimensions must align to the native grid (${heightScale}×${widthScale}px per token).`); setPlan(null); return;
     }
@@ -207,6 +208,15 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, o
         }}>Start custom layout</button>}
     </div>
     <MingGlobalSummary info={info?.ming_partition_global} />
+    {current?.preserve_output && <p className="text-gray-400">
+      Native teacher retained: zero region gates preserve the initial prediction, including text and audio paths.
+      Both grids run until teacher retirement, so this mode initially adds computation. Full-parameter training requires Block Swap off.
+    </p>}
+    {current?.token_lift && <p className="text-gray-400">
+      Parent-token lift: fine blocks keep the original Anima token density; the middle region processes parent tokens.
+      New fine inputs and phase/position paths start at zero. Full-parameter training is supported.
+      Nearest residual restoration preserves child differences through the skip. Additional pooling levels require calibration.
+    </p>}
     {configuring && info?.hybrid_candidates?.map(candidate => <p key={candidate.id} className="text-gray-400">
       {candidate.label}: {candidate.description}
     </p>)}
@@ -234,7 +244,7 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, o
             onChange={e => setPixels(p => ({ ...p, [axis]: Number(e.target.value) }))} />
         </label>)}
         {info?.temporal_geometry ? <span>{timeGrid ? `${timeGrid.native} native tokens → ${timeGrid.padded} transport tokens (${timeGrid.padded - timeGrid.native} tail tokens)` : "…"}; final audio length is preserved.</span>
-          : <span>Base token grid: {info ? `${pixels.height / (info.video_geometry?.height_scale_factor ?? info.latent_scale_factor)} × ${pixels.width / (info.video_geometry?.width_scale_factor ?? info.latent_scale_factor)}` : "…"}</span>}
+          : <span>Base token grid: {info ? `${pixels.height * (current.token_lift ? 2 : 1) / (info.video_geometry?.height_scale_factor ?? info.latent_scale_factor)} × ${pixels.width * (current.token_lift ? 2 : 1) / (info.video_geometry?.width_scale_factor ?? info.latent_scale_factor)}` : "…"}</span>}
       </div>
       {plan && <DiTRewiringGraph spec={validatedSpec ?? current} plan={plan} selected={region?.id} onSelect={selectRegion}
         onBoundaryChange={editable ? (id, side, value) => editRegion(id, { [side]: value }) : undefined} />}
@@ -265,6 +275,20 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, o
             <option value="rms_pool">Preserve local RMS (experimental)</option>
           </select>
         </label>
+        <label>Restore
+          <select aria-label="Residual restore" className="ml-2 rounded bg-gray-800 p-1" value={region.up}
+            onChange={e => editRegion(region.id, { up: e.target.value as typeof region.up })}>
+            <option value="nearest">Nearest parent</option>
+            <option value="bilinear">Bilinear</option>
+          </select>
+        </label>
+        {current.architecture === "anima" && <label>Positions
+          <select aria-label="Coarse positions" className="ml-2 rounded bg-gray-800 p-1" value={region.position_policy}
+            onChange={e => editRegion(region.id, { position_policy: e.target.value as typeof region.position_policy })}>
+            <option value="parent_average">Parent RoPE</option>
+            <option value="coarse_integer">Coarse integer</option>
+          </select>
+        </label>}
         <label>Parent
           <select aria-label="Parent region" value={region.parent ?? ""} className="ml-2 rounded bg-gray-800 p-1"
             onChange={e => editRegion(region.id, { parent: e.target.value || null })}>
@@ -273,6 +297,7 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, o
           </select>
         </label>
         <span>{region.stream} skip: {region.start_block} → {region.end_block}; parent: {region.parent ?? "full grid"}</span>
+        <span>Restore: {region.up}; positions: {region.position_policy}</span>
         <button type="button" className="rounded bg-gray-700 px-2 py-1" disabled={!freeInterval(region.id)} onClick={() => addRegion(region.id)}>Add nested region</button>
         <button type="button" className="rounded bg-gray-700 px-2 py-1" disabled={!canRemove} onClick={removeRegion}>Remove region and children</button>
       </div>}

@@ -747,6 +747,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const commonRefinerDefaults = trainingDefaults as Partial<TrainingRunCreateRequest> | null;
   const commonRefinerResizeAvailable = typeof commonRefinerDefaults?.latent_refiner_width === "number"
     && commonRefinerDefaults?.latent_refiner_resize_policy !== undefined;
+  const commonRefinerEnabled = ["inherit", "attach"].includes(params.latent_refiner ?? commonRefinerDefaults?.latent_refiner ?? "");
   const fmModulesInertReason: string | undefined =
     !trainUnet
       ? "Train U-Net is off, so this run trains the understanding half only. fm_modules is generation-side: the backend warns and trains the decoder Linears alone."
@@ -4483,13 +4484,23 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                           <option value="zero" disabled={pixelSpaceMiniT2I || !["zimage", "krea2", "lens", "flux2", "anima", "sd15", "sdxl", "minit2i", "sensenova"].includes(baseModelArch || "")}>Legacy zero</option>
                         </select>
                       </label>
-                      {["zimage", "krea2", "anima", "qwen_image_21", "sd15", "sdxl", "lens", "flux2", "ming_image_01", "sensenova_sdxl_chimera"].includes(baseModelArch || "") && (
+                      <label className="block text-xs text-gray-400">
+                        Swap token grid
+                        <select value={params.vae_swap_token_policy ?? ""}
+                          onChange={(e) => updateParam("vae_swap_token_policy", e.target.value === "" ? undefined : e.target.value as TrainingRunCreateRequest["vae_swap_token_policy"])}
+                          className="ml-2 bg-gray-800 border border-gray-600 rounded px-2 py-1">
+                          <option value="">Server default</option>
+                          <option value="preserve_nd">Preserve original N / D</option>
+                          <option value="target_native">Legacy target grid</option>
+                        </select>
+                      </label>
+                      {params.vae_swap_token_policy === "target_native" && ["zimage", "krea2", "anima", "qwen_image_21", "sd15", "sdxl", "lens", "flux2", "ming_image_01", "sensenova_sdxl_chimera"].includes(baseModelArch || "") && (
                         <p className="text-xs text-gray-400">
                           Fresh paired swaps to a stronger compression with at least as many latent channels
                           preserve calibrated Gaussian noise. Saved checkpoints keep their own noise policy.
                         </p>
                       )}
-                      {(pixelSpaceMiniT2I || baseModelArch === "sensenova") && (
+                      {params.vae_swap_token_policy === "target_native" && (pixelSpaceMiniT2I || baseModelArch === "sensenova") && (
                         <p className="text-xs text-gray-400">
                           Fresh paired swaps from pixel space also calibrate the input noise response.
                           Saved checkpoints keep their own noise policy.
@@ -6220,11 +6231,12 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     <select value={params.latent_refiner ?? commonRefinerDefaults?.latent_refiner}
                       onChange={(e) => updateParam("latent_refiner", e.target.value as TrainingRunCreateRequest["latent_refiner"])}
                       className="w-full px-2 py-1 bg-gray-700 rounded">
-                      <option value="inherit">Inherit checkpoint</option><option value="attach">Attach / continue</option>
+                      <option value="off">Off / remove branch</option><option value="inherit">Inherit checkpoint</option><option value="attach">Attach / continue</option><option value="detach">Remove branch</option>
                     </select>
                   </label>
                   <label className="text-xs text-gray-400">Initial profile / preset
                     <select value={params.latent_refiner_profile ?? commonRefinerDefaults?.latent_refiner_profile}
+                      disabled={!commonRefinerEnabled}
                       onChange={(e) => updateParam("latent_refiner_profile", e.target.value as TrainingRunCreateRequest["latent_refiner_profile"])}
                       className="w-full px-2 py-1 bg-gray-700 rounded">
                       <option value="">Inherit saved structure</option>
@@ -6234,14 +6246,14 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     </select>
                   </label>
                   <label className="text-xs text-gray-400">Width override (0 = saved / initial preset)
-                    <input type="number" min="0" step="1" disabled={!commonRefinerResizeAvailable}
+                    <input type="number" min="0" step="1" disabled={!commonRefinerEnabled || !commonRefinerResizeAvailable}
                       value={params.latent_refiner_width ?? commonRefinerDefaults?.latent_refiner_width ?? ""}
                       onChange={(e) => updateParam("latent_refiner_width", e.target.value === "" ? undefined : Number(e.target.value))}
                       className="w-full px-2 py-1 bg-gray-700 rounded" />
                   </label>
                   <label className="text-xs text-gray-400">Width change
                     <select value={params.latent_refiner_resize_policy ?? commonRefinerDefaults?.latent_refiner_resize_policy}
-                      disabled={!commonRefinerResizeAvailable}
+                      disabled={!commonRefinerEnabled || !commonRefinerResizeAvailable}
                       onChange={(e) => updateParam("latent_refiner_resize_policy", e.target.value as TrainingRunCreateRequest["latent_refiner_resize_policy"])}
                       className="w-full px-2 py-1 bg-gray-700 rounded">
                       <option value="preserve">Preserve · expand only</option>
@@ -6250,6 +6262,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   </label>
                   <label className="text-xs text-gray-400">Update scope
                     <select value={params.latent_refiner_training_mode ?? commonRefinerDefaults?.latent_refiner_training_mode}
+                      disabled={!commonRefinerEnabled}
                       onChange={(e) => updateParam("latent_refiner_training_mode", e.target.value as TrainingRunCreateRequest["latent_refiner_training_mode"])}
                       className="w-full px-2 py-1 bg-gray-700 rounded">
                       <option value="joint">Existing scope + branch</option><option value="refiner_only">Branch only</option>
@@ -6257,7 +6270,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     </select>
                   </label>
                   <label className="text-xs text-gray-400">Branch LR factor
-                    <input type="number" min="0" step="any"
+                    <input type="number" min="0" step="any" disabled={!commonRefinerEnabled}
                       value={params.latent_refiner_lr_factor ?? commonRefinerDefaults?.latent_refiner_lr_factor ?? ""}
                       onChange={(e) => updateParam("latent_refiner_lr_factor", e.target.value === "" ? undefined : Number(e.target.value))}
                       className="w-full px-2 py-1 bg-gray-700 rounded" />

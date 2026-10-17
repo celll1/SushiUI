@@ -1,5 +1,9 @@
 """Video-only paired boundary on H3's target-native packed AV sequence."""
 
+from core.models.components.latent_adapter import backbone_width as alignment_backbone_width
+
+from core.rewiring.spec import rebase_spec
+
 from dataclasses import asdict
 from math import prod
 
@@ -143,7 +147,11 @@ def install_video_alignment(model, alignment, contract, *, defer_calibration=Fal
     d = alignment.declaration
     if source["in_channels"] != d["old_channels"] or d["old_scale"] != 16 or tuple(source["patch_size"]) != (1,2,2):
         raise ValueError("H3 source geometry disagrees with the video alignment")
-    if (contract.image.latent_channels,contract.image.spatial_scale,contract.image.latent_rank,
+    if d.get("video_transport") is not None:
+        from core.models.components.grid_transport import VideoGridTransport
+        if contract != VideoGridTransport.from_declaration(d).contract():
+            raise ValueError("H3 source-grid codec disagrees with its transport")
+    elif (contract.image.latent_channels,contract.image.spatial_scale,contract.image.latent_rank,
             contract.image.normalization,contract.image.normalization_pack,contract.image.pixel_channels) != (
             d["new_channels"],d["new_scale"],d["ndim"],d["norm"],d["norm_pack"],d["input_channels"]):
         raise ValueError("H3 target codec disagrees with the video alignment")
@@ -153,13 +161,14 @@ def install_video_alignment(model, alignment, contract, *, defer_calibration=Fal
     spec = LatentIOSpec("proj_in","proj_out",extra_in_channels=0,in_repeat=1,out_bias=True,
                         in_kind="packed_linear",out_kind="packed_linear",pack_elems=prod(source["patch_size"]),
                         in_channel_order="outer",out_channel_order="outer")
-    inner._video_resize_report = resize_latent_io(inner,spec,max(d["old_channels"],d["new_channels"]))
+    inner._video_resize_report = resize_latent_io(inner,spec,alignment_backbone_width(d))
+    from core.models.components.latent_io import seed_passthrough_input
+    seed_passthrough_input(inner.proj_in,spec,d)
     inner.register_to_config(**{VIDEO_CODEC_KEY:asdict(contract),VIDEO_POSITION_POLICY_KEY:VIDEO_POSITION_POLICY})
     inner._video_latent_alignment = alignment.to(device=inner.proj_in.weight.device,dtype=inner.proj_in.weight.dtype)
     inner._video_codec_contract,inner._video_source_config = contract,source
     if graph is not None:
-        restore_topology(inner,build_spec("minimax_h3",[{"name":"main","block_count":source["num_layers"]}],
-                                        graph["regions"],native_config(inner.config)))
+        restore_topology(inner,rebase_spec(graph, native_config(inner.config)))
     wrapper = AlignedMiniMaxH3BlockLoopWrapper(inner)
     wrapper.config = _Config(dict(inner.config),in_channels=d["new_channels"])
     return wrapper

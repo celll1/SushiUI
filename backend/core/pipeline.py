@@ -765,8 +765,9 @@ class DiffusionPipelineManager(ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, I
                     "dit_rewiring_parameter_counts": parameter_counts(
                         "anima", native_config(self.anima_components["transformer"])),
                     "dit_rewiring_spec": getattr(self.anima_components["transformer"], "_residual_unet_spec", None),
-                    "dit_rewiring_token_stride": image_token_stride(model_result.get("vae"), "anima",
-                        self.anima_components["transformer"].patch_spatial),
+                    "dit_rewiring_token_stride": image_token_stride(model_result.get('vae'), 'anima',
+                        self.anima_components['transformer'].patch_spatial) // (
+                            2 if getattr(self.anima_components['transformer'], 'token_lift_io', None) is not None else 1),
                     "is_v_prediction": False,  # flow matching
                     "model_hash": model_hash,
                 }
@@ -4049,12 +4050,19 @@ class DiffusionPipelineManager(ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, I
                                   or spec.latent_channels)
             codec=getattr(pipeline,"vae",None)
             scale=getattr(codec,"spatial_scale_factor",None)
+            from core.models.components.latent_adapter import NormalizedFrameVAE
             from core.models.components.video_latent_adapter import NormalizedVideoVAE
+            if isinstance(codec, NormalizedFrameVAE):
+                latent_channels = codec.declaration['new_channels']
             if isinstance(codec, NormalizedVideoVAE):
+                latent_channels = codec.contract.image.latent_channels
                 scale = codec.spatial_compression_ratio
+            audio_grid = getattr(codec, '_sushi_audio_grid_transport', None)
+            if audio_grid is not None:
+                latent_channels = audio_grid.model_channels
             options={"latent_channels":latent_channels}
             if identity.get("domain") == "audio":
-                options.update(vae_scale_factor=1, vae_scale_temporal=identity["hop_length"],
+                options.update(vae_scale_factor=1, vae_scale_temporal=audio_grid.model_scale if audio_grid is not None else identity["hop_length"],
                                vae_norm="identity", vae_norm_pack=1)
             if scale is not None:
                 options["vae_scale_factor"]=int(scale)

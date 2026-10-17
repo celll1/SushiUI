@@ -224,6 +224,10 @@ def preflight_vae_swap(
         VAE_REGISTRY, VaeSourceError, describe_vae_source, parse_vae_source,
     )
 
+    from api.param_defaults import TRAINING_DEFAULTS
+    policy = config.get('vae_swap_token_policy', TRAINING_DEFAULTS['vae_swap_token_policy'])
+    if policy not in ('preserve_nd', 'target_native'):
+        raise ValueError('Unknown VAE swap token policy')
     source = resolve_vae_swap_source(config)
     if arch == "minimax_h3" and method in ("full", "full_finetune"):
         from core.models.minimax_h3.full_training_contract import preflight_full_training
@@ -401,6 +405,12 @@ def module_latent_hash(module) -> Optional[str]:
         if not hasattr(config, "get"):
             config = vars(config)
         identity = latent_space_hash(content_hash_for_state_dict(module.state_dict()), config)
+        declaration = getattr(module, "declaration", {})
+        if declaration.get("grid_transport") is not None:
+            from hashlib import sha256
+            import json
+            geometry = json.dumps(declaration["grid_transport"], sort_keys=True, separators=(",", ":"))
+            identity = sha256(f"{identity}:{geometry}".encode()).hexdigest()[:16]
         from core.models.components.video_latent_adapter import NormalizedVideoVAE
         if isinstance(module, NormalizedVideoVAE):
             from dataclasses import asdict

@@ -502,10 +502,12 @@ def _declared_from_metadata(metadata: Dict[str, str]) -> Dict[str, Any]:
             record = read_record(metadata, json.loads(metadata.get("acestep_config", "null")))
         except (ValueError, TypeError, KeyError) as error:
             raise VaeSourceError(f"Invalid bundled ACE audio codec: {error}") from error
+        from core.models.acestep.audio_artifact import _contract
+        native = _contract(record["target_config"])
         return dict(type="custom", config=dict(record["target_config"], _class_name="AutoencoderOobleck"),
-                    channels=record["target"]["latent_channels"], embedded=True, prefix="vae.",
+                    channels=native.latent_channels, embedded=True, prefix="vae.",
                     hash=record["target_hash"], norm="identity", norm_pack=1,
-                    scale_factor=1, scale_temporal=record["target"]["hop_length"],
+                    scale_factor=1, scale_temporal=native.hop_length,
                     struct_native=False, identity_native=False, provenance="bundled ACE audio codec")
     try:
         return dict(parse_component_metadata(metadata).get("vae") or {})

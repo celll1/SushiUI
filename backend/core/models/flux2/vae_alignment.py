@@ -1,4 +1,6 @@
 """Flux2 packed image/reference boundaries shared by native and custom forwards."""
+
+from core.rewiring.spec import rebase_spec
 from contextlib import contextmanager
 from contextvars import ContextVar
 
@@ -49,7 +51,7 @@ def apply_swap(trainer,resolved,*,handler,module=None):
         if topology is not None:
             streams=[{"name":"double","block_count":len(model.transformer_blocks)},
                 {"name":"single","block_count":len(model.single_transformer_blocks)}]
-            restore_topology(model,build_spec("flux2",streams,topology["regions"],native_config(model)))
+            restore_topology(model,rebase_spec(topology, native_config(model)))
         return report
     from core.models.components.gaussian_alignment import POLICY
     source_wiring=handler.resolve_wiring(trainer)

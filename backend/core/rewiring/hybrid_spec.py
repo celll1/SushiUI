@@ -42,6 +42,8 @@ def validate_hybrid_spec(value):
             value = json.loads(value, object_pairs_hook=_unique_object)
         except (RecursionError, json.JSONDecodeError) as error:
             raise ValueError("Invalid hybrid JSON") from error
+    if isinstance(value, dict) and value.get('token_lift') is not None:
+        raise ValueError('Anima token lift requires residual U-Net topology')
     if (not isinstance(value, dict) or type(value.get("schema_version")) is not int
             or value.get("schema_version") != VERSION or value.get("method") != METHOD):
         raise ValueError("Unsupported hybrid topology version or method")

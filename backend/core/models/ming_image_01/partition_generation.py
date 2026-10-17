@@ -6,6 +6,19 @@ from core.training.partition import PartitionBox
 from .vae_alignment import forward_with_noise, expanded_noise, uses_gaussian
 
 
+def align_generation_plan(model, plan):
+    if plan is None:
+        return None
+    from .residual_unet import spatial_alignment
+    from core.inference.qwen_image_21_partition import align_plan_inputs
+    from core.rewiring.hybrid_partition import source_grid_codec_radius, resolved_partition_halo
+    topology = getattr(model, '_residual_unet_spec', None)
+    halo = max(source_grid_codec_radius(getattr(model, 'vae_latent_bridge', None), 2))
+    if (topology or {}).get('method') == 'hybrid_unet_ssdit':
+        halo = resolved_partition_halo(topology, 'main', halo)
+    return align_plan_inputs(plan, spatial_alignment(model), halo=halo)
+
+
 class MingPartitionExecutor:
     def __init__(self,model,plan,*,cancelled=lambda:False):
         if not plan.cores or len(plan.cores)!=len(plan.inputs):
@@ -26,6 +39,7 @@ class MingPartitionExecutor:
             area+=core.height*core.width
         if area!=height*width:raise ValueError("Ming generation cores do not cover the canvas")
         topology=getattr(model,'_residual_unet_spec',None)
+        plan = align_generation_plan(model, plan)
         if topology is not None:
             from core.rewiring.spec import preview_plan
             for box in plan.inputs:preview_plan(topology,box.height,box.width)

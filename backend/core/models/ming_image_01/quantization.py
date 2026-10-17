@@ -48,7 +48,7 @@ def prepare_quantized_transformer(artifact, dtype, *, topology=None):
         if name not in {"transformer", "mllm", "connector", "mlp"} and any(key.endswith((".weight_scale", ".comfy_quant")) or
                 (key.endswith(".weight") and h.dtype in _QUANTIZED) for key, h in component.items()):
             raise ValueError(f"Ming quantized {name} loading is not implemented")
-    if (topology or {}).get("method") != "hybrid_unet_ssdit" and all(
+    if not (topology or {}).get('preserve_output') and (topology or {}).get("method") != "hybrid_unet_ssdit" and all(
             h.dtype in _FLOATS and not key.endswith((".weight_scale", ".comfy_quant")) for key, h in headers.items()):
         return None
     convrot = _convrot_layers(artifact)
@@ -94,6 +94,9 @@ def prepare_component_slots(model, headers, convrot, dtype):
             quantized[path] = (module, h.dtype)
         elif key.endswith(".comfy_quant") and key[:-len(".comfy_quant")] in convrot:
             continue
+        elif (key.startswith('rewiring_preservation.') and key.endswith('.coarse_only')
+              and h.dtype == 'BOOL' and key in expected and expected[key].dtype == torch.bool):
+            continue
         elif h.dtype not in _FLOATS or key.endswith(".comfy_quant"):
             raise ValueError(f"Unsupported Ming quantized tensor: {key} ({h.dtype})")
     allowed = (set(expected)-missing_aliases) | {path + ".weight_scale" for path in quantized} | {path + ".comfy_quant" for path in convrot}
@@ -130,7 +133,7 @@ def load_quantized_component(model, artifact, component, dtype):
     for path in files:
         state = load_file(str(path), device="cpu")
         for key, value in state.items():
-            if key.startswith("rewiring_modules.") and not torch.isfinite(value).all():
+            if key.startswith(("rewiring_modules.", 'rewiring_preservation.')) and not torch.isfinite(value).all():
                 raise ValueError(f"Ming hybrid checkpoint contains nonfinite weights: {key}")
             if key.endswith(".weight_scale") and (not torch.isfinite(value).all() or (value <= 0).any()):
                 raise ValueError(f"Ming quantized Linear scale must be finite and positive: {key}")

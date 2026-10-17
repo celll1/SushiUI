@@ -153,6 +153,7 @@ def test_calibration_training_export_loader_and_native_sampling(tmp_path, old, n
         bundle_vae_explicit_false=False,base_model_path=base)
     trainer=SimpleNamespace(transformer=model,vae=teacher,
         config={"training_method":"full_finetune","vae_swap_source":source,
+            "vae_swap_token_policy":"target_native",
             "vae_swap_calibration_samples":2,"vae_swap_calibration_resolution":128},
         device=torch.device("cpu"),weight_dtype=torch.float32,training_dtype=torch.float32,
         vae_dtype=torch.float32,wiring=MINIT2I_WIRING,is_minit2i=True,
@@ -342,7 +343,8 @@ def test_public_codec_candidates_and_legacy_zero_contract():
     for rank in (4,5):
         ok,reason=handler.check_vae_compatibility(dict(ndim=rank,scale_factor=16),trainer=trainer)
         assert ok,reason
-    for scale in (None,0,12,True):
+    assert handler.check_vae_compatibility(dict(ndim=4,scale_factor=12),trainer=trainer)[0]
+    for scale in (None,0,True):
         ok,reason=handler.check_vae_compatibility(dict(ndim=4,scale_factor=scale),trainer=trainer)
         assert not ok and reason
 

@@ -1349,7 +1349,7 @@ _add_training_feature_unsupported("anima", "latent_refiner",
     "the initial target-grid refiner supports full-fine-tune only",
     methods=["lora", "relora", "controlnet"])
 _add_training_feature_advisory("anima", "latent_refiner", "experimental",
-    "Native full-grid v2 full-passthrough swap only; matched quality acceptance remains pending.",
+    "Optional and off by default. Supports v2 full-passthrough and v3 source-grid swaps; matched quality acceptance remains pending.",
     methods=["full_finetune"])
 for _a in sorted(TRAINING_DECLARED_ARCHS - {"sensenova"}):
     _add_training_feature_unsupported(

@@ -22,9 +22,9 @@ def test_public_swap_modes_and_codec_candidate_contract(arch):
     handler=ARCH_REGISTRY[arch]()
     assert initialization_mode({},arch)=="paired_spatial"
     for rank in (4,5):
-        for scale in (4,8,16,32):
+        for scale in (4,8,12,16,32):
             assert handler.check_vae_compatibility({"ndim":rank,"scale_factor":scale})==(True,None)
-    for rank,scale in ((3,8),(4,12),(4,None),(4,True)):
+    for rank,scale in ((3,8),(4,None),(4,True)):
         assert not handler.check_vae_compatibility({"ndim":rank,"scale_factor":scale})[0]
     assert preflight_vae_swap({"vae_swap_source":"registry:qwen_image"},arch=arch,
         method="full_finetune",bundle_vae_explicit_false=False)=="registry:qwen_image"
@@ -180,7 +180,7 @@ def test_native_codec_calibration_coarse_grid_and_training(tmp_path,arch,old,new
     else:trainer.vae=teacher
     trainer.vae_dtype=trainer.weight_dtype=torch.float32
     trainer.text_encoder=trainer.text_encoder_2=None
-    trainer.config.update(vae_swap_calibration_samples=2,vae_swap_calibration_resolution=128)
+    trainer.config.update(vae_swap_token_policy='target_native',vae_swap_calibration_samples=2,vae_swap_calibration_resolution=128)
     trainer.arch=get_arch_handler(trainer)
     trainer.wiring=trainer.arch.wiring.replace(latent_channels=old)
     trainer._main_model_module=lambda:model

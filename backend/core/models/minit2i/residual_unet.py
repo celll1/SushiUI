@@ -1,4 +1,6 @@
 """MiniT2I residual image transport with native text preamble and joint blocks."""
+
+from core.models.components.latent_adapter import backbone_width as alignment_backbone_width
 from dataclasses import asdict
 import math
 
@@ -55,6 +57,8 @@ def validate_topology_identity(spec, config):
 
 def restore_topology(model, spec):
     net = native_model(model)
+    from core.rewiring.preservation import install
+    install(net, spec)
     resolved = None if spec is None else validate_topology_identity(spec, net)
     for target in (model, net):
         if resolved is None:target.__dict__.pop("_residual_unet_spec", None)
@@ -77,7 +81,7 @@ def configure_training_topology(model, config, *, resuming=False, pending_adapte
 
 def default_topology(config):
     from api.param_defaults import DIT_REWIRING_PRESETS
-    from core.rewiring.spec import build_spec, OPERATORS
+    from core.rewiring.spec import build_preset_spec as build_spec, OPERATORS
     resolved = native_config(config)
     preset = next((value for value in DIT_REWIRING_PRESETS["minit2i"]["variants"].values()
                    if value["block_count"] == resolved["depth_double"]), None)
@@ -142,7 +146,7 @@ def load_directory_transformer(path, torch_dtype):
     if spec is not None:
         validate_topology_identity(spec, config)
     if alignment is not None and (config["vae_type"] == "none" or config["in_channels"] !=
-            max(alignment["old_channels"], alignment["new_channels"])):
+            alignment_backbone_width(alignment)):
         raise ValueError("MiniT2I directory alignment disagrees with native config")
     source = directory / "diffusion_pytorch_model.safetensors.index.json"
     if not source.is_file():source = directory / "diffusion_pytorch_model.safetensors"
@@ -203,6 +207,8 @@ def run_rewired_minit2i(net, img, t, context, attn_mask):
     net._repa_tap_out = None
     prefix = text.shape[1]
     offloader = getattr(net, "_block_offloader", None)
+    from core.rewiring.preservation import validate_execution
+    validate_execution(net, offloader)
 
     def coarse_context(previous, hidden, h, w, extras):
         return h, w
@@ -219,6 +225,7 @@ def run_rewired_minit2i(net, img, t, context, attn_mask):
         return torch.cat((text, image), dim=1)
 
     hidden = run_rewired_stream(torch.cat((text, image), dim=1), spec, "main", gh, gw, prefix,
-                                (gh, gw), execute, coarse_context)
+                                (gh, gw), execute, coarse_context,
+                                preservation=getattr(net, 'rewiring_preservation', None))
     projected = net.final_layer(hidden, vec)
     return net.unpatchify(projected[:, prefix:], gh, gw)

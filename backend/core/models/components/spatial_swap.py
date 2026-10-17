@@ -59,6 +59,8 @@ def install(model, declaration):
 
 
 def validate_loaded(model):
+    from core.rewiring.preservation import validate_loaded as validate_preservation
+    validate_preservation(model)
     pair = getattr(model, NAME, None)
     if pair is not None and not pair.ready:
         raise ValueError("Saved spatial VAE alignment is not calibrated")
@@ -66,17 +68,20 @@ def validate_loaded(model):
 
 def restored_image_codec(module, resolved, declaration):
     validate_declaration(declaration)
+    from .grid_transport import native_declaration
+    native = native_declaration(declaration)
     if (resolved.latent_channels, resolved.scale_factor, resolved.norm, resolved.norm_pack, resolved.ndim) != (
-            declaration["new_channels"], declaration["new_scale"], declaration["norm"],
-            declaration["norm_pack"], declaration["ndim"]):
+            native["new_channels"], native["new_scale"], native["norm"],
+            native["norm_pack"], native["ndim"]):
         raise ValueError("Saved image codec disagrees with its spatial alignment")
     return NormalizedImageVAE(module, declaration), replace(resolved, state_dict=None)
 
 
 def initialize_image_swap(trainer, resolved, *, handler, model, old_channels,
                           source_wiring, patch_size, resize, pending_key, topology_config=None,
-                          noise_policy=None, passthrough=None, noise_estimate=None, noise_output=None):
-    """Install target-native bridges before optimizer construction; geometry stays arch-owned."""
+                          noise_policy=None, passthrough=None, noise_estimate=None, noise_output=None,
+                          source_patch_size=None, input_projection=None):
+    """Install calibrated codec views and bridges before optimizer construction."""
     from core.models.common.module_identity import module_fingerprint
     from core.models.common.vae_source import normalization_config
     from core.models.components.latent_io import ResizeReport
@@ -96,7 +101,11 @@ def initialize_image_swap(trainer, resolved, *, handler, model, old_channels,
         if noise_output is not None:
             declaration["noise_output"] = noise_output
             declaration["version"] = 2
-        validate_declaration(declaration)
+    from math import isqrt
+    from .grid_transport import align_declaration
+    source_patch = source_patch_size or isqrt(source_wiring.latent_io.pack_elems)
+    declaration = align_declaration(declaration, trainer.config,
+        source_patch=source_patch, target_patch=patch_size)
     plan = SpatialSwapPlan.build(declaration, patch_size=patch_size)
     finish_topology = None
     if trainer.config.get("dit_rewiring_spec") is not None:
@@ -106,6 +115,13 @@ def initialize_image_swap(trainer, resolved, *, handler, model, old_channels,
         finish_topology = prepare_topology_io_rebase(
             trainer.config, handler.name, topology_config(), declaration=declaration)
     report = resize(plan.backbone_channels)
+    if declaration.get('version') == 3:
+        from .latent_io import seed_passthrough_input, _resolve
+        spec = source_wiring.latent_io
+        projection = input_projection() if input_projection is not None else _resolve(model, spec.in_module)[2]
+        if spec is not None:
+            spec = spec.replace(pack_elems=patch_size**2)
+        seed_passthrough_input(projection, spec, declaration)
     if finish_topology is not None:
         finish_topology(topology_config())
     install(model, declaration)
@@ -113,7 +129,7 @@ def initialize_image_swap(trainer, resolved, *, handler, model, old_channels,
     setattr(trainer, pending_key, (old.to("cpu").requires_grad_(False).eval(), source_wiring))
     trainer.vae = NormalizedImageVAE(target, declaration)
     trainer.vae_identity = replace(resolved, state_dict=None)
-    trainer.vae_latent_channels = codec.latent_channels
+    trainer.vae_latent_channels = declaration["new_channels"]
     trainer.wiring = handler.resolve_wiring(trainer)
     return report
 
@@ -172,7 +188,8 @@ def calibrate_images(trainer, datasets, *, model, pending_key,
     paths = [paths[i] for i in torch.linspace(0, len(paths)-1, min(count, len(paths))).long().tolist()]
     old, source_spec = pending
     pair = getattr(model, NAME)
-    from .latent_adapter import calibration_source_side
+    from .latent_adapter import calibration_source_side, calibration_canvas_side
+    side = calibration_canvas_side(side, pair.declaration, source_pack=source_spec.vae_norm_pack)
     source_side = calibration_source_side(side, pair.declaration)
     fit = PairedSpatialCalibration(pair, ridge=1e-2)
     if getattr(trainer,"is_lens",False):

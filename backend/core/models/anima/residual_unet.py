@@ -27,13 +27,18 @@ def validate_topology_identity(spec, config):
 
 
 def restore_topology(model, spec):
+    from .token_lift import install
+    if spec is not None:
+        spec = validate_topology_identity(spec, model)
+    install(model, spec)
+    from core.rewiring.preservation import install as install_preservation
+    install_preservation(model, spec)
     if spec is None:
         model.__dict__.pop("_residual_unet_spec", None)
         model.__dict__.pop("_hybrid_initialization", None)
         if hasattr(model, "rewiring_modules"):
             del model.rewiring_modules
     else:
-        spec = validate_topology_identity(spec, model)
         if spec["method"] == "hybrid_unet_ssdit":
             from core.rewiring.hybrid_modules import HybridModules
             existing = getattr(model, "rewiring_modules", None)
@@ -71,8 +76,14 @@ def run_rewired_anima(model, hidden, embedding, text, attention, use_fp32,
     if len(model.blocks) != spec["streams"][0]["block_count"]:
         raise ValueError("Anima rewiring block count mismatch")
     offloader = getattr(model, "_block_offloader", None)
+    from core.rewiring.preservation import validate_execution
+    validate_execution(model, offloader)
 
-    def coarse_context(context, value, h, w, prefix):
+    def coarse_context(context, value, h, w, prefix, *, region=None):
+        if region is not None and region['position_policy'] == 'parent_average':
+            from .token_lift import pool_rotary
+            parent, ph, pw = context
+            return pool_rotary(parent, ph, pw, h, w), h, w
         grid = value.reshape(batch, 1, h, w, channels)
         if partition_box is not None:
             from .partition import region_rotary
@@ -99,10 +110,12 @@ def run_rewired_anima(model, hidden, embedding, text, attention, use_fp32,
             "main", height, width, 0, (rotary, height, width), execute, coarse_context,
             checkpoint_modules=any(getattr(block, "gradient_checkpoint_mode", "none") != "none" for block in model.blocks),
             checkpoint_offload=any(getattr(block, "gradient_checkpoint_mode", "none") in ("cpu_offload", "async_cpu_offload") for block in model.blocks),
-            allow_encoder_replay=offloader is None)
+            allow_encoder_replay=offloader is None,
+            preservation=getattr(model, 'rewiring_preservation', None))
     else:
         output = run_rewired_stream(hidden.reshape(batch, height*width, channels),
-            spec, "main", height, width, 0, (rotary, height, width), execute, coarse_context)
+            spec, "main", height, width, 0, (rotary, height, width), execute, coarse_context,
+            preservation=getattr(model, 'rewiring_preservation', None))
     return output.reshape(batch, 1, height, width, channels)
 
 
@@ -137,7 +150,8 @@ def preflight_artifact(path, latent_channels=None, *, include_alignment=False):
     if alignment is not None:
         if not declaration:
             raise ValueError("Aligned Anima requires native config metadata")
-        if latent_channels and int(latent_channels)!=alignment["new_channels"]:
+        from core.models.components.grid_transport import native_declaration
+        if latent_channels and int(latent_channels)!=native_declaration(alignment)["new_channels"]:
             raise ValueError("Anima codec declaration disagrees with spatial alignment")
         from core.models.components.latent_adapter import backbone_width
         width=backbone_width(alignment)
@@ -147,6 +161,10 @@ def preflight_artifact(path, latent_channels=None, *, include_alignment=False):
         config["in_channels"] = config["out_channels"] = int(latent_channels)
     if topology is not None:
         topology = validate_topology_identity(topology, config)
+        if topology.get('token_lift'):
+            from .token_lift import supported_alignment
+            if not supported_alignment(config, alignment):
+                raise ValueError('Anima lifted artifact requires its matching full-passthrough alignment')
     result=(topology,native_config(config))
     return (*result,alignment) if include_alignment else result
 
@@ -154,19 +172,23 @@ def preflight_artifact(path, latent_channels=None, *, include_alignment=False):
 def configure_training_topology(model, config, *, resuming=False, pending_adapter_resume=False,
                                 resume_spec=NO_RESUME_SPEC, install=True):
     from core.rewiring.training import resolve_training_topology
+    alignment = getattr(getattr(model, 'vae_latent_bridge', None), 'declaration', None)
     return resolve_training_topology(model, config, "anima", validate_topology_identity,
-        restore_topology, default_topology, resuming=resuming,
+        restore_topology, lambda cfg: default_topology(cfg, alignment=alignment), resuming=resuming,
         pending_adapter_resume=pending_adapter_resume, resume_spec=resume_spec, install=install)
 
 
-def default_topology(config):
+def default_topology(config, *, alignment=None):
     from copy import deepcopy
     from api.param_defaults import DIT_REWIRING_PRESETS
-    from core.rewiring.spec import OPERATORS, build_spec
+    from core.rewiring.spec import OPERATORS, build_preset_spec as build_spec
     preset = deepcopy(DIT_REWIRING_PRESETS["anima"])
     resolved = native_config(config)
     if resolved["num_blocks"] != preset["block_count"]:
         return None
+    from .token_lift import supported_alignment
+    lift = preset['token_lift'] if supported_alignment(resolved, alignment) else None
     return validate_topology_identity(build_spec("anima",
         [{"name": "main", "block_count": preset["block_count"]}],
-        [dict(region, **OPERATORS) for region in preset["regions"]], resolved), config)
+        [dict(region, **dict(OPERATORS, **preset['operators'])) for region in preset["regions"]],
+        resolved, token_lift=lift), config)

@@ -44,7 +44,7 @@ def test_native_calibration_public_loader_and_resume(tmp_path,sharded,old_c,new_
         restore_topology(value,build_spec("flux2",[{"name":"double","block_count":3},{"name":"single","block_count":3}],
             [dict(id="s",stream="single",parent=None,start_block=1,end_block=2,down_factor=[2,2],**OPERATORS)],native_config(value)))
     trainer=SimpleNamespace(transformer=value,transformer_original=value,vae=old,
-        config={"training_method":"full_finetune","vae_swap_source":resolved.source,
+        config={"vae_swap_token_policy":"target_native", "training_method":"full_finetune","vae_swap_source":resolved.source,
             "vae_swap_calibration_samples":2,"vae_swap_calibration_resolution":128},
         weight_dtype=torch.float32,vae_dtype=torch.float32,device="cpu",train_unet=True,
         train_text_encoder=False,text_encoder=None,text_encoder_2=None,

@@ -1,4 +1,6 @@
 """Frame-local spatial residual transport for LTX-2's joint video/audio blocks."""
+
+from core.models.components.latent_adapter import backbone_width as alignment_backbone_width
 from copy import deepcopy
 import inspect
 
@@ -45,7 +47,7 @@ def native_config(config):
 
 def default_topology(config):
     from api.param_defaults import DIT_REWIRING_PRESETS
-    from core.rewiring.spec import OPERATORS, build_spec
+    from core.rewiring.spec import OPERATORS, build_preset_spec as build_spec
     config = native_config(config)
     preset = DIT_REWIRING_PRESETS["ltx2"]
     if config["num_layers"] != preset["block_count"]:
@@ -68,6 +70,8 @@ def validate_topology_identity(spec, config):
 
 def restore_topology(model, spec):
     inner = getattr(model, "transformer", model)
+    from core.rewiring.preservation import install
+    install(inner, spec)
     if spec is None:
         inner.__dict__.pop("_residual_unet_spec", None)
         return
@@ -183,6 +187,8 @@ def run_rewired_blocks(wrapper, hidden, audio, frames, height, width, coords, *,
                        isolate_modalities, grad_ckpt):
     inner = wrapper.transformer
     offloader = wrapper._block_offloader
+    from core.rewiring.preservation import validate_execution
+    validate_execution(inner, offloader)
     swap_on = offloader is not None and getattr(offloader,"blocks_to_swap",0) > 0
     audio_shape = audio.shape
     context = dict(coords=coords, height=height, width=width, temb=temb,
@@ -238,8 +244,21 @@ def run_rewired_blocks(wrapper, hidden, audio, frames, height, width, coords, *,
             offloader.submit_move_blocks_forward(index)
         return video
 
+    class AudioState:
+        def capture(self):
+            return audio
+
+        def restore(self, saved):
+            nonlocal audio
+            audio = saved
+
+        def blend(self, coarse, gate):
+            nonlocal audio
+            audio = gate(audio, coarse)
+
     output = run_rewired_stream(hidden,inner._residual_unet_spec,"main",frames*height,width,0,
-                                context,execute,coarse,grid_groups=frames)
+                                context,execute,coarse,grid_groups=frames,
+                                preservation=getattr(inner, 'rewiring_preservation', None), auxiliary=AudioState())
     return output, audio
 
 
@@ -356,7 +375,7 @@ def preflight_checkpoint(path, *, directory_config=None):
               "audio_proj_out.weight":[config["audio_out_channels"],audio_dim]}
     if video_record is not None:
         d = video_record["declaration"]
-        width = max(d["old_channels"], d["new_channels"])
+        width = alignment_backbone_width(d)
         for direction, incoming, outgoing in (("input", d["new_channels"], width),
                                                ("output", width, d["new_channels"])):
             prefix = "_video_latent_alignment."+direction+"."

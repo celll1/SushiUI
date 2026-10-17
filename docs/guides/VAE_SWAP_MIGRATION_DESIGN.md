@@ -1,5 +1,10 @@
 # VAE差し替えフルFT（latent移行）設計
 
+2026-10-17: 新規swapの既定値は元のN・Dを保つ可逆codec viewへ変更した。
+現行の実装契約、動画・音声、U-Netの出力維持と計算量、refiner取り外しは
+[Source-grid VAE swap](VAE_SWAP_SOURCE_GRID.md)を参照する。
+以下のtarget-native受入・測定記録は旧方式の履歴であり、新規既定値の品質証明ではない。
+
 本体のtoken数・hidden幅を維持して局所処理を追加する共通契約は
 [architecture・codec非依存の局所latent精緻化枝](../decisions/LOCAL_LATENT_REFINER_DESIGN.md)に分離した。
 [Anima接続例](../decisions/ANIMA_LOCAL_LATENT_REFINER_DESIGN.md)は共通契約の一適用である。

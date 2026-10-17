@@ -1,5 +1,11 @@
 # DiT residual rewiring contract
 
+New pooled training presets preserve the initial flat prediction through saved
+region gates and native-stream replay. The replay initially adds compute and is
+retired explicitly after evaluating the coarse-only output. See the current
+[source-grid and preservation contract](VAE_SWAP_SOURCE_GRID.md). Existing saved
+topologies retain their operators and hashes.
+
 Status: implemented experimental option; functional verification accepted by
 the owner on 2026-10-01. Qwen-Image 2.1 has actual GPU/API
 inference, LoRA/full training, checkpoint restore/resume and block-swap workflow
@@ -8,8 +14,9 @@ current official-weight VAE-swap/composition evidence is recorded in
 [VAE migration](VAE_SWAP_MIGRATION_DESIGN.md). Frontend verification is static;
 consolidated build/type/render checks belong to the owner.
 
-This feature changes transformer token resolution between existing blocks. It
-adds no model parameters and does not turn arbitrary foreign checkpoint formats
+This feature changes transformer token resolution between existing blocks. Plain
+pool/restore adds no parameters; Anima's optional parent-token lift adds saved trainable IO paths.
+It does not turn arbitrary foreign checkpoint formats
 into supported models. A native execution/artifact adapter validates each
 architecture's masks, positions, stream layout and checkpoint identity. Existing
 model/training/adapter capability boundaries remain authoritative. SD1.5, SDXL
@@ -30,11 +37,17 @@ the current boundary and [alignment evidence](../experiments/VAE_SWAP_ALIGNMENT.
 The baseline grid for rewiring is the swapped VAE's token grid. For a simple
 image codec, pixel alignment is VAE spatial scale times patch size times the
 LCM of cumulative region down factors, computed separately for H and W.
+Anima's declared parent-token lift halves the hidden-token stride; its pixel
+alignment also retains the native parent patch boundary.
 Reference/text/padding streams retain their native contracts. Smaller grids
 must still pass every region's divisibility and minimum-size validation;
 enabling both options does not authorize changing the saved layer spans.
 
-A new user-selected U-Net conversion defaults to two nested regions with four
+A new Anima conversion defaults to one `[2,26)` region, nearest delta restoration
+and parent-average RoPE. Compatible full-passthrough VAE swaps additionally lift
+each parent into four children, preserving the initial target-native function.
+This requires Full FT; see [Anima parent-token training](ANIMA_PARENT_TOKEN_UNET_TRAINING.md).
+Other architecture presets retain two nested regions with four
 blocks at the deepest level. This does not automatically convert ordinary models
 or replace the topology declared by an existing checkpoint.
 
@@ -86,7 +99,7 @@ low_out = execute_region(low_in)
 hidden = saved_hidden + upsample(low_out - low_in)
 ```
 
-Use the region's declared average or RMS preserving pooling, bilinear upsampling with `align_corners=False`, and
+Use the region's declared average or RMS preserving pooling, nearest or bilinear upsampling (`align_corners=False` for bilinear), and
 identity delta addition initially. Each nested region performs its own subtraction
 and restoration. Preserve text updates, native block order, masks, positions,
 conditioning, gradient checkpointing, and offload ownership. Region context is
@@ -96,6 +109,10 @@ Allow nested or disjoint regions; refuse crossing regions, cycles, reordered
 blocks, unsupported stream transitions, and indivisible grids. Rebuild coarse
 positions using the architecture's coordinate contract. Restore the original
 grid and context before final output projection.
+
+Anima's `parent_average` position policy pools actual parent RoPE angles;
+legacy `coarse_integer` continues rebuilding integer coarse coordinates.
+Existing checkpoints retain their explicitly declared operators and hashes.
 
 ### Experimental RMS pooling
 

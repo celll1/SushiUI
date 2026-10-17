@@ -86,7 +86,7 @@ def _declaration(path):
 def _resume_trainer(model_path, **overrides):
     trainer = SimpleNamespace(
         log_prefix="[test]", device="cpu", model_path=str(model_path),
-        weight_dtype=torch.float32, vae_dtype=torch.float32, config={},
+        weight_dtype=torch.float32, training_dtype=torch.float32, vae_dtype=torch.float32, config={},
         gradient_checkpointing=False, blocks_to_swap=0,
         use_flash_attention=False, attention_backend="native",
         bundle_vae=None, train_unet=True, train_text_encoder=False,

@@ -6,7 +6,6 @@ import math
 import torch
 
 from api.param_defaults import TRAINING_DEFAULTS
-from core.models.components.latent_adapter import topology_alignment
 from core.training.partition.core import PartitionBox, PartitionRegion, validate_partition_regions
 from .partition import AnimaPartitionAdapter
 
@@ -58,6 +57,10 @@ def region_count(trainer, clean):
     if type(limit) is not int or limit < 1:
         raise ValueError("Anima partition token threshold must be a positive integer")
     tokens = (clean.shape[-2] // 2) * (clean.shape[-1] // 2)
+    model = getattr(trainer, 'transformer', None)
+    model = getattr(model, 'module', model)
+    if getattr(model, 'token_lift_io', None) is not None:
+        tokens *= 4
     return 1 if tokens <= limit else 4 if tokens >= 4 * limit else 2
 
 
@@ -69,6 +72,8 @@ def training_plan(trainer, clean):
     model = getattr(trainer.transformer, "module", trainer.transformer)
     topology = getattr(model, "_residual_unet_spec", None)
     halo = value("halo_tokens")
+    from core.rewiring.hybrid_partition import source_grid_codec_radius
+    halo = max(halo, max(source_grid_codec_radius(getattr(model, 'vae_latent_bridge', None), getattr(model, 'patch_spatial', 2))))
     from core.training.ops.crop_decode_loss import crop_decode_loss_active
     if crop_decode_loss_active(trainer):
         margin = getattr(trainer, "crop_decode_loss_margin_cells",
@@ -84,7 +89,8 @@ def training_plan(trainer, clean):
         epoch=int(getattr(trainer, "_current_epoch", 0)),
         occurrence=int(getattr(trainer, "_current_batch_position", 0)),
         split_ratio_min=value("split_ratio_min"), split_ratio_max=value("split_ratio_max"))
-    ah, aw = topology_alignment(getattr(model, "_residual_unet_spec", None))
+    from core.models.components.latent_adapter import model_grid_alignment
+    ah, aw = model_grid_alignment(model, getattr(model, 'patch_spatial', 2))
     if plan.full_height % ah or plan.full_width % aw:
         raise ValueError("Anima partition canvas must match cumulative U-Net alignment")
     regions = tuple(PartitionRegion(region.core, PartitionBox(

@@ -1,4 +1,6 @@
 """Strict source, target-codec and bridge identity for LTX video swaps."""
+
+from core.models.components.latent_adapter import backbone_width as alignment_backbone_width
 import json
 
 from core.models.components.latent_adapter import ImageCodecContract, SpatialAlignmentPair, validate_declaration
@@ -12,11 +14,15 @@ def canonical_config(config):
     return json.loads(json.dumps(native_config(config), allow_nan=False))
 
 
-def codec_contract(record):
+def codec_contract(record, *, native=False):
     d = validate_declaration(record["declaration"])
     if not isinstance(record["source_config"], dict) or any(
             not isinstance(d.get(key), str) or not d[key] for key in ("source_identity", "target_identity")):
         raise ValueError("LTX alignment source configuration or latent identity is missing")
+    if d.get("video_transport") is not None:
+        from core.models.components.grid_transport import VideoGridTransport
+        grid = VideoGridTransport.from_declaration(d)
+        return grid.native if native else grid.contract()
     return VideoCodecContract(ImageCodecContract(d["new_channels"], d["new_scale"], d["ndim"],
         d["norm"], d["norm_pack"], d["input_channels"]), record["temporal_scale"], record["temporal_policy"])
 
@@ -38,8 +44,8 @@ def read_record(metadata, config):
     if (source["in_channels"] != d["old_channels"] or source["out_channels"] != d["old_channels"] or
             tuple(source["vae_scale_factors"][1:]) != (d["old_scale"],)*2):
         raise ValueError("LTX alignment source geometry disagrees")
-    expected = dict(source, in_channels=max(d["old_channels"], d["new_channels"]),
-        out_channels=max(d["old_channels"], d["new_channels"]),
+    expected = dict(source, in_channels=alignment_backbone_width(d),
+        out_channels=alignment_backbone_width(d),
         vae_scale_factors=(contract.temporal_scale, d["new_scale"], d["new_scale"]))
     if canonical_config(expected) != saved:
         raise ValueError("LTX alignment backbone geometry disagrees")
@@ -47,8 +53,9 @@ def read_record(metadata, config):
         raise ValueError("Aligned LTX checkpoint must bundle its video codec")
     if metadata.get("component.vae.identity_native") != "0":
         raise ValueError("Aligned LTX checkpoint must declare a changed latent identity")
-    for field, value in (("channels", d["new_channels"]), ("scale_factor", d["new_scale"]),
-                         ("scale_temporal", contract.temporal_scale), ("norm_pack", d["norm_pack"])):
+    raw = codec_contract(record, native=True)
+    for field, value in (("channels", raw.image.latent_channels), ("scale_factor", raw.image.spatial_scale),
+                         ("scale_temporal", raw.temporal_scale), ("norm_pack", raw.image.normalization_pack)):
         if int(metadata.get("component.vae."+field, 0)) != value:
             raise ValueError("LTX video codec metadata geometry disagrees")
     if metadata.get("component.vae.norm") != d["norm"]:
@@ -91,8 +98,8 @@ def restored_codec(path, metadata, record, *, torch_dtype):
     from dataclasses import replace
     from core.models.common.vae_source import load_declared_latent_io
     resolved = load_declared_latent_io(path, arch="ltx2", load_weights=True, download=False)
-    contract = VideoCodecContract.from_resolved(resolved, temporal_policy=record["temporal_policy"])
-    if contract != codec_contract(record):
+    contract = VideoCodecContract.from_resolved(resolved, temporal_policy=codec_contract(record, native=True).temporal_policy)
+    if contract != codec_contract(record, native=True):
         raise ValueError("Restored LTX video codec disagrees with its alignment")
     module = resolved.load_module(torch_dtype=torch_dtype).requires_grad_(False).eval()
-    return NormalizedVideoVAE(module, contract), replace(resolved, state_dict=None)
+    return NormalizedVideoVAE(module, codec_contract(record), declaration=record["declaration"]), replace(resolved, state_dict=None)

@@ -236,11 +236,11 @@ DIT_REWIRING_PRESETS: Dict[str, Any] = {
     },
     "anima": {
         "block_count": 28,
+        "operators": {"up": "nearest", "position_policy": "parent_average"},
+        "token_lift": "anima_parent_2x2_v1",
         "regions": [
             {"id": "r0", "stream": "main", "parent": None,
-             "start_block": 4, "end_block": 24, "down_factor": [2, 2]},
-            {"id": "r1", "stream": "main", "parent": "r0",
-             "start_block": 12, "end_block": 16, "down_factor": [2, 2]},
+             "start_block": 2, "end_block": 26, "down_factor": [2, 2]},
         ],
     },
     "krea2": {
@@ -254,7 +254,16 @@ DIT_REWIRING_PRESETS: Dict[str, Any] = {
     },
 }
 
+VAE_SWAP_ALIGNMENT_DEFAULTS = {"passthrough_input_gain": 0.01}
+
 # ---------------------------------------------------------------------------
+# New pooled presets retain a native teacher until their gates are retired.
+for _arch, _preset in DIT_REWIRING_PRESETS.items():
+    if _arch not in ("yue2", "minimax_music3"):
+        _preset["preserve_output"] = "gated_teacher_v1"
+        _preset["operators"] = dict(_preset.get("operators", {}), up="nearest")
+del _arch, _preset
+
 # MiniMax-H3 prompt assistant
 # ---------------------------------------------------------------------------
 
@@ -3175,6 +3184,7 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     "vae_swap_source": "",
     # Auto selects spatial calibration for Ming/Qwen/Z-Image/Krea/Lens/Flux2/Anima; others retain zero.
     "vae_swap_new_channel_init": "auto",
+    "vae_swap_token_policy": "preserve_nd",
     "vae_swap_calibration_samples": 32,
     "vae_swap_calibration_resolution": 256,
     # Full-passthrough spatial swaps (Anima): LR multipliers on the body LR for the
@@ -3193,7 +3203,7 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     # than 4 (warned at swap time).
     "sensenova_gen_patch": 0,
     # External target-grid branch; attach is an explicit full-FT transition.
-    "latent_refiner": "inherit",
+    "latent_refiner": "off",
     "latent_refiner_profile": "",
     "latent_refiner_width": 0,
     "latent_refiner_resize_policy": "preserve",

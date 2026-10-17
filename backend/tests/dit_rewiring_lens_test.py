@@ -80,7 +80,7 @@ class LensRuntimeContracts(unittest.TestCase):
         from api.routes import TrainingRunCreateRequest
         from core.training.training_config import _build_train_section
         model=type(self.model)(**native_config(dict(self.model.config,num_layers=48)))
-        request=TrainingRunCreateRequest(training_method="lora",base_model_path="lens",total_steps=1,
+        request=TrainingRunCreateRequest(training_method="full_finetune",base_model_path="lens",total_steps=1,
                                         dit_rewiring_mode="configure")
         config=_build_train_section(request.model_dump(),total_steps=1,epochs=None,
                                     train_unet=True,train_text_encoder=False,arch="lens")
@@ -96,7 +96,7 @@ class LensRuntimeContracts(unittest.TestCase):
             with patch.object(self,"model",model):self.assertTrue(torch.isfinite(self.forward()).all())
         finally:
             for handle in handles:handle.remove()
-        self.assertEqual(lengths,[96]*4+[24]*18+[6]*4+[24]*18+[96]*4)
+        self.assertEqual(lengths,[96]*4+[24]*18+[6]*4+[24]*22+[96]*44)
         self.assertIsNone(default_topology(native_config(self.model)))
         with self.assertRaisesRegex(ValueError,"No rewiring preset"):
             configure_training_topology(self.model,{"dit_rewiring_mode":"configure"})

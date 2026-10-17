@@ -229,7 +229,7 @@ def test_anima_resize_history_loader_and_normal_resume(tmp_path):
     source_path=tmp_path/'source.safetensors'
     source_path.with_name('source_state.json').write_text(json.dumps(dict(global_step=400,
         gradient_accumulation_steps=1,local_refiner_state=dict(mode='joint',manifest=source_manifest))))
-    trainer=SimpleNamespace(transformer=model,config=dict(latent_refiner_width=193),
+    trainer=SimpleNamespace(transformer=model,config=dict(latent_refiner='inherit',latent_refiner_width=193),
         trains_base_weights=True,train_unet=True,model_path=str(source_path),seed=17)
     args=(torch.randn(1,4,1,8,8),torch.tensor([.4]),torch.randn(1,3,12))
     before=call(model,*args)
@@ -244,7 +244,7 @@ def test_anima_resize_history_loader_and_normal_resume(tmp_path):
     save_file(state,str(path),metadata=metadata)
     restored=load_anima_dit(str(path),dtype=torch.float32,device='cpu')
     torch.testing.assert_close(call(model,*args),call(restored,*args),rtol=3e-6,atol=3e-6)
-    normal=SimpleNamespace(transformer=restored,config=dict(latent_refiner_width=193),
+    normal=SimpleNamespace(transformer=restored,config=dict(latent_refiner='inherit',latent_refiner_width=193),
         trains_base_weights=True,train_unet=True,model_path=str(path),seed=17)
     configure_training(normal)
     assert not hasattr(normal,'local_refiner_resize')

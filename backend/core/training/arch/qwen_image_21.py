@@ -33,7 +33,7 @@ class QwenImage21ArchHandler(ArchHandler):
         from core.models.components.latent_adapter import NormalizedFrameVAE
         vae = getattr(trainer, "vae", None)
         if isinstance(vae, NormalizedFrameVAE):
-            self.pixel_align = vae.spatial_scale_factor * 2
+            self.pixel_align = vae.pixel_alignment(2)
             return self.wiring.replace(latent_channels=vae.config.z_dim,
                 vae_scale_factor=vae.spatial_scale_factor, vae_norm="per_channel")
         return self.wiring
@@ -42,8 +42,6 @@ class QwenImage21ArchHandler(ArchHandler):
         scale = facts.get("scale_factor")
         if facts.get("ndim") not in (4, 5) or type(scale) is not int or scale < 1:
             return False, "Qwen VAE swap requires an image codec with declared spatial compression"
-        if scale % 16 and 16 % scale:
-            return False, "Qwen VAE swap requires integer spatial scale relative to 16x"
         return True, None
 
     def calibrate_before_training(self, trainer, datasets, bucket_manager):

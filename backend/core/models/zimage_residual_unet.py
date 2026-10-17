@@ -40,6 +40,8 @@ def validate_topology_identity(spec, config):
 
 def restore_topology(model, spec):
     model = native_model(model)
+    from core.rewiring.preservation import install
+    install(model, spec)
     if spec is None:
         model.__dict__.pop("_residual_unet_spec", None)
     else:
@@ -101,6 +103,8 @@ def run_rewired_zimage(model, hidden, modulation, rotary, mask, image_sizes,
     auxiliary_rotary, auxiliary_mask = rotary[:, count:], mask[:, count:]
     transported = torch.cat((hidden[:, count:], hidden[:, :count]), dim=1)
     offloader = getattr(model, "_block_offloader", None)
+    from core.rewiring.preservation import validate_execution
+    validate_execution(model, offloader)
 
     def coarse_context(context, value, h, w, prefix):
         coarse = model.rope_embedder(positions(h, w).reshape(batch*h*w, 3)).reshape(batch, h*w, -1)
@@ -123,7 +127,8 @@ def run_rewired_zimage(model, hidden, modulation, rotary, mask, image_sizes,
         return torch.cat((output[:, image_count:], output[:, :image_count]), dim=1)
 
     output = run_rewired_stream(transported, spec, "main", height, width, extras,
-                               (rotary, mask), execute, coarse_context)
+                               (rotary, mask), execute, coarse_context,
+                               preservation=getattr(model, 'rewiring_preservation', None))
     return torch.cat((output[:, extras:], output[:, :extras]), dim=1)
 
 
@@ -169,7 +174,7 @@ def configure_training_topology(model, config, *, resuming=False, pending_adapte
 def default_topology(config):
     from copy import deepcopy
     from api.param_defaults import DIT_REWIRING_PRESETS
-    from core.rewiring.spec import OPERATORS, build_spec
+    from core.rewiring.spec import OPERATORS, build_preset_spec as build_spec
     preset = deepcopy(DIT_REWIRING_PRESETS["zimage"])
     resolved = native_config(config)
     if resolved["n_layers"] != preset["block_count"]:

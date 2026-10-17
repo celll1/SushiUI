@@ -37,7 +37,7 @@ class MingImage01ArchHandler(ArchHandler):
         vae = getattr(trainer, "vae", None)
         from core.models.ming_image_01.vae_alignment import NormalizedFrameVAE
         if isinstance(vae, NormalizedFrameVAE):
-            self.pixel_align = vae.spatial_scale_factor * 2
+            self.pixel_align = vae.pixel_alignment(2)
             return self.wiring.replace(latent_channels=vae.config.z_dim,
                 vae_scale_factor=vae.spatial_scale_factor, vae_norm="shift_scale")
         return self.wiring
@@ -46,8 +46,6 @@ class MingImage01ArchHandler(ArchHandler):
         scale = facts.get("scale_factor")
         if facts.get("ndim") not in (4, 5) or type(scale) is not int or scale < 1:
             return False, "Ming VAE swap requires an image VAE with declared spatial compression"
-        if scale % 8 and 8 % scale:
-            return False, "Ming VAE swap requires integer spatial scale relative to 8x"
         return True, None
 
     def calibrate_before_training(self, trainer, datasets, bucket_manager):

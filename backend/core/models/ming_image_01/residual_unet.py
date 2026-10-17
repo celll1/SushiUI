@@ -11,16 +11,8 @@ from core.rewiring.training import NO_RESUME_SPEC
 
 
 def spatial_alignment(model):
-    """Cumulative downsample multiples for the native spatial token grid."""
-    spec = getattr(model, "_residual_unet_spec", None)
-    factors = {}
-    height = width = 1
-    for region in (spec or {}).get("regions", []):
-        parent_h, parent_w = factors.get(region["parent"], (1, 1))
-        h, w = region["down_factor"]
-        factors[region["id"]] = (parent_h*h, parent_w*w)
-        height, width = math.lcm(height, parent_h*h), math.lcm(width, parent_w*w)
-    return height, width
+    from core.models.components.latent_adapter import model_grid_alignment
+    return model_grid_alignment(getattr(model, 'module', model), 2)
 
 
 def native_config(config):
@@ -48,6 +40,8 @@ def validate_topology_identity(spec, config):
 
 def restore_topology(model, spec):
     model = getattr(model, "transformer", model)
+    from core.rewiring.preservation import install
+    install(model, spec)
     if spec is None:
         model.__dict__.pop("_residual_unet_spec", None)
         model.__dict__.pop("_hybrid_initialization", None)
@@ -83,7 +77,7 @@ def model_topology_metadata(model):
 
 def default_topology(config):
     from api.param_defaults import DIT_REWIRING_PRESETS
-    from core.rewiring.spec import OPERATORS, build_spec
+    from core.rewiring.spec import OPERATORS, build_preset_spec as build_spec
     resolved = native_config(config)
     preset = DIT_REWIRING_PRESETS["ming_image_01"]
     if resolved["n_layers"] != preset["block_count"]:
@@ -143,6 +137,8 @@ def run_rewired_ming(model, hidden, modulation, rotary, mask, image_positions,
     auxiliary_rotary, auxiliary_mask = rotary[:, count:], mask[:, count:]
     transported = torch.cat((hidden[:, count:], hidden[:, :count]), dim=1)
     offloader = getattr(model, "_block_offloader", None)
+    from core.rewiring.preservation import validate_execution
+    validate_execution(model, offloader)
 
     def coarse_context(context, value, height, width, extras):
         ids = positions(height, width)
@@ -176,8 +172,10 @@ def run_rewired_ming(model, hidden, modulation, rotary, mask, image_positions,
         output = modules.forward_stream(transported, "main", frames*h, w, prefix,
             (rotary, mask), execute, coarse_context, grid_groups=frames,
             allow_encoder_replay=offloader is None,
-            checkpoint_modules=model.gradient_checkpointing and getattr(model, "_training_gradient_checkpointing_blocks", len(model.layers)) > 0)
+            checkpoint_modules=model.gradient_checkpointing and getattr(model, "_training_gradient_checkpointing_blocks", len(model.layers)) > 0,
+            preservation=getattr(model, 'rewiring_preservation', None))
     else:
         output = run_rewired_stream(transported, spec, "main", frames*h, w, prefix,
-            (rotary, mask), execute, coarse_context, grid_groups=frames)
+            (rotary, mask), execute, coarse_context, grid_groups=frames,
+            preservation=getattr(model, 'rewiring_preservation', None))
     return torch.cat((output[:, prefix:], output[:, :prefix]), dim=1)

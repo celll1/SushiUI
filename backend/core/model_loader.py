@@ -6,6 +6,7 @@ import torch
 from diffusers import StableDiffusionPipeline, StableDiffusionXLPipeline, AutoencoderKL
 from safetensors.torch import load_file
 from pathlib import Path
+from core.models.components.latent_adapter import backbone_width as alignment_backbone_width
 
 ModelSource = Literal["safetensors", "diffusers", "huggingface", "gguf"]
 ModelType = Literal["moss_image", "sd15", "sdxl", "zimage", "flux2", "anima", "lens", "ideogram4", "minit2i", "krea2", "qwen_image_21", "ming_image_01", "ltx2", "acestep", "minimax_h3", "minimax_music3", "sensenova", "sensenova_sdxl_chimera", "yue2"]
@@ -1204,7 +1205,7 @@ class ModelLoader:
         if alignment_declaration is not None:
             from core.models.components.latent_adapter import validate_declaration
             declaration = validate_declaration(alignment_declaration)
-            if max(declaration["old_channels"], declaration["new_channels"]) != in_channels:
+            if alignment_backbone_width(declaration) != in_channels:
                 raise ValueError("Z-Image internal channels disagree with spatial alignment")
         topology = None
         if Path(path).is_file() or Path(str(path)+".index.json").is_file():
@@ -1235,6 +1236,7 @@ class ModelLoader:
 
             from core.models.components.spatial_swap import install
             install(transformer, alignment_declaration)
+            restore_topology(transformer, topology)
 
         # Convert Comfy format (fused QKV) to official format (separate Q/K/V).
         # sushiUI full-FT saves are ALREADY in official layout - skip conversion.
@@ -1614,7 +1616,7 @@ class ModelLoader:
                     break
 
             if declared_vae is not None:
-                expected_channels = (max(alignment_declaration["old_channels"], alignment_declaration["new_channels"])
+                expected_channels = (alignment_backbone_width(alignment_declaration)
                     if alignment_declaration is not None else declared_vae.latent_channels)
                 if expected_channels != actual_in_channels:
                     raise ValueError(
@@ -2131,7 +2133,7 @@ class ModelLoader:
             if declared_vae is not None:
                 # in_channels/out_channels are the PACKED width (C * 2 * 2): the
                 # 2x2 pack happens outside the transformer, patch_size is 1.
-                packed = (max(alignment_declaration["old_channels"],alignment_declaration["new_channels"])
+                packed = (alignment_backbone_width(alignment_declaration)
                     if alignment_declaration is not None else declared_vae.latent_channels)*4
                 print(f"[ModelLoader] FLUX.2 declares a non-native VAE "
                       f"({declared_vae.provenance}, {declared_vae.latent_channels}ch, "
@@ -2154,6 +2156,7 @@ class ModelLoader:
             print(f"[ModelLoader] Creating Flux2Transformer2DModel...")
             transformer = Flux2Transformer2DModel(**transformer_config)
             install(transformer,alignment_declaration)
+            restore_topology(transformer, topology)
 
             if quant_report is not None:
                 # ORDER MATTERS. The dtype cast happens HERE, before the swap, and

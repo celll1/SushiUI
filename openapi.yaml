@@ -3901,7 +3901,7 @@ paths:
                     description: Architectures with public initialization execution bindings.
                   presets:
                     type: object
-                    description: Native-layout presets can include pending integrations; runtime_architectures determines public configure support
+                    description: Native-layout presets can include pending integrations; runtime_architectures determines public configure support. Anima new presets declare one [2,26) nearest/parent-average region; token_lift is enabled only when inspecting a compatible full-passthrough VAE swap.
                     additionalProperties: true
                   hybrid_defaults:
                     type: object
@@ -12399,6 +12399,14 @@ components:
       properties:
         schema_version: {type: integer, enum: [1, 2]}
         method: {type: string, enum: [residual_delta_unet, hybrid_unet_ssdit]}
+        token_lift:
+          type: string
+          enum: [anima_parent_2x2_v1]
+          description: Anima full-parameter parent-token lift for leak-free full-passthrough 8x to 16x VAE swaps. Four fine children, zero-initialized fine inputs and phase/position paths; saved structural weights are required. Compatible saved v2 Anima swap presets use one nearest-delta region with parent-average RoPE. New v3 swaps use source-grid transport and gated preservation. Existing artifacts retain their explicit operators.
+        preserve_output:
+          type: string
+          enum: [gated_teacher_v1]
+          description: Preserve the flat native stream at initialization using a zero gate per region. Both fine and coarse paths run until the teacher is explicitly retired. Includes text, reference prefixes and auxiliary streams. Full-parameter training with Block Swap disabled; gates and retirement flags are structural checkpoint weights.
         stream_widths:
           type: object
           additionalProperties: {type: integer, minimum: 1, maximum: 16384}
@@ -12454,12 +12462,32 @@ components:
                 type: string
                 enum: [avg_pool, rms_pool]
                 description: Average pooling or experimental local RMS preserving pooling. Existing checkpoints retain their declared operator.
-              up: {type: string, enum: [bilinear]}
+              up: {type: string, enum: [bilinear, nearest]}
               align_corners: {type: boolean, enum: [false]}
               merge: {type: string, enum: [identity_delta_add]}
-              position_policy: {type: string, enum: [coarse_integer]}
+              position_policy:
+                type: string
+                enum: [coarse_integer, parent_average]
+                description: Parent-average pools actual RoPE angles and currently supports the Anima image stream only.
               grid_policy: {type: string, enum: [require_divisible]}
               delta_dtype: {type: string, enum: [float32]}
+      allOf:
+        - anyOf:
+            - not: {required: [preserve_output]}
+            - not: {required: [token_lift]}
+        - anyOf:
+            - not: {required: [token_lift]}
+            - properties:
+                architecture: {enum: [anima]}
+                method: {enum: [residual_delta_unet]}
+        - anyOf:
+            - properties:
+                architecture: {enum: [anima]}
+            - properties:
+                regions:
+                  items:
+                    properties:
+                      position_policy: {enum: [coarse_integer]}
       oneOf:
         - properties:
             schema_version: {enum: [1]}
@@ -12472,6 +12500,7 @@ components:
               - required: [refiners]
               - required: [skips]
         - required: [stream_widths, module_layout_sha256, boundaries, refiners, skips]
+          not: {required: [token_lift]}
           properties:
             schema_version: {enum: [2]}
             method: {enum: [hybrid_unet_ssdit]}
@@ -27465,6 +27494,9 @@ components:
             Inherit the checkpoint topology, or configure a new residual U-Net.
             Supported architectures are reported by /schema/dit-rewiring runtime_architectures.
             SenseNova residual training requires batch_size 1. Resume requires the same topology.
+            New Anima presets use one nearest-delta region and parent-average RoPE.
+            Compatible full-passthrough swaps additionally lift parent tokens to preserve original token density;
+            this structural path currently requires full_finetune and a fresh optimizer on conversion.
             Incompatible with token/block skipping and positive stochastic block dropout.
             Ming-Image 0.1 supports combined partition/global-adapter training;
             feature compatibility is validated against the detected base architecture.
@@ -29675,8 +29707,8 @@ components:
 
             Candidates and their per-architecture compatibility come from
             `GET /training/vae-sources`. The latent input/output layers are
-            resized to the new channel count, copying the channels the two VAEs
-            share; only `training_method: full_finetune` accepts a swap.
+            resized behind calibrated bridges; new swaps expose the source
+            token grid by default. Only `training_method: full_finetune` accepts a swap.
             A `model:` source is refused together with `bundle_vae: false` — an
             extracted VAE has no reference a later load could resolve.
             Chimera swaps require full fine-tuning in the unet or joint stage,
@@ -29686,30 +29718,36 @@ components:
             LTX swaps require unquantized full fine-tuning of the DiT, paired
             spatial calibration and a bundled RGB codec. Image codecs preserve
             independent frames; supported video codecs declare causal first-frame
-            compression. The replacement codec owns spatial and temporal token
-            geometry; the audio codec is retained. Official full-weight quality
+            compression. The source spatial/frame grid is retained by default;
+            native codec geometry is saved separately. The audio codec is retained. Official full-weight quality
             and throughput acceptance is pending.
             ACE-Step swaps require unquantized full fine-tuning, train_unet=true,
             paired temporal calibration and a bundled 48kHz stereo Oobleck codec.
-            Target hop owns the decoder time grid; RVQ and reference conditioning
+            Source hop owns the default decoder time grid; RVQ and reference conditioning
             retain the original codec. Calibration uses bounded audio windows.
           example: 'registry:flux1'
+        vae_swap_token_policy:
+          type: string
+          enum: [preserve_nd, target_native]
+          default: preserve_nd
+          example: preserve_nd
+          description: New swaps expose a reversible codec-grid view at the source token stride, retaining backbone N and D. Positions are permuted into channels without interpolation; unused channel slots are padded with clean zeros. The native codec and its normalization remain portable in the checkpoint. target_native explicitly selects the legacy grid. Equipped checkpoints always restore their saved policy.
         vae_swap_new_channel_init:
           type: 'string'
           enum: ['auto', 'zero', 'paired_spatial', 'paired_temporal']
           default: 'auto'
-          description: Auto selects paired spatial calibration for Ming, Qwen-Image 2.1, Z-Image, Krea 2, Lens, Flux2, Anima, SD1.5, SDXL, MiniT2I, SenseNova, SenseNova SDXL Chimera, Ideogram 4 and LTX-2.3 using the target VAE's token grid. Chimera requires unquantized full_finetune in the unet or joint stage, paired_spatial and a bundled RGB or RGBA codec; v1 through v4 flow contracts and their source/target statistics are retained. Ideogram requires unquantized dual DiTs, full_finetune and ideogram4_train_uncond=true; its independent input/output bridges preserve inner patch packing and U-net topology. RGB pixel bases in MiniT2I and SenseNova migrate trained patch projections and calibrate against RGB pixels, preserving the native Transformer body. SenseNova requires full fine-tuning with generation fm_modules enabled, accepts 4-D or independent-frame 5-D image codecs, and retains the requested generation patch and noise-scale policy. ACE-Step auto selects paired_temporal (three taps); explicit paired_temporal is accepted only for ACE-Step. Unregistered architectures are refused; YuE2 planner training has no codec-swap path. RGB targets do not retain alpha. Existing checkpoints restore their saved latent structure without recalibration. Qwen, Z-Image, Krea, Lens, Flux2, Anima, SD1.5, SDXL and MiniT2I initialize swaps from unquantized full checkpoints. Explicit legacy zero is retained for same-scale swaps on Z-Image, Krea, Lens, Flux2, Anima, SD1.5, SDXL and latent MiniT2I; Anima zero requires a native-rank 5-D 8x codec, SD1.5, SDXL and MiniT2I zero require a 4-D 8x codec. SenseNova legacy zero requires a 4-D still-image codec. Legacy zero cannot migrate a MiniT2I pixel base.
+          description: Auto selects paired spatial calibration for Ming, Qwen-Image 2.1, Z-Image, Krea 2, Lens, Flux2, Anima, SD1.5, SDXL, MiniT2I, SenseNova, SenseNova SDXL Chimera, Ideogram 4 and LTX-2.3 using the selected token policy (source grid by default). Chimera requires unquantized full_finetune in the unet or joint stage, paired_spatial and a bundled RGB or RGBA codec; v1 through v4 flow contracts and their source/target statistics are retained. Ideogram requires unquantized dual DiTs, full_finetune and ideogram4_train_uncond=true; its independent input/output bridges preserve inner patch packing and U-net topology. RGB pixel bases in MiniT2I and SenseNova migrate trained patch projections and calibrate against RGB pixels, preserving the native Transformer body. SenseNova requires full fine-tuning with generation fm_modules enabled, accepts 4-D or independent-frame 5-D image codecs, and retains the requested generation patch and noise-scale policy. ACE-Step auto selects paired_temporal (three taps); explicit paired_temporal is accepted only for ACE-Step. Unregistered architectures are refused; YuE2 planner training has no codec-swap path. RGB targets do not retain alpha. Existing checkpoints restore their saved latent structure without recalibration. Qwen, Z-Image, Krea, Lens, Flux2, Anima, SD1.5, SDXL and MiniT2I initialize swaps from unquantized full checkpoints. Explicit legacy zero is retained for same-scale swaps on Z-Image, Krea, Lens, Flux2, Anima, SD1.5, SDXL and latent MiniT2I; Anima zero requires a native-rank 5-D 8x codec, SD1.5, SDXL and MiniT2I zero require a 4-D 8x codec. SenseNova legacy zero requires a 4-D still-image codec. Legacy zero cannot migrate a MiniT2I pixel base.
         vae_swap_calibration_samples:
           type: integer
           minimum: 2
           maximum: 256
           default: 32
-          description: Dataset samples used for first-swap paired calibration (images or clips for LTX; audio clips for ACE-Step). ACE auto selects paired_temporal with three taps on the target codec grid and keeps RVQ conditioning on the original codec. ACE requires unquantized full_finetune, train_unet=true and a bundled 48kHz stereo Oobleck codec; explicit zero and paired_spatial are refused. Calibration audio uses the native timbre window and is read only up to that duration. Calibration media are not embedded in checkpoints; resume does not recalibrate. Official full-weight quality and throughput acceptance remains pending.
+          description: Dataset samples used for first-swap paired calibration (images or clips for LTX; audio clips for ACE-Step). ACE auto selects paired_temporal with three taps on the selected model grid and keeps RVQ conditioning on the original codec. ACE requires unquantized full_finetune, train_unet=true and a bundled 48kHz stereo Oobleck codec; explicit zero and paired_spatial are refused. Calibration audio uses the native timbre window and is read only up to that duration. Calibration media are not embedded in checkpoints; resume does not recalibrate. Official full-weight quality and throughput acceptance remains pending.
         vae_swap_calibration_resolution:
           type: integer
           enum: [128, 256, 512, 768, 1024, 1536]
           default: 256
-          description: Target image/video calibration crop size; unused for ACE-Step audio calibration. The target VAE grid owns the token count. Image VAE teachers with stronger target spatial compression encode a smaller image at target crop size multiplied by source scale divided by target scale, preserving their native latent grid instead of pooling encoded features. Equal-scale, expanded-grid, RGB pixel and video teacher paths retain latent resampling as needed. Saved calibrated bridges restore without recalibration.
+          description: Image/video calibration crop size; unused for ACE-Step audio calibration. preserve_nd encodes the same physical crop with both codecs and exposes the source token grid. Legacy target_native image teachers with stronger target compression encode a smaller image using the source/target scale ratio. Saved calibrated bridges restore without recalibration.
         vae_swap_io_lr_factor:
           type: number
           exclusiveMinimum: true
@@ -29717,7 +29755,7 @@ components:
           maximum: 1000
           default: 10.0
           example: 10.0
-          description: Full fine-tune only, Anima full-passthrough spatial swaps (more target than source channels). Multiplies the transformer learning rate for the latent input columns and output rows that carry the target codec channels; these start at zero. Other swaps and architectures ignore it. Checkpoints keep the merged weight layout.
+          description: Full fine-tune only, Anima full-passthrough spatial swaps. Multiplies the transformer learning rate for latent input columns and output rows that carry target codec channels. New source-grid inputs use a small deterministic initialization; output rows start at zero. Other architectures ignore this factor. Checkpoints keep the merged weight layout.
         vae_swap_bridge_lr_factor:
           type: number
           exclusiveMinimum: true
@@ -29774,10 +29812,10 @@ components:
           example: 0
         latent_refiner:
           type: string
-          enum: [inherit, attach]
-          default: inherit
+          enum: ['off', inherit, attach, detach]
+          default: 'off'
           example: attach
-          description: Inherit the artifact's target-grid residual branch or explicitly attach one. Initially supported on native Anima v2 full-passthrough Full FT only; unsupported paths are refused.
+          description: Off (the default) or detach removes the optional branch, including its saved weights, EMA and optimizer moments. Inherit explicitly retains an equipped artifact; attach adds a branch. Removal during continuation requires an optimizer boundary. Anima Full FT only for attach.
         latent_refiner_profile:
           type: string
           enum: ['', image_p2_l4, image_p2_k128_l4, image_p2_k256_l4]

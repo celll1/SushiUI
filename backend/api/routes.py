@@ -16130,6 +16130,7 @@ class TrainingRunCreateRequest(BaseModel):
     # VAE swap (arch-independent; full fine-tune only). sdxl_vae_type below is a
     # read-only alias kept so an existing run's config still loads.
     vae_swap_source: str = TRAINING_DEFAULTS["vae_swap_source"]
+    vae_swap_token_policy: Literal["preserve_nd", "target_native"] = TRAINING_DEFAULTS["vae_swap_token_policy"]
     vae_swap_new_channel_init: Literal["auto", "zero", "paired_spatial", "paired_temporal"] = TRAINING_DEFAULTS[
         "vae_swap_new_channel_init"
     ]
@@ -16142,7 +16143,7 @@ class TrainingRunCreateRequest(BaseModel):
     sensenova_gen_patch: int = Field(
         default=TRAINING_DEFAULTS["sensenova_gen_patch"], ge=0
     )
-    latent_refiner: Literal["inherit", "attach"] = TRAINING_DEFAULTS["latent_refiner"]
+    latent_refiner: Literal["off", "inherit", "attach", "detach"] = TRAINING_DEFAULTS["latent_refiner"]
     latent_refiner_profile: Literal["", "image_p2_l4", "image_p2_k128_l4", "image_p2_k256_l4"] = TRAINING_DEFAULTS["latent_refiner_profile"]
     latent_refiner_width: int = Field(default=TRAINING_DEFAULTS["latent_refiner_width"], ge=0, strict=True)
     latent_refiner_resize_policy: Literal["preserve", "truncate"] = TRAINING_DEFAULTS["latent_refiner_resize_policy"]

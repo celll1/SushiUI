@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from core.models.components.latent_adapter import backbone_width as alignment_backbone_width
+
 import hashlib
 import json
 import math
@@ -93,8 +95,10 @@ def validate_configs(configs: dict[str, dict]) -> str:
     if alignment is not None:
         from .vae_alignment import validate_declaration
         validate_declaration(alignment)
-        if (max(alignment["old_channels"], alignment["new_channels"]) != dit["in_channels"]
-                or alignment["new_channels"] != vae.get("z_dim", vae.get("latent_channels"))
+        from core.models.components.grid_transport import native_declaration
+        native = native_declaration(alignment)
+        if (alignment_backbone_width(alignment) != dit["in_channels"]
+                or native["new_channels"] != vae.get("z_dim", vae.get("latent_channels"))
                 or alignment["input_channels"] != vae.get("in_channels", vae.get("input_channels", 3))):
             raise ValueError("Ming aligned VAE config disagrees with its bridge declaration")
     elif (vae.get("_class_name") != "AutoencoderKLQwenImage"

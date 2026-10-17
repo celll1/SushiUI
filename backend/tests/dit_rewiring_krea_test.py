@@ -272,8 +272,10 @@ class KreaRuntimeContracts(unittest.TestCase):
         from core.models.krea2.residual_unet import configure_training_topology, default_topology
         from core.models.krea2.vendor.single_file import KREA2_DEFAULT_CONFIG
         from core.rewiring.spec import preview_plan
-        model = SimpleNamespace(config=dict(KREA2_DEFAULT_CONFIG))
-        request = TrainingRunCreateRequest(training_method="lora", base_model_path="krea",
+        model = torch.nn.Module()
+        model.config = dict(KREA2_DEFAULT_CONFIG)
+        model.fixture = torch.nn.Parameter(torch.zeros(()))
+        request = TrainingRunCreateRequest(training_method="full_finetune", base_model_path="krea",
             total_steps=1, dit_rewiring_mode="configure")
         section = _build_train_section(request.model_dump(), total_steps=1, epochs=None,
             train_unet=True, train_text_encoder=False, arch="krea2")

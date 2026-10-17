@@ -233,19 +233,19 @@ def test_wave_two_lifts_zimage_and_krea2_for_a_full_finetune():
         assert training_feature_unsupported_reason(arch, "vae_swap", "lora")
 
 
-def test_ltx2_stays_refused_because_its_checkpoint_has_no_reader():
+def test_ltx2_full_swap_has_a_portable_reader():
     from api.arch_capabilities import training_feature_unsupported_reason
     reason = training_feature_unsupported_reason(
         "ltx2", "vae_swap", "full_finetune")
-    assert reason and "no loader reads" in reason
+    assert reason is None
 
 
 def test_the_served_refusal_is_enforced_at_preflight():
     """A caller that posts the field anyway, or hand-writes the YAML, gets the
     same answer the frontend's greyed-out control gives."""
-    with pytest.raises(ValueError, match="not supported for ltx2"):
+    with pytest.raises(ValueError, match="full_finetune"):
         preflight_vae_swap({"vae_swap_source": "registry:flux1"}, arch="ltx2",
-                           method="full_finetune", bundle_vae_explicit_false=False)
+                           method="lora", bundle_vae_explicit_false=False)
 
 
 

@@ -95,7 +95,7 @@ def test_metric_registry_and_frontend_spec_contract():
     root=Path(__file__).resolve().parents[2]
     source=(root/'frontend/src/components/training/TrainingConfig.tsx').read_text(encoding='utf-8')
     assert 'const isMingImageModel =' in source and 'isMingImage01Model' not in source
-    assert '(isQwenImage21Model || isMingImageModel) && <label className="flex items-center gap-2 self-end' in source
+    assert '(isQwenImage21Model || isMingImageModel || isAnimaModel(baseModelPath)) && <label className="flex items-center gap-2 self-end' in source
     import yaml
     spec=yaml.safe_load((root/'openapi.yaml').read_text(encoding='utf-8'))
     assert 'Ming' in spec['components']['schemas']['TrainingRunCreateRequest']['properties']['dit_partition_profile']['description']

@@ -1241,6 +1241,9 @@ class Anima(nn.Module):
         return x_B_T_H_W_D, None, extra_pos_emb
 
     def unpatchify(self, x_B_T_H_W_M):
+        lift = getattr(self, 'token_lift_io', None)
+        if lift is not None:
+            return lift.output(x_B_T_H_W_M, self.out_channels)
         return rearrange(
             x_B_T_H_W_M, "B T H W (p1 p2 t C) -> B C (T t) (H p1) (W p2)",
             p1=self.patch_spatial, p2=self.patch_spatial, t=self.patch_temporal,
@@ -1321,7 +1324,9 @@ class Anima(nn.Module):
         from contextlib import nullcontext
         refiner = getattr(self, "latent_detail_refiner", None)
         if refiner is not None:
-            if (partition_box is not None and not return_refiner_inputs) or getattr(self, "_residual_unet_spec", None):
+            topology = getattr(self, '_residual_unet_spec', None)
+            if ((partition_box is not None and not return_refiner_inputs)
+                    or topology is not None and not (topology.get('token_lift') or topology.get('preserve_output'))):
                 raise ValueError("Anima local refiner requires full-grid native execution")
             for name in ("_fbcache", "_style_ctx", "_tread_config", "_blockskip_config", "_block_skip_config"):
                 if getattr(self, name, None):
@@ -1380,6 +1385,10 @@ class Anima(nn.Module):
             if residual.shape != x_B_T_H_W_D.shape:
                 raise ValueError("Anima global residual does not match the tile patch embeddings")
             x_B_T_H_W_D = x_B_T_H_W_D + residual.to(x_B_T_H_W_D)
+        lift = getattr(self, 'token_lift_io', None)
+        if lift is not None:
+            x_B_T_H_W_D, rope_emb_L_1_1_D = lift(x_B_T_H_W_D, rope_emb_L_1_1_D,
+                external_x_t, self.pos_embedder, fps=fps, box=partition_box)
         if timesteps_B_T.ndim == 1:
             timesteps_B_T = timesteps_B_T.unsqueeze(1)
         t_embedding_B_T_D, adaln_lora_B_T_3D = self.t_embedder(timesteps_B_T)
@@ -1613,7 +1622,10 @@ class Anima(nn.Module):
         )
         prediction = map_image(self,self.unpatchify(x_B_T_H_W_O),output=True,noise=alignment_noise,
                                x_t=external_x_t,sigma=timesteps_B_T,estimate=tile_estimate)
-        return (prediction, x_B_T_H_W_D) if getattr(self, "latent_detail_refiner", None) is not None else prediction
+        if getattr(self, 'latent_detail_refiner', None) is not None:
+            from .token_lift import refiner_context
+            return prediction, refiner_context(self, x_B_T_H_W_D)
+        return prediction
 
     def forward(self, x, timesteps, context=None, fps=None, padding_mask=None,
                 target_input_ids=None, target_attention_mask=None, source_attention_mask=None,

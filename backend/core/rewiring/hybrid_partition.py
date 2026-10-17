@@ -65,3 +65,9 @@ def spatial_codec_radius(pair, patch_size):
             noise_radius = sum(value.shape[-2 + axis] // 2 for value in (noise.incoming, noise.outgoing))
             radius[axis] = max(radius[axis], (noise_radius + patch_size - 1) // patch_size)
     return tuple(radius)
+
+
+def source_grid_codec_radius(pair, patch_size):
+    if pair is None or pair.declaration.get('version') != 3:
+        return (0, 0)
+    return spatial_codec_radius(pair, patch_size)

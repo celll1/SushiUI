@@ -1,4 +1,6 @@
 """Z-Image boundaries for target-native shared spatial VAE alignment."""
+
+from core.rewiring.spec import rebase_spec
 from dataclasses import replace
 
 from core.models.components.spatial_swap import NAME, calibrate_images, initialize_image_swap
@@ -46,8 +48,7 @@ def apply_swap(trainer, resolved, module=None, *, handler):
         model.in_channels = model.out_channels = channels
         trainer.transformer.in_channels = trainer.transformer.out_channels = channels
         if topology is not None:
-            restore_topology(model, build_spec("zimage", [{"name": "main", "block_count":len(model.layers)}],
-                topology["regions"], native_config(model)))
+            restore_topology(model, rebase_spec(topology, native_config(model)))
         return report
     from core.models.components.gaussian_alignment import POLICY
     noise_policy = (POLICY if resolved.scale_factor > source_spec.vae_scale_factor

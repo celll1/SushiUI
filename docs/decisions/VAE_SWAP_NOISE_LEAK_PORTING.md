@@ -1,5 +1,10 @@
 # Porting the exposure-noise leak fix to the other VAE-swap architectures
 
+New swaps now default to the version-3 source-grid contract in
+[VAE_SWAP_SOURCE_GRID.md](../guides/VAE_SWAP_SOURCE_GRID.md). It samples diffusion
+noise directly on that view and forbids the correction fields below. This
+document continues to describe saved target-native artifacts.
+
 Status: revised plan, 2026-10-15. Anima implements both-side estimation; this is the
 brief for the remaining architectures. Background and evidence:
 [VAE_SWAP_NOISE_LEAK.md](VAE_SWAP_NOISE_LEAK.md).

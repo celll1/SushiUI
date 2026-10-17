@@ -68,9 +68,11 @@ def run_rewired_qwen(model, hidden, modulation, rotary, mask, target_mask,
             raise ValueError("Qwen hybrid modules do not match the installed declaration")
         return modules.forward_stream(hidden, "main", height, width, prefix,
             (rotary, mask, target_mask, key_valid), execute, coarse_context,
-            checkpoint_modules=model.gradient_checkpointing and getattr(model, "_training_gradient_checkpointing_blocks", len(model.transformer_blocks)) > 0)
+            checkpoint_modules=model.gradient_checkpointing and getattr(model, "_training_gradient_checkpointing_blocks", len(model.transformer_blocks)) > 0,
+            preservation=getattr(model, 'rewiring_preservation', None))
     return run_rewired_stream(hidden, spec, "main", height, width, prefix,
-                             (rotary, mask, target_mask, key_valid), execute, coarse_context)
+                             (rotary, mask, target_mask, key_valid), execute, coarse_context,
+                             preservation=getattr(model, 'rewiring_preservation', None))
 
 
 def native_config(config):
@@ -92,6 +94,8 @@ def validate_topology_identity(spec, config):
 
 
 def restore_topology(model, spec):
+    from core.rewiring.preservation import install
+    install(model, spec)
     if spec is not None:
         spec = validate_topology_identity(spec, dict(model.config))
         if spec["method"] == "hybrid_unet_ssdit":
@@ -139,7 +143,7 @@ def configure_training_topology(model, config, *, resuming=False, pending_adapte
 def default_topology(config):
     from copy import deepcopy
     from api.param_defaults import DIT_REWIRING_PRESETS
-    from core.rewiring.spec import OPERATORS, build_spec
+    from core.rewiring.spec import OPERATORS, build_preset_spec as build_spec
     preset = deepcopy(DIT_REWIRING_PRESETS["qwen_image_21"])
     if native_config(config)["num_layers"] != preset["block_count"]:
         return None

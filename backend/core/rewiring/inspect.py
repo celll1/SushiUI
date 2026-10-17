@@ -188,7 +188,7 @@ def inspect_model(model_path):
             if not is_anima_state_dict_keys(keys):
                 raise ValueError("Residual inspection requires an Anima DiT artifact, not adapter weights")
             from core.models.anima.residual_unet import preflight_artifact
-            topology, config = preflight_artifact(path)
+            topology, config, anima_alignment = preflight_artifact(path, include_alignment=True)
         elif architecture == "zimage":
             if not any(key.startswith(("all_x_embedder.", "transformer.all_x_embedder.", "x_embedder.")) for key in keys):
                 raise ValueError("Residual inspection requires a Z-Image model artifact, not adapter weights")
@@ -271,7 +271,7 @@ def inspect_model(model_path):
         patch = config["patch_spatial"]
         if type(patch) is not int or patch < 1:
             raise ValueError("Anima spatial patch size must be a positive integer")
-        token_scale = alignment = patch * 8
+        token_scale = alignment = patch * (anima_alignment['new_scale'] if anima_alignment else 8)
     if architecture == "minimax_h3":
         geometry = adapter.video_geometry(config)
         import math
@@ -298,11 +298,20 @@ def inspect_model(model_path):
                 topology=topology, topology_sha256=None if topology is None else digest(topology),
                 default_spec=adapter.default_topology(config), initial_spec=initial,
                 latent_scale_factor=token_scale, pixel_alignment=alignment)
+    if architecture == 'anima':
+        info['default_spec'] = adapter.default_topology(config, alignment=anima_alignment)
+        template = info['default_spec']
+        if template is not None:
+            info['initial_spec'] = build_spec(architecture, streams,
+                [dict(initial['regions'][0], **{key: template['regions'][0][key] for key in OPERATORS})],
+                config, token_lift=template.get('token_lift'), preserve_output=template.get('preserve_output'))
+    elif (info['default_spec'] or {}).get('preserve_output'):
+        info['initial_spec'] = dict(initial, preserve_output=info['default_spec']['preserve_output'])
     if architecture in ("ltx2", "minimax_h3"):
         info["video_geometry"] = adapter.video_geometry(config)
     if architecture == "acestep":
         info["temporal_geometry"] = adapter.temporal_geometry(config)
-    if architecture in ("anima", "qwen_image_21"):
+    if architecture in ("anima", "qwen_image_21") and not (info['default_spec'] or {}).get('token_lift'):
         from .hybrid_spec import default_hybrid_spec, measured_hybrid_candidates
         width = config["model_channels"] if architecture == "anima" else config["num_attention_heads"] * config["attention_head_dim"]
         info["hybrid_default_spec"] = default_hybrid_spec(info["default_spec"] or initial, {"main": width})

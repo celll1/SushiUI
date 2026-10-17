@@ -390,3 +390,45 @@ Latest selected CPU regression:475 cases plus6 subtests pass, including shared
 nested runtime and native preservation ports. Changed Python files compile and
 actual API/trainer/runtime imports complete without CUDA initialization. Existing
 14 Node tests pass; frontend changes also pass syntax transpilation only.
+
+
+## Equipped parent-token LoRA
+
+LoRA may now inherit a native-codec parent-token Full checkpoint without edits.
+The parent IO and phase parameters remain frozen; ordinary DiT/caption-bridge
+ownership and separate rates select only the existing additive targets. Creating
+parent IO or editing its recipe during LoRA training remains refused. ReLoRA
+still requires a native-topology floating FP32 base.
+
+Parent adapter metadata records `moss_parent_lora_base_sha256`. Resume computes
+the equipped base digest before branches are installed, compares it and then
+restores topology/live factors. This rejects changed body or learned parent IO
+weights. The digest is reused during adapter setup. Inference continues to
+require an equipped checkpoint with the same recipe, and may intentionally
+transfer to another body with that recipe; it does not enforce exact base weights.
+No parent IO tensors or preservation-gate payloads are copied into the additive
+artifact. Zero strength and ordinary strength/block/step modulation remain
+available because the equipped parent IO owns its structural state.
+
+Tests exercise actual shared training with both checkpoint settings, guidance
+loss, scheduled48x32 previews, variable-length two-prompt generation, strict
+non-equipped-base rejection, original parent-module identity/state after adapter
+unload and exact zero-strength output. Ordinary and MNT2/GAS4 continuation compare
+noise, data, model weights, optimizer moments, update count and LR. Changing the
+source fine-input weights rejects continuation. Public POST/GET/PUT and YAML
+configuration also exercise equipped parent LoRA.
+
+The CUDA probe passes5 cases in7.984s, with18 CUDA runtime captures and peak
+allocated24,622,592 bytes. Owner generation/training was idle before and after.
+See data/moss_parent_lora_cuda_2026-10.json（非公開証跡）
+and `tools/probe_moss_image_parent_lora_gpu.py`. These use tiny native components;
+official-weight parent LoRA throughput/quality remains pending. Frontend static
+review retains existing topology inheritance, edit/preset transport, errors and
+cancellation; help text explains frozen equipped IO. Four TS/TSX syntax transpiles
+pass; owner semantic type-check/build remains pending.
+
+
+Latest selected CPU regression passes481 cases plus6 subtests; actual changed-file
+compilation and API/trainer imports complete without CUDA initialization. Existing
+14 Node tests pass. The public parent LoRA case uses temporary real databases and
+ASGI, without changing or restarting the owner's running backend.

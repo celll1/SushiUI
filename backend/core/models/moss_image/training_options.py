@@ -30,8 +30,11 @@ def preflight_training(config,*,method):
         raise ValueError(f'MOSS {method} training is not connected; use LoRA or full fine-tuning')
     path=config.get('base_model_path') or config.get('model_path')
     source=artifact_topology(path) if path and method!='full_finetune' else None
-    if (source or {}).get('parent_grid') and method not in {'full_finetune','controlnet'}:
-        raise ValueError('MOSS parent-token IO creation requires Full; equipped Control may inherit it')
+    if (source or {}).get('parent_grid') and method not in {'full_finetune','lora','controlnet'}:
+        raise ValueError('MOSS parent-token IO creation requires Full; equipped LoRA/Control may inherit it')
+    if method=='lora' and (source or {}).get('parent_grid'):
+        if config.get('dit_rewiring_mode',D['dit_rewiring_mode'])!='inherit' or config.get('dit_rewiring_spec') not in (None,source):
+            raise ValueError('MOSS parent LoRA requires the equipped checkpoint topology without edits')
     if method=='relora' and source is not None:raise ValueError('MOSS ReLoRA requires the native checkpoint topology')
     if method=='controlnet':
         for key in ('lllite_rank','lllite_conditioning_channels'):

@@ -66,7 +66,11 @@ def test_shared_checkpoint_weight_and_optimizer_continuation(tmp_path,monkeypatc
     monkeypatch.setattr(moss_image_ops,'training_noise_like',record_noise)
     from core.training import latent_cache
     monkeypatch.setattr(latent_cache,'get_cache_base_dir',lambda:str(tmp_path/'cache'))
-    if parent:
+    if parent and method=='lora':
+        from moss_image_control_training_test import equip_unet
+        equip_unet(tmp_path,parent=True)
+        components={}
+    elif parent:
         from moss_image_training_public_test import package
         components={'transformer':package(tmp_path)}
     else:components=saved_components(tmp_path)
@@ -76,7 +80,7 @@ def test_shared_checkpoint_weight_and_optimizer_continuation(tmp_path,monkeypatc
             weight_dtype='fp32',training_dtype='fp32',vae_dtype='fp32',mixed_precision=False,
             attention_backend='native',resume_from_checkpoint=resume,train_config={'seed':17,
             'latent_encoding_mode':'swap_onthefly','text_encoding_mode':'swap_onthefly'})
-        if parent:
+        if parent and method=='full':
             from core.rewiring.spec import build_spec
             from core.models.moss_image.residual_unet import native_config
             from core.models.components.parent_grid import ParentGrid

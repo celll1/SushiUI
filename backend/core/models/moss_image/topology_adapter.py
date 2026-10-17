@@ -45,6 +45,12 @@ def prepare_resume(trainer,path):
         if not hasattr(trainer,'relora_merge_every') or not resume_path(path).is_file():
             raise ValueError('MOSS continuation after a merge requires ReLoRA and its exact merged-base resume companion')
     spec=read_checkpoint_metadata(metadata)
+    if (spec or {}).get('parent_grid'):
+        from .relora import base_digest
+        original=base_digest(trainer.transformer)
+        trainer._moss_parent_lora_base_digest=original
+        if metadata.get('moss_parent_lora_base_sha256')!=original:
+            raise ValueError('MOSS parent LoRA continuation requires the same equipped frozen base')
     validate_retired(metadata,spec)
     configure_training_topology(trainer.transformer,trainer.config,resuming=True,resume_spec=spec)
     module=getattr(trainer.transformer,'rewiring_preservation',None)

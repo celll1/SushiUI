@@ -377,3 +377,7 @@ def test_public_control_equipped_unet_http_and_yaml(tmp_path,monkeypatch):
 
 def test_public_control_equipped_parent_http_and_yaml(tmp_path,monkeypatch):
     test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,'controlnet',unet=True,parent=True)
+
+
+def test_public_lora_equipped_parent_http_and_yaml(tmp_path,monkeypatch):
+    test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,'lora',unet=True,parent=True)

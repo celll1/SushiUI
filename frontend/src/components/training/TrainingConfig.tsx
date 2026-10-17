@@ -4821,6 +4821,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             {isMossImageModel && (
               <label className="mb-3 block text-xs text-gray-400">
                 MOSS prompt token budget (including chat template; VAE uses native FP32)
+                {trainingMethod === "lora" && <span className="mt-1 block">Parent-token LoRA inherits an equipped Full checkpoint; its parent IO stays frozen.</span>}
                 <input type="number" min={1} max={4096} step={1}
                   value={params.moss_image_max_sequence_length ?? DEFAULT_PARAMS.moss_image_max_sequence_length}
                   onChange={(e) => { const value = Number(e.target.value); if (Number.isInteger(value) && value >= 1 && value <= 4096) updateParam("moss_image_max_sequence_length", value); }}

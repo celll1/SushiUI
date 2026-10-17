@@ -26,9 +26,9 @@ def validate_training_features(config, architecture=None):
     requested = None if requested is None else validate_spec(requested)
     if requested is not None and requested.get('parent_grid'):
         if config.get('training_method') not in (None, 'full', 'full_finetune') and not (
-                architecture=='moss_image' and config.get('training_method')=='controlnet'
+                architecture=='moss_image' and config.get('training_method') in {'lora','controlnet'}
                 and config.get('dit_rewiring_mode')=='inherit'):
-            raise ValueError('Native parent-token IO requires full-parameter training or equipped MOSS Control inheritance')
+            raise ValueError('Native parent-token IO requires full-parameter training or equipped MOSS LoRA/Control inheritance')
     hybrid = requested is not None and requested["method"] == "hybrid_unet_ssdit"
     protected = requested.get('preserve_output') if requested is not None else (
         config.get('dit_rewiring_mode') == 'configure' and DIT_REWIRING_PRESETS.get(architecture, {}).get('preserve_output'))

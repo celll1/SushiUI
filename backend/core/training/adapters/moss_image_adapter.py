@@ -9,6 +9,9 @@ from .base_adapter import (BaseLoRAAdapter, BaseFullParameterAdapter, LORA_COMPO
 class MossImageLoRAAdapter(BaseLoRAAdapter):
     LORA_LAYER_CLS=MiniMaxH3LoRALinearLayer
     def apply_lora_to_unet(self,lora_layers):
+        if (getattr(self.trainer.transformer,'_residual_unet_spec',None) or {}).get('parent_grid') and not hasattr(self.trainer,'_moss_parent_lora_base_digest'):
+            from core.models.moss_image.relora import base_digest
+            self.trainer._moss_parent_lora_base_digest=base_digest(self.trainer.transformer)
         if hasattr(self.trainer,'relora_merge_every'):
             from core.models.moss_image.relora import base_digest
             self.trainer._moss_relora_base_digest=base_digest(self.trainer.transformer)
@@ -52,6 +55,7 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
         from core.models.moss_image.residual_unet import model_topology_metadata
         from core.models.moss_image.topology_adapter import retired,RETIRED
         return {**model_topology_metadata(self.trainer.transformer),RETIRED:json.dumps(retired(self.trainer.transformer)),
+                'moss_parent_lora_base_sha256':getattr(self.trainer,'_moss_parent_lora_base_digest',''),
                 'model_type':'moss_image','moss_lora_layout':'paths-v1','step':str(step),'epoch':str(epoch),
                 'format':'pt','lora_rank':str(self.lora_rank*(len(self.trainer._moss_relora_history)+1) if hasattr(self.trainer,'_moss_relora_history') else self.lora_rank),
                 'lora_alpha':str(self.lora_rank*(len(self.trainer._moss_relora_history)+1) if getattr(self.trainer,'_moss_relora_history',None) else self.lora_alpha),

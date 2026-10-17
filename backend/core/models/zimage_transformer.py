@@ -674,6 +674,7 @@ class ZImageTransformer2DModel(nn.Module):
             sigma = 1 - t if alignment_sigma is None else alignment_sigma
             if alignment_noise is not None and len(alignment_noise) != len(x):
                 raise ValueError("Z-Image alignment noise batch differs")
+            alignment_x_t = x
             x = [pair.flow_state(image.unsqueeze(0), sigma[i:i+1],
                  noise=None if alignment_noise is None else alignment_noise[i].unsqueeze(0)).squeeze(0)
                  for i, image in enumerate(x)]
@@ -895,6 +896,7 @@ class ZImageTransformer2DModel(nn.Module):
 
         if pair is not None:
             x = [pair.flow_velocity(image.unsqueeze(0), convention="x0_minus_eps",
-                 noise=None if alignment_noise is None else alignment_noise[i].unsqueeze(0)).squeeze(0)
+                 noise=None if alignment_noise is None else alignment_noise[i].unsqueeze(0),
+                 x_t=alignment_x_t[i].unsqueeze(0),sigma=sigma[i:i+1]).squeeze(0)
                  for i, image in enumerate(x)]
         return x, {}

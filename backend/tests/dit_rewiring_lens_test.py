@@ -96,7 +96,7 @@ class LensRuntimeContracts(unittest.TestCase):
             with patch.object(self,"model",model):self.assertTrue(torch.isfinite(self.forward()).all())
         finally:
             for handle in handles:handle.remove()
-        self.assertEqual(lengths,[96]*4+[24]*18+[6]*4+[24]*22+[96]*44)
+        self.assertEqual(lengths,[96]*4+[24]*18+[6]*4+[24]*18+[96]*4)
         self.assertIsNone(default_topology(native_config(self.model)))
         with self.assertRaisesRegex(ValueError,"No rewiring preset"):
             configure_training_topology(self.model,{"dit_rewiring_mode":"configure"})

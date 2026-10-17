@@ -533,6 +533,7 @@ class Krea2Transformer2DModel(ModelMixin, ConfigMixin):
         text_seq_len = encoder_hidden_states.shape[1]
         pair = getattr(self, "vae_latent_bridge", None)
         if pair is not None:
+            alignment_x_t = hidden_states
             from ..vae_alignment import image_grid
             from core.models.components.spatial_swap import map_packed_image
             grid = image_grid(position_ids, text_seq_len, image_seq_len)
@@ -584,7 +585,8 @@ class Krea2Transformer2DModel(ModelMixin, ConfigMixin):
         hidden_states = hidden_states[:, text_seq_len:]
         output = self.final_layer(hidden_states, temb)
         if pair is not None:
-            output = map_packed_image(pair, output, grid, output=True, noise=alignment_noise)
+            output = map_packed_image(pair, output, grid, output=True, noise=alignment_noise,
+                                      x_t=alignment_x_t, sigma=timestep)
 
         if not return_dict:
             return (output,)

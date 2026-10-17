@@ -133,10 +133,11 @@ class TextRotaryEmbedding1D(nn.Module):
         self.head_dim = head_dim
         self.theta = theta
 
-    def forward(self, x):
+    def forward(self, x, copies=1):
         b, length, h, d = x.shape
         inv = 1.0 / (self.theta ** (torch.arange(0, d, 2, device=x.device, dtype=torch.float32) / d))
         pos = torch.arange(length, device=x.device, dtype=torch.float32)
+        pos = torch.div(pos, copies, rounding_mode='floor')
         angles = torch.einsum("l,f->lf", pos, inv)
         angles = torch.cat([angles, angles], dim=-1)
         cos = angles.cos().to(dtype=x.dtype)
@@ -166,6 +167,9 @@ class VisionRotaryEmbeddingFast(nn.Module):
         )
         th = torch.arange(grid_h, device=x.device, dtype=torch.float32)
         tw = torch.arange(grid_w, device=x.device, dtype=torch.float32)
+        if hasattr(grid_h, 'parent_size'):
+            th = torch.floor(th*grid_h.parent_size/int(grid_h))
+            tw = torch.floor(tw*grid_w.parent_size/int(grid_w))
         base_h = torch.einsum("l,f->lf", th, freqs)  # [gh, dim//4]
         base_w = torch.einsum("l,f->lf", tw, freqs)  # [gw, dim//4]
         f_h = base_h[:, None, :].expand(grid_h, grid_w, -1)
@@ -184,7 +188,7 @@ class MultiModalRotaryEmbeddingFast(nn.Module):
         self.vision_rope = VisionRotaryEmbeddingFast(head_dim)
 
     def forward(self, x, txt_len: int, grid_h: int, grid_w: int):
-        txt = self.text_rope(x[:, :txt_len])
+        txt = self.text_rope(x[:, :txt_len], copies=getattr(grid_h, 'copies', 1))
         img = self.vision_rope(x[:, txt_len:], grid_h, grid_w)
         return torch.cat([txt, img], dim=1)
 

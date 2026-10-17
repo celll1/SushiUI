@@ -44,23 +44,47 @@ def run_rewired_qwen(model, hidden, modulation, rotary, mask, target_mask,
         new_mask = None
         if old_mask is not None:
             image_ids = torch.full_like(image_mask, -1, dtype=torch.long)
-            image_ids[text_count:] = 0
+            for group, (start, end, is_text) in enumerate(segments or []):
+                if not is_text:
+                    image_ids[start:end] = group
+            image_ids[text_count:] = len(segments or [])
             new_mask = build_qwenimage21_block_causal_mask(
                 image_ids, new_valid, value.shape[0], value.device)
         return new_rotary, new_mask, image_mask, new_valid
 
+    parent_masks = {}
+
     def execute(index, value, context):
         block = model.transformer_blocks[index]
         current_rotary, current_mask, current_target, current_valid = context
+        current_segments = segments
+        current_prefix = int((~current_target).sum())
+        copies = current_prefix//prefix if prefix else 1
+        if spec.get('parent_grid') and copies > 1 and segments is not None:
+            current_segments = []
+            for start, end, is_text in segments:
+                if is_text:
+                    current_segments.extend((position*copies, (position+1)*copies, False) for position in range(start, end))
+                else:
+                    current_segments.append((start*copies, end*copies, False))
+        if spec.get('parent_grid') and current_mask is not None:
+            key = (value.shape[1], current_prefix)
+            if key not in parent_masks:
+                image_ids = torch.full((value.shape[1],), len(current_segments or []), device=value.device, dtype=torch.long)
+                for group, (start, end, is_text) in enumerate(current_segments or []):
+                    image_ids[start:end] = -1 if is_text else group
+                parent_masks[key] = build_qwenimage21_block_causal_mask(image_ids, current_valid,
+                    value.shape[0], value.device)
+            current_mask = parent_masks[key]
         checkpoint_blocks = int(getattr(model, "_training_gradient_checkpointing_blocks",
                                         len(model.transformer_blocks)))
         if torch.is_grad_enabled() and model.gradient_checkpointing and index < checkpoint_blocks:
             return model._gradient_checkpointing_func(
                 block, value, modulation, current_rotary, current_mask,
-                current_target, None, None, None, segments, current_valid)
+                current_target, None, None, None, current_segments, current_valid)
         return block(hidden_states=value, modulation=modulation, rotary_emb=current_rotary,
                      attention_mask=current_mask, target_token_mask=current_target,
-                     segments=segments, key_valid=current_valid)
+                     segments=current_segments, key_valid=current_valid)
 
     if spec["method"] == "hybrid_unet_ssdit":
         modules = getattr(model, "rewiring_modules", None)
@@ -72,6 +96,7 @@ def run_rewired_qwen(model, hidden, modulation, rotary, mask, target_mask,
             preservation=getattr(model, 'rewiring_preservation', None))
     return run_rewired_stream(hidden, spec, "main", height, width, prefix,
                              (rotary, mask, target_mask, key_valid), execute, coarse_context,
+                             owner=model,
                              preservation=getattr(model, 'rewiring_preservation', None))
 
 

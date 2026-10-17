@@ -67,7 +67,7 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, o
     if (!configuring && spec && !info.topology) {
       setError("The inherited topology assertion differs from the checkpoint."); setPlan(null); return;
     }
-    const lift = current.token_lift ? 2 : 1;
+    const lift = current.token_lift ? 2 : current.parent_grid ? current.parent_grid.target_stride / current.parent_grid.source_stride : 1;
     const heightScale = (info.video_geometry?.height_scale_factor ?? info.latent_scale_factor) / lift;
     const widthScale = (info.video_geometry?.width_scale_factor ?? info.latent_scale_factor) / lift;
     if (!info.temporal_geometry && (pixels.height % (info.video_geometry ? heightScale : info.pixel_alignment) || pixels.width % (info.video_geometry ? widthScale : info.pixel_alignment))) {
@@ -78,7 +78,7 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, o
     if (info.temporal_geometry) {
       try {
         tokenHeight = temporalRewiringGrid(current, frames ?? info.temporal_geometry.preview_frames,
-          info.temporal_geometry, info.base_config_sha256).padded;
+          info.temporal_geometry, info.base_config_sha256).padded * lift;
         tokenWidth = 1;
       } catch (err) { setError(message(err)); setPlan(null); return; }
     }
@@ -217,6 +217,11 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, o
       New fine inputs and phase/position paths start at zero. Full-parameter training is supported.
       Nearest residual restoration preserves child differences through the skip. Additional pooling levels require calibration.
     </p>}
+    {current?.parent_grid && <p className="text-gray-400">
+      Native VAE diffusion; hidden features use {current.parent_grid.source_stride} {current.parent_grid.dimensions === 1 ? "samples" : "px"} source stride.
+      The coarse middle runs immediately. Initial output is preserved for uniform parent copies;
+      pooling independent tokens or changing the stride by a fractional ratio uses an approximation.
+    </p>}
     {configuring && info?.hybrid_candidates?.map(candidate => <p key={candidate.id} className="text-gray-400">
       {candidate.label}: {candidate.description}
     </p>)}
@@ -244,7 +249,7 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, o
             onChange={e => setPixels(p => ({ ...p, [axis]: Number(e.target.value) }))} />
         </label>)}
         {info?.temporal_geometry ? <span>{timeGrid ? `${timeGrid.native} native tokens → ${timeGrid.padded} transport tokens (${timeGrid.padded - timeGrid.native} tail tokens)` : "…"}; final audio length is preserved.</span>
-          : <span>Base token grid: {info ? `${pixels.height * (current.token_lift ? 2 : 1) / (info.video_geometry?.height_scale_factor ?? info.latent_scale_factor)} × ${pixels.width * (current.token_lift ? 2 : 1) / (info.video_geometry?.width_scale_factor ?? info.latent_scale_factor)}` : "…"}</span>}
+          : <span>Base token grid: {info ? `${pixels.height / (current.parent_grid?.source_stride ?? (info.video_geometry?.height_scale_factor ?? info.latent_scale_factor) / (current.token_lift ? 2 : 1))} × ${pixels.width / (current.parent_grid?.source_stride ?? (info.video_geometry?.width_scale_factor ?? info.latent_scale_factor) / (current.token_lift ? 2 : 1))}` : "…"}</span>}
       </div>
       {plan && <DiTRewiringGraph spec={validatedSpec ?? current} plan={plan} selected={region?.id} onSelect={selectRegion}
         onBoundaryChange={editable ? (id, side, value) => editRegion(id, { [side]: value }) : undefined} />}

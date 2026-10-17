@@ -74,6 +74,8 @@ def apply_swap(trainer, resolved, *, handler, module=None):
         trainer.config["dit_rewiring_spec"] = inner._residual_unet_spec
     if finish_topology is not None:
         finish_topology(native_config(inner.config))
+    from core.rewiring.parent_grid import configure_swap
+    configure_swap(inner, trainer.config, 'ltx2', declaration, lambda:native_config(inner.config))
     pipeline = trainer.ltx2_pipeline
     pipeline.transformer = wrapper
     trainer.vae = NormalizedVideoVAE(target, contract, declaration=declaration)

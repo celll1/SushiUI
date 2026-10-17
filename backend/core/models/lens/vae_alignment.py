@@ -55,6 +55,10 @@ def apply_swap(trainer, resolved, *, handler, module=None):
 
 
 def noise_kwargs(model, noise, *, batch_size=None):
+    from core.models.components.latent_adapter import uses_exposure_noise
+    pair = getattr(model, NAME, None)
+    if pair is not None and not uses_exposure_noise(pair.declaration):
+        return {}
     if getattr(getattr(model, NAME, None), "noise_alignment", None) is None:
         return {}
     if noise is None or noise.ndim != 3:

@@ -194,7 +194,8 @@ def sampling_boundary(model,scheduler):
     if prediction not in targets:
         raise ValueError(f"Unsupported SD spatial prediction type: {prediction}")
     context=[]
-    session=SDNoiseSession() if getattr(pair,"noise_alignment",None) is not None else None
+    from core.models.components.latent_adapter import uses_exposure_noise
+    session=SDNoiseSession() if uses_exposure_noise(pair.declaration) else None
     previous_session=getattr(model,"_sushi_sd_noise_session",None)
     model._sushi_sd_noise_session=session
 
@@ -208,7 +209,7 @@ def sampling_boundary(model,scheduler):
             raise ValueError("Aligned flow prediction requires a flow sigma schedule")
         noise=session.exposure(timestep,sample,override) if session is not None else None
         mapped=map_input(module,sample,alpha=alpha,sigma=sigma,noise=noise)
-        context.append((alpha,sigma,process,noise))
+        context.append((alpha,sigma,process,noise,sample))
         if args:
             return (mapped,*args[1:]),kwargs
         return args,{**kwargs,"sample":mapped}
@@ -216,12 +217,12 @@ def sampling_boundary(model,scheduler):
     def outgoing(module,args,kwargs,output):
         if not context:
             return output
-        alpha,sigma,process,noise=context.pop()
+        alpha,sigma,process,noise,sample=context.pop()
         if output is None:
             return output
         value=output[0] if isinstance(output,tuple) else output.sample
         mapped=map_prediction(module,value,noise_process=process,
-            prediction_target=targets[prediction],sigma=sigma,alpha=alpha,noise=noise)
+            prediction_target=targets[prediction],sigma=sigma,alpha=alpha,noise=noise,x_t=sample)
         if isinstance(output,tuple):
             return (mapped,*output[1:])
         return type(output)(sample=mapped)

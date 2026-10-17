@@ -18,7 +18,7 @@ class AnimaPartitionExecutor:
     def __init__(self, model, settings, *, options=None, cancelled=None):
         from .anima_pipeline_ops import _unwrap_transformer
         topology = getattr(model, '_residual_unet_spec', None)
-        if (model is not _unwrap_transformer(model) or topology is not None and not (topology.get('token_lift') or topology.get('preserve_output'))
+        if (model is not _unwrap_transformer(model) or topology is not None and not (topology.get('token_lift') or topology.get('parent_grid') or topology.get('preserve_output'))
                 or hasattr(model, "_orig_mod") or model.patch_spatial != 2 or model.patch_temporal != 1):
             raise ValueError("Anima partition generation requires the native forward")
         options = {} if options is None else options
@@ -36,9 +36,12 @@ class AnimaPartitionExecutor:
             raise ValueError("Anima partition generation requires a single patch-aligned image")
         h, w = x.shape[-2]//2, x.shape[-1]//2
         lift = 2 if getattr(self.model, 'token_lift_io', None) is not None else 1
+        parent = (getattr(self.model, '_residual_unet_spec', None) or {}).get('parent_grid')
+        if parent:
+            lift = parent['target_stride']/parent['source_stride']
         if self.settings['mode'] == 'auto' and self.settings['max_target_tokens'] < lift**2:
             raise ValueError('Anima lifted partitions require at least four fine tokens per parent')
-        settings = dict(self.settings, max_target_tokens=max(1, self.settings['max_target_tokens']//lift**2))
+        settings = dict(self.settings, max_target_tokens=max(1, int(self.settings['max_target_tokens']/lift**2)))
         from core.rewiring.hybrid_partition import source_grid_codec_radius, resolved_partition_halo
         halo = max(settings['halo_tokens'], max(source_grid_codec_radius(getattr(self.model, 'vae_latent_bridge', None), 2)))
         topology = getattr(self.model, '_residual_unet_spec', None)
@@ -86,7 +89,7 @@ class AnimaPartitionExecutor:
             latent_height=h*2, latent_width=w*2, full_target_tokens=h*w*lift**2,
             largest_input_tokens=max(box.tokens for box in plan.inputs)*lift**2, patch_stride=2,
             token_lift_factor=lift,
-            pixel_token_stride=generation_token_stride(self.model)//lift, codec_scale=scale,
+            pixel_token_stride=parent['source_stride'] if parent else generation_token_stride(self.model)//lift, codec_scale=scale,
             global_adapter=getattr(self.model, "anima_partition_global_adapter", None) is not None,
             refiner="assembled_canvas_tiled" if refiner is not None else None)
         return output

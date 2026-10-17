@@ -147,15 +147,17 @@ def map_state(unet,sample,timestep,*,prediction):
         return pair.input.diffusion_state(sample,alpha=alpha)
     from core.models.components.image_noise_context import exposure_noise
     sigma, _ = noise_coefficients(prediction, timestep, sample)
-    return pair.diffusion_state(sample,alpha=alpha,sigma=sigma,noise=exposure_noise(sample))
+    from core.models.components.latent_adapter import uses_exposure_noise
+    noise = exposure_noise(sample) if uses_exposure_noise(pair.declaration) else None
+    return pair.diffusion_state(sample,alpha=alpha,sigma=sigma,noise=noise)
 
 
-def map_velocity(unet,velocity,timestep,*,prediction):
+def map_velocity(unet,velocity,timestep,*,prediction,x_t=None):
     pair=getattr(unet,"vae_latent_bridge",None)
     if pair is None:return velocity
     _,derivative=path_coefficients(prediction,timestep,velocity)
     mapped = pair.output.diffusion_velocity(velocity,clean_derivative=derivative)
-    return correct_velocity_noise(unet, mapped, timestep, prediction=prediction)
+    return correct_velocity_noise(unet, mapped, timestep, prediction=prediction,x_t=x_t)
 
 
 def noise_coefficients(prediction, timestep, reference):
@@ -171,13 +173,21 @@ def noise_coefficients(prediction, timestep, reference):
     return sigma.reshape(-1), derivative.reshape(-1)
 
 
-def correct_velocity_noise(unet, mapped, timestep, *, prediction):
+def correct_velocity_noise(unet, mapped, timestep, *, prediction, x_t=None):
     pair = getattr(unet, "vae_latent_bridge", None)
     if getattr(pair, "noise_alignment", None) is None:
         return mapped
     from core.models.components.image_noise_context import exposure_noise
-    _, derivative = noise_coefficients(prediction, timestep, mapped)
-    return pair.correct_diffusion_velocity(mapped, noise_derivative=derivative, noise=exposure_noise(mapped))
+    sigma, derivative = noise_coefficients(prediction, timestep, mapped)
+    from core.models.components.latent_adapter import uses_exposure_noise
+    noise = exposure_noise(mapped) if uses_exposure_noise(pair.declaration) else None
+    if prediction['type'] in (FLOW_V3_PREDICTION, FLOW_V4_PREDICTION):
+        from .flow import endpoint_observable_coefficients
+        alpha = endpoint_observable_coefficients(timestep, mapped)[0].reshape(-1)
+    else:
+        alpha = path_coefficients(prediction,timestep,mapped)[0]
+    return pair.correct_diffusion_velocity(mapped, noise_derivative=derivative, noise=noise,
+        x_t=x_t, sigma=sigma, alpha=alpha)
 
 
 def map_residual(unet,source_sample,source_residual,target_sample,timestep,*,source_prediction,target_prediction):
@@ -187,7 +197,7 @@ def map_residual(unet,source_sample,source_residual,target_sample,timestep,*,sou
     velocity=endpoint_observable_reconstruct_velocity(source_sample,source_residual,timestep,
         latent_mean=source_prediction["latent_mean"],
         latent_centered_second_moment=source_prediction["latent_centered_second_moment"])
-    mapped=map_velocity(unet,velocity,timestep,prediction=target_prediction)
+    mapped=map_velocity(unet,velocity,timestep,prediction=target_prediction,x_t=target_sample)
     analytic,_=endpoint_observable_preconditioning(target_sample,timestep,
         latent_mean=target_prediction["latent_mean"],
         latent_centered_second_moment=target_prediction["latent_centered_second_moment"])
@@ -210,4 +220,4 @@ def unet_forward(unet, sample, timestep, *, prediction, **kwargs):
             unet, internal, raw, sample, timestep,
             source_prediction=source_prediction, target_prediction=prediction,
         )
-    return map_velocity(unet, raw, timestep, prediction=prediction)
+    return map_velocity(unet, raw, timestep, prediction=prediction,x_t=sample)

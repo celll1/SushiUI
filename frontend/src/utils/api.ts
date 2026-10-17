@@ -9970,10 +9970,12 @@ export interface ResidualDiTRewiringSpec {
   regions: DiTRewiringRegion[];
   base_config_sha256: string; block_layout_sha256: string;
   token_lift?: "anima_parent_2x2_v1";
+  parent_grid?: { version: 1; method: "native_parent_v1"; source_stride: number; target_stride: number; dimensions?: 1 | 2 };
   preserve_output?: "gated_teacher_v1";
 }
-export interface HybridDiTRewiringSpec extends Omit<ResidualDiTRewiringSpec, "schema_version" | "method" | "token_lift"> {
+export interface HybridDiTRewiringSpec extends Omit<ResidualDiTRewiringSpec, "schema_version" | "method" | "token_lift" | "parent_grid"> {
   token_lift?: never;
+  parent_grid?: never;
   schema_version: 2; method: "hybrid_unet_ssdit";
   stream_widths: Record<string, number>; module_layout_sha256: string;
   boundaries: { id: string; region: string; rank: number; kernel: 3 | 5; fusion?: "none" | "full_rank" }[];
@@ -10024,6 +10026,12 @@ export function temporalRewiringGrid(spec: DiTRewiringSpec, frames: number,
     const factor = cumulative(region.id);
     if (!Number.isInteger(factor) || factor < 1) throw new Error("Invalid temporal downsample factor");
     alignment = alignment / gcd(alignment, factor) * factor;
+  }
+  if (spec.parent_grid) {
+    const { source_stride: source, target_stride: target } = spec.parent_grid;
+    const common = gcd(source, target);
+    const up = target / common, down = source / common;
+    alignment = down * alignment / gcd(up, down * alignment);
   }
   return { native, padded: Math.ceil(native / alignment) * alignment };
 }

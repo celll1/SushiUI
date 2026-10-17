@@ -5,7 +5,7 @@ import inspect
 import torch
 
 from core.rewiring.runtime import run_rewired_stream
-from core.rewiring.spec import preview_plan, validate_model_identity
+from core.rewiring.spec import preview_native_plan as preview_plan, validate_model_identity
 from .packed_residual_layout import prepare_layout, coarse_context
 from core.rewiring.training import NO_RESUME_SPEC
 from .vendor.transformer_minimax_h3 import MINIMAX_H3_MODALITY_NUM
@@ -118,6 +118,13 @@ def preflight_forward(wrapper, hidden, audio, text, timestep, timestep_indices, 
     for level in plan['levels']:
         if level['depth']:
             h, w = level['height'], level['width']
+            if graph.get('parent_grid') and h >= layout.height and w >= layout.width:
+                continue
+            if graph.get('parent_grid') and (layout.height % h or layout.width % w):
+                times = layout.context['timestep_indices'][layout.prefix:].reshape(layout.frames,-1)
+                if not bool((times == times[:, :1]).all()):
+                    raise ValueError('Fractional parent pooling requires whole-frame pinned timesteps')
+                continue
             shape_only = torch.empty((batch, layout.prefix+layout.frames*h*w, 0), device='meta')
             coarse_context(layout.context, shape_only, layout.frames*h, w, layout.prefix)
     return graph, layout
@@ -153,7 +160,7 @@ def run_native_blocks(wrapper, hidden, temb, state):
 
     result = run_rewired_stream(layout.pack(hidden), graph, 'main', layout.frames*layout.height,
         layout.width, layout.prefix, with_rotary(layout.context), execute, coarsen, grid_groups=layout.frames,
-        preservation=getattr(inner, 'rewiring_preservation', None))
+        preservation=getattr(inner, 'rewiring_preservation', None), owner=inner)
     return layout.unpack(result)
 
 

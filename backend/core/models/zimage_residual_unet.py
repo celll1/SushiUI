@@ -6,7 +6,7 @@ from torch.utils.checkpoint import checkpoint
 
 from core.rewiring.training import NO_RESUME_SPEC
 from core.rewiring.runtime import run_rewired_stream
-from core.rewiring.spec import preview_plan, validate_model_identity
+from core.rewiring.spec import preview_native_plan as preview_plan, validate_model_identity
 
 
 def native_model(model):
@@ -111,9 +111,9 @@ def run_rewired_zimage(model, hidden, modulation, rotary, mask, image_sizes,
         return (torch.cat((coarse, auxiliary_rotary), dim=1),
                 torch.cat((auxiliary_mask.new_ones(batch, h*w), auxiliary_mask), dim=1))
 
-    def execute(index, value, context):
+    def execute(index, value, context, prefix=extras):
         frequencies, current_mask = context
-        native = torch.cat((value[:, extras:], value[:, :extras]), dim=1)
+        native = torch.cat((value[:, prefix:], value[:, :prefix]), dim=1)
         if offloader is not None:
             offloader.wait_for_block(index)
         layer = model.layers[index]
@@ -123,11 +123,12 @@ def run_rewired_zimage(model, hidden, modulation, rotary, mask, image_sizes,
             output = layer(native, current_mask, frequencies, modulation)
         if offloader is not None:
             offloader.submit_move_blocks_forward(index)
-        image_count = value.shape[1] - extras
+        image_count = value.shape[1] - prefix
         return torch.cat((output[:, image_count:], output[:, :image_count]), dim=1)
 
     output = run_rewired_stream(transported, spec, "main", height, width, extras,
                                (rotary, mask), execute, coarse_context,
+                               owner=model, context_image_first=True,
                                preservation=getattr(model, 'rewiring_preservation', None))
     return torch.cat((output[:, extras:], output[:, :extras]), dim=1)
 

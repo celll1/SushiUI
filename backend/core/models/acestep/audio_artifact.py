@@ -163,6 +163,8 @@ def preflight_headers(handle, record):
 
 
 def prepare_restore(model, record):
+    if record.get('grid_transport') is not None:
+        raise ValueError('Source-grid audio artifacts require conversion to native codec latents')
     from .vae_boundary import install_decoder_alignment
     pair = AudioAlignmentPair(AudioCodecContract(**record["source"]), AudioCodecContract(**record["target"]))
     if record.get("grid_transport") is not None:
@@ -189,6 +191,8 @@ def resolved_codec_identity(model, codec, path):
 
 
 def restore_codec(record, state, dtype):
+    if record.get('grid_transport') is not None:
+        raise ValueError('Source-grid audio artifacts require conversion to native codec latents')
     from diffusers import AutoencoderOobleck
     if content_hash_for_state_dict(state) != record["target_hash"]:
         raise ValueError("ACE bundled target codec weight identity differs")

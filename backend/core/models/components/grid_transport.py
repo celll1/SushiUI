@@ -1,4 +1,4 @@
-"""Lossless codec-grid views; diffusion and the backbone share the source grid."""
+"""Legacy codec-grid views; new swaps adjust hidden tokens on native diffusion states."""
 from dataclasses import dataclass
 from math import gcd
 
@@ -84,20 +84,20 @@ def native_declaration(declaration):
 def align_declaration(declaration, config, *, source_patch=1, target_patch=1):
     from api.param_defaults import TRAINING_DEFAULTS
     policy = config.get("vae_swap_token_policy", TRAINING_DEFAULTS["vae_swap_token_policy"])
+    value = dict(declaration)
+    if value.get('noise_policy') is not None:
+        from .latent_adapter import NOISE_ESTIMATE, NOISE_OUTPUT_ESTIMATE
+        value.update(version=2, noise_estimate=NOISE_ESTIMATE, noise_output=NOISE_OUTPUT_ESTIMATE)
     if policy == "target_native":
-        return declaration
+        return value
     if policy != "preserve_nd":
         raise ValueError("Unknown VAE swap token policy")
     stride = declaration["old_scale"]*source_patch
-    if stride % target_patch:
-        raise ValueError("Selected latent patch stride must divide the source token stride")
-    transport = SpatialGridTransport(declaration["new_channels"], declaration["new_scale"], stride//target_patch)
-    value = dict(declaration, grid_transport=transport.declaration(),
-                 new_channels=transport.model_channels, new_scale=transport.model_scale)
-    # Noise is sampled directly on this grid, after the reversible codec view.
-    for key in ("noise_policy", "noise_estimate", "noise_output", "passthrough"):
-        value.pop(key, None)
-    value.update(version=3, token_policy='source_grid_v1', passthrough='full')
+    from .parent_grid import ParentGrid
+    value['hidden_grid'] = ParentGrid(stride, declaration['new_scale']*target_patch).declaration()
+    if value.get('noise_policy') is not None:
+        if value['new_channels'] > value['old_channels']:
+            value['passthrough'] = 'full'
     return value
 
 

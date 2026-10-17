@@ -115,6 +115,7 @@ def run_rewired_anima(model, hidden, embedding, text, attention, use_fp32,
     else:
         output = run_rewired_stream(hidden.reshape(batch, height*width, channels),
             spec, "main", height, width, 0, (rotary, height, width), execute, coarse_context,
+            owner=model,
             preservation=getattr(model, 'rewiring_preservation', None))
     return output.reshape(batch, 1, height, width, channels)
 

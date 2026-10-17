@@ -78,7 +78,7 @@ def alignment_context(model,hidden_states,img_ids,timestep,*,num_ref_tokens=0,re
     bind_boundaries(model)
     if noise is None:
         noise=_inherited_noise(model)
-    token=_contexts.set(_contexts.get()+((model,img_ids,timestep,num_ref_tokens,ref_fixed_timestep,noise),))
+    token=_contexts.set(_contexts.get()+((model,img_ids,timestep,num_ref_tokens,ref_fixed_timestep,hidden_states,noise),))
     try: yield
     finally: _contexts.reset(token)
 
@@ -92,6 +92,10 @@ def _inherited_noise(model):
 
 def forward_with_noise(driver, noise, **kwargs):
     model=getattr(driver,"transformer",driver)
+    from core.models.components.latent_adapter import uses_exposure_noise
+    pair = getattr(model, 'vae_latent_bridge', None)
+    if pair is not None and not uses_exposure_noise(pair.declaration):
+        return driver(**kwargs)
     if getattr(getattr(model,"vae_latent_bridge",None),"noise_alignment",None) is None:
         return driver(**kwargs)
     if noise is None or noise.ndim != 3 or noise.shape[0] < 1:
@@ -153,13 +157,16 @@ def _map(model,states,*,output):
     for context in reversed(_contexts.get()):
         if context[0] is model:break
     else:raise ValueError("Flux2 spatial bridge has no forward geometry context")
-    _,ids,sigma,num_ref_tokens,ref_sigma,noise=context
+    _,ids,sigma,num_ref_tokens,ref_sigma,x_t,noise=context
     if output and num_ref_tokens:
         ids=ids[...,num_ref_tokens:,:]
+        x_t=x_t[:,num_ref_tokens:]
     segments=_layout(ids,states.shape[0],states.shape[1])
     pair=model.vae_latent_bridge
     gaussian=getattr(pair,"noise_alignment",None) is not None
-    if gaussian:
+    from core.models.components.latent_adapter import uses_exposure_noise
+    exposure = gaussian and uses_exposure_noise(pair.declaration)
+    if exposure:
         count=sum(end-start for start,end,h,w,reference in segments if not reference)
         if noise is None or noise.ndim != 3 or noise.shape[0] < 1 or noise.shape[1:] != (count,pair.declaration["new_channels"]*4):
             raise ValueError("Aligned Flux2 noise must match only the target image tokens")
@@ -169,12 +176,13 @@ def _map(model,states,*,output):
     mapped=[];offset=0
     for start,end,h,w,reference in segments:
         segment_noise=None
-        if gaussian:
+        if exposure:
             segment_noise=(noise.new_zeros(noise.shape[0],end-start,noise.shape[-1]) if reference
                            else noise[:,offset:offset+end-start])
             if not reference:offset+=end-start
         mapped.append(map_packed_image(pair,states[:,start:end],(h,w),
-            sigma=(ref_sigma if reference else sigma),output=output,noise=segment_noise))
+            sigma=(ref_sigma if reference else sigma),output=output,noise=segment_noise,
+            x_t=x_t[:,start:end]))
     return torch.cat(mapped,dim=1)
 
 
@@ -186,7 +194,7 @@ def _enter(module,args,kwargs):
     if noise is None:noise=_inherited_noise(module)
     context=(module,values.get("img_ids"),values.get("timestep"),
         values.get("num_ref_tokens",0) if values.get("kv_cache_mode")=="extract" else 0,
-        values.get("ref_fixed_timestep",0.),noise)
+        values.get("ref_fixed_timestep",0.),values.get('hidden_states'),noise)
     _contexts.set(_contexts.get()+(context,))
     return args,kwargs
 

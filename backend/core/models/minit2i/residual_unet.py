@@ -9,7 +9,7 @@ from torch.utils.checkpoint import checkpoint
 
 from core.rewiring.training import NO_RESUME_SPEC
 from core.rewiring.runtime import run_rewired_stream
-from core.rewiring.spec import validate_model_identity, preview_plan, checkpoint_metadata
+from core.rewiring.spec import validate_model_identity, preview_native_plan as preview_plan, checkpoint_metadata
 
 
 def native_model(model):
@@ -154,6 +154,7 @@ def load_directory_transformer(path, torch_dtype):
     refuse_quantized_state_dict(state, arch="minit2i", path=str(source))
     model = MiniT2IMMJiTModel(**config)
     install(model, alignment)
+    restore_topology(model, spec)
     info = model.load_state_dict(state, strict=False)
     if info.missing_keys or info.unexpected_keys:
         raise ValueError("Rewired MiniT2I directory weights do not match native config")
@@ -213,7 +214,7 @@ def run_rewired_minit2i(net, img, t, context, attn_mask):
     def coarse_context(previous, hidden, h, w, extras):
         return h, w
 
-    def execute(index, hidden, grid):
+    def execute(index, hidden, grid, *, prefix=prefix):
         if offloader is not None:offloader.wait_for_block(index)
         block = net.double_blocks[index]
         image, text = hidden[:, prefix:], hidden[:, :prefix]
@@ -226,6 +227,6 @@ def run_rewired_minit2i(net, img, t, context, attn_mask):
 
     hidden = run_rewired_stream(torch.cat((text, image), dim=1), spec, "main", gh, gw, prefix,
                                 (gh, gw), execute, coarse_context,
-                                preservation=getattr(net, 'rewiring_preservation', None))
+                                preservation=getattr(net, 'rewiring_preservation', None), owner=net)
     projected = net.final_layer(hidden, vec)
     return net.unpatchify(projected[:, prefix:], gh, gw)

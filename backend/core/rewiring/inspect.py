@@ -309,11 +309,16 @@ def inspect_model(model_path):
                 config, token_lift=template.get('token_lift'), preserve_output=template.get('preserve_output'))
     elif (info['default_spec'] or {}).get('preserve_output'):
         info['initial_spec'] = dict(initial, preserve_output=info['default_spec']['preserve_output'])
+    if (topology or {}).get('parent_grid'):
+        parent = topology['parent_grid']
+        for key in ('default_spec', 'initial_spec'):
+            if info.get(key) is not None:
+                info[key] = dict(info[key], parent_grid=parent)
     if architecture in ("ltx2", "minimax_h3"):
         info["video_geometry"] = adapter.video_geometry(config)
     if architecture == "acestep":
         info["temporal_geometry"] = adapter.temporal_geometry(config)
-    if architecture in ("anima", "qwen_image_21") and not (info['default_spec'] or {}).get('token_lift'):
+    if architecture in ("anima", "qwen_image_21") and not ((info['default_spec'] or {}).get('token_lift') or (topology or {}).get('parent_grid')):
         from .hybrid_spec import default_hybrid_spec, measured_hybrid_candidates
         width = config["model_channels"] if architecture == "anima" else config["num_attention_heads"] * config["attention_head_dim"]
         info["hybrid_default_spec"] = default_hybrid_spec(info["default_spec"] or initial, {"main": width})

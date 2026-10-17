@@ -111,6 +111,9 @@ def initialize_swap(trainer, resolved, *, handler):
                 hidden_channels=model.model.net.img_embedder.proj1.out_channels, patch_size=patch)
             pair.declaration["patch_noise"] = declaration
             pair.add_module("patch_noise", PatchNoiseAlignment(declaration))
+            from core.models.components.noise_prior import POLICY as ESTIMATE, RadialNoisePrior
+            pair.declaration['patch_noise_estimate'] = ESTIMATE
+            pair.add_module('noise_prior', RadialNoisePrior(pair.declaration['new_channels']))
             trainer._minit2i_patch_noise_source = native_weight
         return report
     except Exception:
@@ -148,7 +151,11 @@ def predict_x0(model, image, timestep, context, mask):
     if correction is None:
         return pair.output.prediction(model.model.net(incoming, timestep, context, mask), kind="x0")
     from core.models.components.image_noise_context import exposure_noise
-    noise = exposure_noise(image)
+    if pair.declaration.get('patch_noise_estimate'):
+        scale = float(model.mmjit_config.noise_scale)
+        noise = pair.noise_prior.estimate(image, (1-timestep)*scale, alpha=timestep)*scale
+    else:
+        noise = exposure_noise(image)
     projection = model.model.net.img_embedder.proj1
     hook = projection.register_forward_hook(
         lambda module, args, output: correction.correct(output, noise, 1-timestep))

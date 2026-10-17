@@ -555,6 +555,7 @@ class Ideogram4Transformer2DModel(ModelMixin, ConfigMixin, AttentionMixin, PeftA
         pair = getattr(self, "vae_latent_bridge", None)
         if pair is not None:
             from ..vae_alignment import image_grid, map_image_suffix
+            alignment_x_t = hidden_states
             prefix, grid = image_grid(position_ids, indicator)
             hidden_states = map_image_suffix(pair, hidden_states, grid, prefix=prefix, timestep=timestep)
             in_channels = hidden_states.shape[-1]
@@ -638,7 +639,8 @@ class Ideogram4Transformer2DModel(ModelMixin, ConfigMixin, AttentionMixin, PeftA
 
         output = self.final_layer(hidden_states, conditioning=adaln_input)
         if pair is not None:
-            output = map_image_suffix(pair, output, grid, prefix=prefix, output=True)
+            output = map_image_suffix(pair, output, grid, prefix=prefix, output=True,
+                                      timestep=timestep, x_t=alignment_x_t)
 
         if not return_dict:
             return (output,)

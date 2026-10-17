@@ -65,6 +65,9 @@ def split_passthrough_io(model):
     if not isinstance(model.final_layer.linear,SplitLinear):
         model.final_layer.linear=SplitLinear(model.final_layer.linear,
             [k*width+c for k in range(phases) for c in range(old,width)],axis=0)
+    if (getattr(model, '_residual_unet_spec', None) or {}).get('parent_grid'):
+        from core.rewiring.parent_grid import install
+        install(model, model._residual_unet_spec, 'anima')
     return True
 
 

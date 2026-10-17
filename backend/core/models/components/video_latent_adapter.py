@@ -165,6 +165,9 @@ class NormalizedVideoVAE(nn.Module):
 
     def __init__(self, module, contract, *, declaration=None):
         super().__init__()
+        if declaration:
+            from .parent_grid import native_codec_declaration
+            native_codec_declaration(declaration)
         self.inner, self.contract = module, contract
         self.declaration = dict(declaration or {})
         from .grid_transport import VideoGridTransport

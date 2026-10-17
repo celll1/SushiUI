@@ -61,10 +61,15 @@ def validate_spec(value):
     if isinstance(value, dict) and value.get("method") == "hybrid_unet_ssdit":
         from .hybrid_spec import validate_hybrid_spec
         return validate_hybrid_spec(value)
-    if not isinstance(value, dict) or not _SPEC_KEYS <= set(value) or set(value)-_SPEC_KEYS-{'token_lift', 'preserve_output'}:
+    if not isinstance(value, dict) or not _SPEC_KEYS <= set(value) or set(value)-_SPEC_KEYS-{'token_lift', 'preserve_output', 'parent_grid'}:
         raise ValueError("Topology has missing or unsupported fields")
     if 'preserve_output' in value and (value['preserve_output'] != 'gated_teacher_v1' or 'token_lift' in value):
         raise ValueError('Unsupported output-preserving topology')
+    if 'parent_grid' in value:
+        from core.models.components.parent_grid import ParentGrid
+        ParentGrid.read(value['parent_grid'])
+        if value.get('token_lift') or value.get('preserve_output'):
+            raise ValueError('Native parent grids cannot replay a teacher or install a second token lift')
     if type(value["schema_version"]) is not int or value["schema_version"] != VERSION or value["method"] != METHOD:
         raise ValueError("Unsupported topology version or method")
     _name(value["architecture"], "architecture")
@@ -88,7 +93,8 @@ def validate_spec(value):
     if not isinstance(value["base_config_sha256"], str) or not _HASH.fullmatch(value["base_config_sha256"]):
         raise ValueError("Invalid base config hash")
     regions = value["regions"]
-    if not isinstance(regions, list) or not 1 <= len(regions) <= 64:
+    minimum = 0 if value.get('parent_grid') or value.get('token_lift') else 1
+    if not isinstance(regions, list) or not minimum <= len(regions) <= 64:
         raise ValueError("Topology requires 1 to 64 regions")
     ids = set()
     for region in regions:
@@ -139,10 +145,12 @@ def validate_spec(value):
     return result
 
 
-def build_spec(architecture, streams, regions, base_config, *, token_lift=None, preserve_output=None):
+def build_spec(architecture, streams, regions, base_config, *, token_lift=None, preserve_output=None, parent_grid=None):
     extra = {} if token_lift is None else dict(token_lift=token_lift)
     if preserve_output is not None:
         extra['preserve_output'] = preserve_output
+    if parent_grid is not None:
+        extra['parent_grid'] = parent_grid
     return validate_spec(dict(schema_version=VERSION, method=METHOD,
         architecture=architecture, streams=streams, regions=regions,
         base_config_sha256=digest(base_config),
@@ -194,6 +202,16 @@ def preview_plan(spec, token_height, token_width):
         result["hybrid_convolution_halo"] = {stream["name"]: list(convolution_halo(hybrid, stream["name"]))
                                               for stream in hybrid["streams"]}
     return result
+
+
+def preview_native_plan(spec, token_height, token_width):
+    """Translate a codec token grid before validating hidden pooling boundaries."""
+    if spec.get('parent_grid'):
+        from core.models.components.parent_grid import ParentGrid
+        token_height, token_width = ParentGrid.read(spec['parent_grid']).shape(token_height, token_width)
+    elif spec.get('token_lift'):
+        token_height, token_width = token_height*2, token_width*2
+    return preview_plan(spec, token_height, token_width)
 
 
 def checkpoint_metadata(spec):

@@ -192,9 +192,7 @@ class PartitionExecutor:
         patch = getattr(model.config, 'patch_size', 2)
         halo = max(source_grid_codec_radius(getattr(model, 'vae_latent_bridge', None), patch))
         if topology is not None:
-            from core.rewiring.spec import preview_plan
-            if topology["method"] != "hybrid_unet_ssdit" and not topology.get('preserve_output'):
-                raise ValueError("Partition generation requires hybrid or output-preserving U-Net topology")
+            from core.rewiring.spec import preview_native_plan as preview_plan
             from core.rewiring.hybrid_partition import resolved_partition_halo, spatial_codec_radius
             if topology['method'] == 'hybrid_unet_ssdit':
                 halo = resolved_partition_halo(topology, "main", halo,
@@ -260,6 +258,8 @@ class PartitionExecutor:
             raise ValueError("Qwen partition noise must match the full target-token grid")
         noise_grid = (None if alignment_noise is None else
                       alignment_noise.reshape(grid.shape[0],plan.height,plan.width,-1))
+        from core.models.qwen_image_21.vae_alignment import estimated_grid
+        estimate = estimated_grid(self.model, grid, kwargs.get('timestep'))
         from core.models.qwen_image_21.vae_alignment import map_global_grid
         global_grid = map_global_grid(self.model, grid, kwargs.get("timestep"),noise=noise_grid)
         self._prepare_modules(global_grid)
@@ -308,6 +308,8 @@ class PartitionExecutor:
                                    img_mask.new_ones(img_mask.shape[0], box.tokens // 4)], dim=1)
             result = self.model(
                 **noise_kwargs(self.model,tile_noise),
+                **({} if estimate is None else dict(alignment_estimate=estimate[:,box.top:box.bottom,
+                    box.left:box.right].reshape(grid.shape[0],box.tokens,-1))),
                 hidden_states=states, img_shapes=[[*shapes[:-1], (1, box.height, box.width)] for shapes in img_shapes],
                 img_mask=tile_mask, target_spatial_position_ids=positions,
                 target_input_residual=residual, kv_cache=cache,

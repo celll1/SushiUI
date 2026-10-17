@@ -111,7 +111,9 @@ class ToyVAE(nn.Module):
 
 @pytest.mark.parametrize("rank", [4,5])
 def test_normalized_frame_facade_keeps_frames_and_handles_rgb_alpha(rank):
-    vae = NormalizedFrameVAE(ToyVAE(rank), declaration(3, rank, 3))
+    value = declaration(3, rank, 3)
+    value['new_scale'] = 1
+    vae = NormalizedFrameVAE(ToyVAE(rank), value)
     rgba = torch.randn(2,4,3,8,12)
     z = vae.encode(rgba).latent_dist.mode()
     torch.testing.assert_close(z, (rgba[:,:3]-.5)*2)
@@ -124,7 +126,7 @@ def test_normalized_frame_facade_keeps_frames_and_handles_rgb_alpha(rank):
 def test_invalid_preserved_token_policy_is_rejected():
     value = declaration()
     value["token_policy"] = "preserve_original"
-    with pytest.raises(ValueError, match="target VAE token grid"):
+    with pytest.raises(ValueError, match="token policy disagrees"):
         MingVAEAlignment(value)
 
 

@@ -397,7 +397,7 @@ class Ideogram4RuntimeContracts(unittest.TestCase):
             with patch.object(self,"model",model):self.assertTrue(torch.isfinite(self.forward()).all())
         finally:
             for handle in handles:handle.remove()
-        self.assertEqual(lengths,[96]*4+[24]*11+[6]*4+[24]*15+[96]*30)
+        self.assertEqual(lengths,[96]*4+[24]*11+[6]*4+[24]*11+[96]*4)
         self.assertIsNone(default_topology(native_config(self.model)))
         with self.assertRaisesRegex(ValueError,"No rewiring preset"):
             configure_training_topology(self.model,{"dit_rewiring_mode":"configure"})

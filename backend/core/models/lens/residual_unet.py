@@ -5,7 +5,7 @@ import torch
 
 from core.rewiring.training import NO_RESUME_SPEC
 from core.rewiring.runtime import run_rewired_stream
-from core.rewiring.spec import validate_model_identity, preview_plan, checkpoint_metadata
+from core.rewiring.spec import validate_model_identity, preview_native_plan as preview_plan, checkpoint_metadata
 
 
 def native_config(config):
@@ -212,7 +212,7 @@ def run_rewired_lens(model, hidden_states, encoder_hidden_states, encoder_hidden
     offloader = getattr(model, "_block_offloader", None)
     from core.rewiring.preservation import validate_execution
     validate_execution(model, offloader)
-    def execute(index, value, current):
+    def execute(index, value, current, prefix=prefix):
         if offloader is not None:
             offloader.wait_for_block(index)
         text_out, image_out = model.transformer_blocks[index](value[:, prefix:], value[:, :prefix], temb,
@@ -224,5 +224,6 @@ def run_rewired_lens(model, hidden_states, encoder_hidden_states, encoder_hidden
     initial = ((image_rotary, text_rotary), model._build_joint_attention_mask(encoder_hidden_states_mask, count))
     value = run_rewired_stream(torch.cat((text, image), dim=1), spec, "main", height, width, prefix,
                                initial, execute, coarse_context,
+                               owner=model, context_image_first=True,
                                preservation=getattr(model, 'rewiring_preservation', None))
     return model.proj_out(model.norm_out(value[:, prefix:], temb))

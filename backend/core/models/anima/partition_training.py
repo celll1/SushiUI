@@ -61,6 +61,9 @@ def region_count(trainer, clean):
     model = getattr(model, 'module', model)
     if getattr(model, 'token_lift_io', None) is not None:
         tokens *= 4
+    elif (getattr(model, '_residual_unet_spec', None) or {}).get('parent_grid'):
+        grid = model._residual_unet_spec['parent_grid']
+        tokens = tokens*grid['target_stride']**2//grid['source_stride']**2
     return 1 if tokens <= limit else 4 if tokens >= 4 * limit else 2
 
 

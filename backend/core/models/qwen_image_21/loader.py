@@ -110,7 +110,7 @@ def _source_components(
         if topology is not None:
             config = QwenImage21Transformer2DModel.load_config(model_path, subfolder="transformer")
             topology = validate_topology_identity(topology, config)
-    if load_transformer_component and (topology or {}).get("method") == "hybrid_unet_ssdit":
+    if load_transformer_component and topology is not None:
         transformer = _load_hybrid_directory(os.path.join(model_path, "transformer"), config, dtype, topology)
     else:
         transformer = QwenImage21Transformer2DModel.from_pretrained(

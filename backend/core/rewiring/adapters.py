@@ -100,6 +100,8 @@ def resolve_adapter_topology(model, files, validate_identity, *, preservation_pa
     required = declarations[0] if declarations else base
     if required is not None and required.get('token_lift') and base is None:
         raise ValueError('Anima token-lift adapters require an equipped full-parameter checkpoint')
+    if required is not None and required.get('parent_grid') and base is None:
+        raise ValueError('Parent-token adapters require an equipped full-parameter checkpoint')
     if required is not None and required.get('preserve_output') and base is None and not preservation_payload:
         raise ValueError('Output-preserving adapters require an equipped full-parameter checkpoint')
     if any(value != required for value in declarations):

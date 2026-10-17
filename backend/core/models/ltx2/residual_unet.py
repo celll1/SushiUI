@@ -8,7 +8,7 @@ import torch
 import torch.nn.functional as F
 
 from core.rewiring.runtime import run_rewired_stream
-from core.rewiring.spec import validate_model_identity, preview_plan
+from core.rewiring.spec import validate_model_identity, preview_native_plan as preview_plan
 from core.rewiring.training import NO_RESUME_SPEC
 
 GRID_POLICY_KEY = "sushi_residual_video_grid_policy"
@@ -258,7 +258,7 @@ def run_rewired_blocks(wrapper, hidden, audio, frames, height, width, coords, *,
 
     output = run_rewired_stream(hidden,inner._residual_unet_spec,"main",frames*height,width,0,
                                 context,execute,coarse,grid_groups=frames,
-                                preservation=getattr(inner, 'rewiring_preservation', None), auxiliary=AudioState())
+                                preservation=getattr(inner, 'rewiring_preservation', None), auxiliary=AudioState(), owner=inner)
     return output, audio
 
 
@@ -290,7 +290,7 @@ def resolve_generation_topology(model, files):
 
 
 def generation_metadata(model):
-    from core.rewiring.spec import digest, preview_plan
+    from core.rewiring.spec import digest, preview_native_plan as preview_plan
     inner = getattr(model, "transformer", model)
     graph = resolve_generation_topology(model, [])
     if graph is None:

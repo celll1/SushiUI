@@ -4493,10 +4493,14 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                           onChange={(e) => updateParam("vae_swap_token_policy", e.target.value === "" ? undefined : e.target.value as TrainingRunCreateRequest["vae_swap_token_policy"])}
                           className="ml-2 bg-gray-800 border border-gray-600 rounded px-2 py-1">
                           <option value="">Server default</option>
-                          <option value="preserve_nd">Preserve original N / D</option>
-                          <option value="target_native">Legacy target grid</option>
+                          <option value="preserve_nd">Native VAE latent / preserve hidden N and D</option>
+                          <option value="target_native">Native VAE latent / native hidden grid</option>
                         </select>
                       </label>
+                      <p className="text-xs text-gray-400">
+                        Diffusion uses the selected VAE's native channels and W/H compression. N is adjusted inside the model.
+                        U-Net pooling reduces compute immediately; pooling independent tokens uses approximate initialization.
+                      </p>
                       {params.vae_swap_token_policy === "target_native" && ["zimage", "krea2", "anima", "qwen_image_21", "sd15", "sdxl", "lens", "flux2", "ming_image_01", "sensenova_sdxl_chimera"].includes(baseModelArch || "") && (
                         <p className="text-xs text-gray-400">
                           Fresh paired swaps to a stronger compression with at least as many latent channels

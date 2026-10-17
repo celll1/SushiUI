@@ -468,7 +468,8 @@ class LensTransformer2DModel(ModelMixin, ConfigMixin, PeftAdapterMixin, FromOrig
         states = map_packed_image(pair,hidden_states,grid,sigma=timestep,noise=alignment_noise)
         output = self._forward_native(states,encoder_hidden_states,encoder_hidden_states_mask,
             timestep,img_shapes,attention_kwargs)
-        return map_packed_image(pair,output,grid,output=True,noise=alignment_noise)
+        return map_packed_image(pair,output,grid,output=True,noise=alignment_noise,
+                                x_t=hidden_states,sigma=timestep)
 
     def _forward_native(self, hidden_states, encoder_hidden_states, encoder_hidden_states_mask,
                         timestep, img_shapes, attention_kwargs=None):

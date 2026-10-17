@@ -56,7 +56,7 @@ def transfer_prediction(unet, source_sample, source_radial, source_tangent,
         clean_derivative=derivative.reshape(-1).expand(source_sample.shape[0]),
     ).to(target_direction) - derivative*target_mean
     from .vae_alignment import correct_velocity_noise
-    drift = correct_velocity_noise(unet, drift, timestep, prediction=target_prediction)
+    drift = correct_velocity_noise(unet, drift, timestep, prediction=target_prediction,x_t=target_sample)
     angular = output.epsilon(source_tangent.to(weight)).to(target_direction)
     coordinate_derivative = (destruction_coordinate(timestep, target_direction)[1]
                              if kind == FLOW_V4_PREDICTION else torch.ones_like(derivative))
@@ -84,9 +84,10 @@ def forward_prediction(unet, sample, timestep, *, prediction, **kwargs):
             alpha=alpha.reshape(-1).expand(sample.shape[0]))
     else:
         from core.models.components.image_noise_context import exposure_noise
+        from core.models.components.latent_adapter import uses_exposure_noise
         internal = pair.diffusion_state(sample.to(pair.input.projection.weight),
             alpha=alpha.reshape(-1).expand(sample.shape[0]), sigma=sigma.reshape(-1),
-            noise=exposure_noise(sample))
+            noise=exposure_noise(sample) if uses_exposure_noise(pair.declaration) else None)
     _, radius, direction = polar_state(internal, timestep,
         latent_mean=source["latent_mean"], radius_floor=source["radius_floor"])
     kwargs["return_dict"] = False

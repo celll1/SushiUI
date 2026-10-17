@@ -138,7 +138,7 @@ class Flux2RuntimeContracts(unittest.TestCase):
         finally:
             for handle in handles:handle.remove()
         self.assertTrue(torch.isfinite(output).all())
-        self.assertEqual(seen,[96]*4+[24]*4+[6]*4+[24]*8+[96]*16)
+        self.assertEqual(seen,[96]*4+[24]*4+[6]*4+[24]*4+[96]*4)
         self.assertIsNone(default_topology(native_config(self.model)))
         with self.assertRaisesRegex(ValueError,"No rewiring preset"):
             configure_training_topology(self.model,{"dit_rewiring_mode":"configure"})

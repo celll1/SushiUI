@@ -314,4 +314,5 @@ def run_rewired_ideogram4(model, hidden, position_ids, segment_ids, indicator, a
         return output
     return run_rewired_stream(hidden,spec,"main",height,width,prefix,
                               make_context(position_ids,segment_ids),execute,coarse_context,
+                              owner=model,
                               preservation=getattr(model, 'rewiring_preservation', None))

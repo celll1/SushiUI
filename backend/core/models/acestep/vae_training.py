@@ -65,8 +65,7 @@ def apply_swap(trainer, resolved, *, handler, module=None):
     if pair is not None:
         candidate = module or resolved.load_module(torch_dtype=trainer.vae_dtype)
         if getattr(pair, "grid_transport", None) is not None:
-            from core.models.components.grid_transport import bind_audio_grid
-            bind_audio_grid(candidate, pair.grid_transport)
+            raise ValueError('Source-grid audio artifacts require conversion to native codec latents')
         if (AudioCodecContract.from_oobleck(candidate) != pair.target
                 or dict(candidate.config) != dict(trainer.vae.config)
                 or content_hash_for_state_dict(candidate.state_dict()) != content_hash_for_state_dict(trainer.vae.state_dict())):
@@ -89,11 +88,6 @@ def apply_swap(trainer, resolved, *, handler, module=None):
         return ResizeReport((), channels, channels, channels, 0, 0)
     from api.param_defaults import TRAINING_DEFAULTS
     transport = None
-    if trainer.config.get("vae_swap_token_policy", TRAINING_DEFAULTS["vae_swap_token_policy"]) == "preserve_nd":
-        from core.models.components.grid_transport import TemporalGridTransport, bind_audio_grid
-        transport = TemporalGridTransport(target_contract.latent_channels, target_contract.hop_length, source.hop_length)
-        bind_audio_grid(target, transport)
-        target_contract = AudioCodecContract.from_oobleck(target)
     with torch.random.fork_rng(devices=[]):
         pair = AudioAlignmentPair(source, target_contract)
     pair.grid_transport = transport
@@ -112,6 +106,13 @@ def apply_swap(trainer, resolved, *, handler, module=None):
         trainer.config["dit_rewiring_spec"] = model._residual_unet_spec
     if finish_topology is not None:
         finish_topology(native_config(model.decoder.config))
+    if trainer.config.get('vae_swap_token_policy', TRAINING_DEFAULTS['vae_swap_token_policy']) == 'preserve_nd':
+        from core.models.components.parent_grid import ParentGrid
+        from core.rewiring.parent_grid import configure_swap
+        patch = model.decoder.patch_size
+        configure_swap(model, trainer.config, 'acestep', dict(hidden_grid=ParentGrid(
+            source.hop_length*patch, target_contract.hop_length*patch, dimensions=1).declaration()),
+            lambda:native_config(model.decoder.config))
     setattr(trainer, PENDING, old.to("cpu").requires_grad_(False).eval())
     return ResizeReport(("decoder.proj_in", "decoder.proj_out", "audio_alignment"),
         source.latent_channels, source.latent_channels, pair.backbone_channels,

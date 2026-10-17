@@ -260,10 +260,9 @@ DIT_REWIRING_PRESETS: Dict[str, Any] = {
 VAE_SWAP_ALIGNMENT_DEFAULTS = {"passthrough_input_gain": 0.01}
 
 # ---------------------------------------------------------------------------
-# New pooled presets retain a native teacher until their gates are retired.
+# New pooled presets execute their coarse stream immediately.
 for _arch, _preset in DIT_REWIRING_PRESETS.items():
     if _arch not in ("yue2", "minimax_music3"):
-        _preset["preserve_output"] = "gated_teacher_v1"
         _preset["operators"] = dict(_preset.get("operators", {}), up="nearest")
 del _arch, _preset
 
@@ -3216,7 +3215,7 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     # VAE swap (arch-independent, full fine-tune only): "" = no swap, else
     # "registry:<key>" / "file:<path>" / "model:<path>" (design §7.1).
     "vae_swap_source": "",
-    # Auto selects spatial calibration for Ming/Qwen/Z-Image/Krea/Lens/Flux2/Anima; others retain zero.
+    # Auto selects the architecture's paired codec calibration.
     "vae_swap_new_channel_init": "auto",
     "vae_swap_token_policy": "preserve_nd",
     "vae_swap_calibration_samples": 32,

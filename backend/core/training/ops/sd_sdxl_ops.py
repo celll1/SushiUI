@@ -839,7 +839,7 @@ def train_step(
                 prediction = trainer.unet(states, step, null_text, **unet_kwargs).sample
                 return map_prediction(trainer.unet, prediction, noise_process=noise_process,
                                       prediction_target=prediction_target, sigma=sigma, alpha=alpha,
-                                      noise=noise[indices])
+                                      noise=noise[indices],x_t=noisy_latents[indices])
         uncond_prediction = _guidance.null_prediction(guidance_plan, latents, _null_forward)
 
     # Enable gradients for gradient checkpointing
@@ -907,7 +907,7 @@ def train_step(
 
     with torch.autocast(device_type=trainer.device.type,dtype=trainer.training_dtype,enabled=trainer.mixed_precision):
         model_pred=map_prediction(trainer.unet,model_pred,noise_process=noise_process,
-            prediction_target=prediction_target,sigma=alignment_sigma,alpha=alignment_alpha,noise=noise)
+            prediction_target=prediction_target,sigma=alignment_sigma,alpha=alignment_alpha,noise=noise,x_t=noisy_latents)
 
     target = get_target_unified(
         noise_process=noise_process,

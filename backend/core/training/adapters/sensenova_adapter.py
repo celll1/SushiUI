@@ -389,6 +389,10 @@ class SenseNovaFullParameterAdapter(BaseFullParameterAdapter):
         pair = getattr(trainer.transformer, "vae_latent_bridge", None)
         if pair is not None:
             parameters = _unique_parameters([*parameters, *pair.parameters()])
+        decoder = getattr(getattr(trainer.transformer, 'language_model', None), 'model', None)
+        parent = getattr(decoder, 'parent_token_io', None)
+        if parent is not None:
+            parameters = _unique_parameters([*parameters, *parent.parameters()])
         if not parameters:
             raise RuntimeError(
                 "SenseNova sensenova_train_fm_modules collected no parameter from "
@@ -456,6 +460,10 @@ class SenseNovaFullParameterAdapter(BaseFullParameterAdapter):
                 by_scope["generation_refiner"] = _unique_parameters(
                     refiner.parameters()
                 )
+            parent = getattr(transformer.language_model.model, 'parent_token_io', None)
+            if parent is not None and branch in ('gen', 'both'):
+                by_scope['generation_decoder'] = _unique_parameters([
+                    *by_scope.get('generation_decoder', ()), *parent.parameters()])
             return by_scope
 
         if "understanding_vision" in scopes:
@@ -496,6 +504,15 @@ class SenseNovaFullParameterAdapter(BaseFullParameterAdapter):
                 if name != "fm_refiner"
                 for parameter in module.parameters()
             )
+            pair = getattr(transformer, 'vae_latent_bridge', None)
+            if pair is not None:
+                by_scope['generation_flow'] = _unique_parameters([*by_scope['generation_flow'], *pair.parameters()])
+        parent = getattr(transformer.language_model.model, 'parent_token_io', None)
+        if parent is not None:
+            scope = 'generation_decoder' if 'generation_decoder' in scopes else 'generation_flow'
+            if scope not in scopes:
+                raise ValueError('Parent-token training requires a generation decoder or flow scope')
+            by_scope[scope] = _unique_parameters([*by_scope.get(scope, ()), *parent.parameters()])
         if mode == "joint" and refiner is not None:
             by_scope["generation_refiner"] = _unique_parameters(
                 refiner.parameters()

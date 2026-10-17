@@ -247,8 +247,21 @@ After this branch's previous merge, main acquired `components/parent_grid.py`,
 `rewiring/parent_grid.py` and `rewiring/parent_unet.py` work. It introduces a native
 codec parent lattice and a variable prefix length through residual execution.
 Those files were read only and were not copied. Main has now committed them as
-`1cbf712e` (Preserve native codec states with shared parent-token U-Nets); merge
-and MOSS port remain next work. MOSS currently preserves its
+`1cbf712e` (Preserve native codec states with shared parent-token U-Nets), now
+merged on this branch; the MOSS-specific port remains next work. MOSS currently preserves its
 true-length text prefix; a later parent-grid port must supply model IO ownership,
 image-first rotary context transport and prefix-aware block callbacks against the now-committed shared contract. Current residual/gated-teacher acceptance does not
 claim parity with that in-progress parent-grid work.
+
+
+## Shared parent-grid merge verification
+
+Main `1cbf712e` is merged with both parent-token equipped-checkpoint validation
+and the MOSS preservation-payload exception retained. The selected CPU suite
+passes401 cases plus6 subtests: all269 MOSS/shared checks plus native parent-grid,
+VAE grid-transport and latent-adapter contract cases. Changed Python files compile;
+actual API/trainer/parent-grid imports complete without CUDA initialization.
+Existing14 Node cases still pass. This establishes shared-source merge regression
+coverage, not a MOSS parent-token IO or VAE-swap acceptance claim. MOSS needs a
+packed outer-channel latent IO declaration, dynamic text prefix/RoPE transport
+and per-item image capture because its forward embeds batch items separately.

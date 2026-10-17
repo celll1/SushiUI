@@ -10,6 +10,12 @@ import random
 
 CAPTION_RNG_VERSION = 1
 _caption_context = ContextVar("caption_occurrence", default=None)
+_exposure_rng = ContextVar("training_exposure_outer_rng",default=None)
+
+
+def exposure_outer_rng():
+    """State restored when the current occurrence batch exits."""
+    return _exposure_rng.get()
 
 
 def stable_seed(*parts):
@@ -112,6 +118,9 @@ def occurrence_batches(batches, device):
             continue
         seed = stable_seed("training-exposure-v1", exposures)
         python_state, numpy_state = random.getstate(), np.random.get_state()
+        outer=dict(python=python_state,numpy=numpy_state,torch_cpu=torch.get_rng_state(),
+            torch_cuda={index:torch.cuda.get_rng_state(index) for index in devices})
+        token=_exposure_rng.set(outer)
         try:
             with torch.random.fork_rng(devices=devices):
                 torch.random.default_generator.manual_seed(seed)
@@ -121,5 +130,6 @@ def occurrence_batches(batches, device):
                 np.random.seed(seed % (2**32))
                 yield batch
         finally:
+            _exposure_rng.reset(token)
             random.setstate(python_state)
             np.random.set_state(numpy_state)

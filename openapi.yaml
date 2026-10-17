@@ -6321,6 +6321,30 @@ paths:
             schema:
               $ref: '#/components/schemas/TrainingRunCreateRequest'
             examples:
+              moss_concept_lora:
+                summary: MOSS concept ordering with independent sample exposures
+                value:
+                  training_method: lora
+                  base_model_path: <PRIVATE_PATH>
+                  run_name: moss-concept
+                  dataset_configs: [{dataset_id: 1}]
+                  total_steps: 1000
+                  weight_dtype: bf16
+                  training_dtype: bf16
+                  lora_dtype: fp32
+                  mixed_precision: false
+                  gradient_accumulation_steps: 4
+                  multi_noise_timesteps: 2
+                  cfg_uncond_drop_rate: 0.1
+                  cfg_uncond_drop_per_mnt: false
+                  text_encoding_mode: swap_onthefly
+                  concept_batch_order:
+                    enabled: true
+                    category: character
+                    min_items_per_concept: 8
+                    focus_batches: 8
+                    batch_multiplier: 2
+                  sample_every: 0
               moss_full_convrot_export:
                 summary: MOSS Full with a separate ConvRot inference export
                 value:
@@ -26831,9 +26855,9 @@ components:
       additionalProperties: false
       description: >-
         Deterministic Character or Artist batch ordering for image generation training.
-        Supported on all image training architectures, including ordinary SenseNova image generation.
+        Supported on all image training architectures, including MOSS LoRA/Full/ReLoRA/native Control and ordinary SenseNova image generation.
         Incompatible with priority training, SenseNova explicit task_views, video/audio,
-        YuE2 token-native training, and online Danbooru injection.
+        YuE2 token-native training, online Danbooru injection, and resolution curriculum.
         Architecture availability is exposed as the concept_batch_order training feature.
         A multiplier above one creates sample exposures inside each focus segment and re-batches them;
         each exposure independently resolves enabled caption randomization and conditioning dropout.

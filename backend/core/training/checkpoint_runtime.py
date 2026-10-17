@@ -19,7 +19,15 @@ def parameters(trainer):
 
 def capture_runtime(trainer,*,step):
     device=torch.device(trainer.device)
-    numpy=np.random.get_state()
+    from core.training.sample_occurrence import exposure_outer_rng
+    # Completed exposure checkpoints must resume outside the seeded batch fork.
+    outer=exposure_outer_rng()
+    numpy=np.random.get_state() if outer is None else outer['numpy']
+    device_index=device.index
+    if device.type=='cuda' and device_index is None:device_index=torch.cuda.current_device()
+    cpu_rng=torch.get_rng_state() if outer is None else outer['torch_cpu']
+    cuda_rng=(torch.cuda.get_rng_state(device) if outer is None else outer['torch_cuda'][device_index]) if device.type=='cuda' else None
+    python_rng=random.getstate() if outer is None else outer['python']
     buffer=getattr(trainer,'_runtime_latent_swap_buffer',None)
     stored=None if buffer is None else {key:(value[0].detach().to('cpu',copy=True),value[1]) for key,value in buffer.items()}
     recipe=getattr(getattr(trainer,'arch',None),'training_runtime_recipe',None)
@@ -28,8 +36,9 @@ def capture_runtime(trainer,*,step):
         latent_encoding_mode=trainer._latent_encoding_mode,text_encoding_mode=trainer._text_encoding_mode,
         latent_buffer=stored,next_latent_swap_batch=getattr(trainer,'_runtime_next_latent_swap_batch',-1),
         gradient_accumulation_steps=trainer._grad_accum_steps,torch_device=device.type,
-        torch_cpu=torch.get_rng_state(),torch_cuda=torch.cuda.get_rng_state(device).cpu() if device.type=='cuda' else None,
-        numpy=[numpy[0],numpy[1].tolist(),numpy[2],numpy[3],numpy[4]],python=random.getstate(),
+        torch_cpu=cpu_rng,torch_cuda=None if cuda_rng is None else cuda_rng.cpu(),
+        **({'rng_scope':'exposure-boundary-v1'} if getattr(trainer,'_concept_multiplier_active',False) else {}),
+        numpy=[numpy[0],numpy[1].tolist(),numpy[2],numpy[3],numpy[4]],python=python_rng,
         gradients={name:p.grad.detach().to('cpu',copy=True) for name,p in parameters(trainer).items()
             if step%trainer._grad_accum_steps and p.grad is not None},
         grad_scaler=trainer.grad_scaler.state_dict() if trainer.use_grad_scaler else None)
@@ -44,6 +53,9 @@ def queue_runtime(trainer,payload):
         raise ValueError('Training runtime checkpoint schema/contract is missing or incompatible')
     required={'run_seed','gradient_accumulation_steps','torch_device','torch_cpu','torch_cuda','numpy','python','gradients','grad_scaler','latent_encoding_mode','text_encoding_mode','latent_buffer','next_latent_swap_batch'}
     if required-runtime.keys():raise ValueError('Training runtime checkpoint is incomplete')
+    scope=runtime.get('rng_scope')
+    if scope not in (None,'exposure-boundary-v1') or bool(scope)!=bool(getattr(trainer,'_concept_multiplier_active',False)):
+        raise ValueError('Training runtime exposure RNG scope differs or is missing')
     recipe=getattr(getattr(trainer,'arch',None),'training_runtime_recipe',None)
     if callable(recipe) and runtime.get('recipe')!=recipe(trainer):
         raise ValueError('Training runtime recipe differs from the saved checkpoint')

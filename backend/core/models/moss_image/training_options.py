@@ -33,6 +33,13 @@ def checkpoint_block_count(config,depth=None):
 
 def preflight_training(config,*,method):
     method='full_finetune' if method=='full' else method
+    from core.training.concept_batch_order import ConceptOrderConfig
+    from core.training.concept_support import validate_concept_order
+    concept=ConceptOrderConfig.parse(config.get('concept_batch_order'))
+    if concept is not None:
+        validate_concept_order('moss_image',concept,text_encoding_mode=config.get('text_encoding_mode',D['text_encoding_mode']),training_method=method)
+        if config.get('priority_training') or config.get('danbooru_aug_enable') or config.get('res_curriculum_enable'):
+            raise ValueError('MOSS concept_batch_order requires fixed image datasets without priority, online injection or resolution curriculum')
     from .repa import validate as validate_repa
     validate_repa(config)
     if method not in {'lora','full_finetune','relora','controlnet'}:

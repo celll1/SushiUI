@@ -260,3 +260,16 @@ test('MOSS Full inference export is submitted and manually reachable',()=>{
   const restored=params.presetConfigToParams({training_export_format:'int8_convrot'});
   assert.equal(restored.training_export_format,'int8_convrot');
 });
+
+
+test('MOSS concept options survive edit, presets and request transport',()=>{
+  const concept={enabled:true,category:'artist',include:['name'],exclude:['other'],focus_batches:2,
+    min_items_per_concept:1,local_swap_window:2,background_placement:'spread',background_interval:3,
+    replay_interval:2,caption_aliases:{name:['artist name']},match_natural_language:true,
+    batch_multiplier:2,batch_multiplier_mode:'uniform_int',batch_multiplier_min:2,batch_multiplier_max:3};
+  assert.deepEqual(params.presetConfigToParams({concept_batch_order:concept}).concept_batch_order,concept);
+  assert.deepEqual(params.passThroughParams({concept_batch_order:concept}).concept_batch_order,concept);
+  const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+  assert.ok(form.includes('unsupportedTrainingFeature("concept_batch_order")'));
+  assert.ok(form.includes('requestData.concept_batch_order = { ...conceptOrder! }'));
+});

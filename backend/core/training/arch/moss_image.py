@@ -36,6 +36,9 @@ class MossImageArchHandler(ArchHandler):
         from core.models.moss_image.crop_augmentation import recipe as crop_recipe
         cropped=crop_recipe(trainer)
         if cropped is not None:value=dict(value or {},epoch_crop=cropped)
+        from core.models.moss_image.online_crop import policy as online_policy
+        online=online_policy(config)
+        if online is not None:value=dict(value or {},online_crop=online)
         resolution=getattr(trainer,'_moss_concept_resolution',None)
         if resolution is not None:value=dict(value or {},concept_resolution_curriculum=resolution.contract)
         priority=getattr(trainer,'_moss_control_priority',None)
@@ -121,6 +124,14 @@ class MossImageArchHandler(ArchHandler):
             from core.training.ops.training_method import is_full_finetune
             if not is_full_finetune(trainer):value['partition_global_source']=trainer.transformer._moss_global_source_identity
         return value
+
+    def capture_training_runtime_extra(self,trainer,step):
+        from core.models.moss_image.online_crop import snapshot
+        return snapshot(trainer,step)
+
+    def validate_training_runtime_extra(self,trainer,state):
+        from core.models.moss_image.online_crop import queue
+        queue(trainer,state)
 
     def validate_training_runtime_recipe(self,trainer,saved,current):
         from core.models.moss_image.structure_transition import validate_runtime_recipe

@@ -5489,6 +5489,7 @@ class BaseTrainer(ABC):
             # Crop-plan fingerprint: a change in crop augmentation params (or num_epochs)
             # invalidates the saved shuffle/crop reproducibility -> fresh fallback on resume.
             "crop_plan_fingerprint": getattr(self, '_crop_plan_fingerprint', None),
+            "moss_online_plan": getattr(self, '_moss_online_ref', None),
             "concept_batch_plan": getattr(self, '_concept_batch_plan_state', None),
             "concept_exposure": (
                 self._concept_exposure.state()
@@ -16778,6 +16779,12 @@ class BaseTrainer(ABC):
             actual_total_steps = total_steps if total_steps is not None else self._crop_step_offsets[-1]
             print(f"{self.log_prefix} [crop] Priority batch counts: {_priority_crop_counts[:8]}")
 
+        self._moss_online_ref = None
+        self._moss_online_resume_ref = None
+        _moss_online_crop = False
+        if self.is_moss_image:
+            from core.models.moss_image.online_crop import policy as moss_online_policy
+            _moss_online_crop = moss_online_policy(self.config) is not None
         self._moss_crop_curriculum = None
         if self.is_moss_image and self.crop_planner is not None:
             from core.models.moss_image.curriculum_crop import prepare as prepare_crop_curriculum
@@ -17325,6 +17332,9 @@ class BaseTrainer(ABC):
         # global_step stop target; discard the non-portable epoch/batch bookkeeping and
         # restart from a fresh epoch boundary. Fires ONLY when the dataset fingerprint or
         # batches_per_epoch changed, so a normal same-structure resume is byte-identical.
+        if _moss_online_crop and resume_from_checkpoint and global_step:
+            from core.models.moss_image.online_crop import validate_training_state as validate_online_state
+            validate_online_state(self,resume_training_state)
         from core.training.concept_exposure import ConceptExposure
         _saved_exposure = (resume_training_state or {}).get("concept_exposure")
         self._concept_exposure = (
@@ -17729,12 +17739,8 @@ class BaseTrainer(ABC):
                     print(f"{self.log_prefix} [DanbooruAug] Disabled: requires "
                           f"latent_encoding_mode swap_onthefly/onthefly_gpu "
                           f"(got {latent_encoding_mode}).")
-                elif getattr(self, "use_condition_images", False) and not getattr(self, "_is_outpaint_mode", False):
-                    # ControlNet condition-image training needs a paired condition
-                    # image per sample, which Danbooru-injected samples don't have.
-                    # Outpaint conditioning_mode is exempt: its condition is built
-                    # from each item's OWN image (no paired dataset), so a
-                    # Danbooru-injected sample is just as usable as any other item.
+                elif getattr(self, "use_condition_images", False) and not getattr(self, "_is_outpaint_mode", False) and not _moss_online_crop:
+                    # Other paired-condition paths still require a reference per injected image.
                     print(f"{self.log_prefix} [DanbooruAug] Disabled: not supported "
                           f"with ControlNet condition-image training.")
                 else:
@@ -17848,7 +17854,8 @@ class BaseTrainer(ABC):
                           f"{len(_static)} static + {len(_defic_queries)} deficiency queries, "
                           f"inject {self._danbooru_inj_batch_size} img every "
                           f"{self._danbooru_inj_interval} batches, buffer={_bs}")
-        except Exception as _dae:  # noqa: BLE001 — never block training on aug setup
+        except Exception as _dae:  # noqa: BLE001 — legacy collectors remain best-effort
+            if _moss_online_crop:raise ValueError('MOSS online crop collector setup failed') from _dae
             print(f"{self.log_prefix} [DanbooruAug] Setup failed (continuing without): {_dae}")
             self._danbooru_collector = None
 
@@ -18361,6 +18368,16 @@ class BaseTrainer(ABC):
 
                 # Mid-epoch resume: skip completed batches
                 # (random state was already restored before batch building)
+                if _moss_online_crop:
+                    from core.models.moss_image.online_crop import prepare_epoch as prepare_online_epoch
+                    batches=prepare_online_epoch(self,batches,datasets,epoch)
+                    if total_steps is None:
+                        planned_total=self._crop_step_offsets[-1]+self._moss_online_ref['prefix_injected_batches']*multi_noise_timesteps
+                        if planned_total!=actual_total_steps:
+                            actual_total_steps=planned_total
+                            self._reanchor_lr_schedule_total(actual_total_steps,global_step)
+                            if update_total_steps_callback:update_total_steps_callback(actual_total_steps)
+
                 if not concept_config and not _ledger_resume and epoch == start_epoch and resume_training_state is not None:
                     print(f"{self.log_prefix} Skipping {resume_batch_idx} completed batches...")
                     batches = batches[resume_batch_idx:]
@@ -18469,7 +18486,7 @@ class BaseTrainer(ABC):
                 # encoded by the swap-refill cycle below (no per-step encoder
                 # swap).  Injected batches are first-class — counted in the step
                 # totals computed further down.
-                if getattr(self, "_danbooru_collector", None) is not None and self._danbooru_inj_interval > 0:
+                if not _moss_online_crop and getattr(self, "_danbooru_collector", None) is not None and self._danbooru_inj_interval > 0:
                     try:
                         self._danbooru_collector.reset_download_cycle()
                     except Exception:
@@ -22078,7 +22095,16 @@ class BaseTrainer(ABC):
             raise  # Re-raise the original exception
 
         finally:
+            # Exact-step completion returns before the epoch-end collector shutdown.
+            collector=getattr(self,'_danbooru_collector',None)
+            if collector is not None:
+                try:collector.stop()
+                except Exception:pass
             if getattr(self,"is_moss_image",False):
+                if _moss_online_crop and getattr(self,'_moss_online_ref',None) is not None:
+                    from core.models.moss_image.online_crop import prune as prune_online_journal
+                    try:prune_online_journal(self,self._moss_online_ref['epoch'])
+                    except OSError as error:log_verbose(f"{self.log_prefix} Online journal cleanup deferred: {error}")
                 from core.models.moss_image.optimizer_groups import close
                 close(self)
             if getattr(self, "is_ming_image_01", False):

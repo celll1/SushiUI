@@ -29203,7 +29203,8 @@ components:
             Priority entries/repetition retain crop plans with exact per-epoch batch
             counts. Resolution curriculum uses warmup/normal crop grids and cumulative
             actual warmup counts; the effective schedule binds continuation. Online
-            injection remains refused. MOSS does not consume SDXL time_ids.
+            injection without curriculum uses durable epoch journals. Online plus
+            concept ordering or curriculum remains unsupported. MOSS does not consume SDXL time_ids.
         crop_full_image_prob:
           type: 'number'
           default: 0.7
@@ -29882,6 +29883,14 @@ components:
         danbooru_aug_enable:
           type: 'boolean'
           default: false
+          description: >-
+            Enable online image collection/injection. MOSS epoch crops snapshot ready images
+            during epoch planning and persist compressed
+            source objects and complete epoch batch journals under the run output for
+            exact recorded-epoch continuation. Keep that journal directory when moving
+            checkpoints. Unrecorded future epochs collect fresh inputs. MOSS Control with epoch crops
+            requires CPU condition_preprocessors or outpaint. Concept ordering and
+            resolution curriculum with online crops remain unsupported.
         danbooru_aug_queries:
           type: 'string'
           default: ''

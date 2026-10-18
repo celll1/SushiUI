@@ -12,8 +12,8 @@ def settings(config,method=None):
     if type(enabled) is not bool:raise ValueError('MOSS crop_augment_enable must be boolean')
     if not enabled:return None
     if config.get('enable_bucketing',D['enable_bucketing']) is not True:raise ValueError('MOSS crop augmentation requires enable_bucketing=true')
-    if config.get('danbooru_aug_enable',D['danbooru_aug_enable']):
-        raise ValueError('MOSS crop augmentation requires fixed image datasets without online injection')
+    from .online_crop import validate as validate_online
+    validate_online(config,method)
     from .curriculum_crop import settings as curriculum_settings
     curriculum_settings(config)
     from .priority_crop import parse

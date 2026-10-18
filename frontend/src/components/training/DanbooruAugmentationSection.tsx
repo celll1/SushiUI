@@ -11,11 +11,13 @@ type UpdateParam = <K extends keyof TrainingRunCreateRequest>(
 interface DanbooruAugmentationSectionProps {
   params: TrainingRunCreateRequest;
   updateParam: UpdateParam;
+  journaledCrops?: boolean;
 }
 
 export default function DanbooruAugmentationSection({
   params,
   updateParam,
+  journaledCrops,
 }: DanbooruAugmentationSectionProps) {
   return (
     <div className="border border-gray-700 rounded p-4 space-y-3">
@@ -29,8 +31,9 @@ export default function DanbooruAugmentationSection({
       </label>
       <p className="text-xs text-gray-500">
         Fetch extra training images from Danbooru during training and inject them as samples
-        (interrupt-batch). No vocabulary expansion. Requires Latent Encoding Mode
-        swap_onthefly or onthefly_gpu.
+        (interrupt-batch). No vocabulary expansion. {journaledCrops
+          ? "MOSS epoch crops encode latents on the fly. Ready images are captured during epoch planning; later arrivals wait for a later epoch. Compressed source images and epoch plans are saved with the run for replay. Keep the .moss-online folder when moving training checkpoints. Past entries follow checkpoint retention; unrecorded future epochs collect new images. Control needs generated conditions or outpaint. Resolution warmup and concept ordering are currently unavailable with online crops."
+          : "Requires Latent Encoding Mode swap_onthefly or onthefly_gpu."}
       </p>
 
       {params.danbooru_aug_enable && (

@@ -31,7 +31,9 @@ def capture_runtime(trainer,*,step):
     buffer=getattr(trainer,'_runtime_latent_swap_buffer',None)
     stored=None if buffer is None else {key:(value[0].detach().to('cpu',copy=True),value[1]) for key,value in buffer.items()}
     recipe=getattr(getattr(trainer,'arch',None),'training_runtime_recipe',None)
-    return dict(schema_version=1,contract=enabled(trainer),run_seed=trainer.run_seed,
+    capture=getattr(getattr(trainer,'arch',None),'capture_training_runtime_extra',None)
+    extra=capture(trainer,step) if callable(capture) else None
+    return dict(**({'architecture_state':extra} if extra is not None else {}),schema_version=1,contract=enabled(trainer),run_seed=trainer.run_seed,
         recipe=recipe(trainer) if callable(recipe) else None,
         latent_encoding_mode=trainer._latent_encoding_mode,text_encoding_mode=trainer._text_encoding_mode,
         latent_buffer=stored,next_latent_swap_batch=getattr(trainer,'_runtime_next_latent_swap_batch',-1),
@@ -79,6 +81,8 @@ def queue_runtime(trainer,payload):
     if type(runtime['run_seed']) is not int:raise ValueError('Saved runtime seed must be an integer')
     if trainer.run_seed_drawn:trainer.run_seed=runtime['run_seed']
     elif trainer.run_seed!=runtime['run_seed']:raise ValueError('Saved runtime seed differs from configured run seed')
+    validate=getattr(getattr(trainer,'arch',None),'validate_training_runtime_extra',None)
+    if callable(validate):validate(trainer,runtime.get('architecture_state'))
 
 
 def restore_runtime(trainer,*,optimizer_restored):

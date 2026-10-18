@@ -27,9 +27,9 @@ def dataset(root):
 @pytest.mark.parametrize('key,value',[('crop_full_image_prob',1.1),('crop_min_area_ratio',0),('crop_plan_seed',True),
  ('crop_min_short_side_px',-1),('crop_aspect_mode','wrong'),('crop_position_mode','wrong'),('full_crop_position_mode','wrong'),
  ('crop_smaller_scale_range',[.8,.4]),('crop_smaller_scale_range',[0,.5]),('crop_microcond_mode','other'),
- ('enable_bucketing',False),('res_curriculum_enable','invalid'),('priority_training',{'entries':['cat'],'multiplier':0}),('danbooru_aug_enable',True)])
+ ('enable_bucketing',False),('res_curriculum_enable','invalid'),('priority_training',{'entries':['cat'],'multiplier':0}),('danbooru_aug_injection_ratio',0.)])
 def test_crop_contract_refuses_inert_or_invalid_options(key,value):
-    with pytest.raises(ValueError,match='MOSS'):settings(dict(OPTIONS,**{key:value}),'lora')
+    with pytest.raises(ValueError,match='MOSS'):settings(dict(OPTIONS,**({'danbooru_aug_enable':True} if key=='danbooru_aug_injection_ratio' else {}),**{key:value}),'lora')
 
 
 @pytest.mark.parametrize('method',['lora','full','relora'])

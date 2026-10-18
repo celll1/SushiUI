@@ -267,3 +267,4 @@ and must not be referenced as current contracts.
 - [MOSS concept crop curriculum](../audits/MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md): actual focus/replay/multiplier batch counts, early saved-seed planning, per-epoch state counts and strict continuation.
 
 - [MOSS noncrop concept curriculum](../audits/MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md): deterministic bucket/area-fit geometry, actual occurrence counts, phase caches, planning progress and strict continuation.
+- [MOSS online epoch crops](../audits/MOSS_IMAGE_ONLINE_CROP_2026_10.md): owned compressed inputs, immutable epoch schedules, matching checkpoint proof, retention and bounded CPU continuation/generation acceptance.

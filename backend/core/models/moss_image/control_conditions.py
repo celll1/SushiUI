@@ -64,7 +64,8 @@ class ConditionProvider:
 
     def recipe(self, item, width, height, epoch):
         path = Path(item['image_path'])
-        payload = json.dumps([int(self.trainer.run_seed), str(path.resolve()), int(epoch)], ensure_ascii=False).encode()
+        source_identity=item.get('_moss_online_identity',str(path.resolve()))
+        payload = json.dumps([int(self.trainer.run_seed), source_identity, int(epoch)], ensure_ascii=False).encode()
         selection = int.from_bytes(hashlib.sha256(payload).digest()[:8], 'big')
         name = self.names[selection % len(self.names)]
         crop=crop_recipe(item)

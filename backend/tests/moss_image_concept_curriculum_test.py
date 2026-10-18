@@ -48,6 +48,12 @@ def test_actual_concept_curriculum_pending_continuation(tmp_path,monkeypatch,met
     from moss_image_control_training_test import train
     from core.training.ops import moss_image_ops as ops
     from core.training.checkpoint_runtime import parameters
+    if seed<0:
+        from core.training import base_trainer
+        resolve=base_trainer.resolve_run_seed;draws=iter((17,91))
+        def controlled_draw(configured):
+            return (next(draws),True) if int(configured)<0 else resolve(configured)
+        monkeypatch.setattr(base_trainer,'resolve_run_seed',controlled_draw)
     source(tmp_path,profile,packed=profile!='native');encoding=trace_encoding(monkeypatch)
     settings=dict(concept(randomized),replay_interval=2)
     if plain:settings.update(batch_multiplier=1,batch_multiplier_mode='fixed')
@@ -79,6 +85,7 @@ def test_actual_concept_curriculum_pending_continuation(tmp_path,monkeypatch,met
         if file.is_file() and (f'step_{checkpoint:06d}' in file.name or 'batch_plan' in file.name):shutil.copy2(file,folder/file.name)
     restored=make_owner(tmp_path,folder,method,resume='latest',extra=config,constructor_options=constructor)
     train(restored,concept_data(tmp_path),'latest',**args)
+    if seed<0:assert baseline.run_seed==restored.run_seed==17 and baseline.run_seed_drawn and restored.run_seed_drawn
     assert exposed==expected_exposures[checkpoint:]
     assert restored._concept_order_seed==baseline._concept_order_seed
     assert restored._moss_crop_curriculum==baseline._moss_crop_curriculum

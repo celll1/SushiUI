@@ -63,6 +63,7 @@ def _trainer(**over):
     """
     t = SimpleNamespace(
         is_minit2i=True,
+        is_moss_image=False,
         is_sensenova=False,
         arch=SimpleNamespace(vae_encode=lambda _t, tensor, **_kw: tensor),
         repa_size=S,
@@ -120,7 +121,7 @@ def _fingerprint(t, cells=8):
 # fix; `prefix` is c6292216, where an injected item took the `elif` and left
 # _repa_decoded_image None.
 _HANDOVER = {
-    "current": ('                                    if _danb_b is not None:\n'
+    "current": ('                                    if _danb_b is not None and not (self.is_moss_image and getattr(self,\'_is_outpaint_mode\',False)):\n'
                 '                                        item["_danbooru_image_bytes"] = None\n'
                 '                                    if _repa_pixel_mode:\n'),
     "prefix": ('                                    if _danb_b is not None:\n'
@@ -194,7 +195,7 @@ def _drive_item(trainer, item, strategy="resize", *, repa_active=True,
             crop_box=_spec.crop_box if _spec is not None else None,
             time_ids_override=_spec.time_ids if _spec is not None else None,
         )
-        if _danb_b is not None:
+        if _danb_b is not None and not (handover=="current" and trainer.is_moss_image and getattr(trainer,"_is_outpaint_mode",False)):
             item["_danbooru_image_bytes"] = None
         if handover == "current":
             if repa_active:

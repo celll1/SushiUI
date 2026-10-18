@@ -280,3 +280,8 @@ Existing activation-dispatch controls now have CPU policy/integration acceptance
 ### MOSS Control depth and learning rates
 
 Native Control residual blocks now share the physical depth of their matching joint blocks for layer-wise LR decay; the conditioning encoder remains unscaled. Active Control depth semantics/factor bind exact continuation, with legacy unmapped states requiring a fresh run. Independent all-parameter AdamW deltas, nine actual Full/LoRA/Control schedules, ReLoRA restarts, base/zero component rates, packed U-Net/Qwen pending continuation and grouped Control are CPU verified. CUDA/quality and remaining combinations remain pending. See `docs/audits/MOSS_IMAGE_LEARNING_RATES_2026_10.md`.
+
+
+### MOSS learning-rate form follow-up
+
+The shared form now reads all LR defaults from the schema, preserves drafts/overrides, rejects incomplete base/component rates at submit/preset save, exposes MOSS caption/Control component schedules and renders labeled server-sampled component curves. Detailed controls follow component overrides, with edit-loading and stale-response guards. Node/CPU HTTP acceptance is separate from owner build/browser and GPU gates; see `docs/audits/MOSS_IMAGE_LR_UI_2026_10.md`.

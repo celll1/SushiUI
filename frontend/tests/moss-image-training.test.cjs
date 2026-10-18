@@ -245,7 +245,7 @@ test('MOSS TE-only preset preserves ownership and independent learning rate', ()
   const request=params.passThroughParams(input);
   for (const key of ['train_unet','train_adapter','train_text_encoder']) assert.equal(request[key],input[key]);
   const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
-  assert.match(form,/text_encoder_lr: localTextEncoderLrText \? parseFloat\(localTextEncoderLrText\) : null/);
+  assert.match(form,/text_encoder_lr: parseComponentLearningRate\(localTextEncoderLrText\)/);
   const selector=fs.readFileSync(path.join(root,'src/components/common/LoRASelector.tsx'),'utf8');
   assert.match(selector,/modelInfo\?\.type === "moss_image" && lora.apply_to_text_encoder/);
 });

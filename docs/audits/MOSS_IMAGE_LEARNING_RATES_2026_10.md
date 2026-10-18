@@ -1,5 +1,7 @@
 # MOSS learning-rate and Control depth acceptance
 
+The remaining LR UI default/draft/preview work is covered by [the UI follow-up](MOSS_IMAGE_LR_UI_2026_10.md); this milestone's historical receipt remains unchanged.
+
 Date: 2026-10-18. Branch: `codex/moss-image`. Previous milestone: `b1b6dcca`.
 
 MOSS Control's trainable residual blocks were absent from the optimizer depth map: it exposed only frozen DiT layers, so Control parameters all received the outside-stack multiplier 1.0. Each native Control block now shares its matching joint block's physical depth. The shared condition encoder and other outside-stack parameters keep their component base rate. Existing Full/LoRA/ReLoRA depth mapping is unchanged.

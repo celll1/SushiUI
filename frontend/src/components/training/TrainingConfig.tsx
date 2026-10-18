@@ -14,6 +14,8 @@ import TrainingObjective from "./TrainingObjective";
 import MingConditionerTraining from "./MingConditionerTraining";
 import DiTRewiringEditor from "./DiTRewiringEditor";
 import type { DiTRewiringSpec } from "@/utils/api";
+import { resolveLearningRateSettings, preserveLearningRateOverrides, learningRateText, parseLearningRate, parseComponentLearningRate, learningRateInputError,
+  usesLearningRateSchedule, hasLearningRateDecay, learningRatePreviewQueries, LearningRatePreviewCurve, LearningRatePreviewQuery } from "./learningRateSettings";
 import GpuSelect from "./GpuSelect";
 import VaeSwapSourceSelector from "./VaeSwapSourceSelector";
 import DanbooruAugmentationSection from "./DanbooruAugmentationSection";
@@ -98,8 +100,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   useEffect(() => {
     if (!trainingDefaults || editRunId) return;
     lastGuidanceLossModelRef.current = null;
-    setParams(prev => ({ ...DEFAULT_PARAMS, ...(trainingDefaults as Partial<TrainingRunCreateRequest>),
-      ...Object.fromEntries(Object.entries(prev).filter(([key]) => key.startsWith("latent_refiner"))) }));
+    setParams(prev => preserveLearningRateOverrides({ ...DEFAULT_PARAMS, ...(trainingDefaults as Partial<TrainingRunCreateRequest>),
+      ...Object.fromEntries(Object.entries(prev).filter(([key]) => key.startsWith("latent_refiner"))) }, prev));
   }, [trainingDefaults, editRunId]);
 
   // Back-fill absent preview/topology keys from API defaults; saved values win.
@@ -227,79 +229,62 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   // Training parameters (Phase 3b: migrated to params)
   const [useEpochs, setUseEpochs] = useState(false);
   // Local text state for learning rate (preserves in-progress scientific notation input)
-  const [localLrText, setLocalLrText] = useState<string>(String(DEFAULT_PARAMS.learning_rate ?? "1e-5"));
+  const [lrDraft, setLocalLrText] = useState<string | null>(null);
+  const localLrText = learningRateText(lrDraft, params, trainingDefaults as Partial<TrainingRunCreateRequest> | null);
   // Convenience read-only aliases into params (used by existing UI code)
   const totalSteps = params.total_steps ?? 1000;
   const epochs = params.epochs ?? 10;
   const batchSize = params.batch_size ?? 1;
   const learningRate = localLrText;
-  const lrScheduler = params.lr_scheduler ?? "constant";
-  const lrWarmupSteps = params.lr_warmup_steps ?? 0;
-  const lrDecayStartRatio = params.lr_decay_start_ratio ?? 0.85;
-  const lrFloorRatio = params.lr_floor_ratio ?? 0.25;
-  const lrDecayStartStep = params.lr_decay_start_step ?? 0;
-  const lrDecaySteps = params.lr_decay_steps ?? 0;
-  const lrDecayShape = params.lr_decay_shape ?? "cosine";
-  const lrCycleSteps = params.lr_cycle_steps ?? 0;
-  const lrCyclePeakDecay = params.lr_cycle_peak_decay ?? 1.0;
+  const lrSettings = resolveLearningRateSettings(params, trainingDefaults as Partial<TrainingRunCreateRequest> | null);
+  const lrScheduler = lrSettings?.lr_scheduler;
   const lrLayerDecay = params.lr_layer_decay
     ?? (trainingDefaults?.lr_layer_decay as number | undefined);
-  const lrGroupSchedules = params.lr_group_schedules ?? null;
+  const lrGroupSchedules = lrSettings?.lr_group_schedules;
   // The curve is sampled by the backend with the trainer's own code (there is
   // deliberately no schedule maths in this file).
   const [lrPreview, setLrPreview] = useState<LrSchedulePreview | null>(null);
+  const [lrPreviewCurves, setLrPreviewCurves] = useState<LearningRatePreviewCurve[]>([]);
   const [lrPreviewError, setLrPreviewError] = useState<string | null>(null);
 
+  const lrPreviewKey = JSON.stringify(learningRatePreviewQueries(lrSettings, params,
+    trainingDefaults as Partial<TrainingRunCreateRequest> | null, trainingMethod));
   useEffect(() => {
     let cancelled = false;
+    setLrPreview(null);
+    setLrPreviewCurves([]);
+    setLrPreviewError(null);
+    const lrPreviewRequests: LearningRatePreviewQuery[] = JSON.parse(lrPreviewKey);
+    if (!lrPreviewRequests.length || (editRunId && restoredEditRunId !== editRunId)) return;
     const timer = setTimeout(() => {
-      getLrSchedulePreview({
-        lr_scheduler: lrScheduler,
-        total_steps: totalSteps,
-        gradient_accumulation_steps: params.gradient_accumulation_steps ?? 1,
-        lr_warmup_steps: lrWarmupSteps,
-        lr_floor_ratio: lrFloorRatio,
-        lr_decay_start_ratio: lrDecayStartRatio,
-        lr_decay_start_step: lrDecayStartStep,
-        lr_decay_steps: lrDecaySteps,
-        lr_decay_shape: lrDecayShape,
-        lr_cycle_steps: lrCycleSteps,
-        lr_cycle_peak_decay: lrCyclePeakDecay,
-        n_points: 192,
-      })
-        .then((data) => {
+      Promise.all(lrPreviewRequests.map(async entry => ({ label: entry.label,
+        preview: await getLrSchedulePreview(entry.query),
+      })))
+        .then(curves => {
           if (cancelled) return;
-          setLrPreview(data);
-          setLrPreviewError(null);
+          setLrPreviewCurves(curves);
+          setLrPreview(curves[0]?.preview ?? null);
         })
         .catch((err: any) => {
           if (cancelled) return;
-          setLrPreview(null);
-          setLrPreviewError(
-            err?.response?.data?.detail || err?.message || "Could not sample the schedule"
-          );
+          setLrPreviewError(err?.response?.data?.detail || err?.message || "Could not sample the schedule");
         });
     }, 300);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [lrScheduler, totalSteps, params.gradient_accumulation_steps, lrWarmupSteps,
-      lrFloorRatio, lrDecayStartRatio, lrDecayStartStep, lrDecaySteps,
-      lrDecayShape, lrCycleSteps, lrCyclePeakDecay]);
+  }, [lrPreviewKey, editRunId, restoredEditRunId]);
 
-  const lrPreviewPath = useMemo(() => {
-    const points = lrPreview?.points ?? [];
+  const lrPreviewPaths = lrPreviewCurves.map(curve => {
+    const points = curve.preview.points;
     if (points.length < 2) return "";
-    const lastStep = points[points.length - 1][0] || 1;
-    return points
-      .map(([step, m], i) => {
-        const x = (step / lastStep) * 100;
-        const y = 100 - Math.max(0, Math.min(1, m)) * 100;
-        return `${i === 0 ? "M" : "L"}${x.toFixed(2)},${y.toFixed(2)}`;
-      })
-      .join(" ");
-  }, [lrPreview]);
+    const last = points[points.length - 1][0];
+    return points.map(([step, multiplier], index) =>
+      `${index === 0 ? "M" : "L"}${last > 0 ? step / last * 100 : 0},${100 - multiplier * 100}`
+    ).join(" ");
+  });
+  const lrPreviewColors = ["#60a5fa", "#f59e0b", "#34d399", "#f472b6", "#a78bfa", "#22d3ee", "#fb7185", "#a3e635", "#facc15"];
   const useEma = params.use_ema ?? DEFAULT_PARAMS.use_ema;
   const emaDecay = params.ema_decay ?? DEFAULT_PARAMS.ema_decay;
   const emaUpdateEvery = params.ema_update_every ?? DEFAULT_PARAMS.ema_update_every;
@@ -456,6 +441,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const [localTextEncoder1LrText, setLocalTextEncoder1LrText] = useState<string>("");
   const [localTextEncoder2LrText, setLocalTextEncoder2LrText] = useState<string>("");
   const [localImageEncoderLrText, setLocalImageEncoderLrText] = useState<string>("");
+  const lrInputError = learningRateInputError(localLrText, [
+    ["U-Net LR", localUnetLrText], ["Text Encoder LR", localTextEncoderLrText],
+    ["TE1 LR", localTextEncoder1LrText], ["TE2 LR", localTextEncoder2LrText],
+    ["Image Encoder LR", localImageEncoderLrText], ["Vision Encoder LR", localVisionEncoderLrText],
+  ]);
   const unetLr = localUnetLrText;
   const textEncoderLr = localTextEncoderLrText;
   const textEncoder1Lr = localTextEncoder1LrText;
@@ -1062,7 +1052,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
         : {}),
       total_steps: useEpochs ? undefined : params.total_steps,
       epochs: useEpochs ? params.epochs : undefined,
-      learning_rate: parseFloat(localLrText),
+      learning_rate: parseLearningRate(localLrText),
       optimizer_beta1: localBeta1Text ? parseFloat(localBeta1Text) : undefined,
       optimizer_beta2: localBeta2Text ? parseFloat(localBeta2Text) : undefined,
       optimizer_epsilon: localEpsilonText ? parseFloat(localEpsilonText) : undefined,
@@ -1097,11 +1087,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       // Epoch-dynamic crop augmentation (SDXL only; requires bucketing)
       crop_augment_enable: params.enable_bucketing ? params.crop_augment_enable : false,
       crop_smaller_scale_range: params.crop_smaller_scale_range ?? [0.5, 0.9],
-      unet_lr: localUnetLrText ? parseFloat(localUnetLrText) : null,
-      text_encoder_lr: localTextEncoderLrText ? parseFloat(localTextEncoderLrText) : null,
-      text_encoder_1_lr: localTextEncoder1LrText ? parseFloat(localTextEncoder1LrText) : null,
-      text_encoder_2_lr: localTextEncoder2LrText ? parseFloat(localTextEncoder2LrText) : null,
-      image_encoder_lr: localImageEncoderLrText ? parseFloat(localImageEncoderLrText) : null,
+      unet_lr: parseComponentLearningRate(localUnetLrText),
+      text_encoder_lr: parseComponentLearningRate(localTextEncoderLrText),
+      text_encoder_1_lr: parseComponentLearningRate(localTextEncoder1LrText),
+      text_encoder_2_lr: parseComponentLearningRate(localTextEncoder2LrText),
+      image_encoder_lr: parseComponentLearningRate(localImageEncoderLrText),
       use_reference_images: isSDOrSDXLModel(baseModelPath)
         ? !!params.vision_encoder_path
         : params.use_reference_images,
@@ -1111,7 +1101,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       train_vision_encoder: isSDOrSDXLModel(baseModelPath)
         ? params.train_vision_encoder
         : false,
-      vision_encoder_lr: localVisionEncoderLrText ? parseFloat(localVisionEncoderLrText) : null,
+      vision_encoder_lr: parseComponentLearningRate(localVisionEncoderLrText),
       gradient_routing_ve: isSDOrSDXLModel(baseModelPath)
         ? params.gradient_routing_ve
         : false,
@@ -2202,6 +2192,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
   // Save current config as preset
   const handleSavePreset = async () => {
+    if (lrInputError) {
+      alert(lrInputError);
+      return;
+    }
     if (hybridSaveBlocked) {
       alert("Validate and apply the hybrid U-Net draft with full-parameter training before saving.");
       return;
@@ -2366,30 +2360,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       return;
     }
 
-    // Learning-rate bounds: submitted values are read from the local text
-    // buffers below, not from `params`, so this is the seam that actually
-    // decides what reaches the backend (backend: learning_rate gt=0,
-    // component rates ge=0, empty component rate = inherit base LR).
-    const baseLr = parseFloat(localLrText);
-    if (isNaN(baseLr) || baseLr <= 0) {
-      setError("Learning Rate must be a positive number greater than 0.");
+    if (lrInputError) {
+      setError(lrInputError);
       return;
-    }
-    const componentRateFields: Array<[string, string]> = [
-      ["U-Net LR", localUnetLrText],
-      ["Text Encoder LR", localTextEncoderLrText],
-      ["TE1 LR", localTextEncoder1LrText],
-      ["TE2 LR", localTextEncoder2LrText],
-      ["Image Encoder LR", localImageEncoderLrText],
-      ["Vision Encoder LR", localVisionEncoderLrText],
-    ];
-    for (const [label, text] of componentRateFields) {
-      if (text === "") continue; // empty means "use base LR", legal
-      const v = parseFloat(text);
-      if (isNaN(v) || v < 0) {
-        setError(`${label} must be zero or a positive number (leave empty to use the base learning rate).`);
-        return;
-      }
     }
 
     setLoading(true);
@@ -4787,11 +4760,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 value={localLrText}
                 onChange={(e) => setLocalLrText(e.target.value)}
                 onBlur={(e) => {
-                  const v = parseFloat(e.target.value);
-                  // Must be > 0: this is the fallback every component rate
-                  // resolves to when unset, so 0 trains nothing and a
-                  // negative value ascends the loss (backend refuses it too).
-                  if (!isNaN(v) && v > 0) updateParam("learning_rate", v);
+                  const v = parseLearningRate(e.target.value);
+                  if (v !== undefined) updateParam("learning_rate", v);
                 }}
                 placeholder="e.g., 1e-4"
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
@@ -4862,7 +4832,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   type="text"
                   value={unetLr}
                   onChange={(e) => setLocalUnetLrText(e.target.value)}
-                  onBlur={(e) => { const v = parseFloat(e.target.value); updateParam("unet_lr", (isNaN(v) || v < 0) ? null : v); }}
+                  onBlur={(e) => { const v = parseComponentLearningRate(e.target.value); if (v !== undefined) updateParam("unet_lr", v); }}
                   placeholder={`Default: ${learningRate} (e.g., 1e-4)`}
                   className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
                 />
@@ -4958,7 +4928,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     type="text"
                     value={textEncoderLr}
                     onChange={(e) => setLocalTextEncoderLrText(e.target.value)}
-                    onBlur={(e) => { const v = parseFloat(e.target.value); updateParam("text_encoder_lr", (isNaN(v) || v < 0) ? null : v); }}
+                    onBlur={(e) => { const v = parseComponentLearningRate(e.target.value); if (v !== undefined) updateParam("text_encoder_lr", v); }}
                     placeholder={`Default: ${learningRate} (e.g., 1e-5)`}
                     className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
                   />
@@ -4979,7 +4949,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                         type="text"
                         value={textEncoder1Lr}
                         onChange={(e) => setLocalTextEncoder1LrText(e.target.value)}
-                        onBlur={(e) => { const v = parseFloat(e.target.value); updateParam("text_encoder_1_lr", (isNaN(v) || v < 0) ? null : v); }}
+                        onBlur={(e) => { const v = parseComponentLearningRate(e.target.value); if (v !== undefined) updateParam("text_encoder_1_lr", v); }}
                         placeholder={`Default: ${textEncoderLr || learningRate}`}
                         className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
                       />
@@ -4994,7 +4964,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                         type="text"
                         value={textEncoder2Lr}
                         onChange={(e) => setLocalTextEncoder2LrText(e.target.value)}
-                        onBlur={(e) => { const v = parseFloat(e.target.value); updateParam("text_encoder_2_lr", (isNaN(v) || v < 0) ? null : v); }}
+                        onBlur={(e) => { const v = parseComponentLearningRate(e.target.value); if (v !== undefined) updateParam("text_encoder_2_lr", v); }}
                         placeholder={`Default: ${textEncoderLr || learningRate}`}
                         className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
                       />
@@ -5028,7 +4998,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       type="text"
                       value={visionEncoderLr}
                       onChange={(e) => setLocalVisionEncoderLrText(e.target.value)}
-                      onBlur={(e) => { const v = parseFloat(e.target.value); updateParam("vision_encoder_lr", (isNaN(v) || v < 0) ? null : v); }}
+                      onBlur={(e) => { const v = parseComponentLearningRate(e.target.value); if (v !== undefined) updateParam("vision_encoder_lr", v); }}
                       placeholder={`Default: ${textEncoderLr || learningRate}`}
                       className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
                     />
@@ -5053,6 +5023,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
             </div>
 
+            {lrSettings && <>
             <div>
               <label className="block text-xs text-gray-400 mb-1">LR Scheduler</label>
               <select
@@ -5071,7 +5042,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               </select>
               <p className="text-xs text-gray-500 mt-1">
                 {trainingMethod === "relora"
-                  ? "ReLoRA ignores this and the preview below: its schedule is a cosine that restarts with a warmup at every merge. LR Warmup Steps, Restart Warmup Steps and LR Floor Ratio do apply to it."
+                  ? "ReLoRA ignores this selection: its schedule is a cosine that restarts with a warmup at every merge. Its live curve is available after training starts. LR Warmup Steps, Restart Warmup Steps and LR Floor Ratio do apply to it."
                   : (LR_SCHEDULER_OPTIONS.find((o) => o.value === lrScheduler)?.note ??
                      "Warmup, then holds the base LR. Same curve as Constant.")}
               </p>
@@ -5080,9 +5051,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             <div>
               <label className="block text-xs text-gray-400 mb-1">LR Warmup Steps</label>
               <NumberInput
-                value={lrWarmupSteps}
+                value={lrSettings.lr_warmup_steps}
                 onCommit={(v) => updateParam("lr_warmup_steps", v)}
-                defaultValue={0}
+                defaultValue={trainingDefaults?.lr_warmup_steps as number | undefined}
                 min={0}
                 step={1}
                 parse="int"
@@ -5091,14 +5062,13 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             </div>
 
             <div className="grid grid-cols-2 gap-3">
-              {(lrScheduler === "plateau_cosine_floor"
-                || Object.values(lrGroupSchedules ?? {}).includes("plateau_cosine_floor")) && (
+              {usesLearningRateSchedule(lrSettings, "plateau_cosine_floor") && (
                 <div>
                   <label className="block text-xs text-gray-400 mb-1">Decay Start Ratio</label>
                   <NumberInput
-                    value={lrDecayStartRatio}
+                    value={lrSettings.lr_decay_start_ratio}
                     onCommit={(v) => updateParam("lr_decay_start_ratio", v)}
-                    defaultValue={0.85}
+                    defaultValue={trainingDefaults?.lr_decay_start_ratio as number | undefined}
                     min={0}
                     max={1}
                     step="any"
@@ -5110,14 +5080,13 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               )}
               {/* Every schedule but Constant decays to this floor -- including
                   ReLoRA's, whose lr_scheduler value is ignored. */}
-              {(trainingMethod === "relora"
-                || (lrScheduler !== "constant" && lrScheduler !== "constant_with_warmup")) && (
+              {(trainingMethod === "relora" || hasLearningRateDecay(lrSettings)) && (
                 <div>
                   <label className="block text-xs text-gray-400 mb-1">LR Floor Ratio</label>
                   <NumberInput
-                    value={lrFloorRatio}
+                    value={lrSettings.lr_floor_ratio}
                     onCommit={(v) => updateParam("lr_floor_ratio", v)}
-                    defaultValue={0.25}
+                    defaultValue={trainingDefaults?.lr_floor_ratio as number | undefined}
                     min={0}
                     max={1}
                     step="any"
@@ -5127,14 +5096,14 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <p className="text-xs text-gray-500 mt-1">Floor as a fraction of base LR (held after decay)</p>
                 </div>
               )}
-              {lrScheduler === "wsd" && (
+              {usesLearningRateSchedule(lrSettings, "wsd") && (
                 <>
                   <div>
                     <label className="block text-xs text-gray-400 mb-1">Decay Start Step</label>
                     <NumberInput
-                      value={lrDecayStartStep}
+                      value={lrSettings.lr_decay_start_step}
                       onCommit={(v) => updateParam("lr_decay_start_step", v)}
-                      defaultValue={0}
+                      defaultValue={trainingDefaults?.lr_decay_start_step as number | undefined}
                       min={0}
                       step={1}
                       parse="int"
@@ -5149,9 +5118,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <div>
                     <label className="block text-xs text-gray-400 mb-1">Decay Steps</label>
                     <NumberInput
-                      value={lrDecaySteps}
+                      value={lrSettings.lr_decay_steps}
                       onCommit={(v) => updateParam("lr_decay_steps", v)}
-                      defaultValue={0}
+                      defaultValue={trainingDefaults?.lr_decay_steps as number | undefined}
                       min={0}
                       step={1}
                       parse="int"
@@ -5166,7 +5135,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <div>
                     <label className="block text-xs text-gray-400 mb-1">Decay Shape</label>
                     <select
-                      value={lrDecayShape}
+                      value={lrSettings.lr_decay_shape}
                       onChange={(e) => updateParam("lr_decay_shape", e.target.value)}
                       className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
                     >
@@ -5180,14 +5149,14 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   </div>
                 </>
               )}
-              {lrScheduler === "cosine_with_restarts" && (
+              {usesLearningRateSchedule(lrSettings, "cosine_with_restarts") && (
                 <>
                   <div>
                     <label className="block text-xs text-gray-400 mb-1">Cycle Steps</label>
                     <NumberInput
-                      value={lrCycleSteps}
+                      value={lrSettings.lr_cycle_steps}
                       onCommit={(v) => updateParam("lr_cycle_steps", v)}
-                      defaultValue={0}
+                      defaultValue={trainingDefaults?.lr_cycle_steps as number | undefined}
                       min={0}
                       step={1}
                       parse="int"
@@ -5201,9 +5170,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <div>
                     <label className="block text-xs text-gray-400 mb-1">Cycle Peak Decay</label>
                     <NumberInput
-                      value={lrCyclePeakDecay}
+                      value={lrSettings.lr_cycle_peak_decay}
                       onCommit={(v) => updateParam("lr_cycle_peak_decay", v)}
-                      defaultValue={1.0}
+                      defaultValue={trainingDefaults?.lr_cycle_peak_decay as number | undefined}
                       min={0.01}
                       max={1}
                       step="any"
@@ -5257,11 +5226,12 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 Give a component a different schedule NAME. Warmup, floor, decay and cycle
                 values stay run-wide, and so does the decay/cancel command. A component this
                 run has no optimizer group for is reported in the run&apos;s warnings. The
-                preview above draws the run&apos;s own schedule, not these. Not available
-                with Fused Optimizer Groups; ignored by ReLoRA.
+                preview below includes configured component curves. Ignored by ReLoRA.
+                {!isMossImageModel && <> Not available with Fused Optimizer Groups.</>}
               </p>
               <div className="grid grid-cols-2 gap-3 mt-2">
-                {["unet", "text_encoder", "text_encoder_1", "text_encoder_2", "vision_encoder"].map((component) => (
+                {["unet", "text_encoder", "text_encoder_1", "text_encoder_2", "vision_encoder",
+                  ...(isMossImageModel ? ["adapter", "controlnet"] : [])].map((component) => (
                   <div key={component}>
                     <label className="block text-xs text-gray-400 mb-1">{component}</label>
                     <select
@@ -5285,7 +5255,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               </div>
             </details>
 
-            <div className="rounded border border-gray-700 bg-gray-900/60 p-2">
+            {trainingMethod !== "relora" && <div className="rounded border border-gray-700 bg-gray-900/60 p-2">
               <div className="flex items-baseline justify-between">
                 <span className="text-xs text-gray-400">Schedule preview</span>
                 <span className="text-xxs text-gray-500">
@@ -5314,24 +5284,29 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       vectorEffect="non-scaling-stroke"
                     />
                   )}
-                  <path d={lrPreviewPath} fill="none" stroke="#60a5fa" strokeWidth="1.5"
-                        vectorEffect="non-scaling-stroke" />
+                  {lrPreviewPaths.map((path, index) => <path key={lrPreviewCurves[index].label} d={path} fill="none"
+                    stroke={lrPreviewColors[index % lrPreviewColors.length]} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />)}
                 </svg>
               )}
+              <div className="flex flex-wrap gap-3 text-xxs mt-1">
+                {lrPreviewCurves.map((curve, index) => <span key={curve.label} style={{ color: lrPreviewColors[index % lrPreviewColors.length] }}>
+                  {curve.label}: {curve.preview.lr_scheduler}
+                </span>)}
+              </div>
               <p className="text-xxs text-gray-500 mt-1">
                 Multiplier on the base LR, 0 at the bottom and 1 at the top, sampled by the
                 backend. {useEpochs
                   ? "Epoch mode: the run's total step count is computed at start, so this uses the Total Steps box."
                   : ""}
               </p>
-            </div>
+            </div>}
 
-            {lrWarmupSteps > 0 && (
+            {lrSettings.lr_warmup_steps > 0 && (
               <div>
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={params.rewarmup_on_optimizer_reset ?? true}
+                    checked={lrSettings.rewarmup_on_optimizer_reset}
                     onChange={(e) => updateParam("rewarmup_on_optimizer_reset", e.target.checked)}
                     className="w-3.5 h-3.5"
                   />
@@ -5339,11 +5314,13 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 </label>
                 <p className="text-xs text-gray-500 mt-1">
                   When a resume finds no usable optimizer state, the schedule has already
-                  advanced past its warmup. This re-applies the {lrWarmupSteps}-step ramp
+                  advanced past its warmup. This re-applies the {lrSettings.lr_warmup_steps}-step ramp
                   from the resumed step without moving the schedule.
                 </p>
               </div>
             )}
+
+            </>}
 
             <div className="space-y-2">
               <div className="flex items-center space-x-2">

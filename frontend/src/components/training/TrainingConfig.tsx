@@ -4958,7 +4958,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <option value="fp8_e4m3fn">FP8 E4M3FN</option>
                   <option value="fp8_e5m2">FP8 E5M2</option>
                 </select>
-                <p className="mt-1">Saved adapters replay the same frozen FP8 base during their active windows. Use automatic ConvRot execution. For training block swap, enable H2D-only mode; trainable adapters stay resident. Generation retains the original base for switching and may use more memory. GPU speed, memory and quality are unverified.</p>
+                <p className="mt-1">Saved adapters replay the same frozen FP8 base during their active windows. Use automatic ConvRot execution. For training block swap, H2D-only keeps trainable adapters resident; normal slots require a fused or grouped optimizer, GAS1 and no EMA. Generation retains the original base for switching and may use more memory. GPU speed, memory and quality are unverified.</p>
                 {params.fp8_base_dtype && <button type="button" className="mt-1 underline" onClick={() => updateParam("fp8_base_dtype", null)}>Clear FP8 base request</button>}
               </div>
             )}

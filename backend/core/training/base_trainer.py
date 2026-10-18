@@ -8685,6 +8685,10 @@ class BaseTrainer(ABC):
         """
         from core.training.adapters.base_adapter import resolve_component_lr
 
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.block_offload import validate_optimizer_mode
+            validate_optimizer_mode(self,optimizer_type)
+
         param_groups = self.setup_trainable_parameters()
 
         # The base adapters append the REPA projector's group; this is the

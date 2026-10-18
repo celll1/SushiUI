@@ -3641,3 +3641,9 @@ FP8 and frozen-ownership runtime contracts bind exact continuation. CPU
 host-backed transfer and training evidence is bounded in
 `docs/audits/MOSS_IMAGE_FP8_SWAP_2026_10.md`; physical CUDA transfer, quality and
 memory/throughput acceptance remain pending.
+MOSS frozen FP8 bases also support ordinary mutable adapter slots under existing
+fused/grouped optimizer, GAS1/no-EMA/topology rules. Code/scale/bias stay frozen.
+Control workers now receive block/pinned/group/reconstruction constructor
+options, and actual conductor/mode selection is CPU verified for native and
+both FP8 variants. Physical GPU transfer and quality remain unaccepted. See
+`docs/audits/MOSS_IMAGE_FP8_MUTABLE_SWAP_2026_10.md`.

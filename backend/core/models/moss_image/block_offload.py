@@ -85,6 +85,18 @@ def setup_training_block_swap(trainer):
     trainer.transformer._layer_offload_conductor=conductor
 
 
+def validate_optimizer_mode(trainer,optimizer_type):
+    conductor=getattr(trainer,'layer_offload_conductor',None)
+    if conductor is None or getattr(conductor,'_closed',False):return
+    if getattr(conductor,'cpu_gradient_masters',False) and optimizer_type.lower() not in ('adamw','adafactor'):
+        raise ValueError('MOSS host-gradient block swap requires CPU-compatible AdamW or Adafactor')
+    if getattr(conductor,'conventional_backward',False):return
+    from core.training.base_trainer import FUSED_BACKWARD_OPTIMIZERS
+    from api.param_defaults import TRAINING_DEFAULTS as D
+    if not getattr(trainer,'num_optimizer_groups',D['num_optimizer_groups']) and optimizer_type.lower() not in FUSED_BACKWARD_OPTIMIZERS:
+        raise ValueError('MOSS mutable block swap requires a fused-backward optimizer or num_optimizer_groups>0; use H2D-only for conventional backward')
+
+
 def move_component(module,device):
     from core.training.mutable_model_residency import move_with_mutable_conductors
     conductor=getattr(module,'_layer_offload_conductor',None)

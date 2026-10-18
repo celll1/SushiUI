@@ -95,3 +95,8 @@ Machine-readable evidence（非公開証跡） records case IDs,
 log hashes and source hashes. GPU execution/quality, owner frontend semantic
 checks and the stated remaining implementation boundaries are not accepted by
 this CPU result.
+Follow-up: ordinary mutable adapter slots now also accept frozen FP8 bases with
+fused/grouped optimizers; see [mutable-slot audit](MOSS_IMAGE_FP8_MUTABLE_SWAP_2026_10.md).
+It also corrects Control worker constructor omissions and strengthens public
+acceptance to require a live conductor. Earlier Control public/config tests
+alone did not establish that the requested streaming actually ran.

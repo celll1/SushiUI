@@ -29734,8 +29734,10 @@ components:
             bind source/function hashes and replay that FP8 base in their active
             windows. Qwen and learned structural payloads retain their existing
             precision. MOSS requires automatic ConvRot execution; FP8 training block swap
-            requires block_swap_h2d_only=true, streaming frozen buffers while trainable
-            leaves remain resident. DiT DoRA, Full and ReLoRA FP8 remain refused. Control text
+            supports H2D-only frozen buffers with resident trainable leaves, or normal
+            mutable slots with the existing fused/grouped optimizer, GAS1 and no-EMA
+            constraints. FP8 base codes remain frozen in both modes. DiT DoRA, Full and
+            ReLoRA FP8 remain refused. Control text
             LoRA/LoHa/LoKr and floating-Qwen DoRA retain their existing text precision.
             Control base replay follows nonzero overall strength and its start/end window;
             block/spatial residual weights do not change that base contract. Independently

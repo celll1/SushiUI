@@ -85,7 +85,7 @@ def test_fp8_native_conflicts_and_matching_multiple_owners():
     restore();assert not any(isinstance(module,CompositeAdapterLayer) for module in source.modules())
 
 
-@pytest.mark.parametrize('change',[dict(fp8_base_dtype='bad'),dict(fp8_base_dtype=True),dict(blocks_to_swap=1),dict(weight_decompose=True),dict(qwen_convrot_training_forward='dequant')])
+@pytest.mark.parametrize('change',[dict(fp8_base_dtype='bad'),dict(fp8_base_dtype=True),dict(weight_decompose=True),dict(qwen_convrot_training_forward='dequant')])
 def test_invalid_fp8_execution_contract(change):
     with pytest.raises(ValueError):fp8.settings(dict({'fp8_base_dtype':'fp8_e4m3fn'},**change),'lora')
 

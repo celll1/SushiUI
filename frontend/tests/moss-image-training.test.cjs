@@ -813,5 +813,5 @@ test('MOSS H2D-only selection inherits the served default and preserves an expli
   for (const [input,served,wanted] of [[{},true,true],[{},false,false],[{block_swap_h2d_only:false},true,false],[{block_swap_h2d_only:true},false,true]]) {
     assert.equal(vm.runInNewContext(checked,{params:input,trainingDefaults:{block_swap_h2d_only:served}}),wanted);
   }
-  assert.ok(form.includes('For training block swap, enable H2D-only mode'));
+  assert.ok(form.includes('For training block swap, H2D-only keeps trainable adapters resident'));
 });

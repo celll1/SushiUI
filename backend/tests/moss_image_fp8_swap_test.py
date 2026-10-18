@@ -70,12 +70,12 @@ def test_fp8_frozen_swap_control_floating_text_dora(monkeypatch,tmp_path):
 
 @pytest.mark.parametrize('kind',fp8.DTYPES)
 @pytest.mark.parametrize('method',['lora','controlnet'])
-def test_fp8_mutable_swap_refuses_before_model_loading(kind,method):
+def test_fp8_mutable_swap_uses_existing_preload_contract(kind,method):
     from core.models.moss_image.training_options import preflight_training
-    with pytest.raises(ValueError,match='FP8 training block swap requires block_swap_h2d_only'):
-        preflight_training(dict(fp8_base_dtype=kind,blocks_to_swap=1,gradient_checkpointing=True,
-            controlnet_type='lllite',block_swap_h2d_only=False,optimizer='adafactor',gradient_accumulation_steps=1),method=method)
-
+    config=dict(fp8_base_dtype=kind,blocks_to_swap=1,gradient_checkpointing=True,
+        controlnet_type='lllite',block_swap_h2d_only=False,optimizer='adafactor',gradient_accumulation_steps=1)
+    preflight_training(config,method=method)
+    with pytest.raises(ValueError,match='GAS1'):preflight_training(dict(config,gradient_accumulation_steps=2),method=method)
 
 @pytest.mark.parametrize('kind',fp8.DTYPES)
 @pytest.mark.parametrize('method',['lora','controlnet'])

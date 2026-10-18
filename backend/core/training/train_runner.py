@@ -4855,6 +4855,10 @@ def main():
                 attention_backend=attention_backend,
                 attention_impl=attention_impl,
                 min_snr_gamma=min_snr_gamma,
+                reconstruction_loss_weight=train_config.get('reconstruction_loss_weight',TRAINING_DEFAULTS['reconstruction_loss_weight']),
+                blocks_to_swap=train_config.get('blocks_to_swap',TRAINING_DEFAULTS['blocks_to_swap']),
+                use_pinned_memory=train_config.get('use_pinned_memory',TRAINING_DEFAULTS['use_pinned_memory']),
+                num_optimizer_groups=train_config.get('num_optimizer_groups',TRAINING_DEFAULTS['num_optimizer_groups']),
                 # Component-specific learning rates
                 unet_lr=unet_lr,
                 text_encoder_lr=train_config.get('text_encoder_lr',TRAINING_DEFAULTS['text_encoder_lr']),

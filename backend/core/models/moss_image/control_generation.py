@@ -26,12 +26,14 @@ def prepare(model,records,configs,*,height,width,batch):
             raise ValueError('MOSS Control strength must be finite and nonnegative')
         if any(type(value) is not int or not 0<=value<=1000 for value in (start,end)) or start>end:
             raise ValueError('MOSS Control step range must be ordered integers in [0,1000]')
-        labels={f'MMB{index:02d}':index for index in range(len(model.layers))}
+        labels={f'MMB{index:02d}':index for index in range(len(model.layers))};labels['GLOBAL']='GLOBAL'
         weights=record.get('layer_weights') or {}
         if not isinstance(weights,dict) or any(key not in labels or isinstance(value,bool) or not isinstance(value,(int,float))
                 or not math.isfinite(value) or value<0 for key,value in weights.items()):
-            raise ValueError('MOSS Control block weights require finite nonnegative MMB00..MMBxx entries')
+            raise ValueError('MOSS Control block weights require finite nonnegative MMB00..MMBxx or GLOBAL entries')
         control=MossImageControl.load(path,model.config,topology=getattr(model,'_residual_unet_spec',None),codec_geometry=codec_contract(model)).requires_grad_(False).eval()
+        from .control_global import bind
+        bind(control,model)
         if record.get('required_conditioning_mode') not in (None,control.conditioning_mode):
             raise ValueError('MOSS Control conditioning mode does not match the automatic canvas input')
         gate=record.get('spatial_gate')
@@ -42,7 +44,7 @@ def prepare(model,records,configs,*,height,width,batch):
             gate=gate[None,None]
         pixels=condition_pixels(image,control,height=height,width=width)
         images.append(pixels.repeat(batch,1,1,1))
-        entries.append(dict(control=control,strength=strength,start=start,end=end,spatial_gate=gate,weights={labels[key]:value for key,value in weights.items()}))
+        entries.append(dict(control=control,strength=strength,start=start,end=end,spatial_gate=gate,global_weight=weights.get('GLOBAL',1.),weights={labels[key]:value for key,value in weights.items() if key!='GLOBAL'}))
         metadata.append(dict(path=str(path.resolve()),sha256=file_digest(path),format=control.artifact_format,strength=strength,
             start_step=start,end_step=end,layer_weights=weights,topology=control.topology,codec_geometry=control.codec_geometry,
             conditioning_mode=control.conditioning_mode,input_channels=control.input_channels))

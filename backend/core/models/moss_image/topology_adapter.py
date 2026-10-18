@@ -137,6 +137,8 @@ def load_session(session,configs,model,component,extra_components=()):
     for file in files:
         if KEY in file.metadata:
             _,file.tensors=split(file.tensors,file.metadata)
+            from .control_global import strip_text_metadata
+            file.metadata=strip_text_metadata(file.metadata)
     from .lora import declared_paths
     if not any(item.name=='text_encoder' and item.module is not None and item.enabled for item in extra_components):
         if any(file.apply_to_text_encoder and any(path.startswith('text_encoder.') for path in declared_paths(file.tensors)) for file in files):

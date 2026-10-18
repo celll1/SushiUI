@@ -319,15 +319,7 @@ class ControlNetManager:
         except (OSError,ValueError,KeyError):return None
 
     def get_controlnet_layers(self, controlnet_path: str) -> List[str]:
-        """Get layer structure for a ControlNet model
-
-        ControlNet uses Zero Convolution and has:
-        - down_blocks (IN00-IN11): Input blocks
-        - mid_block (MID): Middle block
-        - NO up_blocks: ControlNet doesn't have output blocks (zero convolution ends at mid)
-
-        Returns list like: ['IN00', 'IN01', ..., 'IN11', 'MID']
-        """
+        """Return native MOSS block/summary or standard ControlNet port labels."""
         full_path = self._resolve_controlnet_path(controlnet_path)
 
         if full_path is None:
@@ -336,7 +328,10 @@ class ControlNetManager:
 
         try:
             native=self.get_moss_control_config(controlnet_path)
-            if native is not None:return [f'MMB{index:02d}' for index in range(native['num_layers'])]
+            if native is not None:
+                from safetensors import safe_open
+                with safe_open(str(full_path),framework='pt',device='cpu') as handle:has_global='moss_control_global' in (handle.metadata() or {})
+                return [f'MMB{index:02d}' for index in range(native['num_layers'])]+(['GLOBAL'] if has_global else [])
             # Standard ControlNet has 12 input blocks + 1 middle block
             # IN00-IN11 correspond to down_blocks.0-11
             # MID corresponds to mid_block

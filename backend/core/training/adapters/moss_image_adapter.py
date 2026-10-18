@@ -68,7 +68,7 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
         from core.models.moss_image.text_adapters import ownership
         from api.param_defaults import TRAINING_DEFAULTS
         from core.models.moss_image.partition_global import payload_metadata
-        global_metadata=payload_metadata(self.trainer)
+        global_metadata=payload_metadata(self.trainer) if 'moss_partition_global_adapter' in lora_layers else {}
         text=bool(getattr(self.trainer,'train_text_encoder',self.trainer.config.get('train_text_encoder',TRAINING_DEFAULTS['train_text_encoder'])))
         dit=any(self.lora_components.get(name) in (LORA_COMPONENT_UNET,LORA_COMPONENT_ADAPTER) for name in lora_layers)
         return {**(model_topology_metadata(self.trainer.transformer) if dit else {}),RETIRED:json.dumps(retired(self.trainer.transformer) if dit else []),

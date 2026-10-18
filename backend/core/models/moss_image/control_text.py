@@ -156,7 +156,9 @@ def inherit_frozen(adapter,path,text,metadata,*,resuming):
     try:
         files=session.parse([dict(path=str(path),apply_to_unet=False)])
         saved={key:value.detach().cpu().clone() for key,value in text.items()}
-        for file in files:file.tensors=saved
+        from .control_global import strip_text_metadata
+        for file in files:
+            file.tensors=saved;file.metadata=strip_text_metadata(file.metadata)
         session.load(files,[component(owner.text_encoder)])
         owner.text_encoder.requires_grad_(False).eval()
     except BaseException:

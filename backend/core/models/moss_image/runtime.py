@@ -21,7 +21,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
     from .partition_global import describe as describe_global,record_application
     if receipt is not None:
         receipt.pop('global_summary',None)
-        global_record=describe_global(model)
+        global_record=describe_global(model,control,control_strength)
         if global_record is not None:receipt['global_summary']=global_record
     from .sampling import validate_sampling,prepare_schedule,make_solver,schedule_start
     sampler=D['sampler'] if sampler is None else sampler
@@ -92,7 +92,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
             nonlocal evaluations
             value,actual=caches.predict((role,stage,tuple(skips),paired),sigma,forward)
             evaluations+=int(actual)
-            if receipt is not None and actual:record_application(model,receipt.get('global_summary'))
+            if receipt is not None and actual:record_application(model,receipt.get('global_summary'),control,control_strength)
             if receipt is not None and actual and paired:receipt['nag']['paired_evaluations']+=1
             return value
         conditional=evaluate('positive',(),lambda:model(latents,time,positive,positive_mask,**control_kwargs,**nag_kwargs).sample.float(),nag_active)

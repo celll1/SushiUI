@@ -1,6 +1,7 @@
 """Native image-token Control residuals; artifacts are distinct from SD LLLite."""
 import json
 import math
+from pathlib import Path
 import torch
 from torch import nn
 from torch.nn import functional as F
@@ -65,7 +66,6 @@ class MossImageControl(nn.Module):
 
     def save(self,path,*,step=0,epoch=0,extra_metadata=None,extra_tensors=None):
         import os
-        from pathlib import Path
         from safetensors.torch import save_file
         if any(value.dtype!=torch.float32 or not torch.isfinite(value).all() for value in self.state_dict().values()):
             raise ValueError('MOSS Control artifacts require finite FP32 parameters')
@@ -74,6 +74,8 @@ class MossImageControl(nn.Module):
         if self.conditioning_mode=='outpaint':
             metadata.update(conditioning_mode=self.conditioning_mode,input_channels=str(self.input_channels),
                 moss_control_condition='crop_rgb_known_mask_v1' if self.input_channels==4 else 'crop_rgb_mask_ablation_v1')
+        from .control_global import metadata_for
+        metadata.update(metadata_for(self))
         path=Path(path);temporary=path.with_name(path.name+'.tmp')
         try:
             tensors=dict(self.state_dict())
@@ -81,6 +83,8 @@ class MossImageControl(nn.Module):
             tensors.update(extra_tensors or {})
             from .control_text import split
             split(tensors,metadata)
+            from .control_global import read
+            read(metadata,tensors,self.native_config)
             if any(not value.is_floating_point() or not torch.isfinite(value).all() for value in tensors.values()):raise ValueError('MOSS Control tensors must be finite')
             save_file({key:value.detach().cpu().contiguous() for key,value in tensors.items()},str(temporary),metadata=metadata)
             os.replace(temporary,path)
@@ -127,6 +131,14 @@ class MossImageControl(nn.Module):
         values=load_file(str(path))
         from .control_text import split
         values,_=split(values,metadata)
+        from .control_global import read
+        payload=read(metadata,values,config)
+        if payload is not None:
+            if topology is not None or codec_geometry is not None:raise ValueError('MOSS Control summaries require native topology and codec')
+            module,record=payload
+            control.add_module('moss_partition_global_adapter',module)
+            control._moss_global_source=record['source']
+            control._moss_global_artifact=Path(path).name
         first=values.get('encoder.layers.0.weight')
         if first is None or first.ndim!=4 or first.shape[1]!=control.input_channels:
             raise ValueError('MOSS Control input convolution disagrees with its conditioning declaration')

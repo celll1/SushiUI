@@ -148,10 +148,12 @@ class Execution:
         from .repa import capture
         from core.training.repa import take_repa_tap
         with partition_scope(self.model,self.trainer.config),capture(self.model,len(states),self.repa) as tap:
+            from .control_global import entries as control_entries
+            has_global=hasattr(self.model,'moss_partition_global_adapter') or getattr(self.model,'_moss_global_generation',None) or control_entries(self.control,self.model,self.strength)
             prediction=self.trainer.transformer(_crop(states,region.input),times,text,mask,
                 control=self.control,control_images=None if images is None else _crop(images,region.input,16),
                 control_strength=self.strength,partition=Coordinates(self.plan.full_height,self.plan.full_width,region.input),
-                **({} if not (hasattr(self.model,'moss_partition_global_adapter') or getattr(self.model,'_moss_global_generation',None)) else dict(full_canvas=states))).sample.float()
+                **({} if not has_global else dict(full_canvas=states))).sample.float()
         feature=take_repa_tap(self.trainer) if self.repa else prediction.new_empty(0)
         if self.repa and tap.grid!=(region.input.height,region.input.width):raise ValueError('MOSS partition REPA grid disagrees with native tokens')
         return prediction,feature

@@ -1,5 +1,7 @@
 # MOSS global-summary ReLoRA (2026-10-18)
 
+Historical ReLoRA acceptance at `d5d40b08`; subsequent Control summary support is recorded in [its audit](MOSS_IMAGE_PARTITION_GLOBAL_CONTROL_2026_10.md). Boundaries below describe that earlier commit.
+
 Native FP32 ReLoRA trains global summaries continuously alongside the existing DiT/caption/Qwen Linear adapters. Only the Linear factors merge and reinitialize. The complete summary weights and their optimizer state survive full reset and magnitude/random pruning. This extends source-bound global-summary payloads without changing their nonlinear output-difference generation semantics.
 
 | Surface | Implementation | Boundary |

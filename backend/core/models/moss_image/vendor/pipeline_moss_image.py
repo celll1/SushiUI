@@ -277,9 +277,9 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
             raise ValueError("MOSS partition forward requires native topology and codec without NAG")
         batch, _, height, width = hidden_states.shape
         from core.models.moss_image.partition_global import residual as global_residual
-        global_features=global_residual(self,hidden_states,partition,full_canvas)
         from core.models.moss_image.control import validate_control
         control_features=validate_control(self,control,control_images,control_strength,height,width,batch)
+        global_features=global_residual(self,hidden_states,partition,full_canvas,control=control,control_strength=control_strength)
         if encoder_hidden_states.ndim != 3 or encoder_hidden_states.shape[0] != batch:
             raise ValueError('encoder_hidden_states must be [B, S, text_dim].')
         mask = encoder_attention_mask

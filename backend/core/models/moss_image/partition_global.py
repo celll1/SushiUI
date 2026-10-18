@@ -21,9 +21,9 @@ def validate(config,method):
     enabled=value(config,'adapter_enabled')
     if type(enabled) is not bool:raise ValueError('MOSS global-summary enabled must be boolean')
     if not enabled:return
-    if method not in ('full_finetune','lora','relora'):raise ValueError('MOSS global-summary training currently requires Full, LoRA or ReLoRA; Control payload restoration remains pending')
+    if method not in ('full_finetune','lora','relora','controlnet'):raise ValueError('MOSS global-summary training requires Full, LoRA, ReLoRA or Control')
     from .partition import value as partition_value
-    if not partition_value(config,'training_enabled') or not config.get('train_unet',D['train_unet']):
+    if not partition_value(config,'training_enabled') or method!='controlnet' and not config.get('train_unet',D['train_unet']):
         raise ValueError('MOSS global summaries require partition training and train_unet=true')
     for name,maximum in (('rank',512),('tokens',256)):
         current=value(config,name)
@@ -112,7 +112,8 @@ def configure_training(trainer):
     if not value(trainer.config,'adapter_enabled'):
         if existing is not None:raise ValueError('MOSS checkpoint contains global summaries but training disabled them')
         return
-    validate(trainer.config,'full_finetune')
+    control=any(cls.__name__=='ControlNetTrainer' for cls in type(trainer).__mro__)
+    validate(trainer.config,'controlnet' if control else 'full_finetune')
     if not hasattr(model,'_moss_global_source_identity'):model._moss_global_source_identity=identity(existing)
     rank,tokens=value(trainer.config,'rank'),value(trainer.config,'tokens')
     if existing is not None:
@@ -127,9 +128,10 @@ def preflight_source(config,metadata,shape):
         raise ValueError('MOSS saved global summaries require matching enabled training dimensions')
 
 
-def residual(model,latents,coordinates=None,full_canvas=None):
+def residual(model,latents,coordinates=None,full_canvas=None,*,control=None,control_strength=1.):
     adapter=getattr(model,NAME,None)
-    entries=getattr(model,'_moss_global_generation',[])
+    from .control_global import entries as control_entries
+    entries=[*getattr(model,'_moss_global_generation',[]),*control_entries(control,model,control_strength)]
     active=[entry for entry in entries if entry['active']()]
     geometry=adapter if adapter is not None else active[0]['module'] if active else None
     if geometry is None:
@@ -150,7 +152,14 @@ def residual(model,latents,coordinates=None,full_canvas=None):
     result=base
     for entry in active:
         trained=entry['module'].to(device=canvas.device)(canvas,box)
+        # Avoid unit-strength cancellation before quantized projections.
+        if len(active)==1 and entry['strength']==1. and entry.get('gate') is None:return trained
         delta=trained if base is None else trained-base
+        gate=entry.get('gate')
+        if gate is not None:
+            gate=torch.nn.functional.interpolate(gate.to(device=canvas.device,dtype=torch.float32),size=canvas.shape[-2:],mode='area')
+            if box is not None:gate=gate[...,box.top:box.bottom,box.left:box.right]
+            delta=delta*gate.flatten(2).transpose(1,2)
         delta=delta*entry['strength']
         result=delta if result is None else result+delta
     return result
@@ -271,8 +280,9 @@ class GenerationTransaction:
         self.installed=False
 
 
-def describe(model):
-    adapter=getattr(model,NAME,None);entries=getattr(model,'_moss_global_generation',[])
+def describe(model,control=None,control_strength=1.):
+    from .control_global import entries as control_entries
+    adapter=getattr(model,NAME,None);entries=[*getattr(model,'_moss_global_generation',[]),*control_entries(control,model,control_strength)]
     if adapter is None and not entries:return None
     record=dict(declaration=None if adapter is None else adapter.declaration(),applied=False)
     if entries:record['adapters']=[dict(artifact=entry['file'].name,strength=entry['strength'],source=entry['source'],
@@ -280,8 +290,10 @@ def describe(model):
     return record
 
 
-def record_application(model,record):
+def record_application(model,record,control=None,control_strength=1.):
     if record is None:return
     if getattr(model,NAME,None) is not None:record['applied']=True
-    for entry,reported in zip(getattr(model,'_moss_global_generation',[]),record.get('adapters',[])):
+    from .control_global import entries as control_entries
+    entries=[*getattr(model,'_moss_global_generation',[]),*control_entries(control,model,control_strength)]
+    for entry,reported in zip(entries,record.get('adapters',[])):
         if entry['active']():reported['applied']=record['applied']=True

@@ -138,12 +138,10 @@ function ControlNetLayerWeights({ controlnetPath, weights, onChange, disabled, l
   }
 
   return (
-    <LayerWeightGraph
-      layers={layers}
-      weights={weights}
-      onChange={onChange}
-      disabled={disabled}
-    />
+    <>
+      <LayerWeightGraph layers={layers} weights={weights} onChange={onChange} disabled={disabled} />
+      {layers.includes("GLOBAL") && <p className="mt-2 text-xs text-gray-400">GLOBAL adjusts the MOSS summary difference; Control strength, step range and spatial mask also apply.</p>}
+    </>
   );
 }
 

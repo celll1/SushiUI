@@ -32,7 +32,7 @@ export default function DanbooruAugmentationSection({
       <p className="text-xs text-gray-500">
         Fetch extra training images from Danbooru during training and inject them as samples
         (interrupt-batch). No vocabulary expansion. {journaledCrops
-          ? "MOSS epoch crops encode latents on the fly. Ready images are captured during epoch planning; later arrivals wait for a later epoch. Compressed source images and epoch plans are saved with the run for replay. Keep the .moss-online folder when moving training checkpoints. Past entries follow checkpoint retention; unrecorded future epochs collect new images. Control needs generated conditions or outpaint. Resolution warmup and concept ordering are currently unavailable with online crops."
+          ? "MOSS epoch crops encode latents on the fly. Ready images are captured during epoch planning; later arrivals wait for a later epoch. Compressed source images and epoch plans are saved with the run for replay. Keep the .moss-online folder when moving training checkpoints. Past entries follow checkpoint retention; unrecorded future epochs collect new images. Control needs generated conditions or outpaint. Resolution warmup counts recorded complete-epoch batches; future step totals are estimates until collection. Concept ordering is currently unavailable with online crops."
           : "Requires Latent Encoding Mode swap_onthefly or onthefly_gpu."}
       </p>
 

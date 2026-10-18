@@ -29203,8 +29203,10 @@ components:
             Priority entries/repetition retain crop plans with exact per-epoch batch
             counts. Resolution curriculum uses warmup/normal crop grids and cumulative
             actual warmup counts; the effective schedule binds continuation. Online
-            injection without curriculum uses durable epoch journals. Online plus
-            concept ordering or curriculum remains unsupported. MOSS does not consume SDXL time_ids.
+            injection uses durable epoch journals. With online curriculum, recorded
+            ordinary plus injected batches determine the next complete-epoch switch;
+            future totals estimate ordinary batches until collection. Online plus
+            concept ordering remains unsupported. MOSS does not consume SDXL time_ids.
         crop_full_image_prob:
           type: 'number'
           default: 0.7
@@ -29870,7 +29872,9 @@ components:
             warmup (feature inert even if enabled). MOSS crop and concept schedules use cumulative
             actual warmup batches times multi_noise_timesteps, including priority
             repetition or concept sample multipliers/replay; gradient accumulation
-            does not redefine this step unit.
+            does not redefine this step unit. With MOSS online epoch crops, recorded
+            injected batches also count. Future epoch totals are ordinary-only estimates
+            until images are collected and the observed schedule reanchors them.
         res_curriculum_warmup_scale:
           type: 'number'
           default: 0.5
@@ -29889,8 +29893,9 @@ components:
             source objects and complete epoch batch journals under the run output for
             exact recorded-epoch continuation. Keep that journal directory when moving
             checkpoints. Unrecorded future epochs collect fresh inputs. MOSS Control with epoch crops
-            requires CPU condition_preprocessors or outpaint. Concept ordering and
-            resolution curriculum with online crops remain unsupported.
+            requires CPU condition_preprocessors or outpaint. Resolution curriculum
+            uses recorded complete-epoch batch counts and matching checkpoint proof.
+            Concept ordering with online crops remains unsupported.
         danbooru_aug_queries:
           type: 'string'
           default: ''

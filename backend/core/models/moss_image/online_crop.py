@@ -24,11 +24,13 @@ def policy(config):
     if type(interval) is not int or interval<1:raise ValueError('MOSS online injection interval must be a positive integer')
     if isinstance(ratio,bool) or not isinstance(ratio,(int,float)) or not math.isfinite(ratio) or ratio<=0:
         raise ValueError('MOSS online injection ratio must be finite and positive')
-    if config.get('res_curriculum_enable',D['res_curriculum_enable']):
-        raise ValueError('MOSS online crops do not yet support dynamic resolution curriculum')
     values={key:config.get(key,value) for key,value in D.items() if key.startswith(('danbooru_aug_','danbooru_quality_tag_','danbooru_speed_'))}
     json.dumps(values,allow_nan=False)
-    return dict(format=FORMAT,options=values,source='owned-compressed-objects',future_epochs='collect-unrecorded',crop_identity='post-and-content')
+    value=dict(format=FORMAT,options=values,source='owned-compressed-objects',future_epochs='collect-unrecorded',crop_identity='post-and-content')
+    from .curriculum_crop import settings
+    curriculum=settings(config)
+    if curriculum is not None:value['resolution_curriculum']=dict(format='moss-online-crop-curriculum-v1',options=curriculum)
+    return value
 
 
 def identity(item):return item.get('_moss_online_identity',item['image_path'])
@@ -130,10 +132,7 @@ def _read(trainer,ref,epoch):
     return value
 
 
-def prepare_epoch(trainer,batches,datasets,epoch):
-    active=policy(trainer.config)
-    if active is None:return batches
-    base=_base_records(batches);base_sha=digest(encoded(base))
+def recorded_epoch(trainer,epoch):
     folder=root(trainer)
     resume=getattr(trainer,'_moss_online_resume_ref',None)
     current=getattr(trainer,'_moss_online_ref',None)
@@ -144,8 +143,16 @@ def prepare_epoch(trainer,batches,datasets,epoch):
         if not getattr(trainer,'_loaded_checkpoint_path',None) or len(existing)!=1:
             raise ValueError('MOSS online epoch already exists or is ambiguous')
         ref=dict(file=existing[0].name,sha256=existing[0].stem.rsplit('-',1)[-1],epoch=epoch)
+    return ref,_read(trainer,ref,epoch) if ref is not None else None
+
+
+def prepare_epoch(trainer,batches,datasets,epoch):
+    active=policy(trainer.config)
+    if active is None:return batches
+    base=_base_records(batches);base_sha=digest(encoded(base))
+    folder=root(trainer)
+    ref,value=recorded_epoch(trainer,epoch)
     if ref is not None:
-        value=_read(trainer,ref,epoch)
         if value.get('policy')!=active or value.get('base_sha256')!=base_sha:
             raise ValueError('MOSS online base batches or injection policy changed')
     else:
@@ -163,10 +170,12 @@ def prepare_epoch(trainer,batches,datasets,epoch):
                 if (spec['bucket_w'],spec['bucket_h']) not in trainer._unfittable_buckets:
                     groups[spec['bucket_w'],spec['bucket_h']].append(row)
             schedule.extend(groups.values());injected+=len(groups)
-        previous=getattr(trainer,'_moss_online_ref',None) or {}
+        previous=getattr(trainer,'_moss_online_ref',None) or getattr(trainer,'_moss_online_resume_ref',None) or {}
         prior=previous.get('prefix_injected_batches',0) if previous.get('epoch',-1)<epoch else 0
         value=dict(format=FORMAT,epoch=epoch,policy=active,base_sha256=base_sha,base_batches=len(base),prior_injected_batches=prior,
             injected_batches=injected,batches=schedule)
+        state=getattr(trainer.crop_planner,'online_state',None)
+        if callable(state):value['curriculum']=state(epoch,len(base))
         data=encoded(value);sha=digest(data);name=f'epoch-{epoch:06d}-{sha}.json';atomic(folder/name,data)
         ref=dict(file=name,sha256=sha,epoch=epoch)
     lookup={(str(dataset.unique_id),item['image_path']):(item,dataset) for batch in batches for item,dataset in batch}
@@ -184,6 +193,9 @@ def prepare_epoch(trainer,batches,datasets,epoch):
             raise ValueError('MOSS online batches must contain one physical crop geometry')
         result.append(members)
     trainer._moss_online_ref=dict(ref,base_batches=value['base_batches'],total_batches=len(result),injected_batches=value['injected_batches'],prefix_injected_batches=value['prior_injected_batches']+value['injected_batches'])
+    finish=getattr(trainer.crop_planner,'finish_online_epoch',None)
+    if callable(finish):
+        finish(trainer,value);trainer._moss_online_ref['curriculum']=value['curriculum']
     prune(trainer,epoch)
     return result
 
@@ -215,6 +227,9 @@ def queue(trainer,value):
         if not isinstance(ref,dict) or type(ref.get('epoch')) is not int:raise ValueError('Invalid MOSS online epoch runtime reference')
         data=_read(trainer,ref,ref['epoch'])
         if data.get('policy')!=policy(trainer.config):raise ValueError('MOSS online runtime policy differs')
+        if ref.get('curriculum')!=data.get('curriculum'):raise ValueError('MOSS online runtime curriculum reference differs')
+        validate=getattr(trainer.crop_planner,'validate_online_journal',None)
+        if callable(validate):validate(data)
         expected=data['prior_injected_batches']+data['injected_batches']
         if ref.get('prefix_injected_batches')!=expected:raise ValueError('MOSS online runtime batch count differs')
     trainer._moss_online_resume_ref=ref

@@ -228,9 +228,9 @@
         "backend/core/training/base_trainer.py:17410",
         "backend/core/training/base_trainer.py:17413",
         "backend/core/training/base_trainer.py:17435",
-        "backend/core/training/base_trainer.py:21447",
-        "backend/core/training/base_trainer.py:21574",
-        "backend/core/training/base_trainer.py:21642",
+        "backend/core/training/base_trainer.py:21451",
+        "backend/core/training/base_trainer.py:21578",
+        "backend/core/training/base_trainer.py:21646",
         "backend/core/training/base_trainer.py:3142",
         "backend/core/training/train_runner.py:3008",
         "backend/core/training/train_runner.py:3706",
@@ -617,10 +617,10 @@
       "status": "conditional_learning_rates",
       "assessment": "MOSS Full/LoRA/Control actual update rates match independent nine-schedule/depth oracles; ReLoRA retains its merge restart curve and explicitly ignores per-group replacement. Component fallback and explicit-zero behavior, packed U-Net/global-summary/live-Qwen pending continuation, and component-preserving grouped Control are CPU exercised. Native Control blocks now share matching DiT depths; the shared encoder remains unscaled. Active Control depth policy/factor bind exact continuation and older unmapped states refuse. Public create/edit/YAML and schema-owned LR UI defaults/drafts are checked. The form rejects incomplete base/component rates, preserves overrides on default arrival, exposes MOSS caption/Control schedules and detailed controls for component overrides, and draws deduplicated server-sampled component curves with stale-response guards; see MOSS_IMAGE_LR_UI_2026_10.md. GPU numerics/quality and remaining optimizer/runtime-command cross-products pending; see MOSS_IMAGE_LEARNING_RATES_2026_10.md.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:22651",
-        "backend/core/training/base_trainer.py:22700",
-        "backend/core/training/base_trainer.py:22766",
-        "backend/core/training/base_trainer.py:22873",
+        "backend/core/training/base_trainer.py:22655",
+        "backend/core/training/base_trainer.py:22704",
+        "backend/core/training/base_trainer.py:22770",
+        "backend/core/training/base_trainer.py:22877",
         "backend/core/training/training_config.py:1282",
         "backend/core/training/training_config.py:1565",
         "backend/core/training/training_config.py:1597",
@@ -839,7 +839,7 @@
         "backend/core/training/base_trainer.py:10461",
         "backend/core/training/base_trainer.py:1774",
         "backend/core/training/base_trainer.py:1782",
-        "backend/core/training/base_trainer.py:22087",
+        "backend/core/training/base_trainer.py:22091",
         "backend/core/training/base_trainer.py:3095",
         "backend/core/training/base_trainer.py:351",
         "backend/core/training/base_trainer.py:6345",
@@ -1280,7 +1280,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:285",
         "backend/core/training/base_trainer.py:15903",
-        "backend/core/training/base_trainer.py:21441",
+        "backend/core/training/base_trainer.py:21445",
         "backend/core/training/train_runner.py:1723",
         "backend/core/training/train_runner.py:2986",
         "backend/core/training/train_runner.py:3662",
@@ -1422,7 +1422,7 @@
         "backend/core/models/moss_image/training_options.py:206",
         "backend/core/training/base_trainer.py:13706",
         "backend/core/training/base_trainer.py:15906",
-        "backend/core/training/base_trainer.py:21445",
+        "backend/core/training/base_trainer.py:21449",
         "backend/core/training/train_runner.py:2990",
         "backend/core/training/train_runner.py:3703",
         "backend/core/training/train_runner.py:4130",
@@ -1728,7 +1728,7 @@
         "backend/core/training/base_trainer.py:13866",
         "backend/core/training/base_trainer.py:14370",
         "backend/core/training/base_trainer.py:15942",
-        "backend/core/training/base_trainer.py:21697",
+        "backend/core/training/base_trainer.py:21701",
         "backend/core/training/train_runner.py:3671",
         "backend/core/training/train_runner.py:4100",
         "backend/core/training/train_runner.py:4579",
@@ -1914,7 +1914,7 @@
       "parameter": "crop_augment_enable",
       "default": false,
       "status": "conditional_epoch_crop",
-      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA/Control; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control paired maps, detector inputs/cache and outpaint known pixels align to the target crop; native/packed parent-hybrid actual mode-specific pending continuation is CPU verified. Priority entry/repetition and ordinary batches preserve epoch crop plans, metadata and exact batch counts with effective-policy continuation; see MOSS_IMAGE_PRIORITY_CROP_2026_10.md. Resolution curriculum uses two crop grids and exact warmup counts; see MOSS_IMAGE_CURRICULUM_CROP_2026_10.md. Selected inherited calibrated-codec/REPA/MSE combinations now have CPU continuation and artifact-generation acceptance; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Online injection has bounded journaled epoch-plan support; see MOSS_IMAGE_ONLINE_CROP_2026_10.md. Concept/online and curriculum/online remain refused; other combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md and MOSS_IMAGE_CONTROL_CROP_2026_10.md.",
+      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA/Control; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control paired maps, detector inputs/cache and outpaint known pixels align to the target crop; native/packed parent-hybrid actual mode-specific pending continuation is CPU verified. Priority entry/repetition and ordinary batches preserve epoch crop plans, metadata and exact batch counts with effective-policy continuation; see MOSS_IMAGE_PRIORITY_CROP_2026_10.md. Resolution curriculum uses two crop grids and exact warmup counts; see MOSS_IMAGE_CURRICULUM_CROP_2026_10.md. Selected inherited calibrated-codec/REPA/MSE combinations now have CPU continuation and artifact-generation acceptance; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Online injection has bounded journaled epoch-plan support; see MOSS_IMAGE_ONLINE_CROP_2026_10.md. Concept/online remains refused; online curriculum has bounded recorded-count support in MOSS_IMAGE_ONLINE_CURRICULUM_2026_10.md; other combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md and MOSS_IMAGE_CONTROL_CROP_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/crop_augmentation.py:11",
         "backend/core/models/moss_image/crop_augmentation.py:5",
@@ -1929,7 +1929,7 @@
       "parameter": "crop_full_image_prob",
       "default": 0.7,
       "status": "conditional_epoch_crop",
-      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA/Control; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control paired maps, detector inputs/cache and outpaint known pixels align to the target crop; native/packed parent-hybrid actual mode-specific pending continuation is CPU verified. Priority entry/repetition and ordinary batches preserve epoch crop plans, metadata and exact batch counts with effective-policy continuation; see MOSS_IMAGE_PRIORITY_CROP_2026_10.md. Resolution curriculum uses two crop grids and exact warmup counts; see MOSS_IMAGE_CURRICULUM_CROP_2026_10.md. Selected inherited calibrated-codec/REPA/MSE combinations now have CPU continuation and artifact-generation acceptance; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Online injection has bounded journaled epoch-plan support; see MOSS_IMAGE_ONLINE_CROP_2026_10.md. Concept/online and curriculum/online remain refused; other combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md and MOSS_IMAGE_CONTROL_CROP_2026_10.md.",
+      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA/Control; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control paired maps, detector inputs/cache and outpaint known pixels align to the target crop; native/packed parent-hybrid actual mode-specific pending continuation is CPU verified. Priority entry/repetition and ordinary batches preserve epoch crop plans, metadata and exact batch counts with effective-policy continuation; see MOSS_IMAGE_PRIORITY_CROP_2026_10.md. Resolution curriculum uses two crop grids and exact warmup counts; see MOSS_IMAGE_CURRICULUM_CROP_2026_10.md. Selected inherited calibrated-codec/REPA/MSE combinations now have CPU continuation and artifact-generation acceptance; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Online injection has bounded journaled epoch-plan support; see MOSS_IMAGE_ONLINE_CROP_2026_10.md. Concept/online remains refused; online curriculum has bounded recorded-count support in MOSS_IMAGE_ONLINE_CURRICULUM_2026_10.md; other combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md and MOSS_IMAGE_CONTROL_CROP_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/crop_augmentation.py:22",
         "backend/core/models/moss_image/crop_augmentation.py:5",
@@ -1940,7 +1940,7 @@
       "parameter": "crop_max_bucket_prob",
       "default": 0.7,
       "status": "conditional_epoch_crop",
-      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA/Control; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control paired maps, detector inputs/cache and outpaint known pixels align to the target crop; native/packed parent-hybrid actual mode-specific pending continuation is CPU verified. Priority entry/repetition and ordinary batches preserve epoch crop plans, metadata and exact batch counts with effective-policy continuation; see MOSS_IMAGE_PRIORITY_CROP_2026_10.md. Resolution curriculum uses two crop grids and exact warmup counts; see MOSS_IMAGE_CURRICULUM_CROP_2026_10.md. Selected inherited calibrated-codec/REPA/MSE combinations now have CPU continuation and artifact-generation acceptance; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Online injection has bounded journaled epoch-plan support; see MOSS_IMAGE_ONLINE_CROP_2026_10.md. Concept/online and curriculum/online remain refused; other combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md and MOSS_IMAGE_CONTROL_CROP_2026_10.md.",
+      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA/Control; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control paired maps, detector inputs/cache and outpaint known pixels align to the target crop; native/packed parent-hybrid actual mode-specific pending continuation is CPU verified. Priority entry/repetition and ordinary batches preserve epoch crop plans, metadata and exact batch counts with effective-policy continuation; see MOSS_IMAGE_PRIORITY_CROP_2026_10.md. Resolution curriculum uses two crop grids and exact warmup counts; see MOSS_IMAGE_CURRICULUM_CROP_2026_10.md. Selected inherited calibrated-codec/REPA/MSE combinations now have CPU continuation and artifact-generation acceptance; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Online injection has bounded journaled epoch-plan support; see MOSS_IMAGE_ONLINE_CROP_2026_10.md. Concept/online remains refused; online curriculum has bounded recorded-count support in MOSS_IMAGE_ONLINE_CURRICULUM_2026_10.md; other combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md and MOSS_IMAGE_CONTROL_CROP_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/crop_augmentation.py:22",
         "backend/core/models/moss_image/crop_augmentation.py:5",
@@ -1951,7 +1951,7 @@
       "parameter": "crop_min_area_ratio",
       "default": 0.25,
       "status": "conditional_epoch_crop",
-      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA/Control; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control paired maps, detector inputs/cache and outpaint known pixels align to the target crop; native/packed parent-hybrid actual mode-specific pending continuation is CPU verified. Priority entry/repetition and ordinary batches preserve epoch crop plans, metadata and exact batch counts with effective-policy continuation; see MOSS_IMAGE_PRIORITY_CROP_2026_10.md. Resolution curriculum uses two crop grids and exact warmup counts; see MOSS_IMAGE_CURRICULUM_CROP_2026_10.md. Selected inherited calibrated-codec/REPA/MSE combinations now have CPU continuation and artifact-generation acceptance; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Online injection has bounded journaled epoch-plan support; see MOSS_IMAGE_ONLINE_CROP_2026_10.md. Concept/online and curriculum/online remain refused; other combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md and MOSS_IMAGE_CONTROL_CROP_2026_10.md.",
+      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA/Control; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control paired maps, detector inputs/cache and outpaint known pixels align to the target crop; native/packed parent-hybrid actual mode-specific pending continuation is CPU verified. Priority entry/repetition and ordinary batches preserve epoch crop plans, metadata and exact batch counts with effective-policy continuation; see MOSS_IMAGE_PRIORITY_CROP_2026_10.md. Resolution curriculum uses two crop grids and exact warmup counts; see MOSS_IMAGE_CURRICULUM_CROP_2026_10.md. Selected inherited calibrated-codec/REPA/MSE combinations now have CPU continuation and artifact-generation acceptance; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Online injection has bounded journaled epoch-plan support; see MOSS_IMAGE_ONLINE_CROP_2026_10.md. Concept/online remains refused; online curriculum has bounded recorded-count support in MOSS_IMAGE_ONLINE_CURRICULUM_2026_10.md; other combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md and MOSS_IMAGE_CONTROL_CROP_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/crop_augmentation.py:22",
         "backend/core/models/moss_image/crop_augmentation.py:24",
@@ -1964,7 +1964,7 @@
       "parameter": "crop_min_short_side_px",
       "default": 512,
       "status": "conditional_epoch_crop",
-      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA/Control; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control paired maps, detector inputs/cache and outpaint known pixels align to the target crop; native/packed parent-hybrid actual mode-specific pending continuation is CPU verified. Priority entry/repetition and ordinary batches preserve epoch crop plans, metadata and exact batch counts with effective-policy continuation; see MOSS_IMAGE_PRIORITY_CROP_2026_10.md. Resolution curriculum uses two crop grids and exact warmup counts; see MOSS_IMAGE_CURRICULUM_CROP_2026_10.md. Selected inherited calibrated-codec/REPA/MSE combinations now have CPU continuation and artifact-generation acceptance; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Online injection has bounded journaled epoch-plan support; see MOSS_IMAGE_ONLINE_CROP_2026_10.md. Concept/online and curriculum/online remain refused; other combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md and MOSS_IMAGE_CONTROL_CROP_2026_10.md.",
+      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA/Control; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control paired maps, detector inputs/cache and outpaint known pixels align to the target crop; native/packed parent-hybrid actual mode-specific pending continuation is CPU verified. Priority entry/repetition and ordinary batches preserve epoch crop plans, metadata and exact batch counts with effective-policy continuation; see MOSS_IMAGE_PRIORITY_CROP_2026_10.md. Resolution curriculum uses two crop grids and exact warmup counts; see MOSS_IMAGE_CURRICULUM_CROP_2026_10.md. Selected inherited calibrated-codec/REPA/MSE combinations now have CPU continuation and artifact-generation acceptance; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Online injection has bounded journaled epoch-plan support; see MOSS_IMAGE_ONLINE_CROP_2026_10.md. Concept/online remains refused; online curriculum has bounded recorded-count support in MOSS_IMAGE_ONLINE_CURRICULUM_2026_10.md; other combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md and MOSS_IMAGE_CONTROL_CROP_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/crop_augmentation.py:26",
         "backend/core/models/moss_image/crop_augmentation.py:6",
@@ -1975,7 +1975,7 @@
       "parameter": "crop_aspect_mode",
       "default": "source",
       "status": "conditional_epoch_crop",
-      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA/Control; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control paired maps, detector inputs/cache and outpaint known pixels align to the target crop; native/packed parent-hybrid actual mode-specific pending continuation is CPU verified. Priority entry/repetition and ordinary batches preserve epoch crop plans, metadata and exact batch counts with effective-policy continuation; see MOSS_IMAGE_PRIORITY_CROP_2026_10.md. Resolution curriculum uses two crop grids and exact warmup counts; see MOSS_IMAGE_CURRICULUM_CROP_2026_10.md. Selected inherited calibrated-codec/REPA/MSE combinations now have CPU continuation and artifact-generation acceptance; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Online injection has bounded journaled epoch-plan support; see MOSS_IMAGE_ONLINE_CROP_2026_10.md. Concept/online and curriculum/online remain refused; other combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md and MOSS_IMAGE_CONTROL_CROP_2026_10.md.",
+      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA/Control; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control paired maps, detector inputs/cache and outpaint known pixels align to the target crop; native/packed parent-hybrid actual mode-specific pending continuation is CPU verified. Priority entry/repetition and ordinary batches preserve epoch crop plans, metadata and exact batch counts with effective-policy continuation; see MOSS_IMAGE_PRIORITY_CROP_2026_10.md. Resolution curriculum uses two crop grids and exact warmup counts; see MOSS_IMAGE_CURRICULUM_CROP_2026_10.md. Selected inherited calibrated-codec/REPA/MSE combinations now have CPU continuation and artifact-generation acceptance; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Online injection has bounded journaled epoch-plan support; see MOSS_IMAGE_ONLINE_CROP_2026_10.md. Concept/online remains refused; online curriculum has bounded recorded-count support in MOSS_IMAGE_ONLINE_CURRICULUM_2026_10.md; other combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md and MOSS_IMAGE_CONTROL_CROP_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/crop_augmentation.py:28",
         "backend/core/models/moss_image/crop_augmentation.py:6",
@@ -1986,7 +1986,7 @@
       "parameter": "crop_position_mode",
       "default": "random",
       "status": "conditional_epoch_crop",
-      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA/Control; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control paired maps, detector inputs/cache and outpaint known pixels align to the target crop; native/packed parent-hybrid actual mode-specific pending continuation is CPU verified. Priority entry/repetition and ordinary batches preserve epoch crop plans, metadata and exact batch counts with effective-policy continuation; see MOSS_IMAGE_PRIORITY_CROP_2026_10.md. Resolution curriculum uses two crop grids and exact warmup counts; see MOSS_IMAGE_CURRICULUM_CROP_2026_10.md. Selected inherited calibrated-codec/REPA/MSE combinations now have CPU continuation and artifact-generation acceptance; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Online injection has bounded journaled epoch-plan support; see MOSS_IMAGE_ONLINE_CROP_2026_10.md. Concept/online and curriculum/online remain refused; other combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md and MOSS_IMAGE_CONTROL_CROP_2026_10.md.",
+      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA/Control; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control paired maps, detector inputs/cache and outpaint known pixels align to the target crop; native/packed parent-hybrid actual mode-specific pending continuation is CPU verified. Priority entry/repetition and ordinary batches preserve epoch crop plans, metadata and exact batch counts with effective-policy continuation; see MOSS_IMAGE_PRIORITY_CROP_2026_10.md. Resolution curriculum uses two crop grids and exact warmup counts; see MOSS_IMAGE_CURRICULUM_CROP_2026_10.md. Selected inherited calibrated-codec/REPA/MSE combinations now have CPU continuation and artifact-generation acceptance; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Online injection has bounded journaled epoch-plan support; see MOSS_IMAGE_ONLINE_CROP_2026_10.md. Concept/online remains refused; online curriculum has bounded recorded-count support in MOSS_IMAGE_ONLINE_CURRICULUM_2026_10.md; other combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md and MOSS_IMAGE_CONTROL_CROP_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/crop_augmentation.py:28",
         "backend/core/models/moss_image/crop_augmentation.py:6",
@@ -1997,7 +1997,7 @@
       "parameter": "crop_smaller_bucket_mode",
       "default": "base_res",
       "status": "conditional_epoch_crop",
-      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA/Control; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control paired maps, detector inputs/cache and outpaint known pixels align to the target crop; native/packed parent-hybrid actual mode-specific pending continuation is CPU verified. Priority entry/repetition and ordinary batches preserve epoch crop plans, metadata and exact batch counts with effective-policy continuation; see MOSS_IMAGE_PRIORITY_CROP_2026_10.md. Resolution curriculum uses two crop grids and exact warmup counts; see MOSS_IMAGE_CURRICULUM_CROP_2026_10.md. Selected inherited calibrated-codec/REPA/MSE combinations now have CPU continuation and artifact-generation acceptance; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Online injection has bounded journaled epoch-plan support; see MOSS_IMAGE_ONLINE_CROP_2026_10.md. Concept/online and curriculum/online remain refused; other combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md and MOSS_IMAGE_CONTROL_CROP_2026_10.md.",
+      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA/Control; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control paired maps, detector inputs/cache and outpaint known pixels align to the target crop; native/packed parent-hybrid actual mode-specific pending continuation is CPU verified. Priority entry/repetition and ordinary batches preserve epoch crop plans, metadata and exact batch counts with effective-policy continuation; see MOSS_IMAGE_PRIORITY_CROP_2026_10.md. Resolution curriculum uses two crop grids and exact warmup counts; see MOSS_IMAGE_CURRICULUM_CROP_2026_10.md. Selected inherited calibrated-codec/REPA/MSE combinations now have CPU continuation and artifact-generation acceptance; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Online injection has bounded journaled epoch-plan support; see MOSS_IMAGE_ONLINE_CROP_2026_10.md. Concept/online remains refused; online curriculum has bounded recorded-count support in MOSS_IMAGE_ONLINE_CURRICULUM_2026_10.md; other combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md and MOSS_IMAGE_CONTROL_CROP_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/crop_augmentation.py:29",
         "backend/core/models/moss_image/crop_augmentation.py:6",
@@ -2011,7 +2011,7 @@
         0.9
       ],
       "status": "conditional_epoch_crop",
-      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA/Control; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control paired maps, detector inputs/cache and outpaint known pixels align to the target crop; native/packed parent-hybrid actual mode-specific pending continuation is CPU verified. Priority entry/repetition and ordinary batches preserve epoch crop plans, metadata and exact batch counts with effective-policy continuation; see MOSS_IMAGE_PRIORITY_CROP_2026_10.md. Resolution curriculum uses two crop grids and exact warmup counts; see MOSS_IMAGE_CURRICULUM_CROP_2026_10.md. Selected inherited calibrated-codec/REPA/MSE combinations now have CPU continuation and artifact-generation acceptance; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Online injection has bounded journaled epoch-plan support; see MOSS_IMAGE_ONLINE_CROP_2026_10.md. Concept/online and curriculum/online remain refused; other combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md and MOSS_IMAGE_CONTROL_CROP_2026_10.md.",
+      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA/Control; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control paired maps, detector inputs/cache and outpaint known pixels align to the target crop; native/packed parent-hybrid actual mode-specific pending continuation is CPU verified. Priority entry/repetition and ordinary batches preserve epoch crop plans, metadata and exact batch counts with effective-policy continuation; see MOSS_IMAGE_PRIORITY_CROP_2026_10.md. Resolution curriculum uses two crop grids and exact warmup counts; see MOSS_IMAGE_CURRICULUM_CROP_2026_10.md. Selected inherited calibrated-codec/REPA/MSE combinations now have CPU continuation and artifact-generation acceptance; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Online injection has bounded journaled epoch-plan support; see MOSS_IMAGE_ONLINE_CROP_2026_10.md. Concept/online remains refused; online curriculum has bounded recorded-count support in MOSS_IMAGE_ONLINE_CURRICULUM_2026_10.md; other combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md and MOSS_IMAGE_CONTROL_CROP_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/crop_augmentation.py:32",
         "backend/core/models/moss_image/crop_augmentation.py:33",
@@ -2024,7 +2024,7 @@
       "parameter": "full_crop_position_mode",
       "default": "center",
       "status": "conditional_epoch_crop",
-      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA/Control; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control paired maps, detector inputs/cache and outpaint known pixels align to the target crop; native/packed parent-hybrid actual mode-specific pending continuation is CPU verified. Priority entry/repetition and ordinary batches preserve epoch crop plans, metadata and exact batch counts with effective-policy continuation; see MOSS_IMAGE_PRIORITY_CROP_2026_10.md. Resolution curriculum uses two crop grids and exact warmup counts; see MOSS_IMAGE_CURRICULUM_CROP_2026_10.md. Selected inherited calibrated-codec/REPA/MSE combinations now have CPU continuation and artifact-generation acceptance; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Online injection has bounded journaled epoch-plan support; see MOSS_IMAGE_ONLINE_CROP_2026_10.md. Concept/online and curriculum/online remain refused; other combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md and MOSS_IMAGE_CONTROL_CROP_2026_10.md.",
+      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA/Control; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control paired maps, detector inputs/cache and outpaint known pixels align to the target crop; native/packed parent-hybrid actual mode-specific pending continuation is CPU verified. Priority entry/repetition and ordinary batches preserve epoch crop plans, metadata and exact batch counts with effective-policy continuation; see MOSS_IMAGE_PRIORITY_CROP_2026_10.md. Resolution curriculum uses two crop grids and exact warmup counts; see MOSS_IMAGE_CURRICULUM_CROP_2026_10.md. Selected inherited calibrated-codec/REPA/MSE combinations now have CPU continuation and artifact-generation acceptance; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Online injection has bounded journaled epoch-plan support; see MOSS_IMAGE_ONLINE_CROP_2026_10.md. Concept/online remains refused; online curriculum has bounded recorded-count support in MOSS_IMAGE_ONLINE_CURRICULUM_2026_10.md; other combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md and MOSS_IMAGE_CONTROL_CROP_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/crop_augmentation.py:29",
         "backend/core/models/moss_image/crop_augmentation.py:7",
@@ -2046,7 +2046,7 @@
       "parameter": "crop_plan_seed",
       "default": 0,
       "status": "conditional_epoch_crop",
-      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA/Control; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control paired maps, detector inputs/cache and outpaint known pixels align to the target crop; native/packed parent-hybrid actual mode-specific pending continuation is CPU verified. Priority entry/repetition and ordinary batches preserve epoch crop plans, metadata and exact batch counts with effective-policy continuation; see MOSS_IMAGE_PRIORITY_CROP_2026_10.md. Resolution curriculum uses two crop grids and exact warmup counts; see MOSS_IMAGE_CURRICULUM_CROP_2026_10.md. Selected inherited calibrated-codec/REPA/MSE combinations now have CPU continuation and artifact-generation acceptance; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Online injection has bounded journaled epoch-plan support; see MOSS_IMAGE_ONLINE_CROP_2026_10.md. Concept/online and curriculum/online remain refused; other combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md and MOSS_IMAGE_CONTROL_CROP_2026_10.md.",
+      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA/Control; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control paired maps, detector inputs/cache and outpaint known pixels align to the target crop; native/packed parent-hybrid actual mode-specific pending continuation is CPU verified. Priority entry/repetition and ordinary batches preserve epoch crop plans, metadata and exact batch counts with effective-policy continuation; see MOSS_IMAGE_PRIORITY_CROP_2026_10.md. Resolution curriculum uses two crop grids and exact warmup counts; see MOSS_IMAGE_CURRICULUM_CROP_2026_10.md. Selected inherited calibrated-codec/REPA/MSE combinations now have CPU continuation and artifact-generation acceptance; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Online injection has bounded journaled epoch-plan support; see MOSS_IMAGE_ONLINE_CROP_2026_10.md. Concept/online remains refused; online curriculum has bounded recorded-count support in MOSS_IMAGE_ONLINE_CURRICULUM_2026_10.md; other combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md and MOSS_IMAGE_CONTROL_CROP_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/crop_augmentation.py:26",
         "backend/core/models/moss_image/crop_augmentation.py:7",
@@ -2355,7 +2355,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:18566",
+        "backend/core/training/base_trainer.py:18570",
         "backend/core/training/train_runner.py:1573",
         "backend/core/training/train_runner.py:1584",
         "backend/core/training/training_config.py:628"
@@ -2367,7 +2367,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:18574",
+        "backend/core/training/base_trainer.py:18578",
         "backend/core/training/train_runner.py:1575",
         "backend/core/training/train_runner.py:1585",
         "backend/core/training/training_config.py:629"
@@ -2379,7 +2379,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:18592",
+        "backend/core/training/base_trainer.py:18596",
         "backend/core/training/train_runner.py:1581",
         "backend/core/training/train_runner.py:1586",
         "backend/core/training/training_config.py:629"
@@ -3772,10 +3772,9 @@
       "parameter": "res_curriculum_enable",
       "default": false,
       "status": "conditional_crop_curriculum",
-      "assessment": "MOSS epoch crops use normal/warmup grids snapped to lcm(64, actual codec/U-Net alignment). Exact complete warmup-epoch counts include priority repetition and MNT. Effective options/grids/switch boundary bind continuation; disabled recipes stay unchanged. LoRA/Full/FP32 ReLoRA/Control, native/packed parent-hybrid, pre/post-switch pending continuation, priority and outpaint paths are CPU verified. Zero/no-effect settings, UI schema defaults and public API/YAML are covered. Concept ordering composes with epoch crops or ordinary max/random/no-bucket geometry through actual focus/background/replay/multiplier counts and early saved-seed planning; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md and MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md; Selected inherited calibrated-codec/REPA/MSE crop-objective combinations are CPU verified; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Dataset rebase/schedule extension, remaining combinations and GPU quality are unaccepted. See MOSS_IMAGE_CURRICULUM_CROP_2026_10.md.",
+      "assessment": "Online epoch crops now use observed complete-epoch ordinary/injected counts with MNT, compact cumulative proof, forecast/reanchoring and pruned-history replay; see MOSS_IMAGE_ONLINE_CURRICULUM_2026_10.md. MOSS epoch crops use normal/warmup grids snapped to lcm(64, actual codec/U-Net alignment). Exact complete warmup-epoch counts include priority repetition and MNT. Effective options/grids/switch boundary bind continuation; disabled recipes stay unchanged. LoRA/Full/FP32 ReLoRA/Control, native/packed parent-hybrid, pre/post-switch pending continuation, priority and outpaint paths are CPU verified. Zero/no-effect settings, UI schema defaults and public API/YAML are covered. Concept ordering composes with epoch crops or ordinary max/random/no-bucket geometry through actual focus/background/replay/multiplier counts and early saved-seed planning; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md and MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md; Selected inherited calibrated-codec/REPA/MSE crop-objective combinations are CPU verified; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Dataset rebase/schedule extension, remaining combinations and GPU quality are unaccepted. See MOSS_IMAGE_CURRICULUM_CROP_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/curriculum_crop.py:8",
-        "backend/core/models/moss_image/online_crop.py:27",
         "backend/core/training/base_trainer.py:16162",
         "backend/core/training/base_trainer.py:16668",
         "backend/core/training/training_config.py:669"
@@ -3785,9 +3784,11 @@
       "parameter": "res_curriculum_warmup_steps",
       "default": 0,
       "status": "conditional_crop_curriculum",
-      "assessment": "MOSS epoch crops use normal/warmup grids snapped to lcm(64, actual codec/U-Net alignment). Exact complete warmup-epoch counts include priority repetition and MNT. Effective options/grids/switch boundary bind continuation; disabled recipes stay unchanged. LoRA/Full/FP32 ReLoRA/Control, native/packed parent-hybrid, pre/post-switch pending continuation, priority and outpaint paths are CPU verified. Zero/no-effect settings, UI schema defaults and public API/YAML are covered. Concept ordering composes with epoch crops or ordinary max/random/no-bucket geometry through actual focus/background/replay/multiplier counts and early saved-seed planning; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md and MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md; Selected inherited calibrated-codec/REPA/MSE crop-objective combinations are CPU verified; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Dataset rebase/schedule extension, remaining combinations and GPU quality are unaccepted. See MOSS_IMAGE_CURRICULUM_CROP_2026_10.md.",
+      "assessment": "Online epoch crops now use observed complete-epoch ordinary/injected counts with MNT, compact cumulative proof, forecast/reanchoring and pruned-history replay; see MOSS_IMAGE_ONLINE_CURRICULUM_2026_10.md. MOSS epoch crops use normal/warmup grids snapped to lcm(64, actual codec/U-Net alignment). Exact complete warmup-epoch counts include priority repetition and MNT. Effective options/grids/switch boundary bind continuation; disabled recipes stay unchanged. LoRA/Full/FP32 ReLoRA/Control, native/packed parent-hybrid, pre/post-switch pending continuation, priority and outpaint paths are CPU verified. Zero/no-effect settings, UI schema defaults and public API/YAML are covered. Concept ordering composes with epoch crops or ordinary max/random/no-bucket geometry through actual focus/background/replay/multiplier counts and early saved-seed planning; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md and MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md; Selected inherited calibrated-codec/REPA/MSE crop-objective combinations are CPU verified; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Dataset rebase/schedule extension, remaining combinations and GPU quality are unaccepted. See MOSS_IMAGE_CURRICULUM_CROP_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/curriculum_crop.py:8",
+        "backend/core/models/moss_image/online_curriculum.py:13",
+        "backend/core/models/moss_image/online_curriculum.py:22",
         "backend/core/training/base_trainer.py:16669",
         "backend/core/training/training_config.py:670"
       ]
@@ -3796,7 +3797,7 @@
       "parameter": "res_curriculum_warmup_scale",
       "default": 0.5,
       "status": "conditional_crop_curriculum",
-      "assessment": "MOSS epoch crops use normal/warmup grids snapped to lcm(64, actual codec/U-Net alignment). Exact complete warmup-epoch counts include priority repetition and MNT. Effective options/grids/switch boundary bind continuation; disabled recipes stay unchanged. LoRA/Full/FP32 ReLoRA/Control, native/packed parent-hybrid, pre/post-switch pending continuation, priority and outpaint paths are CPU verified. Zero/no-effect settings, UI schema defaults and public API/YAML are covered. Concept ordering composes with epoch crops or ordinary max/random/no-bucket geometry through actual focus/background/replay/multiplier counts and early saved-seed planning; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md and MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md; Selected inherited calibrated-codec/REPA/MSE crop-objective combinations are CPU verified; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Dataset rebase/schedule extension, remaining combinations and GPU quality are unaccepted. See MOSS_IMAGE_CURRICULUM_CROP_2026_10.md.",
+      "assessment": "Online epoch crops now use observed complete-epoch ordinary/injected counts with MNT, compact cumulative proof, forecast/reanchoring and pruned-history replay; see MOSS_IMAGE_ONLINE_CURRICULUM_2026_10.md. MOSS epoch crops use normal/warmup grids snapped to lcm(64, actual codec/U-Net alignment). Exact complete warmup-epoch counts include priority repetition and MNT. Effective options/grids/switch boundary bind continuation; disabled recipes stay unchanged. LoRA/Full/FP32 ReLoRA/Control, native/packed parent-hybrid, pre/post-switch pending continuation, priority and outpaint paths are CPU verified. Zero/no-effect settings, UI schema defaults and public API/YAML are covered. Concept ordering composes with epoch crops or ordinary max/random/no-bucket geometry through actual focus/background/replay/multiplier counts and early saved-seed planning; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md and MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md; Selected inherited calibrated-codec/REPA/MSE crop-objective combinations are CPU verified; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Dataset rebase/schedule extension, remaining combinations and GPU quality are unaccepted. See MOSS_IMAGE_CURRICULUM_CROP_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/curriculum_crop.py:8",
         "backend/core/training/base_trainer.py:16670",
@@ -4537,7 +4538,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:19350",
+        "backend/core/training/base_trainer.py:19354",
         "backend/core/training/training_config.py:241"
       ]
     },
@@ -5039,7 +5040,7 @@
         "backend/core/models/moss_image/control_conditions.py:19",
         "backend/core/models/moss_image/control_conditions.py:51",
         "backend/core/models/moss_image/control_conditions.py:53",
-        "backend/core/models/moss_image/online_crop.py:194",
+        "backend/core/models/moss_image/online_crop.py:206",
         "backend/core/models/moss_image/training_options.py:316",
         "backend/core/training/train_runner.py:4780",
         "backend/core/training/training_config.py:1389",
@@ -5070,7 +5071,7 @@
         "backend/core/models/moss_image/control.py:110",
         "backend/core/models/moss_image/control.py:23",
         "backend/core/models/moss_image/control_outpaint.py:169",
-        "backend/core/models/moss_image/online_crop.py:194",
+        "backend/core/models/moss_image/online_crop.py:206",
         "backend/core/models/moss_image/training_options.py:107",
         "backend/core/models/moss_image/training_options.py:109",
         "backend/core/models/moss_image/training_options.py:315",
@@ -5170,7 +5171,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/control_outpaint.py:27",
         "backend/core/models/moss_image/control_outpaint.py:47",
-        "backend/core/training/base_trainer.py:19956",
+        "backend/core/training/base_trainer.py:19960",
         "backend/core/training/train_runner.py:4792",
         "backend/core/training/training_config.py:1401"
       ]
@@ -5499,7 +5500,7 @@
         "backend/core/training/base_trainer.py:10664",
         "backend/core/training/base_trainer.py:17031",
         "backend/core/training/base_trainer.py:17868",
-        "backend/core/training/base_trainer.py:19339",
+        "backend/core/training/base_trainer.py:19343",
         "backend/core/training/base_trainer.py:3517",
         "backend/core/training/ops/moss_image_ops.py:77",
         "backend/core/training/train_runner.py:1307",
@@ -5594,7 +5595,7 @@
         "backend/core/training/base_trainer.py:10665",
         "backend/core/training/base_trainer.py:17032",
         "backend/core/training/base_trainer.py:17869",
-        "backend/core/training/base_trainer.py:19341",
+        "backend/core/training/base_trainer.py:19345",
         "backend/core/training/base_trainer.py:3519",
         "backend/core/training/train_runner.py:1550",
         "backend/core/training/train_runner.py:1552",
@@ -5618,9 +5619,9 @@
       "assessment": "Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
         "backend/core/models/moss_image/repa.py:20",
-        "backend/core/training/base_trainer.py:19343",
-        "backend/core/training/base_trainer.py:19665",
-        "backend/core/training/base_trainer.py:22478",
+        "backend/core/training/base_trainer.py:19347",
+        "backend/core/training/base_trainer.py:19669",
+        "backend/core/training/base_trainer.py:22482",
         "backend/core/training/base_trainer.py:3524",
         "backend/core/training/training_config.py:757"
       ]
@@ -5743,8 +5744,9 @@
       "parameter": "danbooru_aug_enable",
       "default": false,
       "status": "conditional_online_crop",
-      "assessment": "MOSS epoch crops snapshot ready compressed images at epoch planning and group by actual physical crop geometry. Owned content objects and immutable combined schedules bind matching optimizer/training-state proof; retained checkpoints protect old journals, and unreferenced past media is pruned. Native/packed parent-hybrid all-method live-Qwen MNT2/GAS3 pending continuation, REPA, generated/outpaint Control, ratios 1/2, epoch-counted totals and artifact generation are CPU verified. Keep .moss-online with training checkpoints. Unrecorded future epochs collect fresh inputs; later arrivals wait for a later epoch. Online plus concept ordering or resolution curriculum remains refused. Noncrop online semantics unchanged; live service, other collection knobs, remaining cross-products and GPU acceptance pending. See MOSS_IMAGE_ONLINE_CROP_2026_10.md.",
+      "assessment": "MOSS epoch crops snapshot ready compressed images at epoch planning and group by actual physical crop geometry. Owned content objects and immutable combined schedules bind matching optimizer/training-state proof; retained checkpoints protect old journals, and unreferenced past media is pruned. Native/packed parent-hybrid all-method live-Qwen MNT2/GAS3 pending continuation, REPA, generated/outpaint Control, ratios 1/2, epoch-counted totals and artifact generation are CPU verified. Keep .moss-online with training checkpoints. Unrecorded future epochs collect fresh inputs; later arrivals wait for a later epoch. Online plus concept ordering remains refused. Resolution curriculum now counts recorded ordinary/injected batches at complete-epoch boundaries, forecasts ordinary-only future counts and binds compact cumulative checkpoint proof; see MOSS_IMAGE_ONLINE_CURRICULUM_2026_10.md. Noncrop online semantics unchanged; live service, other collection knobs, remaining cross-products and GPU acceptance pending. See MOSS_IMAGE_ONLINE_CROP_2026_10.md.",
       "consumer_candidates": [
+        "backend/core/models/moss_image/curriculum_crop.py:68",
         "backend/core/models/moss_image/online_crop.py:19",
         "backend/core/models/moss_image/online_crop.py:20",
         "backend/core/models/moss_image/training_options.py:54",
@@ -5828,7 +5830,7 @@
       "parameter": "danbooru_aug_injection_interval",
       "default": 4,
       "status": "conditional_online_crop",
-      "assessment": "MOSS epoch crops snapshot ready compressed images at epoch planning and group by actual physical crop geometry. Owned content objects and immutable combined schedules bind matching optimizer/training-state proof; retained checkpoints protect old journals, and unreferenced past media is pruned. Native/packed parent-hybrid all-method live-Qwen MNT2/GAS3 pending continuation, REPA, generated/outpaint Control, ratios 1/2, epoch-counted totals and artifact generation are CPU verified. Keep .moss-online with training checkpoints. Unrecorded future epochs collect fresh inputs; later arrivals wait for a later epoch. Online plus concept ordering or resolution curriculum remains refused. Noncrop online semantics unchanged; live service, other collection knobs, remaining cross-products and GPU acceptance pending. See MOSS_IMAGE_ONLINE_CROP_2026_10.md.",
+      "assessment": "MOSS epoch crops snapshot ready compressed images at epoch planning and group by actual physical crop geometry. Owned content objects and immutable combined schedules bind matching optimizer/training-state proof; retained checkpoints protect old journals, and unreferenced past media is pruned. Native/packed parent-hybrid all-method live-Qwen MNT2/GAS3 pending continuation, REPA, generated/outpaint Control, ratios 1/2, epoch-counted totals and artifact generation are CPU verified. Keep .moss-online with training checkpoints. Unrecorded future epochs collect fresh inputs; later arrivals wait for a later epoch. Online plus concept ordering remains refused. Resolution curriculum now counts recorded ordinary/injected batches at complete-epoch boundaries, forecasts ordinary-only future counts and binds compact cumulative checkpoint proof; see MOSS_IMAGE_ONLINE_CURRICULUM_2026_10.md. Noncrop online semantics unchanged; live service, other collection knobs, remaining cross-products and GPU acceptance pending. See MOSS_IMAGE_ONLINE_CROP_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/online_crop.py:22",
         "backend/core/training/base_trainer.py:17801",
@@ -5839,7 +5841,7 @@
       "parameter": "danbooru_aug_injection_ratio",
       "default": 1.0,
       "status": "conditional_online_crop",
-      "assessment": "MOSS epoch crops snapshot ready compressed images at epoch planning and group by actual physical crop geometry. Owned content objects and immutable combined schedules bind matching optimizer/training-state proof; retained checkpoints protect old journals, and unreferenced past media is pruned. Native/packed parent-hybrid all-method live-Qwen MNT2/GAS3 pending continuation, REPA, generated/outpaint Control, ratios 1/2, epoch-counted totals and artifact generation are CPU verified. Keep .moss-online with training checkpoints. Unrecorded future epochs collect fresh inputs; later arrivals wait for a later epoch. Online plus concept ordering or resolution curriculum remains refused. Noncrop online semantics unchanged; live service, other collection knobs, remaining cross-products and GPU acceptance pending. See MOSS_IMAGE_ONLINE_CROP_2026_10.md.",
+      "assessment": "MOSS epoch crops snapshot ready compressed images at epoch planning and group by actual physical crop geometry. Owned content objects and immutable combined schedules bind matching optimizer/training-state proof; retained checkpoints protect old journals, and unreferenced past media is pruned. Native/packed parent-hybrid all-method live-Qwen MNT2/GAS3 pending continuation, REPA, generated/outpaint Control, ratios 1/2, epoch-counted totals and artifact generation are CPU verified. Keep .moss-online with training checkpoints. Unrecorded future epochs collect fresh inputs; later arrivals wait for a later epoch. Online plus concept ordering remains refused. Resolution curriculum now counts recorded ordinary/injected batches at complete-epoch boundaries, forecasts ordinary-only future counts and binds compact cumulative checkpoint proof; see MOSS_IMAGE_ONLINE_CURRICULUM_2026_10.md. Noncrop online semantics unchanged; live service, other collection knobs, remaining cross-products and GPU acceptance pending. See MOSS_IMAGE_ONLINE_CROP_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/online_crop.py:23",
         "backend/core/training/base_trainer.py:17798",

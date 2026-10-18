@@ -114,6 +114,8 @@ def get_bucket_sizes(resolution: int = 512, divisibility: int = 8) -> List[Bucke
         if height % divisibility != 0:
             height = height - (height % divisibility)
 
+        if width <= 0 or height <= 0:
+            continue
         bucket_list.append(BucketResolution(width, height))
 
     return bucket_list

@@ -57,6 +57,7 @@ def prepare(trainer,datasets,epochs,batch_size,mnt,priority,progress_callback=No
         return lambda **event:progress_callback(**dict(event,step=event['step']+offset,total=total_epochs))
     normal_counts=counts(trainer,datasets,epochs,policy,batch_size,progress(0),planner=normal)
     planned=normal_counts
+    warm_counts=normal_counts
     if use_warm:
         warm_counts=counts(trainer,datasets,epochs,policy,batch_size,progress(epochs),planner=warmup)
         total=0
@@ -64,6 +65,14 @@ def prepare(trainer,datasets,epochs,batch_size,mnt,priority,progress_callback=No
             total+=count*mnt;switch+=1
             if total>=requested:break
         planned=warm_counts[:switch]+normal_counts[switch:]
+    if trainer.config.get('danbooru_aug_enable',D['danbooru_aug_enable']):
+        from .online_curriculum import OnlineCurriculumPlanner
+        planner=OnlineCurriculumPlanner(normal,warmup,config,normal_counts,warm_counts,mnt,planned)
+        trainer.crop_planner=planner
+        trainer._rc_active=use_warm;trainer._rc_switch_epoch=switch;trainer._rc_warmup_res=warm_res
+        trainer._rc_normal_res=list(normal.base_resolutions)
+        trainer._moss_crop_curriculum=planner.contract
+        return planned
     planner=CurriculumCropPlanner(normal,warmup,switch)
     planner._batches_per_epoch=planned
     trainer.crop_planner=planner

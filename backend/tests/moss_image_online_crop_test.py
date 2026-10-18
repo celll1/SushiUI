@@ -75,9 +75,10 @@ def test_changed_or_missing_journal_refuses(tmp_path,damage):
 
 
 @pytest.mark.parametrize('key,value',[('danbooru_aug_injection_interval',0),('danbooru_aug_injection_ratio',0),
-    ('danbooru_aug_injection_ratio',float('nan')),('res_curriculum_enable',True)])
+    ('danbooru_aug_injection_ratio',float('nan')),('res_curriculum_warmup_scale',1.)])
 def test_invalid_online_crop_policy_refuses(key,value,tmp_path):
     trainer=owner(tmp_path,**{key:value})
+    if key.startswith('res_curriculum_'):trainer.config['res_curriculum_enable']=True
     with pytest.raises(ValueError,match='MOSS'):online.policy(trainer.config)
 
 
@@ -102,7 +103,7 @@ def fake_collector(monkeypatch):
 
 @pytest.mark.parametrize('method',['full','lora','relora','controlnet'])
 @pytest.mark.parametrize('profile',['native','parent_hybrid'])
-def test_actual_online_crop_pending_resume(tmp_path,monkeypatch,method,profile,*,checkpoint=2,repa=False,outpaint=False,epoch_based=False,ratio=1.,generation=False):
+def test_actual_online_crop_pending_resume(tmp_path,monkeypatch,method,profile,*,checkpoint=2,repa=False,outpaint=False,epoch_based=False,ratio=1.,generation=False,curriculum=None,total_override=None):
     import torch
     from moss_image_frozen_caption_relora_test import source
     from moss_image_learning_rates_test import make_owner
@@ -115,6 +116,9 @@ def test_actual_online_crop_pending_resume(tmp_path,monkeypatch,method,profile,*
     config=dict(OPTIONS,danbooru_aug_enable=True,danbooru_aug_queries='cat',danbooru_aug_deficiency_enable=False,
         danbooru_aug_injection_interval=1,danbooru_aug_injection_ratio=ratio,gradient_accumulation_steps=3,
         full_finetune_dequantize_int8_base=profile!='native' and method in ('full','relora'))
+    if curriculum is not None:
+        config.update(res_curriculum_enable=True,res_curriculum_warmup_steps=9,res_curriculum_warmup_scale=.5)
+        config.update(curriculum)
     constructor={}
     if method=='controlnet':
         if outpaint:constructor['conditioning_mode']='outpaint'
@@ -131,8 +135,9 @@ def test_actual_online_crop_pending_resume(tmp_path,monkeypatch,method,profile,*
         from moss_image_repa_test import OPTIONS as REPA,stub_teacher
         from moss_image_codec_crop_test import teacher_pixel_oracle
         config.update(REPA);stub_teacher(monkeypatch);teacher_pixels=teacher_pixel_oracle(monkeypatch)
-    traced={};native=ops.train_step
+    traced={};phases={};native=ops.train_step
     def observe(owner,ctx):
+        phases.setdefault(id(owner),[]).append(owner._rc_current_phase)
         row={key:getattr(ctx,key).detach().clone() for key in ('latents','text_embeddings','attention_mask','timesteps')}
         if ctx.condition_images is not None:row['conditions']=ctx.condition_images.detach().clone()
         if ctx.loss_weight_map is not None:row['loss_map']=ctx.loss_weight_map.detach().clone()
@@ -141,9 +146,10 @@ def test_actual_online_crop_pending_resume(tmp_path,monkeypatch,method,profile,*
     args=dict(num_epochs=2 if epoch_based else 8,total_steps=None if epoch_based else 10,batch_size=1,save_every_n_steps=2,
         max_step_saves_to_keep=40,max_optimizer_saves_to_keep=40,multi_noise_timesteps=2,gradient_accumulation_steps=3,
         enable_bucketing=True,base_resolutions=[64,128],latent_encoding_mode='swap_onthefly',text_encoding_mode='onthefly_gpu',resume_dataset_change_policy='strict')
+    if total_override is not None:args['total_steps']=total_override
     baseline=make_owner(tmp_path,tmp_path/'baseline'/'run',method,extra=config,constructor_options=constructor)
     train(baseline,dataset(tmp_path),**args)
-    total=24 if epoch_based else 10
+    total=24 if epoch_based else (total_override if total_override is not None else 10)
     assert len(traced[id(baseline)])==total and collectors[0].drains>0 and collectors[0].stopped
     assert baseline._moss_online_ref['injected_batches']>=3
     assert baseline._moss_online_ref['total_batches']==3+baseline._moss_online_ref['injected_batches']
@@ -158,6 +164,12 @@ def test_actual_online_crop_pending_resume(tmp_path,monkeypatch,method,profile,*
     assert collectors[1].drains==0 and collectors[1].stopped
     if repa and checkpoint<8:assert any(row[0] is restored and '.moss-online' in row[1] for row in teacher_pixels)
     assert len(traced[id(restored)])==total-checkpoint
+    assert phases[id(restored)]==phases[id(baseline)][checkpoint:]
+    if curriculum is not None:
+        requested=config['res_curriculum_warmup_steps']
+        effective=config['res_curriculum_warmup_scale']<.75
+        expected=['warmup' if effective and requested and (i//12)*12<requested else 'normal' for i in range(total)]
+        assert phases[id(baseline)]==expected
     for a,b in zip(traced[id(baseline)][checkpoint:],traced[id(restored)]):
         assert a.keys()==b.keys()
         for key,value in a.items():torch.testing.assert_close(value,b[key],atol=0,rtol=0,msg=key)

@@ -16794,7 +16794,7 @@ class BaseTrainer(ABC):
                 self._crop_step_offsets = self.crop_planner.step_offsets(multi_noise_timesteps)
                 self._crop_plan_fingerprint = self.crop_planner.fingerprint(self._dataset_fingerprint,num_epochs)
                 actual_total_steps = total_steps if total_steps is not None else self._crop_step_offsets[-1]
-                print(f"{self.log_prefix} [crop] Curriculum warmup epochs={self._rc_switch_epoch}, batches={_curriculum_counts[:8]}")
+                print(f"{self.log_prefix} [crop] {'Estimated online warmup' if _moss_online_crop else 'Curriculum warmup'} epochs={self._rc_switch_epoch}, batches={_curriculum_counts[:8]}")
 
         self._moss_concept_resolution = None
         if self.is_moss_image and concept_config and self.crop_planner is None:
@@ -17959,6 +17959,10 @@ class BaseTrainer(ABC):
                 # Only for pre_encoded_cache mode
                 if text_encoding_mode == "pre_encoded_cache" and not getattr(self, "is_ming_image_01", False):
                     self._validate_and_generate_text_encoder_caches(datasets, text_encoder_caches, progress_callback, epoch_num=epoch)
+
+                if _moss_online_crop:
+                    from core.models.moss_image.online_curriculum import begin_epoch as begin_online_epoch
+                    begin_online_epoch(self,epoch)
 
                 # Resolution curriculum: apply this epoch's phase resolution.
                 #   warmup while epoch < switch_epoch, else target.

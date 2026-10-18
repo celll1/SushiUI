@@ -77,19 +77,25 @@ def trace_encoding(monkeypatch):
 
 @pytest.mark.parametrize('method',['full','lora','relora','controlnet'])
 @pytest.mark.parametrize('profile',['native','parent_hybrid'])
-def test_actual_crop_pixels_epoch_rollover_and_pending_continuation(tmp_path,monkeypatch,method,profile,conditioning=None,priority=None,curriculum=None,resume_step=2):
+def test_actual_crop_pixels_epoch_rollover_and_pending_continuation(tmp_path,monkeypatch,method,profile,conditioning=None,priority=None,curriculum=None,resume_step=2,inherited_source=None,repa=False,decode_options=None):
     from moss_image_frozen_caption_relora_test import source
     from moss_image_learning_rates_test import make_owner
     from moss_image_control_training_test import train
-    source(tmp_path,profile,packed=profile!='native');records=trace_encoding(monkeypatch)
+    if inherited_source is None:source(tmp_path,profile,packed=profile!='native')
+    records=trace_encoding(monkeypatch)
     options=dict(OPTIONS,full_finetune_dequantize_int8_base=profile!='native' and method in ('full','relora'))
     options['gradient_accumulation_steps']=3
     constructor={}
+    if inherited_source is not None:constructor['model_path']=str(inherited_source)
     if conditioning=='outpaint':constructor['conditioning_mode']='outpaint'
     elif conditioning:constructor.update(condition_preprocessors=['canny'],condition_cache_mode=conditioning)
     options.update(constructor)
     if priority:options['priority_training']=priority
     if curriculum:options.update(curriculum)
+    if decode_options:options.update(decode_options)
+    if repa:
+        from moss_image_repa_test import OPTIONS as REPA,stub_teacher
+        stub_teacher(monkeypatch);options.update(REPA)
     def create(folder,resume=None):return make_owner(tmp_path,folder,method,resume=resume,extra=options,constructor_options=constructor)
     def data():
         value=dataset(tmp_path)
@@ -106,18 +112,37 @@ def test_actual_crop_pixels_epoch_rollover_and_pending_continuation(tmp_path,mon
     args=dict(num_epochs=8,total_steps=10,batch_size=1,save_every_n_steps=2,multi_noise_timesteps=2,gradient_accumulation_steps=3,
         max_step_saves_to_keep=20,max_optimizer_saves_to_keep=20,enable_bucketing=True,base_resolutions=[64,128],latent_encoding_mode='swap_onthefly',text_encoding_mode='onthefly_gpu')
     if priority:args.update(priority_training=priority,total_steps=18)
+    if decode_options:args.update(decode_options)
+    metrics=[]
+    def track(owner):
+        if decode_options:
+            native=owner.log_extra_metric
+            def log(name,value):metrics.append((owner,name));return native(name,value)
+            owner.log_extra_metric=log
     baseline=create(tmp_path/'baseline'/'run')
+    track(baseline)
+    codec={key:value.clone() for key,value in baseline.vae.state_dict().items()} if inherited_source is not None else None
     initial={key:value.clone() for key,value in baseline.controlnet.state_dict().items()} if method=='controlnet' else None
+    projector={key:value.clone() for key,value in baseline.repa_projector.state_dict().items()} if repa else None
+    teacher={key:value.clone() for key,value in baseline.repa_encoder.state_dict().items()} if repa else None
     if conditioning=='outpaint':assert baseline._is_outpaint_mode
     train(baseline,data(),**args)
     if initial:assert any(not torch.equal(value,baseline.controlnet.state_dict()[key]) for key,value in initial.items())
+    if codec:
+        assert all(not p.requires_grad for p in baseline.vae.parameters())
+        assert all(torch.equal(value,baseline.vae.state_dict()[key]) for key,value in codec.items())
+    if repa:
+        assert any(not torch.equal(value,baseline.repa_projector.state_dict()[key]) for key,value in projector.items())
+        assert all(torch.equal(value,baseline.repa_encoder.state_dict()[key]) for key,value in teacher.items())
     assert baseline.crop_planner is not None and baseline.crop_planner.divisibility==baseline._arch_pixel_align()
     assert baseline._latent_encoding_mode=='onthefly_gpu'
     if curriculum:
         assert baseline._moss_crop_curriculum and baseline._rc_switch_epoch==1
         assert baseline._rc_current_phase=='normal'
     original=[row for row in records if row[0] is baseline];assert len(original)==(9 if priority else 5) and len({row[1] for row in original})>2
-    assert all((row[3].shape[-1]*16)%baseline._arch_pixel_align()==0 for row in original)
+    from core.models.moss_image.vae_alignment import latent_geometry
+    channels,stride=latent_geometry(baseline.transformer)
+    assert all(row[3].shape[1]==channels and (row[3].shape[-1]*stride)%baseline._arch_pixel_align()==0 for row in original)
     if priority:
         assert [row[4].split('gradient')[-1] for row in original]==['0.png','1.png','0.png','1.png','2.png','0.png','1.png','0.png','1.png']
         assert baseline.crop_planner._batches_per_epoch[0]==5
@@ -129,16 +154,28 @@ def test_actual_crop_pixels_epoch_rollover_and_pending_continuation(tmp_path,mon
     for file in baseline.output_dir.glob(f'*step_{resume_step:06d}*'):shutil.copy2(file,folder/file.name)
     assert list(folder.glob(f'*step_{resume_step:06d}.safetensors'))
     restored=create(folder,'latest');assert restored._loaded_checkpoint_path
+    track(restored)
     train(restored,data(),'latest',**args)
     replay=[row for row in records if row[0] is restored];assert len(replay)==len(original)-resume_step//2
     for left,right in zip(original[resume_step//2:],replay):assert left[1:3]==right[1:3];torch.testing.assert_close(left[3],right[3],atol=0,rtol=0)
-    for component in (('transformer','text_encoder','controlnet') if method=='controlnet' else ('transformer','text_encoder')):
+    components=['transformer','text_encoder']+(['controlnet'] if method=='controlnet' else [])+(['repa_projector'] if repa else [])
+    for component in components:
         for key,value in getattr(baseline,component).state_dict().items():torch.testing.assert_close(value,getattr(restored,component).state_dict()[key],atol=1e-6,rtol=1e-6,msg=key)
     a=baseline.optimizer.state_dict();b=restored.optimizer.state_dict();assert a['param_groups']==b['param_groups'] and a['state'].keys()==b['state'].keys()
     for slot,state in a['state'].items():
         for key,value in state.items():
             if torch.is_tensor(value):torch.testing.assert_close(value,b['state'][slot][key],atol=1e-6,rtol=1e-6)
             else:assert value==b['state'][slot][key]
+    from core.training.checkpoint_runtime import parameters
+    left=parameters(baseline);right=parameters(restored);assert left.keys()==right.keys()
+    if args['total_steps']%args['gradient_accumulation_steps']:assert any(p.grad is not None for p in left.values())
+    for name,p in left.items():
+        q=right[name]
+        if p.grad is None:assert q.grad is None
+        else:torch.testing.assert_close(p.grad,q.grad,atol=1e-6,rtol=1e-6,msg=name)
+    if decode_options:
+        for owner in (baseline,restored):assert {'crop_decode_loss','crop_decode_grad_norm_ratio'}<={name for trainer,name in metrics if trainer is owner}
+    if codec:assert all(torch.equal(value,restored.vae.state_dict()[key]) for key,value in codec.items())
     assert not torch.cuda.is_initialized()
 
 @pytest.mark.parametrize('method',['full_finetune','lora','relora','controlnet'])

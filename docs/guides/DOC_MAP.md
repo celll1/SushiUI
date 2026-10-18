@@ -261,3 +261,5 @@ and must not be referenced as current contracts.
 - [MOSS priority epoch crops](../audits/MOSS_IMAGE_PRIORITY_CROP_2026_10.md): entry/repetition order, exact epoch counts, metadata preservation, Control YAML and marked continuation.
 
 - [MOSS resolution curriculum with epoch crops](../audits/MOSS_IMAGE_CURRICULUM_CROP_2026_10.md): physical two-grid plans, actual cumulative warmup counts, priority/Control and strict phase continuation.
+
+- [MOSS calibrated-codec crop objectives](../audits/MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md): inherited codecs, curriculum/REPA/MSE pixel oracles, pending continuation and artifact metadata generation.

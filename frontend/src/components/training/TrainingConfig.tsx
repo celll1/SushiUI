@@ -16,6 +16,7 @@ import DiTRewiringEditor from "./DiTRewiringEditor";
 import type { DiTRewiringSpec } from "@/utils/api";
 import GpuSelect from "./GpuSelect";
 import VaeSwapSourceSelector from "./VaeSwapSourceSelector";
+import VaeSwapTokenPolicySelector from "./VaeSwapTokenPolicySelector";
 import DanbooruAugmentationSection from "./DanbooruAugmentationSection";
 import { formatCacheBytes } from "../dataset/LatentCacheRow";
 import {
@@ -827,6 +828,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   // and from the run's own lift params, so a CONDITIONAL entry (`unless`) is
   // resolved rather than presented as an absolute pin.
   const baseModelArch = getModelArchitecture(baseModelPath) ?? "";
+  const rewiringModelPath = params.resume_from_checkpoint && /^(?:[A-Za-z]:[\\/]|[\\/])/.test(params.resume_from_checkpoint)
+    ? params.resume_from_checkpoint : baseModelPath;
   useEffect(() => {
     if (params.dit_structure_transition && (trainingMethod !== 'full_finetune'
       || (baseModelArch && rewiringArchitectures.length > 0 && !rewiringArchitectures.includes(baseModelArch)))) {
@@ -834,11 +837,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     }
   }, [trainingMethod, baseModelArch, rewiringArchitectures, params.dit_structure_transition]);
   const onRewiringValidated = useCallback((value: DiTRewiringSpec | null) => {
-    setValidatedRewiring(value ? { modelPath: baseModelPath, input: params.dit_rewiring_spec } : null);
-  }, [baseModelPath, params.dit_rewiring_spec]);
+    setValidatedRewiring(value ? { modelPath: rewiringModelPath, input: params.dit_rewiring_spec } : null);
+  }, [rewiringModelPath, params.dit_rewiring_spec]);
   const hybridValidationNeeded = params.dit_rewiring_spec?.method === "hybrid_unet_ssdit";
   const hybridSaveBlocked = hybridValidationNeeded && (trainingMethod !== "full_finetune"
-    || validatedRewiring?.modelPath !== baseModelPath || validatedRewiring?.input !== params.dit_rewiring_spec);
+    || validatedRewiring?.modelPath !== rewiringModelPath || validatedRewiring?.input !== params.dit_rewiring_spec);
   // Which params can LIFT a conditional requirement here, read off the served
   // table: the backend owns that list (SenseNova's batch_size names
   // enable_bucketing), and a copy kept here would go stale silently.
@@ -4490,20 +4493,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                           <option value="zero" disabled={pixelSpaceMiniT2I || !["zimage", "krea2", "lens", "flux2", "anima", "sd15", "sdxl", "minit2i", "sensenova"].includes(baseModelArch || "")}>Legacy zero</option>
                         </select>
                       </label>
-                      <label className="block text-xs text-gray-400">
-                        Swap token grid
-                        <select value={params.vae_swap_token_policy ?? ""}
-                          onChange={(e) => updateParam("vae_swap_token_policy", e.target.value === "" ? undefined : e.target.value as TrainingRunCreateRequest["vae_swap_token_policy"])}
-                          className="ml-2 bg-gray-800 border border-gray-600 rounded px-2 py-1">
-                          <option value="">Server default</option>
-                          <option value="preserve_nd">Native VAE latent / preserve hidden N and D</option>
-                          <option value="target_native">Native VAE latent / native hidden grid</option>
-                        </select>
-                      </label>
-                      <p className="text-xs text-gray-400">
-                        Diffusion uses the selected VAE's native channels and W/H compression. N is adjusted inside the model.
-                        U-Net pooling reduces compute immediately; pooling independent tokens uses approximate initialization.
-                      </p>
+                      {!params.dit_structure_transition && <VaeSwapTokenPolicySelector
+                        value={params.vae_swap_token_policy}
+                        onChange={value => updateParam("vae_swap_token_policy", value)} />}
                       {params.vae_swap_token_policy === "target_native" && ["zimage", "krea2", "anima", "qwen_image_21", "sd15", "sdxl", "lens", "flux2", "ming_image_01", "sensenova_sdxl_chimera"].includes(baseModelArch || "") && (
                         <p className="text-xs text-gray-400">
                           Fresh paired swaps to a stronger compression with at least as many latent channels
@@ -6580,9 +6572,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             )}
 
             {rewiringArchitectures.includes(getModelArchitecture(baseModelPath) ?? "") && (trainingMethod === "lora" || trainingMethod === "full_finetune") && (
-              <DiTRewiringEditor modelPath={params.resume_from_checkpoint && /^(?:[A-Za-z]:[\\/]|[\\/])/.test(params.resume_from_checkpoint) ? params.resume_from_checkpoint : baseModelPath} resolution={Math.max(...baseResolutions)}
+              <DiTRewiringEditor modelPath={rewiringModelPath} resolution={Math.max(...baseResolutions)}
                 mode={params.dit_rewiring_mode} spec={params.dit_rewiring_spec}
                 transition={params.dit_structure_transition}
+                tokenPolicy={params.vae_swap_token_policy}
+                onTokenPolicyChange={trainingMethod === 'full_finetune' ? value => updateParam("vae_swap_token_policy", value) : undefined}
                 onTransition={trainingMethod === 'full_finetune' ? enabled => {
                   setValidatedRewiring(null);
                   setParams(prev => ({ ...prev, dit_structure_transition: enabled }));

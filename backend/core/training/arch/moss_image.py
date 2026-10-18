@@ -33,6 +33,9 @@ class MossImageArchHandler(ArchHandler):
         from api.param_defaults import TRAINING_DEFAULTS as defaults
         config=getattr(trainer,'config',{})
         value=recipe(config)
+        from core.models.moss_image.mnt_training import recipe as mnt_recipe
+        mnt=mnt_recipe(trainer)
+        if mnt is not None:value=dict(value or {},mnt_sampling=mnt)
         from core.models.moss_image.crop_augmentation import recipe as crop_recipe
         cropped=crop_recipe(trainer)
         if cropped is not None:value=dict(value or {},epoch_crop=cropped)
@@ -153,6 +156,9 @@ class MossImageArchHandler(ArchHandler):
         queue(trainer,state)
 
     def validate_training_runtime_recipe(self,trainer,saved,current):
+        previous_mnt=saved.get('mnt_sampling') if isinstance(saved,dict) else None
+        active_mnt=current.get('mnt_sampling') if isinstance(current,dict) else None
+        if previous_mnt!=active_mnt:raise ValueError('MOSS MNT sampling contract differs or is missing; start a fresh run')
         previous=saved.get('online_collector_rng') if isinstance(saved,dict) else None
         active=current.get('online_collector_rng') if isinstance(current,dict) else None
         if previous!=active:raise ValueError('MOSS online collector RNG contract differs or is missing; start a fresh run')

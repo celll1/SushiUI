@@ -3834,7 +3834,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={params.stratified_timesteps ?? true}
+                    checked={params.stratified_timesteps ?? (trainingDefaults?.stratified_timesteps as boolean | undefined) ?? false}
+                    disabled={!trainingDefaults}
                     onChange={(e) => updateParam("stratified_timesteps", e.target.checked)}
                     className="w-3.5 h-3.5"
                   />
@@ -3845,6 +3846,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   {" "}MNT iterations instead of drawing each independently. Each draw keeps the same
                   marginal distribution, so the configured timestep density is unchanged.
                   Not available for the beta distribution.
+                  {isMossImageModel && (
+                    <> MOSS checkpoints bind this setting, the MNT iteration count and noise
+                      mode. Keep them unchanged when resuming; older MNT checkpoints without
+                      the sampling contract require a fresh run.</>
+                  )}
                 </p>
               </div>
             )}

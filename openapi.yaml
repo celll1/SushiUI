@@ -29715,6 +29715,10 @@ components:
         fp8_base_dtype:
           type: 'string'
           nullable: true
+          description: |
+            Optional runtime FP8 frozen-base conversion for architectures that support it.
+            MOSS refuses this field when enabled: FP8 base replay for saved adapters is
+            not implemented; use native floating or validated INT8 ConvRot weights.
         audio_loss_weight:
           type: 'number'
           default: 1.0
@@ -30623,6 +30627,10 @@ components:
             Draw the multi-noise-timestep window's timesteps one per
             equal-probability stratum of `timestep_sampling`, instead of drawing
             each independently.
+            MOSS batch-boundary checkpoints bind the effective MNT iteration count,
+            stratification flag and normalized noise mode (plus trajectory alpha when
+            active). Changing these requires a fresh run. Older MOSS MNT checkpoints
+            without this sampling contract cannot provide strict continuation.
 
             An MNT window is a `multi_noise_timesteps`-sample Monte-Carlo estimate
             of an integral over t on ONE image, so at batch size 1 the timestep

@@ -16045,6 +16045,9 @@ class BaseTrainer(ABC):
         trajectory_blend_alpha = float(trajectory_blend_alpha)
         if not 0.0 <= trajectory_blend_alpha <= 1.0:
             raise ValueError("trajectory_blend_alpha must be between 0 and 1")
+        if self.is_moss_image:
+            from core.models.moss_image.mnt_training import configure as configure_mnt
+            configure_mnt(self,multi_noise_timesteps,multi_noise_mode,trajectory_blend_alpha)
         if multi_noise_timesteps > 1 and multi_noise_mode != "independent" and self.is_minimax_h3:
             raise ValueError(
                 "MiniMax-H3 couples video and audio noise streams; non-independent "

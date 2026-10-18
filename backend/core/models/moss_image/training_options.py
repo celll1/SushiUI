@@ -30,6 +30,8 @@ def checkpoint_block_count(config,depth=None):
 
 def preflight_training(config,*,method):
     method='full_finetune' if method=='full' else method
+    from .mnt_training import validate as validate_mnt
+    validate_mnt(config)
     from .checkpointing import settings as checkpoint_settings
     checkpoint_settings(config)
     from .crop_augmentation import settings as crop_settings
@@ -225,7 +227,7 @@ def preflight_training(config,*,method):
     from .training_compile import settings as compile_settings
     compile_settings(config,method)
     if config.get('fp8_base_dtype'):
-        raise ValueError('MOSS training accepts native floating or validated ConvRot weights')
+        raise ValueError('MOSS FP8 base replay is not implemented for saved adapters; use native floating or validated INT8 ConvRot weights')
     from .attention import select_backend,validate_query_chunk
     validate_query_chunk(config.get('qwen_full_kv_query_chunk_tokens'))
     select_backend(config.get('attention_backend',D['attention_backend']),training=True)

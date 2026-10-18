@@ -40,6 +40,7 @@ def main():
             'Qwen TE + inherited Anima text conditioner FROZEN; FP32 image weights, train/eval compute and AdamW32bit states; TF32 OFF.',
             f'LR1e-4 / warmup200 / uniform8-bin sigma / clip per-parameter8 + global1 / {args.update} updates / fixed caption; CFG dropout OFF.',
             'Old80 +1000 is a historical fine-tuning reference (LR7.5e-7, fresh-IO10x, AdamW8bit); not a matched learning-rate/initialization control.',
+            'Acceptance uses CFG1. CFG3.5 is a diagnostic with a never-trained empty branch in the random control.',
         ]
         header.append('PURE T2I: Euler40 / shift3 / per-row seed,CFG; teacher is NEVER a generation input. PNG.' if mode=='t2i' else
             'ONE FORWARD: noisy teacher state at sigma=.25, eval noise seed911001; x_clean_hat = x_t - sigma*v_hat. NOT pure T2I. PNG.')

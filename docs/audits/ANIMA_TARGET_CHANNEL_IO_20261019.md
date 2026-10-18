@@ -123,6 +123,9 @@ are tested alongside a converted nonzero global adapter. Common-parent spatial
 heads share the central head's fine features and phase readout, including a
 non-2x ratio. Saved common-parent conversion is rejected before mutation rather
 than retaining incompatible source-coordinate fine-input weights.
+Fresh target IO already allocated on a common parent grid is calibrated in place;
+an actual dataset/optimizer/EMA test covers a 4x hidden-grid lift as well as legacy
+initialization. This case is distinct from converting saved legacy parent weights.
 
 Production training-path tests hold x_t/text fixed while changing clean/noise
 decomposition, across FP32/BF16, checkpointing, flat, N-preserved, U-Net,

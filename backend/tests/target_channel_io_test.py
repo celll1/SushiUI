@@ -225,7 +225,8 @@ def test_mixed_precision_keeps_native_output_and_noise_definition(state_dtype):
 
 
 @pytest.mark.parametrize('policy,expected',[('auto',7),('target',7),('legacy',10)])
-def test_fresh_common_initialization_and_dataset_calibration(tmp_path,policy,expected):
+@pytest.mark.parametrize('source_scale',[4,8])
+def test_fresh_common_initialization_and_dataset_calibration(tmp_path,policy,expected,source_scale):
     from dataclasses import dataclass
     from types import SimpleNamespace
     from PIL import Image
@@ -261,12 +262,12 @@ def test_fresh_common_initialization_and_dataset_calibration(tmp_path,policy,exp
         def config(self):return target_codec.config
         def load_module(self,**kw):return deepcopy(target_codec)
     model=Anima(max_img_h=64,max_img_w=64,max_frames=1,in_channels=3,out_channels=3,
-        model_channels=64,num_blocks=2,num_heads=4,crossattn_emb_channels=32,use_llm_adapter=False)
-    trainer=SimpleNamespace(transformer=model,vae=Codec(3,8),device='cpu',vae_dtype=torch.float32,
+        model_channels=64,num_blocks=3,num_heads=4,crossattn_emb_channels=32,use_llm_adapter=False)
+    trainer=SimpleNamespace(transformer=model,vae=Codec(3,source_scale),device='cpu',vae_dtype=torch.float32,
         weight_dtype=torch.float32,text_encoder=None,optimizer=None,
-        config=dict(vae_swap_channel_policy=policy,vae_swap_token_policy='target_native',
+        config=dict(vae_swap_channel_policy=policy,vae_swap_token_policy='preserve_nd' if source_scale==4 else 'target_native',
                     vae_swap_calibration_samples=2,vae_swap_calibration_resolution=128),
-        wiring=ANIMA_WIRING.replace(latent_channels=3,latent_ndim=4,vae_scale_factor=8,vae_norm='identity',vae_norm_pack=1))
+        wiring=ANIMA_WIRING.replace(latent_channels=3,latent_ndim=4,vae_scale_factor=source_scale,vae_norm='identity',vae_norm_pack=1))
     trainer._check_stop_requested=lambda:None
     trainer._main_model_module=lambda:model
     trainer.move_main_model_to_cpu=lambda:model.cpu()
@@ -275,6 +276,9 @@ def test_fresh_common_initialization_and_dataset_calibration(tmp_path,policy,exp
     handler=AnimaArchHandler()
     initialize_swap(trainer,Resolved(),handler=handler)
     assert model.in_channels==expected
+    if source_scale==4:
+        assert hasattr(model,'parent_token_io')
+        assert model.parent_token_io.features.fine_input.in_features==expected
     before={id(p) for p in model.parameters()}
     trainer.optimizer=torch.optim.AdamW(model.parameters(),lr=1e-5)
     trainer.use_ema=True

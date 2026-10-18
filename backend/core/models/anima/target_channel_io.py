@@ -67,7 +67,8 @@ def fuse(model, source, *, input_weight=None, output_weight=None):
         raise ValueError('This target-channel execution port requires Anima image patch2 and its padding mask')
     if source.declaration.get('grid_transport') is not None:
         raise ValueError('Target-channel folding requires native-codec diffusion states')
-    if getattr(model, 'parent_token_io', None) is not None:
+    if (getattr(model, 'parent_token_io', None) is not None and
+            not isinstance(getattr(model, 'vae_latent_bridge', None), TargetChannelIO)):
         raise ValueError('Folding saved common parent IO is unsupported; initialize target channels before attaching that topology')
     if hasattr(source, 'noise_alignment'):
         from core.models.components.latent_adapter import NOISE_ESTIMATE, NOISE_OUTPUT_ESTIMATE

@@ -215,3 +215,5 @@ and must not be referenced as current contracts.
 - MOSS Full topology conversion and strict CPU continuation: [MOSS_IMAGE_STRUCTURE_TRANSITION_2026_10.md](../audits/MOSS_IMAGE_STRUCTURE_TRANSITION_2026_10.md)
 
 - MOSS Full partition/refiner and global-summary composition: [MOSS_IMAGE_PARTITION_REFINER_2026_10.md](../audits/MOSS_IMAGE_PARTITION_REFINER_2026_10.md)
+
+- MOSS native flat partition/depth composition and replay RNG: [MOSS_IMAGE_PARTITION_DEPTH_2026_10.md](../audits/MOSS_IMAGE_PARTITION_DEPTH_2026_10.md)

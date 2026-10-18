@@ -233,7 +233,7 @@ def test_partition_parent_source_passes_header_preflight(tmp_path,monkeypatch,pr
 @pytest.mark.parametrize('change',[dict(dit_partition_training_enabled=1),dict(dit_partition_mode='bad'),
     dict(dit_partition_fixed_count=3),dict(dit_rewiring_spec={}),dict(dit_rewiring_mode='configure'),dict(dit_partition_halo_tokens=-1),dict(dit_partition_split_ratio_min=.6),
     dict(dit_partition_split_ratio_max=float('nan')),dict(dit_partition_seed=True),dict(dit_partition_profile='true'),
-    dict(blocks_to_swap=1),dict(tread_enable=True),dict(blockskip_enable=True),dict(block_skip_rate=.1),
+    dict(blocks_to_swap=1),dict(tread_enable=True,tread_drop_ratio=1),dict(blockskip_enable=True,blockskip_front=-1),dict(block_skip_rate=.5),
     dict(dit_partition_global_adapter_enabled=1),dict(dit_partition_gradient_checkpointing_blocks=True),
     dict(dit_partition_gradient_checkpointing_blocks=3)])
 def test_invalid_partition_contract_refused(change):

@@ -407,3 +407,15 @@ test('MOSS partition/refiner controls retain existing schema defaults and all th
   }
  }
 });
+
+
+test('MOSS native flat partition depth controls survive presets and requests',()=>{
+ const input={dit_partition_training_enabled:true,tread_enable:true,tread_drop_ratio:.5,tread_start_block:0,tread_end_block:2,
+  block_skip_rate:.25,block_skip_protect_start:0,block_skip_protect_end:3,blockskip_enable:false,blockskip_front:1,blockskip_back:1};
+ for(const convert of [params.presetConfigToParams,params.passThroughParams]){
+  const output=convert(input);for(const [key,value] of Object.entries(input))assert.equal(output[key],value);
+ }
+ const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+ assert.ok(form.includes('Native flat grids support TREAD, stochastic depth and folded BlockSkip with per-tile replay plans'));
+ assert.ok(form.includes('Depth transforms remain unavailable with U-Net or local refiner.'));
+});

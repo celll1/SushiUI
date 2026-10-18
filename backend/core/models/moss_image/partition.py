@@ -123,9 +123,6 @@ def validate(config,*,depth=None,source=None):
     if type(value(config,'seed')) is not int:raise ValueError('MOSS partition seed must be an integer')
     if config.get('blocks_to_swap',D['blocks_to_swap']) or config.get('num_optimizer_groups',D['num_optimizer_groups']):
         raise ValueError('MOSS partition training requires resident conventional backward')
-    for key in ('tread_enable','blockskip_enable'):
-        if config.get(key,D[key]):raise ValueError('MOSS partition training does not support '+key)
-    if config.get('block_skip_rate',D['block_skip_rate']):raise ValueError('MOSS partition training requires deterministic block execution')
     mode=config.get('dit_rewiring_mode',D['dit_rewiring_mode'])
     validate_topology(source)
     requested=config.get('dit_rewiring_spec')
@@ -133,6 +130,8 @@ def validate(config,*,depth=None,source=None):
     spec=None if mode=='off' or flatten else source if requested is None else requested
     if spec is None and mode=='configure' and not flatten:raise ValueError('MOSS partition configure requires an explicit U-Net spec')
     validate_topology(spec)
+    from .training_depth import validate as validate_depth
+    if validate_depth(config,depth) and spec is not None:raise ValueError('MOSS partition depth transforms require native topology')
 
 
 def recipe(config,model=None):
@@ -154,6 +153,10 @@ def recipe(config,model=None):
     module=getattr(model,'latent_detail_refiner',None)
     if module is not None:record['local_refiner']=dict(format='moss-partition-refiner-v1',
         application='full-canvas-after-base-and-feature-core-stitch',feature_tap=module.spec.feature_tap)
+    from .training_depth import recipe as depth_recipe
+    depth=depth_recipe(config)
+    if depth is not None:record['training_depth']=dict(format='moss-partition-depth-v1',
+        plans='per-tile-shared-batch-outside-checkpoint',replay='immutable-depth-plan-with-rng-preservation',options=depth)
     return record
 
 
@@ -248,11 +251,12 @@ class Execution:
             if device.type=='cuda':torch.cuda.synchronize(device)
             self.emit(stage+'_ms',(time.perf_counter()-start)*1000)
 
-    def one(self,states,times,text,mask,images,region):
+    def one(self,states,times,text,mask,images,region,depth_state=None):
         from .repa import capture
         from core.training.repa import take_repa_tap
+        from .training_depth import partition_context
         refined=[] if self.refiner else None
-        with partition_scope(self.model,self.trainer.config),capture(self.model,len(states),self.repa) as tap:
+        with partition_context(depth_state),partition_scope(self.model,self.trainer.config),capture(self.model,len(states),self.repa) as tap:
             from .control_global import entries as control_entries
             has_global=getattr(self.model,'vae_latent_bridge',None) is not None or hasattr(self.model,'moss_partition_global_adapter') or getattr(self.model,'_moss_global_generation',None) or control_entries(self.control,self.model,self.strength)
             from .vae_alignment import latent_geometry
@@ -272,15 +276,23 @@ class Execution:
         from torch.utils.checkpoint import checkpoint
         output=torch.zeros_like(states,dtype=torch.float32);features=None;refined=None
         differentiable=torch.is_grad_enabled()
+        from .training_depth import partition_state
         for region in self.plan.regions:
-            def replay(states,times,text,mask,images,region=region):
-                return self.one(states,times,text,mask,images,region)
+            depth_state=partition_state(self.model,region.input.height,region.input.width,states.device)
+            if depth_state is not None:
+                receipt=self.trainer._moss_partition_last_receipt
+                receipt['training_depth']=recipe(self.trainer.config,self.model)['training_depth']
+                receipt.setdefault('depth_regions',[]).append(dict(input_tokens=region.input.height*region.input.width,
+                    kept_tokens=None if depth_state['indices'] is None else len(depth_state['indices']),
+                    dropped_blocks=[] if depth_state['drop'] is None else [i for i,dropped in enumerate(depth_state['drop']) if dropped]))
+            def replay(states,times,text,mask,images,region=region,depth_state=depth_state):
+                return self.one(states,times,text,mask,images,region,depth_state)
             contexts=lambda:(self.timing('forward',states.device),self.timing('replay',states.device))
             # Preserve ordinary parameter hooks and autograd.grad through tiled losses.
             if differentiable:prediction,feature,refiner_feature=checkpoint(replay,states,times,text,mask,images,
                 use_reentrant=False,preserve_rng_state=True,context_fn=contexts)
             else:
-                with self.timing('teacher_forward',states.device):prediction,feature,refiner_feature=self.one(states,times,text,mask,images,region)
+                with self.timing('teacher_forward',states.device):prediction,feature,refiner_feature=self.one(states,times,text,mask,images,region,depth_state)
             box=region.core;local=region.core_in_input
             output[...,box.top:box.bottom,box.left:box.right]=_crop(prediction,local).clone()
             if self.repa:features=_stitch_feature(features,feature,region,self.plan,'REPA')

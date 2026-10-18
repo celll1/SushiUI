@@ -75,6 +75,34 @@ def training_forward(trainer):
         _ACTIVE.reset(token)
 
 
+def prepare_decisions(state,depth,count,device):
+    if state['count'] is not None and count != state['count']:
+        raise ValueError('MOSS routing requires a common image grid across the batch')
+    state['count']=count
+    ratio=state['ratio'] if count>1 else 0
+    if state['drop'] is None:
+        state['drop'],eligible=compute_skip_mask(depth,state['rate'],state['protect_start'],state['protect_end'],device,
+            exclude=set(range(state['start'],state['end'])) if ratio else None)
+        state['eligible']=set(eligible)
+    if ratio and state['indices'] is None:state['indices']=select_kept_indices(count,ratio,device)
+    return ratio
+
+
+def partition_state(model,height,width,device):
+    state=_ACTIVE.get()
+    if state is None or state['model'] is not model or not model.training:return None
+    copied=dict(state,drop=None,eligible=None,indices=None,count=None)
+    if not copied['folded'] or not any(copied['folded']):prepare_decisions(copied,len(model.layers),height*width,device)
+    return copied
+
+
+@contextmanager
+def partition_context(state):
+    token=_ACTIVE.set(state)
+    try:yield
+    finally:_ACTIVE.reset(token)
+
+
 def run(model, value, rope, modulation, height, width, *, sample, skip_layers, layer_kwargs):
     state = _ACTIVE.get()
     if state is None or state['model'] is not model or not model.training:
@@ -84,18 +112,7 @@ def run(model, value, rope, modulation, height, width, *, sample, skip_layers, l
     if state['folded'] and any(state['folded']):
         return run_folded(model,value,rope,modulation,height,width,sample=sample,spans=state['folded'])
     count = height*width
-    if state['count'] is not None and count != state['count']:
-        raise ValueError('MOSS routing requires a common image grid across the batch')
-    state['count'] = count
-    ratio = state['ratio'] if count>1 else 0
-    if state['drop'] is None:
-        state['drop'], eligible = compute_skip_mask(len(model.layers),state['rate'],
-            state['protect_start'],state['protect_end'],value.device,
-            exclude=set(range(state['start'],state['end'])) if ratio else None)
-        state['eligible'] = set(eligible)
-    if ratio and state['indices'] is None:
-        kept = select_kept_indices(count,ratio,value.device)
-        state['indices'] = kept
+    ratio = prepare_decisions(state,len(model.layers),count,value.device)
     kept = state['indices']
     full = None
     current_rope = rope

@@ -6588,6 +6588,57 @@ paths:
                   dit_partition_global_rank: 64
                   dit_partition_global_tokens: 16
                   sample_every: 0
+              moss_partition_depth_lora:
+                summary: MOSS native flat LoRA partitions with TREAD and stochastic depth
+                value:
+                  training_method: lora
+                  base_model_path: <PRIVATE_PATH>
+                  run_name: moss-partition-depth
+                  dataset_configs: [{dataset_id: 1}]
+                  total_steps: 1000
+                  train_unet: true
+                  train_text_encoder: false
+                  weight_dtype: bf16
+                  training_dtype: bf16
+                  lora_dtype: fp32
+                  gradient_checkpointing: true
+                  dit_partition_training_enabled: true
+                  dit_partition_mode: fixed
+                  dit_partition_fixed_count: 2
+                  dit_partition_global_adapter_enabled: true
+                  dit_partition_global_rank: 64
+                  dit_partition_global_tokens: 16
+                  tread_enable: true
+                  tread_drop_ratio: 0.5
+                  tread_start_block: 8
+                  tread_end_block: 24
+                  block_skip_rate: 0.1
+                  block_skip_protect_start: 8
+                  block_skip_protect_end: 32
+                  sample_every: 0
+              moss_partition_blockskip_full:
+                summary: MOSS native flat Full partitions with folded BlockSkip
+                value:
+                  training_method: full_finetune
+                  base_model_path: <PRIVATE_PATH>
+                  run_name: moss-partition-blockskip
+                  dataset_configs: [{dataset_id: 1}]
+                  total_steps: 1000
+                  train_unet: true
+                  train_text_encoder: false
+                  weight_dtype: bf16
+                  training_dtype: bf16
+                  vae_dtype: fp32
+                  mixed_precision: false
+                  full_finetune_dequantize_int8_base: true
+                  gradient_checkpointing: true
+                  dit_partition_training_enabled: true
+                  dit_partition_mode: fixed
+                  dit_partition_fixed_count: 2
+                  blockskip_enable: true
+                  blockskip_front: 6
+                  blockskip_back: 6
+                  sample_every: 0
               moss_partition_refiner_full:
                 summary: MOSS Full partitions with whole-canvas local refiner and global summaries
                 value:
@@ -27260,7 +27311,7 @@ components:
           example: 3
 
     TrainingRunCreateRequest:
-      description: MOSS-Image supports native complete-coverage partition training with centered full-canvas RoPE, fixed 2/4 or token-threshold plans, halo and deterministic split controls, independent partition checkpoint limits and optional timing. Core predictions and REPA features are stitched for the existing whole-image objectives; RNG-preserving non-reentrant tile replay performs conventional backward. Caption/Qwen, paired/outpaint Control and native auxiliary losses retain their ordinary ownership. Partitioning changes attention context and costs recomputation; Native-grid residual/gated/hybrid U-Net partitions align cores/halo to cumulative downsampling, cover hybrid convolution/interpolation context and carry full fine/coarse RoPE coordinates. Parent-token grids preserve root-transported full-canvas positions and rational physical REPA scales; Calibrated target-native codec alignment is supported; input mapping and estimated noise use the full external canvas; summaries use the aligned full canvas. MOSS Full supports a local refiner after base predictions and restored-grid features are stitched over the complete canvas, including summaries and all three update modes; depth transforms and Block Swap remain refused for this path. Global summaries support native Full/LoRA/FP32 ReLoRA, with source-bound adapter payloads; Control summaries use source-bound payloads and follow Control strength/window/spatial gate. MOSS-Image supports a validated first-N joint-block checkpoint count; null selects all native blocks and the global checkpoint switch takes precedence. MOSS-Image exposes native LoRA/LoHa/LoKr and full-parameter training, caption-bridge ownership, CFG-null and guidance losses, native and alternate flow-solver previews and residual U-Net topology. Unsupported features are refused before loading. Full training of owned ConvRot weights requires explicit materialization. MOSS keeps unowned packed DiT/caption and skipped-block targets frozen, with a saved decoded-weight execution declaration; header preflight checks ownership rather than unrelated packed weights. Native-codec parent-token grids support Full training, previews and continuation; equipped parent profiles support LoRA/ReLoRA/Control inheritance and paired Full VAE swap supports calibrated native-codec bridges, bundled or hash-checked local codecs and strict restoration. New swaps require a native unequipped base and train_unet=true. Parent LoRA freezes equipped IO and exact continuation requires its original base hash. ReLoRA accepts native and inherited residual/gated/parent/hybrid U-Net FP32 body scopes. Only Linear factors merge/reset; complete gate/hybrid weights train continuously and retain optimizer state. Structural artifacts require generation strength one with no step range. Caption/Qwen-only ReLoRA can inherit these bodies frozen without structural payloads. Owned ConvRot Linear targets require explicit materialization; post-merge continuation requires its matching merged-base resume companion and optimizer/state files. Native Control training uses controlnet_type=lllite with paired aligned RGB images or CPU condition preprocessors, resize bucketing, crop augmentation off and on-the-fly latent encoding. Paired references take precedence; automatic preprocessing is deterministic per seed/item/epoch and preserves training RNG. pre_generate fills a run-local PNG cache before each epoch updates, keyed by source content, size, processor version and seed. Control may inherit an equipped residual or parent-token U-Net checkpoint without topology edits; artifacts bind that topology. SD Control artifacts and topology edits during Control training are refused; native outpaint Control uses self-supervised crop/mask conditioning.
+      description: MOSS-Image supports native complete-coverage partition training with centered full-canvas RoPE, fixed 2/4 or token-threshold plans, halo and deterministic split controls, independent partition checkpoint limits and optional timing. Core predictions and REPA features are stitched for the existing whole-image objectives; RNG-preserving non-reentrant tile replay performs conventional backward. Caption/Qwen, paired/outpaint Control and native auxiliary losses retain their ordinary ownership. Partitioning changes attention context and costs recomputation; Native-grid residual/gated/hybrid U-Net partitions align cores/halo to cumulative downsampling, cover hybrid convolution/interpolation context and carry full fine/coarse RoPE coordinates. Parent-token grids preserve root-transported full-canvas positions and rational physical REPA scales; Calibrated target-native codec alignment is supported; input mapping and estimated noise use the full external canvas; summaries use the aligned full canvas. MOSS Full supports a local refiner after base predictions and restored-grid features are stitched over the complete canvas, including summaries and all three update modes; native flat grids additionally support per-tile TREAD, stochastic depth and folded BlockSkip; U-Net/refiner depth combinations and Block Swap remain refused for this path. Global summaries support native Full/LoRA/FP32 ReLoRA, with source-bound adapter payloads; Control summaries use source-bound payloads and follow Control strength/window/spatial gate. MOSS-Image supports a validated first-N joint-block checkpoint count; null selects all native blocks and the global checkpoint switch takes precedence. MOSS-Image exposes native LoRA/LoHa/LoKr and full-parameter training, caption-bridge ownership, CFG-null and guidance losses, native and alternate flow-solver previews and residual U-Net topology. Unsupported features are refused before loading. Full training of owned ConvRot weights requires explicit materialization. MOSS keeps unowned packed DiT/caption and skipped-block targets frozen, with a saved decoded-weight execution declaration; header preflight checks ownership rather than unrelated packed weights. Native-codec parent-token grids support Full training, previews and continuation; equipped parent profiles support LoRA/ReLoRA/Control inheritance and paired Full VAE swap supports calibrated native-codec bridges, bundled or hash-checked local codecs and strict restoration. New swaps require a native unequipped base and train_unet=true. Parent LoRA freezes equipped IO and exact continuation requires its original base hash. ReLoRA accepts native and inherited residual/gated/parent/hybrid U-Net FP32 body scopes. Only Linear factors merge/reset; complete gate/hybrid weights train continuously and retain optimizer state. Structural artifacts require generation strength one with no step range. Caption/Qwen-only ReLoRA can inherit these bodies frozen without structural payloads. Owned ConvRot Linear targets require explicit materialization; post-merge continuation requires its matching merged-base resume companion and optimizer/state files. Native Control training uses controlnet_type=lllite with paired aligned RGB images or CPU condition preprocessors, resize bucketing, crop augmentation off and on-the-fly latent encoding. Paired references take precedence; automatic preprocessing is deterministic per seed/item/epoch and preserves training RNG. pre_generate fills a run-local PNG cache before each epoch updates, keyed by source content, size, processor version and seed. Control may inherit an equipped residual or parent-token U-Net checkpoint without topology edits; artifacts bind that topology. SD Control artifacts and topology edits during Control training are refused; native outpaint Control uses self-supervised crop/mask conditioning.
       type: object
       required:
         - training_method
@@ -29344,7 +29395,7 @@ components:
           type: 'boolean'
           default: false
           description: |
-            TREAD token routing (arXiv 2501.04765) for DiT training (Anima and native MOSS). MOSS routes image rows only, retains every true-length text row and its rotary coordinates, and restores bypassed images at the span end. MOSS requires resident native topology and LoRA/Full/ReLoRA; Control and U-Net rewiring remain refused. A zero drop ratio is an exact no-op.
+            TREAD token routing (arXiv 2501.04765) for DiT training (Anima and native MOSS). MOSS routes image rows only, retains every true-length text row and its rotary coordinates, and restores bypassed images at the span end. MOSS requires resident native topology and LoRA/Full/ReLoRA; native flat partition training uses independent tile plans shared across each batch, decided outside checkpoint replay and restored unchanged during backward. Control, local refiners and U-Net rewiring remain refused. A zero drop ratio is an exact no-op.
             During training forwards only, a random token subset bypasses the
             middle transformer blocks and is reintroduced before the final
             blocks; sampling always runs the full network.
@@ -29369,7 +29420,7 @@ components:
             (front/back, outside the protected middle span) are independently
             dropped with this probability; executed eligible blocks rescale their
             residual by 1/(1-rate) so the expected contribution matches the full
-            eval network. Sampling always runs every block. 0.0 = off. Legacy Anima clamps to 0.35; MOSS refuses rates above 0.35. MOSS excludes routed blocks, requires a REPA tap outside routing and protected from dropping, and binds continuation to the saved recipe.
+            eval network. Sampling always runs every block. 0.0 = off. Legacy Anima clamps to 0.35; MOSS refuses rates above 0.35. MOSS excludes routed blocks, requires a REPA tap outside routing and protected from dropping, and binds continuation to the saved recipe. Native flat partition training samples a batch-shared mask for each tile before checkpoint execution and reuses it during backward.
         block_skip_protect_start:
           type: 'integer'
           default: 6
@@ -29388,7 +29439,7 @@ components:
           default: false
           description: |
             DiT-BlockSkip (arXiv 2603.20755) — training-only MEMORY-REDUCTION for
-            LoRA and full fine-tune training (Anima and native resident MOSS), plus native resident MOSS ReLoRA. MOSS reuses detached boundary states over both image and text rows, then trains the middle joint blocks and selected non-block components with identity transport through skipped spans. This is an approximate gradient; it is not full-network backpropagation. Native MOSS ReLoRA merges only owned middle/non-block targets; floating or explicitly materialized FP32 targets and the normal accumulation/update-boundary contract apply. Native MOSS refuses Control, rewiring, Block Swap, TREAD and stochastic-depth combinations. Skips the first blockskip_front
+            LoRA and full fine-tune training (Anima and native resident MOSS), plus native resident MOSS ReLoRA. MOSS reuses detached boundary states over both image and text rows, then trains the middle joint blocks and selected non-block components with identity transport through skipped spans. This is an approximate gradient; it is not full-network backpropagation. Native MOSS ReLoRA merges only owned middle/non-block targets; floating or explicitly materialized FP32 targets and the normal accumulation/update-boundary contract apply. Native MOSS flat partitions reuse immutable tile execution plans during replay and support global summaries, REPA middle taps and live Qwen. Native MOSS refuses Control, local refiners, rewiring, Block Swap, TREAD and stochastic-depth combinations. Skips the first blockskip_front
             and last blockskip_back transformer blocks; only the unskipped middle
             blocks train (LoRA injected there, or full parameters when
             training_method=full_finetune — the skipped blocks are frozen and

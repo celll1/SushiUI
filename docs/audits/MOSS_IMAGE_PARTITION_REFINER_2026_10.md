@@ -78,3 +78,5 @@ ten CUDA-only cases were skipped. Node contracts passed 47 cases and syntax
 transpiles passed 13 files. Changed Python compiled and imported with CUDA
 untouched; all 39 checked SSOT/API/OpenAPI defaults agree, with no default change.
 The census remains 406 top-level defaults /446 nested-inclusive rows.
+
+Follow-up: native flat partition/depth composition is now CPU-audited separately in [MOSS_IMAGE_PARTITION_DEPTH_2026_10.md](MOSS_IMAGE_PARTITION_DEPTH_2026_10.md). U-Net/refiner depth transforms and partition Block Swap remain required work. The measurements above are unchanged.

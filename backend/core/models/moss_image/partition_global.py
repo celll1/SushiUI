@@ -30,11 +30,14 @@ def validate(config,method):
 
 
 class MossPartitionGlobalAdapter(nn.Module):
-    def __init__(self,channels,hidden,rank,tokens,*,dtype=torch.float32):
+    def __init__(self,channels,hidden,rank,tokens,*,dtype=torch.float32,channel_io=None,channel_noise=False):
         super().__init__()
         if any(type(v) is not int or v<1 for v in (channels,hidden,rank,tokens)) or rank>512 or tokens>256:
             raise ValueError('Invalid MOSS global-summary geometry')
         self.channels,self.hidden,self.rank,self.tokens=channels,hidden,rank,tokens
+        if channel_io not in (None,'target_channels_v1') or type(channel_noise) is not bool or channel_noise and channel_io is None or channel_io and channels%4:
+            raise ValueError('Invalid MOSS target-channel summary layout')
+        self.channel_io,self.channel_noise=channel_io,channel_noise
         self.master_dtype=dtype
         self.key=nn.Linear(channels+2,rank,bias=False,dtype=dtype)
         self.value=nn.Linear(channels+2,rank,bias=False,dtype=dtype)
@@ -42,6 +45,10 @@ class MossPartitionGlobalAdapter(nn.Module):
         self.summary_queries=nn.Parameter(torch.randn(tokens,rank,dtype=dtype)/rank**.5)
         self.out=nn.Linear(rank,hidden,bias=False,dtype=dtype)
         nn.init.zeros_(self.out.weight)
+        if channel_io is not None:
+            self.input_halo=nn.Parameter(torch.zeros(3,rank,channels//4,4,4,dtype=dtype))
+            self.input_bias=nn.Parameter(torch.zeros(3,rank,dtype=dtype))
+            if channel_noise:self.input_noise=nn.Parameter(torch.zeros(3,rank,channels//4,4,4,dtype=dtype))
 
     def _apply(self,fn,recurse=True):
         def preserve(tensor):
@@ -50,8 +57,10 @@ class MossPartitionGlobalAdapter(nn.Module):
         return super()._apply(preserve,recurse=recurse)
 
     def declaration(self):
-        return dict(format='moss-packed-global-v1',channels=self.channels,hidden=self.hidden,rank=self.rank,tokens=self.tokens,
+        value=dict(format='moss-packed-global-v1',channels=self.channels,hidden=self.hidden,rank=self.rank,tokens=self.tokens,
             positions='normalized-full-packed-canvas',application='all-native-forwards')
+        if self.channel_io is not None:value.update(channel_io=self.channel_io,channel_noise=self.channel_noise)
+        return value
 
     def features(self,latents):
         if latents.ndim!=4 or latents.shape[1]!=self.channels or min(latents.shape)<1:
@@ -63,14 +72,38 @@ class MossPartitionGlobalAdapter(nn.Module):
         coords=torch.stack((y,x),-1).expand(batch,-1,-1,-1)
         return torch.cat((latents.permute(0,2,3,1).float(),coords),-1)
 
-    def forward(self,latents,box=None):
+    def forward(self,latents,box=None,*,sigma=None,noise_estimate=None):
         grid=self.features(latents);height,width=grid.shape[1:3]
         box=PartitionBox(0,0,height,width) if box is None else box
         if not isinstance(box,PartitionBox) or not 0<=box.top<box.bottom<=height or not 0<=box.left<box.right<=width:
             raise ValueError('MOSS global-summary box lies outside its full packed canvas')
         full=grid.flatten(1,2).to(self.key.weight.dtype)
-        local=grid[:,box.top:box.bottom,box.left:box.right].flatten(1,2).to(self.query.weight.dtype)
-        return self.out(global_summary_attention(self.summary_queries,self.key(full),self.value(full),self.query(local)))
+        projected=[self.key(full),self.value(full)]
+        if self.channel_io is None:
+            local=grid[:,box.top:box.bottom,box.left:box.right].flatten(1,2).to(self.query.weight.dtype)
+            return self.out(global_summary_attention(self.summary_queries,projected[0],projected[1],self.query(local)))
+        projected.append(self.query(full))
+        if self.channel_io is not None:
+            from core.models.components.vae_registry import _unpack_2x2
+            from torch.nn import functional as F
+            if sigma is None:raise ValueError('MOSS target-channel summaries require the actual diffusion timestep')
+            fraction=torch.as_tensor(sigma,device=latents.device,dtype=torch.float32).reshape(-1,1,1,1)
+            if fraction.shape[0] not in (1,len(latents)) or not torch.isfinite(fraction).all() or torch.any((fraction<0)|(fraction>1)):
+                raise ValueError('Invalid MOSS summary diffusion timestep')
+            raw=_unpack_2x2(latents)
+            if self.channel_noise and (noise_estimate is None or noise_estimate.shape!=raw.shape):
+                raise ValueError('MOSS target-channel summaries require a full-canvas noise estimate')
+            for i in range(3):
+                extra=F.conv2d(raw.to(self.input_halo),self.input_halo[i],stride=2,padding=1)
+                extra=extra+(1-fraction)*self.input_bias[i][None,:,None,None]
+                if self.channel_noise:extra=extra+fraction*F.conv2d(noise_estimate.to(self.input_noise),self.input_noise[i],stride=2,padding=1)
+                projected[i]=projected[i]+extra.flatten(2).transpose(1,2).to(projected[i])
+        query=projected[2].reshape(len(latents),height,width,self.rank)[:,box.top:box.bottom,box.left:box.right].flatten(1,2)
+        return self.out(global_summary_attention(self.summary_queries,projected[0],projected[1],query))
+
+
+def channel_options(record):
+    return dict(channel_io=record.get('channel_io'),channel_noise=record.get('channel_noise',False))
 
 
 def declaration(metadata,config):
@@ -78,7 +111,7 @@ def declaration(metadata,config):
     try:
         record=json.loads(metadata[KEY])
         with torch.device('meta'):
-            adapter=MossPartitionGlobalAdapter(config['latent_channels'],config['dim'],record['rank'],record['tokens'])
+            adapter=MossPartitionGlobalAdapter(config['latent_channels'],config['dim'],record['rank'],record['tokens'],**channel_options(record))
         if record!=adapter.declaration():raise ValueError()
     except (TypeError,ValueError,KeyError) as exc:raise ValueError('Invalid MOSS global-summary declaration') from exc
     return record
@@ -90,11 +123,16 @@ def install(model,metadata):
         from .partition import validate_topology
         validate_topology(getattr(model,'_residual_unet_spec',None))
         with torch.device('meta'):
-            model.add_module(NAME,MossPartitionGlobalAdapter(record['channels'],record['hidden'],record['rank'],record['tokens']))
+            model.add_module(NAME,MossPartitionGlobalAdapter(record['channels'],record['hidden'],record['rank'],record['tokens'],**channel_options(record)))
 
 
 def validate_loaded(model):
     adapter=getattr(model,NAME,None)
+    if adapter is not None and adapter.channel_io is not None:
+        pair=getattr(model,'vae_latent_bridge',None)
+        if (getattr(pair,'declaration',{}).get('channel_io')!=adapter.channel_io
+                or pair.declaration['new_channels']*4!=adapter.channels or hasattr(pair,'input_noise')!=adapter.channel_noise):
+            raise ValueError('MOSS target-channel summary layout disagrees with its saved codec')
     if adapter is not None and (any(type(getattr(adapter,name)) is not nn.Linear for name in ('key','value','query','out'))
             or any(p.dtype!=torch.float32 or not torch.isfinite(p).all() for p in adapter.parameters())):
         raise ValueError('MOSS global-summary weights require finite FP32 dense parameters')
@@ -144,7 +182,7 @@ def preflight_source(config,metadata,shape):
         raise ValueError('MOSS saved global summaries require matching enabled training dimensions')
 
 
-def residual(model,latents,coordinates=None,full_canvas=None,*,control=None,control_strength=1.):
+def residual(model,latents,coordinates=None,full_canvas=None,*,control=None,control_strength=1.,sigma=None,noise_estimate=None):
     adapter=getattr(model,NAME,None)
     from .control_global import entries as control_entries
     entries=[*getattr(model,'_moss_global_generation',[]),*control_entries(control,model,control_strength)]
@@ -164,10 +202,18 @@ def residual(model,latents,coordinates=None,full_canvas=None,*,control=None,cont
             raise ValueError('MOSS partition summaries require the original full packed canvas')
         if latents.shape[-2:]!=(coordinates.box.height,coordinates.box.width):raise ValueError('MOSS summary local grid disagrees with partition')
         canvas,box=full_canvas,coordinates.box
-    base=None if adapter is None else adapter(canvas,box)
+    direct=any(module is not None and module.channel_io is not None for module in [adapter,*[entry['module'] for entry in active]])
+    estimate=None
+    if direct:
+        pair=getattr(model,'vae_latent_bridge',None)
+        if pair is None or pair.declaration.get('channel_io')!='target_channels_v1':raise ValueError('MOSS target-channel summaries require their native codec layout')
+        from core.models.components.vae_registry import _unpack_2x2
+        estimate=noise_estimate if noise_estimate is not None else pair.estimate(_unpack_2x2(canvas),sigma)
+    options=dict(sigma=sigma,noise_estimate=estimate)
+    base=None if adapter is None else adapter(canvas,box,**options)
     result=base
     for entry in active:
-        trained=entry['module'].to(device=canvas.device)(canvas,box)
+        trained=entry['module'].to(device=canvas.device)(canvas,box,**options)
         # Avoid unit-strength cancellation before quantized projections.
         if len(active)==1 and entry['strength']==1. and entry.get('gate') is None:return trained
         delta=trained if base is None else trained-base
@@ -245,7 +291,7 @@ def read_payload(metadata,tensors,config=None):
         shape=config or dict(latent_channels=raw['channels'],dim=raw['hidden'])
         declared=declaration(metadata,shape)
         with torch.device('meta'):
-            module=MossPartitionGlobalAdapter(declared['channels'],declared['hidden'],declared['rank'],declared['tokens'])
+            module=MossPartitionGlobalAdapter(declared['channels'],declared['hidden'],declared['rank'],declared['tokens'],**channel_options(declared))
         expected=module.state_dict()
         if set(weights)!=set(expected) or any(value.dtype!=torch.float32 or value.shape!=expected[key].shape or not torch.isfinite(value).all() for key,value in weights.items()):raise ValueError()
         module.load_state_dict(weights,strict=True,assign=True)

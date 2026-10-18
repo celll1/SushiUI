@@ -313,9 +313,10 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
         from core.models.moss_image.partition_global import residual as global_residual
         from core.models.moss_image.control import validate_control
         control_features=validate_control(self,control,control_images,control_strength,height,width,batch)
-        from core.models.moss_image.vae_alignment import PartitionBoundary
+        from core.models.moss_image.vae_alignment import PartitionBoundary,DirectBoundary
         summary_canvas=codec_context.canvas if isinstance(codec_context,PartitionBoundary) else full_canvas
-        global_features=global_residual(self,hidden_states,partition,summary_canvas,control=control,control_strength=control_strength)
+        global_features=global_residual(self,hidden_states,partition,summary_canvas,control=control,control_strength=control_strength,sigma=codec_context.sigma if isinstance(codec_context,DirectBoundary) else None,
+            noise_estimate=codec_context.full_estimate if isinstance(codec_context,DirectBoundary) else None)
         if encoder_hidden_states.ndim != 3 or encoder_hidden_states.shape[0] != batch:
             raise ValueError('encoder_hidden_states must be [B, S, text_dim].')
         mask = encoder_attention_mask
@@ -347,6 +348,8 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
             video = hidden_states[index:index + 1].flatten(2).transpose(1, 2)
             if nag is not None:video=video.expand(2,-1,-1)
             video = self.video_embedder(video.to(_activation_dtype(self.video_embedder)).contiguous())
+            if isinstance(codec_context,DirectBoundary):
+                video=video+codec_context.embedding[index:index+1].reshape(1,-1,video.shape[-1]).to(video)
             if global_features is not None:video=video+global_features[index:index+1].to(video.dtype)
             # Match the reference activation dtype under fp32 weights + autocast.
             rope_kwargs={} if partition is None else dict(partition=partition)
@@ -393,8 +396,18 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
                 _refiner_features.append(x[:1,:height*width].reshape(1,height,width,-1))
             x = self.final_norm_video(x[:, :height * width].to(self.final_norm_video.weight.dtype))
             x = x * (1 + head[index:index + 1, 1, None]) + head[index:index + 1, 0, None]
-            x = self.final_linear_video(x.to(_activation_dtype(self.final_linear_video)))
-            outputs.append(x[:1].transpose(1, 2).reshape(1, -1, height, width))
+            features=x.to(_activation_dtype(self.final_linear_video))
+            x = self.final_linear_video(features)
+            if isinstance(codec_context,DirectBoundary):
+                from core.models.components.vae_registry import _pack_2x2,_unpack_2x2
+                from core.rewiring.parent_grid import project_spatial_head
+                def unpack(value):return _unpack_2x2(value[:1].transpose(1,2).reshape(1,-1,height,width))[:,:,None]
+                pair=self.vae_latent_bridge;state=codec_context.raw[index:index+1,:,None]
+                estimate=None if codec_context.estimate is None else codec_context.estimate[index:index+1]
+                pixels=pair.readout(unpack(x),features[:1],unpack,x_t=state,sigma=codec_context.sigma[index:index+1],estimate=estimate,
+                    project=lambda weight:project_spatial_head(self,features[:1],weight,unpack))
+                outputs.append(_pack_2x2(pixels[:,:,0]))
+            else:outputs.append(x[:1].transpose(1, 2).reshape(1, -1, height, width))
         sample = output_boundary(self,torch.cat(outputs),codec_context)
         return Transformer2DModelOutput(sample=sample) if return_dict else (sample,)
 

@@ -135,8 +135,9 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
         text=[p for p in bridge.parameters() if p.requires_grad]
         lr=resolve_component_lr(self.trainer,'unet_lr',label='MOSS DiT')
         bridge_lr=self.trainer.config.get('adapter_lr')
-        groups=[dict(params=params,lr=rate,name=name,component=name)
-            for params,rate,name in ((dit,lr,'unet'),(text,lr if bridge_lr is None else float(bridge_lr),'adapter')) if params]
+        from core.models.moss_image.vae_alignment import optimizer_groups
+        groups=optimizer_groups(self.trainer,dit,lr)
+        if text:groups.append(dict(params=text,lr=lr if bridge_lr is None else float(bridge_lr),name='adapter',component='adapter'))
         if refiner_params:
             from api.param_defaults import TRAINING_DEFAULTS as defaults
             groups.append(dict(params=refiner_params,lr=lr*float(self.trainer.config.get(
@@ -187,8 +188,9 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
         metadata.update(global_metadata(model))
         writer=ShardWriter(str(output_path),metadata,DEFAULT_EXPORT_SHARD_BYTES)
         try:
+            from core.models.moss_image.target_channel_io import precise_tensor
             for key,value in model.state_dict().items():
-                dtype=self.trainer.output_dtype if value.is_floating_point() and key!='rope.bands' and not key.endswith('.weight_scale') and not key.startswith(('rewiring_preservation.','latent_detail_refiner.','moss_partition_global_adapter.')) else value.dtype
+                dtype=self.trainer.output_dtype if value.is_floating_point() and not precise_tensor(key) and key!='rope.bands' and not key.endswith('.weight_scale') and not key.startswith(('rewiring_preservation.','latent_detail_refiner.','moss_partition_global_adapter.')) else value.dtype
                 writer.add(key,value.detach().to(device='cpu',dtype=dtype,copy=True).contiguous())
             if text_metadata:
                 for key,value in self.trainer.text_encoder.state_dict().items():

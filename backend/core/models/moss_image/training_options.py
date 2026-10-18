@@ -30,6 +30,8 @@ def checkpoint_block_count(config,depth=None):
 
 def preflight_training(config,*,method):
     method='full_finetune' if method=='full' else method
+    from .vae_alignment import validate_lr_factors
+    validate_lr_factors(config)
     from .mnt_training import validate as validate_mnt
     validate_mnt(config)
     from .optimizer_options import validate as validate_optimizer

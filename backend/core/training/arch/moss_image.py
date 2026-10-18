@@ -33,6 +33,9 @@ class MossImageArchHandler(ArchHandler):
         from api.param_defaults import TRAINING_DEFAULTS as defaults
         config=getattr(trainer,'config',{})
         value=recipe(config)
+        from core.models.moss_image.vae_alignment import optimizer_policy
+        codec_optimizer=optimizer_policy(trainer)
+        if codec_optimizer is not None:value=dict(value or {},codec_optimizer=codec_optimizer)
         fp8=getattr(trainer,'_moss_fp8_record',None)
         if fp8 is not None:value=dict(value or {},fp8_base=fp8)
         from core.models.moss_image.mnt_training import recipe as mnt_recipe
@@ -158,6 +161,9 @@ class MossImageArchHandler(ArchHandler):
         queue(trainer,state)
 
     def validate_training_runtime_recipe(self,trainer,saved,current):
+        previous_codec=saved.get('codec_optimizer') if isinstance(saved,dict) else None
+        current_codec=current.get('codec_optimizer') if isinstance(current,dict) else None
+        if previous_codec!=current_codec:raise ValueError('MOSS codec optimizer policy differs or is missing; start a fresh run')
         previous_mnt=saved.get('mnt_sampling') if isinstance(saved,dict) else None
         active_mnt=current.get('mnt_sampling') if isinstance(current,dict) else None
         if previous_mnt!=active_mnt:raise ValueError('MOSS MNT sampling contract differs or is missing; start a fresh run')

@@ -23,6 +23,12 @@ class PartitionBoundary:
     canvas:object
 
 
+@dataclass(frozen=True)
+class DirectBoundary(PartitionBoundary):
+    embedding:object
+    full_estimate:object=None
+
+
 def input_boundary(model,states,timestep,*,partition=None,full_canvas=None):
     pair=getattr(model,'vae_latent_bridge',None)
     if pair is None:return states,None
@@ -51,6 +57,9 @@ def input_boundary(model,states,timestep,*,partition=None,full_canvas=None):
         box=partition.box
         selected=full_canvas[...,box.top:box.bottom,box.left:box.right]
         if not states.is_set_to(selected) and not torch.equal(states,selected):raise ValueError('MOSS codec tile differs from its full external canvas')
+        if pair.declaration.get('channel_io')=='target_channels_v1':
+            from .target_channel_io import boundary
+            return states,boundary(pair,raw,sigma,full_canvas=full_canvas,partition=partition)
         full_raw=_unpack_2x2(full_canvas)
         prior=getattr(pair,'noise_prior',None)
         prepared=full_raw.to(dtype=pair.input.projection.weight.dtype)
@@ -61,12 +70,15 @@ def input_boundary(model,states,timestep,*,partition=None,full_canvas=None):
         mapped=canvas[...,box.top:box.bottom,box.left:box.right]
         local_estimate=None if estimate is None else estimate[...,box.top*2:box.bottom*2,box.left*2:box.right*2]
         return mapped,PartitionBoundary(raw,sigma,local_estimate,canvas)
+    if pair.declaration.get('channel_io')=='target_channels_v1':
+        from .target_channel_io import boundary
+        return states,boundary(pair,raw,sigma)
     mapped=_pack_2x2(pair.flow_state(raw.to(dtype=pair.input.projection.weight.dtype),sigma))
     return mapped,(raw,sigma)
 
 
 def output_boundary(model,prediction,context):
-    if context is None:return prediction
+    if context is None or isinstance(context,DirectBoundary):return prediction
     raw,sigma=(context.raw,context.sigma) if isinstance(context,PartitionBoundary) else context
     estimate=context.estimate if isinstance(context,PartitionBoundary) else None
     pair=model.vae_latent_bridge
@@ -115,7 +127,22 @@ def apply_swap(trainer,resolved,*,handler,module=None):
 
 def calibrate(trainer,datasets):
     from core.models.components.spatial_swap import calibrate_images
-    calibrate_images(trainer,datasets,model=trainer.transformer,pending_key='_moss_vae_calibration_source')
+    pending=hasattr(trainer,'_moss_vae_calibration_source')
+    if pending and getattr(trainer,'use_ema',False) and getattr(trainer,'_ema_step_counter',0)!=0:
+        raise ValueError('Fresh MOSS codec calibration requires an unstarted EMA initializer')
+    @torch.no_grad()
+    def complete():
+        if not getattr(trainer,'use_ema',False):return
+        model=trainer.transformer
+        modules=[model.vae_latent_bridge,model.video_embedder,model.final_linear_video]
+        summary=getattr(model,'moss_partition_global_adapter',None)
+        if summary is not None:modules.append(summary)
+        changed={id(p) for module in modules for p in module.parameters()}
+        for name,param in trainer._ema_param_order:
+            if id(param) in changed:
+                shadow=trainer.ema_shadow[name]
+                shadow.copy_(param.detach().to(shadow))
+    calibrate_images(trainer,datasets,model=trainer.transformer,pending_key='_moss_vae_calibration_source',on_complete=complete)
 
 
 def restore_run_topology_config(trainer):
@@ -159,3 +186,41 @@ def codec_source_identity(model,records=None):
         records={key:codec_tensor_record(value) for key,value in pair.state_dict().items()}
     import hashlib,json
     return hashlib.sha256(json.dumps(dict(declaration=pair.declaration,tensors=records),sort_keys=True).encode()).hexdigest()
+
+
+
+def validate_lr_factors(config):
+    import math
+    from api.param_defaults import TRAINING_DEFAULTS as D
+    for key in ('vae_swap_io_lr_factor','vae_swap_bridge_lr_factor'):
+        value=config.get(key,D[key])
+        if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value) or not 0<value<=1000:
+            raise ValueError('MOSS '+key+' must be finite and in (0,1000]')
+
+
+def optimizer_policy(trainer):
+    from .partition_offload import trainer_method
+    from api.param_defaults import TRAINING_DEFAULTS as D
+    pair=getattr(trainer.transformer,'vae_latent_bridge',None)
+    if (pair is None or trainer_method(trainer) not in ('full','full_finetune')
+            or not bool(getattr(trainer,'train_unet',trainer.config.get('train_unet',D['train_unet'])))):return None
+    validate_lr_factors(trainer.config)
+    return dict(format='moss-codec-optimizer-v1',layout=pair.declaration.get('channel_io','legacy'),
+        io_factor=float(trainer.config.get('vae_swap_io_lr_factor',D['vae_swap_io_lr_factor'])),
+        bridge_factor=float(trainer.config.get('vae_swap_bridge_lr_factor',D['vae_swap_bridge_lr_factor'])))
+
+
+def optimizer_groups(trainer,parameters,lr):
+    policy=optimizer_policy(trainer)
+    if policy is None:return [dict(params=parameters,lr=lr,name='unet',component='unet')] if parameters else []
+    names={id(p):name for name,p in trainer.transformer.named_parameters()}
+    buckets={'unet':[],'moss_codec_io':[],'moss_codec_bridge':[]}
+    for p in parameters:
+        name=names[id(p)]
+        if name.startswith(('video_embedder.','final_linear_video.')) or name in ('vae_latent_bridge.input_halo','vae_latent_bridge.output_halo'):
+            bucket='moss_codec_io'
+        elif name.startswith('vae_latent_bridge.'):bucket='moss_codec_bridge'
+        else:bucket='unet'
+        buckets[bucket].append(p)
+    scales=dict(unet=1.,moss_codec_io=policy['io_factor'],moss_codec_bridge=policy['bridge_factor'])
+    return [dict(params=values,lr=lr*scales[name],name=name,component='unet') for name,values in buckets.items() if values]

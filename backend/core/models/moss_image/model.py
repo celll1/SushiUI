@@ -116,7 +116,8 @@ def read_weight_state(entry, *, dtype, key_filter=None,codec_records=None):
                         raise ValueError(f"Unsupported MOSS-Image floating codes: {key}")
                     if not torch.isfinite(tensor).all():
                         raise ValueError(f"Nonfinite MOSS-Image tensor: {key}")
-                    if not key.endswith(".weight_scale") and key != "rope.bands" and not key.startswith(("rewiring_preservation.", "latent_detail_refiner.", "moss_partition_global_adapter.")):
+                    from .target_channel_io import precise_tensor
+                    if not precise_tensor(key) and not key.endswith(".weight_scale") and key != "rope.bands" and not key.startswith(("rewiring_preservation.", "latent_detail_refiner.", "moss_partition_global_adapter.")):
                         tensor = tensor.to(dtype=dtype)
                 state[key] = tensor
     if weight_map is not None and set(state) != {key for key in weight_map if key_filter is None or key_filter(key)}:

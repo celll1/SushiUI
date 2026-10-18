@@ -4604,18 +4604,18 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       {!params.dit_structure_transition && <VaeSwapTokenPolicySelector
                         value={params.vae_swap_token_policy}
                         onChange={value => updateParam("vae_swap_token_policy", value)} />}
-                      {(baseModelArch === "anima" || params.vae_swap_channel_policy === "target") && <label className="block text-xs text-gray-400">
+                      {(baseModelArch === "anima" || isMossImageModel || params.vae_swap_channel_policy === "target") && <label className="block text-xs text-gray-400">
                         Swap channel layout
                         <select value={params.vae_swap_channel_policy ?? ""}
                           onChange={e => updateParam("vae_swap_channel_policy", e.target.value === "" ? undefined : e.target.value as "auto" | "target" | "legacy")}
                           className="ml-2 bg-gray-800 border border-gray-600 rounded px-2 py-1">
                           <option value="">Default (from server)</option>
                           <option value="auto">Auto</option>
-                          <option value="target" disabled={baseModelArch !== "anima"}>Target VAE channels (Anima)</option>
+                          <option value="target" disabled={baseModelArch !== "anima" && !isMossImageModel}>Target VAE channels (Anima / MOSS)</option>
                           <option value="legacy">Legacy layout</option>
                         </select>
                         <span className="block mt-1">Applies to a fresh paired swap. Saved checkpoints retain their channel layout.</span>
-                        {baseModelArch !== "anima" && <span className="block text-amber-300">Choose Auto or Legacy for this architecture.</span>}
+                        {baseModelArch !== "anima" && !isMossImageModel && <span className="block text-amber-300">Choose Auto or Legacy for this architecture.</span>}
                       </label>}
                       {params.vae_swap_token_policy === "target_native" && ["zimage", "krea2", "anima", "qwen_image_21", "sd15", "sdxl", "lens", "flux2", "ming_image_01", "sensenova_sdxl_chimera"].includes(baseModelArch || "") && (
                         <p className="text-xs text-gray-400">
@@ -4648,7 +4648,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                           {[128, 256, 512, 768, 1024, 1536].map(size => <option key={size} value={size}>{size}</option>)}
                         </select>
                       </label>}
-                      {baseModelArch === "anima" && (["vae_swap_io_lr_factor", "vae_swap_bridge_lr_factor"] as const).map(key => (
+                      {(baseModelArch === "anima" || isMossImageModel) && (["vae_swap_io_lr_factor", "vae_swap_bridge_lr_factor"] as const).map(key => (
                         <label key={key} className="block text-xs text-gray-400">
                           {key === "vae_swap_io_lr_factor" ? "Latent IO LR factor" : "Codec correction LR factor"}
                           <input type="number" min={0} step={0.1}
@@ -4658,10 +4658,12 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                             className="ml-2 w-24 bg-gray-800 border border-gray-600 rounded px-2 py-1" />
                         </label>
                       ))}
-                      {baseModelArch === "anima" && (
+                      {(baseModelArch === "anima" || isMossImageModel) && (
                         <p className="text-xs text-gray-400">
-                          Applies when the target VAE has more latent channels than the source: every target
-                          channel gets a direct input/output path, and these factors multiply the transformer LR.
+                          Auto/Target uses the replacement codec channel count, including smaller widths.
+                          The IO factor scales target projections and spatial halos; the correction factor scales
+                          codec biases and noise corrections. Saved checkpoints retain their layout.
+                          {isMossImageModel && " MOSS binds these factors on resume; older codec optimizer layouts require a fresh run."}
                         </p>
                       )}
                     </div>

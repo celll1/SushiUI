@@ -30889,7 +30889,7 @@ components:
           enum: [auto, target, legacy]
           default: auto
           example: target
-          description: Fresh paired Anima swaps use target-channel input and output projections under auto or target, folding calibrated spatial maps and noise corrections into trainable target-width weights. The native target VAE channel count is used even when shrinking channels. legacy retains the previous boundary layout. Explicit target currently requires the Anima image execution port; other architectures retain their established initialization under auto. Saved checkpoints restore their declared layout without implicit conversion. This setting does not change the token policy or automatically modify an existing run.
+          description: Fresh paired Anima and MOSS swaps use target-channel input and output projections under auto or target, folding calibrated spatial maps and noise corrections into trainable target-width weights. The native target VAE channel count is used even when shrinking channels. legacy retains the previous boundary layout. Explicit target requires the Anima or MOSS image execution port; other architectures retain their established initialization under auto. Saved checkpoints restore their declared layout without implicit conversion. This setting does not change the token policy or automatically modify an existing run.
         vae_swap_new_channel_init:
           type: 'string'
           enum: ['auto', 'zero', 'paired_spatial', 'paired_temporal']
@@ -30913,7 +30913,7 @@ components:
           maximum: 1000
           default: 10.0
           example: 10.0
-          description: Full fine-tune only, Anima spatial swaps. For target-channel projections this multiplies the transformer learning rate for the complete native input/output projections and their spatial halos. For legacy full-passthrough swaps it applies only to fresh input columns and output rows; these start at zero. Other architectures ignore this factor. Checkpoints retain their declared layout.
+          description: Full fine-tune only, Anima and MOSS spatial swaps. For target-channel projections this multiplies the transformer learning rate for the complete native input/output projections and their spatial halos. For legacy full-passthrough swaps it applies only to fresh input columns and output rows; these start at zero. MOSS applies this factor to its complete native packed IO and target spatial halos. Other architectures ignore this factor. MOSS continuation binds both codec LR factors; old optimizer layouts require a fresh run. Checkpoints retain their declared layout.
         vae_swap_bridge_lr_factor:
           type: number
           exclusiveMinimum: true
@@ -30921,7 +30921,7 @@ components:
           maximum: 1000
           default: 1.0
           example: 1.0
-          description: Full fine-tune only, Anima full-passthrough spatial swaps. Multiplies the transformer learning rate for the trainable codec bridge convolutions. Other swaps and architectures ignore it.
+          description: Full fine-tune only. Anima full-passthrough swaps multiply the transformer learning rate for trainable codec bridge convolutions. MOSS applies this factor to legacy bridge coefficients or target-channel biases and input/output noise corrections; native target IO weights and spatial halos use vae_swap_io_lr_factor. Other architectures retain their existing policy.
         sensenova_gen_patch:
           type: 'integer'
           minimum: 0

@@ -790,3 +790,18 @@ test('MOSS frozen FP8 selection and explicit clearing survive presets and reques
   const api = fs.readFileSync(path.join(root, 'src/utils/api.ts'), 'utf8');
   assert.ok(api.includes('fp8_base_dtype?: string | null;'));
 });
+
+
+test('MOSS native codec layout and learning-rate factors survive edit and requests', () => {
+  for (const policy of ['auto','target','legacy']) {
+    const input={vae_swap_channel_policy:policy,vae_swap_io_lr_factor:7,vae_swap_bridge_lr_factor:3};
+    for (const convert of [params.presetConfigToParams,params.passThroughParams]) {
+      const output=convert(input);assert.equal(output.vae_swap_channel_policy,policy);
+      assert.equal(output.vae_swap_io_lr_factor,7);assert.equal(output.vae_swap_bridge_lr_factor,3);
+    }
+  }
+  const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+  assert.ok(form.includes('Target VAE channels (Anima / MOSS)'));
+  assert.ok(form.includes('baseModelArch !== "anima" && !isMossImageModel'));
+  assert.ok(form.includes('(baseModelArch === "anima" || isMossImageModel) && (["vae_swap_io_lr_factor", "vae_swap_bridge_lr_factor"]'));
+});

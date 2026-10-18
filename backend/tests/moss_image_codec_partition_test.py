@@ -273,7 +273,7 @@ def test_codec_source_identity_uses_saved_weights_before_runtime_dtype(tmp_path)
     fp32=load_transformer(source,dtype=torch.float32);bf16=load_transformer(source,dtype=torch.bfloat16)
     assert codec_identity(fp32)==codec_identity(bf16)
     with safe_open(str(source),framework='pt',device='cpu') as handle:metadata=handle.metadata()
-    weights=load_file(str(source));weights['vae_latent_bridge.output.projection.bias'].add_(.001)
+    weights=load_file(str(source));weights['vae_latent_bridge.output_bias' if 'vae_latent_bridge.output_bias' in weights else 'vae_latent_bridge.output.projection.bias'].add_(.001)
     changed=tmp_path/'changed.safetensors';save_file(weights,str(changed),metadata=metadata)
     assert codec_identity(load_transformer(changed,dtype=torch.float32))!=codec_identity(fp32)
 
@@ -380,6 +380,7 @@ def test_partition_codec_header_refuses_unsafe_alignment(tmp_path,monkeypatch,ch
     from core.models.moss_image import loader
     source=aligned_source(tmp_path/'source')
     with safe_open(str(source),framework='pt',device='cpu') as handle:metadata=handle.metadata()
+    target_layout=json.loads(metadata[META_KEY]).get('channel_io')=='target_channels_v1'
     if change=='missing_alignment':metadata.pop(META_KEY)
     else:
         declaration=json.loads(metadata[META_KEY]);declaration.update(version=1)
@@ -387,5 +388,5 @@ def test_partition_codec_header_refuses_unsafe_alignment(tmp_path,monkeypatch,ch
     path=tmp_path/'bad.safetensors';save_file(load_file(str(source)),str(path),metadata=metadata)
     def forbidden(*args,**kwargs):raise AssertionError('Unsafe codec reached weight loading')
     monkeypatch.setattr(loader,'load_components',forbidden)
-    with pytest.raises(ValueError,match='saved alignment' if change=='missing_alignment' else 'estimated-noise'):
+    with pytest.raises(ValueError,match='saved alignment' if change=='missing_alignment' else 'estimated input and output noise' if target_layout else 'estimated-noise'):
         preflight_training(dict(OPTIONS,base_model_path=str(path),bundle_vae=True),method='lora')

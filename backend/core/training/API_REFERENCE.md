@@ -1424,15 +1424,22 @@ existing artifacts restore their saved policy. Parent U-Net presets use their
 coarse path immediately; pooling independent tokens is approximate.
 See the [shared contract](../../../docs/guides/VAE_SWAP_SOURCE_GRID.md).
 `vae_swap_channel_policy` independently selects `auto`, `target` or `legacy`.
-Fresh paired Anima swaps use exactly the replacement codec's channels under auto
+Fresh paired Anima and MOSS swaps use exactly the replacement codec's channels under auto
 or target, with calibrated spatial coefficients folded into trainable input and
-output projections. Explicit target is currently Anima-only; other architectures
+output projections. Explicit target supports Anima and MOSS; other architectures
 keep their established auto initialization. Existing saved layouts are restored
 without implicit conversion. For target-channel Anima, `vae_swap_io_lr_factor`
 multiplies complete native IO and spatial halos, while `vae_swap_bridge_lr_factor`
 multiplies bias/noise corrections. For legacy full passthrough only fresh IO
 coordinates receive the IO factor. See the
 [target-channel contract](../../../docs/decisions/VAE_SWAP_TARGET_CHANNEL_IO.md).
+
+MOSS Full codec swaps apply `vae_swap_io_lr_factor` to both complete native
+packed IO projections and target spatial halos. `vae_swap_bridge_lr_factor`
+applies to legacy bridge coefficients or target biases/noise corrections.
+Both factors bind the codec optimizer continuation policy; older optimizer
+layouts require a fresh run. Frozen inherited adapters retain the saved IO.
+
 Differences in what it writes:
 
 - `learning_rate` default `1e-6` (vs `1e-4` for LoRA)

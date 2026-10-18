@@ -184,9 +184,9 @@ def test_saved_codec_refuses_corrupt_structural_state(trained_swap,tmp_path,muta
     from core.models.moss_image.model import load_transformer
     values=load_file(str(trained_swap))
     with safe_open(str(trained_swap),framework='pt',device='cpu') as handle:metadata=handle.metadata()
-    if mutation=='missing_bridge':values.pop('vae_latent_bridge.input.projection.weight')
-    elif mutation=='not_ready':values['vae_latent_bridge.input.calibrated'].fill_(False)
-    elif mutation=='nonfinite':values['vae_latent_bridge.output.projection.weight'].fill_(float('nan'))
+    if mutation=='missing_bridge':values.pop('vae_latent_bridge.input_halo' if 'vae_latent_bridge.input_halo' in values else 'vae_latent_bridge.input.projection.weight')
+    elif mutation=='not_ready':values['vae_latent_bridge.calibrated' if 'vae_latent_bridge.calibrated' in values else 'vae_latent_bridge.input.calibrated'].fill_(False)
+    elif mutation=='nonfinite':values['vae_latent_bridge.output_halo' if 'vae_latent_bridge.output_halo' in values else 'vae_latent_bridge.output.projection.weight'].fill_(float('nan'))
     elif mutation=='missing_codec':metadata={key:value for key,value in metadata.items() if not key.startswith('component.vae.')}
     else:values.pop('parent_token_io.features.fine_input.weight')
     broken=tmp_path/'broken.safetensors';save_file(values,str(broken),metadata=metadata)

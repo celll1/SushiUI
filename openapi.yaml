@@ -27572,7 +27572,10 @@ components:
         Deterministic Character or Artist batch ordering for image generation training.
         Supported on all image training architectures, including MOSS LoRA/Full/ReLoRA/native Control and ordinary SenseNova image generation.
         Incompatible with priority training, SenseNova explicit task_views, video/audio,
-        YuE2 token-native training, online Danbooru injection, and resolution curriculum.
+        YuE2 token-native training, and online Danbooru injection. Resolution curriculum is
+        supported on MOSS with epoch crop augmentation; other concept/curriculum paths remain refused.
+        MOSS counts actual focus/background/replay and multiplied batches on each crop grid,
+        restores the saved concept seed before planning, and binds the effective schedule to continuation.
         Architecture availability is exposed as the concept_batch_order training feature.
         A multiplier above one creates sample exposures inside each focus segment and re-batches them;
         each exposure independently resolves enabled caption randomization and conditioning dropout.
@@ -29849,7 +29852,8 @@ components:
             latent tokens => cheaper attention per step, so warmup steps are far
             faster. Default off; requires res_curriculum_warmup_steps > 0 to take
             effect. MOSS epoch crops support warmup/normal grids, including priority
-            repetition and native Control, with exact batch-count planning and strict
+            repetition or concept focus/replay/sample multipliers, and native Control,
+            with exact batch-count planning and strict
             active schedule continuation.
         res_curriculum_warmup_steps:
           type: 'integer'
@@ -29860,7 +29864,8 @@ components:
             epoch boundary so per-epoch batch planning stays intact). 0 = no
             warmup (feature inert even if enabled). MOSS crops use cumulative
             actual warmup batches times multi_noise_timesteps, including priority
-            repetition; gradient accumulation does not redefine this step unit.
+            repetition or concept sample multipliers/replay; gradient accumulation
+            does not redefine this step unit.
         res_curriculum_warmup_scale:
           type: 'number'
           default: 0.5

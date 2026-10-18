@@ -16782,7 +16782,7 @@ class BaseTrainer(ABC):
         if self.is_moss_image and self.crop_planner is not None:
             from core.models.moss_image.curriculum_crop import prepare as prepare_crop_curriculum
             _curriculum_counts = prepare_crop_curriculum(self,datasets,num_epochs,batch_size,
-                multi_noise_timesteps,_moss_crop_priority_config,progress_callback)
+                multi_noise_timesteps,_moss_crop_priority_config,progress_callback,concept=concept_config)
             if _curriculum_counts is not None:
                 self._crop_step_offsets = self.crop_planner.step_offsets(multi_noise_timesteps)
                 self._crop_plan_fingerprint = self.crop_planner.fingerprint(self._dataset_fingerprint,num_epochs)
@@ -16791,7 +16791,7 @@ class BaseTrainer(ABC):
 
         if concept_config:
             from core.training.concept_batch_order import build_concept_batch_plan
-            if self._rc_active:
+            if self._rc_active and self._moss_crop_curriculum is None:
                 raise ValueError("concept_batch_order does not yet support resolution curriculum")
             _preview_pairs = [(item, dataset) for dataset in datasets for item in dataset.items]
             _preview_epochs = range(num_epochs) if self.crop_planner is not None or concept_config.multiplied else range(1)
@@ -16822,6 +16822,10 @@ class BaseTrainer(ABC):
                 self.crop_planner._batches_per_epoch = _preview_counts
                 self._crop_step_offsets = self.crop_planner.step_offsets(multi_noise_timesteps)
                 actual_total_steps = total_steps if total_steps is not None else self._crop_step_offsets[-1]
+                if self._moss_crop_curriculum is not None:
+                    batches_per_epoch = _preview_counts[0]
+                    self._batches_per_epoch = batches_per_epoch
+                    steps_per_epoch = batches_per_epoch * multi_noise_timesteps
             else:
                 batches_per_epoch = _preview_counts[0]
                 steps_per_epoch = batches_per_epoch * multi_noise_timesteps
@@ -17388,7 +17392,7 @@ class BaseTrainer(ABC):
                           f"{saved_seed} (configured seed={self.config.get('seed', -1)})")
                 self._concept_order_seed = saved_seed
                 self.run_seed = saved_seed
-                if concept_config.multiplied:
+                if concept_config.multiplied or self._moss_crop_curriculum is not None:
                     _preview_counts = _preview_concept_counts(saved_seed)
                     batches_per_epoch = _preview_counts[start_epoch] if start_epoch < len(_preview_counts) else _preview_counts[0]
                     self._batches_per_epoch = batches_per_epoch
@@ -18306,6 +18310,8 @@ class BaseTrainer(ABC):
                     if epoch == start_epoch:
                         self._concept_exposure.publish()
                 if concept_config:
+                    if self._moss_crop_curriculum is not None:
+                        self._batches_per_epoch = len(batches)
                     self._concept_batch_plan_state = concept_plan.state(
                         concept_config, self._concept_order_seed, self._crop_plan_fingerprint)
                     print(f"{self.log_prefix} [ConceptOrder] epoch={epoch + 1} "

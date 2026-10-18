@@ -34,11 +34,17 @@ class CurriculumCropPlanner(CropPlanner):
         return hashlib.sha256(json.dumps(value).encode()).hexdigest()
 
 
-def prepare(trainer,datasets,epochs,batch_size,mnt,priority,progress_callback=None):
+def prepare(trainer,datasets,epochs,batch_size,mnt,priority,progress_callback=None,*,concept=None):
     config=settings(trainer.config)
     trainer._moss_crop_curriculum=None
     if config is None:return None
     from .priority_crop import counts
+    policy=priority
+    if concept is not None:
+        if priority is not None:raise ValueError('MOSS concept curriculum cannot combine priority ordering')
+        from .concept_crop import counts,planning_seed
+        trainer._concept_order_seed=planning_seed(trainer)
+        policy=concept
     normal=trainer.crop_planner
     alignment=math.lcm(64,normal.divisibility)
     warm_res=sorted({max(alignment,round(res*config[KEYS[2]]/alignment)*alignment) for res in normal.base_resolutions})
@@ -49,10 +55,10 @@ def prepare(trainer,datasets,epochs,batch_size,mnt,priority,progress_callback=No
     def progress(offset):
         if progress_callback is None:return None
         return lambda **event:progress_callback(**dict(event,step=event['step']+offset,total=total_epochs))
-    normal_counts=counts(trainer,datasets,epochs,priority,batch_size,progress(0),planner=normal)
+    normal_counts=counts(trainer,datasets,epochs,policy,batch_size,progress(0),planner=normal)
     planned=normal_counts
     if use_warm:
-        warm_counts=counts(trainer,datasets,epochs,priority,batch_size,progress(epochs),planner=warmup)
+        warm_counts=counts(trainer,datasets,epochs,policy,batch_size,progress(epochs),planner=warmup)
         total=0
         for count in warm_counts:
             total+=count*mnt;switch+=1
@@ -67,4 +73,7 @@ def prepare(trainer,datasets,epochs,batch_size,mnt,priority,progress_callback=No
     trainer._moss_crop_curriculum=dict(format='moss-crop-curriculum-v1',options=config,
         normal_resolutions=list(normal.base_resolutions),warmup_resolutions=warm_res,switch_epoch=switch,
         pixel_alignment=normal.divisibility,switch_policy='complete-cumulative-warmup-epochs')
+    if concept is not None:
+        trainer._moss_crop_curriculum['concept']=dict(format='moss-concept-crop-v1',
+            config_hash=concept.fingerprint(),seed=trainer._concept_order_seed)
     return planned

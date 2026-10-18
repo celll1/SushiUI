@@ -44,8 +44,10 @@ def validate_training(adapter,control,restored,*,resuming):
 def bind(control,model):
     module=getattr(control,NAME,None)
     if module is None:return
-    if control.topology is not None or control.codec_geometry is not None or any(getattr(model,key,None) is not None for key in ('_residual_unet_spec','vae_latent_bridge','latent_detail_refiner')):
-        raise ValueError('MOSS Control summaries require native topology and codec')
+    from .partition import validate_topology
+    validate_topology(control.topology)
+    if control.topology!=getattr(model,'_residual_unet_spec',None) or control.codec_geometry is not None or any(getattr(model,key,None) is not None for key in ('vae_latent_bridge','latent_detail_refiner')):
+        raise ValueError('MOSS Control summaries require matching topology and native codec')
     if module.channels!=model.config.latent_channels or module.hidden!=model.config.dim:raise ValueError('MOSS Control summary dimensions differ')
     if control._moss_global_source!=identity(getattr(model,NAME,None)):raise ValueError('MOSS Control summary source differs')
     control._moss_global_bound=weakref.ref(model)

@@ -221,7 +221,14 @@ def preflight_training(config,*,method):
         depth=_package_files(Path(path))[1]['num_layers']
     partition_source=source
     if path and method=='full_finetune' and partition_value(config,'training_enabled'):partition_source=artifact_topology(path)
-    validate_partition(config,depth=depth,source=partition_source)
+    partition_config=config
+    if path and partition_value(config,'training_enabled') and config.get('dit_rewiring_mode',D['dit_rewiring_mode'])=='configure' and config.get('dit_rewiring_spec') is None:
+        from .partition import validate_topology
+        from .residual_unet import default_topology
+        validate_topology(partition_source)
+        partition_source=default_topology(_package_files(Path(path))[1])
+        partition_config=dict(config,dit_rewiring_mode='inherit',dit_rewiring_spec=partition_source)
+    validate_partition(partition_config,depth=depth,source=partition_source)
     if path and partition_value(config,'training_enabled'):
         from core.models.common.single_file_format import read_metadata
         from core.models.common.vae_source import read_vae_declaration

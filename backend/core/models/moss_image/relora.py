@@ -71,7 +71,7 @@ def resume_recipe(trainer):
     structural=structural_recipe(trainer)
     if structural is not None:recipe['structural']=structural
     from .partition import recipe as partition_recipe
-    partition=partition_recipe(getattr(trainer,'config',{}))
+    partition=partition_recipe(getattr(trainer,'config',{}),getattr(trainer,'transformer',None))
     if partition is not None:recipe['partition']=partition
     from .cfg_null import sigma_recipe
     sigma=sigma_recipe(getattr(trainer,'config',{}))

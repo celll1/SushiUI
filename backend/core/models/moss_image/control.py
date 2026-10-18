@@ -134,7 +134,9 @@ class MossImageControl(nn.Module):
         from .control_global import read
         payload=read(metadata,values,config)
         if payload is not None:
-            if topology is not None or codec_geometry is not None:raise ValueError('MOSS Control summaries require native topology and codec')
+            from .partition import validate_topology
+            validate_topology(topology)
+            if codec_geometry is not None:raise ValueError('MOSS Control summaries require native codec')
             module,record=payload
             control.add_module('moss_partition_global_adapter',module)
             control._moss_global_source=record['source']

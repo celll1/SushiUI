@@ -1,5 +1,7 @@
 # MOSS Control global summaries (2026-10-18)
 
+Historical Control-summary acceptance at `c6691410`; subsequent native-grid U-Net combinations are covered by [the U-Net partition audit](MOSS_IMAGE_UNET_PARTITION_2026_10.md). Earlier boundaries below describe that commit.
+
 Native paired/outpaint Control can train complete FP32 global summaries during native partition training. ControlNetTrainer keeps train_unet=false: ordinary DiT weights remain frozen. The summary is referenced by both the execution tree and the Control module, with one optimizer owner in the Control parameter group. The source summary identity is captured before updates.
 
 | Surface | Implemented / CPU evidence | Boundary |

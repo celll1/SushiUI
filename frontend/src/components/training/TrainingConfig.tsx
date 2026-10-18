@@ -6818,7 +6818,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   but removes target attention between regions. This is not numerically equivalent to a full forward.
                 </p>
                 {isMossImageModel && <p className="text-xs text-gray-400">
-                  MOSS counts packed latent H × W tokens and replays each tile during backward. Native codec and unequipped DiT only; disable Block Swap and depth transforms. Block limits are validated against the saved model depth. Full-frame previews remain available.
+                  MOSS counts packed latent H × W tokens and replays each tile during backward. Native codec and residual/gated/hybrid U-Nets are supported; disable Block Swap and depth transforms. U-Net cores and halos align to cumulative downsampling; hybrid halos also cover convolution context. Small grids may not fit the requested split count. Parent grids and codec swaps remain unavailable. Block limits are validated against the saved model depth. Full-frame previews remain available.
                 </p>}
                 {isMossImageModel && trainingMethod !== "full_finetune" && trainingMethod !== "lora" && trainingMethod !== "relora" && trainingMethod !== "controlnet" && params.dit_partition_global_adapter_enabled && <p className="text-xs text-amber-400">
                   MOSS global summaries currently require native Full, LoRA, FP32 ReLoRA or Control partition training.

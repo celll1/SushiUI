@@ -88,8 +88,10 @@ def declaration(metadata,config):
 def install(model,metadata):
     record=declaration(metadata,model.config)
     if record is not None:
-        if any(getattr(model,name,None) is not None for name in ('_residual_unet_spec','vae_latent_bridge','latent_detail_refiner')):
-            raise ValueError('MOSS global summaries require a native unequipped codec/model')
+        from .partition import validate_topology
+        validate_topology(getattr(model,'_residual_unet_spec',None))
+        if any(getattr(model,name,None) is not None for name in ('vae_latent_bridge','latent_detail_refiner')):
+            raise ValueError('MOSS global summaries require a native codec without a refiner')
         with torch.device('meta'):
             model.add_module(NAME,MossPartitionGlobalAdapter(record['channels'],record['hidden'],record['rank'],record['tokens']))
 
@@ -137,8 +139,10 @@ def residual(model,latents,coordinates=None,full_canvas=None,*,control=None,cont
     if geometry is None:
         if full_canvas is not None and not entries:raise ValueError('MOSS global canvas requires a declared adapter')
         return None
-    if getattr(model,'_residual_unet_spec',None) is not None or getattr(model,'vae_latent_bridge',None) is not None or getattr(model,'latent_detail_refiner',None) is not None:
-        raise ValueError('MOSS global summaries require native topology and codec without a refiner')
+    from .partition import validate_topology
+    validate_topology(getattr(model,'_residual_unet_spec',None))
+    if getattr(model,'vae_latent_bridge',None) is not None or getattr(model,'latent_detail_refiner',None) is not None:
+        raise ValueError('MOSS global summaries require native codec without a refiner')
     if coordinates is None:
         if full_canvas is not None:raise ValueError('MOSS full-frame summaries cannot override their canvas')
         canvas,box=latents,None
@@ -201,8 +205,10 @@ def read_payload(metadata,tensors,config=None):
     if not any(present):return None
     if not all(present):raise ValueError('MOSS global payload requires declaration, source identity and complete weights')
     from core.rewiring.spec import read_checkpoint_metadata
-    if metadata.get('moss_dit_lora')!='true' or read_checkpoint_metadata(metadata) is not None:
-        raise ValueError('MOSS global LoRA payload requires native DiT ownership')
+    from .partition import validate_topology
+    validate_topology(read_checkpoint_metadata(metadata))
+    if metadata.get('moss_dit_lora')!='true':
+        raise ValueError('MOSS global LoRA payload requires DiT ownership')
     try:
         record=json.loads(metadata[PAYLOAD_KEY])
         if set(record)!={'format','source'} or record['format']!='moss-global-payload-v1':raise ValueError()
@@ -255,9 +261,11 @@ class GenerationTransaction:
                 active=lambda file=file,strength=strength:bool(strength) and session.global_file_active(file)))
         if self.entries and (not hasattr(session,'_moss_global_owned') or not callable(getattr(session,'global_file_active',None))):
             raise ValueError('MOSS global payload requires the MOSS adapter session')
-        if (self.entries or getattr(model,NAME,None) is not None) and (topology is not None
-                or any(getattr(model,name,None) is not None for name in ('vae_latent_bridge','latent_detail_refiner'))):
-            raise ValueError('MOSS global summaries require native topology and codec')
+        if self.entries or getattr(model,NAME,None) is not None:
+            from .partition import validate_topology
+            validate_topology(topology)
+        if (self.entries or getattr(model,NAME,None) is not None) and (any(getattr(model,name,None) is not None for name in ('vae_latent_bridge','latent_detail_refiner'))):
+            raise ValueError('MOSS global summaries require native codec')
 
     def install(self):
         if not self.entries:return

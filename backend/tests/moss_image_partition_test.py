@@ -217,7 +217,7 @@ def test_partition_regularization_continuation(tmp_path,monkeypatch,kind):
         regularization_options=dict(OPTIONS,**dict(REG,regularization_type=kind)))
 
 
-@pytest.mark.parametrize('profile',['gated','parent','hybrid'])
+@pytest.mark.parametrize('profile',['parent'])
 def test_partition_equipped_source_refuses_before_load(tmp_path,monkeypatch,profile):
     from moss_image_frozen_caption_relora_test import source
     from core.models.moss_image import loader
@@ -225,7 +225,7 @@ def test_partition_equipped_source_refuses_before_load(tmp_path,monkeypatch,prof
     source(tmp_path,profile)
     def forbidden(*args,**kwargs):raise AssertionError('Unsupported partition source reached weight load')
     monkeypatch.setattr(loader,'load_components',forbidden)
-    with pytest.raises(ValueError,match='native unequipped topology'):
+    with pytest.raises(ValueError,match='parent-grid topology'):
         LoRATrainer(model_path=str(tmp_path/'base'),output_dir=str(tmp_path/'run'),device='cpu',
             weight_dtype='fp32',training_dtype='fp32',lora_dtype='fp32',mixed_precision=False,train_config=OPTIONS)
 

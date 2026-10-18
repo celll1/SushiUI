@@ -50,7 +50,7 @@
         "backend/core/models/moss_image/control_text.py:148",
         "backend/core/models/moss_image/full_text.py:88",
         "backend/core/models/moss_image/text_adapters.py:62",
-        "backend/core/models/moss_image/training_options.py:244",
+        "backend/core/models/moss_image/training_options.py:251",
         "backend/core/models/moss_image/training_sampling.py:49",
         "backend/core/models/moss_image/training_sampling.py:53",
         "backend/core/models/moss_image/training_sampling.py:57",
@@ -201,9 +201,9 @@
         "backend/core/models/moss_image/local_refiner.py:217",
         "backend/core/models/moss_image/local_refiner.py:237",
         "backend/core/models/moss_image/local_refiner.py:82",
-        "backend/core/models/moss_image/partition.py:101",
+        "backend/core/models/moss_image/partition.py:113",
         "backend/core/models/moss_image/partition.py:12",
-        "backend/core/models/moss_image/partition.py:70",
+        "backend/core/models/moss_image/partition.py:152",
         "backend/core/training/base_trainer.py:14137",
         "backend/core/training/base_trainer.py:16118",
         "backend/core/training/base_trainer.py:17293",
@@ -1038,7 +1038,7 @@
         "backend/core/models/moss_image/control_text.py:12",
         "backend/core/models/moss_image/control_text.py:47",
         "backend/core/models/moss_image/training_options.py:102",
-        "backend/core/models/moss_image/training_options.py:272",
+        "backend/core/models/moss_image/training_options.py:279",
         "backend/core/training/base_trainer.py:3062",
         "backend/core/training/train_runner.py:1727",
         "backend/core/training/train_runner.py:3477",
@@ -1061,7 +1061,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/control_text.py:13",
         "backend/core/models/moss_image/control_text.py:43",
-        "backend/core/models/moss_image/training_options.py:266",
+        "backend/core/models/moss_image/training_options.py:273",
         "backend/core/models/moss_image/training_options.py:49",
         "backend/core/training/train_runner.py:1197",
         "backend/core/training/train_runner.py:1730",
@@ -1077,7 +1077,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/control_text.py:13",
         "backend/core/models/moss_image/control_text.py:45",
-        "backend/core/models/moss_image/training_options.py:268",
+        "backend/core/models/moss_image/training_options.py:275",
         "backend/core/models/moss_image/training_options.py:50",
         "backend/core/training/train_runner.py:1202",
         "backend/core/training/train_runner.py:1732",
@@ -1093,7 +1093,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/control_text.py:13",
         "backend/core/models/moss_image/control_text.py:44",
-        "backend/core/models/moss_image/training_options.py:267",
+        "backend/core/models/moss_image/training_options.py:274",
         "backend/core/models/moss_image/training_options.py:54",
         "backend/core/training/train_runner.py:1207",
         "backend/core/training/train_runner.py:1731",
@@ -1117,7 +1117,7 @@
         "backend/core/models/moss_image/text_adapters.py:33",
         "backend/core/models/moss_image/topology_adapter.py:59",
         "backend/core/models/moss_image/topology_adapter.py:66",
-        "backend/core/models/moss_image/training_options.py:264",
+        "backend/core/models/moss_image/training_options.py:271",
         "backend/core/training/base_trainer.py:3330",
         "backend/core/training/training_config.py:1229"
       ]
@@ -1245,7 +1245,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:246",
+        "backend/core/models/moss_image/training_options.py:253",
         "backend/core/training/base_trainer.py:15846",
         "backend/core/training/base_trainer.py:21303",
         "backend/core/training/train_runner.py:1723",
@@ -1416,7 +1416,7 @@
       "status": "conditional_sampling",
       "assessment": "Native Euler/uniform preserved; Euler a, Heun, DPM++ 2M/SDE and UniPC plus native-snapped Karras/exponential. Preview sgm_uniform aliases native uniform. Per-image grids/counts are saved; RNG is isolated. Other algorithms remain pending.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:248",
+        "backend/core/models/moss_image/training_options.py:255",
         "backend/core/training/base_trainer.py:13656",
         "backend/core/training/base_trainer.py:13733",
         "backend/core/training/base_trainer.py:15853",
@@ -1429,7 +1429,7 @@
       "status": "conditional_sampling",
       "assessment": "Native Euler/uniform preserved; Euler a, Heun, DPM++ 2M/SDE and UniPC plus native-snapped Karras/exponential. Preview sgm_uniform aliases native uniform. Per-image grids/counts are saved; RNG is isolated. Other algorithms remain pending.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:248",
+        "backend/core/models/moss_image/training_options.py:255",
         "backend/core/training/base_trainer.py:13657",
         "backend/core/training/base_trainer.py:13734",
         "backend/core/training/base_trainer.py:15854",
@@ -1726,7 +1726,7 @@
       "status": "conditional_crop_decode",
       "assessment": "All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Decoder may remain device-resident; quality/convergence and diagnostics are separate.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:282",
+        "backend/core/models/moss_image/training_options.py:289",
         "backend/core/training/base_trainer.py:5357",
         "backend/core/training/train_runner.py:3671",
         "backend/core/training/train_runner.py:4100",
@@ -1742,7 +1742,7 @@
       "status": "conditional_crop_decode",
       "assessment": "All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Decoder may remain device-resident; quality/convergence and diagnostics are separate.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:285",
+        "backend/core/models/moss_image/training_options.py:292",
         "backend/core/training/base_trainer.py:5356",
         "backend/core/training/train_runner.py:3672",
         "backend/core/training/train_runner.py:4101",
@@ -1758,7 +1758,7 @@
       "status": "conditional_crop_decode",
       "assessment": "All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Decoder may remain device-resident; quality/convergence and diagnostics are separate.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:288",
+        "backend/core/models/moss_image/training_options.py:295",
         "backend/core/training/train_runner.py:3673",
         "backend/core/training/train_runner.py:4102",
         "backend/core/training/train_runner.py:4581",
@@ -1773,7 +1773,7 @@
       "status": "conditional_crop_decode",
       "assessment": "All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Decoder may remain device-resident; quality/convergence and diagnostics are separate.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:288",
+        "backend/core/models/moss_image/training_options.py:295",
         "backend/core/training/train_runner.py:3674",
         "backend/core/training/train_runner.py:4103",
         "backend/core/training/train_runner.py:4582",
@@ -1788,7 +1788,7 @@
       "status": "conditional_crop_decode",
       "assessment": "All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Decoder may remain device-resident; quality/convergence and diagnostics are separate.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:291",
+        "backend/core/models/moss_image/training_options.py:298",
         "backend/core/training/train_runner.py:3675",
         "backend/core/training/train_runner.py:4104",
         "backend/core/training/train_runner.py:4583",
@@ -1803,7 +1803,7 @@
       "status": "conditional_crop_decode",
       "assessment": "All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Decoder may remain device-resident; quality/convergence and diagnostics are separate.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:295",
+        "backend/core/models/moss_image/training_options.py:302",
         "backend/core/training/train_runner.py:3676",
         "backend/core/training/train_runner.py:4105",
         "backend/core/training/train_runner.py:4584",
@@ -2002,7 +2002,7 @@
         "backend/core/models/moss_image/partition_global.py:26",
         "backend/core/models/moss_image/relora_materialization.py:14",
         "backend/core/models/moss_image/training_options.py:192",
-        "backend/core/models/moss_image/training_options.py:236",
+        "backend/core/models/moss_image/training_options.py:243",
         "backend/core/models/moss_image/training_options.py:70",
         "backend/core/training/base_trainer.py:7332",
         "backend/core/training/base_trainer.py:7341",
@@ -2037,7 +2037,7 @@
         "backend/core/models/moss_image/topology_adapter.py:47",
         "backend/core/models/moss_image/training_options.py:115",
         "backend/core/models/moss_image/training_options.py:132",
-        "backend/core/models/moss_image/training_options.py:236",
+        "backend/core/models/moss_image/training_options.py:243",
         "backend/core/models/moss_image/training_options.py:55",
         "backend/core/training/base_trainer.py:10934",
         "backend/core/training/base_trainer.py:10986",
@@ -2072,7 +2072,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:240",
+        "backend/core/models/moss_image/training_options.py:247",
         "backend/core/training/base_trainer.py:7333",
         "backend/core/training/base_trainer.py:7343",
         "backend/core/training/base_trainer.py:7349",
@@ -2121,8 +2121,8 @@
         "backend/core/models/moss_image/relora_materialization.py:14",
         "backend/core/models/moss_image/text_adapters.py:109",
         "backend/core/models/moss_image/topology_adapter.py:61",
-        "backend/core/models/moss_image/training_options.py:236",
-        "backend/core/models/moss_image/training_options.py:238",
+        "backend/core/models/moss_image/training_options.py:243",
+        "backend/core/models/moss_image/training_options.py:245",
         "backend/core/models/moss_image/training_options.py:70",
         "backend/core/models/moss_image/training_options.py:88",
         "backend/core/training/train_runner.py:1159",
@@ -2137,7 +2137,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:240",
+        "backend/core/models/moss_image/training_options.py:247",
         "backend/core/training/training_config.py:377"
       ]
     },
@@ -2152,7 +2152,7 @@
         "backend/core/models/moss_image/relora_materialization.py:9",
         "backend/core/models/moss_image/training_options.py:112",
         "backend/core/models/moss_image/training_options.py:129",
-        "backend/core/models/moss_image/training_options.py:234",
+        "backend/core/models/moss_image/training_options.py:241",
         "backend/core/training/ops/moss_image_ops.py:160",
         "backend/core/training/training_config.py:378",
         "backend/core/training/training_config.py:379"
@@ -2686,7 +2686,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/block_offload.py:44",
         "backend/core/models/moss_image/local_refiner.py:281",
-        "backend/core/models/moss_image/partition.py:71",
+        "backend/core/models/moss_image/partition.py:114",
         "backend/core/models/moss_image/training_depth.py:59",
         "backend/core/models/moss_image/training_options.py:142",
         "backend/core/models/moss_image/training_options.py:152",
@@ -2911,7 +2911,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/partition.py:71",
+        "backend/core/models/moss_image/partition.py:114",
         "backend/core/models/moss_image/training_options.py:150",
         "backend/core/training/base_trainer.py:1491",
         "backend/core/training/base_trainer.py:1586",
@@ -3027,7 +3027,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/partition.py:87",
+        "backend/core/models/moss_image/partition.py:134",
         "backend/core/models/moss_image/training_options.py:212",
         "backend/core/models/moss_image/training_options.py:24",
         "backend/core/training/train_runner.py:1616",
@@ -3041,7 +3041,7 @@
       "parameter": "dit_partition_gradient_checkpointing_blocks",
       "default": null,
       "status": "conditional_partition",
-      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. U-Net/parent/hybrid, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
+      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. Native-grid residual/gated/hybrid U-Net partitions align cores, cover the shared hybrid convolution/interpolation context radius and outward-round halo to cumulative downsampling; coarse RoPE retains full-canvas coordinates and REPA cores stitch at the tapped physical scale. Independent all-parameter/input-gradient oracles, floating/packed all-method continuation, live Qwen and summary generation are CPU verified. Parent grids, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:218",
         "backend/core/training/train_runner.py:1603",
@@ -3057,10 +3057,11 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/partition.py:76",
+        "backend/core/models/moss_image/partition.py:119",
         "backend/core/models/moss_image/training_options.py:104",
         "backend/core/models/moss_image/training_options.py:148",
         "backend/core/models/moss_image/training_options.py:167",
+        "backend/core/models/moss_image/training_options.py:225",
         "backend/core/models/moss_image/training_options.py:76",
         "backend/core/models/moss_image/training_options.py:86",
         "backend/core/models/moss_image/vae_alignment.py:100",
@@ -3074,11 +3075,12 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/partition.py:76",
+        "backend/core/models/moss_image/partition.py:121",
         "backend/core/models/moss_image/training_options.py:104",
         "backend/core/models/moss_image/training_options.py:148",
         "backend/core/models/moss_image/training_options.py:168",
         "backend/core/models/moss_image/training_options.py:170",
+        "backend/core/models/moss_image/training_options.py:225",
         "backend/core/models/moss_image/training_options.py:76",
         "backend/core/models/moss_image/training_options.py:86",
         "backend/core/models/moss_image/vae_alignment.py:103",
@@ -3092,7 +3094,7 @@
       "parameter": "dit_partition_training_enabled",
       "default": false,
       "status": "conditional_partition",
-      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. U-Net/parent/hybrid, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
+      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. Native-grid residual/gated/hybrid U-Net partitions align cores, cover the shared hybrid convolution/interpolation context radius and outward-round halo to cumulative downsampling; coarse RoPE retains full-canvas coordinates and REPA cores stitch at the tapped physical scale. Independent all-parameter/input-gradient oracles, floating/packed all-method continuation, live Qwen and summary generation are CPU verified. Parent grids, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
       "consumer_candidates": [
         "backend/core/training/train_runner.py:1629",
         "backend/core/training/training_config.py:542",
@@ -3103,7 +3105,7 @@
       "parameter": "dit_partition_mode",
       "default": "token_threshold",
       "status": "conditional_partition",
-      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. U-Net/parent/hybrid, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
+      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. Native-grid residual/gated/hybrid U-Net partitions align cores, cover the shared hybrid convolution/interpolation context radius and outward-round halo to cumulative downsampling; coarse RoPE retains full-canvas coordinates and REPA cores stitch at the tapped physical scale. Independent all-parameter/input-gradient oracles, floating/packed all-method continuation, live Qwen and summary generation are CPU verified. Parent grids, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
       "consumer_candidates": [
         "backend/core/training/training_config.py:543",
         "backend/core/training/training_config.py:564"
@@ -3113,7 +3115,7 @@
       "parameter": "dit_partition_fixed_count",
       "default": 2,
       "status": "conditional_partition",
-      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. U-Net/parent/hybrid, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
+      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. Native-grid residual/gated/hybrid U-Net partitions align cores, cover the shared hybrid convolution/interpolation context radius and outward-round halo to cumulative downsampling; coarse RoPE retains full-canvas coordinates and REPA cores stitch at the tapped physical scale. Independent all-parameter/input-gradient oracles, floating/packed all-method continuation, live Qwen and summary generation are CPU verified. Parent grids, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
       "consumer_candidates": [
         "backend/core/training/training_config.py:544",
         "backend/core/training/training_config.py:565"
@@ -3123,7 +3125,7 @@
       "parameter": "dit_partition_full_frame_max_tokens",
       "default": 4096,
       "status": "conditional_partition",
-      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. U-Net/parent/hybrid, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
+      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. Native-grid residual/gated/hybrid U-Net partitions align cores, cover the shared hybrid convolution/interpolation context radius and outward-round halo to cumulative downsampling; coarse RoPE retains full-canvas coordinates and REPA cores stitch at the tapped physical scale. Independent all-parameter/input-gradient oracles, floating/packed all-method continuation, live Qwen and summary generation are CPU verified. Parent grids, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
       "consumer_candidates": [
         "backend/core/training/training_config.py:559",
         "backend/core/training/training_config.py:560",
@@ -3134,7 +3136,7 @@
       "parameter": "dit_partition_halo_tokens",
       "default": 0,
       "status": "conditional_partition",
-      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. U-Net/parent/hybrid, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
+      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. Native-grid residual/gated/hybrid U-Net partitions align cores, cover the shared hybrid convolution/interpolation context radius and outward-round halo to cumulative downsampling; coarse RoPE retains full-canvas coordinates and REPA cores stitch at the tapped physical scale. Independent all-parameter/input-gradient oracles, floating/packed all-method continuation, live Qwen and summary generation are CPU verified. Parent grids, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
       "consumer_candidates": [
         "backend/core/training/training_config.py:545",
         "backend/core/training/training_config.py:565"
@@ -3144,7 +3146,7 @@
       "parameter": "dit_partition_split_ratio_min",
       "default": 0.35,
       "status": "conditional_partition",
-      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. U-Net/parent/hybrid, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
+      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. Native-grid residual/gated/hybrid U-Net partitions align cores, cover the shared hybrid convolution/interpolation context radius and outward-round halo to cumulative downsampling; coarse RoPE retains full-canvas coordinates and REPA cores stitch at the tapped physical scale. Independent all-parameter/input-gradient oracles, floating/packed all-method continuation, live Qwen and summary generation are CPU verified. Parent grids, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
       "consumer_candidates": [
         "backend/core/training/training_config.py:546",
         "backend/core/training/training_config.py:567"
@@ -3154,7 +3156,7 @@
       "parameter": "dit_partition_split_ratio_max",
       "default": 0.65,
       "status": "conditional_partition",
-      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. U-Net/parent/hybrid, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
+      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. Native-grid residual/gated/hybrid U-Net partitions align cores, cover the shared hybrid convolution/interpolation context radius and outward-round halo to cumulative downsampling; coarse RoPE retains full-canvas coordinates and REPA cores stitch at the tapped physical scale. Independent all-parameter/input-gradient oracles, floating/packed all-method continuation, live Qwen and summary generation are CPU verified. Parent grids, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
       "consumer_candidates": [
         "backend/core/training/training_config.py:547",
         "backend/core/training/training_config.py:567"
@@ -3164,7 +3166,7 @@
       "parameter": "dit_partition_seed",
       "default": 0,
       "status": "conditional_partition",
-      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. U-Net/parent/hybrid, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
+      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. Native-grid residual/gated/hybrid U-Net partitions align cores, cover the shared hybrid convolution/interpolation context radius and outward-round halo to cumulative downsampling; coarse RoPE retains full-canvas coordinates and REPA cores stitch at the tapped physical scale. Independent all-parameter/input-gradient oracles, floating/packed all-method continuation, live Qwen and summary generation are CPU verified. Parent grids, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
       "consumer_candidates": [
         "backend/core/training/training_config.py:548",
         "backend/core/training/training_config.py:568"
@@ -3174,7 +3176,7 @@
       "parameter": "dit_partition_profile",
       "default": false,
       "status": "conditional_partition",
-      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. U-Net/parent/hybrid, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
+      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. Native-grid residual/gated/hybrid U-Net partitions align cores, cover the shared hybrid convolution/interpolation context radius and outward-round halo to cumulative downsampling; coarse RoPE retains full-canvas coordinates and REPA cores stitch at the tapped physical scale. Independent all-parameter/input-gradient oracles, floating/packed all-method continuation, live Qwen and summary generation are CPU verified. Parent grids, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
       "consumer_candidates": [
         "backend/core/training/training_config.py:549",
         "backend/core/training/training_config.py:568"
@@ -3184,7 +3186,7 @@
       "parameter": "dit_partition_global_adapter_enabled",
       "default": false,
       "status": "conditional_partition_global",
-      "assessment": "Native Full, LoRA, FP32 ReLoRA or Control partition training: full noisy packed-canvas keys/values and local queries produce a zero-initialized low-rank residual before image/caption joint attention. Summary masters remain FP32 through BF16 training and single/sharded Full save/load; dense and tiled generation restore the branch. Arithmetic/all-parameter gradient oracles, Full continuation, public API/YAML and ConvRot inference export are CPU verified. Enabled flags/dimensions must match saved bases. LoRA owns a complete FP32 summary payload bound to the original summary identity; generation adds its output difference with strength/window and restores it on unload/rollback. LoRA/LoHa/LoKr/floating DoRA, multiple deltas, live text, BF16/packed training, continuation and public API are CPU verified. ReLoRA keeps summary weights and optimizer state through Linear factor merge/reset, exports complete FP32 summaries beside cumulative factors, and binds summary geometry/source in exact companions and runtime recipes. Native/ConvRot, original summaries, live Qwen, MNT/GAS and post-merge continuation are CPU verified. Control owns complete FP32 summaries in the same artifact as native residuals and optional Qwen adapters; its base DiT stays frozen. Source-bound output differences follow Control strength, half-open window, GLOBAL weight and spatial gate without installing weights into the base. Ordinary/MNT/GAS resume, frozen/trainable Qwen warmstarts, BF16/packed, outpaint, corruption/manager cleanup and direct gradient oracles are CPU verified; U-Net/codec/refiner/depth-transform/Block Swap and GPU quality/performance remain unaccepted.",
+      "assessment": "Native Full, LoRA, FP32 ReLoRA or Control partition training: full noisy packed-canvas keys/values and local queries produce a zero-initialized low-rank residual before image/caption joint attention. Summary masters remain FP32 through BF16 training and single/sharded Full save/load; dense and tiled generation restore the branch. Arithmetic/all-parameter gradient oracles, Full continuation, public API/YAML and ConvRot inference export are CPU verified. Enabled flags/dimensions must match saved bases. LoRA owns a complete FP32 summary payload bound to the original summary identity; generation adds its output difference with strength/window and restores it on unload/rollback. LoRA/LoHa/LoKr/floating DoRA, multiple deltas, live text, BF16/packed training, continuation and public API are CPU verified. ReLoRA keeps summary weights and optimizer state through Linear factor merge/reset, exports complete FP32 summaries beside cumulative factors, and binds summary geometry/source in exact companions and runtime recipes. Native/ConvRot, original summaries, live Qwen, MNT/GAS and post-merge continuation are CPU verified. Control owns complete FP32 summaries in the same artifact as native residuals and optional Qwen adapters; its base DiT stays frozen. Source-bound output differences follow Control strength, half-open window, GLOBAL weight and spatial gate without installing weights into the base. Ordinary/MNT/GAS resume, frozen/trainable Qwen warmstarts, BF16/packed, outpaint, corruption/manager cleanup and direct gradient oracles are CPU verified; Native-grid residual/gated/hybrid U-Nets now carry summaries before the joint body in Full/LoRA/ReLoRA/Control; aligned cores/halo and full fine/coarse RoPE, native/ConvRot continuation, live Qwen and generation are CPU verified. Parent grids, codec/refiner/depth-transform/Block Swap combinations and GPU quality/performance remain unaccepted.",
       "consumer_candidates": [
         "backend/core/training/training_config.py:550",
         "backend/core/training/training_config.py:569"
@@ -3194,7 +3196,7 @@
       "parameter": "dit_partition_global_rank",
       "default": 64,
       "status": "conditional_partition_global",
-      "assessment": "Native Full, LoRA, FP32 ReLoRA or Control partition training: full noisy packed-canvas keys/values and local queries produce a zero-initialized low-rank residual before image/caption joint attention. Summary masters remain FP32 through BF16 training and single/sharded Full save/load; dense and tiled generation restore the branch. Arithmetic/all-parameter gradient oracles, Full continuation, public API/YAML and ConvRot inference export are CPU verified. Enabled flags/dimensions must match saved bases. LoRA owns a complete FP32 summary payload bound to the original summary identity; generation adds its output difference with strength/window and restores it on unload/rollback. LoRA/LoHa/LoKr/floating DoRA, multiple deltas, live text, BF16/packed training, continuation and public API are CPU verified. ReLoRA keeps summary weights and optimizer state through Linear factor merge/reset, exports complete FP32 summaries beside cumulative factors, and binds summary geometry/source in exact companions and runtime recipes. Native/ConvRot, original summaries, live Qwen, MNT/GAS and post-merge continuation are CPU verified. Control owns complete FP32 summaries in the same artifact as native residuals and optional Qwen adapters; its base DiT stays frozen. Source-bound output differences follow Control strength, half-open window, GLOBAL weight and spatial gate without installing weights into the base. Ordinary/MNT/GAS resume, frozen/trainable Qwen warmstarts, BF16/packed, outpaint, corruption/manager cleanup and direct gradient oracles are CPU verified; U-Net/codec/refiner/depth-transform/Block Swap and GPU quality/performance remain unaccepted.",
+      "assessment": "Native Full, LoRA, FP32 ReLoRA or Control partition training: full noisy packed-canvas keys/values and local queries produce a zero-initialized low-rank residual before image/caption joint attention. Summary masters remain FP32 through BF16 training and single/sharded Full save/load; dense and tiled generation restore the branch. Arithmetic/all-parameter gradient oracles, Full continuation, public API/YAML and ConvRot inference export are CPU verified. Enabled flags/dimensions must match saved bases. LoRA owns a complete FP32 summary payload bound to the original summary identity; generation adds its output difference with strength/window and restores it on unload/rollback. LoRA/LoHa/LoKr/floating DoRA, multiple deltas, live text, BF16/packed training, continuation and public API are CPU verified. ReLoRA keeps summary weights and optimizer state through Linear factor merge/reset, exports complete FP32 summaries beside cumulative factors, and binds summary geometry/source in exact companions and runtime recipes. Native/ConvRot, original summaries, live Qwen, MNT/GAS and post-merge continuation are CPU verified. Control owns complete FP32 summaries in the same artifact as native residuals and optional Qwen adapters; its base DiT stays frozen. Source-bound output differences follow Control strength, half-open window, GLOBAL weight and spatial gate without installing weights into the base. Ordinary/MNT/GAS resume, frozen/trainable Qwen warmstarts, BF16/packed, outpaint, corruption/manager cleanup and direct gradient oracles are CPU verified; Native-grid residual/gated/hybrid U-Nets now carry summaries before the joint body in Full/LoRA/ReLoRA/Control; aligned cores/halo and full fine/coarse RoPE, native/ConvRot continuation, live Qwen and generation are CPU verified. Parent grids, codec/refiner/depth-transform/Block Swap combinations and GPU quality/performance remain unaccepted.",
       "consumer_candidates": [
         "backend/core/training/training_config.py:551",
         "backend/core/training/training_config.py:569"
@@ -3204,7 +3206,7 @@
       "parameter": "dit_partition_global_tokens",
       "default": 16,
       "status": "conditional_partition_global",
-      "assessment": "Native Full, LoRA, FP32 ReLoRA or Control partition training: full noisy packed-canvas keys/values and local queries produce a zero-initialized low-rank residual before image/caption joint attention. Summary masters remain FP32 through BF16 training and single/sharded Full save/load; dense and tiled generation restore the branch. Arithmetic/all-parameter gradient oracles, Full continuation, public API/YAML and ConvRot inference export are CPU verified. Enabled flags/dimensions must match saved bases. LoRA owns a complete FP32 summary payload bound to the original summary identity; generation adds its output difference with strength/window and restores it on unload/rollback. LoRA/LoHa/LoKr/floating DoRA, multiple deltas, live text, BF16/packed training, continuation and public API are CPU verified. ReLoRA keeps summary weights and optimizer state through Linear factor merge/reset, exports complete FP32 summaries beside cumulative factors, and binds summary geometry/source in exact companions and runtime recipes. Native/ConvRot, original summaries, live Qwen, MNT/GAS and post-merge continuation are CPU verified. Control owns complete FP32 summaries in the same artifact as native residuals and optional Qwen adapters; its base DiT stays frozen. Source-bound output differences follow Control strength, half-open window, GLOBAL weight and spatial gate without installing weights into the base. Ordinary/MNT/GAS resume, frozen/trainable Qwen warmstarts, BF16/packed, outpaint, corruption/manager cleanup and direct gradient oracles are CPU verified; U-Net/codec/refiner/depth-transform/Block Swap and GPU quality/performance remain unaccepted.",
+      "assessment": "Native Full, LoRA, FP32 ReLoRA or Control partition training: full noisy packed-canvas keys/values and local queries produce a zero-initialized low-rank residual before image/caption joint attention. Summary masters remain FP32 through BF16 training and single/sharded Full save/load; dense and tiled generation restore the branch. Arithmetic/all-parameter gradient oracles, Full continuation, public API/YAML and ConvRot inference export are CPU verified. Enabled flags/dimensions must match saved bases. LoRA owns a complete FP32 summary payload bound to the original summary identity; generation adds its output difference with strength/window and restores it on unload/rollback. LoRA/LoHa/LoKr/floating DoRA, multiple deltas, live text, BF16/packed training, continuation and public API are CPU verified. ReLoRA keeps summary weights and optimizer state through Linear factor merge/reset, exports complete FP32 summaries beside cumulative factors, and binds summary geometry/source in exact companions and runtime recipes. Native/ConvRot, original summaries, live Qwen, MNT/GAS and post-merge continuation are CPU verified. Control owns complete FP32 summaries in the same artifact as native residuals and optional Qwen adapters; its base DiT stays frozen. Source-bound output differences follow Control strength, half-open window, GLOBAL weight and spatial gate without installing weights into the base. Ordinary/MNT/GAS resume, frozen/trainable Qwen warmstarts, BF16/packed, outpaint, corruption/manager cleanup and direct gradient oracles are CPU verified; Native-grid residual/gated/hybrid U-Nets now carry summaries before the joint body in Full/LoRA/ReLoRA/Control; aligned cores/halo and full fine/coarse RoPE, native/ConvRot continuation, live Qwen and generation are CPU verified. Parent grids, codec/refiner/depth-transform/Block Swap combinations and GPU quality/performance remain unaccepted.",
       "consumer_candidates": [
         "backend/core/training/training_config.py:552",
         "backend/core/training/training_config.py:570"
@@ -3214,7 +3216,7 @@
       "parameter": "qwen_partition_training_enabled",
       "default": null,
       "status": "conditional_partition",
-      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. U-Net/parent/hybrid, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
+      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. Native-grid residual/gated/hybrid U-Net partitions align cores, cover the shared hybrid convolution/interpolation context radius and outward-round halo to cumulative downsampling; coarse RoPE retains full-canvas coordinates and REPA cores stitch at the tapped physical scale. Independent all-parameter/input-gradient oracles, floating/packed all-method continuation, live Qwen and summary generation are CPU verified. Parent grids, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
       "consumer_candidates": [
         "backend/core/training/train_runner.py:1630",
         "backend/core/training/training_config.py:542"
@@ -3224,7 +3226,7 @@
       "parameter": "qwen_partition_mode",
       "default": null,
       "status": "conditional_partition",
-      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. U-Net/parent/hybrid, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
+      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. Native-grid residual/gated/hybrid U-Net partitions align cores, cover the shared hybrid convolution/interpolation context radius and outward-round halo to cumulative downsampling; coarse RoPE retains full-canvas coordinates and REPA cores stitch at the tapped physical scale. Independent all-parameter/input-gradient oracles, floating/packed all-method continuation, live Qwen and summary generation are CPU verified. Parent grids, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
       "consumer_candidates": [
         "backend/core/training/training_config.py:543"
       ]
@@ -3233,7 +3235,7 @@
       "parameter": "qwen_partition_fixed_count",
       "default": null,
       "status": "conditional_partition",
-      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. U-Net/parent/hybrid, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
+      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. Native-grid residual/gated/hybrid U-Net partitions align cores, cover the shared hybrid convolution/interpolation context radius and outward-round halo to cumulative downsampling; coarse RoPE retains full-canvas coordinates and REPA cores stitch at the tapped physical scale. Independent all-parameter/input-gradient oracles, floating/packed all-method continuation, live Qwen and summary generation are CPU verified. Parent grids, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
       "consumer_candidates": [
         "backend/core/training/training_config.py:544"
       ]
@@ -3242,7 +3244,7 @@
       "parameter": "qwen_partition_halo_tokens",
       "default": null,
       "status": "conditional_partition",
-      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. U-Net/parent/hybrid, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
+      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. Native-grid residual/gated/hybrid U-Net partitions align cores, cover the shared hybrid convolution/interpolation context radius and outward-round halo to cumulative downsampling; coarse RoPE retains full-canvas coordinates and REPA cores stitch at the tapped physical scale. Independent all-parameter/input-gradient oracles, floating/packed all-method continuation, live Qwen and summary generation are CPU verified. Parent grids, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
       "consumer_candidates": [
         "backend/core/training/training_config.py:545"
       ]
@@ -3251,7 +3253,7 @@
       "parameter": "qwen_partition_split_ratio_min",
       "default": null,
       "status": "conditional_partition",
-      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. U-Net/parent/hybrid, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
+      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. Native-grid residual/gated/hybrid U-Net partitions align cores, cover the shared hybrid convolution/interpolation context radius and outward-round halo to cumulative downsampling; coarse RoPE retains full-canvas coordinates and REPA cores stitch at the tapped physical scale. Independent all-parameter/input-gradient oracles, floating/packed all-method continuation, live Qwen and summary generation are CPU verified. Parent grids, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
       "consumer_candidates": [
         "backend/core/training/training_config.py:546"
       ]
@@ -3260,7 +3262,7 @@
       "parameter": "qwen_partition_split_ratio_max",
       "default": null,
       "status": "conditional_partition",
-      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. U-Net/parent/hybrid, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
+      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. Native-grid residual/gated/hybrid U-Net partitions align cores, cover the shared hybrid convolution/interpolation context radius and outward-round halo to cumulative downsampling; coarse RoPE retains full-canvas coordinates and REPA cores stitch at the tapped physical scale. Independent all-parameter/input-gradient oracles, floating/packed all-method continuation, live Qwen and summary generation are CPU verified. Parent grids, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
       "consumer_candidates": [
         "backend/core/training/training_config.py:547"
       ]
@@ -3269,7 +3271,7 @@
       "parameter": "qwen_partition_seed",
       "default": null,
       "status": "conditional_partition",
-      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. U-Net/parent/hybrid, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
+      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. Native-grid residual/gated/hybrid U-Net partitions align cores, cover the shared hybrid convolution/interpolation context radius and outward-round halo to cumulative downsampling; coarse RoPE retains full-canvas coordinates and REPA cores stitch at the tapped physical scale. Independent all-parameter/input-gradient oracles, floating/packed all-method continuation, live Qwen and summary generation are CPU verified. Parent grids, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
       "consumer_candidates": [
         "backend/core/training/training_config.py:548"
       ]
@@ -3278,7 +3280,7 @@
       "parameter": "qwen_partition_gradient_checkpointing_blocks",
       "default": null,
       "status": "conditional_partition",
-      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. U-Net/parent/hybrid, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
+      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. Native-grid residual/gated/hybrid U-Net partitions align cores, cover the shared hybrid convolution/interpolation context radius and outward-round halo to cumulative downsampling; coarse RoPE retains full-canvas coordinates and REPA cores stitch at the tapped physical scale. Independent all-parameter/input-gradient oracles, floating/packed all-method continuation, live Qwen and summary generation are CPU verified. Parent grids, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:218",
         "backend/core/training/train_runner.py:1605",
@@ -3289,7 +3291,7 @@
       "parameter": "qwen_partition_profile",
       "default": null,
       "status": "conditional_partition",
-      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. U-Net/parent/hybrid, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
+      "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. Native-grid residual/gated/hybrid U-Net partitions align cores, cover the shared hybrid convolution/interpolation context radius and outward-round halo to cumulative downsampling; coarse RoPE retains full-canvas coordinates and REPA cores stitch at the tapped physical scale. Independent all-parameter/input-gradient oracles, floating/packed all-method continuation, live Qwen and summary generation are CPU verified. Parent grids, aligned codecs/refiners, depth transforms and Block Swap remain refused. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
       "consumer_candidates": [
         "backend/core/training/training_config.py:549"
       ]
@@ -3311,7 +3313,7 @@
       "parameter": "qwen_partition_global_adapter_enabled",
       "default": null,
       "status": "conditional_partition_global",
-      "assessment": "Native Full, LoRA, FP32 ReLoRA or Control partition training: full noisy packed-canvas keys/values and local queries produce a zero-initialized low-rank residual before image/caption joint attention. Summary masters remain FP32 through BF16 training and single/sharded Full save/load; dense and tiled generation restore the branch. Arithmetic/all-parameter gradient oracles, Full continuation, public API/YAML and ConvRot inference export are CPU verified. Enabled flags/dimensions must match saved bases. LoRA owns a complete FP32 summary payload bound to the original summary identity; generation adds its output difference with strength/window and restores it on unload/rollback. LoRA/LoHa/LoKr/floating DoRA, multiple deltas, live text, BF16/packed training, continuation and public API are CPU verified. ReLoRA keeps summary weights and optimizer state through Linear factor merge/reset, exports complete FP32 summaries beside cumulative factors, and binds summary geometry/source in exact companions and runtime recipes. Native/ConvRot, original summaries, live Qwen, MNT/GAS and post-merge continuation are CPU verified. Control owns complete FP32 summaries in the same artifact as native residuals and optional Qwen adapters; its base DiT stays frozen. Source-bound output differences follow Control strength, half-open window, GLOBAL weight and spatial gate without installing weights into the base. Ordinary/MNT/GAS resume, frozen/trainable Qwen warmstarts, BF16/packed, outpaint, corruption/manager cleanup and direct gradient oracles are CPU verified; U-Net/codec/refiner/depth-transform/Block Swap and GPU quality/performance remain unaccepted.",
+      "assessment": "Native Full, LoRA, FP32 ReLoRA or Control partition training: full noisy packed-canvas keys/values and local queries produce a zero-initialized low-rank residual before image/caption joint attention. Summary masters remain FP32 through BF16 training and single/sharded Full save/load; dense and tiled generation restore the branch. Arithmetic/all-parameter gradient oracles, Full continuation, public API/YAML and ConvRot inference export are CPU verified. Enabled flags/dimensions must match saved bases. LoRA owns a complete FP32 summary payload bound to the original summary identity; generation adds its output difference with strength/window and restores it on unload/rollback. LoRA/LoHa/LoKr/floating DoRA, multiple deltas, live text, BF16/packed training, continuation and public API are CPU verified. ReLoRA keeps summary weights and optimizer state through Linear factor merge/reset, exports complete FP32 summaries beside cumulative factors, and binds summary geometry/source in exact companions and runtime recipes. Native/ConvRot, original summaries, live Qwen, MNT/GAS and post-merge continuation are CPU verified. Control owns complete FP32 summaries in the same artifact as native residuals and optional Qwen adapters; its base DiT stays frozen. Source-bound output differences follow Control strength, half-open window, GLOBAL weight and spatial gate without installing weights into the base. Ordinary/MNT/GAS resume, frozen/trainable Qwen warmstarts, BF16/packed, outpaint, corruption/manager cleanup and direct gradient oracles are CPU verified; Native-grid residual/gated/hybrid U-Nets now carry summaries before the joint body in Full/LoRA/ReLoRA/Control; aligned cores/halo and full fine/coarse RoPE, native/ConvRot continuation, live Qwen and generation are CPU verified. Parent grids, codec/refiner/depth-transform/Block Swap combinations and GPU quality/performance remain unaccepted.",
       "consumer_candidates": [
         "backend/core/training/training_config.py:550"
       ]
@@ -3320,7 +3322,7 @@
       "parameter": "qwen_partition_global_rank",
       "default": null,
       "status": "conditional_partition_global",
-      "assessment": "Native Full, LoRA, FP32 ReLoRA or Control partition training: full noisy packed-canvas keys/values and local queries produce a zero-initialized low-rank residual before image/caption joint attention. Summary masters remain FP32 through BF16 training and single/sharded Full save/load; dense and tiled generation restore the branch. Arithmetic/all-parameter gradient oracles, Full continuation, public API/YAML and ConvRot inference export are CPU verified. Enabled flags/dimensions must match saved bases. LoRA owns a complete FP32 summary payload bound to the original summary identity; generation adds its output difference with strength/window and restores it on unload/rollback. LoRA/LoHa/LoKr/floating DoRA, multiple deltas, live text, BF16/packed training, continuation and public API are CPU verified. ReLoRA keeps summary weights and optimizer state through Linear factor merge/reset, exports complete FP32 summaries beside cumulative factors, and binds summary geometry/source in exact companions and runtime recipes. Native/ConvRot, original summaries, live Qwen, MNT/GAS and post-merge continuation are CPU verified. Control owns complete FP32 summaries in the same artifact as native residuals and optional Qwen adapters; its base DiT stays frozen. Source-bound output differences follow Control strength, half-open window, GLOBAL weight and spatial gate without installing weights into the base. Ordinary/MNT/GAS resume, frozen/trainable Qwen warmstarts, BF16/packed, outpaint, corruption/manager cleanup and direct gradient oracles are CPU verified; U-Net/codec/refiner/depth-transform/Block Swap and GPU quality/performance remain unaccepted.",
+      "assessment": "Native Full, LoRA, FP32 ReLoRA or Control partition training: full noisy packed-canvas keys/values and local queries produce a zero-initialized low-rank residual before image/caption joint attention. Summary masters remain FP32 through BF16 training and single/sharded Full save/load; dense and tiled generation restore the branch. Arithmetic/all-parameter gradient oracles, Full continuation, public API/YAML and ConvRot inference export are CPU verified. Enabled flags/dimensions must match saved bases. LoRA owns a complete FP32 summary payload bound to the original summary identity; generation adds its output difference with strength/window and restores it on unload/rollback. LoRA/LoHa/LoKr/floating DoRA, multiple deltas, live text, BF16/packed training, continuation and public API are CPU verified. ReLoRA keeps summary weights and optimizer state through Linear factor merge/reset, exports complete FP32 summaries beside cumulative factors, and binds summary geometry/source in exact companions and runtime recipes. Native/ConvRot, original summaries, live Qwen, MNT/GAS and post-merge continuation are CPU verified. Control owns complete FP32 summaries in the same artifact as native residuals and optional Qwen adapters; its base DiT stays frozen. Source-bound output differences follow Control strength, half-open window, GLOBAL weight and spatial gate without installing weights into the base. Ordinary/MNT/GAS resume, frozen/trainable Qwen warmstarts, BF16/packed, outpaint, corruption/manager cleanup and direct gradient oracles are CPU verified; Native-grid residual/gated/hybrid U-Nets now carry summaries before the joint body in Full/LoRA/ReLoRA/Control; aligned cores/halo and full fine/coarse RoPE, native/ConvRot continuation, live Qwen and generation are CPU verified. Parent grids, codec/refiner/depth-transform/Block Swap combinations and GPU quality/performance remain unaccepted.",
       "consumer_candidates": [
         "backend/core/training/training_config.py:551"
       ]
@@ -3329,7 +3331,7 @@
       "parameter": "qwen_partition_global_tokens",
       "default": null,
       "status": "conditional_partition_global",
-      "assessment": "Native Full, LoRA, FP32 ReLoRA or Control partition training: full noisy packed-canvas keys/values and local queries produce a zero-initialized low-rank residual before image/caption joint attention. Summary masters remain FP32 through BF16 training and single/sharded Full save/load; dense and tiled generation restore the branch. Arithmetic/all-parameter gradient oracles, Full continuation, public API/YAML and ConvRot inference export are CPU verified. Enabled flags/dimensions must match saved bases. LoRA owns a complete FP32 summary payload bound to the original summary identity; generation adds its output difference with strength/window and restores it on unload/rollback. LoRA/LoHa/LoKr/floating DoRA, multiple deltas, live text, BF16/packed training, continuation and public API are CPU verified. ReLoRA keeps summary weights and optimizer state through Linear factor merge/reset, exports complete FP32 summaries beside cumulative factors, and binds summary geometry/source in exact companions and runtime recipes. Native/ConvRot, original summaries, live Qwen, MNT/GAS and post-merge continuation are CPU verified. Control owns complete FP32 summaries in the same artifact as native residuals and optional Qwen adapters; its base DiT stays frozen. Source-bound output differences follow Control strength, half-open window, GLOBAL weight and spatial gate without installing weights into the base. Ordinary/MNT/GAS resume, frozen/trainable Qwen warmstarts, BF16/packed, outpaint, corruption/manager cleanup and direct gradient oracles are CPU verified; U-Net/codec/refiner/depth-transform/Block Swap and GPU quality/performance remain unaccepted.",
+      "assessment": "Native Full, LoRA, FP32 ReLoRA or Control partition training: full noisy packed-canvas keys/values and local queries produce a zero-initialized low-rank residual before image/caption joint attention. Summary masters remain FP32 through BF16 training and single/sharded Full save/load; dense and tiled generation restore the branch. Arithmetic/all-parameter gradient oracles, Full continuation, public API/YAML and ConvRot inference export are CPU verified. Enabled flags/dimensions must match saved bases. LoRA owns a complete FP32 summary payload bound to the original summary identity; generation adds its output difference with strength/window and restores it on unload/rollback. LoRA/LoHa/LoKr/floating DoRA, multiple deltas, live text, BF16/packed training, continuation and public API are CPU verified. ReLoRA keeps summary weights and optimizer state through Linear factor merge/reset, exports complete FP32 summaries beside cumulative factors, and binds summary geometry/source in exact companions and runtime recipes. Native/ConvRot, original summaries, live Qwen, MNT/GAS and post-merge continuation are CPU verified. Control owns complete FP32 summaries in the same artifact as native residuals and optional Qwen adapters; its base DiT stays frozen. Source-bound output differences follow Control strength, half-open window, GLOBAL weight and spatial gate without installing weights into the base. Ordinary/MNT/GAS resume, frozen/trainable Qwen warmstarts, BF16/packed, outpaint, corruption/manager cleanup and direct gradient oracles are CPU verified; Native-grid residual/gated/hybrid U-Nets now carry summaries before the joint body in Full/LoRA/ReLoRA/Control; aligned cores/halo and full fine/coarse RoPE, native/ConvRot continuation, live Qwen and generation are CPU verified. Parent grids, codec/refiner/depth-transform/Block Swap combinations and GPU quality/performance remain unaccepted.",
       "consumer_candidates": [
         "backend/core/training/training_config.py:552"
       ]
@@ -3524,7 +3526,7 @@
       "assessment": "Native resident LoRA/Full/ReLoRA: image-only TREAD gather/scatter retains all text rows and their true rotary coordinates; stochastic-depth mask is batch-shared and excludes routed/protected blocks, with inverted residual scaling. Ordinary/MNT2/GAS4 and post-merge ReLoRA continuation, packed LoRA gradients, FP32/BF16 checkpointed gradient oracles, API/YAML/UI transport and full-network previews verified on CPU. Runtime recipes refuse setting changes. U-Net, Control and Block Swap remain refused; GPU and quality/speed acceptance pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/local_refiner.py:278",
-        "backend/core/models/moss_image/partition.py:73",
+        "backend/core/models/moss_image/partition.py:116",
         "backend/core/models/moss_image/training_depth.py:131",
         "backend/core/models/moss_image/training_depth.py:14",
         "backend/core/models/moss_image/training_depth.py:61",
@@ -3579,7 +3581,7 @@
       "assessment": "Native resident LoRA/Full/ReLoRA: image-only TREAD gather/scatter retains all text rows and their true rotary coordinates; stochastic-depth mask is batch-shared and excludes routed/protected blocks, with inverted residual scaling. Ordinary/MNT2/GAS4 and post-merge ReLoRA continuation, packed LoRA gradients, FP32/BF16 checkpointed gradient oracles, API/YAML/UI transport and full-network previews verified on CPU. Runtime recipes refuse setting changes. U-Net, Control and Block Swap remain refused; GPU and quality/speed acceptance pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/local_refiner.py:280",
-        "backend/core/models/moss_image/partition.py:75",
+        "backend/core/models/moss_image/partition.py:118",
         "backend/core/models/moss_image/training_depth.py:132",
         "backend/core/models/moss_image/training_depth.py:20",
         "backend/core/models/moss_image/training_depth.py:65",
@@ -3623,7 +3625,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/local_refiner.py:278",
         "backend/core/models/moss_image/owned_weights.py:15",
-        "backend/core/models/moss_image/partition.py:73",
+        "backend/core/models/moss_image/partition.py:116",
         "backend/core/models/moss_image/training_depth.py:133",
         "backend/core/models/moss_image/training_depth.py:134",
         "backend/core/models/moss_image/training_depth.py:166",
@@ -4522,7 +4524,7 @@
       "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Pixel REPA supports joint/base_only (refiner_only refused), with live shared-batch pixel transport and actual projector updates across all four MOSS methods. NAG generation/previews preserve actual positive-branch restored features. Full Qwen ownership remains live in joint/refiner_only/base_only; refiner-only retains checkpointed conditioning gradients through frozen DiT, and parked model recipes exclude the independent TE group. Quantized inference exports retain FP32 refiner weights with recorded decoded-weight DiT execution; packed training still requires explicit Full materialization. Legacy source-grid views, block swap, routing/dropout and reuse caches remain refused; GPU/quality and owner UI acceptance pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/local_refiner.py:172",
-        "backend/core/models/moss_image/partition.py:79",
+        "backend/core/models/moss_image/partition.py:126",
         "backend/core/models/moss_image/training_options.py:196",
         "backend/core/training/ops/moss_image_ops.py:160",
         "backend/core/training/training_config.py:252"
@@ -4872,7 +4874,7 @@
       "status": "conditional_control",
       "assessment": "Native image-token Control artifact only; prepared paired RGB, aligned resize, no disk latent cache. Equipped residual U-Net topology is inherited and bound in artifacts; parent-token Control also inherits its equipped frozen IO. Shared dataset/resume/preview and official packed GPU updates exercised.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:274",
+        "backend/core/models/moss_image/training_options.py:281",
         "backend/core/models/moss_image/training_options.py:82",
         "backend/core/training/base_trainer.py:13205",
         "backend/core/training/train_runner.py:1724",
@@ -4932,7 +4934,7 @@
         "backend/core/models/moss_image/control_conditions.py:19",
         "backend/core/models/moss_image/control_conditions.py:51",
         "backend/core/models/moss_image/control_conditions.py:53",
-        "backend/core/models/moss_image/training_options.py:275",
+        "backend/core/models/moss_image/training_options.py:282",
         "backend/core/training/train_runner.py:4778",
         "backend/core/training/training_config.py:1388",
         "backend/core/training/training_config.py:1389"
@@ -4947,7 +4949,7 @@
         "backend/core/models/moss_image/control_conditions.py:22",
         "backend/core/models/moss_image/control_conditions.py:51",
         "backend/core/models/moss_image/control_conditions.py:54",
-        "backend/core/models/moss_image/training_options.py:275",
+        "backend/core/models/moss_image/training_options.py:282",
         "backend/core/training/train_runner.py:4779",
         "backend/core/training/training_config.py:1390"
       ]
@@ -4962,7 +4964,7 @@
         "backend/core/models/moss_image/control.py:110",
         "backend/core/models/moss_image/control.py:23",
         "backend/core/models/moss_image/control_outpaint.py:168",
-        "backend/core/models/moss_image/training_options.py:274",
+        "backend/core/models/moss_image/training_options.py:281",
         "backend/core/models/moss_image/training_options.py:90",
         "backend/core/models/moss_image/training_options.py:92",
         "backend/core/training/train_runner.py:4782",

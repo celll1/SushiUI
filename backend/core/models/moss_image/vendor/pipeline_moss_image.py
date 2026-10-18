@@ -273,8 +273,11 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
         hidden_states,codec_context=input_boundary(self,hidden_states,timestep)
         if hidden_states.ndim != 4 or hidden_states.shape[1] != self.config.latent_channels:
             raise ValueError('hidden_states must be [B, latent_channels, H, W].')
-        if partition is not None and (codec_context is not None or getattr(self,"_residual_unet_spec",None) is not None or nag is not None):
-            raise ValueError("MOSS partition forward requires native topology and codec without NAG")
+        if partition is not None and (codec_context is not None or nag is not None):
+            raise ValueError("MOSS partition forward requires native codec without NAG")
+        if partition is not None:
+            from core.models.moss_image.partition import validate_topology
+            validate_topology(getattr(self,'_residual_unet_spec',None))
         batch, _, height, width = hidden_states.shape
         from core.models.moss_image.partition_global import residual as global_residual
         from core.models.moss_image.control import validate_control
@@ -330,7 +333,7 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
                     from core.models.moss_image.residual_unet import run_joint
                     value = run_joint(self, value, rope, mod[index:index + 1], height, width, skip_layers,
                         control=control,control_features=None if control_features is None else control.select_batch(control_features,index),
-                        control_strength=control_strength,attention_context=attention_context,repa_sample=index)
+                        control_strength=control_strength,attention_context=attention_context,repa_sample=index,partition=partition)
                 else:
                     from core.models.moss_image.training_depth import run as run_training_depth
                     transformed=run_training_depth(self,value,rope,mod[index:index+1],height,width,

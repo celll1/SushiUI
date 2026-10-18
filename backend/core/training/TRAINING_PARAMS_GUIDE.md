@@ -336,7 +336,7 @@ Fullでは`train_text_encoder=true`によりQwen言語モデル全体（埋め�
 
 non-reentrant tile replayにより入力checkpointを保持し、通常のautograd/parameter hookを維持する。core予測・REPA特徴を全体へ組み立て、guidance、再構成、SNR/Energy、crop decode、outpaintの全体目的関数を使用する。tile replayは分割方式自体の処理で、global checkpoint switchは各DiT blockのcheckpoint数を制御する。tile内のcaptionもjoint attentionで更新されるため、full-frame attentionと同値ではない。
 
-native LoRA/Full/ReLoRA、caption/Qwen、paired/outpaint Controlが対象。4分割は両軸2 packed token以上を必要とし、thresholdモードでは最小格子に応じて分割数を調整する。U-Net/parent/hybrid、codec alignment/refiner、depth transforms、Block Swap併用は拒否する。global summariesはnative Full/LoRA/FP32 ReLoRA/Controlで対応。full-frame preview/generationは従来経路を維持する。CPU検証と未確認事項は[partition監査](../../../docs/audits/MOSS_IMAGE_PARTITION_TRAINING_2026_10.md)を参照する。
+native LoRA/Full/ReLoRA、caption/Qwen、paired/outpaint Controlが対象。4分割は両軸2 packed token以上を必要とし、thresholdモードでは最小格子に応じて分割数を調整する。native-grid residual/gated/hybrid U-Netは累積downsamplingにcoreとhaloを整列して対応。parent grid、codec alignment/refiner、depth transforms、Block Swap併用は拒否する。global summariesはnative Full/LoRA/FP32 ReLoRA/Controlで対応。full-frame preview/generationは従来経路を維持する。CPU検証と未確認事項は[partition監査](../../../docs/audits/MOSS_IMAGE_PARTITION_TRAINING_2026_10.md)を参照する。
 
 
 ## MOSS σ依存CFG-null選択
@@ -365,3 +365,7 @@ UNet適用フラグ、step window、`unet_layer_weights.moss_partition_global_ad
 FP32 ReLoRAでもsummaryを学習可能。Linear LoRAのマージ・再初期化・optimizer pruning中もsummaryの重みとoptimizer状態は維持する。累積推論artifactには完全FP32 summaryを保存し、厳密再開用companionはsummaryのsource／形状と実行設定を固定する。既存のFP32・ConvRot明示materialization・GAS・companion条件は継続する。[ReLoRA監査](../../../docs/audits/MOSS_IMAGE_PARTITION_GLOBAL_RELORA_2026_10.md)。
 
 Controlでもpartition trainingのglobal summaryを所有できる。ベースDiTは凍結し、summaryのみControl optimizerへ登録する。FP32 summaryと元分岐の識別子はControl/Qwen重みと同一artifactへ保存。生成は元モデルへ重みを追加せず、Control強度・半開区間・空間ゲート・`layer_weights.GLOBAL`で出力差分を適用する。旧Controlからsummary追加、学習／凍結Qwen同梱warmstart・元artifact不要の再開も対応。[Control summary監査](../../../docs/audits/MOSS_IMAGE_PARTITION_GLOBAL_CONTROL_2026_10.md)。
+
+MOSSのnative-grid U-Net partitionはglobal summariesを含むFull／LoRA／ReLoRA／Controlに対応。haloは要求幅以上へ外向きに整列し、粗格子RoPEも全体座標を維持する。REPAはtapの実格子へcoreを連結する。固定2分割は少なくとも片軸、4分割は両軸に2 aligned cell以上が必要。thresholdモードでは不足時にfull-frameへ戻る。学習再開はtopology・整列幅・分割設定を固定する。[U-Net partition監査](../../../docs/audits/MOSS_IMAGE_UNET_PARTITION_2026_10.md)。
+
+hybridでは共有の畳み込み／補間context半径を満たすhaloへ拡張してから整列する。receiptに要求幅と実幅を残し、再開recipeにも固定する。既定U-Net presetはモデルheaderから事前解決できる。

@@ -369,3 +369,11 @@ test('MOSS Control global summaries retain frozen DiT and expose GLOBAL weights'
  assert.ok(form.includes('Control follows strength/window/spatial gate with a GLOBAL weight.'));
  assert.ok(control.includes('layers.includes("GLOBAL")'));
 });
+
+
+test('MOSS U-Net partitions explain aligned cores and deferred parent grids',()=>{
+ const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+ assert.ok(form.includes('Native codec and residual/gated/hybrid U-Nets are supported'));
+ assert.ok(form.includes('U-Net cores and halos align to cumulative downsampling'));
+ assert.ok(form.includes('Parent grids and codec swaps remain unavailable.'));
+});

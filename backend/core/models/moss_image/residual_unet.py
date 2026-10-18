@@ -85,7 +85,7 @@ def configure_training_topology(model,config,*,resuming=False,pending_adapter_re
         resume_spec=resume_spec,install=install)
 
 
-def run_joint(model,hidden,rope,modulation,height,width,skip_layers,*,control=None,control_features=None,control_strength=1.,attention_context=None,repa_sample=0):
+def run_joint(model,hidden,rope,modulation,height,width,skip_layers,*,control=None,control_features=None,control_strength=1.,attention_context=None,repa_sample=0,partition=None):
     from core.rewiring.runtime import run_rewired_stream
     spec=validate_topology_identity(model._residual_unet_spec,model)
     count=height*width;prefix=hidden.shape[1]-count
@@ -93,7 +93,10 @@ def run_joint(model,hidden,rope,modulation,height,width,skip_layers,*,control=No
     transported=torch.cat((hidden[:,count:],hidden[:,:count]),1)
     controlled=control_features is not None and bool(control_strength)
     def coarse_context(context,value,h,w,_prefix):
-        generated=(model.rope(h,w,prefix,value.device).to(value.dtype) if attention_context is None
+        from .partition import coarse_coordinates
+        coordinates=coarse_coordinates(partition,height,width,h,w)
+        kwargs={} if coordinates is None else dict(partition=coordinates)
+        generated=(model.rope(h,w,prefix,value.device,**kwargs).to(value.dtype) if attention_context is None
             else attention_context.rope(model,h,w,value.device,value.dtype))
         current=torch.cat((generated[:,:h*w],text_rope),1)
         return current

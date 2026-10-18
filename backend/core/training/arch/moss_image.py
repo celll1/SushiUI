@@ -56,7 +56,7 @@ class MossImageArchHandler(ArchHandler):
         structural=structural_recipe(trainer)
         if structural is not None:value=dict(value or {},structural_relora=structural)
         from core.models.moss_image.partition import recipe as partition_recipe
-        partition=partition_recipe(config)
+        partition=partition_recipe(config,getattr(trainer,'transformer',None))
         if partition is not None:value=dict(value or {},partition_training=partition)
         from core.models.moss_image.cfg_null import sigma_recipe
         sigma=sigma_recipe(config)

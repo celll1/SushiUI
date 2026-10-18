@@ -61,10 +61,13 @@ def validate_training_features(config, architecture=None):
             raise ValueError("Hybrid U-Net training Block Swap currently supports Anima and MOSS only; use blocks_to_swap=0 and activation offload for other architectures")
     if float(config.get("block_skip_rate", TRAINING_DEFAULTS["block_skip_rate"])) > 0:
         raise ValueError("Residual rewiring is incompatible with block_skip_rate")
+    if architecture=='moss_image' and any(config.get(key) for key in ('dit_partition_training_enabled','qwen_partition_training_enabled','dit_partition_global_adapter_enabled','qwen_partition_global_adapter_enabled')):
+        from core.models.moss_image.partition import validate_topology
+        validate_topology(requested)
     for key in ("dit_partition_training_enabled", "qwen_partition_training_enabled",
                 "dit_partition_global_adapter_enabled", "qwen_partition_global_adapter_enabled",
                 "tread_enable", "repa_enable", "blockskip_enable"):
-        if architecture in {"ming_image_01", "anima", "qwen_image_21"} and key in {"dit_partition_training_enabled", "qwen_partition_training_enabled",
+        if architecture in {"ming_image_01", "anima", "qwen_image_21", "moss_image"} and key in {"dit_partition_training_enabled", "qwen_partition_training_enabled",
                 "dit_partition_global_adapter_enabled", "qwen_partition_global_adapter_enabled"}:
             continue
         if architecture == 'moss_image' and key == 'repa_enable':

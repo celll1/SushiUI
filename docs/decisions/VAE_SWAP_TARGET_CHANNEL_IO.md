@@ -124,6 +124,37 @@ shared DiT weights. Folding changes IO shapes and factorization; old IO optimize
 moments cannot be treated as moments of the new coefficients. The measured
 one-image control deliberately starts fresh optimizer moments for both arms.
 
+### Plain native IO is a separate conversion
+
+`anima/native_io_conversion.py` can instead remove the whole bridge, its spatial
+halos and R, leaving only ordinary target-channel input/output patch projections.
+Its `component.vae.native_io` metadata records codec identity, normalization and
+physical W/H compression without introducing a computational adapter. The
+normal loader and training resume restore this contract; a conflicting codec,
+bridge declaration or bridge weights are rejected. Native64 means a 256-value
+patch readout at patch2, not a 16-value output branch or a hidden-width change.
+
+This conversion currently accepts flat Anima image patch2 with the estimated-noise
+legacy bridge. It refuses saved token-grid lifts, U-Net topologies and refiners
+before replacing IO. Central spatial composition is only an initialization seed.
+Plain patch IO cannot algebraically reproduce the removed spatial and
+state/timestep-dependent corrections, so exact initial preservation is not
+claimed. The opt-in migration and canary examples measure this limitation before
+any production promotion.
+
+Common DiT/text parameters remain unchanged at conversion. Stable parameter-name
+metadata carries their optimizer moments; reparameterized IO and global K/V/Q
+moments start fresh. Old refiner moments are removed from the converted copy.
+The entire native input/output projection receives the existing IO LR factor.
+There is no bridge LR group. The source checkpoint, optimizer and data cursor
+must remain separately recoverable until generation and short training pass.
+
+The [133852-step migration audit](../audits/ANIMA_DIRECT_NATIVE_MIGRATION_20261019.md)
+records failed generation acceptance for the initial fit and bounded training
+controls. The helper is experimental and opt-in; these results do not authorize
+silently replacing a learned legacy run. Output-channel pruning and removal of
+the inherited R function are separate interventions.
+
 ## Port requirements
 
 An additional architecture port must specify patch/phase ordering, biases,

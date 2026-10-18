@@ -3,6 +3,10 @@ def latent_geometry(model):
     pair=getattr(model,"vae_latent_bridge",None)
     if pair is not None:
         return pair.declaration["new_scale"],pair.declaration["new_channels"]
+    from core.models.components.native_codec_io import declaration
+    native = declaration(model)
+    if native is not None:
+        return native['scale'], native['channels']
     return 8,int(model.in_channels)
 
 
@@ -120,6 +124,10 @@ def partition_noise_estimate(model, full, box, sigma):
 def map_image(model, value, *, sigma=None, output=False, noise=None, x_t=None, estimate=None):
     pair=getattr(model,"vae_latent_bridge",None)
     if pair is None:
+        from core.models.components.native_codec_io import declaration
+        native = declaration(model)
+        if native is not None and (value.ndim != 5 or value.shape[1:3] != (native['channels'], 1)):
+            raise ValueError('Native codec IO requires its declared [B,C,1,H,W] diffusion state')
         return value
     if pair.declaration.get('channel_io') == 'target_channels_v1':
         if value.ndim != 5 or value.shape[1:3] != (pair.channels, 1):

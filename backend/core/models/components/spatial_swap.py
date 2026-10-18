@@ -45,9 +45,11 @@ def read_declaration(metadata):
 
 
 def artifact_metadata(model):
+    from .native_codec_io import metadata as native_metadata
+    native = native_metadata(model)
     pair = getattr(model, NAME, None)
     if pair is None:
-        return {}
+        return native
     if not pair.ready:
         raise ValueError("Cannot save an uncalibrated spatial VAE swap")
     return {META_KEY: json.dumps(pair.declaration, sort_keys=True, allow_nan=False)}

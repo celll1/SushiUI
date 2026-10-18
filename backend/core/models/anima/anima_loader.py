@@ -236,6 +236,8 @@ def load_anima_dit(dit_path: str, device: str = "cpu",
     with init_empty_weights():
         model = Anima(**config)
         install(model,alignment)
+        from core.models.components.native_codec_io import install as install_native, read as read_native
+        install_native(model, read_native(artifact_metadata))
         install_global(model, global_declaration, dtype=dtype)
         restore_topology(model, topology)
         from .local_refiner import install_from_metadata
@@ -251,6 +253,8 @@ def load_anima_dit(dit_path: str, device: str = "cpu",
     # Strip net. prefix if present
     if any(k.startswith("net.") for k in sd.keys()):
         sd = {(k[len("net."):] if k.startswith("net.") else k): v for k, v in sd.items()}
+    if getattr(model, '_native_codec_io', None) is not None and any(k.startswith('vae_latent_bridge.') for k in sd):
+        raise ValueError('Native codec IO checkpoint contains forbidden latent bridge weights')
     from core.models.components.local_refiner import read_manifest
     read_manifest(artifact_metadata, sd)
 
@@ -324,8 +328,8 @@ def load_anima_dit(dit_path: str, device: str = "cpu",
     # Filter out buffers that are re-initialized in __init__ (not saved in checkpoint).
     expected_missing_substrings = ("seq", "dim_spatial_range", "dim_temporal_range", "inv_freq")
     real_missing = [k for k in missing if not any(s in k for s in expected_missing_substrings)]
-    if alignment is not None and (real_missing or unexpected):
-        raise ValueError(f"Aligned Anima checkpoint does not match its native transformer and bridge: "
+    if (alignment is not None or getattr(model, '_native_codec_io', None) is not None) and (real_missing or unexpected):
+        raise ValueError(f"Codec-bound Anima checkpoint does not match its native transformer: "
             f"missing={real_missing[:5]}, unexpected={unexpected[:5]}")
     validate_loaded(model)
     if real_missing:
@@ -557,7 +561,9 @@ def load_anima_components(
     raw_dit_sd, _dit_md = read_state_dict(discovered["dit"])
     from core.models.components.spatial_swap import read_declaration,restored_image_codec
     alignment=read_declaration(_dit_md)
-    if alignment is not None and declared_vae is None:
+    from core.models.components.native_codec_io import read as read_native, restore_codec
+    native_io = read_native(_dit_md)
+    if (alignment is not None or native_io is not None) and declared_vae is None:
         raise ValueError("Aligned Anima checkpoint is missing its codec declaration")
     _VAE_PREFIXES = ("first_stage_model.", "vae.")
     embedded_vae_sd = {
@@ -610,6 +616,8 @@ def load_anima_components(
         vae = declared_vae.load_module(torch_dtype=vae_dtype)
         if alignment is not None:
             vae,declared_vae=restored_image_codec(vae,declared_vae,alignment)
+        elif native_io is not None:
+            vae, declared_vae = restore_codec(vae, declared_vae, native_io)
         vae.to("cpu").eval().requires_grad_(False)
         vae_source = declared_vae.provenance
         vae_path = declared_vae.path if (

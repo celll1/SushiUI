@@ -60,6 +60,15 @@ class AnimaArchHandler(ArchHandler):
         calibrate(trainer,datasets)
 
     def apply_vae_swap(self,trainer,resolved,module=None):
+        from core.models.components.native_codec_io import declaration, restore_codec
+        native = declaration(trainer.transformer)
+        if native is not None:
+            from core.models.components.latent_io import ResizeReport
+            trainer.vae, trainer.vae_identity = restore_codec(
+                module if module is not None else trainer.vae, resolved, native)
+            trainer.vae_latent_channels = native['channels']
+            trainer.wiring = self.resolve_wiring(trainer)
+            return ResizeReport((), native['channels'], native['channels'], native['channels'], 0, 0)
         pair=getattr(trainer.transformer,"vae_latent_bridge",None)
         if pair is None:
             if module is not None:

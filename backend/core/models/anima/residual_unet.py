@@ -149,6 +149,13 @@ def preflight_artifact(path, latent_channels=None, *, include_alignment=False):
         raise ValueError("Rewired Anima artifact requires native config metadata")
     from core.models.components.spatial_swap import read_declaration
     alignment=read_declaration(metadata)
+    from core.models.components.native_codec_io import read as read_native
+    native = read_native(metadata)
+    if native is not None:
+        if not declaration or (config['in_channels'], config['out_channels']) != (native['channels'], native['channels']):
+            raise ValueError('Native codec IO requires matching explicit Anima channel config')
+        if latent_channels is not None and int(latent_channels) != native['channels']:
+            raise ValueError('Native codec IO disagrees with the declared VAE channels')
     if alignment is not None:
         if not declaration:
             raise ValueError("Aligned Anima requires native config metadata")

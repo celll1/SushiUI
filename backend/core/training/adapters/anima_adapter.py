@@ -301,6 +301,7 @@ class AnimaFullParameterAdapter(BaseFullParameterAdapter):
         from core.models.anima.vae_alignment import split_passthrough_io
         passthrough = split_passthrough_io(trainer.transformer)
         direct = getattr(getattr(trainer.transformer, 'vae_latent_bridge', None), 'declaration', {}).get('channel_io') == 'target_channels_v1'
+        native_direct = getattr(trainer.transformer, '_native_codec_io', None) is not None
         io_factor = float(trainer.config.get("vae_swap_io_lr_factor", TRAINING_DEFAULTS["vae_swap_io_lr_factor"]))
         bridge_factor = float(trainer.config.get("vae_swap_bridge_lr_factor",
                                                  TRAINING_DEFAULTS["vae_swap_bridge_lr_factor"]))
@@ -318,7 +319,7 @@ class AnimaFullParameterAdapter(BaseFullParameterAdapter):
                 continue
             if name.startswith("latent_detail_refiner."):
                 refiner_params.append(p)
-            elif direct and (name in ('x_embedder.proj.1.weight', 'final_layer.linear.weight',
+            elif (direct or native_direct) and (name in ('x_embedder.proj.1.weight', 'final_layer.linear.weight',
                     'vae_latent_bridge.input_halo', 'vae_latent_bridge.output_halo')):
                 io_params.append(p)
             elif passthrough and name.endswith(".weight_fresh"):
@@ -394,7 +395,9 @@ class AnimaFullParameterAdapter(BaseFullParameterAdapter):
         from api.param_defaults import resolve_bundle_vae
         from core.training.vae_swap import swap_metadata
         swapped, swap_bundled, swap_md = swap_metadata(trainer)
-        if getattr(trainer.transformer,"vae_latent_bridge",None) is not None and swapped is None:
+        codec_bound = (getattr(trainer.transformer, 'vae_latent_bridge', None) is not None
+                       or getattr(trainer.transformer, '_native_codec_io', None) is not None)
+        if codec_bound and swapped is None:
             raise ValueError("Aligned Anima export requires its codec declaration")
         bundle_vae = resolve_bundle_vae(getattr(trainer, "bundle_vae", None), "anima")
         vae_embedded = (bundle_vae and getattr(trainer, "vae", None) is not None
@@ -447,7 +450,7 @@ class AnimaFullParameterAdapter(BaseFullParameterAdapter):
             # The swap's own block replaces every component.vae.* key above.
             metadata.update(swap_md)
         except Exception as _e:
-            if getattr(trainer.transformer,"vae_latent_bridge",None) is not None:
+            if codec_bound:
                 raise
             print(f"[AnimaFullParameterAdapter] component metadata skipped: {_e}")
 

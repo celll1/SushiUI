@@ -211,6 +211,10 @@ def apply_latent_space(trainer, declared) -> None:
         pair = latent_alignment_pair(root)
         if pair is not None and swap_source == pair.declaration["source"]:
             return
+        from core.models.components.native_codec_io import declaration
+        native = declaration(root)
+        if native is not None and swap_source == native['source']:
+            return
         apply_configured_vae_swap(trainer, swap_source)
 
 

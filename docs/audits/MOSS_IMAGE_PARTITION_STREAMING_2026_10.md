@@ -66,3 +66,5 @@ refiner/depth streaming compositions, caption-only ownership variants and other
 optimizer/codec/adapter cross-products. No GPU was queried or used in this audit.
 
 Accepted final CPU evidence: **282 passed, 34 CUDA cases skipped**. New scope: 72 gradient/update oracles, 16 actual packed/floating Full/ReLoRA continuation/generation cases and 21 public/preview/ownership/ordering boundaries. Compatibility: 173 passed, with 12 unittest subtests reported separately. Exploratory and repeated runs are excluded. Node contracts: 54 passed; TS/TSX syntax: 13 files. Changed Python compiles and all 10 changed production modules plus API routes import with CUDA untouched. All 53 checked defaults agree; no defaults changed. The census remains 406 top-level defaults / 446 rows, including 14 pending/refused and 89 shared-but-unexhausted entries. Main rewiring/Anima has no changes after the integrated d7f753be base.
+
+Follow-up: depth/refiner streaming composition is implemented in [MOSS_IMAGE_DEPTH_STREAMING_2026_10.md](MOSS_IMAGE_DEPTH_STREAMING_2026_10.md); the earlier acceptance counts above retain their original scope.

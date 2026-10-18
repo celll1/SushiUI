@@ -3539,3 +3539,8 @@ Full EMA, Qwen, GAS/MNT, artifacts and strict continuation have CPU acceptance.
 Host RAM/gradient-transfer costs increase. Actual CUDA, refiner/depth compositions
 and further ownership/optimizer combinations remain pending. See
 [the CPU audit](../audits/MOSS_IMAGE_PARTITION_STREAMING_2026_10.md).
+
+
+### MOSS partition depth/refiner streaming follow-up
+
+Conventional partition streaming also supports TREAD, stochastic depth and folded BlockSkip for Full/ReLoRA and frozen H2D-only LoRA; Full host-gradient streaming supports all three local-refiner update modes after full-canvas assembly. Control depth transforms and mutable fused streaming remain refused; real CUDA acceptance is pending. See `docs/audits/MOSS_IMAGE_DEPTH_STREAMING_2026_10.md` for CPU acceptance and the implementation table.

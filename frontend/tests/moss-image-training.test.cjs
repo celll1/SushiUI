@@ -495,3 +495,37 @@ test('MOSS Full/ReLoRA partition streaming retains existing controls and explain
  assert.ok(form.includes('ReLoRA partitions keep factors resident and refresh CPU merges'));
  assert.ok(form.includes('Host RAM and gradient transfer costs increase'));
 });
+
+
+test('MOSS depth and refiner controls survive conventional streaming round trips',()=>{
+ const input={blocks_to_swap:3,block_swap_h2d_only:false,dit_partition_training_enabled:true,
+  tread_enable:true,tread_start_block:0,tread_end_block:2,block_skip_rate:.25,
+  latent_refiner:'attach',latent_refiner_width:6,latent_refiner_training_mode:'refiner_only'};
+ for(const convert of [params.presetConfigToParams,params.passThroughParams]){
+  const output=convert(input);for(const [key,value] of Object.entries(input))assert.deepEqual(output[key],value);
+ }
+ const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+ assert.ok(form.includes('Partition streaming supports TREAD, stochastic depth and folded BlockSkip'));
+ assert.ok(form.includes('Full also supports all refiner update modes'));
+});
+
+
+test('MOSS conventional streaming keeps the global clipping advisory accurate',()=>{
+ const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+ const start=form.indexOf('const gradClippingIgnoredReason:');
+ const end=form.indexOf('})();',start)+5;
+ assert.ok(start>=0 && end>start);
+ const compiled=ts.transpileModule(form.slice(start,end)+';module.exports=gradClippingIgnoredReason;',
+  {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2021}}).outputText;
+ const evaluate=(trainingMethod,input,isMossImageModel=true)=>{
+  const module={exports:{}};
+  vm.runInNewContext(compiled,{module,params:input,trainingDefaults:{},optimizer:'adafactor',
+   blocksToSwap:3,numOptimizerGroups:0,trainingMethod,isMossImageModel,
+   isSenseNovaModel:()=>false,baseModelPath:'base'});
+  return module.exports;
+ };
+ for(const method of ['full_finetune','relora'])assert.equal(evaluate(method,{dit_partition_training_enabled:true}),undefined);
+ for(const method of ['lora','controlnet'])assert.equal(evaluate(method,{block_swap_h2d_only:true}),undefined);
+ assert.match(evaluate('lora',{block_swap_h2d_only:false}),/Block Swap/);
+ assert.match(evaluate('full_finetune',{dit_partition_training_enabled:true},false),/Block Swap/);
+});

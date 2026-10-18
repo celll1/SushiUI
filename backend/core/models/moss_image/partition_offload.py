@@ -14,6 +14,14 @@ def policy(config,method=None):
     return 'host-gradients' if method in ('full','full_finetune') else 'merge-refresh' if method=='relora' else None
 
 
+def depth_streaming(config,method=None):
+    from .partition import value
+    from api.param_defaults import TRAINING_DEFAULTS as D
+    method=method or config.get('_moss_partition_streaming_method') or config.get('training_method') or config.get('_rewiring_training_method')
+    return bool(policy(config,method) or value(config,'training_enabled')
+        and config.get('block_swap_h2d_only',D['block_swap_h2d_only']) and method=='lora')
+
+
 def trainer_method(trainer):
     from core.training.ops.training_method import resolve_training_method
     if any(cls.__name__=='ControlNetTrainer' for cls in type(trainer).__mro__):return 'controlnet'

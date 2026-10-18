@@ -28,7 +28,7 @@ def validate_training_features(config, architecture=None):
     frozen_moss=(architecture=='moss_image' and config.get('block_swap_h2d_only') is True
         and config.get('training_method',config.get('_rewiring_training_method')) in ('lora','controlnet'))
     if architecture=='moss_image':
-        from core.models.moss_image.partition_offload import policy
+        from core.models.moss_image.partition_offload import policy,depth_streaming
         frozen_moss=frozen_moss or policy(config) is not None
     requested = config.get("dit_rewiring_spec")
     requested = None if requested is None else validate_spec(requested)
@@ -72,8 +72,8 @@ def validate_training_features(config, architecture=None):
         depth_active=validate_depth(config)
         if depth_active and (
                 config.get('_rewiring_training_method',config.get('training_method'))=='controlnet'
-                or config.get('blocks_to_swap',TRAINING_DEFAULTS['blocks_to_swap'])):
-            raise ValueError('MOSS U-Net training depth requires resident training without Control')
+                or config.get('blocks_to_swap',TRAINING_DEFAULTS['blocks_to_swap']) and not depth_streaming(config)):
+            raise ValueError('MOSS U-Net training depth requires resident or conventional partition streaming without Control')
     elif float(config.get("block_skip_rate", TRAINING_DEFAULTS["block_skip_rate"])) > 0:
         raise ValueError("Residual rewiring is incompatible with block_skip_rate")
     if architecture=='moss_image' and any(config.get(key) for key in ('dit_partition_training_enabled','qwen_partition_training_enabled','dit_partition_global_adapter_enabled','qwen_partition_global_adapter_enabled')):

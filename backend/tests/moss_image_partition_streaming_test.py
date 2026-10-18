@@ -12,7 +12,7 @@ from moss_image_frozen_swap_integration_test import cpu_setup
 @pytest.mark.parametrize('method',['full','relora'])
 @pytest.mark.parametrize('profile',['native','gated','parent','hybrid_recompute'])
 @pytest.mark.parametrize('packed',[False,True])
-def test_pending_qwen_optimizer_merge_and_generation(tmp_path,monkeypatch,method,profile,packed,*,preview=False,corrupt=False,optimizer='adamw'):
+def test_pending_qwen_optimizer_merge_and_generation(tmp_path,monkeypatch,method,profile,packed,*,preview=False,corrupt=False,optimizer='adamw',depth_kind=None):
     from core.training.full_parameter_trainer import FullParameterTrainer
     from core.training.relora_trainer import ReLoRATrainer
     from core.training.checkpoint_runtime import RUNTIME_KEY
@@ -24,6 +24,9 @@ def test_pending_qwen_optimizer_merge_and_generation(tmp_path,monkeypatch,method
         gradient_checkpointing=True,optimizer=optimizer,gradient_accumulation_steps=3,
         full_finetune_dequantize_int8_base=packed,use_ema=method=='full',ema_decay=.7,ema_update_every=2,
         bundle_vae=True,text_encoding_mode='onthefly_gpu',lora_dtype='fp32')
+    if depth_kind:
+        from moss_image_partition_depth_test import options
+        config.update(options(depth_kind),repa_enable=False)
     def owner(folder,resume=None):
         cls=FullParameterTrainer if method=='full' else ReLoRATrainer
         extra={} if method=='full' else dict(lora_rank=2,lora_alpha=2,lora_dtype='fp32',relora_merge_every=2,restart_warmup_steps=0)

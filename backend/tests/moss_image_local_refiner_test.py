@@ -165,7 +165,7 @@ def test_unaccepted_execution_paths_refused(option):
     elif option=='control':kwargs['control']=object()
     elif option=='topology':model._residual_unet_spec={}
     else:model._layer_offload_conductor=object()
-    with pytest.raises(ValueError,match='native resident'):
+    with pytest.raises(ValueError,match='floating execution'):
         model(*inputs(),**kwargs)
 
 
@@ -288,7 +288,7 @@ def test_real_convrot_subclass_execution_refused_before_gpu_work(tmp_path):
     attach(model,read_vae_declaration(native_metadata(codec())))
     image,time,_=inputs()
     text=torch.randn(1,5,model.config.text_dim)
-    with pytest.raises(ValueError,match='native resident'):
+    with pytest.raises(ValueError,match='floating execution'):
         model(image,time,text)
 
 

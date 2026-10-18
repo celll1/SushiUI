@@ -58,7 +58,10 @@ def training_forward(trainer):
     model = getattr(trainer.transformer, 'module', trainer.transformer)
     validate(config,len(model.layers))
     if getattr(trainer,'blocks_to_swap',0):
-        raise ValueError('MOSS training depth transforms require resident joint blocks')
+        from .partition_offload import depth_streaming,trainer_method
+        conductor=getattr(model,'_layer_offload_conductor',None)
+        if not depth_streaming(config,trainer_method(trainer)) or not getattr(conductor,'conventional_backward',False):
+            raise ValueError('MOSS training depth transforms require an installed conventional partition conductor')
     route = config.get('tread_enable',D['tread_enable'])
     ratio = config.get('tread_drop_ratio',D['tread_drop_ratio']) if route else 0
     start = config.get('tread_start_block',D['tread_start_block']) if route else 0
@@ -236,7 +239,8 @@ def run(model, value, rope, modulation, height, width, *, sample, skip_layers, l
             before = value
             if model._should_checkpoint_block(index):
                 from torch.utils.checkpoint import checkpoint
-                value = checkpoint(layer,value,current_rope,modulation,use_reentrant=False)
+                from .block_offload import checkpoint_context
+                value = checkpoint(layer,value,current_rope,modulation,use_reentrant=False,**checkpoint_context(model))
             else:
                 value = layer(value,current_rope,modulation)
             if index in state['eligible'] and state['rate']:
@@ -280,7 +284,8 @@ def run_folded(model, initial, rope, modulation, height, width, *, sample, spans
         layer=model.layers[index]
         if model._should_checkpoint_block(index):
             from torch.utils.checkpoint import checkpoint
-            value=checkpoint(layer,value,rope,modulation,use_reentrant=False)
+            from .block_offload import checkpoint_context
+            value=checkpoint(layer,value,rope,modulation,use_reentrant=False,**checkpoint_context(model))
         else:
             value=layer(value,rope,modulation)
         from .repa import record

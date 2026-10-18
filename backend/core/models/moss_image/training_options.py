@@ -143,8 +143,9 @@ def preflight_training(config,*,method):
     if config.get('blockskip_enable',D['blockskip_enable']) and method not in ('lora','full_finetune','relora'):
         raise ValueError('MOSS DiT-BlockSkip requires LoRA, ReLoRA or full fine-tuning')
     if depth_active:
-        if method=='controlnet' or config.get('blocks_to_swap',D['blocks_to_swap']):
-            raise ValueError('MOSS training depth transforms require resident LoRA/Full/ReLoRA without Control')
+        from .partition_offload import depth_streaming
+        if method=='controlnet' or config.get('blocks_to_swap',D['blocks_to_swap']) and not depth_streaming(config,method):
+            raise ValueError('MOSS training depth transforms require resident or conventional partition streaming without Control')
         if path:
             from pathlib import Path
             from .model import _package_files

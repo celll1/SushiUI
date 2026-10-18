@@ -106,13 +106,13 @@ def validate_execution(model, *, skip_layers=None, control=None, nag=None):
     if (skip_layers and model.latent_detail_refiner.training and torch.is_grad_enabled()
             or control is not None
             or getattr(model,'latent_detail_refiner',None) is not None and model.latent_detail_refiner.spec.feature_tap != feature_tap(getattr(model,'_residual_unet_spec',None))
-            or getattr(model, "_layer_offload_conductor", None) is not None
+            or getattr(model, "_layer_offload_conductor", None) is not None and not getattr(model._layer_offload_conductor,'cpu_gradient_masters',False)
             or hasattr(model, "_orig_mod")
             or cache is not None and cache.model is model
             or count_quantized_linears(model) and (torch.is_grad_enabled() or model.training
                 or getattr(model,'_moss_dit_execution',None) is None)
             or any(is_adapter_covered(layer) for layer in model.modules())):
-        raise ValueError("MOSS local refiner requires native resident floating execution without adapters or reuse")
+        raise ValueError("MOSS local refiner requires floating execution with resident or host-gradient masters, without adapters or reuse")
 
 
 @contextmanager
@@ -278,7 +278,8 @@ def validate_options(config):
     validate_depth(config)
     for key in ('fbcache_enable','spectrum_enable'):
         if config.get(key):raise ValueError(f'MOSS local refiner does not support {key}')
-    if (config.get('blocks_to_swap',defaults['blocks_to_swap']) > 0
+    from .partition_offload import policy
+    if (config.get('blocks_to_swap',defaults['blocks_to_swap']) > 0 and policy(config)!='host-gradients'
             or config.get('torch_compile',defaults['torch_compile']) != 'off'
             or config.get('loras') or config.get('controlnets') or config.get('fp8_base_dtype')):
         raise ValueError('MOSS local refiner requires native resident floating execution')

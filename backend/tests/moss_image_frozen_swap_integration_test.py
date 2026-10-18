@@ -23,7 +23,7 @@ def cpu_setup(monkeypatch):
 @pytest.mark.parametrize('profile',['native','gated','parent','hybrid_recompute'])
 @pytest.mark.parametrize('packed',[False,True])
 @pytest.mark.parametrize('partitioned',[False,True])
-def test_real_ema_qwen_optimizer_pending_resume(monkeypatch,tmp_path,method,profile,packed,partitioned,*,preview=False,corrupt_recipe=False):
+def test_real_ema_qwen_optimizer_pending_resume(monkeypatch,tmp_path,method,profile,packed,partitioned,*,preview=False,corrupt_recipe=False,depth_kind=None):
     from core.training.lora_trainer import LoRATrainer
     from core.training.controlnet_trainer import ControlNetTrainer
     from moss_image_partition_global_test import OPTIONS as GLOBAL
@@ -33,6 +33,9 @@ def test_real_ema_qwen_optimizer_pending_resume(monkeypatch,tmp_path,method,prof
         block_swap_ring_size=1,optimizer='adamw',gradient_accumulation_steps=3,use_ema=True,ema_decay=.7,ema_update_every=2,
         dit_partition_training_enabled=partitioned,dit_partition_global_adapter_enabled=partitioned,
         bucket_strategy='resize',latent_encoding_mode='swap_onthefly',text_encoding_mode='onthefly_gpu',lora_rank=2,lora_alpha=2,lora_dtype='fp32')
+    if depth_kind:
+        from moss_image_partition_depth_test import options
+        common.update(options(depth_kind),repa_enable=False)
     def owner(folder,resume=None):
         cls=LoRATrainer if method=='lora' else ControlNetTrainer
         extra=dict(lora_rank=2,lora_alpha=2,lora_dtype='fp32') if method=='lora' else dict(controlnet_type='lllite',lllite_rank=2,lllite_conditioning_channels=4)

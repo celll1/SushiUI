@@ -811,6 +811,13 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   // says as a trainer notice once the run has started.
   const gradClippingIgnoredReason: string | undefined = (() => {
     if ((params.max_grad_norm ?? 1.0) <= 0) return undefined;
+    const mossConventional = isMossImageModel && (
+      ((params.block_swap_h2d_only ?? trainingDefaults?.block_swap_h2d_only)
+        && ["lora", "controlnet"].includes(trainingMethod))
+      || ((params.dit_partition_training_enabled ?? params.qwen_partition_training_enabled
+        ?? trainingDefaults?.dit_partition_training_enabled)
+        && ["full_finetune", "relora"].includes(trainingMethod)));
+    if (mossConventional && numOptimizerGroups === 0) return undefined;
     const fusedOptimizer = ["adafactor", "adamw8bit", "adamw8bit_ringbuffer",
       "lion8bit_ringbuffer"].includes(optimizer);
     const route =
@@ -6615,7 +6622,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <p className="text-xs text-gray-500 mt-1">
                 Number of transformer blocks to swap between GPU and CPU during training. Higher values reduce resident weight memory but may slow training. Default: 0 (disabled).{senseNovaBlockSwap ? " SenseNova accepts 1-41 of its 42 layers and requires gradient checkpointing." : ""}
               </p>
-              {isMossImageModel && <p className="text-xs text-amber-400 mt-1">MOSS always checkpoints swapped tail blocks. Full partitions use CPU weight/gradient masters with AdamW or Adafactor; ReLoRA partitions keep factors resident and refresh CPU merges. These use conventional backward and support GAS/MNT; Full supports EMA. Host RAM and gradient transfer costs increase. Full-frame mutable mode still requires a fused optimizer and GAS1. LoRA/Control can select H2D-only for resident adapters. New streaming-mode CUDA acceptance is pending.</p>}
+              {isMossImageModel && <p className="text-xs text-amber-400 mt-1">MOSS always checkpoints swapped tail blocks. Full partitions use CPU weight/gradient masters with AdamW or Adafactor; ReLoRA partitions keep factors resident and refresh CPU merges. These use conventional backward and support GAS/MNT; Full supports EMA. Host RAM and gradient transfer costs increase. Full-frame mutable mode still requires a fused optimizer and GAS1. LoRA/Control can select H2D-only for resident adapters. Partition streaming supports TREAD, stochastic depth and folded BlockSkip for Full/ReLoRA or H2D-only LoRA; Full also supports all refiner update modes. New streaming-mode CUDA acceptance is pending.</p>}
               {blocksToSwap > 0 && (
                 <p className="text-xs text-blue-400 mt-1">
                   Approximate transformer-layer share streamed: ~{Math.min(100, Math.round((blocksToSwap / blockSwapLayerCount) * 100))}%

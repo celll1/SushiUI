@@ -229,3 +229,5 @@ and must not be referenced as current contracts.
 - [MOSS frozen training block streaming](../audits/MOSS_IMAGE_FROZEN_SWAP_2026_10.md): resident adapters, tiled replay scopes and CPU transfer emulation.
 
 - [MOSS Full/ReLoRA partition streaming](../audits/MOSS_IMAGE_PARTITION_STREAMING_2026_10.md): CPU gradient masters, merge refresh and conventional continuation.
+
+- `docs/audits/MOSS_IMAGE_DEPTH_STREAMING_2026_10.md`: MOSS conventional partition streaming with depth transforms and Full refiner update modes.

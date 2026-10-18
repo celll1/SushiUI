@@ -23,7 +23,7 @@ def cpu_setup(monkeypatch):
 @pytest.mark.parametrize('profile',['native','gated','parent','hybrid_recompute'])
 @pytest.mark.parametrize('packed',[False,True])
 @pytest.mark.parametrize('partitioned',[False,True])
-def test_real_ema_qwen_optimizer_pending_resume(monkeypatch,tmp_path,method,profile,packed,partitioned,*,preview=False,corrupt_recipe=False,depth_kind=None,global_summary=None):
+def test_real_ema_qwen_optimizer_pending_resume(monkeypatch,tmp_path,method,profile,packed,partitioned,*,preview=False,corrupt_recipe=False,depth_kind=None,global_summary=None,fp8_kind=None,algorithm="lora",decompose=False):
     from core.training.lora_trainer import LoRATrainer
     from core.training.controlnet_trainer import ControlNetTrainer
     from moss_image_partition_global_test import OPTIONS as GLOBAL
@@ -33,6 +33,7 @@ def test_real_ema_qwen_optimizer_pending_resume(monkeypatch,tmp_path,method,prof
         block_swap_ring_size=1,optimizer='adamw',gradient_accumulation_steps=3,use_ema=True,ema_decay=.7,ema_update_every=2,
         dit_partition_training_enabled=partitioned,dit_partition_global_adapter_enabled=partitioned,
         bucket_strategy='resize',latent_encoding_mode='swap_onthefly',text_encoding_mode='onthefly_gpu',lora_rank=2,lora_alpha=2,lora_dtype='fp32')
+    if fp8_kind:common.update(fp8_base_dtype=fp8_kind,adapter_algorithm=algorithm,weight_decompose=decompose)
     if global_summary is not None:common['dit_partition_global_adapter_enabled']=global_summary
     if depth_kind:
         from moss_image_partition_depth_test import options
@@ -61,12 +62,13 @@ def test_real_ema_qwen_optimizer_pending_resume(monkeypatch,tmp_path,method,prof
     runtime=torch.load(baseline.output_dir/'run_step_000002_optimizer.pt',weights_only=True,map_location='cpu')[RUNTIME_KEY]
     assert runtime['gradients'] and runtime['recipe']['frozen_block_swap']['format']=='moss-frozen-training-swap-v1'
     folder=tmp_path/'resumed'/'run';folder.mkdir(parents=True)
-    for file in baseline.output_dir.glob('run_step_000002*'):shutil.copy2(file,folder/file.name)
+    for file in baseline.output_dir.glob('*step_000002*'):shutil.copy2(file,folder/file.name)
     if corrupt_recipe:
         path=folder/'run_step_000002_optimizer.pt';saved=torch.load(path,map_location='cpu',weights_only=True)
         saved[RUNTIME_KEY]['recipe']['frozen_block_swap']['ownership']='mutable-base'
         torch.save(saved,path)
     resumed=owner(folder,'latest');resumed_conductor=resumed.layer_offload_conductor
+    if method=='controlnet':assert 'lllite_step_000002' in resumed._loaded_checkpoint_path
     if corrupt_recipe:
         before=deepcopy(resumed.transformer.state_dict())
         with pytest.raises(ValueError):train(resumed,items,'latest',**args)

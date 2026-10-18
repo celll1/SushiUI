@@ -100,3 +100,6 @@ floating-Qwen text DoRA, strict continuation, owned generation windows and mixed
 adapter requests. See [Control audit](MOSS_IMAGE_FP8_CONTROL_2026_10.md).
 The target-channel IO port and main synchronization were completed subsequently;
 see [target IO audit](MOSS_IMAGE_TARGET_CHANNEL_IO_2026_10.md).
+Follow-up: frozen FP8 LoRA/Control now also supports H2D-only training block
+swap with resident trainable leaves; mutable FP8 swap remains refused. See
+[frozen FP8 swap audit](MOSS_IMAGE_FP8_SWAP_2026_10.md).

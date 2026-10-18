@@ -21,7 +21,8 @@ def settings(config,method):
     if config.get('weight_decompose',D['weight_decompose']) and method!='controlnet':raise ValueError('MOSS FP8 DiT base does not support weight decomposition')
     if config.get('qwen_convrot_training_forward',D['qwen_convrot_training_forward'])!='auto':
         raise ValueError('MOSS FP8 base requires automatic ConvRot execution')
-    if config.get('blocks_to_swap',D['blocks_to_swap']):raise ValueError('MOSS FP8 training block swap is not yet connected')
+    if config.get('blocks_to_swap',D['blocks_to_swap']) and not config.get('block_swap_h2d_only',D['block_swap_h2d_only']):
+        raise ValueError('MOSS FP8 training block swap requires block_swap_h2d_only=true')
     return value
 
 

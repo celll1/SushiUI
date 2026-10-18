@@ -26,12 +26,13 @@ def test_mutable_methods_cannot_request_frozen_mode(method):
         preflight_training(config,method=method)
 
 
-def test_partition_mutable_and_depth_refusals_remain():
+def test_partition_mutable_and_depth_contracts():
     from core.models.moss_image.partition import validate
     with pytest.raises(ValueError,match='resident conventional'):
         validate(dict(OPTIONS,block_swap_h2d_only=False))
-    with pytest.raises(ValueError,match='resident'):
-        preflight_training(dict(OPTIONS,tread_enable=True),method='lora')
+    preflight_training(dict(OPTIONS,tread_enable=True),method='lora')
+    with pytest.raises(ValueError,match='without Control'):
+        preflight_training(dict(OPTIONS,tread_enable=True,controlnet_type='lllite'),method='controlnet')
     with pytest.raises(ValueError,match='boolean'):
         preflight_training(dict(OPTIONS,block_swap_h2d_only='true'),method='lora')
 

@@ -29733,8 +29733,9 @@ components:
             weights, derived from floating or decoded ConvRot sources. Saved adapters
             bind source/function hashes and replay that FP8 base in their active
             windows. Qwen and learned structural payloads retain their existing
-            precision. MOSS currently requires automatic ConvRot execution and no
-            training block swap; DiT DoRA, Full and ReLoRA FP8 remain refused. Control text
+            precision. MOSS requires automatic ConvRot execution; FP8 training block swap
+            requires block_swap_h2d_only=true, streaming frozen buffers while trainable
+            leaves remain resident. DiT DoRA, Full and ReLoRA FP8 remain refused. Control text
             LoRA/LoHa/LoKr and floating-Qwen DoRA retain their existing text precision.
             Control base replay follows nonzero overall strength and its start/end window;
             block/spatial residual weights do not change that base contract. Independently

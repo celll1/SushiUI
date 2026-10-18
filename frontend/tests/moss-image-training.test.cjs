@@ -805,3 +805,13 @@ test('MOSS native codec layout and learning-rate factors survive edit and reques
   assert.ok(form.includes('baseModelArch !== "anima" && !isMossImageModel'));
   assert.ok(form.includes('(baseModelArch === "anima" || isMossImageModel) && (["vae_swap_io_lr_factor", "vae_swap_bridge_lr_factor"]'));
 });
+
+
+test('MOSS H2D-only selection inherits the served default and preserves an explicit false', () => {
+  const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+  const checked=form.match(/checked=\{(Boolean\(params\.block_swap_h2d_only[^\n]+)\}/)[1];
+  for (const [input,served,wanted] of [[{},true,true],[{},false,false],[{block_swap_h2d_only:false},true,false],[{block_swap_h2d_only:true},false,true]]) {
+    assert.equal(vm.runInNewContext(checked,{params:input,trainingDefaults:{block_swap_h2d_only:served}}),wanted);
+  }
+  assert.ok(form.includes('For training block swap, enable H2D-only mode'));
+});

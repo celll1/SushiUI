@@ -3635,3 +3635,9 @@ ConvRot parent-hybrid sources, calibrated codecs/global summaries, actual
 pipeline PNG receipts and cancellation restoration. See
 `docs/audits/MOSS_IMAGE_FP8_CONTROL_2026_10.md` for boundaries; GPU acceptance
 remains pending.
+MOSS frozen FP8 training can use H2D-only block swap. Code/scale/bias buffers
+retain their dtype while adapter/structural leaves remain resident; existing
+FP8 and frozen-ownership runtime contracts bind exact continuation. CPU
+host-backed transfer and training evidence is bounded in
+`docs/audits/MOSS_IMAGE_FP8_SWAP_2026_10.md`; physical CUDA transfer, quality and
+memory/throughput acceptance remain pending.

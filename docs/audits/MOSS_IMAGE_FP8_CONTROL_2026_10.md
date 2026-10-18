@@ -66,3 +66,6 @@ ordinary FP8 adapters, production generation, native Control training/text/froze
 inheritance/outpaint, codec partition/global summaries and shared Composite
 lifecycle. The source/log hashes, case list and CUDA-free compile/import receipt
 are in machine-readable evidence（非公開証跡）.
+Follow-up: frozen FP8 LoRA/Control now also supports H2D-only training block
+swap with resident trainable leaves; mutable FP8 swap remains refused. See
+[frozen FP8 swap audit](MOSS_IMAGE_FP8_SWAP_2026_10.md).

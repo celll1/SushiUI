@@ -65,3 +65,9 @@ acceptance. Existing unrelated errors need not stop backend/API implementation.
 
 The [2026-10-18 verification and repair audit](../audits/FRONTEND_VERIFICATION_20261018.md)
 records the initial failures and subsequent successful type-check/full build.
+
+For a worktree on a different Windows drive from its reused dependencies, set
+`SUSHIUI_FRONTEND_VERIFY_OUTPUT_ROOT` to an ignored verification directory on
+the dependency drive. Source selection still uses the current worktree; only
+the isolated output moves. This avoids Next/Webpack constructing cross-drive
+relative entry paths. No dependencies or serving `.next` files are changed.

@@ -28,9 +28,9 @@ def _caption_rng(item_path: str, epoch_num: int, operation: str):
     return random.Random(seed)
 
 
-def apply_caption_dropout(caption: str, caption_dropout_rate: float = 0.0) -> str:
+def apply_caption_dropout(caption: str, caption_dropout_rate: float = 0.0, *, rng=None) -> str:
     """Apply whole-caption dropout without interpreting the caption format."""
-    if caption_dropout_rate > 0 and caption_random().random() < caption_dropout_rate:
+    if caption_dropout_rate > 0 and (caption_random() if rng is None else rng).random() < caption_dropout_rate:
         return ""
     return caption
 
@@ -330,6 +330,7 @@ def process_caption_with_tag_data(
     epoch_num: int,
     item_path: str,
     caption_config: Dict,
+    *, caption_dropout_rng=None,
 ) -> str:
     """
     Fast per-epoch caption processing using pre-categorized tag_data.
@@ -442,4 +443,4 @@ def process_caption_with_tag_data(
         tags = [normalize_tag_for_output(tag) for tag in tags]
 
     caption_dropout_rate = caption_config.get("caption_dropout_rate", 0.0)
-    return apply_caption_dropout(", ".join(tags), caption_dropout_rate)
+    return apply_caption_dropout(", ".join(tags), caption_dropout_rate, rng=caption_dropout_rng)

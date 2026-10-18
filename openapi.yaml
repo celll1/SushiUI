@@ -29949,7 +29949,10 @@ components:
             a separate supported setting.
             MOSS query selection uses a private run-seeded RNG; its version binds
             exact training continuation. Older online checkpoints without this RNG
-            contract require a fresh run. Unrecorded future collection remains fresh.
+            contract require a fresh run. Nonzero MOSS online whole-caption dropout uses
+            an independent source/epoch/run RNG, and active prefix/dropout semantics
+            bind continuation. Older affected recipes require a fresh compatible run.
+            Unrecorded future collection remains fresh.
         danbooru_aug_queries:
           type: 'string'
           default: ''
@@ -29983,6 +29986,7 @@ components:
         danbooru_aug_max_posts_per_query:
           type: 'integer'
           default: 200
+          description: Maximum post candidates processed per query/download cycle; partial API pages count by actual candidates, and invalid or duplicate posts consume the budget.
         danbooru_aug_api_interval:
           type: 'number'
           default: 1.4
@@ -30040,6 +30044,7 @@ components:
         danbooru_aug_keep_tokens:
           type: 'integer'
           default: 0
+          description: First N category-ordered comma-separated tags protected from online tag dropout; combined with tag_dropout_keep_first_n by taking the larger prefix. Does not prevent whole-caption dropout.
         weight_dtype:
           type: 'string'
           default: 'bf16'

@@ -18,7 +18,11 @@ COLLECTOR_RNG='moss-online-private-query-rng-v1'
 
 def collector_recipe(config):
     if not config.get('danbooru_aug_enable',D['danbooru_aug_enable']):return None
-    return dict(format=COLLECTOR_RNG,seed='run-seed-and-domain',scope='query-selection',future_queries='fresh-after-resume')
+    from .online_caption import recipe
+    value=dict(format=COLLECTOR_RNG,seed='run-seed-and-domain',scope='query-selection',future_queries='fresh-after-resume')
+    caption=recipe(config)
+    if caption is not None:value['caption_processing']=caption
+    return value
 
 
 def collector_rng(seed):
@@ -41,6 +45,9 @@ def policy(config):
     values={key:config.get(key,value) for key,value in D.items() if key.startswith(('danbooru_aug_','danbooru_quality_tag_','danbooru_speed_'))}
     json.dumps(values,allow_nan=False)
     value=dict(format=FORMAT,options=values,source='owned-compressed-objects',future_epochs='collect-unrecorded',crop_identity='post-and-content',collector_rng=COLLECTOR_RNG)
+    from .online_caption import recipe as caption_recipe
+    caption=caption_recipe(config)
+    if caption is not None:value['caption_processing']=caption
     from .curriculum_crop import settings
     curriculum=settings(config)
     if curriculum is not None:value['resolution_curriculum']=dict(format='moss-online-crop-curriculum-v1',options=curriculum)
@@ -112,12 +119,12 @@ def _path(trainer,sha):
 
 
 def _record(trainer,ready,epoch):
-    from core.training.caption_processor import process_caption_with_tag_data
     data=ready.image_bytes
     with Image.open(BytesIO(data)) as image:image.load();ow,oh=image.size
     sha=_object(trainer,data);name=f'danbooru://{ready.post_id}/{sha}'
     spec=trainer.crop_planner.spec_for(epoch,name,ow,oh)
-    caption=process_caption_with_tag_data(ready.tag_data,epoch,name,trainer._danbooru_caption_config or {})
+    from .online_caption import process
+    caption=process(trainer,ready.tag_data,epoch,name)
     return dict(kind='online',post_id=ready.post_id,sha256=sha,identity=name,caption=caption,
         tag_data=ready.tag_data,crop=asdict(spec))
 

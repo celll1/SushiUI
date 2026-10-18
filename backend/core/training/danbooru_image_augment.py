@@ -162,6 +162,19 @@ class _ReadyItem:
         self.tags = tags
 
 
+def caption_processing_config(config):
+    from api.param_defaults import TRAINING_DEFAULTS as D
+    def option(key):return config.get(key,D[key])
+    keep=max(int(option('danbooru_aug_keep_tokens')),int(option('danbooru_aug_tag_dropout_keep_first_n')))
+    return dict(caption_dropout_rate=float(option('danbooru_aug_caption_dropout_rate')),
+        keep_tokens=int(option('danbooru_aug_keep_tokens')),shuffle_tokens=bool(option('danbooru_aug_shuffle_tags')),
+        shuffle_per_epoch=True,shuffle_keep_first_n=int(option('danbooru_aug_shuffle_keep_first_n')),
+        shuffle_tag_groups=['General','Character','Copyright','Artist','Meta'],shuffle_groups_together=False,
+        exclude_person_count_from_shuffle=True,tag_dropout_rate=float(option('danbooru_aug_tag_dropout_rate')),
+        tag_dropout_per_epoch=True,tag_dropout_keep_first_n=keep,tag_dropout_category_rates={},
+        tag_dropout_exclude_person_count=True,category_order=['Rating','General','Character','Copyright','Artist','Meta'])
+
+
 class DanbooruImageCollector:
     """Background-threaded Danbooru image collector for diffusion training.
 
@@ -222,6 +235,8 @@ class DanbooruImageCollector:
 
         # Per-query pagination state and per-epoch dedup.
         self._query_pages: Dict[str, int] = {}
+        self._query_post_counts: Dict[str, int] = {}
+        self._cycle_generation = 0
         self._cycle_lock = threading.Lock()
         self._downloaded_ids: set = set()
         self._exhausted_queries: set = set()
@@ -258,6 +273,8 @@ class DanbooruImageCollector:
             self._downloaded_ids.clear()
             self._exhausted_queries.clear()
             self._query_pages.clear()
+            self._query_post_counts.clear()
+            self._cycle_generation += 1
 
     def update_deficiency_queries(self, queries: List[str]) -> None:
         """Replace the auto-detected deficiency query list (thread-safe)."""
@@ -411,53 +428,43 @@ class DanbooruImageCollector:
 
     def _collect_one_page(self, path: str, query: str) -> None:
         with self._cycle_lock:
-            page = self._query_pages.get(query, 1)
-        posts = self._client.fetch_posts(query, page=page, min_score=self._min_score)
+            page=self._query_pages.get(query,1);generation=self._cycle_generation
+            remaining=self._max_posts_per_query-self._query_post_counts.get(query,0)
+            if remaining<=0:
+                self._exhausted_queries.add(query);return
+        posts=self._client.fetch_posts(query,page=page,min_score=self._min_score)
         with self._cycle_lock:
-            self._query_pages[query] = page + 1
-            if not posts or page * 200 >= self._max_posts_per_query:
+            if generation!=self._cycle_generation:return
+            selected=posts[:remaining]
+            self._query_post_counts[query]=self._query_post_counts.get(query,0)+len(selected)
+            self._query_pages[query]=page+1
+            if not posts or self._query_post_counts[query]>=self._max_posts_per_query:
                 self._exhausted_queries.add(query)
-        if not posts:
-            return
-
-        for post in posts:
-            if self._stop.is_set():
-                return
+        for post in selected:
+            if self._stop.is_set():return
             with self._lock:
-                if self._ready_count >= self._buffer_size:
-                    return
-            pid = post.get("id")
-            if pid is None:
-                continue
+                if self._ready_count>=self._buffer_size:return
+            pid=post.get('id')
+            if pid is None:continue
             with self._cycle_lock:
-                if pid in self._downloaded_ids:
-                    continue
+                if generation!=self._cycle_generation:return
+                if pid in self._downloaded_ids:continue
                 self._downloaded_ids.add(pid)
-
-            item = self._process_post(post)
-            if item is None:
-                continue
-
-            key = f"{item.bucket_w}x{item.bucket_h}"
-            with self._lock:
-                self._buckets.setdefault(key, deque()).append(item)
-                self._ready_count += 1
+            item=self._process_post(post)
+            if item is None:continue
+            key=f'{item.bucket_w}x{item.bucket_h}'
+            with self._cycle_lock:
+                if generation!=self._cycle_generation:return
+                with self._lock:
+                    self._buckets.setdefault(key,deque()).append(item);self._ready_count+=1
             with self._metrics_lock:
-                self._total_collected += 1
-                if path == "static":
-                    self._static_collected += 1
-                else:
-                    self._deficiency_collected += 1
-                for t in item.tags:
-                    n = _normalize_for_count(t)
-                    if n:
-                        self._tag_freq[n] = self._tag_freq.get(n, 0) + 1
-                self._recent_posts.append({
-                    "post_id": pid,
-                    "tag_count": len(item.tags),
-                    "tags": item.tags[:20],
-                    "path": path,
-                })
+                self._total_collected+=1
+                if path=='static':self._static_collected+=1
+                else:self._deficiency_collected+=1
+                for tag in item.tags:
+                    tag=_normalize_for_count(tag)
+                    if tag:self._tag_freq[tag]=self._tag_freq.get(tag,0)+1
+                self._recent_posts.append(dict(post_id=pid,tag_count=len(item.tags),tags=item.tags[:20],path=path))
 
     def _process_post(self, post: dict) -> Optional[_ReadyItem]:
         file_ext = (post.get("file_ext") or "").lower()
@@ -533,9 +540,7 @@ class DanbooruImageCollector:
         if self._max_caption_tags > 0 and len(tag_data) > self._max_caption_tags:
             tag_data = tag_data[: self._max_caption_tags]
             flat = flat[: self._max_caption_tags]
-        # Score-based quality tag (added AFTER truncation so it is never dropped;
-        # category "Quality" sits outside the shuffle/dropout category_order, so it
-        # stays stable at the caption end — the Animagine XL convention).
+        # Append quality after the caption cap and outside the shuffle groups.
         if self._quality_tag_enable:
             from core.tagger.quality_score import score_to_quality_tag
             qtag = score_to_quality_tag(

@@ -835,7 +835,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
           ?? trainingDefaults?.dit_partition_training_enabled)
         || optimizer === "adamw" || (typeof mossGas === "number" && mossGas !== 1)
         || (params.use_ema ?? trainingDefaults?.use_ema)
-        || (mossRefiner !== undefined && !["off", "detach"].includes(mossRefiner))
+        || (typeof mossRefiner === "string" && !["off", "detach"].includes(mossRefiner))
         || (params.tread_enable ?? trainingDefaults?.tread_enable)
         || (params.blockskip_enable ?? trainingDefaults?.blockskip_enable)
         || (params.block_skip_rate ?? trainingDefaults?.block_skip_rate))));
@@ -3294,14 +3294,15 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             {optimizerResetStrategy !== "full_reset" && (
               <div>
                 <label className="block text-xs text-gray-400 mb-1">
-                  Pruning Ratio: {optimizerPruningRatio.toFixed(2)}
+                  Pruning Ratio: {optimizerPruningRatio?.toFixed(2) ?? "…"}
                 </label>
                 <input
                   type="range"
                   min="0"
                   max="1"
                   step="0.05"
-                  value={optimizerPruningRatio}
+                  value={optimizerPruningRatio ?? ""}
+                  disabled={optimizerPruningRatio === undefined}
                   onChange={(e) => updateParam("optimizer_pruning_ratio", parseFloat(e.target.value))}
                   className="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer"
                 />
@@ -6946,7 +6947,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                           if (!Number.isFinite(blocks)) return;
                           updateParam("qwen_convrot_backward_cache_blocks", blocks);
                           const depth = params.qwen_convrot_backward_prefetch_depth ?? trainingDefaults?.qwen_convrot_backward_prefetch_depth;
-                          if (depth != null && depth >= blocks) updateParam("qwen_convrot_backward_prefetch_depth", blocks - 1);
+                          if (typeof depth === "number" && Number.isFinite(depth) && depth >= blocks) updateParam("qwen_convrot_backward_prefetch_depth", blocks - 1);
                         }}
                         className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200"
                       />
@@ -6960,7 +6961,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                           if (!e.target.value) return;
                           const depth = Math.trunc(Number(e.target.value));
                           const blocks = params.qwen_convrot_backward_cache_blocks ?? trainingDefaults?.qwen_convrot_backward_cache_blocks;
-                          if (Number.isFinite(depth) && blocks != null)
+                          if (Number.isFinite(depth) && typeof blocks === "number" && Number.isFinite(blocks))
                             updateParam("qwen_convrot_backward_prefetch_depth", Math.max(0, Math.min(7, blocks - 1, depth)));
                         }}
                         className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200"

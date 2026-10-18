@@ -103,10 +103,10 @@ class OnlineConceptResolution(ConceptResolutionPlan):
 
 def record(trainer,ready,epoch,dataset):
     from . import online_crop as online
-    from core.training.caption_processor import process_caption_with_tag_data
     with Image.open(BytesIO(ready.image_bytes)) as image:image.load();size=list(image.size)
     sha=online._object(trainer,ready.image_bytes);identity=f'danbooru://{ready.post_id}/{sha}'
-    caption=process_caption_with_tag_data(ready.tag_data,epoch,identity,trainer._danbooru_caption_config or {})
+    from .online_caption import process
+    caption=process(trainer,ready.tag_data,epoch,identity)
     row=dict(kind='online',post_id=ready.post_id,sha256=sha,identity=identity,caption=caption,tag_data=ready.tag_data,size=size)
     item=_source(trainer,row)
     prepared=trainer._moss_concept_resolution.prepared([(item,dataset)],epoch,include_unfit=True)[0][0]

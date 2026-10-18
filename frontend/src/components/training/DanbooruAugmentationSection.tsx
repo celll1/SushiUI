@@ -103,7 +103,7 @@ export default function DanbooruAugmentationSection({
               onChange={(v) => updateParam("danbooru_aug_injection_ratio", v)} step={0.1} />
             <NumField label="Min score" value={params.danbooru_aug_min_score}
               onChange={(v) => updateParam("danbooru_aug_min_score", v)} step={1} />
-            <NumField label="Max posts / query" value={params.danbooru_aug_max_posts_per_query}
+            <NumField label="Max candidates / query / cycle" value={params.danbooru_aug_max_posts_per_query}
               onChange={(v) => updateParam("danbooru_aug_max_posts_per_query", v)} step={1} />
             <NumField label="API interval (s)" value={params.danbooru_aug_api_interval}
               onChange={(v) => updateParam("danbooru_aug_api_interval", v)} step={0.1} />
@@ -124,6 +124,10 @@ export default function DanbooruAugmentationSection({
             <NumField label="Max caption tags (0=all)" value={params.danbooru_aug_max_caption_tags}
               onChange={(v) => updateParam("danbooru_aug_max_caption_tags", v)} step={1} />
           </div>
+
+          <p className="text-xs text-gray-500">
+            Candidate limits include invalid and duplicate posts. Filters and buffer capacity can reduce downloads.
+          </p>
 
           {/* Download-speed safety (throttle/ban avoidance) */}
           <div className="border-t border-gray-700 pt-3 mt-1 space-y-2">
@@ -203,7 +207,9 @@ export default function DanbooruAugmentationSection({
               per-dataset caption processing). */}
           <div className="border-t border-gray-700 pt-3 mt-1 space-y-3">
             <p className="text-xs text-gray-400">
-              Caption tag shuffle / dropout for injected samples (separate from per-dataset caption processing)
+              Caption tag shuffle / dropout for injected samples (separate from per-dataset caption processing).
+              The larger protected-prefix setting keeps category-ordered tags from tag dropout.
+              Whole-caption dropout can still remove the entire caption.
             </p>
             <label className="flex items-center gap-2 cursor-pointer">
               <input
@@ -216,7 +222,7 @@ export default function DanbooruAugmentationSection({
             <div className="grid grid-cols-2 gap-3">
               <NumField label="Shuffle keep first N" value={params.danbooru_aug_shuffle_keep_first_n}
                 onChange={(v) => updateParam("danbooru_aug_shuffle_keep_first_n", v)} step={1} />
-              <NumField label="Keep tokens (token dropout)" value={params.danbooru_aug_keep_tokens}
+              <NumField label="Protect first N tags" value={params.danbooru_aug_keep_tokens}
                 onChange={(v) => updateParam("danbooru_aug_keep_tokens", v)} step={1} />
               <NumField label="Tag dropout rate (0-1)" value={params.danbooru_aug_tag_dropout_rate}
                 onChange={(v) => updateParam("danbooru_aug_tag_dropout_rate", v)} step={0.05} />

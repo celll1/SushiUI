@@ -29,3 +29,5 @@ Frontend code is unchanged. Static review checked the existing request types and
 Main was inspected read-only at `4ca8280e`; shared rewiring/training/Anima paths had no additional uncommitted changes, and there is no newer shared U-Net implementation to port in this milestone.
 
 Broad client regression exposed an older mock-processor fixture that accidentally appeared to be native Fovea: arbitrary MagicMock attributes were truthy and its source-pixel cap became a MagicMock instead of a number. The shared nonnative AutoProcessor fixture now explicitly declares `is_native_fovea_processor=False` and no pixel cap. Existing tensor/no-file assertions are unchanged; no tagger production code is modified.
+
+Follow-up (2026-10-19): nonzero MOSS online whole-caption dropout now has a separate source/epoch/run stream. Active changed caption/prefix semantics bind runtime and journal policies; unaffected defaults retain the prior contract. Candidate limits count actual returned posts rather than page-size estimates. See [the caption/options audit](MOSS_IMAGE_ONLINE_CAPTION_2026_10.md). Earlier verification counts and boundaries above remain historical.

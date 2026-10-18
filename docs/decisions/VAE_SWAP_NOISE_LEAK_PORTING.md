@@ -137,8 +137,10 @@ Search for both `flow_state(` / `diffusion_state(` and `flow_velocity(` / `predi
 
 Out of scope:
 
-- Patch noise alignment (MiniT2I / SenseNova pixel swaps) is a separate contract audit.
-  Having no second view of `x_t` does not by itself prove final-field consistency.
+- Pixel-patch alignment was outside this Gaussian port. The
+  [2026-10-18 re-audit](../audits/VAE_SWAP_TARGET_INDEPENDENCE_20261018.md) verifies fresh
+  x_t-only patch estimates and extends the training refusal to unestimated legacy
+  MiniT2I / SenseNova patch contracts.
 - Audio and video alignments (no noise argument).
 - Ideogram 4 (its swap sets no Gaussian policy).
 

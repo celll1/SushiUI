@@ -118,6 +118,7 @@ Shared training memory/iteration audit and equivalent snapshot fixes:
 | [docs/decisions/VAE_SWAP_NOISE_LEAK_PORTING.md](../decisions/VAE_SWAP_NOISE_LEAK_PORTING.md) | Plan to port the revised two-sided noise contract to the remaining VAE-swap architectures. |
 | [docs/audits/VAE_SWAP_SAMPLING_METHOD_VALIDATION_2026-10.md](../audits/VAE_SWAP_SAMPLING_METHOD_VALIDATION_2026-10.md) | CPU oracle and bounded Anima/Qwen VAE inference validation; long-training acceptance deferred. |
 | [docs/audits/ANIMA_CLEAN_SAMPLING_20261018.md](../audits/ANIMA_CLEAN_SAMPLING_20261018.md) | Frozen Anima checkpoint comparison of 40/80/160 Euler steps and clean-tail refinement during continued training. |
+| [docs/audits/VAE_SWAP_TARGET_INDEPENDENCE_20261018.md](../audits/VAE_SWAP_TARGET_INDEPENDENCE_20261018.md) | Teacher/clean-target independence in low-N and parent-grid Anima; legacy pixel-patch training refusal. |
 | [docs/audits/ANIMA_OWNER176_BRIDGE_CAPACITY_2026-10.md](../audits/ANIMA_OWNER176_BRIDGE_CAPACITY_2026-10.md) | Actual learned bridge updates, fixed convolution capacity and normalized output-head limitations. |
 | [docs/audits/ANIMA_OWNER176_FULL_PASSTHROUGH_LEARNING_2026-10.md](../audits/ANIMA_OWNER176_FULL_PASSTHROUGH_LEARNING_2026-10.md) | New direct-path gradient/update evidence and a measured BF16 bridge-bias stagnation case. |
 | [backend/core/training/API_REFERENCE.md](../../backend/core/training/API_REFERENCE.md) | Training API reference. |

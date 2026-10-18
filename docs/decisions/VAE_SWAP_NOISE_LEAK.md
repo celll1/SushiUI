@@ -1,7 +1,8 @@
 # VAE swap: exposure-noise leak through Gaussian noise alignment
 
-Status: revised decision, 2026-10-14; Anima uses estimated noise on both sides.
-Legacy Gaussian contracts are inference-only; other architectures need the revised port.
+Status: revised decision, 2026-10-18; new Gaussian swaps use estimated noise on both sides.
+Unestimated legacy Gaussian and pixel-patch contracts are inference-only.
+See the [target-independence re-audit](../audits/VAE_SWAP_TARGET_INDEPENDENCE_20261018.md).
 Supersedes the noise handling in [VAE_SWAP_BRIDGE_REDESIGN.md](VAE_SWAP_BRIDGE_REDESIGN.md)
 for Gaussian-aligned image swaps.
 
@@ -86,9 +87,11 @@ is field bias, not discretization error. A good step-0 sample does not validate 
      metadata distinguishes the contracts; existing inference is not silently changed.
      Version 2 also makes pre-fix readers refuse revised checkpoints instead of silently
      applying their legacy output residual.
-3. Patch noise alignment (MiniT2I / SenseNova pixel swaps) is unchanged. It replaces the
-   noise of every bridge channel before the patch embedding, so the second-view input
-   shortcut does not apply. Final-field consistency needs a separate contract audit.
+3. Fresh MiniT2I / SenseNova pixel swaps declare `patch_noise_estimate: wiener_radial_v1`
+   and estimate patch-correction noise from the current `x_t`. Legacy patch corrections
+   without this marker are refused at training start, like legacy Gaussian contracts.
+   Their inference behavior remains unchanged. The 2026-10-18 audit closes a missing
+   patch-contract check in `uses_exposure_noise`.
 
 ## Historical initialization measurements (Anima, run 177 config, GPU)
 
@@ -114,8 +117,8 @@ latents, fit/test split):
 
 ## Open items
 
-- Port both boundaries to Z-Image, FLUX.2, Krea 2, Lens, SD1.5/SDXL, Chimera,
-  Qwen-Image 2.1 and Ming. Their legacy Gaussian swaps are refused until then.
+- Both boundaries are ported to Z-Image, FLUX.2, Krea 2, Lens, SD1.5/SDXL,
+  Chimera, Qwen-Image 2.1 and Ming; see the porting contract and re-audit.
 - Evaluate multi-prompt/seed quality and GPU checkpoint/resume under the new contract.
   The CPU oracle proves objective consistency, not image quality or convergence speed.
 

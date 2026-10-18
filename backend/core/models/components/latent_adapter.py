@@ -105,10 +105,12 @@ def leaks_exposure_noise(declaration):
 
 
 def uses_exposure_noise(declaration):
-    """Legacy Gaussian contracts use unavailable noise in the input or final prediction."""
-    return (declaration.get("noise_policy") is not None and
-            (declaration.get("noise_estimate") is None or
-             declaration.get("noise_output") != NOISE_OUTPUT_ESTIMATE))
+    """Legacy Gaussian and patch contracts require noise unavailable from the current x_t."""
+    return ((declaration.get("noise_policy") is not None and
+             (declaration.get("noise_estimate") is None or
+              declaration.get("noise_output") != NOISE_OUTPUT_ESTIMATE)) or
+            (declaration.get("patch_noise") is not None and
+             declaration.get("patch_noise_estimate") != NOISE_ESTIMATE))
 
 
 def validate_declaration(value):

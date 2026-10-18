@@ -124,6 +124,59 @@ def normalize_tag_for_output(tag: str) -> str:
     return normalized
 
 
+def shuffle_categorized_tags(
+    tags: List[tuple],
+    groups_to_shuffle: List[str],
+    keep_first_n: int,
+    exclude_person_count: bool,
+    shuffle_together: bool,
+    rng,
+    category_order: Optional[List[str]] = None,
+) -> List[tuple]:
+    """Shuffle selected categories while preserving the configured category order."""
+    fixed = tags[:keep_first_n]
+    working = tags[keep_first_n:]
+    groups = {group: [] for group in groups_to_shuffle}
+    person_counts = []
+    unselected = []
+    for tag, category in working:
+        pair = (tag, category)
+        if (exclude_person_count and category == "General"
+                and normalize_tag_for_matching(tag) in PERSON_COUNT_TAGS):
+            person_counts.append(pair)
+        elif category in groups:
+            groups[category].append(pair)
+        else:
+            unselected.append(pair)
+
+    for group_tags in groups.values():
+        rng.shuffle(group_tags)
+
+    if shuffle_together:
+        mixed = [pair for group_tags in groups.values() for pair in group_tags]
+        rng.shuffle(mixed)
+        return fixed + person_counts + mixed + unselected
+
+    result = []
+    order = list(dict.fromkeys(category_order or groups_to_shuffle))
+    if category_order:
+        # A partial category order must not discard unlisted groups.
+        order.extend(dict.fromkeys(category for _, category in working if category not in order))
+    elif person_counts and "General" not in order:
+        order.append("General")
+
+    for category in order:
+        if category == "General" and person_counts:
+            rng.shuffle(person_counts)
+            result.extend(person_counts)
+        result.extend(groups.get(category, []))
+        if category_order:
+            result.extend(pair for pair in unselected if pair[1] == category)
+    if not category_order:
+        result.extend(unselected)
+    return fixed + result
+
+
 class TagGroupManager:
     """
     Manage tag groups for caption processing.
@@ -297,6 +350,7 @@ class TagGroupManager:
         exclude_person_count: bool = False,
         shuffle_together: bool = False,
         rng: Optional[random.Random] = None,
+        category_order: Optional[List[str]] = None,
     ) -> List[str]:
         """
         Shuffle tokens by tag groups.
@@ -308,6 +362,7 @@ class TagGroupManager:
             exclude_person_count: Exclude person count tags from General group shuffling
             shuffle_together: Shuffle all selected groups together (vs within each group)
             rng: Random number generator (for reproducibility)
+            category_order: Category placement, independent of shuffle selection order
 
         Returns:
             Shuffled token list
@@ -318,71 +373,11 @@ class TagGroupManager:
         if not groups_to_shuffle or not tokens or len(tokens) <= keep_first_n:
             return tokens
 
-        # Split into fixed and shuffleable parts
-        fixed_tokens = tokens[:keep_first_n]
-        working_tokens = tokens[keep_first_n:]
-
-        # Categorize tokens by group
-        categorized = {}
-        person_count_tokens = []  # Person count tags (1girl, 2boys, etc.)
-        non_shuffleable = []
-
-        for token in working_tokens:
-            tag_stripped = token.strip()
-            if not tag_stripped:
-                non_shuffleable.append(token)
-                continue
-
-            group = self.get_tag_group(tag_stripped)
-
-            if exclude_person_count and group == "General" and self.is_person_count_tag(tag_stripped):
-                person_count_tokens.append(token)
-                continue
-
-            should_shuffle = group in groups_to_shuffle
-
-            if should_shuffle:
-                if group not in categorized:
-                    categorized[group] = []
-                categorized[group].append(token)
-            else:
-                non_shuffleable.append(token)
-
-        # No tags to shuffle
-        if not categorized and not person_count_tokens:
-            return tokens
-
-        # Shuffle
-        if shuffle_together:
-            # Shuffle all selected groups together
-            all_shuffleable = []
-            for group_tokens in categorized.values():
-                all_shuffleable.extend(group_tokens)
-            rng.shuffle(all_shuffleable)
-            return fixed_tokens + all_shuffleable + non_shuffleable
-        else:
-            # Shuffle within each group, and insert person count tags at the start of General group
-            shuffled_parts = []
-            person_count_inserted = False
-
-            for group in groups_to_shuffle:
-                # If this is the General group, prepend person count tags (shuffled)
-                if group == "General" and person_count_tokens and not person_count_inserted:
-                    rng.shuffle(person_count_tokens)  # Shuffle person count tags among themselves
-                    shuffled_parts.extend(person_count_tokens)
-                    person_count_inserted = True
-
-                if group in categorized:
-                    group_tokens = categorized[group]
-                    rng.shuffle(group_tokens)
-                    shuffled_parts.extend(group_tokens)
-
-            # If General group was not in shuffle_tag_groups, append person count tags at the end
-            if person_count_tokens and not person_count_inserted:
-                rng.shuffle(person_count_tokens)  # Shuffle person count tags among themselves
-                shuffled_parts.extend(person_count_tokens)
-
-            return fixed_tokens + shuffled_parts + non_shuffleable
+        tags = [(token, self.get_tag_group(token)) for token in tokens]
+        return [tag for tag, _ in shuffle_categorized_tags(
+            tags, groups_to_shuffle, keep_first_n, exclude_person_count,
+            shuffle_together, rng, category_order,
+        )]
 
 
 # Global cache for tag group managers

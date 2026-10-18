@@ -27,6 +27,12 @@ VERIFIED={'dit_gradient_checkpointing_blocks','moss_image_max_sequence_length','
 
 
 def classify(key):
+    if key in {'danbooru_aug_queries','danbooru_aug_weight_static','danbooru_aug_deficiency_enable',
+            'danbooru_aug_deficiency_min_count','danbooru_aug_deficiency_top_k','danbooru_aug_deficiency_manual',
+            'danbooru_aug_weight_deficiency','danbooru_aug_min_score','danbooru_aug_api_interval','danbooru_aug_dl_speed_kbps',
+            'danbooru_speed_check_enable','danbooru_speed_degraded_kbps','danbooru_speed_min_slow_streak',
+            'danbooru_speed_min_slow_seconds','danbooru_speed_cooldown_seconds','danbooru_aug_buffer_size'}:
+        return 'conditional_online_collection','MOSS validates active collection/query/monitor inputs before model loading and rejects unsupported noncrop latent modes instead of silently disabling collection. Static/manual/automatic deficiency queries, count threshold/top-K, finite path weights, signed score filters, API spacing, bandwidth caps, buffer sizing and speed-monitor settings reach public create/edit/YAML/real four-method workers on CPU. Negative score filtering and disabled-monitor cooldown metrics are corrected. Independent client-clock/bandwidth/monitor oracles and real collector manual-resume/disable tests pass with mocked HTTP; constructor/configure/started-thread failures produce failed runs and bounded stop, while cleanup failures retain the collector reference. Null/legacy-zero buffers remain automatic; defaults are unchanged. Other cross-products, live service behavior and official GPU quality/performance remain unaccepted. See MOSS_IMAGE_ONLINE_COLLECTION_2026_10.md.'
     if key in {'danbooru_aug_max_posts_per_query','danbooru_aug_include_rating_tag','danbooru_aug_max_caption_tags',
             'danbooru_quality_tag_enable','danbooru_quality_tag_thresholds','danbooru_quality_tag_attach_negative',
             'danbooru_aug_shuffle_tags','danbooru_aug_shuffle_keep_first_n','danbooru_aug_tag_dropout_rate',

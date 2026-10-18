@@ -104,7 +104,7 @@ class DownloadSpeedMonitor:
 
     def is_in_cooldown(self) -> bool:
         with self._lock:
-            return time.time() < self._cooldown_until
+            return self._enabled and time.time() < self._cooldown_until
 
     def request_resume(self) -> bool:
         """Clear an active cooldown (manual resume). Returns True if one was cleared."""
@@ -119,7 +119,7 @@ class DownloadSpeedMonitor:
     def metrics(self) -> Dict[str, Any]:
         now = time.time()
         with self._lock:
-            remaining = max(0.0, self._cooldown_until - now)
+            remaining = max(0.0, self._cooldown_until - now) if self._enabled else 0.0
             recent: List[Tuple[float, float]] = list(self._recent)
             last = self._last_kbps
             streak = self._slow_streak

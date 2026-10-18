@@ -101,13 +101,13 @@ export default function DanbooruAugmentationSection({
               onChange={(v) => updateParam("danbooru_aug_injection_interval", v)} step={1} />
             <NumField label="Injection ratio (x batch)" value={params.danbooru_aug_injection_ratio}
               onChange={(v) => updateParam("danbooru_aug_injection_ratio", v)} step={0.1} />
-            <NumField label="Min score" value={params.danbooru_aug_min_score}
+            <NumField label="Min score (0=unfiltered)" value={params.danbooru_aug_min_score}
               onChange={(v) => updateParam("danbooru_aug_min_score", v)} step={1} />
             <NumField label="Max candidates / query / cycle" value={params.danbooru_aug_max_posts_per_query}
               onChange={(v) => updateParam("danbooru_aug_max_posts_per_query", v)} step={1} />
             <NumField label="API interval (s)" value={params.danbooru_aug_api_interval}
               onChange={(v) => updateParam("danbooru_aug_api_interval", v)} step={0.1} />
-            <NumField label="DL speed (KB/s)" value={params.danbooru_aug_dl_speed_kbps}
+            <NumField label="DL cap (KiB/s; 0=off)" value={params.danbooru_aug_dl_speed_kbps}
               onChange={(v) => updateParam("danbooru_aug_dl_speed_kbps", v)} step={1} />
             <div>
               <label className="block text-xs text-gray-400 mb-1">Buffer size (blank=auto)</label>
@@ -146,7 +146,7 @@ export default function DanbooruAugmentationSection({
             </p>
             {params.danbooru_speed_check_enable && (
               <div className="grid grid-cols-2 gap-2">
-                <NumField label="Degraded below (KB/s)" value={params.danbooru_speed_degraded_kbps}
+                <NumField label="Degraded below (KiB/s)" value={params.danbooru_speed_degraded_kbps}
                   onChange={(v) => updateParam("danbooru_speed_degraded_kbps", v)} step={1} />
                 <NumField label="Slow streak to trip" value={params.danbooru_speed_min_slow_streak}
                   onChange={(v) => updateParam("danbooru_speed_min_slow_streak", v)} step={1} />

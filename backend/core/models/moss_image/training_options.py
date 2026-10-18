@@ -31,6 +31,8 @@ def checkpoint_block_count(config,depth=None):
 def preflight_training(config,*,method):
     from .online_caption import validate as validate_online_caption
     validate_online_caption(config)
+    from .online_collection import validate as validate_online_collection
+    validate_online_collection(config)
     method='full_finetune' if method=='full' else method
     from .vae_alignment import validate_lr_factors
     validate_lr_factors(config)

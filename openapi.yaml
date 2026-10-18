@@ -29956,24 +29956,30 @@ components:
         danbooru_aug_queries:
           type: 'string'
           default: ''
+          description: Newline-separated static queries. MOSS requires a string when online collection is enabled.
         danbooru_aug_weight_static:
           type: 'number'
           default: 1.0
+          description: Nonnegative finite static-query weight for MOSS; zero disables selection of this path.
         danbooru_aug_deficiency_enable:
           type: 'boolean'
           default: true
         danbooru_aug_deficiency_min_count:
           type: 'integer'
           default: 20
+          description: MOSS uses a nonnegative image-count threshold; tags below it are eligible. Duplicate tags within an image count once.
         danbooru_aug_deficiency_top_k:
           type: 'integer'
           default: 200
+          description: Maximum rarest deficiency queries; zero means no top-K cap. MOSS requires a nonnegative integer.
         danbooru_aug_deficiency_manual:
           type: 'string'
           default: ''
+          description: Additional deficiency tags, separated by commas or newlines; spaces within each tag become underscores. They remain available when automatic deficiency scanning is disabled.
         danbooru_aug_weight_deficiency:
           type: 'number'
           default: 1.0
+          description: Nonnegative finite deficiency-query weight for MOSS; zero disables selection of this path.
         danbooru_aug_injection_interval:
           type: 'integer'
           default: 4
@@ -29983,6 +29989,8 @@ components:
         danbooru_aug_min_score:
           type: 'integer'
           default: 0
+          description: Nonzero minimum post score, including negative values. Zero preserves unfiltered score selection.
+          example: -17
         danbooru_aug_max_posts_per_query:
           type: 'integer'
           default: 200
@@ -29990,27 +29998,35 @@ components:
         danbooru_aug_api_interval:
           type: 'number'
           default: 1.4
+          description: Requested API spacing in seconds; the process-wide minimum interval still applies. MOSS requires a finite nonnegative number.
         danbooru_aug_dl_speed_kbps:
           type: 'integer'
           default: 500
+          description: Download bandwidth cap in KiB/s; zero disables this client-side cap. MOSS requires a nonnegative integer.
         danbooru_speed_check_enable:
           type: 'boolean'
           default: true
+          description: Enable speed-degradation monitoring. While disabled, a retained cooldown does not pause collection or appear active; re-enabling before its deadline restores that cooldown.
         danbooru_speed_degraded_kbps:
           type: 'integer'
           default: 250
+          description: Speed-degradation threshold in KiB/s. MOSS requires a positive integer.
         danbooru_speed_min_slow_streak:
           type: 'integer'
           default: 8
+          description: Minimum consecutive slow downloads; MOSS requires a positive integer. Both streak and duration thresholds must be met.
         danbooru_speed_min_slow_seconds:
           type: 'integer'
           default: 90
+          description: Minimum sustained slow duration. MOSS requires a nonnegative integer.
         danbooru_speed_cooldown_seconds:
           type: 'integer'
           default: 3600
+          description: Pause duration after sustained degradation. MOSS requires a nonnegative integer; zero adds no pause.
         danbooru_aug_buffer_size:
           type: 'integer'
           nullable: true
+          description: Compressed-image buffer capacity. Null or legacy zero selects max(32, 16 times batch size); MOSS otherwise requires a positive integer.
         danbooru_aug_include_rating_tag:
           type: 'boolean'
           default: false

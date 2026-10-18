@@ -17789,6 +17789,7 @@ class BaseTrainer(ABC):
         try:
             if bool(self.config.get("danbooru_aug_enable", _TRAINING_DEFAULTS["danbooru_aug_enable"])):
                 if latent_encoding_mode not in ("swap_onthefly", "onthefly_gpu"):
+                    if self.is_moss_image:raise ValueError('MOSS online collection requires on-the-fly latents')
                     print(f"{self.log_prefix} [DanbooruAug] Disabled: requires "
                           f"latent_encoding_mode swap_onthefly/onthefly_gpu "
                           f"(got {latent_encoding_mode}).")
@@ -17899,7 +17900,9 @@ class BaseTrainer(ABC):
                           f"inject {self._danbooru_inj_batch_size} img every "
                           f"{self._danbooru_inj_interval} batches, buffer={_bs}")
         except Exception as _dae:  # noqa: BLE001 — legacy collectors remain best-effort
-            if _moss_online_journal:raise ValueError('MOSS online journal collector setup failed') from _dae
+            if self.is_moss_image:
+                from core.models.moss_image.online_collection import setup_failed
+                setup_failed(self,_dae)
             print(f"{self.log_prefix} [DanbooruAug] Setup failed (continuing without): {_dae}")
             self._danbooru_collector = None
 

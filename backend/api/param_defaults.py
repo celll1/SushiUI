@@ -3543,7 +3543,7 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     "danbooru_aug_injection_interval": 4,        # inject a Danbooru batch every N base batches
     "danbooru_aug_injection_ratio": 1.0,         # injection batch size = ratio x train batch_size
     # Collection / API settings.
-    "danbooru_aug_min_score": 0,
+    "danbooru_aug_min_score": 0,                  # 0 disables score filtering; signed nonzero values set a minimum
     "danbooru_aug_max_posts_per_query": 200,
     "danbooru_aug_api_interval": 1.4,            # Danbooru TOS rate limit (seconds)
     "danbooru_aug_dl_speed_kbps": 500,
@@ -3555,7 +3555,7 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     "danbooru_speed_min_slow_streak": 8,         # consecutive slow downloads to trip
     "danbooru_speed_min_slow_seconds": 90,       # ...sustained at least this long
     "danbooru_speed_cooldown_seconds": 3600,     # pause duration on trip
-    "danbooru_aug_buffer_size": None,            # None -> auto (max(32, 16 x batch_size))
+    "danbooru_aug_buffer_size": None,            # None or legacy 0 -> auto (max(32, 16 x batch_size))
     # Caption construction from the post's per-category tag fields.
     "danbooru_aug_include_rating_tag": False,    # prepend rating word (general/sensitive/...)
     "danbooru_aug_max_caption_tags": 0,          # 0 = keep all tags
@@ -3574,7 +3574,7 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     "danbooru_aug_tag_dropout_rate": 0.0,        # per-tag dropout probability (0-1)
     "danbooru_aug_tag_dropout_keep_first_n": 0,  # keep first N tags fixed (no dropout)
     "danbooru_aug_caption_dropout_rate": 0.0,    # probability to drop the whole caption (0-1)
-    "danbooru_aug_keep_tokens": 0,               # first N tokens immune to token dropout
+    "danbooru_aug_keep_tokens": 0,               # first N category-ordered tags protected from tag dropout
 }
 
 # Every consuming architecture mixes the dual loss normalized since e742e4c6 --

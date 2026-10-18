@@ -112,7 +112,7 @@ class DanbooruClient:
         List of post dicts, or empty list on any error / rate-limit response.
         """
         tag_parts = [t.strip() for t in tags.split() if t.strip()]
-        if min_score > 0:
+        if min_score != 0:
             tag_parts.append(f"score:>={min_score}")
 
         encoded = "+".join(quote_plus(t) for t in tag_parts)

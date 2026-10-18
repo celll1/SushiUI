@@ -799,18 +799,10 @@ def latent_source_strategy(latent_encoding_mode: str, bucket_strategy: str) -> s
 
 
 def assert_repa_region_reconstructible(latent_encoding_mode, bucket_strategy) -> None:
-    """Refuse a preprocessing configuration whose latent crop the teacher cannot follow.
+    """Validate shared producers that lack saved crop metadata before encoding.
 
-    REPA aligns student tokens to teacher patches position by position, so the
-    teacher has to encode the same pixels the latent did. A ``random_crop``
-    window is drawn inside ``encode_image`` and recorded nowhere, so it can only
-    be followed when the encode runs in the same batch-loop iteration that reads
-    it -- which is ``onthefly_gpu`` and nothing else.
-
-    Takes the values ``train()`` was handed rather than the config: train_runner
-    passes ``bucket_strategy="resize"`` whatever the config holds, so a
-    config-based check would refuse runs that align perfectly. Still called
-    before the first encode.
+    Recorded MOSS Control windows validate their own pixel transport separately.
+    Use actual train() arguments because worker policies may override the config.
     """
     mode = str(latent_encoding_mode or "swap_onthefly")
     strategy = latent_source_strategy(mode, str(bucket_strategy or "resize"))

@@ -278,3 +278,5 @@ and must not be referenced as current contracts.
 - `docs/audits/MOSS_IMAGE_ORDINARY_CONTROL_FIT_2026_10.md`: ordinary/priority MOSS Control center/random crop and standalone runtime continuation.
 
 - `docs/audits/MOSS_IMAGE_CONTROL_DISK_LATENTS_2026_10.md`: offline native Control disk latents, pixel-specific caches and deterministic regeneration.
+
+- `docs/audits/MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md`: exact REPA teacher pixels for Control random windows/disk latents and scoped continuation contract.

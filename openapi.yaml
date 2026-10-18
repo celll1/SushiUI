@@ -29529,7 +29529,7 @@ components:
 
             MOSS binds exact continuation to its live shared-pixel transport recipe; older affected REPA optimizer/runtime states are incompatible. Local refiners support REPA in joint/base_only mode, while refiner_only is refused.
 
-            Refused for `bucket_strategy: random_crop` unless `latent_encoding_mode: onthefly_gpu`: the random window is drawn inside the encoder and recorded nowhere, so a latent taken from a buffer cannot tell the teacher which region it holds.
+            For shared producers without recorded crop metadata, `bucket_strategy: random_crop` requires `latent_encoding_mode: onthefly_gpu`. MOSS native Control also supports swap_onthefly using its saved exact resized-canvas crop geometry. Control disk latents use their configured resize/center target pixels. The versioned Control pixel transport binds exact continuation; older Control REPA runtime states require a fresh compatible run. Other architectures retain their refusals.
             REPA (Representation Alignment, arXiv:2410.06940): align the DiT's
             intermediate image tokens with clean-image patch features from a
             frozen vision encoder, through a trainable MLP projector and a

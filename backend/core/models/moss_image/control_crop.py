@@ -41,3 +41,28 @@ def aligned_image(image,item,width,height):
     iw,ih=image.size
     box=(x*iw/ow,y*ih/oh,(x+w)*iw/ow,(y+h)*ih/oh)
     return image.resize((width,height),Image.Resampling.LANCZOS,box=box)
+
+
+REPA_FORMAT='moss-control-resized-canvas-v1'
+
+
+def recorded_repa(trainer,mode,strategy):
+    from .dynamic_crop import active
+    return active(trainer) and mode=='swap_onthefly' and strategy=='random_crop'
+
+
+def repa_view(trainer,item,width,height,captured=None):
+    from .dynamic_crop import active,validate
+    from core.training.image_preprocessing import crop_window_in_original
+    if active(trainer):
+        record=validate(item.get('_moss_regular_geometry'))
+        ow,oh=record['source_size'];nw,nh=record['resized_size'];x,y,w,h=record['box']
+        if [w,h]!=[width,height]:raise ValueError('MOSS REPA crop differs from the latent target')
+        trainer._last_source_region=crop_window_in_original(ow,oh,nw,nh,x,y,w,h)
+    if captured is not None:
+        if captured.size!=(width,height):raise ValueError('MOSS REPA captured canvas differs from the latent target')
+        return captured
+    from io import BytesIO
+    data=item.get('_danbooru_image_bytes')
+    with Image.open(BytesIO(data) if data is not None else item['image_path']) as image:
+        return aligned_image(image,item,width,height)

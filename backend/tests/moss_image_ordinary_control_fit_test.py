@@ -18,7 +18,7 @@ from moss_image_online_resolution_test import trace_regular_encoding
 @pytest.mark.parametrize('latent_mode',['onthefly_gpu','swap_onthefly'])
 @pytest.mark.parametrize('conditioning',['paired','generated','outpaint'])
 @pytest.mark.parametrize('priority',[False,True])
-def test_actual_ordinary_crop_and_priority_pending_resume(tmp_path,monkeypatch,strategy,latent_mode,conditioning,priority,*,damage=None):
+def test_actual_ordinary_crop_and_priority_pending_resume(tmp_path,monkeypatch,strategy,latent_mode,conditioning,priority,*,damage=None,repa=False):
     source(tmp_path,'parent_hybrid',packed=True);trace_regular_encoding(monkeypatch)
     from core.models.moss_image import control_conditions
     class Processor:
@@ -30,6 +30,11 @@ def test_actual_ordinary_crop_and_priority_pending_resume(tmp_path,monkeypatch,s
     config=dict(constructor,crop_augment_enable=False,danbooru_aug_enable=False,bucket_strategy=strategy,
         latent_encoding_mode=latent_mode,text_encoding_mode='onthefly_gpu')
     if priority:config['priority_training']=PRIORITY
+    if repa:
+        from moss_image_repa_test import OPTIONS,stub_teacher
+        config.update(OPTIONS);stub_teacher(monkeypatch)
+        from moss_image_control_repa_pixels_test import teacher_oracle
+        teacher_records=teacher_oracle(monkeypatch)
     def data():
         value=dataset(tmp_path);items=value.items
         for item,caption in zip(items,['focus first','focus second','background']):
@@ -41,6 +46,9 @@ def test_actual_ordinary_crop_and_priority_pending_resume(tmp_path,monkeypatch,s
     def observed(owner,ctx):
         values={key:getattr(ctx,key).detach().clone() for key in ('latents','text_embeddings','attention_mask','timesteps','condition_images')}
         if ctx.loss_weight_map is not None:values['loss_map']=ctx.loss_weight_map.detach().clone()
+        if repa:
+            assert ctx.repa_pixels is not None
+            values['repa_pixels']=ctx.repa_pixels.detach().clone()
         rows.setdefault(id(owner),[]).append(values)
         return native(owner,ctx)
     monkeypatch.setattr(ops,'train_step',observed)
@@ -50,7 +58,10 @@ def test_actual_ordinary_crop_and_priority_pending_resume(tmp_path,monkeypatch,s
         enable_bucketing=True,base_resolutions=[64],bucket_strategy=strategy,
         text_encoding_mode='onthefly_gpu',latent_encoding_mode=latent_mode,latent_encoding_swap_interval=2)
     if priority:args['priority_training']=PRIORITY
-    baseline=create(tmp_path/'baseline'/'run');train(baseline,data(),**args)
+    baseline=create(tmp_path/'baseline'/'run')
+    if repa:initial_projector={key:value.detach().clone() for key,value in baseline.repa_projector.state_dict().items()}
+    train(baseline,data(),**args)
+    if repa:assert any(not torch.equal(value,baseline.repa_projector.state_dict()[key]) for key,value in initial_projector.items())
     saved=torch.load(baseline.output_dir/'run_step_000002_optimizer.pt',map_location='cpu',weights_only=True)[RUNTIME_KEY]
     if latent_mode=='pre_encoded_cache':assert saved['recipe']['control_disk_latents']['strategy']==strategy
     else:assert saved['recipe']['control_pixel_fit']['strategy']==strategy
@@ -68,6 +79,7 @@ def test_actual_ordinary_crop_and_priority_pending_resume(tmp_path,monkeypatch,s
         elif damage=='missing_recipe':runtime['recipe'].pop('control_pixel_fit')
         elif damage=='box':next(iter(runtime['architecture_state']['dynamic_pixel_fit']['buffer'].values()))['box'][0]=-1
         elif damage=='buffer_keys':runtime['architecture_state']['dynamic_pixel_fit']['buffer']={}
+        elif damage=='repa_transport':runtime['recipe']['repa_pixel_transport']='moss-shared-pixels-v1'
         else:config['bucket_strategy']='crop';args['bucket_strategy']='crop'
         torch.save(payload,path)
         invalid=create(folder,'latest')
@@ -80,6 +92,10 @@ def test_actual_ordinary_crop_and_priority_pending_resume(tmp_path,monkeypatch,s
     for left,right in zip(rows[id(baseline)][2:],rows[id(restored)]):
         for key in left:torch.testing.assert_close(left[key],right[key],atol=0,rtol=0,msg=key)
     compare(baseline,restored)
+    if repa:
+        assert len(teacher_records)==9
+        for name,value in baseline.repa_projector.state_dict().items():
+            torch.testing.assert_close(value,restored.repa_projector.state_dict()[name],atol=0,rtol=0)
     for name,param in parameters(baseline).items():
         other=parameters(restored)[name]
         if param.grad is None:assert other.grad is None

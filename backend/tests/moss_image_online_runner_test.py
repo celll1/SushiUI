@@ -14,7 +14,7 @@ from moss_image_training_public_test import test_public_http_create_edit_and_yam
 @pytest.mark.parametrize('plan_mode',['concept','priority'])
 @pytest.mark.parametrize('method',['lora','relora','full_finetune','controlnet'])
 @pytest.mark.parametrize('moss_marker',[True,False])
-def test_public_geometry_reaches_worker_dispatch(tmp_path,monkeypatch,method,moss_marker,plan_mode,*,pixel_strategy=None,latent_mode=None):
+def test_public_geometry_reaches_worker_dispatch(tmp_path,monkeypatch,method,moss_marker,plan_mode,*,pixel_strategy=None,latent_mode=None,extra_options=None):
     from core.training import train_runner as runner
     from database.models import TrainingRun
     options=dict(concept_batch_order=dict(D['concept_batch_order'],**dict(concept(),batch_multiplier=1)),danbooru_aug_enable=True,
@@ -27,6 +27,7 @@ def test_public_geometry_reaches_worker_dispatch(tmp_path,monkeypatch,method,mos
         priority_training=dict(entries=['caption:cat'],multiplier=2),danbooru_aug_enable=False,bucket_strategy='resize')
     if latent_mode is not None:options['latent_encoding_mode']=latent_mode
     if pixel_strategy is not None:options['bucket_strategy']=pixel_strategy
+    options.update(extra_options or {})
     if method=='controlnet':options['conditioning_mode']='outpaint'
     public(tmp_path,monkeypatch,method,extra_training_options=options)
     engine=create_engine('sqlite:///'+str(tmp_path/'test.db'),connect_args={'check_same_thread':False})
@@ -88,6 +89,9 @@ def test_public_geometry_reaches_worker_dispatch(tmp_path,monkeypatch,method,mos
     if moss_marker:
         assert len(instances)==1 and instances[0].device.type=='cpu'
         assert instances[0]._optimizer_update_step==2
+        if (extra_options or {}).get('repa_enable'):
+            assert constructed[0]['train_config']['repa_enable'] and instances[0].repa_projector is not None
+            assert all(not param.requires_grad for param in instances[0].repa_encoder.parameters())
         if plan_mode=='concept':
             plan=instances[0]._moss_concept_resolution
             assert plan.contract['pixel_transform']==options['bucket_strategy'] and plan.contract['geometry']['mode']=='random'

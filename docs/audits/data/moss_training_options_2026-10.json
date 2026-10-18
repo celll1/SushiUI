@@ -194,8 +194,8 @@
         "backend/core/models/moss_image/training_options.py:127",
         "backend/core/models/moss_image/training_options.py:179",
         "backend/core/models/moss_image/training_options.py:185",
-        "backend/core/training/base_trainer.py:17381",
-        "backend/core/training/base_trainer.py:17410",
+        "backend/core/training/base_trainer.py:17386",
+        "backend/core/training/base_trainer.py:17415",
         "backend/core/training/base_trainer.py:5526",
         "backend/core/training/train_runner.py:1510",
         "backend/core/training/train_runner.py:3794",
@@ -227,14 +227,14 @@
         "backend/core/models/moss_image/partition.py:185",
         "backend/core/training/base_trainer.py:14195",
         "backend/core/training/base_trainer.py:16185",
-        "backend/core/training/base_trainer.py:17428",
-        "backend/core/training/base_trainer.py:17431",
-        "backend/core/training/base_trainer.py:17453",
-        "backend/core/training/base_trainer.py:17459",
-        "backend/core/training/base_trainer.py:17461",
-        "backend/core/training/base_trainer.py:21504",
-        "backend/core/training/base_trainer.py:21631",
-        "backend/core/training/base_trainer.py:21699",
+        "backend/core/training/base_trainer.py:17433",
+        "backend/core/training/base_trainer.py:17436",
+        "backend/core/training/base_trainer.py:17458",
+        "backend/core/training/base_trainer.py:17464",
+        "backend/core/training/base_trainer.py:17466",
+        "backend/core/training/base_trainer.py:21512",
+        "backend/core/training/base_trainer.py:21639",
+        "backend/core/training/base_trainer.py:21707",
         "backend/core/training/base_trainer.py:3142",
         "backend/core/training/train_runner.py:3008",
         "backend/core/training/train_runner.py:3723",
@@ -621,10 +621,10 @@
       "status": "conditional_learning_rates",
       "assessment": "MOSS Full/LoRA/Control actual update rates match independent nine-schedule/depth oracles; ReLoRA retains its merge restart curve and explicitly ignores per-group replacement. Component fallback and explicit-zero behavior, packed U-Net/global-summary/live-Qwen pending continuation, and component-preserving grouped Control are CPU exercised. Native Control blocks now share matching DiT depths; the shared encoder remains unscaled. Active Control depth policy/factor bind exact continuation and older unmapped states refuse. Public create/edit/YAML and schema-owned LR UI defaults/drafts are checked. The form rejects incomplete base/component rates, preserves overrides on default arrival, exposes MOSS caption/Control schedules and detailed controls for component overrides, and draws deduplicated server-sampled component curves with stale-response guards; see MOSS_IMAGE_LR_UI_2026_10.md. GPU numerics/quality and remaining optimizer/runtime-command cross-products pending; see MOSS_IMAGE_LEARNING_RATES_2026_10.md.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:22708",
-        "backend/core/training/base_trainer.py:22757",
-        "backend/core/training/base_trainer.py:22823",
-        "backend/core/training/base_trainer.py:22930",
+        "backend/core/training/base_trainer.py:22716",
+        "backend/core/training/base_trainer.py:22765",
+        "backend/core/training/base_trainer.py:22831",
+        "backend/core/training/base_trainer.py:22938",
         "backend/core/training/training_config.py:1282",
         "backend/core/training/training_config.py:1565",
         "backend/core/training/training_config.py:1597",
@@ -843,7 +843,7 @@
         "backend/core/training/base_trainer.py:10461",
         "backend/core/training/base_trainer.py:1774",
         "backend/core/training/base_trainer.py:1782",
-        "backend/core/training/base_trainer.py:22144",
+        "backend/core/training/base_trainer.py:22152",
         "backend/core/training/base_trainer.py:3095",
         "backend/core/training/base_trainer.py:351",
         "backend/core/training/base_trainer.py:6345",
@@ -1284,7 +1284,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:289",
         "backend/core/training/base_trainer.py:15911",
-        "backend/core/training/base_trainer.py:21498",
+        "backend/core/training/base_trainer.py:21506",
         "backend/core/training/train_runner.py:1723",
         "backend/core/training/train_runner.py:2986",
         "backend/core/training/train_runner.py:3679",
@@ -1426,7 +1426,7 @@
         "backend/core/models/moss_image/training_options.py:210",
         "backend/core/training/base_trainer.py:13710",
         "backend/core/training/base_trainer.py:15914",
-        "backend/core/training/base_trainer.py:21502",
+        "backend/core/training/base_trainer.py:21510",
         "backend/core/training/train_runner.py:2990",
         "backend/core/training/train_runner.py:3720",
         "backend/core/training/train_runner.py:4137",
@@ -1732,7 +1732,7 @@
         "backend/core/training/base_trainer.py:13870",
         "backend/core/training/base_trainer.py:14374",
         "backend/core/training/base_trainer.py:15950",
-        "backend/core/training/base_trainer.py:21754",
+        "backend/core/training/base_trainer.py:21762",
         "backend/core/training/train_runner.py:3688",
         "backend/core/training/train_runner.py:4107",
         "backend/core/training/train_runner.py:4584",
@@ -2275,8 +2275,8 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17560",
-        "backend/core/training/base_trainer.py:17582",
+        "backend/core/training/base_trainer.py:17565",
+        "backend/core/training/base_trainer.py:17587",
         "backend/core/training/train_runner.py:1378",
         "backend/core/training/train_runner.py:1495",
         "backend/core/training/training_config.py:622"
@@ -2288,7 +2288,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17564",
+        "backend/core/training/base_trainer.py:17569",
         "backend/core/training/train_runner.py:1412",
         "backend/core/training/train_runner.py:1415",
         "backend/core/training/train_runner.py:1422",
@@ -2318,7 +2318,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17568",
+        "backend/core/training/base_trainer.py:17573",
         "backend/core/training/train_runner.py:1418",
         "backend/core/training/train_runner.py:1446",
         "backend/core/training/train_runner.py:1457",
@@ -2376,7 +2376,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:18611",
+        "backend/core/training/base_trainer.py:18616",
         "backend/core/training/train_runner.py:1573",
         "backend/core/training/train_runner.py:1584",
         "backend/core/training/training_config.py:628"
@@ -2388,7 +2388,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:18619",
+        "backend/core/training/base_trainer.py:18624",
         "backend/core/training/train_runner.py:1575",
         "backend/core/training/train_runner.py:1585",
         "backend/core/training/training_config.py:629"
@@ -2400,7 +2400,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:18637",
+        "backend/core/training/base_trainer.py:18642",
         "backend/core/training/train_runner.py:1581",
         "backend/core/training/train_runner.py:1586",
         "backend/core/training/training_config.py:629"
@@ -3839,9 +3839,9 @@
         "backend/core/training/base_trainer.py:11184",
         "backend/core/training/base_trainer.py:11218",
         "backend/core/training/base_trainer.py:11234",
-        "backend/core/training/base_trainer.py:17382",
-        "backend/core/training/base_trainer.py:17425",
-        "backend/core/training/base_trainer.py:17642",
+        "backend/core/training/base_trainer.py:17387",
+        "backend/core/training/base_trainer.py:17430",
+        "backend/core/training/base_trainer.py:17647",
         "backend/core/training/base_trainer.py:5478",
         "backend/core/training/train_runner.py:1311",
         "backend/core/training/train_runner.py:3744",
@@ -4562,7 +4562,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:19403",
+        "backend/core/training/base_trainer.py:19408",
         "backend/core/training/training_config.py:241"
       ]
     },
@@ -5195,7 +5195,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/control_outpaint.py:27",
         "backend/core/models/moss_image/control_outpaint.py:47",
-        "backend/core/training/base_trainer.py:20013",
+        "backend/core/training/base_trainer.py:20021",
         "backend/core/training/train_runner.py:4787",
         "backend/core/training/training_config.py:1401"
       ]
@@ -5516,15 +5516,15 @@
       "parameter": "repa_enable",
       "default": false,
       "status": "conditional_repa",
-      "assessment": "Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
+      "assessment": "Native Control uses exact resized-canvas target pixels for recorded random-crop windows and offline resize/center disk latents; pixel/projector/pending continuation is CPU verified with a synthetic teacher (MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md). Older Control REPA runtime transport is incompatible. Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
         "backend/core/models/moss_image/local_refiner.py:346",
         "backend/core/models/moss_image/repa.py:14",
         "backend/core/models/moss_image/training_depth.py:41",
         "backend/core/training/base_trainer.py:10668",
         "backend/core/training/base_trainer.py:17045",
-        "backend/core/training/base_trainer.py:17900",
-        "backend/core/training/base_trainer.py:19392",
+        "backend/core/training/base_trainer.py:17905",
+        "backend/core/training/base_trainer.py:19397",
         "backend/core/training/base_trainer.py:3517",
         "backend/core/training/ops/moss_image_ops.py:77",
         "backend/core/training/train_runner.py:1307",
@@ -5537,7 +5537,7 @@
       "parameter": "repa_encoder_source",
       "default": "tagger",
       "status": "conditional_repa",
-      "assessment": "Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
+      "assessment": "Native Control uses exact resized-canvas target pixels for recorded random-crop windows and offline resize/center disk latents; pixel/projector/pending continuation is CPU verified with a synthetic teacher (MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md). Older Control REPA runtime transport is incompatible. Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
         "backend/core/models/moss_image/repa.py:18",
         "backend/core/training/base_trainer.py:3547",
@@ -5548,7 +5548,7 @@
       "parameter": "repa_tagger_model_dir",
       "default": "",
       "status": "conditional_repa",
-      "assessment": "Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
+      "assessment": "Native Control uses exact resized-canvas target pixels for recorded random-crop windows and offline resize/center disk latents; pixel/projector/pending continuation is CPU verified with a synthetic teacher (MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md). Older Control REPA runtime transport is incompatible. Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:3548",
         "backend/core/training/training_config.py:749"
@@ -5558,7 +5558,7 @@
       "parameter": "repa_siglip2_repo",
       "default": "google/siglip2-so400m-patch14-384",
       "status": "conditional_repa",
-      "assessment": "Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
+      "assessment": "Native Control uses exact resized-canvas target pixels for recorded random-crop windows and offline resize/center disk latents; pixel/projector/pending continuation is CPU verified with a synthetic teacher (MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md). Older Control REPA runtime transport is incompatible. Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:3549",
         "backend/core/training/training_config.py:750"
@@ -5568,7 +5568,7 @@
       "parameter": "repa_align_depth",
       "default": -1,
       "status": "conditional_repa",
-      "assessment": "Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
+      "assessment": "Native Control uses exact resized-canvas target pixels for recorded random-crop windows and offline resize/center disk latents; pixel/projector/pending continuation is CPU verified with a synthetic teacher (MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md). Older Control REPA runtime transport is incompatible. Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
         "backend/core/models/moss_image/repa.py:20",
         "backend/core/models/moss_image/training_depth.py:48",
@@ -5580,7 +5580,7 @@
       "parameter": "repa_weight",
       "default": 0.5,
       "status": "conditional_repa",
-      "assessment": "Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
+      "assessment": "Native Control uses exact resized-canvas target pixels for recorded random-crop windows and offline resize/center disk latents; pixel/projector/pending continuation is CPU verified with a synthetic teacher (MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md). Older Control REPA runtime transport is incompatible. Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
         "backend/core/models/moss_image/repa.py:25",
         "backend/core/training/base_trainer.py:3611",
@@ -5591,7 +5591,7 @@
       "parameter": "repa_proj_lr_factor",
       "default": 1.0,
       "status": "conditional_repa",
-      "assessment": "Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
+      "assessment": "Native Control uses exact resized-canvas target pixels for recorded random-crop windows and offline resize/center disk latents; pixel/projector/pending continuation is CPU verified with a synthetic teacher (MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md). Older Control REPA runtime transport is incompatible. Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
         "backend/core/models/moss_image/repa.py:25",
         "backend/core/training/base_trainer.py:3612",
@@ -5602,7 +5602,7 @@
       "parameter": "repa_encoder_resolution",
       "default": 0,
       "status": "conditional_repa",
-      "assessment": "Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
+      "assessment": "Native Control uses exact resized-canvas target pixels for recorded random-crop windows and offline resize/center disk latents; pixel/projector/pending continuation is CPU verified with a synthetic teacher (MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md). Older Control REPA runtime transport is incompatible. Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
         "backend/core/models/moss_image/repa.py:20",
         "backend/core/training/base_trainer.py:3593",
@@ -5613,13 +5613,13 @@
       "parameter": "repa_target_source",
       "default": "pixel",
       "status": "conditional_repa",
-      "assessment": "Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
+      "assessment": "Native Control uses exact resized-canvas target pixels for recorded random-crop windows and offline resize/center disk latents; pixel/projector/pending continuation is CPU verified with a synthetic teacher (MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md). Older Control REPA runtime transport is incompatible. Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
         "backend/core/models/moss_image/repa.py:16",
         "backend/core/training/base_trainer.py:10669",
         "backend/core/training/base_trainer.py:17046",
-        "backend/core/training/base_trainer.py:17901",
-        "backend/core/training/base_trainer.py:19394",
+        "backend/core/training/base_trainer.py:17906",
+        "backend/core/training/base_trainer.py:19399",
         "backend/core/training/base_trainer.py:3519",
         "backend/core/training/train_runner.py:1550",
         "backend/core/training/train_runner.py:1552",
@@ -5640,12 +5640,12 @@
       "parameter": "repa_profile_steps",
       "default": 0,
       "status": "conditional_repa",
-      "assessment": "Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
+      "assessment": "Native Control uses exact resized-canvas target pixels for recorded random-crop windows and offline resize/center disk latents; pixel/projector/pending continuation is CPU verified with a synthetic teacher (MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md). Older Control REPA runtime transport is incompatible. Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
         "backend/core/models/moss_image/repa.py:20",
-        "backend/core/training/base_trainer.py:19396",
-        "backend/core/training/base_trainer.py:19722",
-        "backend/core/training/base_trainer.py:22535",
+        "backend/core/training/base_trainer.py:19401",
+        "backend/core/training/base_trainer.py:19727",
+        "backend/core/training/base_trainer.py:22543",
         "backend/core/training/base_trainer.py:3524",
         "backend/core/training/training_config.py:757"
       ]
@@ -5781,7 +5781,7 @@
         "backend/core/training/base_trainer.py:16156",
         "backend/core/training/base_trainer.py:16171",
         "backend/core/training/base_trainer.py:16208",
-        "backend/core/training/base_trainer.py:17764",
+        "backend/core/training/base_trainer.py:17769",
         "backend/core/training/training_config.py:759"
       ]
     },
@@ -5791,7 +5791,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17817",
+        "backend/core/training/base_trainer.py:17822",
         "backend/core/training/training_config.py:760"
       ]
     },
@@ -5801,7 +5801,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17860",
+        "backend/core/training/base_trainer.py:17865",
         "backend/core/training/training_config.py:761"
       ]
     },
@@ -5811,7 +5811,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17783",
+        "backend/core/training/base_trainer.py:17788",
         "backend/core/training/training_config.py:762"
       ]
     },
@@ -5821,7 +5821,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17802",
+        "backend/core/training/base_trainer.py:17807",
         "backend/core/training/training_config.py:763"
       ]
     },
@@ -5831,7 +5831,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17803",
+        "backend/core/training/base_trainer.py:17808",
         "backend/core/training/training_config.py:764"
       ]
     },
@@ -5841,7 +5841,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17808",
+        "backend/core/training/base_trainer.py:17813",
         "backend/core/training/training_config.py:765"
       ]
     },
@@ -5851,7 +5851,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17861",
+        "backend/core/training/base_trainer.py:17866",
         "backend/core/training/training_config.py:766"
       ]
     },
@@ -5862,7 +5862,7 @@
       "assessment": "MOSS query sampling now has a private run-seeded RNG, bound to runtime/journal proof. Transport-mocked real collector threads preserve Python/NumPy/Torch state; all-method live-Qwen/REPA/U-Net pending continuation and artifact generation are CPU verified, including seed=-1 and noncrop recipe checks. Old online checkpoints without the RNG contract require fresh training for exact continuation. Unrecorded future collection remains fresh; live service is not accepted. See MOSS_IMAGE_ONLINE_RNG_2026_10.md. MOSS epoch crops snapshot ready compressed images at epoch planning and group by actual physical crop geometry. Owned content objects and immutable combined schedules bind matching optimizer/training-state proof; retained checkpoints protect old journals, and unreferenced past media is pruned. Native/packed parent-hybrid all-method live-Qwen MNT2/GAS3 pending continuation, REPA, generated/outpaint Control, ratios 1/2, epoch-counted totals and artifact generation are CPU verified. Keep .moss-online with training checkpoints. Unrecorded future epochs collect fresh inputs; later arrivals wait for a later epoch. Online plus concept ordering now builds one final classification/replay/exposure plan over ordinary and captured sources with epoch crops or ordinary max/random/no-bucket geometry; canonical identities, source/caption/occurrence journals and signed effective batch deltas bind continuation, including resolution curriculum. See MOSS_IMAGE_ONLINE_CONCEPT_2026_10.md. Resolution curriculum now counts recorded ordinary/injected batches at complete-epoch boundaries, forecasts ordinary-only future counts and binds compact cumulative checkpoint proof; see MOSS_IMAGE_ONLINE_CURRICULUM_2026_10.md. Noncrop online semantics unchanged; live service, other collection knobs, remaining cross-products and GPU acceptance pending. See MOSS_IMAGE_ONLINE_CROP_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/online_crop.py:36",
-        "backend/core/training/base_trainer.py:17828",
+        "backend/core/training/base_trainer.py:17833",
         "backend/core/training/training_config.py:767"
       ]
     },
@@ -5873,7 +5873,7 @@
       "assessment": "MOSS query sampling now has a private run-seeded RNG, bound to runtime/journal proof. Transport-mocked real collector threads preserve Python/NumPy/Torch state; all-method live-Qwen/REPA/U-Net pending continuation and artifact generation are CPU verified, including seed=-1 and noncrop recipe checks. Old online checkpoints without the RNG contract require fresh training for exact continuation. Unrecorded future collection remains fresh; live service is not accepted. See MOSS_IMAGE_ONLINE_RNG_2026_10.md. MOSS epoch crops snapshot ready compressed images at epoch planning and group by actual physical crop geometry. Owned content objects and immutable combined schedules bind matching optimizer/training-state proof; retained checkpoints protect old journals, and unreferenced past media is pruned. Native/packed parent-hybrid all-method live-Qwen MNT2/GAS3 pending continuation, REPA, generated/outpaint Control, ratios 1/2, epoch-counted totals and artifact generation are CPU verified. Keep .moss-online with training checkpoints. Unrecorded future epochs collect fresh inputs; later arrivals wait for a later epoch. Online plus concept ordering now builds one final classification/replay/exposure plan over ordinary and captured sources with epoch crops or ordinary max/random/no-bucket geometry; canonical identities, source/caption/occurrence journals and signed effective batch deltas bind continuation, including resolution curriculum. See MOSS_IMAGE_ONLINE_CONCEPT_2026_10.md. Resolution curriculum now counts recorded ordinary/injected batches at complete-epoch boundaries, forecasts ordinary-only future counts and binds compact cumulative checkpoint proof; see MOSS_IMAGE_ONLINE_CURRICULUM_2026_10.md. Noncrop online semantics unchanged; live service, other collection knobs, remaining cross-products and GPU acceptance pending. See MOSS_IMAGE_ONLINE_CROP_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/online_crop.py:37",
-        "backend/core/training/base_trainer.py:17825",
+        "backend/core/training/base_trainer.py:17830",
         "backend/core/training/training_config.py:768"
       ]
     },
@@ -5883,7 +5883,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17862",
+        "backend/core/training/base_trainer.py:17867",
         "backend/core/training/training_config.py:769"
       ]
     },
@@ -5893,7 +5893,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17863",
+        "backend/core/training/base_trainer.py:17868",
         "backend/core/training/training_config.py:770"
       ]
     },
@@ -5903,7 +5903,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17864",
+        "backend/core/training/base_trainer.py:17869",
         "backend/core/training/training_config.py:771"
       ]
     },
@@ -5913,7 +5913,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17865",
+        "backend/core/training/base_trainer.py:17870",
         "backend/core/training/training_config.py:772"
       ]
     },
@@ -5923,7 +5923,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17878",
+        "backend/core/training/base_trainer.py:17883",
         "backend/core/training/training_config.py:773"
       ]
     },
@@ -5933,7 +5933,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17879",
+        "backend/core/training/base_trainer.py:17884",
         "backend/core/training/training_config.py:774"
       ]
     },
@@ -5943,7 +5943,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17880",
+        "backend/core/training/base_trainer.py:17885",
         "backend/core/training/training_config.py:775"
       ]
     },
@@ -5953,7 +5953,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17881",
+        "backend/core/training/base_trainer.py:17886",
         "backend/core/training/training_config.py:776"
       ]
     },
@@ -5963,7 +5963,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17882",
+        "backend/core/training/base_trainer.py:17887",
         "backend/core/training/training_config.py:777"
       ]
     },
@@ -5973,7 +5973,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17823",
+        "backend/core/training/base_trainer.py:17828",
         "backend/core/training/training_config.py:778"
       ]
     },
@@ -5983,7 +5983,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17867",
+        "backend/core/training/base_trainer.py:17872",
         "backend/core/training/training_config.py:779"
       ]
     },
@@ -5993,7 +5993,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17868",
+        "backend/core/training/base_trainer.py:17873",
         "backend/core/training/training_config.py:780"
       ]
     },
@@ -6003,7 +6003,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17869",
+        "backend/core/training/base_trainer.py:17874",
         "backend/core/training/training_config.py:781"
       ]
     },
@@ -6013,7 +6013,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17870",
+        "backend/core/training/base_trainer.py:17875",
         "backend/core/training/training_config.py:782"
       ]
     },
@@ -6023,7 +6023,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17871",
+        "backend/core/training/base_trainer.py:17876",
         "backend/core/training/training_config.py:783"
       ]
     },
@@ -6033,7 +6033,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17839",
+        "backend/core/training/base_trainer.py:17844",
         "backend/core/training/training_config.py:784"
       ]
     },
@@ -6043,7 +6043,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17841",
+        "backend/core/training/base_trainer.py:17846",
         "backend/core/training/training_config.py:785"
       ]
     },
@@ -6053,7 +6053,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17845",
+        "backend/core/training/base_trainer.py:17850",
         "backend/core/training/training_config.py:786"
       ]
     },
@@ -6063,7 +6063,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17847",
+        "backend/core/training/base_trainer.py:17852",
         "backend/core/training/training_config.py:787"
       ]
     },
@@ -6073,7 +6073,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17837",
+        "backend/core/training/base_trainer.py:17842",
         "backend/core/training/training_config.py:788"
       ]
     },
@@ -6083,7 +6083,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17838",
+        "backend/core/training/base_trainer.py:17843",
         "backend/core/training/training_config.py:789"
       ]
     }

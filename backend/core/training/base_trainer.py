@@ -17045,7 +17045,12 @@ class BaseTrainer(ABC):
         if (getattr(self, "repa_enable", False)
                 and getattr(self, "repa_target_source", "pixel") == "pixel"):
             # Validate actual train() arguments, which worker policies may override.
-            assert_repa_region_reconstructible(latent_encoding_mode, bucket_strategy)
+            _moss_recorded_repa=False
+            if self.is_moss_image and getattr(self,'use_condition_images',False):
+                from core.models.moss_image.control_crop import recorded_repa
+                _moss_recorded_repa=recorded_repa(self,latent_encoding_mode,bucket_strategy)
+            if not _moss_recorded_repa:
+                assert_repa_region_reconstructible(latent_encoding_mode, bucket_strategy)
             _repa_latent_strategy = _repa_latent_source_strategy(
                 latent_encoding_mode, bucket_strategy)
             if self.is_moss_image and getattr(self,'use_condition_images',False):
@@ -19722,6 +19727,9 @@ class BaseTrainer(ABC):
                                 < getattr(self, "repa_profile_steps", 0))
                             else 0.0
                         )
+                        if _repa_pixel_mode and self.is_moss_image and getattr(self,'use_condition_images',False):
+                            from core.models.moss_image.control_crop import repa_view
+                            _repa_bucketed_image=repa_view(self,item,width,height,_repa_bucketed_image)
                         if _repa_pixel_mode:
                             repa_pixels_list.append(self._get_repa_pixels_for_item(
                                 item,

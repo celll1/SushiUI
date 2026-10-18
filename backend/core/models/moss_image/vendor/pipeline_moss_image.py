@@ -250,19 +250,23 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
 
     def forward(self, hidden_states, timestep, encoder_hidden_states,
                 encoder_attention_mask=None, return_dict=True, skip_layers=None,
-                control=None,control_images=None,control_strength=1.0,nag=None,partition=None,full_canvas=None):
+                control=None,control_images=None,control_strength=1.0,nag=None,partition=None,full_canvas=None,
+                _partition_refiner_features=None):
+        if _partition_refiner_features is not None and (partition is None or getattr(self, "latent_detail_refiner", None) is None):
+            raise ValueError("MOSS refiner feature export requires an equipped partition forward")
         if getattr(self, 'latent_detail_refiner', None) is None:
             return self._forward_base(hidden_states,timestep,encoder_hidden_states,
                 encoder_attention_mask,return_dict,skip_layers,control,control_images,control_strength,nag,partition=partition,**({} if full_canvas is None else dict(full_canvas=full_canvas)))
-        if partition is not None:raise ValueError("MOSS partition forward does not support a local refiner")
+        if partition is not None and _partition_refiner_features is None:
+            raise ValueError("MOSS partition refiner requires full-canvas core assembly")
         from core.models.moss_image.local_refiner import validate_execution,base_context,refine
         validate_execution(self,skip_layers=skip_layers,control=control,nag=nag)
-        features=[]
+        features=[] if _partition_refiner_features is None else _partition_refiner_features
         with base_context(self,conditioning_requires_grad=encoder_hidden_states.requires_grad):
             base=self._forward_base(hidden_states,timestep,encoder_hidden_states,
                 encoder_attention_mask,False,skip_layers,control,control_images,control_strength,nag,
-                _refiner_features=features)[0]
-        sample=refine(self,hidden_states,base,features,timestep)
+                _refiner_features=features,partition=partition,full_canvas=full_canvas)[0]
+        sample=base if partition is not None else refine(self,hidden_states,base,features,timestep)
         return Transformer2DModelOutput(sample=sample) if return_dict else (sample,)
 
     def _forward_base(self, hidden_states, timestep, encoder_hidden_states,

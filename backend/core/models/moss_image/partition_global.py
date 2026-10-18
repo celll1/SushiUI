@@ -90,8 +90,6 @@ def install(model,metadata):
     if record is not None:
         from .partition import validate_topology
         validate_topology(getattr(model,'_residual_unet_spec',None))
-        if getattr(model,'latent_detail_refiner',None) is not None:
-            raise ValueError('MOSS global summaries do not support a local refiner')
         with torch.device('meta'):
             model.add_module(NAME,MossPartitionGlobalAdapter(record['channels'],record['hidden'],record['rank'],record['tokens']))
 
@@ -158,8 +156,6 @@ def residual(model,latents,coordinates=None,full_canvas=None,*,control=None,cont
         return None
     from .partition import validate_topology
     validate_topology(getattr(model,'_residual_unet_spec',None))
-    if getattr(model,'latent_detail_refiner',None) is not None:
-        raise ValueError('MOSS global summaries do not support a local refiner')
     if coordinates is None:
         if full_canvas is not None:raise ValueError('MOSS full-frame summaries cannot override their canvas')
         canvas,box=latents,None
@@ -298,7 +294,7 @@ class GenerationTransaction:
         if self.entries or getattr(model,NAME,None) is not None:
             from .partition import validate_topology
             validate_topology(topology)
-        if (self.entries or getattr(model,NAME,None) is not None) and getattr(model,'latent_detail_refiner',None) is not None:
+        if self.entries and getattr(model,'latent_detail_refiner',None) is not None:
             raise ValueError('MOSS global summaries do not support a local refiner')
 
     def install(self):

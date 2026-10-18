@@ -31,3 +31,5 @@ Final evidence is recorded in the CPU receipt（非公開証跡）. Earlier expl
 Final evidence: **707 distinct CPU cases passed** (142 codec/legacy, 291 native/global, 265 parent/U-Net, four new warmstart and five new guard cases; two repeated precision cases are counted once). Node contract tests passed 45 cases and syntax transpiles passed 13 files. Changed Python compiled and ten changed production modules plus the real API routes imported with CUDA untouched. All 32 checked SSOT/API/OpenAPI defaults agree; official-SFT codec/global Full and prior examples pass header-only preflight. GPU and owner semantic frontend acceptance remain pending.
 
 Follow-up: main `d7f753be` is now integrated on the MOSS branch; transition-specific state/recipe acceptance is recorded separately in [the structure-transition audit](MOSS_IMAGE_STRUCTURE_TRANSITION_2026_10.md). The measurements above remain the evidence for the original codec-partition commit.
+
+Follow-up: Full partition/refiner composition is now implemented and CPU-audited separately in [MOSS_IMAGE_PARTITION_REFINER_2026_10.md](MOSS_IMAGE_PARTITION_REFINER_2026_10.md). The original measurements above are unchanged.

@@ -46,3 +46,5 @@ add no inference tensors; see `docs/audits/MOSS_IMAGE_BLOCKSKIP_2026_10.md`.
 The native forward now has an optional common local-refiner prediction port.
 It passes the current image-prefix feature on the stack and refines only the
 external target-codec prediction; see `docs/audits/MOSS_IMAGE_LOCAL_REFINER_2026_10.md`.
+
+Partition training exports restored image features through an internal forward argument, stitches their cores and applies the existing refiner once on the full target canvas. Ordinary full-frame calls retain their original prediction path. See `docs/audits/MOSS_IMAGE_PARTITION_REFINER_2026_10.md`.

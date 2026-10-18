@@ -379,7 +379,8 @@ test('MOSS U-Net partitions explain aligned cores and equipped parent grids',()=
  assert.ok(form.includes('active parent-grid H × W tokens'));
  assert.ok(form.includes('Calibrated target-native codecs also support partitions and summaries'));
  assert.ok(form.includes('New codec swaps require Full training; LoRA/ReLoRA/Control inherit a calibrated source.'));
- assert.ok(form.includes('Local refiners remain unavailable.'));
+ assert.ok(form.includes('Full training can refine the stitched prediction and features once across the complete canvas'));
+ assert.ok(form.includes('all three refiner modes are supported.'));
 });
 
 
@@ -394,4 +395,15 @@ test('MOSS Full structure transitions retain explicit flattening through presets
  assert.ok(form.includes("onTransition={trainingMethod === 'full_finetune'"));
  assert.ok(form.includes('dit_structure_transition: undefined, resume_from_checkpoint: null'));
  assert.ok(editor.includes('transition === true'));
+});
+
+
+test('MOSS partition/refiner controls retain existing schema defaults and all three modes',()=>{
+ const values={dit_partition_training_enabled:true,dit_partition_global_adapter_enabled:true,latent_refiner:'attach',latent_refiner_width:6,bundle_vae:true};
+ for(const mode of ['joint','refiner_only','base_only']){
+  const input={...values,latent_refiner_training_mode:mode};
+  for(const convert of [params.presetConfigToParams,params.passThroughParams]){
+   const output=convert(input);for(const [key,value] of Object.entries(input))assert.equal(output[key],value);
+  }
+ }
 });

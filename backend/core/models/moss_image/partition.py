@@ -133,8 +133,6 @@ def validate(config,*,depth=None,source=None):
     spec=None if mode=='off' or flatten else source if requested is None else requested
     if spec is None and mode=='configure' and not flatten:raise ValueError('MOSS partition configure requires an explicit U-Net spec')
     validate_topology(spec)
-    if config.get('latent_refiner',D['latent_refiner'])=='attach':
-        raise ValueError('MOSS partition training does not support a local refiner')
 
 
 def recipe(config,model=None):
@@ -153,6 +151,9 @@ def recipe(config,model=None):
         record.update(format='moss-partition-codec-v1',codec=pair.declaration,
             boundary='full-external-input-and-noise-estimate-v1',alignment=list(alignment(model)),
             halo_policy='codec-and-parent-and-hybrid-context-v1',resolved_halo=effective_halo(config,model))
+    module=getattr(model,'latent_detail_refiner',None)
+    if module is not None:record['local_refiner']=dict(format='moss-partition-refiner-v1',
+        application='full-canvas-after-base-and-feature-core-stitch',feature_tap=module.spec.feature_tap)
     return record
 
 
@@ -186,6 +187,20 @@ def _crop(tensor,box,scale=1):
     return tensor[...,box.top*scale:box.bottom*scale,box.left*scale:box.right*scale]
 
 
+def _stitch_feature(canvas,grid,region,plan,kind):
+    h,w=grid.shape[1:3];ih,iw=region.input.height,region.input.width
+    def mapped(current,tapped,extent):
+        if current*tapped%extent:raise ValueError(f'MOSS partition {kind} core must align to its physical tap grid')
+        return current*tapped//extent
+    y=lambda current:mapped(current,h,ih);x=lambda current:mapped(current,w,iw)
+    shape=(grid.shape[0],y(plan.full_height),x(plan.full_width),grid.shape[-1])
+    if canvas is None:canvas=grid.new_zeros(shape)
+    elif tuple(canvas.shape)!=shape:raise ValueError(f'MOSS partition {kind} tap scale changed between regions')
+    box,local=region.core,region.core_in_input
+    canvas[:,y(box.top):y(box.bottom),x(box.left):x(box.right)]=grid[:,y(local.top):y(local.bottom),x(local.left):x(local.right)].clone()
+    return canvas
+
+
 class Execution:
     def __init__(self,trainer,states,control,strength):
         self.trainer=trainer;self.model=getattr(trainer.transformer,'module',trainer.transformer)
@@ -208,8 +223,11 @@ class Execution:
         self.repa=current_capture(self.model) is not None
         self.profile=value(trainer.config,'profile')
         validate_topology(getattr(self.model,'_residual_unet_spec',None))
-        if getattr(self.model,'latent_detail_refiner',None) is not None:
-            raise ValueError('MOSS partitions do not support a local refiner')
+        self.refiner=getattr(self.model,'latent_detail_refiner',None) is not None
+        if self.refiner:
+            from .local_refiner import validate_execution
+            validate_execution(self.model,control=control)
+            trainer._moss_partition_last_receipt['local_refiner']=recipe(trainer.config,self.model)['local_refiner']
         from core.training.base_trainer import fused_backward_active
         if fused_backward_active(trainer):raise ValueError('MOSS partitions require conventional backward')
         tokens=[math.prod(token_shape(self.model,r.input.height,r.input.width)) for r in self.plan.regions]
@@ -233,6 +251,7 @@ class Execution:
     def one(self,states,times,text,mask,images,region):
         from .repa import capture
         from core.training.repa import take_repa_tap
+        refined=[] if self.refiner else None
         with partition_scope(self.model,self.trainer.config),capture(self.model,len(states),self.repa) as tap:
             from .control_global import entries as control_entries
             has_global=getattr(self.model,'vae_latent_bridge',None) is not None or hasattr(self.model,'moss_partition_global_adapter') or getattr(self.model,'_moss_global_generation',None) or control_entries(self.control,self.model,self.strength)
@@ -241,43 +260,40 @@ class Execution:
             prediction=self.trainer.transformer(_crop(states,region.input),times,text,mask,
                 control=self.control,control_images=None if images is None else _crop(images,region.input,stride),
                 control_strength=self.strength,partition=Coordinates(self.plan.full_height,self.plan.full_width,region.input),
-                **({} if not has_global else dict(full_canvas=states))).sample.float()
+                **({} if not has_global else dict(full_canvas=states)),
+                **({} if refined is None else dict(_partition_refiner_features=refined))).sample.float()
         feature=take_repa_tap(self.trainer) if self.repa else prediction.new_empty(0)
         if self.repa:
             h,w=tap.grid
             feature=feature.reshape(len(states),h,w,-1)
-        return prediction,feature
+        return prediction,feature,prediction.new_empty(0) if refined is None else torch.cat(refined)
 
     def run(self,states,times,text,mask,images):
         from torch.utils.checkpoint import checkpoint
-        output=torch.zeros_like(states,dtype=torch.float32);features=None
+        output=torch.zeros_like(states,dtype=torch.float32);features=None;refined=None
         differentiable=torch.is_grad_enabled()
         for region in self.plan.regions:
             def replay(states,times,text,mask,images,region=region):
                 return self.one(states,times,text,mask,images,region)
             contexts=lambda:(self.timing('forward',states.device),self.timing('replay',states.device))
             # Preserve ordinary parameter hooks and autograd.grad through tiled losses.
-            if differentiable:prediction,feature=checkpoint(replay,states,times,text,mask,images,
+            if differentiable:prediction,feature,refiner_feature=checkpoint(replay,states,times,text,mask,images,
                 use_reentrant=False,preserve_rng_state=True,context_fn=contexts)
             else:
-                with self.timing('teacher_forward',states.device):prediction,feature=self.one(states,times,text,mask,images,region)
+                with self.timing('teacher_forward',states.device):prediction,feature,refiner_feature=self.one(states,times,text,mask,images,region)
             box=region.core;local=region.core_in_input
             output[...,box.top:box.bottom,box.left:box.right]=_crop(prediction,local).clone()
-            if self.repa:
-                grid=feature;h,w=grid.shape[1:3];ih,iw=region.input.height,region.input.width
-                def mapped(current,tapped,extent):
-                    if current*tapped%extent:raise ValueError('MOSS partition REPA core must align to its physical tap grid')
-                    return current*tapped//extent
-                y=lambda current:mapped(current,h,ih);x=lambda current:mapped(current,w,iw)
-                shape=(len(states),y(self.plan.full_height),x(self.plan.full_width),grid.shape[-1])
-                if features is None:features=grid.new_zeros(shape)
-                elif tuple(features.shape)!=shape:raise ValueError('MOSS partition REPA tap scale changed between regions')
-                features[:,y(box.top):y(box.bottom),x(box.left):x(box.right)]=grid[:,y(local.top):y(local.bottom),x(local.left):x(local.right)].clone()
-            del prediction,feature
+            if self.repa:features=_stitch_feature(features,feature,region,self.plan,'REPA')
+            if self.refiner:refined=_stitch_feature(refined,refiner_feature,region,self.plan,'refiner')
+            del prediction,feature,refiner_feature
         if self.repa:
             from .repa import accept_partition_capture
             accept_partition_capture(self.model,features.flatten(1,2),features.shape[1],features.shape[2])
             self.trainer._moss_partition_last_receipt['repa_grid']=list(features.shape[1:3])
+        if self.refiner:
+            from .local_refiner import refine
+            output=refine(self.model,states,output,[refined],times)
+            self.trainer._moss_partition_last_receipt['refiner_grid']=list(refined.shape[1:3])
         return output
 
 

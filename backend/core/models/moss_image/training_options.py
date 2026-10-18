@@ -238,8 +238,10 @@ def preflight_training(config,*,method):
         from .codec_artifact import is_native_bundle
         metadata=read_metadata(str(_package_files(Path(path))[2]))
         codec=read_vae_declaration(metadata)
-        if read_manifest(metadata) is not None:
-            raise ValueError('MOSS partitions do not support a saved local refiner')
+        manifest=read_manifest(metadata)
+        if manifest is not None:
+            from core.training.local_refiner import preflight_config
+            preflight_config(config,path,method=method)
         if codec and not is_native_bundle(codec):
             from core.models.components.spatial_swap import read_declaration
             from core.models.components.parent_grid import native_codec_declaration

@@ -33,7 +33,9 @@ def capture_runtime(trainer,*,step):
     recipe=getattr(getattr(trainer,'arch',None),'training_runtime_recipe',None)
     capture=getattr(getattr(trainer,'arch',None),'capture_training_runtime_extra',None)
     extra=capture(trainer,step) if callable(capture) else None
-    return dict(**({'architecture_state':extra} if extra is not None else {}),schema_version=1,contract=enabled(trainer),run_seed=trainer.run_seed,
+    capture_gradient=getattr(getattr(trainer,'arch',None),'capture_gradient_runtime',None)
+    gradient=capture_gradient(trainer) if callable(capture_gradient) else None
+    return dict(**({'gradient_state':gradient} if gradient is not None else {}),**({'architecture_state':extra} if extra is not None else {}),schema_version=1,contract=enabled(trainer),run_seed=trainer.run_seed,
         recipe=recipe(trainer) if callable(recipe) else None,
         latent_encoding_mode=trainer._latent_encoding_mode,text_encoding_mode=trainer._text_encoding_mode,
         latent_buffer=stored,next_latent_swap_batch=getattr(trainer,'_runtime_next_latent_swap_batch',-1),
@@ -83,6 +85,8 @@ def queue_runtime(trainer,payload):
     elif trainer.run_seed!=runtime['run_seed']:raise ValueError('Saved runtime seed differs from configured run seed')
     validate=getattr(getattr(trainer,'arch',None),'validate_training_runtime_extra',None)
     if callable(validate):validate(trainer,runtime.get('architecture_state'))
+    validate_gradient=getattr(getattr(trainer,'arch',None),'validate_gradient_runtime',None)
+    if callable(validate_gradient):validate_gradient(trainer,runtime.get('gradient_state'))
 
 
 def restore_runtime(trainer,*,optimizer_restored):
@@ -128,6 +132,8 @@ def restore_runtime(trainer,*,optimizer_restored):
     random.Random().setstate(runtime['python'])
     torch.Generator('cpu').set_state(runtime['torch_cpu'].cpu())
     if device.type=='cuda':torch.Generator(device).set_state(runtime['torch_cuda'].cpu())
+    restore_gradient=getattr(getattr(trainer,'arch',None),'restore_gradient_runtime',None)
+    if callable(restore_gradient):restore_gradient(trainer,runtime.get('gradient_state'))
     for name,p in live.items():
         value=gradients.get(name)
         p.grad=None if value is None else value.to(device=p.device,copy=True)

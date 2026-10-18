@@ -27,6 +27,8 @@ VERIFIED={'dit_gradient_checkpointing_blocks','moss_image_max_sequence_length','
 
 
 def classify(key):
+    if key in {'fused_grad_clip_factor','fused_grad_clip_warmup_steps','per_parameter_grad_probe','grad_spike_log_factor'}:
+        return 'conditional_gradient_controls','MOSS adaptive clipping preserves named FP32 running scales and per-parameter update counts in optimizer runtime checkpoints. Active factor/warmup/algorithm bind continuation; legacy active state, mismatched owners and invalid scales/counts refuse before new forwards. Native/packed parent-hybrid Full/LoRA/FP32 ReLoRA/Control with live Qwen, MNT4/GAS3, grouped CPU hooks and public API/YAML workers are verified. ReLoRA merges intentionally reset scales. Probe-only and active-clip samples work independently of global spike logging at completed optimizer steps divisible by ten; read-only probe enablement on resume preserves training. Spike JSONL includes actual batch/timestep/clip context; diagnostic windows and quotas remain session-local. Shared zero-scale cold starts and small-norm relative math are corrected; CPU norm accumulation uses FP64 without weakening independent oracles. GPU state transfers, mixed precision, topology changes and official-weight quality/performance require separate acceptance. See MOSS_IMAGE_GRADIENT_CLIP_2026_10.md.'
     if key in {'danbooru_aug_queries','danbooru_aug_weight_static','danbooru_aug_deficiency_enable',
             'danbooru_aug_deficiency_min_count','danbooru_aug_deficiency_top_k','danbooru_aug_deficiency_manual',
             'danbooru_aug_weight_deficiency','danbooru_aug_min_score','danbooru_aug_api_interval','danbooru_aug_dl_speed_kbps',

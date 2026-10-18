@@ -21,6 +21,12 @@ ACCUMULATOR_ATTR = "_sushiui_fused_grad_norm"
 OBSERVER_ATTR = "_sushiui_fused_grad_observer"
 
 
+def gradient_norm(gradient):
+    # CPU vector_norm needs FP64 accumulation for large parameter tensors.
+    dtype = torch.float64 if gradient.device.type == 'cpu' else torch.float32
+    return torch.linalg.vector_norm(gradient.detach(), ord=2, dtype=dtype).to(dtype=torch.float32)
+
+
 class FusedGradNormAccumulator:
     """``id(param) -> sum of squared gradient elements`` for one step."""
 
@@ -43,14 +49,8 @@ class FusedGradNormAccumulator:
         grad = param.grad
         if grad is None:
             return
-        # FP32 accumulation, but WITHOUT materialising the gradient in fp32: a
-        # BF16 grad squared in BF16 loses most of the mantissa, so the dtype=
-        # argument is load-bearing -- it upcasts inside the reduction. The old
-        # `grad.detach().float().pow(2).sum()` allocated two full-size temporaries
-        # per parameter, which at 8.1B trainable params is ~113 GB of memory
-        # traffic per step for a number that is only ever charted.
-        # Result is a 0-dim device tensor, so no sync here.
-        square = torch.linalg.vector_norm(grad.detach(), ord=2, dtype=torch.float32).pow(2)
+        norm = gradient_norm(grad)
+        square = (norm.double() if norm.device.type == 'cpu' else norm).pow(2)
         previous = self._squares.get(id(param))
         self._squares[id(param)] = square if previous is None else previous + square
 

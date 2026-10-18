@@ -28933,12 +28933,15 @@ components:
             global norm. On the non-fused path it runs before `max_grad_norm`,
             which remains an independent global safety bound.
 
-            The running scales are not written to the checkpoint, so a resume
-            re-learns them and the first `fused_grad_clip_warmup_steps` updates
-            of each parameter after a restart are unclipped.
+            MOSS checkpoints preserve named running scales and update counts for
+            exact continuation. Active clip factor/warmup policies bind its runtime
+            recipe; older active-clip checkpoints require a fresh run. Other
+            architectures relearn process-local scales after resume.
 
-            Costs roughly 25 tensor operations per trained parameter per step, of
-            which one or two read the whole gradient.
+            Zero running scales seed from the first nonzero gradient without
+            clipping that cold start. Safe division preserves relative behavior
+            even for norms below 1e-12. The implementation uses device scalar
+            operations plus gradient reduction/scaling; GPU cost is workload-dependent.
 
             Relative to the parameter's own history because the absolute
             per-parameter scale is not observable from the UI, and because the
@@ -28957,9 +28960,12 @@ components:
             scale. With clip factor 0 this does not clip. On a global gradient spike, record
             the five largest norms and ratios in `grad_spikes.jsonl` together
             with the sampled timestep (sigma for Qwen-Image 2.1). Applies to
-            ordinary optimizer steps; use before enabling adaptive clipping.
-            Every 10 steps it also writes a sample to
+            ordinary optimizer steps; MOSS also supports fused/grouped optimizer
+            hooks. MOSS can write probe samples even with grad_spike_log_factor=0,
+            and with adaptive clipping enabled. At completed optimizer updates whose
+            global forward step is divisible by 10 it writes a sample to
             `per_parameter_grad_probe.jsonl` (up to 500 records per process).
+            Gradient accumulation can therefore space samples farther apart.
             This adds per-parameter reductions and is off by default.
         fused_grad_clip_warmup_steps:
           type: 'integer'
@@ -28970,7 +28976,8 @@ components:
             starts clipping it. Below this its running scale is built from too
             few gradients to separate an outlier from ordinary variance. Ignored
             when the clip is off. Counted per parameter and per process, so it
-            applies again after every resume.
+            applies again after every resume except MOSS named runtime restoration.
+            MOSS ReLoRA merges intentionally reset the scales and warmup.
           example: 200
         grad_spike_log_factor:
           type: 'number'

@@ -143,7 +143,22 @@ class MossImageArchHandler(ArchHandler):
             value=dict(value or {},partition_global=global_record)
             from core.training.ops.training_method import is_full_finetune
             if not is_full_finetune(trainer):value['partition_global_source']=trainer.transformer._moss_global_source_identity
+        from core.models.moss_image.gradient_clip import recipe as gradient_recipe
+        gradient=gradient_recipe(trainer)
+        if gradient is not None:value=dict(value or {},adaptive_gradient_clip=gradient)
         return value
+
+    def capture_gradient_runtime(self,trainer):
+        from core.models.moss_image.gradient_clip import capture
+        return capture(trainer)
+
+    def validate_gradient_runtime(self,trainer,state):
+        from core.models.moss_image.gradient_clip import validated
+        validated(trainer,state)
+
+    def restore_gradient_runtime(self,trainer,state):
+        from core.models.moss_image.gradient_clip import restore
+        restore(trainer,state)
 
     def capture_training_runtime_extra(self,trainer,step):
         from core.models.moss_image.online_crop import snapshot,policy
@@ -161,6 +176,8 @@ class MossImageArchHandler(ArchHandler):
         queue(trainer,state)
 
     def validate_training_runtime_recipe(self,trainer,saved,current):
+        if (saved.get('adaptive_gradient_clip') if isinstance(saved,dict) else None)!=(current.get('adaptive_gradient_clip') if isinstance(current,dict) else None):
+            raise ValueError('MOSS gradient clip policy differs or is missing; start a fresh run')
         previous_codec=saved.get('codec_optimizer') if isinstance(saved,dict) else None
         current_codec=current.get('codec_optimizer') if isinstance(current,dict) else None
         if previous_codec!=current_codec:raise ValueError('MOSS codec optimizer policy differs or is missing; start a fresh run')

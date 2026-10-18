@@ -392,6 +392,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   // Parameter change tracking — Phase 3k: migrated to params
   const gradCosineProbe = params.grad_timestep_cosine_probe ?? (trainingDefaults?.grad_timestep_cosine_probe as boolean | undefined);
   const gradCosineSketchDim = params.grad_timestep_cosine_sketch_dim ?? (trainingDefaults?.grad_timestep_cosine_sketch_dim as number | undefined);
+  const gradClipFactor = params.fused_grad_clip_factor ?? (trainingDefaults?.fused_grad_clip_factor as number | undefined);
+  const gradClipWarmup = params.fused_grad_clip_warmup_steps ?? (trainingDefaults?.fused_grad_clip_warmup_steps as number | undefined);
+  const gradProbe = params.per_parameter_grad_probe ?? (trainingDefaults?.per_parameter_grad_probe as boolean | undefined);
+  const gradSpikeFactor = params.grad_spike_log_factor ?? (trainingDefaults?.grad_spike_log_factor as number | undefined);
   const paramTracking = params.param_tracking ?? (trainingDefaults?.param_tracking as boolean | undefined);
   const paramTrackingInterval = params.param_tracking_interval ?? (trainingDefaults?.param_tracking_interval as number | undefined);
 
@@ -3753,35 +3757,37 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 type="number"
                 step="any"
                 min="0"
-                value={params.fused_grad_clip_factor ?? 0}
+                value={gradClipFactor ?? ""}
+                disabled={gradClipFactor === undefined}
                 onChange={(e) => updateParam("fused_grad_clip_factor", e.target.value === '' ? (undefined as any) : parseFloat(e.target.value))}
-                onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("fused_grad_clip_factor", 0); }}
+                onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("fused_grad_clip_factor", undefined); }}
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               />
               <p className="text-xs text-gray-500 mt-1">
                 0 disables. Bounds each parameter&apos;s gradient at N × its own
                 running scale. On ordinary optimizer steps this runs before Max
                 Grad Norm; on fused backward steps Max Grad Norm cannot apply.
-                Running scales are relearned after a resume.
+                {isMossImageModel ? "MOSS checkpoints restore named scales and warmup; ReLoRA merges reset them." : "Running scales are relearned after a resume."}
               </p>
-              {(params.fused_grad_clip_factor ?? 0) > 0 && (
+              {gradClipFactor !== undefined && gradClipFactor > 0 && (
                 <div className="mt-2">
                   <label className="block text-xs text-gray-400 mb-1">
                     Clip warmup (updates per parameter)
                   </label>
                   <input
                     type="number"
-                    min="0"
+                    min="1"
                     step="1"
-                    value={params.fused_grad_clip_warmup_steps ?? 200}
+                    value={gradClipWarmup ?? ""}
+                    disabled={gradClipWarmup === undefined}
                     onChange={(e) => updateParam("fused_grad_clip_warmup_steps", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))}
-                    onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("fused_grad_clip_warmup_steps", 200); }}
+                    onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("fused_grad_clip_warmup_steps", undefined); }}
                     className="w-full px-2 py-1 bg-gray-900 border border-gray-700 rounded text-xs"
                   />
                   <p className="text-xs text-gray-500 mt-1">
                     Updates a parameter contributes before its running scale is used
                     to clip. Below this the scale is built from too few gradients.
-                    Counted per process, so it starts again after every resume.
+                    {isMossImageModel ? "MOSS resumes the saved count; a ReLoRA merge starts fresh warmup." : "Counted per process, so it starts again after every resume."}
                   </p>
                 </div>
               )}
@@ -3791,7 +3797,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <label className="flex items-center gap-2 text-xs text-gray-400">
                 <input
                   type="checkbox"
-                  checked={params.per_parameter_grad_probe ?? false}
+                  checked={!!gradProbe}
+                  disabled={gradProbe === undefined}
                   onChange={(e) => updateParam("per_parameter_grad_probe", e.target.checked)}
                 />
                 Probe per-parameter gradient spikes
@@ -3800,6 +3807,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 Logs the top pre-clip parameter norms and relative spikes with
                 timestep on global spike steps and every 10 steps in a separate
                 file. With clip factor 0 this observes without clipping.
+                {isMossImageModel && " MOSS supports ordinary and fused/grouped updates, even when global spike logging is off. Samples require a completed optimizer update at a global step divisible by 10."}
               </p>
             </div>
 
@@ -3811,9 +3819,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 type="number"
                 step="any"
                 min="0"
-                value={params.grad_spike_log_factor ?? 8.0}
+                value={gradSpikeFactor ?? ""}
+                disabled={gradSpikeFactor === undefined}
                 onChange={(e) => updateParam("grad_spike_log_factor", e.target.value === '' ? (undefined as any) : parseFloat(e.target.value))}
-                onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("grad_spike_log_factor", 8.0); }}
+                onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("grad_spike_log_factor", undefined); }}
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               />
               <p className="text-xs text-gray-500 mt-1">

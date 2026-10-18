@@ -40,6 +40,8 @@ def preflight_training(config,*,method):
     validate_mnt(config)
     from .optimizer_options import validate as validate_optimizer
     validate_optimizer(config)
+    from .gradient_clip import validate as validate_gradient_clip
+    validate_gradient_clip(config)
     from .parameter_tracking import validate as validate_tracking
     validate_tracking(config)
     from .gradient_cosine import validate as validate_gradient_cosine

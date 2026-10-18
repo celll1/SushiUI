@@ -89,6 +89,12 @@ rendering passed 88 assertions covering both policies, residual/hybrid and null
 flatten specs, false/unset values, legacy preset spellings and full-parameter
 visibility. This does not replace owner-run browser/build/type-check acceptance.
 
+The owner subsequently delegates type-check/build execution to agents. The
+[frontend verification audit](FRONTEND_VERIFICATION_20261018.md) records an actual
+run: bundle compilation succeeds, while the complete build and standalone
+type-check fail on existing errors. A same-environment comparison to the
+pre-transition revision finds no added diagnostics.
+
 Run 184 was normally stopped at step **122587**, which saved weights, optimizer
 and training state. The resume pointer was updated to that checkpoint; token
 policy remains `target_native`, topology inheritance remains flat, refiner stays

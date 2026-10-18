@@ -90,6 +90,8 @@ objects — are read by the single parser
    `venv/Scripts/python.exe -c "import backend.api.routes"`
 4. **Exercise the parameter in the dtype production actually uses**, not only
    the dtype a probe script is convenient in (failure pattern 8 above).
-5. Frontend build/type-check is run by the repo owner — do not run it
-   yourself; a careful read-through of the panel and `api.ts` diffs is the
-   substitute.
+5. Run frontend type-checks and, when practical, a full isolated build with the
+   installed dependencies: `npm run verify` / `npm run verify -- --build` from
+   `frontend/`. Keep the panel and `api.ts` source review as well. See
+   [FRONTEND_VERIFICATION.md](FRONTEND_VERIFICATION.md) for failure reporting
+   and protection of the running UI.

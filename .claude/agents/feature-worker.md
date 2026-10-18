@@ -24,9 +24,10 @@ You implement one scoped change at a time for SushiUI. Read `AGENTS.md` first.
 - After any backend edit: run `py_compile` on changed files AND a real import
   (`venv/Scripts/python.exe -c "import <module>"` on Windows, `venv/bin/python` on
   POSIX) — `py_compile` alone misses module-load-time `NameError`s.
-- Never run frontend builds or type-checks (`npm run build`/`type-check`); the repo
-  owner does that. Read `frontend/src/utils/api.ts` and the generation panels
-  carefully instead.
+- Run frontend checks with installed dependencies: `npm run verify` in
+  `frontend/`, and `npm run verify -- --build` when practical. Follow
+  `docs/guides/FRONTEND_VERIFICATION.md`; preserve the serving `.next`, report
+  existing failures, and keep source/API review in addition to these checks.
 - Report deviations from the plan honestly, including partial completion — do not
   round up to "done."
 

@@ -81,16 +81,22 @@ RGBA image layers, not video; the training registry has 17 handlers.
   import core.training.base_trainer  # cwd backend/, or PYTHONPATH=backend
   assert not torch.cuda.is_initialized()
   ```
-- **Frontend build and type-checking are run by the repository owner, not by
-  agents.** Do not run `npm run build` or `npm run type-check`; rely on
-  careful reading of `frontend/src/utils/api.ts` and the generation panels
-  instead.
+- **Agents run frontend type-checks and, when practical, production builds.**
+  Use installed local dependencies; do not install or upgrade packages just to
+  make a check pass. `npm run verify` in `frontend/` checks an isolated working
+  copy; add `-- --build` for a full Next build without touching the serving
+  `.next` directory. See `docs/guides/FRONTEND_VERIFICATION.md`.
+  Retry sandbox-denied execution with the required permission. Distinguish
+  infrastructure failures from source errors, fix regressions within scope,
+  and report existing failures honestly. Never suppress lint/type checks or
+  relax compiler settings to claim success. Server lifecycle rules still apply.
 - **API-centered verification does not replace frontend/UI static review.**
   For UI-facing changes, agents must review frontend types and API contracts,
   defaults, state transitions, cancellation, error handling, and operation
-  paths. Report static-review findings separately from owner-run build and
-  type-check results. Missing build confirmation alone must not stop ongoing
-  implementation or API verification unless it is a concrete critical blocker.
+  paths. Report source review, type-check, build and browser results separately.
+  A build or type-check is successful only on exit code 0. Existing unrelated
+  failures must be recorded, but need not stop implementation or API verification
+  unless they are a concrete critical blocker.
 - **Commit style:** a concise, imperative summary line, optional body
   explaining the "why", and a `Co-Authored-By:` trailer identifying the
   agent. Follow the existing history (`git log --oneline`) for tone.
@@ -107,6 +113,7 @@ RGBA image layers, not video; the training registry has 17 handlers.
 | Task | Read first |
 |---|---|
 | Add/change an API parameter | `docs/guides/ADD_A_PARAMETER.md` |
+| Check frontend types/build without disrupting the running UI | `docs/guides/FRONTEND_VERIFICATION.md` |
 | Understand a generation request end-to-end | `docs/guides/REQUEST_LIFECYCLE.md` |
 | Find which file owns which responsibility | `docs/guides/ARCHITECTURE_MAP.md` |
 | Add a new model architecture (incl. the extra surface a video arch needs) | `docs/guides/ADD_A_MODEL_ARCHITECTURE.md` |

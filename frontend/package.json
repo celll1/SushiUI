@@ -5,6 +5,8 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "type-check": "tsc --noEmit --incremental false",
+    "verify": "node scripts/verify.cjs",
     "start": "next start",
     "lint": "next lint"
   },

@@ -32,6 +32,7 @@ import gc
 import gzip
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import sys
@@ -56,6 +57,34 @@ def checksum(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
+def lift_feature_lr_groups(model, groups, factor):
+    if not math.isfinite(factor) or factor <= 0:
+        raise ValueError('Lift feature LR factor must be finite and positive')
+    names = {'token_lift_io.fine_input.weight', 'token_lift_io.phase'}
+    selected = {name: p for name, p in model.named_parameters() if name in names}
+    if set(selected) != names:
+        raise ValueError('Lift feature LR requires an installed parent-token lift')
+    ids = {id(p) for p in selected.values()}
+    owners = [g for g in groups if any(id(p) in ids for p in g['params'])]
+    if len(owners) != 1 or owners[0]['name'] != 'base':
+        raise ValueError('Expected both lift features in the original base group')
+    owner = owners[0]
+    assert sum(id(p) in ids for p in owner['params']) == len(ids)
+    record = dict(names=sorted(names),parameters=sum(p.numel() for p in selected.values()),
+                  original_group=owner['name'],original_lr=owner['lr'],lr=owner['lr']*factor,
+                  position_mix_lr=owner['lr'],factor=factor)
+    if factor == 1:
+        return groups,record
+    result = []
+    for group in groups:
+        result.append(dict(group,params=[p for p in group['params'] if id(p) not in ids]))
+    result.append(dict(owner,name='lift_features',params=list(selected.values()),lr=record['lr']))
+    before = [id(p) for g in groups for p in g['params']]
+    after = [id(p) for g in result for p in g['params']]
+    assert len(after) == len(set(after)) == len(before) and set(after) == set(before)
+    return result,record
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--checkpoint', type=Path, required=True)
@@ -72,12 +101,20 @@ def main():
     parser.add_argument('--token-policy', choices=('target_native','preserve_nd'), default='target_native')
     parser.add_argument('--comparison-baseline', type=Path)
     parser.add_argument('--weights-format', choices=('safetensors','torch_gzip'), default='safetensors')
+    parser.add_argument('--lift-feature-lr-factor',type=float,default=1.)
+    parser.add_argument('--lr-control-baseline',type=Path)
     parser.add_argument('--execute', action='store_true')
     args = parser.parse_args()
     if not args.execute:
         print(json.dumps(vars(args), default=str, indent=2)); return
     if args.updates < 1:
         raise ValueError('Updates must be positive')
+    if not math.isfinite(args.lift_feature_lr_factor) or args.lift_feature_lr_factor<=0:
+        raise ValueError('Lift feature LR factor must be finite and positive')
+    if args.lift_feature_lr_factor!=1 and (args.token_policy!='preserve_nd' or args.lr_control_baseline is None):
+        raise ValueError('A lift LR change requires preserved N and a completed preserved-N control')
+    if args.lr_control_baseline is not None and args.token_policy!='preserve_nd':
+        raise ValueError('The LR control requires a preserved-N experiment')
     if args.initial_updates<0 or ((args.initial_overlay is None)!=(args.initial_updates==0)):
         raise ValueError('An initial overlay and its positive update count must be supplied together')
     if args.token_policy=='preserve_nd' and (args.comparison_baseline is None or args.initial_overlay is not None):
@@ -134,7 +171,8 @@ def main():
         limitations='One-image memorization and fresh optimizer, not a continuation of the production batch/optimizer history.',
         weights_overlay=str(weights_output))
     report.update(token_policy=args.token_policy,N=1024 if args.token_policy=='target_native' else 4096,
-                  D=2048,weights_format=args.weights_format,phase_observations={})
+                  D=2048,weights_format=args.weights_format,phase_observations={},
+                  lift_feature_lr_factor=args.lift_feature_lr_factor)
     if report['source_sha256'] != 'e142f88294db794c5e5422cbd7c12fe7f475c0cb881396b43f44810bbb7298ca':
         raise ValueError('This controlled probe requires the audited step129000 checkpoint')
     save_report(args.output, report)
@@ -268,6 +306,17 @@ def main():
                 assert row['relative_rms']<1e-4,row
                 report['fp32_initial_parity'][str(sigma)]=row
                 print('INITIAL_PARITY',sigma,row,flush=True)
+        unmodified_groups=report['groups']
+        groups,report['lift_feature_lr_change']=lift_feature_lr_groups(model,groups,args.lift_feature_lr_factor)
+        report['groups']=[{key:value for key,value in group.items() if key!='params'} |
+                         {'parameters':sum(p.numel() for p in group['params'])} for group in groups]
+        if args.lr_control_baseline is not None:
+            lr_control=json.loads((args.lr_control_baseline/'overfit.json').read_text(encoding='utf-8'))
+            assert lr_control['complete'] and lr_control['N']==4096 and lr_control['D']==2048
+            assert lr_control['source_sha256']==report['source_sha256'] and lr_control['teacher']==case
+            assert lr_control['updates_completed']==args.updates and lr_control['training_seed']==args.training_seed
+            assert lr_control['groups']==unmodified_groups
+            report['lr_control_baseline']=str(args.lr_control_baseline.resolve())
     phase_capture={'enabled':False,'values':{}}
     handles=[]
     block_counts=[]
@@ -323,6 +372,13 @@ def main():
         print('EVALUATION',update,[(row['sigma'],round(row['velocity_mse'],6)) for row in rows],flush=True)
         model.train(); set_attention_backend(model,'sdpa',AttentionMode.TRAINING)
     evaluate(0,generate=True)
+    if args.lr_control_baseline is not None:
+        initial_files=list(args.output.glob('u00000*.pt'))
+        assert len(initial_files)==9
+        for path in initial_files:
+            assert torch.equal(torch.load(path,map_location='cpu',weights_only=True),
+                torch.load(args.lr_control_baseline/path.name,map_location='cpu',weights_only=True)),path.name
+        report['lr_control_initial_predictions_and_generations_bit_identical']=len(initial_files)
     report['block_N']=block_counts[:len(model.blocks)]
     assert report['block_N']==[report['N']]*len(model.blocks)
     for handle in handles:handle.remove()
@@ -353,6 +409,9 @@ def main():
         loss.backward()
         active = sum(p.numel() for p in model.parameters() if p.grad is not None)
         if update == 1:
+            if args.lr_control_baseline is not None:
+                assert float(prediction_loss)==lr_control['training'][0]['velocity_mse']
+                report['lr_control_first_training_loss_bit_identical']=True
             report['gradient_coverage_first_update'] = active/sum(p.numel() for p in model.parameters())
             assert report['gradient_coverage_first_update'] > .99
             if args.token_policy=='preserve_nd':
@@ -380,11 +439,16 @@ def main():
     if args.token_policy=='preserve_nd':
         assert report['phase_observations'][str(args.updates)]['input_child_difference_rms']>0
         assert [row['sigma'] for row in report['training']]==[row['sigma'] for row in baseline['training'][:args.updates]]
+    if args.lr_control_baseline is not None:
+        assert [(row['sigma'],row['lr_multiplier']) for row in report['training']]==[
+            (row['sigma'],row['lr_multiplier']) for row in lr_control['training']]
+        assert report['clipping']==lr_control['clipping']
+        report['lr_control_sigma_lr_schedule_and_clip_identical']=True
     del optimizer; model.cpu(); gc.collect(); torch.cuda.empty_cache()
     state={name:value.detach().contiguous() for name,value in model.state_dict().items()}
     metadata={'source_sha256':report['source_sha256'],'updates':str(args.initial_updates+args.updates),
               'format':'DiT-only experimental overlay, not standalone combined checkpoint',
-              'token_policy':args.token_policy}
+              'token_policy':args.token_policy,'lift_feature_lr_factor':str(args.lift_feature_lr_factor)}
     if args.weights_format=='torch_gzip':
         with gzip.open(weights_output,'wb',compresslevel=1) as stream:
             torch.save(dict(state_dict=state,metadata=metadata),stream)

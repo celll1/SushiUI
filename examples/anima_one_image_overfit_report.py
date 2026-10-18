@@ -10,6 +10,7 @@ def main():
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--earlier',type=Path)
     parser.add_argument('--nd-baseline',type=Path)
+    parser.add_argument('--lift-lr-baseline',type=Path)
     args = parser.parse_args()
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
     import numpy as np
@@ -60,6 +61,8 @@ def main():
         'Condition: fixed private dataset caption; negative=empty | full text: private overfit.json teacher.caption',
         f'Clipping: per-parameter x{report["clipping"]["factor"]:g}, warmup{report["clipping"]["warmup"]}; global max norm={report["clipping"]["global_clip"]}',
     ]
+    if report.get('lift_feature_lr_factor',1)!=1:
+        common.append(f'Only lift fine_input + phase LR x{report["lift_feature_lr_factor"]:g}; position_mix + common DiT remain at base LR')
     def draw_matrix(name,rowspec,width,height,header_lines,crop=None,nearest=False):
         gap,caption = 12,96
         columns = len(rowspec[0])
@@ -136,8 +139,10 @@ def main():
             'U-Net / SDXL-like / refiner OFF | FP32 weights/state/VAE full-canvas decode; BF16 DiT; SDPA; TF32 OFF',
             f'HIGH adds {report["new_lift_parameters"]:,} trainable lift/phase parameters; codec C/H/W and backbone D stay fixed',
             'Initialization preserves the mathematical source function; finite-precision differences are measured, not assumed zero',
-            common[-2],
+            common[5],
         ]
+        if report.get('lift_feature_lr_factor',1)!=1:
+            shared.append(common[-1])
         cross=[]
         for seed,cfg in rows:
             cross.append([
@@ -183,6 +188,73 @@ def main():
             axis.grid(alpha=.25);axis.legend()
         figure.suptitle('Matched source, teacher and noise: flat Anima / Qwen2.1 native VAE / D2048')
         figure.tight_layout();figure.savefig(output/'nd_learning_curves.png',dpi=160);plt.close(figure)
+    if args.lift_lr_baseline is not None:
+        if args.nd_baseline is None:
+            raise ValueError('The lift LR comparison also requires the completed low-N baseline')
+        control=json.loads((args.lift_lr_baseline/'overfit.json').read_text(encoding='utf-8'))
+        assert control['complete'] and control['N']==report['N']==4096
+        assert control['updates_completed']==updates and control['source_sha256']==report['source_sha256']
+        assert report['lr_control_initial_predictions_and_generations_bit_identical']==9
+        assert report['lr_control_sigma_lr_schedule_and_clip_identical']
+        control_metrics=json.loads((args.lift_lr_baseline/'image_metrics.json').read_text(encoding='utf-8'))
+        prior=lambda base,stem:str((base/stem).resolve())
+        header=[
+            'Anima flat ssDiT28, D2048 | LOW: patch2 N1024; HIGH arms: patch2 + 2x2 parent lift N4096 | no U-Net/refiner',
+            common[1],
+            f'Pinned run184 step129000 -> {updates} one-image updates, batch1, fresh AdamW8bit, warmup200; same pixels/caption/noise/sigma',
+            'Common DiT/bridge LR7.5e-7; fresh IO7.5e-6; LLM adapter2e-7 | only HIGH x10 lift fine_input/phase use LR7.5e-6',
+            'HIGH x1 lift fine_input/phase LR7.5e-7; position_mix LR7.5e-7 in BOTH HIGH arms; parameter sets/shapes identical',
+            'FP32 master weights/state/CFG/Euler/full-canvas VAE; BF16 DiT; SDPA; TF32 OFF; PNG | per-param clip8 + global1',
+            'HIGH initialization: all 6 saved denoising + 3 T2I latents bit-identical | no trained overlay used at start',
+            common[5],
+        ]
+        cross=[]
+        for seed,cfg in rows:
+            stem=f'u{updates:05d}_t2i_seed{seed}_cfg{cfg:g}'
+            cross.append([
+                ('teacher_pixels',['Teacher training pixels','Direct one-time downscale','Not a T2I input']),
+                ('vae_before',['Frozen VAE reconstruction','Identical in all arms before/after','Qwen2.1 64ch/16x']),
+                (f'u00000_t2i_seed{seed}_cfg{cfg:g}',['Shared HIGH before / N4096',f'0 updates / CFG{cfg:g} / seed{seed}','x1 and x10 bit-identical']),
+                (prior(args.nd_baseline,stem),['LOW after / N1024',f'{updates} updates / same CFG + seed','Flat ssDiT28 / D2048']),
+                (prior(args.lift_lr_baseline,stem),['HIGH after / lift LR x1',f'{updates} updates / N4096 / D2048','fine_input + phase LR7.5e-7']),
+                (stem,['HIGH after / lift LR x10',f'{updates} updates / N4096 / D2048','fine_input + phase LR7.5e-6']),
+            ])
+        t2i_header=header+['PURE T2I: Euler40 / fixed shift3 / empty negative; noisy state + timestep + text only']
+        for name,box in [('full',None),*rois.items()]:
+            draw_matrix('lift_lr_matrix_'+name,cross,384 if box is None else 320,384 if box is None else 320,
+                t2i_header+([] if box is None else [f'Fixed {name} ROI {box}, NEAREST 2x; generated subjects can move']),
+                crop=box,nearest=box is not None)
+        draw_matrix('lift_lr_matrix_full_resolution',cross,1024,1024,t2i_header)
+        cross_denoise=[]
+        for sigma in (.0625,.25,.5,.95):
+            stem=f'u{updates:05d}_single_s{sigma:g}'
+            cross_denoise.append([
+                ('vae_before',['Frozen VAE reference',f'Comparison sigma={sigma:g}','No DiT execution']),
+                (f'u00000_single_s{sigma:g}',['Shared HIGH before',f'sigma={sigma:g} / N4096','x1 and x10 bit-identical']),
+                (prior(args.nd_baseline,stem),['LOW after / N1024',f'{updates} updates / sigma={sigma:g}','Same noisy state + text']),
+                (prior(args.lift_lr_baseline,stem),['HIGH after / lift LR x1',f'{updates} updates / sigma={sigma:g}','Same noisy state + text']),
+                (stem,['HIGH after / lift LR x10',f'{updates} updates / sigma={sigma:g}','Same noisy state + text']),
+            ])
+        for name,box in [('full',None),*rois.items()]:
+            draw_matrix('lift_lr_denoising_'+name,cross_denoise,384 if box is None else 320,384 if box is None else 320,
+                header+['KNOWN-TEACHER DENOISE, NOT pure T2I | one forward x0=x_sigma-sigma*v | shown seed911001'],
+                crop=box,nearest=box is not None)
+        comparison=dict(source_sha256=report['source_sha256'],updates=updates,low=previous['evaluations'],
+            high_lr1=control['evaluations'],high_lr10=report['evaluations'],
+            low_t2i=baseline_metrics['t2i'],high_lr1_t2i=control_metrics['t2i'],high_lr10_t2i=metrics['t2i'],
+            high_lr1_phase=control['phase_observations'],high_lr10_phase=report['phase_observations'],
+            isolated_lr_change=report['lift_feature_lr_change'])
+        (output/'lift_lr_comparison.json').write_text(json.dumps(comparison,indent=2),encoding='utf-8')
+        figure,axes=plt.subplots(2,3,figsize=(13,8))
+        for axis,sigma in zip(axes.flat,(.0625,.125,.25,.5,.75,.95)):
+            for label,arm in [('LOW N1024',previous),('HIGH lift LR x1',control),('HIGH lift LR x10',report)]:
+                steps=sorted(map(int,arm['evaluations']))
+                axis.plot(steps,[next(row['velocity_mse'] for row in arm['evaluations'][str(step)] if row['sigma']==sigma)
+                    for step in steps],marker='o',label=label)
+            axis.set(title=f'sigma={sigma:g}',xlabel='One-image updates',ylabel='Held-out velocity MSE')
+            axis.grid(alpha=.25);axis.legend()
+        figure.suptitle('Anima / Qwen2.1 native VAE / D2048 | isolated lift fine_input + phase LR control')
+        figure.tight_layout();figure.savefig(output/'lift_lr_learning_curves.png',dpi=160);plt.close(figure)
     if args.earlier is not None:
         previous = json.loads((args.earlier/'overfit.json').read_text(encoding='utf-8'))
         assert previous['updates_completed']==initial_updates
@@ -193,7 +265,7 @@ def main():
             'Both phases: fresh AdamW8bit + warmup200; relative group LRs retained; optimizer reset at phase boundary',
             'FP32 weights/VAE/state/CFG/Euler; BF16 DiT; SDPA; TF32 OFF | unchanged architecture, same held-out noise + text',
             'Frozen VAE reconstruction before/after: pixel max error 0 | fixed training image, no enlargement',
-            common[-2],common[-1],
+            common[5],common[6],
         ]
         combined_rows=[]
         for seed,cfg in rows:

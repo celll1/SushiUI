@@ -31125,10 +31125,19 @@ components:
         param_tracking:
           type: 'boolean'
           default: false
+          description: |
+            Track FP16 CPU snapshots of trainable parameters. MOSS follows all
+            optimizer-owned leaves: Control, DiT/caption adapters, structural/refiner
+            leaves and REPA projector use the unet metrics; Qwen uses te1.
+            Snapshots restart at each training session, including checkpoint resume.
         param_tracking_interval:
           type: 'integer'
           minimum: 1
           default: 100
+          description: |
+            MOSS interval in successful optimizer updates; metric timestamps retain
+            the global forward-step axis. Skipped updates produce no observation.
+            Other architectures keep their existing interval semantics.
         priority_training:
           type: 'object'
           additionalProperties: true

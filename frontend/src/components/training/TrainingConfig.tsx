@@ -382,8 +382,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const visionEncoderLr = localVisionEncoderLrText;
 
   // Parameter change tracking — Phase 3k: migrated to params
-  const paramTracking = params.param_tracking ?? false;
-  const paramTrackingInterval = params.param_tracking_interval ?? 100;
+  const paramTracking = params.param_tracking ?? (trainingDefaults?.param_tracking as boolean | undefined);
+  const paramTrackingInterval = params.param_tracking_interval ?? (trainingDefaults?.param_tracking_interval as number | undefined);
 
   // Priority training (one entry per line in textarea)
   const [priorityEnabled, setPriorityEnabled] = useState(false);
@@ -9093,7 +9093,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             <input
               type="checkbox"
               id="param-tracking"
-              checked={paramTracking}
+              checked={paramTracking ?? false}
+              disabled={!trainingDefaults}
               onChange={(e) => updateParam("param_tracking", e.target.checked)}
               className="w-4 h-4 text-blue-600 bg-gray-700 border-gray-600 rounded focus:ring-blue-500"
             />
@@ -9104,18 +9105,19 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
           {paramTracking && (
             <div>
-              <label className="block text-sm text-gray-400 mb-1.5">Tracking Interval (steps)</label>
+              <label className="block text-sm text-gray-400 mb-1.5">Tracking Interval ({isMossImageModel ? "optimizer updates" : "steps"})</label>
               <input
                 type="number"
                 min="1"
-                value={paramTrackingInterval}
+                value={paramTrackingInterval ?? ""}
                 onChange={(e) => updateParam("param_tracking_interval", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))}
-                onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("param_tracking_interval", 100); }}
+                onBlur={(e) => { if ((e.target.value === '' || isNaN(parseInt(e.target.value))) && typeof paramTrackingInterval === "number") updateParam("param_tracking_interval", paramTrackingInterval); }}
                 className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-sm focus:outline-none focus:border-blue-500"
                 placeholder="e.g., 100"
               />
               <p className="text-xs text-gray-500 mt-1">
-                {"Computes ||θ_t - θ_{t-K}||_F (update norm) and ||θ_t - θ_0||_F / ||θ_0||_F (cumulative drift) per component on CPU every N steps"}
+                {"Computes ||θ_t - θ_{t-K}||_F (update norm) and ||θ_t - θ_0||_F / ||θ_0||_F (cumulative drift) per component on CPU"}
+                {isMossImageModel && <> MOSS measures optimizer-owned parameters every N successful updates. DiT, Control and REPA use the UNet chart; Qwen uses TE1. FP16 snapshots are approximate and restart on resume; ReLoRA tracks its live factors.</>}
               </p>
             </div>
           )}

@@ -34,6 +34,8 @@ def preflight_training(config,*,method):
     validate_mnt(config)
     from .optimizer_options import validate as validate_optimizer
     validate_optimizer(config)
+    from .parameter_tracking import validate as validate_tracking
+    validate_tracking(config)
     from .checkpointing import settings as checkpoint_settings
     checkpoint_settings(config)
     from .crop_augmentation import settings as crop_settings

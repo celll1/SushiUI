@@ -3751,8 +3751,8 @@ def main():
             train_vision_encoder = train_config.get('train_vision_encoder', False)
             vision_encoder_lr = train_config.get('vision_encoder_lr', None)
             gradient_routing_ve = train_config.get('gradient_routing_ve', False)
-            param_tracking = train_config.get('param_tracking', False)
-            param_tracking_interval = train_config.get('param_tracking_interval', 100)
+            param_tracking = train_config.get('param_tracking', TRAINING_DEFAULTS['param_tracking'])
+            param_tracking_interval = train_config.get('param_tracking_interval', TRAINING_DEFAULTS['param_tracking_interval'])
 
             trainer.train(
                 datasets=training_datasets,
@@ -4167,8 +4167,8 @@ def main():
             train_vision_encoder = train_config.get('train_vision_encoder', False)
             vision_encoder_lr = train_config.get('vision_encoder_lr', None)
             gradient_routing_ve = train_config.get('gradient_routing_ve', False)
-            param_tracking = train_config.get('param_tracking', False)
-            param_tracking_interval = train_config.get('param_tracking_interval', 100)
+            param_tracking = train_config.get('param_tracking', TRAINING_DEFAULTS['param_tracking'])
+            param_tracking_interval = train_config.get('param_tracking_interval', TRAINING_DEFAULTS['param_tracking_interval'])
 
             trainer.train(
                 datasets=training_datasets,
@@ -4647,8 +4647,8 @@ def main():
             train_vision_encoder = train_config.get('train_vision_encoder', False)
             vision_encoder_lr = train_config.get('vision_encoder_lr', None)
             gradient_routing_ve = train_config.get('gradient_routing_ve', False)
-            param_tracking = train_config.get('param_tracking', False)
-            param_tracking_interval = train_config.get('param_tracking_interval', 100)
+            param_tracking = train_config.get('param_tracking', TRAINING_DEFAULTS['param_tracking'])
+            param_tracking_interval = train_config.get('param_tracking_interval', TRAINING_DEFAULTS['param_tracking_interval'])
 
             trainer.train(
                 datasets=training_datasets,
@@ -5066,6 +5066,9 @@ def main():
                 trajectory_blend_alpha=trajectory_blend_alpha,
                 timestep_sampling_config=timestep_sampling_config,
                 **_training_order_kwargs(trainer,train_config,control=True),
+                **(dict(param_tracking=train_config.get('param_tracking',TRAINING_DEFAULTS['param_tracking']),
+                    param_tracking_interval=train_config.get('param_tracking_interval',TRAINING_DEFAULTS['param_tracking_interval']))
+                    if getattr(trainer,'is_moss_image',False) else {}),
                 resume_dataset_change_policy=train_config.get("resume_dataset_change_policy", TRAINING_DEFAULTS["resume_dataset_change_policy"]),
             )
 

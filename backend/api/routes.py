@@ -16251,7 +16251,7 @@ class TrainingRunCreateRequest(BaseModel):
     gradient_routing_ve: bool = False  # Block TE gradient when batch has reference images
 
     # Parameter change tracking
-    param_tracking: bool = False  # Track per-component parameter change norms
+    param_tracking: bool = TRAINING_DEFAULTS["param_tracking"]
     param_tracking_interval: int = Field(
         default=TRAINING_DEFAULTS["param_tracking_interval"], ge=1
     )  # Compute tracking every N steps

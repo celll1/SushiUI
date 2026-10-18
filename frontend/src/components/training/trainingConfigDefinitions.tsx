@@ -430,8 +430,6 @@ export const DEFAULT_PARAMS: TrainingRunCreateRequest = {
   train_vision_encoder: false,
   vision_encoder_lr: null,
   gradient_routing_ve: false,
-  param_tracking: false,
-  param_tracking_interval: 100,
   controlnet_type: "standard",
   controlnet_pretrained_path: null,
   controlnet_init_from_unet: true,

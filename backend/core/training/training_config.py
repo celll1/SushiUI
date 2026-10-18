@@ -806,8 +806,8 @@ def _build_train_section(
 
     # Param tracking
     if include_param_tracking:
-        train["param_tracking"] = p.get("param_tracking", False)
-        train["param_tracking_interval"] = p.get("param_tracking_interval", 100)
+        train["param_tracking"] = p.get("param_tracking", _TD["param_tracking"])
+        train["param_tracking_interval"] = p.get("param_tracking_interval", _TD["param_tracking_interval"])
 
     # Batch ordering
     if include_priority_training and p.get("priority_training"):
@@ -1442,7 +1442,7 @@ class TrainingConfigGenerator:
                             bucketing_always_emit=False,
                             include_block_swap=arch == "moss_image",
                             include_vision_encoder=False,
-                            include_param_tracking=False,
+                            include_param_tracking=arch=="moss_image",
                             include_reference_images=False,
                             include_priority_training=arch=="moss_image",
                             include_concept_order=arch=="moss_image",

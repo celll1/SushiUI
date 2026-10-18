@@ -15974,8 +15974,8 @@ class BaseTrainer(ABC):
         vision_encoder_path: Optional[str] = None,
         vision_encoder_lr: Optional[float] = None,
         gradient_routing_ve: bool = False,
-        param_tracking: bool = False,
-        param_tracking_interval: int = 100,
+        param_tracking: bool = _TRAINING_DEFAULTS["param_tracking"],
+        param_tracking_interval: int = _TRAINING_DEFAULTS["param_tracking_interval"],
         priority_training: Optional[Dict] = None,
         concept_batch_order: Optional[Dict] = None,
         resume_dataset_change_policy: str = _TRAINING_DEFAULTS["resume_dataset_change_policy"],
@@ -16029,6 +16029,7 @@ class BaseTrainer(ABC):
         if getattr(self,'is_moss_image',False):
             from core.models.moss_image.training_options import preflight_trainer
             preflight_trainer(self,gradient_accumulation_steps=gradient_accumulation_steps,
+                param_tracking=param_tracking,param_tracking_interval=param_tracking_interval,
                 latent_encoding_mode=latent_encoding_mode,
                 debug_latents=debug_latents,debug_latents_every=debug_latents_every,
                 convergence_diagnostics_interval=convergence_diagnostics_interval,sample_steps=sample_steps,crop_decode_loss_enable=crop_decode_loss_enable,
@@ -17696,23 +17697,31 @@ class BaseTrainer(ABC):
 
         self._param_tracker: Optional[ParameterChangeTracker] = None
         if param_tracking:
-            tracked_components: Dict[str, torch.nn.Module] = {}
-            if getattr(self, 'unet', None) is not None:
-                tracked_components['unet'] = self.unet
-            elif getattr(self, 'transformer', None) is not None:
-                tracked_components['unet'] = self.transformer  # flux2 / zimage
-            if getattr(self, 'text_encoder', None) is not None:
-                tracked_components['te1'] = self.text_encoder
-            if getattr(self, 'text_encoder_2', None) is not None:
-                tracked_components['te2'] = self.text_encoder_2
-            if (getattr(self, '_train_vision_encoder', False)
-                    and getattr(self, 'vision_encoder', None) is not None):
-                tracked_components['ve'] = self.vision_encoder
+            if self.is_moss_image:
+                from core.models.moss_image.parameter_tracking import components as tracking_components
+                tracked_components=tracking_components(self)
+            else:
+                tracked_components: Dict[str, torch.nn.Module] = {}
+                if getattr(self, 'unet', None) is not None:
+                    tracked_components['unet'] = self.unet
+                elif getattr(self, 'transformer', None) is not None:
+                    tracked_components['unet'] = self.transformer  # flux2 / zimage
+                if getattr(self, 'text_encoder', None) is not None:
+                    tracked_components['te1'] = self.text_encoder
+                if getattr(self, 'text_encoder_2', None) is not None:
+                    tracked_components['te2'] = self.text_encoder_2
+                if (getattr(self, '_train_vision_encoder', False)
+                        and getattr(self, 'vision_encoder', None) is not None):
+                    tracked_components['ve'] = self.vision_encoder
             if tracked_components:
                 print(f"{self.log_prefix} [ParamTracker] Initializing "
                       f"(interval={param_tracking_interval} steps, "
                       f"components={list(tracked_components.keys())})...")
-                self._param_tracker = ParameterChangeTracker(
+                tracker_type=ParameterChangeTracker
+                if self.is_moss_image:
+                    from core.models.moss_image.parameter_tracking import MossParameterChangeTracker
+                    tracker_type=MossParameterChangeTracker
+                self._param_tracker = tracker_type(
                     tracked_components, interval=param_tracking_interval
                 )
             else:
@@ -21398,7 +21407,11 @@ class BaseTrainer(ABC):
 
                             # Parameter change tracking (B: update norm, C: cumulative drift)
                             if self._param_tracker is not None:
-                                pt = self._param_tracker.compute(global_step)
+                                if self.is_moss_image:
+                                    from core.models.moss_image.parameter_tracking import measure as measure_parameters
+                                    pt=measure_parameters(self,updated=bool(_weights_updated or self.use_fused_backward or self.fused_optimizer_groups is not None))
+                                else:
+                                    pt = self._param_tracker.compute(global_step)
                                 if pt is not None:
                                     un = pt['update_norm']
                                     cd = pt['cumulative_drift']

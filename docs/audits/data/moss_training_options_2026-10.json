@@ -7,7 +7,7 @@
     "shared_or_request": 45,
     "conditional_concept_order": 16,
     "conditional_optimizer_numeric": 5,
-    "shared_unexhausted": 43,
+    "shared_unexhausted": 41,
     "conditional_learning_rates": 12,
     "conditional_ema": 4,
     "conditional_adapter": 3,
@@ -47,6 +47,7 @@
     "conditional_regularization": 8,
     "conditional_vae_swap": 7,
     "conditional_local_refiner": 6,
+    "conditional_parameter_tracking": 2,
     "conditional_control": 5,
     "conditional_control_preprocessing": 2,
     "conditional_outpaint": 12,
@@ -65,7 +66,7 @@
         "backend/core/models/moss_image/control_text.py:148",
         "backend/core/models/moss_image/full_text.py:88",
         "backend/core/models/moss_image/text_adapters.py:62",
-        "backend/core/models/moss_image/training_options.py:291",
+        "backend/core/models/moss_image/training_options.py:293",
         "backend/core/models/moss_image/training_sampling.py:49",
         "backend/core/models/moss_image/training_sampling.py:53",
         "backend/core/models/moss_image/training_sampling.py:57",
@@ -108,9 +109,9 @@
       "status": "shared_or_request",
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:134",
-        "backend/core/models/moss_image/training_options.py:143",
-        "backend/core/models/moss_image/training_options.py:82"
+        "backend/core/models/moss_image/training_options.py:136",
+        "backend/core/models/moss_image/training_options.py:145",
+        "backend/core/models/moss_image/training_options.py:84"
       ]
     },
     {
@@ -133,7 +134,7 @@
         "backend/core/training/base_trainer.py:730",
         "backend/core/training/base_trainer.py:755",
         "backend/core/training/train_runner.py:1516",
-        "backend/core/training/train_runner.py:5113",
+        "backend/core/training/train_runner.py:5116",
         "backend/core/training/training_config.py:1564",
         "backend/core/training/training_config.py:1595",
         "backend/core/training/training_config.py:48"
@@ -166,7 +167,7 @@
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_debug.py:67",
-        "backend/core/training/base_trainer.py:16190",
+        "backend/core/training/base_trainer.py:16191",
         "backend/core/training/train_runner.py:1328",
         "backend/core/training/train_runner.py:291",
         "backend/core/training/train_runner.py:3712",
@@ -193,11 +194,11 @@
         "backend/core/models/moss_image/relora_accumulation.py:35",
         "backend/core/models/moss_image/relora_accumulation.py:36",
         "backend/core/models/moss_image/relora_accumulation.py:7",
-        "backend/core/models/moss_image/training_options.py:131",
-        "backend/core/models/moss_image/training_options.py:183",
-        "backend/core/models/moss_image/training_options.py:189",
-        "backend/core/training/base_trainer.py:17391",
-        "backend/core/training/base_trainer.py:17420",
+        "backend/core/models/moss_image/training_options.py:133",
+        "backend/core/models/moss_image/training_options.py:185",
+        "backend/core/models/moss_image/training_options.py:191",
+        "backend/core/training/base_trainer.py:17392",
+        "backend/core/training/base_trainer.py:17421",
         "backend/core/training/base_trainer.py:5526",
         "backend/core/training/train_runner.py:1510",
         "backend/core/training/train_runner.py:3794",
@@ -228,15 +229,15 @@
         "backend/core/models/moss_image/partition.py:123",
         "backend/core/models/moss_image/partition.py:185",
         "backend/core/training/base_trainer.py:14197",
-        "backend/core/training/base_trainer.py:16190",
-        "backend/core/training/base_trainer.py:17438",
-        "backend/core/training/base_trainer.py:17441",
-        "backend/core/training/base_trainer.py:17463",
-        "backend/core/training/base_trainer.py:17469",
-        "backend/core/training/base_trainer.py:17471",
-        "backend/core/training/base_trainer.py:21520",
-        "backend/core/training/base_trainer.py:21647",
-        "backend/core/training/base_trainer.py:21715",
+        "backend/core/training/base_trainer.py:16191",
+        "backend/core/training/base_trainer.py:17439",
+        "backend/core/training/base_trainer.py:17442",
+        "backend/core/training/base_trainer.py:17464",
+        "backend/core/training/base_trainer.py:17470",
+        "backend/core/training/base_trainer.py:17472",
+        "backend/core/training/base_trainer.py:21533",
+        "backend/core/training/base_trainer.py:21660",
+        "backend/core/training/base_trainer.py:21728",
         "backend/core/training/base_trainer.py:3142",
         "backend/core/training/train_runner.py:3008",
         "backend/core/training/train_runner.py:3723",
@@ -271,8 +272,8 @@
       "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority and non-image data refused. Online concept ordering supports recorded crop or ordinary max/random/no-bucket geometry and combined pools; see MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md; shared classification/replay/multiplier plans bind canonical identities and resolved captions through moved-folder replay. See MOSS_IMAGE_ONLINE_CONCEPT_2026_10.md. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum now supports deterministic max/random bucket geometry or no-bucket area fits, phase-aware disk/swap cache and exact counts; see MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md. Disk latents retain the shared center-crop policy. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/online_concept.py:9",
-        "backend/core/models/moss_image/training_options.py:55",
-        "backend/core/training/base_trainer.py:16162",
+        "backend/core/models/moss_image/training_options.py:57",
+        "backend/core/training/base_trainer.py:16163",
         "backend/core/training/train_runner.py:1695",
         "backend/core/training/train_runner.py:3026",
         "backend/core/training/train_runner.py:3029",
@@ -289,8 +290,8 @@
       "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority and non-image data refused. Online concept ordering supports recorded crop or ordinary max/random/no-bucket geometry and combined pools; see MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md; shared classification/replay/multiplier plans bind canonical identities and resolved captions through moved-folder replay. See MOSS_IMAGE_ONLINE_CONCEPT_2026_10.md. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum now supports deterministic max/random bucket geometry or no-bucket area fits, phase-aware disk/swap cache and exact counts; see MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md. Disk latents retain the shared center-crop policy. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/online_concept.py:9",
-        "backend/core/models/moss_image/training_options.py:55",
-        "backend/core/training/base_trainer.py:16162",
+        "backend/core/models/moss_image/training_options.py:57",
+        "backend/core/training/base_trainer.py:16163",
         "backend/core/training/train_runner.py:1695",
         "backend/core/training/train_runner.py:3026",
         "backend/core/training/train_runner.py:3029",
@@ -307,8 +308,8 @@
       "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority and non-image data refused. Online concept ordering supports recorded crop or ordinary max/random/no-bucket geometry and combined pools; see MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md; shared classification/replay/multiplier plans bind canonical identities and resolved captions through moved-folder replay. See MOSS_IMAGE_ONLINE_CONCEPT_2026_10.md. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum now supports deterministic max/random bucket geometry or no-bucket area fits, phase-aware disk/swap cache and exact counts; see MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md. Disk latents retain the shared center-crop policy. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/online_concept.py:9",
-        "backend/core/models/moss_image/training_options.py:55",
-        "backend/core/training/base_trainer.py:16162",
+        "backend/core/models/moss_image/training_options.py:57",
+        "backend/core/training/base_trainer.py:16163",
         "backend/core/training/train_runner.py:1695",
         "backend/core/training/train_runner.py:3026",
         "backend/core/training/train_runner.py:3029",
@@ -325,8 +326,8 @@
       "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority and non-image data refused. Online concept ordering supports recorded crop or ordinary max/random/no-bucket geometry and combined pools; see MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md; shared classification/replay/multiplier plans bind canonical identities and resolved captions through moved-folder replay. See MOSS_IMAGE_ONLINE_CONCEPT_2026_10.md. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum now supports deterministic max/random bucket geometry or no-bucket area fits, phase-aware disk/swap cache and exact counts; see MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md. Disk latents retain the shared center-crop policy. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/online_concept.py:9",
-        "backend/core/models/moss_image/training_options.py:55",
-        "backend/core/training/base_trainer.py:16162",
+        "backend/core/models/moss_image/training_options.py:57",
+        "backend/core/training/base_trainer.py:16163",
         "backend/core/training/train_runner.py:1695",
         "backend/core/training/train_runner.py:3026",
         "backend/core/training/train_runner.py:3029",
@@ -343,8 +344,8 @@
       "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority and non-image data refused. Online concept ordering supports recorded crop or ordinary max/random/no-bucket geometry and combined pools; see MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md; shared classification/replay/multiplier plans bind canonical identities and resolved captions through moved-folder replay. See MOSS_IMAGE_ONLINE_CONCEPT_2026_10.md. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum now supports deterministic max/random bucket geometry or no-bucket area fits, phase-aware disk/swap cache and exact counts; see MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md. Disk latents retain the shared center-crop policy. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/online_concept.py:9",
-        "backend/core/models/moss_image/training_options.py:55",
-        "backend/core/training/base_trainer.py:16162",
+        "backend/core/models/moss_image/training_options.py:57",
+        "backend/core/training/base_trainer.py:16163",
         "backend/core/training/train_runner.py:1695",
         "backend/core/training/train_runner.py:3026",
         "backend/core/training/train_runner.py:3029",
@@ -361,8 +362,8 @@
       "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority and non-image data refused. Online concept ordering supports recorded crop or ordinary max/random/no-bucket geometry and combined pools; see MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md; shared classification/replay/multiplier plans bind canonical identities and resolved captions through moved-folder replay. See MOSS_IMAGE_ONLINE_CONCEPT_2026_10.md. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum now supports deterministic max/random bucket geometry or no-bucket area fits, phase-aware disk/swap cache and exact counts; see MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md. Disk latents retain the shared center-crop policy. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/online_concept.py:9",
-        "backend/core/models/moss_image/training_options.py:55",
-        "backend/core/training/base_trainer.py:16162",
+        "backend/core/models/moss_image/training_options.py:57",
+        "backend/core/training/base_trainer.py:16163",
         "backend/core/training/train_runner.py:1695",
         "backend/core/training/train_runner.py:3026",
         "backend/core/training/train_runner.py:3029",
@@ -379,8 +380,8 @@
       "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority and non-image data refused. Online concept ordering supports recorded crop or ordinary max/random/no-bucket geometry and combined pools; see MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md; shared classification/replay/multiplier plans bind canonical identities and resolved captions through moved-folder replay. See MOSS_IMAGE_ONLINE_CONCEPT_2026_10.md. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum now supports deterministic max/random bucket geometry or no-bucket area fits, phase-aware disk/swap cache and exact counts; see MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md. Disk latents retain the shared center-crop policy. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/online_concept.py:9",
-        "backend/core/models/moss_image/training_options.py:55",
-        "backend/core/training/base_trainer.py:16162",
+        "backend/core/models/moss_image/training_options.py:57",
+        "backend/core/training/base_trainer.py:16163",
         "backend/core/training/train_runner.py:1695",
         "backend/core/training/train_runner.py:3026",
         "backend/core/training/train_runner.py:3029",
@@ -397,8 +398,8 @@
       "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority and non-image data refused. Online concept ordering supports recorded crop or ordinary max/random/no-bucket geometry and combined pools; see MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md; shared classification/replay/multiplier plans bind canonical identities and resolved captions through moved-folder replay. See MOSS_IMAGE_ONLINE_CONCEPT_2026_10.md. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum now supports deterministic max/random bucket geometry or no-bucket area fits, phase-aware disk/swap cache and exact counts; see MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md. Disk latents retain the shared center-crop policy. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/online_concept.py:9",
-        "backend/core/models/moss_image/training_options.py:55",
-        "backend/core/training/base_trainer.py:16162",
+        "backend/core/models/moss_image/training_options.py:57",
+        "backend/core/training/base_trainer.py:16163",
         "backend/core/training/train_runner.py:1695",
         "backend/core/training/train_runner.py:3026",
         "backend/core/training/train_runner.py:3029",
@@ -415,8 +416,8 @@
       "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority and non-image data refused. Online concept ordering supports recorded crop or ordinary max/random/no-bucket geometry and combined pools; see MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md; shared classification/replay/multiplier plans bind canonical identities and resolved captions through moved-folder replay. See MOSS_IMAGE_ONLINE_CONCEPT_2026_10.md. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum now supports deterministic max/random bucket geometry or no-bucket area fits, phase-aware disk/swap cache and exact counts; see MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md. Disk latents retain the shared center-crop policy. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/online_concept.py:9",
-        "backend/core/models/moss_image/training_options.py:55",
-        "backend/core/training/base_trainer.py:16162",
+        "backend/core/models/moss_image/training_options.py:57",
+        "backend/core/training/base_trainer.py:16163",
         "backend/core/training/train_runner.py:1695",
         "backend/core/training/train_runner.py:3026",
         "backend/core/training/train_runner.py:3029",
@@ -433,8 +434,8 @@
       "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority and non-image data refused. Online concept ordering supports recorded crop or ordinary max/random/no-bucket geometry and combined pools; see MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md; shared classification/replay/multiplier plans bind canonical identities and resolved captions through moved-folder replay. See MOSS_IMAGE_ONLINE_CONCEPT_2026_10.md. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum now supports deterministic max/random bucket geometry or no-bucket area fits, phase-aware disk/swap cache and exact counts; see MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md. Disk latents retain the shared center-crop policy. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/online_concept.py:9",
-        "backend/core/models/moss_image/training_options.py:55",
-        "backend/core/training/base_trainer.py:16162",
+        "backend/core/models/moss_image/training_options.py:57",
+        "backend/core/training/base_trainer.py:16163",
         "backend/core/training/train_runner.py:1695",
         "backend/core/training/train_runner.py:3026",
         "backend/core/training/train_runner.py:3029",
@@ -451,8 +452,8 @@
       "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority and non-image data refused. Online concept ordering supports recorded crop or ordinary max/random/no-bucket geometry and combined pools; see MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md; shared classification/replay/multiplier plans bind canonical identities and resolved captions through moved-folder replay. See MOSS_IMAGE_ONLINE_CONCEPT_2026_10.md. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum now supports deterministic max/random bucket geometry or no-bucket area fits, phase-aware disk/swap cache and exact counts; see MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md. Disk latents retain the shared center-crop policy. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/online_concept.py:9",
-        "backend/core/models/moss_image/training_options.py:55",
-        "backend/core/training/base_trainer.py:16162",
+        "backend/core/models/moss_image/training_options.py:57",
+        "backend/core/training/base_trainer.py:16163",
         "backend/core/training/train_runner.py:1695",
         "backend/core/training/train_runner.py:3026",
         "backend/core/training/train_runner.py:3029",
@@ -469,8 +470,8 @@
       "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority and non-image data refused. Online concept ordering supports recorded crop or ordinary max/random/no-bucket geometry and combined pools; see MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md; shared classification/replay/multiplier plans bind canonical identities and resolved captions through moved-folder replay. See MOSS_IMAGE_ONLINE_CONCEPT_2026_10.md. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum now supports deterministic max/random bucket geometry or no-bucket area fits, phase-aware disk/swap cache and exact counts; see MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md. Disk latents retain the shared center-crop policy. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/online_concept.py:9",
-        "backend/core/models/moss_image/training_options.py:55",
-        "backend/core/training/base_trainer.py:16162",
+        "backend/core/models/moss_image/training_options.py:57",
+        "backend/core/training/base_trainer.py:16163",
         "backend/core/training/train_runner.py:1695",
         "backend/core/training/train_runner.py:3026",
         "backend/core/training/train_runner.py:3029",
@@ -487,8 +488,8 @@
       "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority and non-image data refused. Online concept ordering supports recorded crop or ordinary max/random/no-bucket geometry and combined pools; see MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md; shared classification/replay/multiplier plans bind canonical identities and resolved captions through moved-folder replay. See MOSS_IMAGE_ONLINE_CONCEPT_2026_10.md. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum now supports deterministic max/random bucket geometry or no-bucket area fits, phase-aware disk/swap cache and exact counts; see MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md. Disk latents retain the shared center-crop policy. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/online_concept.py:9",
-        "backend/core/models/moss_image/training_options.py:55",
-        "backend/core/training/base_trainer.py:16162",
+        "backend/core/models/moss_image/training_options.py:57",
+        "backend/core/training/base_trainer.py:16163",
         "backend/core/training/train_runner.py:1695",
         "backend/core/training/train_runner.py:3026",
         "backend/core/training/train_runner.py:3029",
@@ -505,8 +506,8 @@
       "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority and non-image data refused. Online concept ordering supports recorded crop or ordinary max/random/no-bucket geometry and combined pools; see MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md; shared classification/replay/multiplier plans bind canonical identities and resolved captions through moved-folder replay. See MOSS_IMAGE_ONLINE_CONCEPT_2026_10.md. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum now supports deterministic max/random bucket geometry or no-bucket area fits, phase-aware disk/swap cache and exact counts; see MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md. Disk latents retain the shared center-crop policy. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/online_concept.py:9",
-        "backend/core/models/moss_image/training_options.py:55",
-        "backend/core/training/base_trainer.py:16162",
+        "backend/core/models/moss_image/training_options.py:57",
+        "backend/core/training/base_trainer.py:16163",
         "backend/core/training/train_runner.py:1695",
         "backend/core/training/train_runner.py:3026",
         "backend/core/training/train_runner.py:3029",
@@ -523,8 +524,8 @@
       "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority and non-image data refused. Online concept ordering supports recorded crop or ordinary max/random/no-bucket geometry and combined pools; see MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md; shared classification/replay/multiplier plans bind canonical identities and resolved captions through moved-folder replay. See MOSS_IMAGE_ONLINE_CONCEPT_2026_10.md. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum now supports deterministic max/random bucket geometry or no-bucket area fits, phase-aware disk/swap cache and exact counts; see MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md. Disk latents retain the shared center-crop policy. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/online_concept.py:9",
-        "backend/core/models/moss_image/training_options.py:55",
-        "backend/core/training/base_trainer.py:16162",
+        "backend/core/models/moss_image/training_options.py:57",
+        "backend/core/training/base_trainer.py:16163",
         "backend/core/training/train_runner.py:1695",
         "backend/core/training/train_runner.py:3026",
         "backend/core/training/train_runner.py:3029",
@@ -541,8 +542,8 @@
       "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority and non-image data refused. Online concept ordering supports recorded crop or ordinary max/random/no-bucket geometry and combined pools; see MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md; shared classification/replay/multiplier plans bind canonical identities and resolved captions through moved-folder replay. See MOSS_IMAGE_ONLINE_CONCEPT_2026_10.md. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum now supports deterministic max/random bucket geometry or no-bucket area fits, phase-aware disk/swap cache and exact counts; see MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md. Disk latents retain the shared center-crop policy. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/online_concept.py:9",
-        "backend/core/models/moss_image/training_options.py:55",
-        "backend/core/training/base_trainer.py:16162",
+        "backend/core/models/moss_image/training_options.py:57",
+        "backend/core/training/base_trainer.py:16163",
         "backend/core/training/train_runner.py:1695",
         "backend/core/training/train_runner.py:3026",
         "backend/core/training/train_runner.py:3029",
@@ -623,10 +624,10 @@
       "status": "conditional_learning_rates",
       "assessment": "MOSS Full/LoRA/Control actual update rates match independent nine-schedule/depth oracles; ReLoRA retains its merge restart curve and explicitly ignores per-group replacement. Component fallback and explicit-zero behavior, packed U-Net/global-summary/live-Qwen pending continuation, and component-preserving grouped Control are CPU exercised. Native Control blocks now share matching DiT depths; the shared encoder remains unscaled. Active Control depth policy/factor bind exact continuation and older unmapped states refuse. Public create/edit/YAML and schema-owned LR UI defaults/drafts are checked. The form rejects incomplete base/component rates, preserves overrides on default arrival, exposes MOSS caption/Control schedules and detailed controls for component overrides, and draws deduplicated server-sampled component curves with stale-response guards; see MOSS_IMAGE_LR_UI_2026_10.md. GPU numerics/quality and remaining optimizer/runtime-command cross-products pending; see MOSS_IMAGE_LEARNING_RATES_2026_10.md.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:22724",
-        "backend/core/training/base_trainer.py:22773",
-        "backend/core/training/base_trainer.py:22839",
-        "backend/core/training/base_trainer.py:22946",
+        "backend/core/training/base_trainer.py:22737",
+        "backend/core/training/base_trainer.py:22786",
+        "backend/core/training/base_trainer.py:22852",
+        "backend/core/training/base_trainer.py:22959",
         "backend/core/training/training_config.py:1282",
         "backend/core/training/training_config.py:1565",
         "backend/core/training/training_config.py:1597",
@@ -784,7 +785,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/optimizer_groups.py:13",
         "backend/core/models/moss_image/partition_offload.py:16",
-        "backend/core/models/moss_image/training_options.py:182",
+        "backend/core/models/moss_image/training_options.py:184",
         "backend/core/training/base_trainer.py:8908",
         "backend/core/training/base_trainer.py:8922",
         "backend/core/training/base_trainer.py:9633",
@@ -840,12 +841,12 @@
         "backend/core/models/moss_image/partition_offload.py:14",
         "backend/core/models/moss_image/relora_optimizer_reset.py:46",
         "backend/core/models/moss_image/relora_optimizer_reset.py:60",
-        "backend/core/models/moss_image/training_options.py:184",
         "backend/core/models/moss_image/training_options.py:186",
+        "backend/core/models/moss_image/training_options.py:188",
         "backend/core/training/base_trainer.py:10463",
         "backend/core/training/base_trainer.py:1774",
         "backend/core/training/base_trainer.py:1782",
-        "backend/core/training/base_trainer.py:22160",
+        "backend/core/training/base_trainer.py:22173",
         "backend/core/training/base_trainer.py:3095",
         "backend/core/training/base_trainer.py:351",
         "backend/core/training/base_trainer.py:6345",
@@ -1052,7 +1053,7 @@
         "backend/core/models/moss_image/control_text.py:123",
         "backend/core/models/moss_image/control_text.py:166",
         "backend/core/models/moss_image/control_text.py:48",
-        "backend/core/models/moss_image/training_options.py:77",
+        "backend/core/models/moss_image/training_options.py:79",
         "backend/core/training/train_runner.py:1728",
         "backend/core/training/training_config.py:1151"
       ]
@@ -1067,7 +1068,7 @@
         "backend/core/models/moss_image/control_text.py:123",
         "backend/core/models/moss_image/control_text.py:166",
         "backend/core/models/moss_image/control_text.py:48",
-        "backend/core/models/moss_image/training_options.py:77",
+        "backend/core/models/moss_image/training_options.py:79",
         "backend/core/training/train_runner.py:1729",
         "backend/core/training/training_config.py:1152"
       ]
@@ -1080,8 +1081,8 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/control_text.py:12",
         "backend/core/models/moss_image/control_text.py:47",
-        "backend/core/models/moss_image/training_options.py:127",
-        "backend/core/models/moss_image/training_options.py:321",
+        "backend/core/models/moss_image/training_options.py:129",
+        "backend/core/models/moss_image/training_options.py:323",
         "backend/core/training/base_trainer.py:3067",
         "backend/core/training/train_runner.py:1727",
         "backend/core/training/train_runner.py:3496",
@@ -1104,8 +1105,8 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/control_text.py:13",
         "backend/core/models/moss_image/control_text.py:43",
-        "backend/core/models/moss_image/training_options.py:315",
-        "backend/core/models/moss_image/training_options.py:69",
+        "backend/core/models/moss_image/training_options.py:317",
+        "backend/core/models/moss_image/training_options.py:71",
         "backend/core/training/train_runner.py:1197",
         "backend/core/training/train_runner.py:1730",
         "backend/core/training/train_runner.py:3497",
@@ -1120,8 +1121,8 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/control_text.py:13",
         "backend/core/models/moss_image/control_text.py:45",
-        "backend/core/models/moss_image/training_options.py:317",
-        "backend/core/models/moss_image/training_options.py:70",
+        "backend/core/models/moss_image/training_options.py:319",
+        "backend/core/models/moss_image/training_options.py:72",
         "backend/core/training/train_runner.py:1202",
         "backend/core/training/train_runner.py:1732",
         "backend/core/training/train_runner.py:3498",
@@ -1136,8 +1137,8 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/control_text.py:13",
         "backend/core/models/moss_image/control_text.py:44",
-        "backend/core/models/moss_image/training_options.py:316",
-        "backend/core/models/moss_image/training_options.py:74",
+        "backend/core/models/moss_image/training_options.py:318",
+        "backend/core/models/moss_image/training_options.py:76",
         "backend/core/training/train_runner.py:1207",
         "backend/core/training/train_runner.py:1731",
         "backend/core/training/train_runner.py:3499",
@@ -1292,9 +1293,9 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:293",
+        "backend/core/models/moss_image/training_options.py:295",
         "backend/core/training/base_trainer.py:15913",
-        "backend/core/training/base_trainer.py:21514",
+        "backend/core/training/base_trainer.py:21527",
         "backend/core/training/train_runner.py:1723",
         "backend/core/training/train_runner.py:2986",
         "backend/core/training/train_runner.py:3679",
@@ -1329,7 +1330,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:16096",
+        "backend/core/training/base_trainer.py:16097",
         "backend/core/training/train_runner.py:2982",
         "backend/core/training/train_runner.py:2984",
         "backend/core/training/training_config.py:158"
@@ -1341,7 +1342,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:16096",
+        "backend/core/training/base_trainer.py:16097",
         "backend/core/training/train_runner.py:2982",
         "backend/core/training/train_runner.py:2984",
         "backend/core/training/training_config.py:158"
@@ -1353,7 +1354,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:16096",
+        "backend/core/training/base_trainer.py:16097",
         "backend/core/training/train_runner.py:2982",
         "backend/core/training/train_runner.py:2984",
         "backend/core/training/training_config.py:158"
@@ -1388,7 +1389,7 @@
         "backend/core/training/train_runner.py:3829",
         "backend/core/training/train_runner.py:4245",
         "backend/core/training/train_runner.py:4725",
-        "backend/core/training/train_runner.py:5069",
+        "backend/core/training/train_runner.py:5072",
         "backend/core/training/training_config.py:863",
         "backend/core/training/training_config.py:864"
       ]
@@ -1433,10 +1434,10 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:214",
+        "backend/core/models/moss_image/training_options.py:216",
         "backend/core/training/base_trainer.py:13712",
         "backend/core/training/base_trainer.py:15916",
-        "backend/core/training/base_trainer.py:21518",
+        "backend/core/training/base_trainer.py:21531",
         "backend/core/training/train_runner.py:2990",
         "backend/core/training/train_runner.py:3720",
         "backend/core/training/train_runner.py:4137",
@@ -1463,7 +1464,7 @@
       "status": "conditional_sampling",
       "assessment": "Native Euler/uniform preserved; Euler a, Heun, DPM++ 2M/SDE and UniPC plus native-snapped Karras/exponential. Preview sgm_uniform aliases native uniform. Per-image grids/counts are saved; RNG is isolated. Other algorithms remain pending.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:295",
+        "backend/core/models/moss_image/training_options.py:297",
         "backend/core/training/base_trainer.py:13716",
         "backend/core/training/base_trainer.py:13793",
         "backend/core/training/base_trainer.py:15920",
@@ -1476,7 +1477,7 @@
       "status": "conditional_sampling",
       "assessment": "Native Euler/uniform preserved; Euler a, Heun, DPM++ 2M/SDE and UniPC plus native-snapped Karras/exponential. Preview sgm_uniform aliases native uniform. Per-image grids/counts are saved; RNG is isolated. Other algorithms remain pending.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:295",
+        "backend/core/models/moss_image/training_options.py:297",
         "backend/core/training/base_trainer.py:13717",
         "backend/core/training/base_trainer.py:13794",
         "backend/core/training/base_trainer.py:15921",
@@ -1690,9 +1691,9 @@
       "status": "conditional_diagnostics",
       "assessment": "Five existing controls. Detached first-item packed snapshots and deferred FP32 codec previews; paired clean/noisy/text/Control state drives conditional Euler diagnostics, never unrelated preview references. Six metrics, three images and provenance receipts; interval crossings run at completed MNT batch boundaries independently of previews, depth uses sample_steps. RNG, modes, residency and mutable optimizer/gradients restored. CPU/CUDA oracles, failure/cancel checks, inherited codecs and eight mutable method/topology continuations; official packed SFT 512px two updates. Diagnostic timing/targets are explicit; no convergence or quality guarantee.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:207",
         "backend/core/models/moss_image/training_options.py:209",
         "backend/core/models/moss_image/training_options.py:211",
+        "backend/core/models/moss_image/training_options.py:213",
         "backend/core/training/base_trainer.py:15950",
         "backend/core/training/train_runner.py:3686",
         "backend/core/training/train_runner.py:4105",
@@ -1707,7 +1708,7 @@
       "status": "conditional_diagnostics",
       "assessment": "Five existing controls. Detached first-item packed snapshots and deferred FP32 codec previews; paired clean/noisy/text/Control state drives conditional Euler diagnostics, never unrelated preview references. Six metrics, three images and provenance receipts; interval crossings run at completed MNT batch boundaries independently of previews, depth uses sample_steps. RNG, modes, residency and mutable optimizer/gradients restored. CPU/CUDA oracles, failure/cancel checks, inherited codecs and eight mutable method/topology continuations; official packed SFT 512px two updates. Diagnostic timing/targets are explicit; no convergence or quality guarantee.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:209",
+        "backend/core/models/moss_image/training_options.py:211",
         "backend/core/training/base_trainer.py:15951",
         "backend/core/training/train_runner.py:3687",
         "backend/core/training/train_runner.py:4106",
@@ -1723,7 +1724,7 @@
       "assessment": "Five existing controls. Detached first-item packed snapshots and deferred FP32 codec previews; paired clean/noisy/text/Control state drives conditional Euler diagnostics, never unrelated preview references. Six metrics, three images and provenance receipts; interval crossings run at completed MNT batch boundaries independently of previews, depth uses sample_steps. RNG, modes, residency and mutable optimizer/gradients restored. CPU/CUDA oracles, failure/cancel checks, inherited codecs and eight mutable method/topology continuations; official packed SFT 512px two updates. Diagnostic timing/targets are explicit; no convergence or quality guarantee.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_debug.py:82",
-        "backend/core/models/moss_image/training_options.py:211",
+        "backend/core/models/moss_image/training_options.py:213",
         "backend/core/training/training_config.py:824",
         "backend/core/training/training_config.py:825"
       ]
@@ -1736,13 +1737,13 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/training_debug.py:12",
         "backend/core/models/moss_image/training_debug.py:131",
-        "backend/core/models/moss_image/training_options.py:207",
         "backend/core/models/moss_image/training_options.py:209",
-        "backend/core/models/moss_image/training_options.py:213",
+        "backend/core/models/moss_image/training_options.py:211",
+        "backend/core/models/moss_image/training_options.py:215",
         "backend/core/training/base_trainer.py:13872",
         "backend/core/training/base_trainer.py:14376",
         "backend/core/training/base_trainer.py:15952",
-        "backend/core/training/base_trainer.py:21770",
+        "backend/core/training/base_trainer.py:21783",
         "backend/core/training/train_runner.py:3688",
         "backend/core/training/train_runner.py:4107",
         "backend/core/training/train_runner.py:4584",
@@ -1757,7 +1758,7 @@
       "status": "conditional_diagnostics",
       "assessment": "Five existing controls. Detached first-item packed snapshots and deferred FP32 codec previews; paired clean/noisy/text/Control state drives conditional Euler diagnostics, never unrelated preview references. Six metrics, three images and provenance receipts; interval crossings run at completed MNT batch boundaries independently of previews, depth uses sample_steps. RNG, modes, residency and mutable optimizer/gradients restored. CPU/CUDA oracles, failure/cancel checks, inherited codecs and eight mutable method/topology continuations; official packed SFT 512px two updates. Diagnostic timing/targets are explicit; no convergence or quality guarantee.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:209",
+        "backend/core/models/moss_image/training_options.py:211",
         "backend/core/training/base_trainer.py:15953",
         "backend/core/training/train_runner.py:3689",
         "backend/core/training/train_runner.py:4108",
@@ -1773,7 +1774,7 @@
       "status": "conditional_crop_decode",
       "assessment": "All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Selected calibrated-codec epoch-crop/curriculum/REPA/MSE combinations are CPU verified; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Decoder may remain device-resident; quality/convergence and diagnostics are separate.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:337",
+        "backend/core/models/moss_image/training_options.py:339",
         "backend/core/training/base_trainer.py:5363",
         "backend/core/training/train_runner.py:3690",
         "backend/core/training/train_runner.py:4109",
@@ -1789,7 +1790,7 @@
       "status": "conditional_crop_decode",
       "assessment": "All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Selected calibrated-codec epoch-crop/curriculum/REPA/MSE combinations are CPU verified; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Decoder may remain device-resident; quality/convergence and diagnostics are separate.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:340",
+        "backend/core/models/moss_image/training_options.py:342",
         "backend/core/training/base_trainer.py:5362",
         "backend/core/training/train_runner.py:3691",
         "backend/core/training/train_runner.py:4110",
@@ -1805,7 +1806,7 @@
       "status": "conditional_crop_decode",
       "assessment": "All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Selected calibrated-codec epoch-crop/curriculum/REPA/MSE combinations are CPU verified; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Decoder may remain device-resident; quality/convergence and diagnostics are separate.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:343",
+        "backend/core/models/moss_image/training_options.py:345",
         "backend/core/training/train_runner.py:3692",
         "backend/core/training/train_runner.py:4111",
         "backend/core/training/train_runner.py:4588",
@@ -1820,7 +1821,7 @@
       "status": "conditional_crop_decode",
       "assessment": "All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Selected calibrated-codec epoch-crop/curriculum/REPA/MSE combinations are CPU verified; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Decoder may remain device-resident; quality/convergence and diagnostics are separate.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:343",
+        "backend/core/models/moss_image/training_options.py:345",
         "backend/core/training/train_runner.py:3693",
         "backend/core/training/train_runner.py:4112",
         "backend/core/training/train_runner.py:4589",
@@ -1835,7 +1836,7 @@
       "status": "conditional_crop_decode",
       "assessment": "All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Selected calibrated-codec epoch-crop/curriculum/REPA/MSE combinations are CPU verified; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Decoder may remain device-resident; quality/convergence and diagnostics are separate.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:346",
+        "backend/core/models/moss_image/training_options.py:348",
         "backend/core/training/train_runner.py:3694",
         "backend/core/training/train_runner.py:4113",
         "backend/core/training/train_runner.py:4590",
@@ -1850,7 +1851,7 @@
       "status": "conditional_crop_decode",
       "assessment": "All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Selected calibrated-codec epoch-crop/curriculum/REPA/MSE combinations are CPU verified; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Decoder may remain device-resident; quality/convergence and diagnostics are separate.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:350",
+        "backend/core/models/moss_image/training_options.py:352",
         "backend/core/training/train_runner.py:3695",
         "backend/core/training/train_runner.py:4114",
         "backend/core/training/train_runner.py:4591",
@@ -1885,7 +1886,7 @@
       "assessment": "Ordinary max/random bucket selection or aligned area fit also supports journaled MOSS online concept pools without epoch crops. Original/selected dimensions and canonical source/caption/exposure/latent-window identities bind continuation and observed complete-epoch warmup totals. Resize, center-crop and random-crop pixel fitting are CPU bounded; paired/generated/outpaint Control uses source-canvas geometry, with encode-time random crop coordinates bound to saved latent windows. Random bucket selection remains a separate setting. See MOSS_IMAGE_DYNAMIC_CROP_2026_10.md. Other source/dtype/codec combinations and GPU quality remain unaccepted. See MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/crop_augmentation.py:45",
-        "backend/core/training/base_trainer.py:16088",
+        "backend/core/training/base_trainer.py:16089",
         "backend/core/training/train_runner.py:3699",
         "backend/core/training/train_runner.py:4118",
         "backend/core/training/train_runner.py:4595",
@@ -1910,8 +1911,8 @@
         "backend/core/models/moss_image/online_crop.py:223",
         "backend/core/models/moss_image/online_crop.py:49",
         "backend/core/models/moss_image/online_resolution.py:32",
-        "backend/core/models/moss_image/training_options.py:109",
-        "backend/core/training/base_trainer.py:16196",
+        "backend/core/models/moss_image/training_options.py:111",
+        "backend/core/training/base_trainer.py:16197",
         "backend/core/training/train_runner.py:3017",
         "backend/core/training/train_runner.py:3700",
         "backend/core/training/train_runner.py:4596",
@@ -1926,7 +1927,7 @@
       "assessment": "Ordinary max/random bucket selection or aligned area fit also supports journaled MOSS online concept pools without epoch crops. Original/selected dimensions and canonical source/caption/exposure/latent-window identities bind continuation and observed complete-epoch warmup totals. Resize, center-crop and random-crop pixel fitting are CPU bounded; paired/generated/outpaint Control uses source-canvas geometry, with encode-time random crop coordinates bound to saved latent windows. Random bucket selection remains a separate setting. See MOSS_IMAGE_DYNAMIC_CROP_2026_10.md. Other source/dtype/codec combinations and GPU quality remain unaccepted. See MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/crop_augmentation.py:46",
-        "backend/core/training/base_trainer.py:16197",
+        "backend/core/training/base_trainer.py:16198",
         "backend/core/training/train_runner.py:3017",
         "backend/core/training/train_runner.py:3701",
         "backend/core/training/train_runner.py:4597",
@@ -1950,8 +1951,8 @@
         "backend/core/models/moss_image/online_crop.py:33",
         "backend/core/models/moss_image/online_crop.py:34",
         "backend/core/models/moss_image/online_crop.py:48",
-        "backend/core/models/moss_image/training_options.py:109",
-        "backend/core/training/base_trainer.py:16446",
+        "backend/core/models/moss_image/training_options.py:111",
+        "backend/core/training/base_trainer.py:16447",
         "backend/core/training/training_config.py:428",
         "backend/core/training/training_config.py:429"
       ]
@@ -2081,8 +2082,8 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/crop_augmentation.py:26",
         "backend/core/models/moss_image/crop_augmentation.py:7",
-        "backend/core/training/base_trainer.py:16455",
-        "backend/core/training/base_trainer.py:16460",
+        "backend/core/training/base_trainer.py:16456",
+        "backend/core/training/base_trainer.py:16461",
         "backend/core/training/training_config.py:440"
       ]
     },
@@ -2098,9 +2099,9 @@
         "backend/core/models/moss_image/owned_weights.py:8",
         "backend/core/models/moss_image/partition_global.py:25",
         "backend/core/models/moss_image/relora_materialization.py:14",
-        "backend/core/models/moss_image/training_options.py:222",
-        "backend/core/models/moss_image/training_options.py:283",
-        "backend/core/models/moss_image/training_options.py:90",
+        "backend/core/models/moss_image/training_options.py:224",
+        "backend/core/models/moss_image/training_options.py:285",
+        "backend/core/models/moss_image/training_options.py:92",
         "backend/core/training/base_trainer.py:7372",
         "backend/core/training/base_trainer.py:7381",
         "backend/core/training/base_trainer.py:7395",
@@ -2132,10 +2133,10 @@
         "backend/core/models/moss_image/relora.py:37",
         "backend/core/models/moss_image/relora_materialization.py:21",
         "backend/core/models/moss_image/topology_adapter.py:47",
-        "backend/core/models/moss_image/training_options.py:140",
-        "backend/core/models/moss_image/training_options.py:157",
-        "backend/core/models/moss_image/training_options.py:283",
-        "backend/core/models/moss_image/training_options.py:75",
+        "backend/core/models/moss_image/training_options.py:142",
+        "backend/core/models/moss_image/training_options.py:159",
+        "backend/core/models/moss_image/training_options.py:285",
+        "backend/core/models/moss_image/training_options.py:77",
         "backend/core/training/base_trainer.py:10989",
         "backend/core/training/base_trainer.py:11041",
         "backend/core/training/base_trainer.py:11100",
@@ -2169,7 +2170,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:287",
+        "backend/core/models/moss_image/training_options.py:289",
         "backend/core/training/base_trainer.py:7373",
         "backend/core/training/base_trainer.py:7383",
         "backend/core/training/base_trainer.py:7389",
@@ -2218,10 +2219,10 @@
         "backend/core/models/moss_image/relora_materialization.py:14",
         "backend/core/models/moss_image/text_adapters.py:109",
         "backend/core/models/moss_image/topology_adapter.py:61",
-        "backend/core/models/moss_image/training_options.py:113",
-        "backend/core/models/moss_image/training_options.py:283",
+        "backend/core/models/moss_image/training_options.py:115",
         "backend/core/models/moss_image/training_options.py:285",
-        "backend/core/models/moss_image/training_options.py:90",
+        "backend/core/models/moss_image/training_options.py:287",
+        "backend/core/models/moss_image/training_options.py:92",
         "backend/core/training/train_runner.py:1159",
         "backend/core/training/train_runner.py:1163",
         "backend/core/training/train_runner.py:1164",
@@ -2234,7 +2235,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:287",
+        "backend/core/models/moss_image/training_options.py:289",
         "backend/core/training/training_config.py:377"
       ]
     },
@@ -2247,9 +2248,9 @@
         "backend/core/models/moss_image/full_text.py:112",
         "backend/core/models/moss_image/owned_weights.py:48",
         "backend/core/models/moss_image/relora_materialization.py:9",
-        "backend/core/models/moss_image/training_options.py:137",
-        "backend/core/models/moss_image/training_options.py:154",
-        "backend/core/models/moss_image/training_options.py:281",
+        "backend/core/models/moss_image/training_options.py:139",
+        "backend/core/models/moss_image/training_options.py:156",
+        "backend/core/models/moss_image/training_options.py:283",
         "backend/core/training/ops/moss_image_ops.py:166",
         "backend/core/training/training_config.py:378",
         "backend/core/training/training_config.py:379"
@@ -2261,7 +2262,7 @@
       "status": "conditional_training_export",
       "assessment": "Full-only CPU inference export after normal completion or manual stopped/completed-run API; source checkpoint/optimizer state retained. Eligible DiT/caption Linears become ConvRot; packed frozen layers, bundled Qwen/VAE, U-Net/provenance/codec metadata and component locators preserved. Single/sharded input/output, strict marker/shape/completeness checks and atomic replacement rollback verified. Refiner exports use declared decoded-weight inference; packed refiner training still requires explicit Full materialization. Official-size throughput/quality and owner UI acceptance remain pending.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:236",
+        "backend/core/models/moss_image/training_options.py:238",
         "backend/core/training/train_runner.py:4735",
         "backend/core/training/training_config.py:380",
         "backend/core/training/training_config.py:381"
@@ -2285,8 +2286,8 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17570",
-        "backend/core/training/base_trainer.py:17592",
+        "backend/core/training/base_trainer.py:17571",
+        "backend/core/training/base_trainer.py:17593",
         "backend/core/training/train_runner.py:1378",
         "backend/core/training/train_runner.py:1495",
         "backend/core/training/training_config.py:622"
@@ -2298,7 +2299,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17574",
+        "backend/core/training/base_trainer.py:17575",
         "backend/core/training/train_runner.py:1412",
         "backend/core/training/train_runner.py:1415",
         "backend/core/training/train_runner.py:1422",
@@ -2328,7 +2329,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17578",
+        "backend/core/training/base_trainer.py:17579",
         "backend/core/training/train_runner.py:1418",
         "backend/core/training/train_runner.py:1446",
         "backend/core/training/train_runner.py:1457",
@@ -2386,7 +2387,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:18623",
+        "backend/core/training/base_trainer.py:18632",
         "backend/core/training/train_runner.py:1573",
         "backend/core/training/train_runner.py:1584",
         "backend/core/training/training_config.py:628"
@@ -2398,7 +2399,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:18631",
+        "backend/core/training/base_trainer.py:18640",
         "backend/core/training/train_runner.py:1575",
         "backend/core/training/train_runner.py:1585",
         "backend/core/training/training_config.py:629"
@@ -2410,7 +2411,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:18649",
+        "backend/core/training/base_trainer.py:18658",
         "backend/core/training/train_runner.py:1581",
         "backend/core/training/train_runner.py:1586",
         "backend/core/training/training_config.py:629"
@@ -2559,7 +2560,7 @@
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
         "backend/core/models/moss_image/convrot_training.py:24",
-        "backend/core/models/moss_image/training_options.py:127",
+        "backend/core/models/moss_image/training_options.py:129",
         "backend/core/training/base_trainer.py:10337",
         "backend/core/training/train_runner.py:1725",
         "backend/core/training/training_config.py:1157",
@@ -2574,7 +2575,7 @@
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
         "backend/core/models/moss_image/convrot_training.py:24",
-        "backend/core/models/moss_image/training_options.py:125",
+        "backend/core/models/moss_image/training_options.py:127",
         "backend/core/training/base_trainer.py:14479",
         "backend/core/training/base_trainer.py:14505",
         "backend/core/training/base_trainer.py:3570",
@@ -2615,7 +2616,7 @@
       "assessment": "Full native and swapped codecs support embedded payloads or external locators. Native FLUX.2 bundles preserve FP32/BN identity and restore single/sharded artifacts without the original VAE directory; TE remains external. LoRA/ReLoRA/Control do not embed codecs.",
       "consumer_candidates": [
         "backend/core/models/moss_image/local_refiner.py:274",
-        "backend/core/models/moss_image/training_options.py:152",
+        "backend/core/models/moss_image/training_options.py:154",
         "backend/core/training/base_trainer.py:3107",
         "backend/core/training/train_runner.py:1961",
         "backend/core/training/train_runner.py:1968",
@@ -2628,7 +2629,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:127",
+        "backend/core/models/moss_image/training_options.py:129",
         "backend/core/training/train_runner.py:3444",
         "backend/core/training/train_runner.py:3883",
         "backend/core/training/train_runner.py:4317",
@@ -2643,7 +2644,7 @@
       "assessment": "Common dense conduit: native/Flash/TQ backward; Sage training and structural SLA refused. Actual CUDA FP16/BF16 native/gated/parent checkpoint off/on tested; quantized output/gradient differences are measured, not quality acceptance.",
       "consumer_candidates": [
         "backend/core/models/moss_image/attention.py:9",
-        "backend/core/models/moss_image/training_options.py:235",
+        "backend/core/models/moss_image/training_options.py:237",
         "backend/core/training/train_runner.py:3449",
         "backend/core/training/train_runner.py:3888",
         "backend/core/training/train_runner.py:4322",
@@ -2711,7 +2712,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:57",
+        "backend/core/models/moss_image/training_options.py:59",
         "backend/core/training/train_runner.py:1587",
         "backend/core/training/train_runner.py:1697",
         "backend/core/training/train_runner.py:1707",
@@ -2758,7 +2759,7 @@
         "backend/core/models/moss_image/concept_resolution.py:51",
         "backend/core/models/moss_image/disk_latents.py:13",
         "backend/core/models/moss_image/online_crop.py:231",
-        "backend/core/models/moss_image/training_options.py:109",
+        "backend/core/models/moss_image/training_options.py:111",
         "backend/core/training/train_runner.py:3740",
         "backend/core/training/train_runner.py:4155",
         "backend/core/training/train_runner.py:4636",
@@ -2795,9 +2796,9 @@
         "backend/core/models/moss_image/partition_offload.py:12",
         "backend/core/models/moss_image/training_compile.py:14",
         "backend/core/models/moss_image/training_depth.py:60",
-        "backend/core/models/moss_image/training_options.py:123",
-        "backend/core/models/moss_image/training_options.py:168",
-        "backend/core/models/moss_image/training_options.py:174",
+        "backend/core/models/moss_image/training_options.py:125",
+        "backend/core/models/moss_image/training_options.py:170",
+        "backend/core/models/moss_image/training_options.py:176",
         "backend/core/training/base_trainer.py:1491",
         "backend/core/training/base_trainer.py:15846",
         "backend/core/training/base_trainer.py:472",
@@ -2996,7 +2997,7 @@
         "backend/core/models/moss_image/partition_offload.py:12",
         "backend/core/models/moss_image/partition_offload.py:27",
         "backend/core/models/moss_image/partition_offload.py:42",
-        "backend/core/models/moss_image/training_options.py:178",
+        "backend/core/models/moss_image/training_options.py:180",
         "backend/core/training/base_trainer.py:2744",
         "backend/core/training/train_runner.py:433",
         "backend/core/training/train_runner.py:503",
@@ -3010,7 +3011,7 @@
       "assessment": "Legacy fused CUDA mutable joint-block transfers; checkpointing, fused-backward optimizer and GAS1 required. Native, parent, plain residual and learned hybrid grids; Full/LoRA/Control and native/parent FP32 ReLoRA. Hybrid corrections stay resident with GPU/CPU saved skips. Swapped tails always checkpoint. Pinned/ring1/2, packed LoRA, previews and continuation tested on tiny CUDA. EMA, gated teacher replay, compressed-skip replay and optimizer groups refused on the mutable path. A separate LoRA/Control H2D-only path keeps trainable leaves resident and permits conventional partition backward, accumulation and EMA; Full partitions additionally use CPU parameter/gradient masters and CPU-compatible AdamW/Adafactor; ReLoRA partitions keep factors resident and refresh CPU merges. Both use conventional accumulation, support gated/encoder replay and strict continuation; Full supports EMA. Full-frame Full/ReLoRA select these modes with AdamW, accumulation, EMA, depth transforms or a refiner; no new defaults. Host RAM and per-use gradient transfers increase. CPU simulation verifies numerical semantics but real CUDA transfer/throughput acceptance is pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/block_offload.py:105",
-        "backend/core/models/moss_image/training_options.py:191",
+        "backend/core/models/moss_image/training_options.py:193",
         "backend/core/training/base_trainer.py:2745",
         "backend/core/training/train_runner.py:495",
         "backend/core/training/train_runner.py:496",
@@ -3027,9 +3028,9 @@
         "backend/core/models/moss_image/optimizer_groups.py:73",
         "backend/core/models/moss_image/partition.py:125",
         "backend/core/models/moss_image/partition_offload.py:13",
-        "backend/core/models/moss_image/training_options.py:311",
-        "backend/core/models/moss_image/training_options.py:312",
-        "backend/core/models/moss_image/training_options.py:329",
+        "backend/core/models/moss_image/training_options.py:313",
+        "backend/core/models/moss_image/training_options.py:314",
+        "backend/core/models/moss_image/training_options.py:331",
         "backend/core/training/base_trainer.py:1492",
         "backend/core/training/base_trainer.py:1587",
         "backend/core/training/base_trainer.py:473",
@@ -3150,7 +3151,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/partition.py:142",
         "backend/core/models/moss_image/training_options.py:24",
-        "backend/core/models/moss_image/training_options.py:242",
+        "backend/core/models/moss_image/training_options.py:244",
         "backend/core/training/train_runner.py:1616",
         "backend/core/training/train_runner.py:1626",
         "backend/core/training/train_runner.py:1676",
@@ -3164,7 +3165,7 @@
       "status": "conditional_partition",
       "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. Native-grid residual/gated/hybrid U-Net partitions align cores, cover the shared hybrid convolution/interpolation context radius and outward-round halo to cumulative downsampling; coarse RoPE retains full-canvas coordinates and REPA cores stitch at the tapped physical scale. Independent all-parameter/input-gradient oracles, floating/packed all-method continuation, live Qwen and summary generation are CPU verified. Equipped spatial parent grids support integer and rational hidden ratios, root-transported full-canvas RoPE, token-local condition-copy resampling and physical REPA assembly. Their partition recipes bind parent geometry and halo policy. Original equipped parent IO remains frozen for LoRA/ReLoRA/Control. Calibrated target-native codecs support full-canvas input/noise estimation, aligned full-canvas summaries, codec-phase/parent/U-Net aligned tiles and finite output halo. Control crops use the actual external pixel stride. All four methods, native/ConvRot source, original summaries, exact continuation, BF16 and API/YAML are CPU verified. Full refiners support complete-canvas core assembly before one refiner call, retaining native/paired codecs, FP32 masters, all update modes, Qwen/EMA/REPA and strict continuation. Native flat TREAD/stochastic-depth/folded-BlockSkip use per-tile batch-shared plans decided outside checkpoint execution, preserving dropout RNG during replay. Full/LoRA/ReLoRA, calibrated flat codecs, global summaries, live Qwen, REPA and exact continuation are CPU verified. Full local refiners also compose with native flat depth plans in all three update modes; live Qwen/EMA, calibrated codecs, REPA and pending continuation are CPU verified. U-Net TREAD shares per-grid token plans, restores complete grids before structural operators and preserves current rotary rows; stochastic depth supports shared per-block masks across resolutions and teacher replay, including Full/LoRA/ReLoRA, global summaries, paired codecs and Full refiners. U-Net folded BlockSkip uses dense teacher values and identity joint-block surrogate gradients with live dense structural operators; Full partitions support CPU parameter/gradient masters with AdamW/Adafactor; ReLoRA supports merge-refreshed streamed bases. Both use conventional backward; LoRA/Control can select frozen H2D-only streaming with resident trainable leaves. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:248",
+        "backend/core/models/moss_image/training_options.py:250",
         "backend/core/training/train_runner.py:1603",
         "backend/core/training/train_runner.py:1614",
         "backend/core/training/train_runner.py:1677",
@@ -3179,11 +3180,11 @@
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
         "backend/core/models/moss_image/partition.py:127",
-        "backend/core/models/moss_image/training_options.py:111",
-        "backend/core/models/moss_image/training_options.py:129",
-        "backend/core/models/moss_image/training_options.py:197",
-        "backend/core/models/moss_image/training_options.py:255",
-        "backend/core/models/moss_image/training_options.py:99",
+        "backend/core/models/moss_image/training_options.py:101",
+        "backend/core/models/moss_image/training_options.py:113",
+        "backend/core/models/moss_image/training_options.py:131",
+        "backend/core/models/moss_image/training_options.py:199",
+        "backend/core/models/moss_image/training_options.py:257",
         "backend/core/models/moss_image/vae_alignment.py:135",
         "backend/core/training/train_runner.py:1738",
         "backend/core/training/training_config.py:519"
@@ -3196,8 +3197,8 @@
       "assessment": "Explicit Full checkpoint conversion between flat, residual/gated/hybrid and parent execution on native or calibrated codecs. Shared DiT Parameters, physical codec C/H/W and calibrated coefficients persist; compatible named optimizer moments, EMA cadence, live Qwen and REPA projector state resume. Source runtime/teacher/options remain strict. Missing state/names, unknown or different optimizer algorithms, partial GAS and pending gradients refuse. CPU learning, artifact generation/reload, ordinary continuation and API/YAML are verified; official-weight GPU and remaining combinations pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/partition.py:130",
-        "backend/core/models/moss_image/training_options.py:202",
-        "backend/core/models/moss_image/training_options.py:255",
+        "backend/core/models/moss_image/training_options.py:204",
+        "backend/core/models/moss_image/training_options.py:257",
         "backend/core/training/base_trainer.py:5567",
         "backend/core/training/ops/moss_image_ops.py:164",
         "backend/core/training/training_config.py:520"
@@ -3210,12 +3211,12 @@
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
         "backend/core/models/moss_image/partition.py:129",
-        "backend/core/models/moss_image/training_options.py:111",
-        "backend/core/models/moss_image/training_options.py:129",
-        "backend/core/models/moss_image/training_options.py:198",
+        "backend/core/models/moss_image/training_options.py:101",
+        "backend/core/models/moss_image/training_options.py:113",
+        "backend/core/models/moss_image/training_options.py:131",
         "backend/core/models/moss_image/training_options.py:200",
-        "backend/core/models/moss_image/training_options.py:255",
-        "backend/core/models/moss_image/training_options.py:99",
+        "backend/core/models/moss_image/training_options.py:202",
+        "backend/core/models/moss_image/training_options.py:257",
         "backend/core/models/moss_image/vae_alignment.py:129",
         "backend/core/models/moss_image/vae_alignment.py:138",
         "backend/core/training/ops/moss_image_ops.py:165",
@@ -3415,7 +3416,7 @@
       "status": "conditional_partition",
       "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. Native-grid residual/gated/hybrid U-Net partitions align cores, cover the shared hybrid convolution/interpolation context radius and outward-round halo to cumulative downsampling; coarse RoPE retains full-canvas coordinates and REPA cores stitch at the tapped physical scale. Independent all-parameter/input-gradient oracles, floating/packed all-method continuation, live Qwen and summary generation are CPU verified. Equipped spatial parent grids support integer and rational hidden ratios, root-transported full-canvas RoPE, token-local condition-copy resampling and physical REPA assembly. Their partition recipes bind parent geometry and halo policy. Original equipped parent IO remains frozen for LoRA/ReLoRA/Control. Calibrated target-native codecs support full-canvas input/noise estimation, aligned full-canvas summaries, codec-phase/parent/U-Net aligned tiles and finite output halo. Control crops use the actual external pixel stride. All four methods, native/ConvRot source, original summaries, exact continuation, BF16 and API/YAML are CPU verified. Full refiners support complete-canvas core assembly before one refiner call, retaining native/paired codecs, FP32 masters, all update modes, Qwen/EMA/REPA and strict continuation. Native flat TREAD/stochastic-depth/folded-BlockSkip use per-tile batch-shared plans decided outside checkpoint execution, preserving dropout RNG during replay. Full/LoRA/ReLoRA, calibrated flat codecs, global summaries, live Qwen, REPA and exact continuation are CPU verified. Full local refiners also compose with native flat depth plans in all three update modes; live Qwen/EMA, calibrated codecs, REPA and pending continuation are CPU verified. U-Net TREAD shares per-grid token plans, restores complete grids before structural operators and preserves current rotary rows; stochastic depth supports shared per-block masks across resolutions and teacher replay, including Full/LoRA/ReLoRA, global summaries, paired codecs and Full refiners. U-Net folded BlockSkip uses dense teacher values and identity joint-block surrogate gradients with live dense structural operators; Full partitions support CPU parameter/gradient masters with AdamW/Adafactor; ReLoRA supports merge-refreshed streamed bases. Both use conventional backward; LoRA/Control can select frozen H2D-only streaming with resident trainable leaves. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:248",
+        "backend/core/models/moss_image/training_options.py:250",
         "backend/core/training/train_runner.py:1605",
         "backend/core/training/training_config.py:528"
       ]
@@ -3437,7 +3438,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/attention.py:31",
         "backend/core/models/moss_image/attention.py:37",
-        "backend/core/models/moss_image/training_options.py:234",
+        "backend/core/models/moss_image/training_options.py:236",
         "backend/core/training/ops/moss_image_ops.py:214",
         "backend/core/training/training_config.py:576"
       ]
@@ -3651,7 +3652,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/cfg_null.py:31",
         "backend/core/models/moss_image/cfg_null.py:45",
-        "backend/core/training/base_trainer.py:16553",
+        "backend/core/training/base_trainer.py:16554",
         "backend/core/training/training_config.py:578"
       ]
     },
@@ -3767,7 +3768,7 @@
         "backend/core/models/moss_image/training_depth.py:265",
         "backend/core/models/moss_image/training_depth.py:298",
         "backend/core/models/moss_image/training_depth.py:71",
-        "backend/core/models/moss_image/training_options.py:164",
+        "backend/core/models/moss_image/training_options.py:166",
         "backend/core/training/base_trainer.py:2794",
         "backend/core/training/training_config.py:663"
       ]
@@ -3809,8 +3810,8 @@
       "assessment": "Online concept crop/ordinary geometry plans (MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md) use actual combined classification/exposure counts with signed batch deltas; see MOSS_IMAGE_ONLINE_CONCEPT_2026_10.md. Online epoch crops now use observed complete-epoch ordinary/injected counts with MNT, compact cumulative proof, forecast/reanchoring and pruned-history replay; see MOSS_IMAGE_ONLINE_CURRICULUM_2026_10.md. MOSS epoch crops use normal/warmup grids snapped to lcm(64, actual codec/U-Net alignment). Exact complete warmup-epoch counts include priority repetition and MNT. Effective options/grids/switch boundary bind continuation; disabled recipes stay unchanged. LoRA/Full/FP32 ReLoRA/Control, native/packed parent-hybrid, pre/post-switch pending continuation, priority and outpaint paths are CPU verified. Zero/no-effect settings, UI schema defaults and public API/YAML are covered. Concept ordering composes with epoch crops or ordinary max/random/no-bucket geometry through actual focus/background/replay/multiplier counts and early saved-seed planning; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md and MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md; Selected inherited calibrated-codec/REPA/MSE crop-objective combinations are CPU verified; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Dataset rebase/schedule extension, remaining combinations and GPU quality are unaccepted. See MOSS_IMAGE_CURRICULUM_CROP_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/curriculum_crop.py:8",
-        "backend/core/training/base_trainer.py:16177",
-        "backend/core/training/base_trainer.py:16685",
+        "backend/core/training/base_trainer.py:16178",
+        "backend/core/training/base_trainer.py:16686",
         "backend/core/training/training_config.py:669"
       ]
     },
@@ -3823,7 +3824,7 @@
         "backend/core/models/moss_image/curriculum_crop.py:8",
         "backend/core/models/moss_image/online_curriculum.py:13",
         "backend/core/models/moss_image/online_curriculum.py:22",
-        "backend/core/training/base_trainer.py:16686",
+        "backend/core/training/base_trainer.py:16687",
         "backend/core/training/training_config.py:670"
       ]
     },
@@ -3834,7 +3835,7 @@
       "assessment": "Online concept crop/ordinary geometry plans (MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md) use actual combined classification/exposure counts with signed batch deltas; see MOSS_IMAGE_ONLINE_CONCEPT_2026_10.md. Online epoch crops now use observed complete-epoch ordinary/injected counts with MNT, compact cumulative proof, forecast/reanchoring and pruned-history replay; see MOSS_IMAGE_ONLINE_CURRICULUM_2026_10.md. MOSS epoch crops use normal/warmup grids snapped to lcm(64, actual codec/U-Net alignment). Exact complete warmup-epoch counts include priority repetition and MNT. Effective options/grids/switch boundary bind continuation; disabled recipes stay unchanged. LoRA/Full/FP32 ReLoRA/Control, native/packed parent-hybrid, pre/post-switch pending continuation, priority and outpaint paths are CPU verified. Zero/no-effect settings, UI schema defaults and public API/YAML are covered. Concept ordering composes with epoch crops or ordinary max/random/no-bucket geometry through actual focus/background/replay/multiplier counts and early saved-seed planning; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md and MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md; Selected inherited calibrated-codec/REPA/MSE crop-objective combinations are CPU verified; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Dataset rebase/schedule extension, remaining combinations and GPU quality are unaccepted. See MOSS_IMAGE_CURRICULUM_CROP_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/curriculum_crop.py:8",
-        "backend/core/training/base_trainer.py:16687",
+        "backend/core/training/base_trainer.py:16688",
         "backend/core/training/training_config.py:671"
       ]
     },
@@ -3849,9 +3850,9 @@
         "backend/core/training/base_trainer.py:11186",
         "backend/core/training/base_trainer.py:11220",
         "backend/core/training/base_trainer.py:11236",
-        "backend/core/training/base_trainer.py:17392",
-        "backend/core/training/base_trainer.py:17435",
-        "backend/core/training/base_trainer.py:17652",
+        "backend/core/training/base_trainer.py:17393",
+        "backend/core/training/base_trainer.py:17436",
+        "backend/core/training/base_trainer.py:17653",
         "backend/core/training/base_trainer.py:5478",
         "backend/core/training/train_runner.py:1311",
         "backend/core/training/train_runner.py:3744",
@@ -4397,7 +4398,7 @@
       "assessment": "Eight existing controls; none/SNR/Energy/both. Shared latent moment/norm penalties on recovered x0, outer2x2 unpack before channel variance, native sigma adaptive weighting. No decode. Strict active-option validation, SSOT defaults, direct trainer/runner/API/YAML and synchronized UI toggles. CPU/CUDA objective/gradient and native/parent/swapped continuation; eight mutable Full/LoRA/ReLoRA/Control paths. Zero-energy subgradient is finite; official packed SFT 512px two LoRA updates preserve frozen DiT/VAE hashes. Quality/convergence unaccepted.",
       "consumer_candidates": [
         "backend/core/models/moss_image/regularization.py:7",
-        "backend/core/training/base_trainer.py:16039",
+        "backend/core/training/base_trainer.py:16040",
         "backend/core/training/train_runner.py:1309",
         "backend/core/training/train_runner.py:3618",
         "backend/core/training/train_runner.py:4058",
@@ -4491,7 +4492,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:239",
+        "backend/core/models/moss_image/training_options.py:241",
         "backend/core/training/base_trainer.py:13205",
         "backend/core/training/base_trainer.py:4856",
         "backend/core/training/train_runner.py:3565",
@@ -4525,7 +4526,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:239",
+        "backend/core/models/moss_image/training_options.py:241",
         "backend/core/training/base_trainer.py:13392",
         "backend/core/training/base_trainer.py:4854",
         "backend/core/training/base_trainer.py:4856",
@@ -4574,7 +4575,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:19419",
+        "backend/core/training/base_trainer.py:19428",
         "backend/core/training/training_config.py:241"
       ]
     },
@@ -4605,7 +4606,7 @@
       "status": "conditional_vae_swap",
       "assessment": "Paired Full swap from an unequipped native base; packed Full requires materialization opt-in. Calibration, preserve-N/D parent IO, bundled/locator codec export, strict reload and continuation exercised at scale2/16. Legacy zero refused. Selected inherited calibrated-codec crop/curriculum/REPA/MSE continuation and generation are CPU verified; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Full calibration-control cross-product and official-weight quality remain unaccepted.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:204",
+        "backend/core/models/moss_image/training_options.py:206",
         "backend/core/training/training_config.py:243"
       ]
     },
@@ -4667,7 +4668,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/local_refiner.py:171",
         "backend/core/models/moss_image/partition_offload.py:16",
-        "backend/core/models/moss_image/training_options.py:226",
+        "backend/core/models/moss_image/training_options.py:228",
         "backend/core/training/ops/moss_image_ops.py:160",
         "backend/core/training/training_config.py:252"
       ]
@@ -4874,7 +4875,7 @@
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:14604",
-        "backend/core/training/base_trainer.py:16312",
+        "backend/core/training/base_trainer.py:16313",
         "backend/core/training/base_trainer.py:9885",
         "backend/core/training/training_config.py:282"
       ]
@@ -4903,7 +4904,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:16315",
+        "backend/core/training/base_trainer.py:16316",
         "backend/core/training/base_trainer.py:4918",
         "backend/core/training/training_config.py:285"
       ]
@@ -4915,7 +4916,7 @@
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:6",
-        "backend/core/training/base_trainer.py:16198",
+        "backend/core/training/base_trainer.py:16199",
         "backend/core/training/train_runner.py:1241",
         "backend/core/training/train_runner.py:1255",
         "backend/core/training/train_runner.py:1539",
@@ -4933,8 +4934,8 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:219",
-        "backend/core/training/base_trainer.py:16199",
+        "backend/core/models/moss_image/training_options.py:221",
+        "backend/core/training/base_trainer.py:16200",
         "backend/core/training/train_runner.py:1168",
         "backend/core/training/train_runner.py:1244",
         "backend/core/training/train_runner.py:3750",
@@ -4989,24 +4990,30 @@
     {
       "parameter": "param_tracking",
       "default": false,
-      "status": "shared_unexhausted",
-      "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
+      "status": "conditional_parameter_tracking",
+      "assessment": "MOSS tracks every trainable optimizer-owned leaf, including external Control/REPA and all grouped optimizers. DiT/caption/structural/refiner/Control/REPA map to existing unet metrics; Qwen maps to te1. Interval uses successful optimizer updates, timestamps stay on global forward steps, skipped updates are ignored, and session baselines restart on resume. FP16 CPU snapshots use chunked FP64 norms to avoid measured large-vector FP32 reduction error. Native/packed parent-hybrid all-method pending continuation, enable-on-resume invariance, Control REPA, grouped Full/Control and public API/YAML/worker are CPU verified. Snapshot quantization, noncontiguous flatten copies, ReLoRA live-factor meaning and GPU transfer/performance limits remain explicit. See MOSS_IMAGE_PARAMETER_TRACKING_2026_10.md.",
       "consumer_candidates": [
+        "backend/core/models/moss_image/parameter_tracking.py:7",
+        "backend/core/training/base_trainer.py:15977",
         "backend/core/training/train_runner.py:3754",
         "backend/core/training/train_runner.py:4170",
         "backend/core/training/train_runner.py:4650",
+        "backend/core/training/train_runner.py:5069",
         "backend/core/training/training_config.py:809"
       ]
     },
     {
       "parameter": "param_tracking_interval",
       "default": 100,
-      "status": "shared_unexhausted",
-      "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
+      "status": "conditional_parameter_tracking",
+      "assessment": "MOSS tracks every trainable optimizer-owned leaf, including external Control/REPA and all grouped optimizers. DiT/caption/structural/refiner/Control/REPA map to existing unet metrics; Qwen maps to te1. Interval uses successful optimizer updates, timestamps stay on global forward steps, skipped updates are ignored, and session baselines restart on resume. FP16 CPU snapshots use chunked FP64 norms to avoid measured large-vector FP32 reduction error. Native/packed parent-hybrid all-method pending continuation, enable-on-resume invariance, Control REPA, grouped Full/Control and public API/YAML/worker are CPU verified. Snapshot quantization, noncontiguous flatten copies, ReLoRA live-factor meaning and GPU transfer/performance limits remain explicit. See MOSS_IMAGE_PARAMETER_TRACKING_2026_10.md.",
       "consumer_candidates": [
+        "backend/core/models/moss_image/parameter_tracking.py:9",
+        "backend/core/training/base_trainer.py:15978",
         "backend/core/training/train_runner.py:3755",
         "backend/core/training/train_runner.py:4171",
         "backend/core/training/train_runner.py:4651",
+        "backend/core/training/train_runner.py:5070",
         "backend/core/training/training_config.py:810"
       ]
     },
@@ -5016,8 +5023,8 @@
       "status": "conditional_control",
       "assessment": "Native image-token Control artifact only; prepared paired RGB, aligned resize or ordinary center/random crops (including offline priority training), offline resize/center disk caches use an isolated source/transform-seeded posterior and versioned VAE namespace (MOSS_IMAGE_CONTROL_DISK_LATENTS_2026_10.md); encode-time random crops and their buffered geometry resume on CPU with online or standalone runtime contracts (MOSS_IMAGE_DYNAMIC_CROP_2026_10.md; MOSS_IMAGE_ORDINARY_CONTROL_FIT_2026_10.md) (MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md). Equipped residual U-Net topology is inherited and bound in artifacts; parent-token Control also inherits its equipped frozen IO. Shared dataset/resume/preview and official packed GPU updates exercised.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:105",
-        "backend/core/models/moss_image/training_options.py:325",
+        "backend/core/models/moss_image/training_options.py:107",
+        "backend/core/models/moss_image/training_options.py:327",
         "backend/core/training/base_trainer.py:13265",
         "backend/core/training/train_runner.py:1724",
         "backend/core/training/training_config.py:1381",
@@ -5050,7 +5057,7 @@
       "assessment": "Native image-token Control artifact only; prepared paired RGB, aligned resize or ordinary center/random crops (including offline priority training), offline resize/center disk caches use an isolated source/transform-seeded posterior and versioned VAE namespace (MOSS_IMAGE_CONTROL_DISK_LATENTS_2026_10.md); encode-time random crops and their buffered geometry resume on CPU with online or standalone runtime contracts (MOSS_IMAGE_DYNAMIC_CROP_2026_10.md; MOSS_IMAGE_ORDINARY_CONTROL_FIT_2026_10.md) (MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md). Equipped residual U-Net topology is inherited and bound in artifacts; parent-token Control also inherits its equipped frozen IO. Shared dataset/resume/preview and official packed GPU updates exercised.",
       "consumer_candidates": [
         "backend/core/models/moss_image/control.py:31",
-        "backend/core/models/moss_image/training_options.py:102",
+        "backend/core/models/moss_image/training_options.py:104",
         "backend/core/training/train_runner.py:4771",
         "backend/core/training/training_config.py:1387"
       ]
@@ -5062,7 +5069,7 @@
       "assessment": "Native image-token Control artifact only; prepared paired RGB, aligned resize or ordinary center/random crops (including offline priority training), offline resize/center disk caches use an isolated source/transform-seeded posterior and versioned VAE namespace (MOSS_IMAGE_CONTROL_DISK_LATENTS_2026_10.md); encode-time random crops and their buffered geometry resume on CPU with online or standalone runtime contracts (MOSS_IMAGE_DYNAMIC_CROP_2026_10.md; MOSS_IMAGE_ORDINARY_CONTROL_FIT_2026_10.md) (MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md). Equipped residual U-Net topology is inherited and bound in artifacts; parent-token Control also inherits its equipped frozen IO. Shared dataset/resume/preview and official packed GPU updates exercised.",
       "consumer_candidates": [
         "backend/core/models/moss_image/control.py:30",
-        "backend/core/models/moss_image/training_options.py:102",
+        "backend/core/models/moss_image/training_options.py:104",
         "backend/core/training/train_runner.py:4772",
         "backend/core/training/training_config.py:1388"
       ]
@@ -5077,7 +5084,7 @@
         "backend/core/models/moss_image/control_conditions.py:51",
         "backend/core/models/moss_image/control_conditions.py:53",
         "backend/core/models/moss_image/online_crop.py:233",
-        "backend/core/models/moss_image/training_options.py:326",
+        "backend/core/models/moss_image/training_options.py:328",
         "backend/core/training/train_runner.py:4775",
         "backend/core/training/training_config.py:1389",
         "backend/core/training/training_config.py:1390"
@@ -5092,7 +5099,7 @@
         "backend/core/models/moss_image/control_conditions.py:22",
         "backend/core/models/moss_image/control_conditions.py:51",
         "backend/core/models/moss_image/control_conditions.py:54",
-        "backend/core/models/moss_image/training_options.py:326",
+        "backend/core/models/moss_image/training_options.py:328",
         "backend/core/training/train_runner.py:4776",
         "backend/core/training/training_config.py:1391"
       ]
@@ -5108,9 +5115,9 @@
         "backend/core/models/moss_image/control.py:23",
         "backend/core/models/moss_image/control_outpaint.py:169",
         "backend/core/models/moss_image/online_crop.py:233",
-        "backend/core/models/moss_image/training_options.py:115",
         "backend/core/models/moss_image/training_options.py:117",
-        "backend/core/models/moss_image/training_options.py:325",
+        "backend/core/models/moss_image/training_options.py:119",
+        "backend/core/models/moss_image/training_options.py:327",
         "backend/core/training/train_runner.py:4779",
         "backend/core/training/training_config.py:1393"
       ]
@@ -5207,7 +5214,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/control_outpaint.py:27",
         "backend/core/models/moss_image/control_outpaint.py:47",
-        "backend/core/training/base_trainer.py:20032",
+        "backend/core/training/base_trainer.py:20041",
         "backend/core/training/train_runner.py:4787",
         "backend/core/training/training_config.py:1401"
       ]
@@ -5298,9 +5305,9 @@
         "backend/core/training/base_trainer.py:11239",
         "backend/core/training/base_trainer.py:11298",
         "backend/core/training/base_trainer.py:11299",
-        "backend/core/training/base_trainer.py:16566",
-        "backend/core/training/base_trainer.py:16598",
-        "backend/core/training/base_trainer.py:16605",
+        "backend/core/training/base_trainer.py:16567",
+        "backend/core/training/base_trainer.py:16599",
+        "backend/core/training/base_trainer.py:16606",
         "backend/core/training/training_config.py:705",
         "backend/core/training/training_config.py:706"
       ]
@@ -5534,9 +5541,9 @@
         "backend/core/models/moss_image/repa.py:14",
         "backend/core/models/moss_image/training_depth.py:41",
         "backend/core/training/base_trainer.py:10670",
-        "backend/core/training/base_trainer.py:17050",
-        "backend/core/training/base_trainer.py:17910",
-        "backend/core/training/base_trainer.py:19408",
+        "backend/core/training/base_trainer.py:17051",
+        "backend/core/training/base_trainer.py:17919",
+        "backend/core/training/base_trainer.py:19417",
         "backend/core/training/base_trainer.py:3517",
         "backend/core/training/ops/moss_image_ops.py:77",
         "backend/core/training/train_runner.py:1307",
@@ -5629,9 +5636,9 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/repa.py:16",
         "backend/core/training/base_trainer.py:10671",
-        "backend/core/training/base_trainer.py:17051",
-        "backend/core/training/base_trainer.py:17911",
-        "backend/core/training/base_trainer.py:19410",
+        "backend/core/training/base_trainer.py:17052",
+        "backend/core/training/base_trainer.py:17920",
+        "backend/core/training/base_trainer.py:19419",
         "backend/core/training/base_trainer.py:3519",
         "backend/core/training/train_runner.py:1550",
         "backend/core/training/train_runner.py:1552",
@@ -5655,9 +5662,9 @@
       "assessment": "Native Control uses exact resized-canvas target pixels for recorded random-crop windows and offline resize/center disk latents; journaled online source/window/epoch and transport-mocked collector continuation are CPU verified (MOSS_IMAGE_ONLINE_CONTROL_REPA_2026_10.md); pixel/projector/pending continuation is CPU verified with a synthetic teacher (MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md). Older Control REPA runtime transport is incompatible. Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
         "backend/core/models/moss_image/repa.py:20",
-        "backend/core/training/base_trainer.py:19412",
-        "backend/core/training/base_trainer.py:19738",
-        "backend/core/training/base_trainer.py:22551",
+        "backend/core/training/base_trainer.py:19421",
+        "backend/core/training/base_trainer.py:19747",
+        "backend/core/training/base_trainer.py:22564",
         "backend/core/training/base_trainer.py:3524",
         "backend/core/training/training_config.py:757"
       ]
@@ -5696,7 +5703,7 @@
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
         "backend/core/models/moss_image/checkpointing.py:17",
-        "backend/core/models/moss_image/training_options.py:177",
+        "backend/core/models/moss_image/training_options.py:179",
         "backend/core/training/base_trainer.py:3124",
         "backend/core/training/train_runner.py:1326",
         "backend/core/training/train_runner.py:489",
@@ -5731,7 +5738,7 @@
       "assessment": "Enabled runtime FP8 is explicitly refused before component loading. Deployed MOSS sources already use INT8 ConvRot; the legacy FP8 quantizer does not convert those modules, and adapter generation/resume needs a reversible FP8 base-function contract rather than a training-only cast. FP8 on floating/materialized sources is technically possible but remains unimplemented/unverified; native floating and validated ConvRot paths remain available. See MOSS_IMAGE_MNT_SAMPLING_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/local_refiner.py:285",
-        "backend/core/models/moss_image/training_options.py:231",
+        "backend/core/models/moss_image/training_options.py:233",
         "backend/core/training/train_runner.py:1229",
         "backend/core/training/train_runner.py:1315",
         "backend/core/training/training_config.py:638"
@@ -5755,7 +5762,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/training_compile.py:8",
         "backend/core/training/base_trainer.py:15828",
-        "backend/core/training/base_trainer.py:16724",
+        "backend/core/training/base_trainer.py:16725",
         "backend/core/training/base_trainer.py:2760",
         "backend/core/training/base_trainer.py:2786",
         "backend/core/training/base_trainer.py:2845",
@@ -5788,12 +5795,12 @@
         "backend/core/models/moss_image/online_crop.py:20",
         "backend/core/models/moss_image/online_crop.py:30",
         "backend/core/models/moss_image/online_crop.py:34",
-        "backend/core/models/moss_image/training_options.py:109",
-        "backend/core/models/moss_image/training_options.py:59",
-        "backend/core/training/base_trainer.py:16161",
-        "backend/core/training/base_trainer.py:16176",
-        "backend/core/training/base_trainer.py:16213",
-        "backend/core/training/base_trainer.py:17774",
+        "backend/core/models/moss_image/training_options.py:111",
+        "backend/core/models/moss_image/training_options.py:61",
+        "backend/core/training/base_trainer.py:16162",
+        "backend/core/training/base_trainer.py:16177",
+        "backend/core/training/base_trainer.py:16214",
+        "backend/core/training/base_trainer.py:17783",
         "backend/core/training/training_config.py:759"
       ]
     },
@@ -5803,7 +5810,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17827",
+        "backend/core/training/base_trainer.py:17836",
         "backend/core/training/training_config.py:760"
       ]
     },
@@ -5813,7 +5820,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17870",
+        "backend/core/training/base_trainer.py:17879",
         "backend/core/training/training_config.py:761"
       ]
     },
@@ -5823,7 +5830,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17793",
+        "backend/core/training/base_trainer.py:17802",
         "backend/core/training/training_config.py:762"
       ]
     },
@@ -5833,7 +5840,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17812",
+        "backend/core/training/base_trainer.py:17821",
         "backend/core/training/training_config.py:763"
       ]
     },
@@ -5843,7 +5850,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17813",
+        "backend/core/training/base_trainer.py:17822",
         "backend/core/training/training_config.py:764"
       ]
     },
@@ -5853,7 +5860,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17818",
+        "backend/core/training/base_trainer.py:17827",
         "backend/core/training/training_config.py:765"
       ]
     },
@@ -5863,7 +5870,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17871",
+        "backend/core/training/base_trainer.py:17880",
         "backend/core/training/training_config.py:766"
       ]
     },
@@ -5874,7 +5881,7 @@
       "assessment": "MOSS query sampling now has a private run-seeded RNG, bound to runtime/journal proof. Transport-mocked real collector threads preserve Python/NumPy/Torch state; all-method live-Qwen/REPA/U-Net pending continuation and artifact generation are CPU verified, including seed=-1 and noncrop recipe checks. Old online checkpoints without the RNG contract require fresh training for exact continuation. Unrecorded future collection remains fresh; live service is not accepted. See MOSS_IMAGE_ONLINE_RNG_2026_10.md. MOSS epoch crops snapshot ready compressed images at epoch planning and group by actual physical crop geometry. Owned content objects and immutable combined schedules bind matching optimizer/training-state proof; retained checkpoints protect old journals, and unreferenced past media is pruned. Native/packed parent-hybrid all-method live-Qwen MNT2/GAS3 pending continuation, REPA, generated/outpaint Control, ratios 1/2, epoch-counted totals and artifact generation are CPU verified. Keep .moss-online with training checkpoints. Unrecorded future epochs collect fresh inputs; later arrivals wait for a later epoch. Online plus concept ordering now builds one final classification/replay/exposure plan over ordinary and captured sources with epoch crops or ordinary max/random/no-bucket geometry; canonical identities, source/caption/occurrence journals and signed effective batch deltas bind continuation, including resolution curriculum. See MOSS_IMAGE_ONLINE_CONCEPT_2026_10.md. Resolution curriculum now counts recorded ordinary/injected batches at complete-epoch boundaries, forecasts ordinary-only future counts and binds compact cumulative checkpoint proof; see MOSS_IMAGE_ONLINE_CURRICULUM_2026_10.md. Noncrop online semantics unchanged; live service, other collection knobs, remaining cross-products and GPU acceptance pending. See MOSS_IMAGE_ONLINE_CROP_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/online_crop.py:36",
-        "backend/core/training/base_trainer.py:17838",
+        "backend/core/training/base_trainer.py:17847",
         "backend/core/training/training_config.py:767"
       ]
     },
@@ -5885,7 +5892,7 @@
       "assessment": "MOSS query sampling now has a private run-seeded RNG, bound to runtime/journal proof. Transport-mocked real collector threads preserve Python/NumPy/Torch state; all-method live-Qwen/REPA/U-Net pending continuation and artifact generation are CPU verified, including seed=-1 and noncrop recipe checks. Old online checkpoints without the RNG contract require fresh training for exact continuation. Unrecorded future collection remains fresh; live service is not accepted. See MOSS_IMAGE_ONLINE_RNG_2026_10.md. MOSS epoch crops snapshot ready compressed images at epoch planning and group by actual physical crop geometry. Owned content objects and immutable combined schedules bind matching optimizer/training-state proof; retained checkpoints protect old journals, and unreferenced past media is pruned. Native/packed parent-hybrid all-method live-Qwen MNT2/GAS3 pending continuation, REPA, generated/outpaint Control, ratios 1/2, epoch-counted totals and artifact generation are CPU verified. Keep .moss-online with training checkpoints. Unrecorded future epochs collect fresh inputs; later arrivals wait for a later epoch. Online plus concept ordering now builds one final classification/replay/exposure plan over ordinary and captured sources with epoch crops or ordinary max/random/no-bucket geometry; canonical identities, source/caption/occurrence journals and signed effective batch deltas bind continuation, including resolution curriculum. See MOSS_IMAGE_ONLINE_CONCEPT_2026_10.md. Resolution curriculum now counts recorded ordinary/injected batches at complete-epoch boundaries, forecasts ordinary-only future counts and binds compact cumulative checkpoint proof; see MOSS_IMAGE_ONLINE_CURRICULUM_2026_10.md. Noncrop online semantics unchanged; live service, other collection knobs, remaining cross-products and GPU acceptance pending. See MOSS_IMAGE_ONLINE_CROP_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/online_crop.py:37",
-        "backend/core/training/base_trainer.py:17835",
+        "backend/core/training/base_trainer.py:17844",
         "backend/core/training/training_config.py:768"
       ]
     },
@@ -5895,7 +5902,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17872",
+        "backend/core/training/base_trainer.py:17881",
         "backend/core/training/training_config.py:769"
       ]
     },
@@ -5905,7 +5912,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17873",
+        "backend/core/training/base_trainer.py:17882",
         "backend/core/training/training_config.py:770"
       ]
     },
@@ -5915,7 +5922,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17874",
+        "backend/core/training/base_trainer.py:17883",
         "backend/core/training/training_config.py:771"
       ]
     },
@@ -5925,7 +5932,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17875",
+        "backend/core/training/base_trainer.py:17884",
         "backend/core/training/training_config.py:772"
       ]
     },
@@ -5935,7 +5942,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17888",
+        "backend/core/training/base_trainer.py:17897",
         "backend/core/training/training_config.py:773"
       ]
     },
@@ -5945,7 +5952,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17889",
+        "backend/core/training/base_trainer.py:17898",
         "backend/core/training/training_config.py:774"
       ]
     },
@@ -5955,7 +5962,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17890",
+        "backend/core/training/base_trainer.py:17899",
         "backend/core/training/training_config.py:775"
       ]
     },
@@ -5965,7 +5972,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17891",
+        "backend/core/training/base_trainer.py:17900",
         "backend/core/training/training_config.py:776"
       ]
     },
@@ -5975,7 +5982,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17892",
+        "backend/core/training/base_trainer.py:17901",
         "backend/core/training/training_config.py:777"
       ]
     },
@@ -5985,7 +5992,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17833",
+        "backend/core/training/base_trainer.py:17842",
         "backend/core/training/training_config.py:778"
       ]
     },
@@ -5995,7 +6002,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17877",
+        "backend/core/training/base_trainer.py:17886",
         "backend/core/training/training_config.py:779"
       ]
     },
@@ -6005,7 +6012,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17878",
+        "backend/core/training/base_trainer.py:17887",
         "backend/core/training/training_config.py:780"
       ]
     },
@@ -6015,7 +6022,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17879",
+        "backend/core/training/base_trainer.py:17888",
         "backend/core/training/training_config.py:781"
       ]
     },
@@ -6025,7 +6032,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17880",
+        "backend/core/training/base_trainer.py:17889",
         "backend/core/training/training_config.py:782"
       ]
     },
@@ -6035,7 +6042,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17881",
+        "backend/core/training/base_trainer.py:17890",
         "backend/core/training/training_config.py:783"
       ]
     },
@@ -6045,7 +6052,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17849",
+        "backend/core/training/base_trainer.py:17858",
         "backend/core/training/training_config.py:784"
       ]
     },
@@ -6055,7 +6062,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17851",
+        "backend/core/training/base_trainer.py:17860",
         "backend/core/training/training_config.py:785"
       ]
     },
@@ -6065,7 +6072,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17855",
+        "backend/core/training/base_trainer.py:17864",
         "backend/core/training/training_config.py:786"
       ]
     },
@@ -6075,7 +6082,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17857",
+        "backend/core/training/base_trainer.py:17866",
         "backend/core/training/training_config.py:787"
       ]
     },
@@ -6085,7 +6092,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17847",
+        "backend/core/training/base_trainer.py:17856",
         "backend/core/training/training_config.py:788"
       ]
     },
@@ -6095,7 +6102,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17848",
+        "backend/core/training/base_trainer.py:17857",
         "backend/core/training/training_config.py:789"
       ]
     }

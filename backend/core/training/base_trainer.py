@@ -17907,6 +17907,8 @@ class BaseTrainer(ABC):
             self._danbooru_collector is not None,
             self._danbooru_inj_batch_size,
             self._danbooru_inj_interval,
+            persistent_sources=(_moss_online_journal or
+                (self.is_moss_image and getattr(self,'_is_outpaint_mode',False))),
         )
         if _repa_skip_notice:
             emit_training_warning(_repa_skip_notice,
@@ -18786,7 +18788,9 @@ class BaseTrainer(ABC):
                                     )
                                 continue
 
-                            image = Image.open(image_path)
+                            _danb_b = item.get("_danbooru_image_bytes")
+                            image = Image.open(BytesIO(_danb_b) if _danb_b is not None else image_path)
+                            image.load()
                             latent = self.encode_image(
                                 image=image,
                                 target_width=width,
@@ -18801,6 +18805,8 @@ class BaseTrainer(ABC):
                             if self.is_moss_image:
                                 from core.models.moss_image.dynamic_crop import remember
                                 remember(self,item)
+                            if _danb_b is not None and not (self.is_moss_image and getattr(self,'_is_outpaint_mode',False)):
+                                item["_danbooru_image_bytes"] = None
 
                             if self.debug_vram and idx % 50 == 0:
                                 _vramdiag(f"prefill_item_{idx}")
@@ -20843,9 +20849,6 @@ class BaseTrainer(ABC):
                                         # dies with the cut. Announced and
                                         # charted rather than left to widen the
                                         # asymmetry silently.
-                                        from core.training.training_events import (
-                                            emit_training_warning,
-                                        )
                                         emit_training_warning(
                                             f"SenseNova four-phase: a skipped batch "
                                             f"discarded the shared boundary cut after "

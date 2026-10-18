@@ -232,9 +232,9 @@
         "backend/core/training/base_trainer.py:17458",
         "backend/core/training/base_trainer.py:17464",
         "backend/core/training/base_trainer.py:17466",
-        "backend/core/training/base_trainer.py:21512",
-        "backend/core/training/base_trainer.py:21639",
-        "backend/core/training/base_trainer.py:21707",
+        "backend/core/training/base_trainer.py:21515",
+        "backend/core/training/base_trainer.py:21642",
+        "backend/core/training/base_trainer.py:21710",
         "backend/core/training/base_trainer.py:3142",
         "backend/core/training/train_runner.py:3008",
         "backend/core/training/train_runner.py:3723",
@@ -621,10 +621,10 @@
       "status": "conditional_learning_rates",
       "assessment": "MOSS Full/LoRA/Control actual update rates match independent nine-schedule/depth oracles; ReLoRA retains its merge restart curve and explicitly ignores per-group replacement. Component fallback and explicit-zero behavior, packed U-Net/global-summary/live-Qwen pending continuation, and component-preserving grouped Control are CPU exercised. Native Control blocks now share matching DiT depths; the shared encoder remains unscaled. Active Control depth policy/factor bind exact continuation and older unmapped states refuse. Public create/edit/YAML and schema-owned LR UI defaults/drafts are checked. The form rejects incomplete base/component rates, preserves overrides on default arrival, exposes MOSS caption/Control schedules and detailed controls for component overrides, and draws deduplicated server-sampled component curves with stale-response guards; see MOSS_IMAGE_LR_UI_2026_10.md. GPU numerics/quality and remaining optimizer/runtime-command cross-products pending; see MOSS_IMAGE_LEARNING_RATES_2026_10.md.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:22716",
-        "backend/core/training/base_trainer.py:22765",
-        "backend/core/training/base_trainer.py:22831",
-        "backend/core/training/base_trainer.py:22938",
+        "backend/core/training/base_trainer.py:22719",
+        "backend/core/training/base_trainer.py:22768",
+        "backend/core/training/base_trainer.py:22834",
+        "backend/core/training/base_trainer.py:22941",
         "backend/core/training/training_config.py:1282",
         "backend/core/training/training_config.py:1565",
         "backend/core/training/training_config.py:1597",
@@ -843,7 +843,7 @@
         "backend/core/training/base_trainer.py:10461",
         "backend/core/training/base_trainer.py:1774",
         "backend/core/training/base_trainer.py:1782",
-        "backend/core/training/base_trainer.py:22152",
+        "backend/core/training/base_trainer.py:22155",
         "backend/core/training/base_trainer.py:3095",
         "backend/core/training/base_trainer.py:351",
         "backend/core/training/base_trainer.py:6345",
@@ -1284,7 +1284,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:289",
         "backend/core/training/base_trainer.py:15911",
-        "backend/core/training/base_trainer.py:21506",
+        "backend/core/training/base_trainer.py:21509",
         "backend/core/training/train_runner.py:1723",
         "backend/core/training/train_runner.py:2986",
         "backend/core/training/train_runner.py:3679",
@@ -1426,7 +1426,7 @@
         "backend/core/models/moss_image/training_options.py:210",
         "backend/core/training/base_trainer.py:13710",
         "backend/core/training/base_trainer.py:15914",
-        "backend/core/training/base_trainer.py:21510",
+        "backend/core/training/base_trainer.py:21513",
         "backend/core/training/train_runner.py:2990",
         "backend/core/training/train_runner.py:3720",
         "backend/core/training/train_runner.py:4137",
@@ -1732,7 +1732,7 @@
         "backend/core/training/base_trainer.py:13870",
         "backend/core/training/base_trainer.py:14374",
         "backend/core/training/base_trainer.py:15950",
-        "backend/core/training/base_trainer.py:21762",
+        "backend/core/training/base_trainer.py:21765",
         "backend/core/training/train_runner.py:3688",
         "backend/core/training/train_runner.py:4107",
         "backend/core/training/train_runner.py:4584",
@@ -2376,7 +2376,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:18616",
+        "backend/core/training/base_trainer.py:18618",
         "backend/core/training/train_runner.py:1573",
         "backend/core/training/train_runner.py:1584",
         "backend/core/training/training_config.py:628"
@@ -2388,7 +2388,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:18624",
+        "backend/core/training/base_trainer.py:18626",
         "backend/core/training/train_runner.py:1575",
         "backend/core/training/train_runner.py:1585",
         "backend/core/training/training_config.py:629"
@@ -2400,7 +2400,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:18642",
+        "backend/core/training/base_trainer.py:18644",
         "backend/core/training/train_runner.py:1581",
         "backend/core/training/train_runner.py:1586",
         "backend/core/training/training_config.py:629"
@@ -4562,7 +4562,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:19408",
+        "backend/core/training/base_trainer.py:19414",
         "backend/core/training/training_config.py:241"
       ]
     },
@@ -5195,7 +5195,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/control_outpaint.py:27",
         "backend/core/models/moss_image/control_outpaint.py:47",
-        "backend/core/training/base_trainer.py:20021",
+        "backend/core/training/base_trainer.py:20027",
         "backend/core/training/train_runner.py:4787",
         "backend/core/training/training_config.py:1401"
       ]
@@ -5516,7 +5516,7 @@
       "parameter": "repa_enable",
       "default": false,
       "status": "conditional_repa",
-      "assessment": "Native Control uses exact resized-canvas target pixels for recorded random-crop windows and offline resize/center disk latents; pixel/projector/pending continuation is CPU verified with a synthetic teacher (MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md). Older Control REPA runtime transport is incompatible. Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
+      "assessment": "Native Control uses exact resized-canvas target pixels for recorded random-crop windows and offline resize/center disk latents; journaled online source/window/epoch and transport-mocked collector continuation are CPU verified (MOSS_IMAGE_ONLINE_CONTROL_REPA_2026_10.md); pixel/projector/pending continuation is CPU verified with a synthetic teacher (MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md). Older Control REPA runtime transport is incompatible. Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
         "backend/core/models/moss_image/local_refiner.py:346",
         "backend/core/models/moss_image/repa.py:14",
@@ -5524,7 +5524,7 @@
         "backend/core/training/base_trainer.py:10668",
         "backend/core/training/base_trainer.py:17045",
         "backend/core/training/base_trainer.py:17905",
-        "backend/core/training/base_trainer.py:19397",
+        "backend/core/training/base_trainer.py:19403",
         "backend/core/training/base_trainer.py:3517",
         "backend/core/training/ops/moss_image_ops.py:77",
         "backend/core/training/train_runner.py:1307",
@@ -5537,7 +5537,7 @@
       "parameter": "repa_encoder_source",
       "default": "tagger",
       "status": "conditional_repa",
-      "assessment": "Native Control uses exact resized-canvas target pixels for recorded random-crop windows and offline resize/center disk latents; pixel/projector/pending continuation is CPU verified with a synthetic teacher (MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md). Older Control REPA runtime transport is incompatible. Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
+      "assessment": "Native Control uses exact resized-canvas target pixels for recorded random-crop windows and offline resize/center disk latents; journaled online source/window/epoch and transport-mocked collector continuation are CPU verified (MOSS_IMAGE_ONLINE_CONTROL_REPA_2026_10.md); pixel/projector/pending continuation is CPU verified with a synthetic teacher (MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md). Older Control REPA runtime transport is incompatible. Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
         "backend/core/models/moss_image/repa.py:18",
         "backend/core/training/base_trainer.py:3547",
@@ -5548,7 +5548,7 @@
       "parameter": "repa_tagger_model_dir",
       "default": "",
       "status": "conditional_repa",
-      "assessment": "Native Control uses exact resized-canvas target pixels for recorded random-crop windows and offline resize/center disk latents; pixel/projector/pending continuation is CPU verified with a synthetic teacher (MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md). Older Control REPA runtime transport is incompatible. Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
+      "assessment": "Native Control uses exact resized-canvas target pixels for recorded random-crop windows and offline resize/center disk latents; journaled online source/window/epoch and transport-mocked collector continuation are CPU verified (MOSS_IMAGE_ONLINE_CONTROL_REPA_2026_10.md); pixel/projector/pending continuation is CPU verified with a synthetic teacher (MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md). Older Control REPA runtime transport is incompatible. Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:3548",
         "backend/core/training/training_config.py:749"
@@ -5558,7 +5558,7 @@
       "parameter": "repa_siglip2_repo",
       "default": "google/siglip2-so400m-patch14-384",
       "status": "conditional_repa",
-      "assessment": "Native Control uses exact resized-canvas target pixels for recorded random-crop windows and offline resize/center disk latents; pixel/projector/pending continuation is CPU verified with a synthetic teacher (MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md). Older Control REPA runtime transport is incompatible. Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
+      "assessment": "Native Control uses exact resized-canvas target pixels for recorded random-crop windows and offline resize/center disk latents; journaled online source/window/epoch and transport-mocked collector continuation are CPU verified (MOSS_IMAGE_ONLINE_CONTROL_REPA_2026_10.md); pixel/projector/pending continuation is CPU verified with a synthetic teacher (MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md). Older Control REPA runtime transport is incompatible. Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:3549",
         "backend/core/training/training_config.py:750"
@@ -5568,7 +5568,7 @@
       "parameter": "repa_align_depth",
       "default": -1,
       "status": "conditional_repa",
-      "assessment": "Native Control uses exact resized-canvas target pixels for recorded random-crop windows and offline resize/center disk latents; pixel/projector/pending continuation is CPU verified with a synthetic teacher (MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md). Older Control REPA runtime transport is incompatible. Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
+      "assessment": "Native Control uses exact resized-canvas target pixels for recorded random-crop windows and offline resize/center disk latents; journaled online source/window/epoch and transport-mocked collector continuation are CPU verified (MOSS_IMAGE_ONLINE_CONTROL_REPA_2026_10.md); pixel/projector/pending continuation is CPU verified with a synthetic teacher (MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md). Older Control REPA runtime transport is incompatible. Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
         "backend/core/models/moss_image/repa.py:20",
         "backend/core/models/moss_image/training_depth.py:48",
@@ -5580,7 +5580,7 @@
       "parameter": "repa_weight",
       "default": 0.5,
       "status": "conditional_repa",
-      "assessment": "Native Control uses exact resized-canvas target pixels for recorded random-crop windows and offline resize/center disk latents; pixel/projector/pending continuation is CPU verified with a synthetic teacher (MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md). Older Control REPA runtime transport is incompatible. Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
+      "assessment": "Native Control uses exact resized-canvas target pixels for recorded random-crop windows and offline resize/center disk latents; journaled online source/window/epoch and transport-mocked collector continuation are CPU verified (MOSS_IMAGE_ONLINE_CONTROL_REPA_2026_10.md); pixel/projector/pending continuation is CPU verified with a synthetic teacher (MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md). Older Control REPA runtime transport is incompatible. Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
         "backend/core/models/moss_image/repa.py:25",
         "backend/core/training/base_trainer.py:3611",
@@ -5591,7 +5591,7 @@
       "parameter": "repa_proj_lr_factor",
       "default": 1.0,
       "status": "conditional_repa",
-      "assessment": "Native Control uses exact resized-canvas target pixels for recorded random-crop windows and offline resize/center disk latents; pixel/projector/pending continuation is CPU verified with a synthetic teacher (MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md). Older Control REPA runtime transport is incompatible. Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
+      "assessment": "Native Control uses exact resized-canvas target pixels for recorded random-crop windows and offline resize/center disk latents; journaled online source/window/epoch and transport-mocked collector continuation are CPU verified (MOSS_IMAGE_ONLINE_CONTROL_REPA_2026_10.md); pixel/projector/pending continuation is CPU verified with a synthetic teacher (MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md). Older Control REPA runtime transport is incompatible. Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
         "backend/core/models/moss_image/repa.py:25",
         "backend/core/training/base_trainer.py:3612",
@@ -5602,7 +5602,7 @@
       "parameter": "repa_encoder_resolution",
       "default": 0,
       "status": "conditional_repa",
-      "assessment": "Native Control uses exact resized-canvas target pixels for recorded random-crop windows and offline resize/center disk latents; pixel/projector/pending continuation is CPU verified with a synthetic teacher (MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md). Older Control REPA runtime transport is incompatible. Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
+      "assessment": "Native Control uses exact resized-canvas target pixels for recorded random-crop windows and offline resize/center disk latents; journaled online source/window/epoch and transport-mocked collector continuation are CPU verified (MOSS_IMAGE_ONLINE_CONTROL_REPA_2026_10.md); pixel/projector/pending continuation is CPU verified with a synthetic teacher (MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md). Older Control REPA runtime transport is incompatible. Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
         "backend/core/models/moss_image/repa.py:20",
         "backend/core/training/base_trainer.py:3593",
@@ -5613,13 +5613,13 @@
       "parameter": "repa_target_source",
       "default": "pixel",
       "status": "conditional_repa",
-      "assessment": "Native Control uses exact resized-canvas target pixels for recorded random-crop windows and offline resize/center disk latents; pixel/projector/pending continuation is CPU verified with a synthetic teacher (MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md). Older Control REPA runtime transport is incompatible. Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
+      "assessment": "Native Control uses exact resized-canvas target pixels for recorded random-crop windows and offline resize/center disk latents; journaled online source/window/epoch and transport-mocked collector continuation are CPU verified (MOSS_IMAGE_ONLINE_CONTROL_REPA_2026_10.md); pixel/projector/pending continuation is CPU verified with a synthetic teacher (MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md). Older Control REPA runtime transport is incompatible. Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
         "backend/core/models/moss_image/repa.py:16",
         "backend/core/training/base_trainer.py:10669",
         "backend/core/training/base_trainer.py:17046",
         "backend/core/training/base_trainer.py:17906",
-        "backend/core/training/base_trainer.py:19399",
+        "backend/core/training/base_trainer.py:19405",
         "backend/core/training/base_trainer.py:3519",
         "backend/core/training/train_runner.py:1550",
         "backend/core/training/train_runner.py:1552",
@@ -5640,12 +5640,12 @@
       "parameter": "repa_profile_steps",
       "default": 0,
       "status": "conditional_repa",
-      "assessment": "Native Control uses exact resized-canvas target pixels for recorded random-crop windows and offline resize/center disk latents; pixel/projector/pending continuation is CPU verified with a synthetic teacher (MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md). Older Control REPA runtime transport is incompatible. Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
+      "assessment": "Native Control uses exact resized-canvas target pixels for recorded random-crop windows and offline resize/center disk latents; journaled online source/window/epoch and transport-mocked collector continuation are CPU verified (MOSS_IMAGE_ONLINE_CONTROL_REPA_2026_10.md); pixel/projector/pending continuation is CPU verified with a synthetic teacher (MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md). Older Control REPA runtime transport is incompatible. Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
         "backend/core/models/moss_image/repa.py:20",
-        "backend/core/training/base_trainer.py:19401",
-        "backend/core/training/base_trainer.py:19727",
-        "backend/core/training/base_trainer.py:22543",
+        "backend/core/training/base_trainer.py:19407",
+        "backend/core/training/base_trainer.py:19733",
+        "backend/core/training/base_trainer.py:22546",
         "backend/core/training/base_trainer.py:3524",
         "backend/core/training/training_config.py:757"
       ]

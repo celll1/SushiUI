@@ -139,13 +139,19 @@ def test_actual_online_concept_pending_resume(tmp_path,monkeypatch,method,curric
     teacher_pixels=[]
     if repa:
         from moss_image_repa_test import OPTIONS as REPA,stub_teacher
-        from moss_image_codec_crop_test import teacher_pixel_oracle
+        if regular_mode is not None and method=='controlnet':
+            from moss_image_control_repa_pixels_test import teacher_oracle as teacher_pixel_oracle
+        else:
+            from moss_image_codec_crop_test import teacher_pixel_oracle
         config.update(REPA);stub_teacher(monkeypatch);teacher_pixels=teacher_pixel_oracle(monkeypatch)
     traced={};native=ops.train_step
     def observe(owner,ctx):
         row={key:getattr(ctx,key).detach().clone() for key in ('latents','text_embeddings','attention_mask','timesteps')}
         if ctx.condition_images is not None:row['conditions']=ctx.condition_images.detach().clone()
         if ctx.loss_weight_map is not None:row['loss_map']=ctx.loss_weight_map.detach().clone()
+        if repa:
+            assert ctx.repa_pixels is not None
+            row['repa_pixels']=ctx.repa_pixels.detach().clone()
         traced.setdefault(id(owner),[]).append(row)
         return native(owner,ctx)
     monkeypatch.setattr(ops,'train_step',observe)
@@ -156,6 +162,7 @@ def test_actual_online_concept_pending_resume(tmp_path,monkeypatch,method,curric
     args['bucket_strategy']=pixel_strategy
     if latent_mode=='swap_onthefly':args.update(latent_encoding_swap_interval=4,text_encoding_swap_interval=4)
     baseline=make_owner(tmp_path,tmp_path/'baseline'/'run',method,extra=config,constructor_options=constructor)
+    if repa:initial_projector={key:value.detach().clone() for key,value in baseline.repa_projector.state_dict().items()}
     train(baseline,concept_data(tmp_path),**args)
     total=44
     if epoch_based:
@@ -185,6 +192,7 @@ def test_actual_online_concept_pending_resume(tmp_path,monkeypatch,method,curric
         for key in left:torch.testing.assert_close(left[key],right[key],atol=0,rtol=0,msg=key)
     compare(baseline,restored)
     if repa:
+        assert any(not torch.equal(value,baseline.repa_projector.state_dict()[key]) for key,value in initial_projector.items())
         for name,value in baseline.repa_projector.state_dict().items():
             torch.testing.assert_close(value,restored.repa_projector.state_dict()[name],atol=1e-6,rtol=1e-6,msg=name)
         assert any(row[0] is baseline and '.moss-online' in row[1] for row in teacher_pixels)

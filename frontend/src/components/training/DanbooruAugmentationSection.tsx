@@ -13,6 +13,7 @@ interface DanbooruAugmentationSectionProps {
   updateParam: UpdateParam;
   journaledCrops?: boolean;
   journaledConcept?: boolean;
+  retainedPixels?: boolean;
 }
 
 export default function DanbooruAugmentationSection({
@@ -20,6 +21,7 @@ export default function DanbooruAugmentationSection({
   updateParam,
   journaledCrops,
   journaledConcept,
+  retainedPixels,
 }: DanbooruAugmentationSectionProps) {
   return (
     <div className="border border-gray-700 rounded p-4 space-y-3">
@@ -37,6 +39,15 @@ export default function DanbooruAugmentationSection({
           ? (journaledCrops ? "MOSS epoch crops encode latents on the fly. " : "MOSS online concepts use ordinary bucket or area-fit geometry and on-the-fly latents. Control accepts resize, center-crop or random-crop pixel fitting. ") + " Ready images are captured during epoch planning; later arrivals wait for a later epoch. Compressed source images and epoch plans are saved with the run for replay. Keep the .moss-online folder when moving training checkpoints. Past entries follow checkpoint retention; unrecorded future epochs collect new images. Control needs generated conditions or outpaint. Resolution warmup counts recorded complete-epoch batches; future step totals are estimates until collection. Concept ordering uses ordinary plus captured sources for classification, replay and exposure multipliers. Collection intervals count ordinary-only concept batches; regrouping can increase or decrease the final batch count."
           : "Requires Latent Encoding Mode swap_onthefly or onthefly_gpu."}
       </p>
+      {params.danbooru_aug_enable && params.repa_enable && params.latent_encoding_mode === "swap_onthefly" && (
+        <p className="text-xs text-gray-400">
+          {journaledCrops || journaledConcept
+            ? "REPA reads the saved online source images. Keep .moss-online with checkpoints when moving the run."
+            : retainedPixels
+              ? "Outpaint keeps source pixels available for REPA until conditioning is built. Online scheduling remains volatile without a journal."
+              : "Ephemeral injected images train without REPA in buffered latent mode; ordinary dataset images retain REPA."}
+        </p>
+      )}
 
       {params.danbooru_aug_enable && (
         <div className="space-y-3">

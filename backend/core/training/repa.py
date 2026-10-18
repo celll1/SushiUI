@@ -839,15 +839,10 @@ def injected_batch_skip_notice(
     injection_active: bool,
     inject_batch_size: int,
     inject_interval: int,
+    *, persistent_sources: bool = False,
 ) -> Optional[str]:
-    """The start-of-run notice for a combination whose injected batches get no REPA.
-
-    ``None`` when it does not arise. Said once, before the first step: the
-    per-item paths can only report the same fact as a load failure, which reads
-    as breakage. Kept a decision rather than a refusal because ``swap_onthefly``
-    is the mode large datasets run in, and kept a skip rather than holding the
-    pixels because holding them costs host RAM proportional to the refill window.
-    """
+    """Explain missing teacher pixels for ephemeral swap buffers; retained pixels stay readable."""
+    if persistent_sources:return None
     if str(latent_encoding_mode or "") != "swap_onthefly":
         return None
     if not repa_enable or not injection_active:

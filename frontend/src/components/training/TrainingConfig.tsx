@@ -8201,7 +8201,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
           </div>
         )}
 
-        <DanbooruAugmentationSection params={params} updateParam={updateParam} journaledCrops={isMossImageModel && cropSettings?.crop_augment_enable === true} journaledConcept={isMossImageModel && conceptOrder?.enabled === true} />
+        <DanbooruAugmentationSection params={params} updateParam={updateParam} journaledCrops={isMossImageModel && cropSettings?.crop_augment_enable === true} journaledConcept={isMossImageModel && conceptOrder?.enabled === true} retainedPixels={isMossImageModel && trainingMethod === "controlnet" && conditioningMode === "outpaint"} />
         {/* Advanced Settings */}
         <div className="break-inside-avoid border border-gray-700 rounded p-4 space-y-3">
           <h3 className="text-sm font-medium text-gray-300 mb-3">Advanced Settings</h3>

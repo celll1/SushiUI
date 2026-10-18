@@ -27,7 +27,7 @@ def teacher_oracle(monkeypatch):
         pixels=pixels.resize((owner.repa_size,owner.repa_size),Image.Resampling.BICUBIC)
         expected=torch.from_numpy(np.asarray(pixels,dtype=np.float32)/255).permute(2,0,1)[None]*2-1
         torch.testing.assert_close(result,expected,atol=0,rtol=0)
-        records.append(result.detach().clone());return result
+        records.append((owner,item['image_path'],region,owner._test_repa_target_size,result.detach().clone()));return result
     monkeypatch.setattr(BaseTrainer,'_get_repa_pixels_for_item',observed)
     return records
 

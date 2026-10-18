@@ -29188,6 +29188,13 @@ components:
         crop_augment_enable:
           type: 'boolean'
           default: false
+          description: >-
+            Epoch-dynamic image crops and re-bucketing. MOSS LoRA/Full/FP32
+            ReLoRA requires enable_bucketing, uses the actual codec/U-Net pixel
+            alignment and forces on-the-fly latent encoding. Active crop options
+            bind exact continuation; earlier ignored-crop states require a fresh
+            run. MOSS Control, priority/online injection and resolution curriculum
+            combinations remain refused. MOSS does not consume SDXL time_ids.
         crop_full_image_prob:
           type: 'number'
           default: 0.7
@@ -29214,6 +29221,7 @@ components:
           items:
             type: 'number'
           nullable: true
+          default: [0.5, 0.9]
         full_crop_position_mode:
           type: 'string'
           default: 'center'

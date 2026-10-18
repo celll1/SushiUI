@@ -3584,3 +3584,7 @@ Existing activation-dispatch controls now have CPU policy/integration acceptance
 ### MOSS Control depth and learning rates
 
 Native Control residual blocks now share the physical depth of their matching joint blocks for layer-wise LR decay; the conditioning encoder remains unscaled. Active Control depth semantics/factor bind exact continuation, with legacy unmapped states requiring a fresh run. Independent all-parameter AdamW deltas, nine actual Full/LoRA/Control schedules, ReLoRA restarts, base/zero component rates, packed U-Net/Qwen pending continuation and grouped Control are CPU verified. CUDA/quality and remaining combinations remain pending. See `docs/audits/MOSS_IMAGE_LEARNING_RATES_2026_10.md`.
+
+### MOSS epoch crops
+
+LoRA/Full/FP32 ReLoRA now apply the shared epoch crop plan to actual VAE input pixels. Bucketing is required; codec/U-Net alignment, on-the-fly latents and active-policy/grid continuation are enforced. MOSS has no SDXL time_ids. Native and packed parent-hybrid live-Qwen pending continuation is CPU verified. Control/priority/online/curriculum combinations refuse; swapped-codec/REPA/auxiliary-loss combinations and GPU quality remain unaccepted. See `docs/audits/MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md`.

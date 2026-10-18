@@ -2335,3 +2335,7 @@ Native Control residual blocks now share the physical depth of their matching jo
 ### MOSS learning-rate form follow-up
 
 The shared form now reads all LR defaults from the schema, preserves drafts/overrides, rejects incomplete base/component rates at submit/preset save, exposes MOSS caption/Control component schedules and renders labeled server-sampled component curves. Detailed controls follow component overrides, with edit-loading and stale-response guards. Node/CPU HTTP acceptance is separate from owner build/browser and GPU gates; see `docs/audits/MOSS_IMAGE_LR_UI_2026_10.md`.
+
+### MOSS epoch crop augmentation
+
+`crop_augment_enable=true` with `enable_bucketing=true` now applies actual epoch-dynamic image crops for LoRA/Full/FP32 ReLoRA. Existing crop fields use schema defaults. MOSS forces on-the-fly latent encoding and uses codec/U-Net pixel alignment; active policy, effective resolution grid/mode and alignment bind exact continuation. It consumes no SDXL time_ids. Control, priority/online injection and resolution-curriculum combinations refuse before loading. See `docs/audits/MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md` for CPU acceptance and remaining combinations.

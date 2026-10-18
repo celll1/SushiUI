@@ -16421,14 +16421,13 @@ class BaseTrainer(ABC):
         if self._temporal_spec() is not None:
             self._annotate_video_items(datasets, base_resolutions)
 
-        # Epoch-dynamic crop planner (SDXL only). Re-buckets each item per epoch from a
-        # constrained random crop (scale/crop extrapolation). Requires bucketing + SDXL.
-        # When disabled (default), the code path below is unchanged.
+        # MOSS uses the same pixel crop plan without SDXL micro-conditioning.
         self.crop_planner = None
-        if bool(self.config.get("crop_augment_enable", False)):
-            if not self.is_sdxl:
-                print(f"{self.log_prefix} crop_augment_enable ignored: only supported for SDXL")
+        if bool(self.config.get("crop_augment_enable", _TRAINING_DEFAULTS["crop_augment_enable"])):
+            if not (self.is_sdxl or self.is_moss_image):
+                print(f"{self.log_prefix} crop_augment_enable ignored: only supported for SDXL/MOSS")
             elif bucket_manager is None:
+                if self.is_moss_image:raise ValueError('MOSS crop augmentation requires enable_bucketing=true')
                 print(f"{self.log_prefix} crop_augment_enable ignored: requires enable_bucketing")
             else:
                 from core.training.crop_planner import CropPlanner
@@ -16444,7 +16443,7 @@ class BaseTrainer(ABC):
                     config=_cfg,
                     base_resolutions=bucket_manager.base_resolutions,
                     multi_resolution_mode=bucket_manager.multi_resolution_mode,
-                    divisibility=8,
+                    divisibility=bucket_manager.divisibility if self.is_moss_image else 8,
                 )
                 print(f"{self.log_prefix} Epoch-dynamic crop augmentation ENABLED "
                       f"(full_prob={self.crop_planner.full_image_prob}, "
@@ -16744,10 +16743,11 @@ class BaseTrainer(ABC):
             )
             _crop_total = self._crop_step_offsets[-1]
             print(f"{self.log_prefix} [crop] Per-epoch step accounting (sampled): "
-                  f"total_steps {actual_total_steps} -> {_crop_total} "
+                  f"planned_steps={_crop_total}, requested_limit={actual_total_steps} "
                   f"(batches/epoch: {[self.crop_planner.batches_per_epoch(e) for e in range(min(num_epochs, 8))]}"
                   f"{'...' if num_epochs > 8 else ''})")
-            actual_total_steps = _crop_total
+            if not self.is_moss_image or total_steps is None:
+                actual_total_steps = _crop_total
 
         if concept_config:
             from core.training.concept_batch_order import build_concept_batch_plan

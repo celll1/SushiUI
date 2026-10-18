@@ -423,21 +423,21 @@ def _build_train_section(
             train["bucket_strategy"] = p.get("bucket_strategy", "resize")
             train["multi_resolution_mode"] = p.get("multi_resolution_mode", "max")
 
-    # Epoch-dynamic crop augmentation (SDXL only). Emit the switch always; emit details
+    # Epoch-dynamic crop augmentation (SDXL and MOSS). Emit the switch always; emit details
     # only when enabled (the trainer falls back to TRAINING_DEFAULTS for absent keys).
-    train["crop_augment_enable"] = p.get("crop_augment_enable", False)
+    train["crop_augment_enable"] = p.get("crop_augment_enable", TRAINING_DEFAULTS["crop_augment_enable"])
     if train["crop_augment_enable"]:
-        train["crop_full_image_prob"] = p.get("crop_full_image_prob", 0.7)
-        train["crop_max_bucket_prob"] = p.get("crop_max_bucket_prob", 0.7)
-        train["crop_min_area_ratio"] = p.get("crop_min_area_ratio", 0.25)
-        train["crop_min_short_side_px"] = p.get("crop_min_short_side_px", 512)
-        train["crop_aspect_mode"] = p.get("crop_aspect_mode", "source")
-        train["crop_position_mode"] = p.get("crop_position_mode", "random")
-        train["crop_smaller_bucket_mode"] = p.get("crop_smaller_bucket_mode", "base_res")
-        train["crop_smaller_scale_range"] = p.get("crop_smaller_scale_range") or [0.5, 0.9]
-        train["full_crop_position_mode"] = p.get("full_crop_position_mode", "center")
-        train["crop_microcond_mode"] = p.get("crop_microcond_mode", "kohya")
-        train["crop_plan_seed"] = p.get("crop_plan_seed", 0)
+        train["crop_full_image_prob"] = p.get("crop_full_image_prob", TRAINING_DEFAULTS["crop_full_image_prob"])
+        train["crop_max_bucket_prob"] = p.get("crop_max_bucket_prob", TRAINING_DEFAULTS["crop_max_bucket_prob"])
+        train["crop_min_area_ratio"] = p.get("crop_min_area_ratio", TRAINING_DEFAULTS["crop_min_area_ratio"])
+        train["crop_min_short_side_px"] = p.get("crop_min_short_side_px", TRAINING_DEFAULTS["crop_min_short_side_px"])
+        train["crop_aspect_mode"] = p.get("crop_aspect_mode", TRAINING_DEFAULTS["crop_aspect_mode"])
+        train["crop_position_mode"] = p.get("crop_position_mode", TRAINING_DEFAULTS["crop_position_mode"])
+        train["crop_smaller_bucket_mode"] = p.get("crop_smaller_bucket_mode", TRAINING_DEFAULTS["crop_smaller_bucket_mode"])
+        train["crop_smaller_scale_range"] = p.get("crop_smaller_scale_range") or list(TRAINING_DEFAULTS["crop_smaller_scale_range"])
+        train["full_crop_position_mode"] = p.get("full_crop_position_mode", TRAINING_DEFAULTS["full_crop_position_mode"])
+        train["crop_microcond_mode"] = p.get("crop_microcond_mode", TRAINING_DEFAULTS["crop_microcond_mode"])
+        train["crop_plan_seed"] = p.get("crop_plan_seed", TRAINING_DEFAULTS["crop_plan_seed"])
 
     # Common training fields
     # Attention backend (string selector). Back-compat: an old preset that only

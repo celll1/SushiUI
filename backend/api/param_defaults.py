@@ -2844,7 +2844,7 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     "base_resolutions": [1024],
     "bucket_strategy": "resize",
     "multi_resolution_mode": "max",
-    # Epoch-dynamic crop augmentation (SDXL only). Per (item, epoch), two independent
+    # Epoch-dynamic crop augmentation (SDXL/MOSS). Per (item, epoch), two independent
     # axes pick how the image is presented: crop (full image vs random crop) and bucket
     # size (largest-fitting vs smaller). Re-bucketed each epoch; forces onthefly_gpu
     # latent encoding (disk/swap caches cannot represent per-epoch crops). Defaults

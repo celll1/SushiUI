@@ -132,7 +132,7 @@ def test_native_preview_restores_rng_modes_devices_on_success_and_cancel(tmp_pat
 
 
 @pytest.mark.parametrize('change',[{'train_image_encoder':True},{'blocks_to_swap':1,'gradient_checkpointing':False},{'repa_enable':True,'repa_target_source':'latent_stem'},
-    {'crop_decode_loss_enable':True,'crop_decode_loss_metric':'unknown'},{'dit_partition_training_enabled':True,'dit_partition_global_adapter_enabled':True},{'regularization_type':'unknown'},
+    {'crop_decode_loss_enable':True,'crop_decode_loss_metric':'unknown'},{'dit_partition_training_enabled':True,'dit_partition_global_adapter_enabled':True,'dit_partition_global_rank':0},{'regularization_type':'unknown'},
     {'prediction_target':'epsilon'},{'training_export_format':'int8_convrot'},{'moss_image_max_sequence_length':0}])
 def test_request_and_direct_yaml_share_preload_refusal(change):
     from core.models.moss_image.training_options import preflight_training

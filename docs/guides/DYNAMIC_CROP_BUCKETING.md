@@ -1,5 +1,7 @@
 # Epoch-dynamic crop and bucketing
 
+2026-10-18 follow-up: MOSS now reuses the pixel planner without SDXL micro-conditioning. See [the MOSS crop audit](../audits/MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md) for its shipped scope and remaining combinations. The SDXL design below is historical.
+
 SDXL 学習において、**epoch ごとに各画像のクロップ/スケールを変化させ、それに応じて bucket 割当も
 epoch ごとに変動させる**ための設計書。狙いは、様々なクロップ範囲・拡大縮小率での学習による
 **外挿性（extrapolation）の獲得**。

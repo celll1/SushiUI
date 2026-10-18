@@ -15534,7 +15534,7 @@ class TrainingRunCreateRequest(BaseModel):
     base_resolutions: Optional[List[int]] = None  # e.g., [512, 768, 1024]
     bucket_strategy: str = "resize"  # "resize", "crop", "random_crop"
     multi_resolution_mode: str = "max"  # "max" or "random"
-    # Epoch-dynamic crop augmentation (SDXL only). See param_defaults / design doc.
+    # Epoch-dynamic crop augmentation (SDXL/MOSS). See param_defaults / design doc.
     crop_augment_enable: bool = TRAINING_DEFAULTS["crop_augment_enable"]
     crop_full_image_prob: float = TRAINING_DEFAULTS["crop_full_image_prob"]
     crop_max_bucket_prob: float = TRAINING_DEFAULTS["crop_max_bucket_prob"]

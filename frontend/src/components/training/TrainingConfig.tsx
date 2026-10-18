@@ -965,6 +965,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const effectiveTrainTextEncoder = isMingImageModel && trainingMethod === "full_finetune"
     ? (params.ming_conditioner_groups == null ? trainTextEncoder : params.ming_conditioner_groups.length > 0)
     : trainTextEncoder;
+  const activationPinnedBudgetMb = params.activation_offload_pinned_budget_mb
+    ?? (trainingDefaults?.activation_offload_pinned_budget_mb as number | undefined);
   const torchCompileMode = params.torch_compile ?? (trainingDefaults?.torch_compile as string | undefined);
   const torchCompileDynamic = params.torch_compile_dynamic === undefined
     ? trainingDefaults?.torch_compile_dynamic : params.torch_compile_dynamic;
@@ -6784,8 +6786,14 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       <label className="block text-xs text-gray-300 mb-1">Pinned Arena Budget (MB)</label>
                       <input
                         type="number" min={64} max={16384} step={64}
-                        value={params.activation_offload_pinned_budget_mb ?? 2048}
-                        onChange={(e) => updateParam("activation_offload_pinned_budget_mb", Math.max(64, Math.min(16384, parseInt(e.target.value) || 2048)))}
+                        value={activationPinnedBudgetMb ?? ""}
+                        onChange={(event) => {
+                          if (event.target.value === "") updateParam("activation_offload_pinned_budget_mb", undefined);
+                          else {
+                            const value = Number(event.target.value);
+                            if (Number.isInteger(value)) updateParam("activation_offload_pinned_budget_mb", Math.max(64, Math.min(16384, value)));
+                          }
+                        }}
                         className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs"
                       />
                     </div>
@@ -8244,9 +8252,24 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     checked={Boolean(params.async_cpu_offload_checkpointing ?? trainingDefaults?.async_cpu_offload_checkpointing)}
                     disabled={params.gradient_checkpointing === false && !params.async_cpu_offload_checkpointing}
                     onChange={(event) => updateParam("async_cpu_offload_checkpointing", event.target.checked)} />
-                  Pinned CPU checkpoint offload (async restore)
+                  Bounded async CPU checkpoint offload
                 </label>
-                <p className="text-xs text-gray-500">MOSS moves selected joint-block and partition-checkpoint inputs to CPU. Requires gradient checkpointing; pinned mode takes precedence. Saves are blocking and restores can be asynchronous. GPU speed and memory effects remain unverified.</p>
+                {Boolean(params.async_cpu_offload_checkpointing ?? trainingDefaults?.async_cpu_offload_checkpointing) && (
+                  <label className="block text-xs text-gray-300">
+                    Shared pinned arena budget (MB)
+                    <input type="number" min={64} max={16384} step={64}
+                      value={activationPinnedBudgetMb ?? ""}
+                      onChange={(event) => {
+                          if (event.target.value === "") updateParam("activation_offload_pinned_budget_mb", undefined);
+                          else {
+                            const value = Number(event.target.value);
+                            if (Number.isInteger(value)) updateParam("activation_offload_pinned_budget_mb", Math.max(64, Math.min(16384, value)));
+                          }
+                        }}
+                      className="ml-2 w-28 px-2 py-1 bg-gray-900 border border-gray-700 rounded" />
+                  </label>
+                )}
+                <p className="text-xs text-gray-500">MOSS moves selected joint-block and partition-checkpoint inputs to CPU. Requires gradient checkpointing; async mode takes precedence. CUDA saves/restores use one bounded event-ordered pool, shared with async activation dispatch. Overflow uses synchronous pageable copies. CPU runs do not allocate CUDA pinned memory. GPU speed and memory effects remain unverified.</p>
               </div>
             )}
 

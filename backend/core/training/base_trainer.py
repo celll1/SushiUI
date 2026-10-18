@@ -15,6 +15,7 @@ Architecture:
 """
 
 import os
+from core.training.execution_context import architecture_execution_context
 import torch
 import torch.nn.functional as F
 from pathlib import Path
@@ -12269,6 +12270,7 @@ class BaseTrainer(ABC):
             + f" The out-of-memory error was: {str(exc)[:200]}"
         )
 
+    @architecture_execution_context
     def _execute_forward_backward(
         self,
         mnt_latents: torch.Tensor,

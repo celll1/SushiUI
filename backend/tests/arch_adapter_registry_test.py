@@ -8,8 +8,8 @@ transcription of the removed chain -- same parse function, same default scope
 CSV, same three-tier attribute/config/default resolution, same log suffix --
 and every case asserts the registry answer equals it.
 
-Driven from ``ARCH_REGISTRY`` itself, so an architecture added to the registry
-without a legacy transcription here fails rather than going untested.
+Driven from ``ARCH_REGISTRY`` itself; later additions have explicit selection
+oracles, and Chimera must refuse adapter construction.
 
 No model is loaded: the adapters' ``__init__`` only stores its arguments, so
 both sides are constructed against a stub trainer on CPU.
@@ -51,7 +51,7 @@ ADDITIVE_LYCORIS = frozenset({ORDINARY_LORA, ("loha", False), ("lokr", False)})
 #: dora_scale key). Each is gated by the ``dora`` rows of
 #: ``adapter_lycoris_roundtrip_cheap_test.py`` and
 #: ``adapter_lycoris_training_roundtrip_cheap_test.py``.
-DENSE_DORA_ENABLED = {"zimage", "lens", "minit2i"}
+DENSE_DORA_ENABLED = {"zimage", "lens", "minit2i", "moss_image"}
 ADDITIVE_LYCORIS_WITH_DORA = ADDITIVE_LYCORIS | frozenset({("lora", True)})
 
 RANK, ALPHA = 16, 8
@@ -85,6 +85,23 @@ def _legacy_plan(trainer):
         ZImageLoRAAdapter,
     )
 
+    if getattr(trainer, "is_moss_image", False):
+        from core.training.adapters.moss_image_adapter import MossImageLoRAAdapter
+        return MossImageLoRAAdapter, {}, ""
+    if getattr(trainer, "is_qwen_image_21", False):
+        from core.training.adapters import QwenImage21LoRAAdapter
+        return QwenImage21LoRAAdapter, {}, ""
+    if getattr(trainer, "is_ming_image_01", False):
+        from core.training.adapters.ming_image_01_adapter import MingImage01LoRAAdapter
+        return MingImage01LoRAAdapter, {}, ""
+    if getattr(trainer, "is_yue2", False):
+        from core.training.adapters import YuE2LoRAAdapter
+        scope_csv = (getattr(trainer, "yue2_lora_scope", "")
+                     or trainer.config.get("yue2_lora_scope", "") or "attention")
+        wanted = {part.strip() for part in scope_csv.split(",") if part.strip()}
+        kwargs = {"objective": str(trainer.config.get("yue2_training_objective", "abc_ar")),
+                  "scope": {"attention": "attention" in wanted, "mlp": "mlp" in wanted}}
+        return YuE2LoRAAdapter, kwargs, f" (objective={kwargs['objective']}, scope={kwargs['scope']})"
     if getattr(trainer, "is_sensenova", False):
         return SenseNovaLoRAAdapter, {}, ""
     elif trainer.is_zimage:
@@ -180,6 +197,11 @@ def _legacy_plan(trainer):
 # scope also gets a NARROWING one through the config and through the attribute,
 # so a handler that dropped a tier fails.
 PROBES = {
+    "moss_image": [({}, {})],
+    "qwen_image_21": [({}, {})],
+    "ming_image_01": [({}, {})],
+    "yue2": [({}, {}), ({}, {"yue2_lora_scope": "mlp"}),
+             ({"yue2_lora_scope": "attention"}, {"yue2_lora_scope": "mlp"})],
     "sd15": [({}, {})],
     "sdxl": [({}, {})],
     "zimage": [({}, {})],
@@ -235,7 +257,10 @@ class AdapterRegistryParityTest(unittest.TestCase):
     def test_every_registry_arch_is_probed(self):
         """Driven from the registry: a new architecture must be transcribed
         here, or it ships with adapter selection untested."""
-        self.assertEqual(set(PROBES), set(ARCH_REGISTRY))
+        self.assertEqual(set(PROBES) | {"sensenova_sdxl_chimera"}, set(ARCH_REGISTRY))
+        with self.assertRaises(NotImplementedError):
+            ARCH_REGISTRY["sensenova_sdxl_chimera"]().lora_adapter_plan(
+                _trainer("sensenova_sdxl_chimera"))
 
     def test_registry_plan_matches_the_if_chain(self):
         for arch, probes in PROBES.items():
@@ -309,7 +334,9 @@ class AdapterCapabilityTableTest(unittest.TestCase):
     def test_only_the_gated_architectures_enable_the_additive_algebras(self):
         for name in ARCH_REGISTRY:
             with self.subTest(arch=name):
-                if name in DENSE_DORA_ENABLED:
+                if name == "sensenova_sdxl_chimera":
+                    expected = frozenset()
+                elif name in DENSE_DORA_ENABLED:
                     expected = ADDITIVE_LYCORIS_WITH_DORA
                 elif name in LYCORIS_ENABLED:
                     expected = ADDITIVE_LYCORIS

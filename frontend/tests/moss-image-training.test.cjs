@@ -688,7 +688,7 @@ test('MOSS CPU checkpoint flags preserve all request and preset combinations',()
   }
   assert.ok(form.includes(`updateParam("${key}", event.target.checked)`));
  }
- assert.ok(form.includes('pinned mode takes precedence'));
+ assert.ok(form.includes('async mode takes precedence'));
  const syntax=ts.transpileModule(form,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2021},reportDiagnostics:true});
  assert.deepEqual((syntax.diagnostics||[]).filter(item=>item.category===ts.DiagnosticCategory.Error),[]);
 });
@@ -703,4 +703,23 @@ test('MOSS stale CPU checkpoint offload remains clearable after disabling checkp
    assert.equal(vm.runInNewContext(expression,{params:{gradient_checkpointing:checkpointing,[key]:enabled}}),wanted);
   }
  }
+});
+
+
+test('MOSS async checkpoint budget follows the schema and survives preset restoration',()=>{
+ for(const budget of [64,2048,16384]){
+  const input={async_cpu_offload_checkpointing:true,activation_offload_pinned_budget_mb:budget};
+  for(const convert of [params.presetConfigToParams,params.passThroughParams])assert.equal(convert(input).activation_offload_pinned_budget_mb,budget);
+ }
+ const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+ const start=form.indexOf('const activationPinnedBudgetMb =');const end=form.indexOf(';',start)+1;
+ const code=ts.transpileModule(form.slice(start,end)+';module.exports=activationPinnedBudgetMb;',
+  {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2021}}).outputText;
+ for(const [input,defaults,wanted] of [[{},64,64],[{activation_offload_pinned_budget_mb:128},64,128],[{},undefined,undefined]]){
+  const module={exports:{}};vm.runInNewContext(code,{module,params:input,trainingDefaults:{activation_offload_pinned_budget_mb:defaults}});assert.equal(module.exports,wanted);
+ }
+ assert.ok(form.includes('Shared pinned arena budget (MB)'));
+ assert.ok(form.includes('shared with async activation dispatch'));
+ const syntax=ts.transpileModule(form,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2021},reportDiagnostics:true});
+ assert.deepEqual((syntax.diagnostics||[]).filter(item=>item.category===ts.DiagnosticCategory.Error),[]);
 });

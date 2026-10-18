@@ -245,3 +245,5 @@ and must not be referenced as current contracts.
 - `docs/audits/MOSS_IMAGE_COMPILE_ADAPTERS_2026_10.md` — resident all-method block compilation, CPU gradient/continuation/merge/export evidence and remaining hardware gates.
 
 - `docs/audits/MOSS_IMAGE_CHECKPOINT_OFFLOAD_2026_10.md` — selected joint/tile checkpoint input CPU storage, pinned restore semantics, gradient/RNG/continuation evidence and GPU transfer gates.
+
+- `docs/audits/MOSS_IMAGE_ASYNC_CHECKPOINT_2026_10.md` — bounded asynchronous checkpoint input leases, OOM/arena-generation contracts, CPU protocol/gradient/training evidence and hardware gates.

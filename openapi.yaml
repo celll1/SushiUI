@@ -6719,6 +6719,7 @@ paths:
                   training_method: full_finetune
                   base_model_path: <PRIVATE_PATH>
                   run_name: moss-checkpoint-offload
+                  activation_offload_pinned_budget_mb: 64
                   dataset_configs: [{dataset_id: 1}]
                   total_steps: 1000
                   weight_dtype: fp32
@@ -28391,7 +28392,11 @@ components:
           minimum: 64
           maximum: 16384
           default: 2048
-          description: Maximum persistent pinned-host arena size used by async activation offload.
+          description: >-
+            Maximum persistent pinned-host arena size used by async activation
+            offload and MOSS asynchronous checkpoint inputs. MOSS can use this
+            budget with activation dispatch disabled; both consumers share one
+            pool when dispatch is asynchronous. Overflow uses pageable copies.
         dit_gradient_checkpointing_blocks:
           type: integer
           nullable: true
@@ -29660,11 +29665,15 @@ components:
           type: 'boolean'
           default: false
           description: |
-            Pinned CPU checkpoint-input offload; takes precedence over the
-            blocking flag. MOSS uses blocking device-to-host saves and pinned
-            non-blocking restores through PyTorch save_on_cpu. This does not
-            promise overlapping transfers or measured GPU memory/speed gains.
-            Requires gradient_checkpointing=true for MOSS.
+            Asynchronous CPU checkpoint-input offload; takes precedence over the
+            blocking flag. MOSS uses the shared bounded pinned arena and CUDA
+            event-ordered D2H/H2D engine for one complete forward/backward scope.
+            The arena shares activation_offload_pinned_budget_mb with activation
+            dispatch; budget overflow uses synchronous pageable copies. CPU
+            inputs never initialize CUDA. Requires gradient_checkpointing=true.
+            The v2 transfer recipe binds mode and budget for exact continuation;
+            earlier pinned-restore v1 checkpoints require an explicit fresh run.
+            Real MOSS CUDA transfers, speed and peak VRAM remain unaccepted.
         fp8_base_dtype:
           type: 'string'
           nullable: true

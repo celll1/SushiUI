@@ -10,6 +10,10 @@ class MossImageArchHandler(ArchHandler):
     guidance_loss_live_text_encoder=True
     supports_dit_partition_training=True
 
+    def forward_backward_context(self,trainer):
+        from core.models.moss_image.checkpointing import execution
+        return execution(trainer)
+
     def dit_partition_adapter(self):
         from core.models.moss_image.partition import MossPartitionAdapter
         return MossPartitionAdapter()

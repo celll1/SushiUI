@@ -1,5 +1,7 @@
 # MOSS checkpoint-input CPU offload
 
+This records the original blocking-save/pinned-restore milestone. [Async v2](MOSS_IMAGE_ASYNC_CHECKPOINT_2026_10.md) adds event-managed D2H/H2D and a bounded shared arena; the historical table/receipt below remains unchanged.
+
 Date: 2026-10-18. Branch: `codex/moss-image`. Previous milestone: `50d4f87d`.
 
 The existing CPU checkpoint flags were previously transported but had no MOSS execution consumer. They now configure the selected native joint-block and differentiable partition replay calls. All calls retain PyTorch non-reentrant checkpointing, RNG preservation, partial block limits and the existing conductor/tile timing contexts. Caption/Qwen/refiner activation policies and model/optimizer parameter identities are unchanged.

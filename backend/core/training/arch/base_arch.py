@@ -447,6 +447,11 @@ class ArchHandler(ABC):
     #: training. This is narrower than merely having image tokens.
     supports_dit_partition_training: bool = False
 
+    def forward_backward_context(self,trainer):
+        """Keep transfer leases alive through one complete forward/backward attempt."""
+        from contextlib import nullcontext
+        return nullcontext()
+
     def dit_partition_adapter(self):
         return None
 

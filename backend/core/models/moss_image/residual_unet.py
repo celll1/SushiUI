@@ -108,7 +108,7 @@ def run_joint(model,hidden,rope,modulation,height,width,skip_layers,*,control=No
     # Encoder replay outlives the refiner conditioning/checkpoint-limit contexts.
     checkpointed=tuple(model._should_checkpoint_block(i) for i in range(len(model.layers)))
     def execute(index,value,current_rope,prefix=prefix,height=height,width=width):
-        if index in skip_layers or depth_state is not None and depth_state['drop'][index]:return value
+        if index in skip_layers or depth_state is not None and depth_state['drop'] is not None and depth_state['drop'][index]:return value
         native=torch.cat((value[:,prefix:],value[:,:prefix]),1)
         if controlled:
             native=control.apply_block(native,control_features,index,height,width,control_strength)
@@ -118,15 +118,20 @@ def run_joint(model,hidden,rope,modulation,height,width,skip_layers,*,control=No
             native=native.index_select(1,indices);current_rope=current_rope.index_select(1,indices)
         layer=model.layers[index]
         layer_kwargs={} if attention_context is None else dict(attention_context=attention_context.at_prefix(prefix))
-        if checkpointed[index]:
+        spans=None if depth_state is None else depth_state['folded']
+        folded=spans is not None and (index<spans[0] or index>=len(model.layers)-spans[1])
+        if folded:
+            with torch.no_grad():teacher=layer(native,current_rope,modulation,**layer_kwargs)
+            result=teacher+(native-native.detach())
+        elif checkpointed[index]:
             from torch.utils.checkpoint import checkpoint
             result=checkpoint(layer,native,current_rope,modulation,use_reentrant=False,**layer_kwargs)
         else:result=layer(native,current_rope,modulation,**layer_kwargs)
-        if depth_state is not None and index in depth_state['eligible'] and depth_state['rate']:
+        if depth_state is not None and depth_state['rate'] and index in depth_state['eligible']:
             result=native+(result-native)/(1-depth_state['rate'])
         if kept is not None:result=full.index_copy(1,indices,result)
         from .repa import record as record_repa
-        if depth_state is None or not depth_state['ratio'] or not depth_state['start']<=index<depth_state['end']:
+        if not folded and (depth_state is None or not depth_state['ratio'] or not depth_state['start']<=index<depth_state['end']):
             record_repa(model,repa_sample,index,result,height,width)
         images=value.shape[1]-prefix
         return torch.cat((result[:,images:],result[:,:images]),1)

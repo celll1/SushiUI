@@ -3500,7 +3500,7 @@ not install one. See [the refiner/depth CPU audit](../audits/MOSS_IMAGE_REFINER_
 MOSS residual/gated/parent/hybrid U-Nets support resident stochastic depth on
 native block indices across fine/coarse grids and teacher/encoder replay.
 Full/LoRA/FP32 ReLoRA, complete-coverage partitions, Full refiners and paired
-codecs have CPU acceptance. U-Net folded BlockSkip remain refused. See
+codecs have CPU acceptance. U-Net folded BlockSkip is now supported; see the folded CPU audit below. See
 [the CPU audit](../audits/MOSS_IMAGE_UNET_STOCHASTIC_2026_10.md).
 
 MOSS U-Net TREAD restores the complete physical image grid after each routed
@@ -3508,5 +3508,14 @@ joint block, retaining all caption copies and gathering the current rotary rows.
 Every declared grid receives a batch-shared plan before joint-body checkpoints;
 partition plans precede tile replay. Structural pooling/upsampling/learned modules
 stay dense. Full/LoRA/FP32 ReLoRA, Full refiners, paired codecs and REPA have CPU
-acceptance; U-Net folded BlockSkip remains refused. See
+acceptance; U-Net folded BlockSkip is now supported; see the folded CPU audit below. See
 [the routing audit](../audits/MOSS_IMAGE_UNET_ROUTING_2026_10.md).
+
+
+MOSS U-Net folded BlockSkip now supports resident Full/LoRA/FP32 ReLoRA,
+complete-coverage partitions, summaries, compatible REPA and Full refiner modes.
+Dense teacher values pair with identity joint-block surrogate gradients while
+owned dense structural operators retain autograd. Predictions and final features
+are corrected before one refiner call. No-grad and zero spans use one pass.
+This is approximate training; official GPU savings and quality are unaccepted.
+See [the folded CPU audit](../audits/MOSS_IMAGE_UNET_FOLDED_2026_10.md).

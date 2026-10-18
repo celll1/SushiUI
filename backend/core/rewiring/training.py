@@ -80,7 +80,7 @@ def validate_training_features(config, architecture=None):
         if architecture in {"ming_image_01", "anima", "qwen_image_21", "moss_image"} and key in {"dit_partition_training_enabled", "qwen_partition_training_enabled",
                 "dit_partition_global_adapter_enabled", "qwen_partition_global_adapter_enabled"}:
             continue
-        if architecture == 'moss_image' and key in {'repa_enable','tread_enable'}:
+        if architecture == 'moss_image' and key in {'repa_enable','tread_enable','blockskip_enable'}:
             continue
         if config.get(key):
             raise ValueError(f"Residual rewiring is incompatible with {key}")

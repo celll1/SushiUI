@@ -111,7 +111,7 @@ def test_actual_refiner_partition_pending_gradients_and_optimizer_continuation(t
 
 @pytest.mark.parametrize('aligned',[False,True])
 @pytest.mark.parametrize('mode',['joint','refiner_only','base_only'])
-def test_actual_qwen_ema_preview_generation_and_mode_continuation(tmp_path,aligned,mode,*,extra=None):
+def test_actual_qwen_ema_preview_generation_and_mode_continuation(tmp_path,aligned,mode,*,extra=None,packed_inherit=False):
     import shutil
     from moss_image_frozen_caption_relora_test import source
     from moss_image_codec_partition_test import aligned_source
@@ -131,7 +131,20 @@ def test_actual_qwen_ema_preview_generation_and_mode_continuation(tmp_path,align
     shared_train(initial,items,total_steps=2,save_every_n_steps=2,base_resolutions=[128],text_encoding_mode='onthefly_gpu')
     checkpoint=initial.output_dir/'run_step_000002.safetensors'
     options=dict(common,latent_refiner_training_mode=mode)
+    packed_digest=None
+    if packed_inherit:
+        import hashlib
+        from core.training.moss_full_export import export_moss_full_checkpoint
+        checkpoint=export_moss_full_checkpoint(checkpoint,checkpoint.parent)
+        packed_digest=hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+        options.update(latent_refiner='inherit',full_finetune_dequantize_int8_base=True)
+        from core.models.moss_image.training_options import preflight_training
+        with pytest.raises(ValueError,match='full_finetune_dequantize_int8_base'):
+            preflight_training(dict(options,base_model_path=str(checkpoint),full_finetune_dequantize_int8_base=False),method='full_finetune')
     baseline=training_owner(tmp_path,tmp_path/'baseline'/'run','full',text=True,model_path=checkpoint,extra=options)
+    if packed_inherit:
+        from core.models.common.convrot_int8_linear import ConvRotInt8Linear
+        assert not any(isinstance(m,ConvRotInt8Linear) for m in baseline.transformer.modules())
     before={key:value.clone() for key,value in baseline.transformer.state_dict().items()}
     args=dict(total_steps=6,save_every_n_steps=2,multi_noise_timesteps=2,gradient_accumulation_steps=2,
         base_resolutions=[128],text_encoding_mode='onthefly_gpu',sample_every_n_steps=2,sample_prompts=[dict(positive='a cat')],
@@ -139,6 +152,12 @@ def test_actual_qwen_ema_preview_generation_and_mode_continuation(tmp_path,align
     shared_train(baseline,items,**args)
     assert len(baseline._moss_partition_last_receipt['regions'])==2
     changed={key for key,value in baseline.transformer.state_dict().items() if not torch.equal(value,before[key])}
+    if packed_inherit and options.get('blockskip_enable'):
+        lo,back=options['blockskip_front'],options['blockskip_back']
+        for i,layer in enumerate(baseline.transformer.layers):
+            if i<lo or i>=len(baseline.transformer.layers)-back:
+                assert all(not p.requires_grad for p in layer.parameters())
+                assert not any(key.startswith(f'layers.{i}.') for key in changed)
     assert any(key.startswith('latent_detail_refiner.') for key in changed)==(mode!='base_only')
     assert any(not key.startswith('latent_detail_refiner.') for key in changed)==(mode!='refiner_only')
     assert list(baseline.output_dir.glob('samples/*.png'))
@@ -157,6 +176,7 @@ def test_actual_qwen_ema_preview_generation_and_mode_continuation(tmp_path,align
             else:assert value==after_state[slot][key]
     assert resumed._ema_step_counter==baseline._ema_step_counter
     for key,value in baseline.ema_shadow.items():torch.testing.assert_close(value,resumed.ema_shadow[key],atol=3e-6,rtol=3e-6,msg=key)
+    if packed_digest is not None:assert hashlib.sha256(checkpoint.read_bytes()).hexdigest()==packed_digest
     path=baseline.output_dir/'run_step_000006.safetensors'
     parts=load_components(path,torch_dtype=torch.float32)
     for key,value in baseline.transformer.state_dict().items():assert torch.equal(value,parts['transformer'].state_dict()[key]),key

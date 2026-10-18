@@ -121,3 +121,5 @@ and absent from its historical 404-default census. It is now ported and covered
 by the [PNG sample audit](MOSS_IMAGE_SAMPLE_FORMAT_2026_10.md); the current census
 contains405 defaults.
 No main checkout files were changed.
+
+Follow-up: resident U-Net folded BlockSkip is now supported; the historical refusal above is superseded by [the folded CPU audit](MOSS_IMAGE_UNET_FOLDED_2026_10.md). Original acceptance counts remain historical.

@@ -310,14 +310,12 @@ def test_calibrated_flat_codec_partition_depth_continues_and_reloads(tmp_path,ki
 
 
 @pytest.mark.parametrize('kind',['tread','stochastic','combined','folded'])
-def test_partition_depth_keeps_unet_refusal_and_accepts_flat_refiner(kind):
+def test_partition_depth_accepts_unet_and_flat_refiner(kind):
     from moss_image_local_refiner_grid_test import topology
     from core.models.moss_image.partition import validate
     from core.models.moss_image.local_refiner import validate_options
     value=model(False)
-    if kind!='folded':validate(training_options(kind),depth=4,source=topology(value,'residual'))
-    else:
-        with pytest.raises(ValueError,match='native topology'):validate(training_options(kind),depth=4,source=topology(value,'residual'))
+    validate(training_options(kind),depth=4,source=topology(value,'residual'))
     validate_options(dict(training_options(kind),training_method='full_finetune',latent_refiner='attach',bundle_vae=True))
 
 
@@ -343,9 +341,7 @@ def test_scheduled_png_preview_is_native_and_preserves_training_rng(tmp_path,mon
 
 
 @pytest.mark.parametrize('kind',['tread','stochastic','combined','folded'])
-def test_fresh_preserve_nd_depth_swap_refuses_before_weights(kind):
+def test_fresh_preserve_nd_depth_swap_preflight_without_weights(kind):
     from core.models.moss_image.training_options import preflight_training
     config=dict(training_options(kind),vae_swap_source='file:must-not-load.safetensors',vae_swap_token_policy='preserve_nd')
-    if kind!='folded':preflight_training(config,method='full_finetune')
-    else:
-        with pytest.raises(ValueError,match='target_native codec policy'):preflight_training(config,method='full_finetune')
+    preflight_training(config,method='full_finetune')

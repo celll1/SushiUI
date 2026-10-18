@@ -110,20 +110,31 @@ def test_actual_pending_qwen_optimizer_and_native_reload(tmp_path,profile,method
     from core.models.moss_image.lora import make_session,component
     from core.models.moss_image.text_adapters import component as text_component
     from core.models.moss_image.topology_adapter import load_session
+    torch.manual_seed(69)
     source(tmp_path,profile,packed=packed);items=data(tmp_path)
     config=dict(OPTIONS,dit_partition_training_enabled=partitioned,dit_partition_global_adapter_enabled=partitioned,
         gradient_accumulation_steps=3,full_finetune_dequantize_int8_base=packed and method!='lora',
         use_ema=method=='full',ema_decay=.7,ema_update_every=2,bundle_vae=True)
     baseline=training_owner(tmp_path,tmp_path/'baseline'/'run',method,text=True,extra=config)
     before_text=deepcopy(baseline.text_encoder.state_dict())
+    frozen={}
+    if OPTIONS.get('blockskip_enable'):
+        lo,back=OPTIONS['blockskip_front'],OPTIONS['blockskip_back']
+        for i,layer in enumerate(baseline.transformer.layers):
+            if i<lo or i>=len(baseline.transformer.layers)-back:
+                assert all(not p.requires_grad for p in layer.parameters())
+                frozen[i]=deepcopy(layer.state_dict())
     args=dict(total_steps=6,save_every_n_steps=2,multi_noise_timesteps=2,gradient_accumulation_steps=3,
         base_resolutions=[128] if profile.startswith('parent') else [64],text_encoding_mode='onthefly_gpu')
     train(baseline,items,**args)
     assert any(not torch.equal(v,baseline.text_encoder.state_dict()[k]) for k,v in before_text.items())
+    for i,state in frozen.items():
+        for key,value in state.items():assert torch.equal(value,baseline.transformer.layers[i].state_dict()[key]),key
     runtime=torch.load(baseline.output_dir/'run_step_000002_optimizer.pt',map_location='cpu',weights_only=True)[RUNTIME_KEY]
     assert runtime['gradients']
     if OPTIONS.get('block_skip_rate'):assert runtime['recipe']['unet_stochastic_depth']['format']=='moss-unet-stochastic-v1'
     if OPTIONS.get('tread_enable'):assert runtime['recipe']['unet_token_routing']['format']=='moss-unet-routing-v1'
+    if OPTIONS.get('blockskip_enable'):assert runtime['recipe']['unet_folded_blockskip']['format']=='moss-unet-folded-v1'
     if partitioned:assert len(baseline._moss_partition_last_receipt['depth_regions'])==2
     if method=='relora':assert baseline._moss_relora_history
     folder=tmp_path/'resumed'/'run';folder.mkdir(parents=True)
@@ -160,6 +171,18 @@ def test_actual_pending_qwen_optimizer_and_native_reload(tmp_path,profile,method
                 target=baseline.transformer(image,times,expected,mask).sample
         finally:
             for hook in hooks:hook.remove()
+        if packed and OPTIONS.get('blockskip_enable'):
+            from core.models.common.convrot_int8_linear import ConvRotInt8Linear
+            packed_modules=[m for owner in (baseline.transformer,parts['transformer']) for m in owner.modules() if isinstance(m,ConvRotInt8Linear)]
+            flags=[m._force_dequant for m in packed_modules]
+            try:
+                for m in packed_modules:m._force_dequant=True
+                with torch.no_grad():
+                    decoded=parts['transformer'](image,times,actual,actual_mask).sample
+                    decoded_target=baseline.transformer(image,times,expected,mask).sample
+                torch.testing.assert_close(decoded,decoded_target,atol=2e-5,rtol=2e-5)
+            finally:
+                for m,flag in zip(packed_modules,flags):m._force_dequant=flag
         torch.testing.assert_close(predicted,target,atol=4e-4 if packed else 2e-5,rtol=1e-3 if packed else 2e-5)
         assert set(calls)==set(range(4)) and depth._ACTIVE.get() is None
     finally:

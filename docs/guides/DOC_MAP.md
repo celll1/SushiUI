@@ -223,3 +223,5 @@ and must not be referenced as current contracts.
 - [MOSS U-Net stochastic depth](../audits/MOSS_IMAGE_UNET_STOCHASTIC_2026_10.md): native-index masks across resolutions/replay, captured checkpoint policy, Full/LoRA/ReLoRA and CPU acceptance.
 
 - [MOSS U-Net TREAD](../audits/MOSS_IMAGE_UNET_ROUTING_2026_10.md): per-grid routing plans, dense structural transport, rotary/text-copy preservation, CPU gradient/continuation acceptance.
+
+- [MOSS U-Net folded BlockSkip CPU acceptance](../audits/MOSS_IMAGE_UNET_FOLDED_2026_10.md): dense teacher, structural gradients, frozen ownership and continuation.

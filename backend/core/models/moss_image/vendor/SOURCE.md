@@ -48,3 +48,8 @@ It passes the current image-prefix feature on the stack and refines only the
 external target-codec prediction; see `docs/audits/MOSS_IMAGE_LOCAL_REFINER_2026_10.md`.
 
 Partition training exports restored image features through an internal forward argument, stitches their cores and applies the existing refiner once on the full target canvas. Ordinary full-frame calls retain their original prediction path. See `docs/audits/MOSS_IMAGE_PARTITION_REFINER_2026_10.md`.
+
+U-Net folded BlockSkip uses an internal scoped base-forward entry so teacher and
+surrogate calls own separate parent-IO hook state. Corrected predictions and
+features precede the single refiner call. See
+`docs/audits/MOSS_IMAGE_UNET_FOLDED_2026_10.md`.

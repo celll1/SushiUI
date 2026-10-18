@@ -57,3 +57,5 @@ U-Net folded BlockSkip, partition plus Block Swap, remaining option cross-produc
 GPU acceptance and owner UI acceptance remain work for the broader MOSS goal.
 
 Accepted CPU evidence: **1196 passed, 6 CUDA cases skipped**: independent routing 288, boundaries 62, actual integration 95, nested gates 8 and compatibility 743. Exploratory/repeated runs are excluded. Node request/UI contracts pass 51 cases and 13 TS/TSX syntax transpiles pass. Changed Python sources compile; all six changed production modules and API routes import with CUDA untouched. All 49 checked SSOT/API/OpenAPI defaults agree and no default changed. The option inventory remains 406 top-level defaults / 446 rows; these results do not promote unexercised cross-products.
+
+Follow-up: resident U-Net folded BlockSkip is now supported; the historical refusal above is superseded by [the folded CPU audit](MOSS_IMAGE_UNET_FOLDED_2026_10.md). Original acceptance counts remain historical.

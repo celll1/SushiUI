@@ -31,6 +31,9 @@ class MossImageArchHandler(ArchHandler):
         from core.models.moss_image.training_depth import unet_routing_recipe
         routing=unet_routing_recipe(config,getattr(trainer,'transformer',None))
         if routing is not None:value=dict(value or {},unet_token_routing=routing)
+        from core.models.moss_image.training_depth import unet_folded_recipe
+        folded=unet_folded_recipe(config,getattr(trainer,'transformer',None))
+        if folded is not None:value=dict(value or {},unet_folded_blockskip=folded)
         if config.get('repa_enable',defaults['repa_enable']):value=dict(value or {},repa_pixel_transport='moss-shared-pixels-v1')
         if getattr(trainer,'train_text_encoder',config.get('train_text_encoder',defaults['train_text_encoder'])):
             from core.models.moss_image.text_adapters import ownership

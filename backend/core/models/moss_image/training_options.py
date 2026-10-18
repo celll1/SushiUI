@@ -136,7 +136,7 @@ def preflight_training(config,*,method):
             require_floating_text_artifact(path,label='full fine-tuning')
     for key in UNCONNECTED_FLAGS:
         if config.get(key):raise ValueError(f'MOSS training does not implement {key}')
-    from .training_depth import validate as validate_depth, requires_native
+    from .training_depth import validate as validate_depth
     depth_active=validate_depth(config)
     if config.get('blockskip_enable',D['blockskip_enable']) and method not in ('lora','full_finetune','relora'):
         raise ValueError('MOSS DiT-BlockSkip requires LoRA, ReLoRA or full fine-tuning')
@@ -147,11 +147,6 @@ def preflight_training(config,*,method):
             from pathlib import Path
             from .model import _package_files
             validate_depth(config,_package_files(Path(path))[1]['num_layers'])
-        if requires_native(config) and (config.get('dit_rewiring_mode',D['dit_rewiring_mode'])!='inherit' or config.get('dit_rewiring_spec') or path and artifact_topology(path)):
-            raise ValueError('MOSS training depth transforms require native topology')
-        from core.training.vae_swap import resolve_vae_swap_source
-        if requires_native(config) and resolve_vae_swap_source(config) and config.get('vae_swap_token_policy',D['vae_swap_token_policy'])!='target_native':
-            raise ValueError('MOSS training depth transforms require target_native codec policy without parent IO')
     for key in ('num_optimizer_groups',):
         if config.get(key,0):raise ValueError(f'MOSS training does not implement {key}')
     blocks=config.get('blocks_to_swap',D['blocks_to_swap'])

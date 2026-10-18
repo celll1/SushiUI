@@ -57,3 +57,5 @@ Accepted CPU evidence: **790 passed, 0 skipped** across the distinct new refiner
 Follow-up: resident U-Net stochastic depth is now supported, including Full refiner modes; see [the CPU audit](MOSS_IMAGE_UNET_STOCHASTIC_2026_10.md). U-Net TREAD/folded BlockSkip remain required work; preceding counts retain their original scope.
 
 Follow-up: U-Net TREAD and combined stochastic depth now use fixed per-grid plans and dense structural transport; see [the routing audit](MOSS_IMAGE_UNET_ROUTING_2026_10.md). U-Net folded BlockSkip remains required work; preceding counts retain their original scope.
+
+Follow-up: resident U-Net folded BlockSkip is now supported; the historical refusal above is superseded by [the folded CPU audit](MOSS_IMAGE_UNET_FOLDED_2026_10.md). Original acceptance counts remain historical.

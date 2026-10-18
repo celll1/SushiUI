@@ -417,7 +417,7 @@ test('MOSS native flat partition depth controls survive presets and requests',()
  }
  const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
  assert.ok(form.includes('Native flat grids support TREAD, stochastic depth and folded BlockSkip with per-tile replay plans'));
- assert.ok(form.includes('Folded BlockSkip remains unavailable with U-Net.'));
+ assert.ok(form.includes('U-Net folded BlockSkip keeps dense teacher values and live dense structural gradients'));
 });
 
 
@@ -456,5 +456,16 @@ test('MOSS U-Net routing controls survive presets and requests',()=>{
  }
  const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
  assert.ok(form.includes('TREAD supports U-Net grids; pooling, upsampling and learned structural operators keep the full grid'));
- assert.ok(form.includes('Folded BlockSkip remains unavailable with U-Net.'));
+ assert.ok(form.includes('U-Net folded BlockSkip keeps dense teacher values and live dense structural gradients'));
+});
+
+
+test('MOSS U-Net folded controls retain request and preset transport',()=>{
+ const input={dit_rewiring_mode:'configure',blockskip_enable:true,
+  blockskip_front:6,blockskip_back:6,dit_partition_training_enabled:true};
+ for(const convert of [params.presetConfigToParams,params.passThroughParams]){
+  const output=convert(input);for(const [key,value] of Object.entries(input))assert.deepEqual(output[key],value);
+ }
+ const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+ assert.ok(form.includes('identity joint-block surrogate gradients and live dense structural gradients'));
 });

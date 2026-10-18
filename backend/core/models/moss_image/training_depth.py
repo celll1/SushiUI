@@ -8,6 +8,7 @@ from core.training.token_routing import select_kept_indices, gather_tokens, scat
 from core.training.block_dropout import compute_skip_mask
 
 _ACTIVE = ContextVar('moss_training_depth', default=None)
+_FOLD_BASE = ContextVar('moss_fold_base_call',default=None)
 
 
 def validate(config, depth=None):
@@ -48,15 +49,6 @@ def validate(config, depth=None):
     return enabled or rate > 0 or folded
 
 
-def requires_native(config):
-    return config.get('blockskip_enable',D['blockskip_enable'])
-
-
-def validate_topology(config,spec):
-    if spec is not None and requires_native(config):
-        raise ValueError('MOSS folded BlockSkip requires native topology')
-
-
 @contextmanager
 def training_forward(trainer):
     config = getattr(trainer,'config',{})
@@ -65,7 +57,6 @@ def training_forward(trainer):
         return
     model = getattr(trainer.transformer, 'module', trainer.transformer)
     validate(config,len(model.layers))
-    validate_topology(config,getattr(model,'_residual_unet_spec',None))
     if getattr(trainer,'blocks_to_swap',0):
         raise ValueError('MOSS training depth transforms require resident joint blocks')
     route = config.get('tread_enable',D['tread_enable'])
@@ -168,10 +159,50 @@ def unet_routing_recipe(config,model):
 def unet_state(model,height,width,device):
     state=_ACTIVE.get()
     if state is None or state['model'] is not model or not training_body_active(model):return None
-    if state['folded'] is not None:raise ValueError('MOSS U-Net folded BlockSkip is not connected')
+    if state['folded'] is not None:return state
     if state['end']:prepare_unet_decisions(state,model,height,width,device)
     elif state['drop'] is None:prepare_decisions(state,len(model.layers),height*width,device)
     return state
+
+
+def fold_base_active(model):
+    return _FOLD_BASE.get() is model
+
+
+def unet_folded_recipe(config,model):
+    spec=getattr(model,'_residual_unet_spec',None)
+    if spec is None or not config.get('blockskip_enable',D['blockskip_enable']):return None
+    return dict(format='moss-unet-folded-v1',topology=spec,base_values='dense-teacher',
+        surrogate='identity-joint-jacobians-with-live-dense-structural-operators',
+        no_grad='single-dense-pass',zero_spans='single-pass-no-op',refiner='once-after-corrected-base-and-features')
+
+
+def folded_unet_base(model,call,features,*,skip_layers=None,control=None,nag=None):
+    state=_ACTIVE.get()
+    if (state is None or state['model'] is not model or not training_body_active(model)
+            or getattr(model,'_residual_unet_spec',None) is None or not state['folded'] or not any(state['folded'])):
+        return None
+    if skip_layers or control is not None or nag is not None:
+        raise ValueError('MOSS U-Net folded BlockSkip cannot share Control/guidance attention overrides')
+    from .repa import suspended
+    permitted=_FOLD_BASE.set(model)
+    try:
+        if not torch.is_grad_enabled():
+            token=_ACTIVE.set(None)
+            try:return call(features)
+            finally:_ACTIVE.reset(token)
+        teacher_features=[] if features is not None else None
+        token=_ACTIVE.set(None)
+        try:
+            with suspended(),torch.no_grad():teacher=call(teacher_features)
+        finally:_ACTIVE.reset(token)
+        surrogate_features=[] if features is not None else None
+        surrogate=call(surrogate_features)
+        if features is not None:
+            if len(teacher_features)!=len(surrogate_features):raise ValueError('MOSS folded base feature batch differs')
+            features.extend(t+(g-g.detach()) for t,g in zip(teacher_features,surrogate_features))
+        return teacher+(surrogate-surrogate.detach())
+    finally:_FOLD_BASE.reset(permitted)
 
 
 def unet_recipe(config,model):

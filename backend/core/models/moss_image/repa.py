@@ -70,6 +70,13 @@ def capture(model, batch, enabled):
         state.items.clear()
 
 
+@contextmanager
+def suspended():
+    token=_ACTIVE.set(None)
+    try:yield
+    finally:_ACTIVE.reset(token)
+
+
 def record(model, sample, depth, hidden, height, width):
     state = _ACTIVE.get()
     if state is not None and state.model is model:

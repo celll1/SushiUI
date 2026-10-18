@@ -139,5 +139,9 @@ def restore_record(model, record):
 
 
 def model_metadata(model):
-    return checkpoint_metadata(getattr(model, "_hybrid_initialization", None),
-                               getattr(model, "_residual_unet_spec", None))
+    metadata = checkpoint_metadata(getattr(model, "_hybrid_initialization", None),
+                                   getattr(model, "_residual_unet_spec", None))
+    receipt = getattr(model, '_dit_structure_transition', None)
+    if receipt is not None:
+        metadata['sushi.dit_structure_transition'] = json.dumps(receipt, sort_keys=True, allow_nan=False)
+    return metadata

@@ -110,7 +110,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       for (const [key, value] of Object.entries(trainingDefaults as Record<string, unknown>)) {
         if (key === "sample_prompts") continue;
         if (!key.startsWith("sample_") && !key.startsWith("sensenova_sample_")
-          && key !== "dit_rewiring_mode" && key !== "dit_rewiring_spec") continue;
+          && key !== "dit_rewiring_mode" && key !== "dit_rewiring_spec" && key !== "dit_structure_transition") continue;
         if (next[key] === undefined && value !== undefined) {
           next[key] = value;
           changed = true;
@@ -827,6 +827,12 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   // and from the run's own lift params, so a CONDITIONAL entry (`unless`) is
   // resolved rather than presented as an absolute pin.
   const baseModelArch = getModelArchitecture(baseModelPath) ?? "";
+  useEffect(() => {
+    if (params.dit_structure_transition && (trainingMethod !== 'full_finetune'
+      || (baseModelArch && rewiringArchitectures.length > 0 && !rewiringArchitectures.includes(baseModelArch)))) {
+      setParams(prev => ({ ...prev, dit_structure_transition: undefined }));
+    }
+  }, [trainingMethod, baseModelArch, rewiringArchitectures, params.dit_structure_transition]);
   const onRewiringValidated = useCallback((value: DiTRewiringSpec | null) => {
     setValidatedRewiring(value ? { modelPath: baseModelPath, input: params.dit_rewiring_spec } : null);
   }, [baseModelPath, params.dit_rewiring_spec]);
@@ -6574,8 +6580,13 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             )}
 
             {rewiringArchitectures.includes(getModelArchitecture(baseModelPath) ?? "") && (trainingMethod === "lora" || trainingMethod === "full_finetune") && (
-              <DiTRewiringEditor modelPath={baseModelPath} resolution={Math.max(...baseResolutions)}
+              <DiTRewiringEditor modelPath={params.resume_from_checkpoint && /^(?:[A-Za-z]:[\\/]|[\\/])/.test(params.resume_from_checkpoint) ? params.resume_from_checkpoint : baseModelPath} resolution={Math.max(...baseResolutions)}
                 mode={params.dit_rewiring_mode} spec={params.dit_rewiring_spec}
+                transition={params.dit_structure_transition}
+                onTransition={trainingMethod === 'full_finetune' ? enabled => {
+                  setValidatedRewiring(null);
+                  setParams(prev => ({ ...prev, dit_structure_transition: enabled }));
+                } : undefined}
                 onValidated={onRewiringValidated}
                 onInitialized={async (path) => {
                   const response = await getModels(true);
@@ -6586,7 +6597,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   setBaseModelPath(exported.path);
                   setValidatedRewiring(null);
                   setParams(prev => ({ ...prev, dit_rewiring_mode: "inherit", dit_rewiring_spec: null,
-                    resume_from_checkpoint: null }));
+                    dit_structure_transition: undefined, resume_from_checkpoint: null }));
                 }}
                 onChange={(mode, spec) => {
                   setValidatedRewiring(null);

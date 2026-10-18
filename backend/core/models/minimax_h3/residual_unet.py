@@ -213,12 +213,12 @@ def configure_training_topology(model, config, *, resuming=False, pending_adapte
     model_topology_metadata(model)
     existing = getattr(inner, '_residual_unet_spec', None)
     declared = config.get('dit_rewiring_spec', TRAINING_DEFAULTS['dit_rewiring_spec'])
-    needs_identity = config.get('dit_rewiring_mode') == 'configure' or existing is not None or declared is not None or (
+    needs_identity = config.get('dit_structure_transition') is True or config.get('dit_rewiring_mode') == 'configure' or existing is not None or declared is not None or (
         resume_spec is not NO_RESUME_SPEC and resume_spec is not None)
     native = native_config(inner.config) if needs_identity else {}
     from core.rewiring.spec import digest
     source_config = getattr(inner,"_video_source_config",None)
-    view = SimpleNamespace(config=native, _residual_unet_spec=existing,
+    view = SimpleNamespace(config=native, _residual_unet_spec=existing, _transition_model=inner,
         _rewiring_source_config_sha256=digest(source_config) if source_config is not None else None)
     resolved = resolve_training_topology(view, dict(config), 'minimax_h3', validate_topology_identity,
         lambda owner, graph: None, default_topology, resuming=resuming, pending_adapter_resume=pending_adapter_resume,
@@ -232,7 +232,8 @@ def configure_training_topology(model, config, *, resuming=False, pending_adapte
         if install and trainer is None and not isinstance(model, MiniMaxH3BlockLoopWrapper):
             raise ValueError('MiniMax-H3 residual training requires its wrapper or trainer owner')
     if install:
-        restore_topology(model, resolved)
+        from core.rewiring.transition import restore_training_topology
+        restore_training_topology(model, config, 'minimax_h3', resolved, native)
         if trainer is not None and resolved is not None:
             wrapper = wrap_transformer(model, resolved)
             trainer.transformer = wrapper

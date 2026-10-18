@@ -85,6 +85,7 @@ def align_declaration(declaration, config, *, source_patch=1, target_patch=1):
     from api.param_defaults import TRAINING_DEFAULTS
     policy = config.get("vae_swap_token_policy", TRAINING_DEFAULTS["vae_swap_token_policy"])
     value = dict(declaration)
+    value.setdefault('source_token_stride',declaration['old_scale']*source_patch)
     if value.get('noise_policy') is not None:
         from .latent_adapter import NOISE_ESTIMATE, NOISE_OUTPUT_ESTIMATE
         value.update(version=2, noise_estimate=NOISE_ESTIMATE, noise_output=NOISE_OUTPUT_ESTIMATE)

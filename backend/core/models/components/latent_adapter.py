@@ -117,9 +117,14 @@ def validate_declaration(value):
     expected_policy = 'source_grid_v1' if value['version'] == 3 else 'target_native'
     if value.get("token_policy") != expected_policy:
         raise ValueError("VAE alignment token policy disagrees with its version")
+    stride=value.get('source_token_stride')
+    if stride is not None and (type(stride) is not int or stride<1 or stride%value.get('old_scale',1)):
+        raise ValueError('Source token stride must match the original codec scale')
     if value.get('hidden_grid') is not None:
         from .parent_grid import ParentGrid
         grid = ParentGrid.read(value['hidden_grid'])
+        if stride is not None and grid.source_stride!=stride:
+            raise ValueError('Hidden parent grid disagrees with the saved source token stride')
         if (value['version'] == 3 or grid.dimensions != 2 or
                 grid.target_stride % value.get('new_scale', 1) or grid.source_stride % value.get('old_scale', 1)):
             raise ValueError('Hidden parent grid requires native replacement-codec geometry')

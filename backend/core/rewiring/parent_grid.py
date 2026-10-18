@@ -22,6 +22,18 @@ class ParentAxis(int):
 
 def configure_swap(model, config, architecture, declaration, native_config):
     """Install the hidden contract after native latent IO has been resized."""
+    spec = swap_topology(config, architecture, declaration, native_config)
+    if spec is None:
+        return
+    from importlib import import_module
+    port = import_module('core.models.zimage_residual_unet' if architecture == 'zimage'
+                         else f'core.models.{architecture}.residual_unet')
+    port.restore_topology(model, spec)
+    config['dit_rewiring_spec'] = spec
+
+
+def swap_topology(config, architecture, declaration, native_config):
+    """Resolve parent IO without changing the loaded model."""
     if declaration.get('hidden_grid') is None:
         return
     from importlib import import_module
@@ -52,7 +64,7 @@ def configure_swap(model, config, architecture, declaration, native_config):
         regions = [dict(region, down='avg_pool', up='nearest') for region in regions if region['parent'] is None]
     if architecture == 'anima':
         from core.models.anima.token_lift import supported_alignment
-        if supported_alignment(resolved, declaration):
+        if supported_alignment(resolved, declaration) and grid.ratio==(2,1):
             regions = [dict(region, up='nearest', position_policy='parent_average') for region in regions]
             spec = build_spec(architecture, streams, regions, resolved, token_lift='anima_parent_2x2_v1')
         else:
@@ -63,8 +75,10 @@ def configure_swap(model, config, architecture, declaration, native_config):
         from .hybrid_spec import build_hybrid_spec
         spec = build_hybrid_spec(spec, stream_widths=requested['stream_widths'],
             boundaries=requested['boundaries'], refiners=requested['refiners'], skips=requested['skips'])
-    port.restore_topology(model, spec)
-    config['dit_rewiring_spec'] = spec
+    if requested is not None and requested.get('preserve_output') is not None:
+        from .spec import validate_spec
+        spec=validate_spec(dict(spec,preserve_output=requested['preserve_output']))
+    return spec
 
 
 def _state(module):

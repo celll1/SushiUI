@@ -4,6 +4,8 @@ from .spec import validate_spec
 
 
 def validate_training_rewiring(config, architecture, *, checkpoint_inheritance=False):
+    from .transition import validate
+    validate(config, architecture)
     from api.param_defaults import TRAINING_DEFAULTS
     mode = config.get("dit_rewiring_mode", TRAINING_DEFAULTS["dit_rewiring_mode"])
     if mode not in ("inherit", "configure"):
@@ -105,6 +107,17 @@ def resolve_training_topology(model, config, architecture, validate_topology_ide
             rebound = dict(requested,base_config_sha256=existing["base_config_sha256"])
             if rebound == existing:
                 requested = existing
+    from .transition import requested as transitioning, convert
+    if transitioning(config):
+        if pending_adapter_resume:
+            raise ValueError('DiT structure transition cannot resume adapter checkpoints')
+        if resume_spec is not NO_RESUME_SPEC and resume_spec != existing:
+            raise ValueError('Load the full source checkpoint before a DiT structure transition')
+        if mode=='inherit' and requested is not None and requested!=existing:
+            raise ValueError('Explicit inherited topology does not match checkpoint')
+        owner = getattr(model,'_transition_model',model)
+        native = dict(model.config) if owner is not model else None
+        return convert(owner, config, architecture, existing if mode == 'inherit' else requested, install=install,native=native)
     if mode == "configure" and requested is None:
         requested = None if default_topology is None else default_topology(dict(model.config))
         if requested is None:

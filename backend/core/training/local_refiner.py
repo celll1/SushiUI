@@ -206,6 +206,9 @@ def prepare_optimizer_states(trainer, optimizers, states, parked=None):
             for name, parameter_id in zip(group_names, group["params"]):
                 record = records.get(name)
                 if record is None:
+                    from core.rewiring.transition import model_receipt, branch_name
+                    if model_receipt(trainer) is not None and branch_name(name):
+                        continue
                     if "latent_detail_refiner." not in name or not getattr(trainer, "local_refiner_newly_attached", False):
                         raise ValueError(f"Existing optimizer parameter is missing its named record: {name}")
                     continue

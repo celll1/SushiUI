@@ -387,11 +387,11 @@ def configure_training_topology(model, config, *, resuming=False, pending_adapte
     model_topology_metadata(model)
     existing = getattr(model, "_residual_unet_spec", None)
     declared = config.get("dit_rewiring_spec", TRAINING_DEFAULTS["dit_rewiring_spec"])
-    needs_identity = config.get("dit_rewiring_mode") == "configure" or existing is not None or declared is not None or (
+    needs_identity = config.get('dit_structure_transition') is True or config.get("dit_rewiring_mode") == "configure" or existing is not None or declared is not None or (
         resume_spec is not NO_RESUME_SPEC and resume_spec is not None)
     native = decoder_identity_config(model) if needs_identity else {}
     decoder = getattr(model, "decoder", model)
-    view = SimpleNamespace(config=native, _residual_unet_spec=existing,
+    view = SimpleNamespace(config=native, _residual_unet_spec=existing, _transition_model=model,
         _rewiring_source_config_sha256=digest(native_config(model.config))
         if decoder is not model and getattr(decoder, "_audio_latent_alignment", None) is not None else None)
     resolved = resolve_training_topology(view, dict(config), "acestep", validate_topology_identity,
@@ -405,7 +405,8 @@ def configure_training_topology(model, config, *, resuming=False, pending_adapte
         if len(decoder.layers) != native["num_hidden_layers"]:
             raise ValueError("ACE-Step actual decoder depth disagrees with native config")
     if install:
-        restore_topology(model, resolved)
+        from core.rewiring.transition import restore_training_topology
+        restore_training_topology(model, config, 'acestep', resolved, native)
         config["dit_rewiring_mode"] = config.get("dit_rewiring_mode", TRAINING_DEFAULTS["dit_rewiring_mode"])
         config["dit_rewiring_spec"] = resolved
     return resolved

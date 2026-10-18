@@ -24,15 +24,20 @@ Training requests and run YAML carry `dit_rewiring_mode` and
 `dit_rewiring_spec`. Defaults and native-layout presets come from
 `backend/api/param_defaults.py`. `inherit` follows checkpoint metadata;
 `configure` selects an explicit graph or the model preset. Resume requires the
-same topology. Supported architectures are published by
+same topology unless `dit_structure_transition: true` explicitly requests a
+full-parameter conversion. In that mode `configure` with a null spec flattens
+the layout, and `vae_swap_token_policy` selects the hidden lattice. Compatible
+named optimizer moments and shared DiT weights survive. See
+[structure transitions](../../../docs/decisions/DIT_STRUCTURE_TRANSITIONS.md).
+Supported architectures are published by
 `GET /api/v1/schema/dit-rewiring`; this list does not enable NAR training for
 YuE2 or generation-only Music 3 training. Existing per-architecture training
 method gates still apply.
 
 New Anima presets use one `[2,26)` region with nearest delta restoration and
 parent-average RoPE. Compatible leak-free full-passthrough VAE swaps additionally
-save a parent-token lift; this path requires Full FT and a fresh optimizer for
-conversion. Ordinary resume retains the exact saved topology. See
+save a parent-token lift; this path requires Full FT. Explicit structure
+conversion migrates the named optimizer state; ordinary resume retains the exact saved topology. See
 [Anima parent-token training](../../../docs/guides/ANIMA_PARENT_TOKEN_UNET_TRAINING.md).
 
 See [the residual topology contract](../../../docs/guides/DIT_REWIRING_DESIGN.md)

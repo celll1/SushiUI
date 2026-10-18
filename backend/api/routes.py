@@ -15804,6 +15804,7 @@ class TrainingRunCreateRequest(BaseModel):
         default=TRAINING_DEFAULTS["dit_partition_gradient_checkpointing_blocks"], ge=0
     )
     dit_rewiring_mode: Literal["inherit", "configure"] = TRAINING_DEFAULTS["dit_rewiring_mode"]
+    dit_structure_transition: bool = TRAINING_DEFAULTS["dit_structure_transition"]
     dit_rewiring_spec: Optional[Dict[str, Any]] = TRAINING_DEFAULTS["dit_rewiring_spec"]
 
     @field_validator("dit_rewiring_spec")
@@ -15818,6 +15819,8 @@ class TrainingRunCreateRequest(BaseModel):
     def _rewiring_training_method_valid(self):
         from core.training.training_config import _detect_arch
         architecture = _detect_arch(self.base_model_path)
+        if self.dit_structure_transition and self.training_method != "full_finetune":
+            raise ValueError("DiT structure transitions require full_finetune")
         if architecture == "anima":
             from core.models.anima.partition_training import validate_training_options
             validate_training_options(self.model_dump(), method=self.training_method)

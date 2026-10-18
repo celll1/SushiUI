@@ -161,7 +161,10 @@ must fail before mutating the active model. Metadata cannot execute Python.
 
 Generation restores the checkpoint topology automatically and shows it read-only.
 Training can inherit a topology or configure a new conversion. Resume requires
-agreement between run configuration and checkpoint topology. LoRA artifacts must
+agreement between run configuration and checkpoint topology. Full-parameter
+training can explicitly opt into [structure transitions](../decisions/DIT_STRUCTURE_TRANSITIONS.md)
+to change the hidden grid/U-Net layout and migrate named optimizer state.
+LoRA artifacts must
 carry their required topology and base identity; incompatible adapter stacks must
 be refused atomically. Preserve existing adapter capability tables.
 

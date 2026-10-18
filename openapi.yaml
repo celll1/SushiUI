@@ -27505,6 +27505,16 @@ components:
             Optional checkpointed-block count during complete-coverage DiT
             partition forwards. Null inherits the resolved full-frame count.
             Ming resolves the actual checkpoint depth and restores its full-frame count after each partition call.
+        dit_structure_transition:
+          type: boolean
+          default: false
+          example: true
+          description: >-
+            Explicit full-parameter checkpoint conversion at a saved optimizer boundary.
+            Keeps native DiT width and codec state geometry, changes the hidden token policy
+            and topology, and restores compatible named optimizer moments. With configure,
+            a null spec means flat execution (parent IO remains for preserve_nd).
+            Learned removed branches cannot generally be collapsed without an output difference.
         dit_rewiring_mode:
           type: string
           enum: [inherit, configure]
@@ -27516,7 +27526,8 @@ components:
             SenseNova residual training requires batch_size 1. Resume requires the same topology.
             New Anima presets use one nearest-delta region and parent-average RoPE.
             Compatible full-passthrough swaps additionally lift parent tokens to preserve original token density;
-            this structural path currently requires full_finetune and a fresh optimizer on conversion.
+            this structural path requires full_finetune. Explicit dit_structure_transition
+            retains compatible named optimizer moments during a checkpoint conversion.
             Incompatible with token/block skipping and positive stochastic block dropout.
             Ming-Image 0.1 supports combined partition/global-adapter training;
             feature compatibility is validated against the detected base architecture.
@@ -27528,6 +27539,7 @@ components:
           example: null
           description: >-
             Canonical topology. Null with configure resolves the architecture preset
+            unless dit_structure_transition is true, when it requests flat execution.
             (Qwen 32 blocks: two stages, four deepest blocks; Flux2 5 double/20 single:
             full-resolution double stream and two stages with four deepest single blocks). With inherit an explicit
             spec asserts the required checkpoint topology instead of replacing it.

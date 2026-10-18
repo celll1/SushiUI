@@ -239,3 +239,5 @@ and must not be referenced as current contracts.
 - `docs/audits/MOSS_IMAGE_COMPILE_2026_10.md`: block-granular Full compilation, real CPU AOT gradients, checkpoint early-stop and exact continuation.
 
 - `docs/audits/MOSS_IMAGE_OPTIMIZER_GROUPS_2026_10.md`: physical block bins, component LR/schedule retention, grouped optimizer continuation and empty ReLoRA reset ownership.
+
+- `docs/audits/MOSS_IMAGE_COMPILE_REFINER_2026_10.md`: compiled caption/joint blocks with eager Full refiners, all-mode CPU gradients, conditioning and artifact continuation.

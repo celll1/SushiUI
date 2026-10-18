@@ -8264,7 +8264,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             </div>
             <p className="text-xs text-gray-500">
               Compilation is opt-in and may spend extra time compiling each resolution shape.
-              {isMossImageModel && " MOSS compiles caption/joint blocks for resident Full training. Adapter methods and Block Swap require Off. Forward compiler failures use eager per block; backward failures stop training. CPU AOT checks do not establish CUDA speed or memory savings."}
+              {isMossImageModel && " MOSS compiles caption/joint blocks for resident Full training. Local refiners stay eager in joint, refiner-only and base-only modes, including complete-canvas refinement after partition assembly. Adapter methods and Block Swap require Off. Forward compiler failures use eager per block; backward failures stop training. CPU AOT checks do not establish CUDA speed or memory savings."}
             </p>
           </div>
 

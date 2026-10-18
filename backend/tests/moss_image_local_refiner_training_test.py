@@ -267,7 +267,7 @@ def test_packed_native_source_materializes_once_before_refiner_attach(tmp_path,m
 
 @pytest.mark.parametrize('options',[
     dict(bundle_vae=False),dict(train_unet=False),dict(repa_enable=True,latent_refiner_training_mode="refiner_only"),dict(tread_enable=True,tread_drop_ratio=1),
-    dict(blockskip_enable=True,blockskip_front=-1),dict(block_skip_rate=.5),dict(blocks_to_swap=1),dict(torch_compile='default'),
+    dict(blockskip_enable=True,blockskip_front=-1),dict(block_skip_rate=.5),dict(blocks_to_swap=1,block_swap_h2d_only=True),dict(torch_compile='default',blocks_to_swap=1),
     dict(latent_refiner_lr_factor=True),
     dict(latent_refiner_lr_factor=float('nan')),dict(latent_refiner_width=-1),dict(latent_refiner_training_mode='wrong'),
 ])

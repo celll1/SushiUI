@@ -641,3 +641,19 @@ test('MOSS stale optimizer groups can be disabled after Block Swap is cleared',(
  const syntax=ts.transpileModule(form,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2021},reportDiagnostics:true});
  assert.deepEqual((syntax.diagnostics||[]).filter(item=>item.category===ts.DiagnosticCategory.Error),[]);
 });
+
+test('MOSS compile and eager-refiner modes survive request and preset restoration',()=>{
+ for(const mode of ['joint','refiner_only','base_only']){
+  const input={torch_compile:'default',torch_compile_dynamic:false,latent_refiner:'inherit',
+   latent_refiner_training_mode:mode,latent_refiner_width:128,bundle_vae:true};
+  for(const convert of [params.presetConfigToParams,params.passThroughParams]){
+   const output=convert(input);for(const [key,value] of Object.entries(input))assert.equal(output[key],value);
+  }
+ }
+ const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+ assert.ok(form.includes('Local refiners stay eager in joint, refiner-only and base-only modes'));
+ assert.ok(form.includes('complete-canvas refinement after partition assembly'));
+ assert.ok(form.includes('Adapter methods and Block Swap require Off'));
+ const syntax=ts.transpileModule(form,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2021},reportDiagnostics:true});
+ assert.deepEqual((syntax.diagnostics||[]).filter(item=>item.category===ts.DiagnosticCategory.Error),[]);
+});

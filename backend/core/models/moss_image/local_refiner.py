@@ -273,6 +273,8 @@ def validate_options(config):
         raise ValueError('MOSS local refiner requires full_finetune with train_unet=true')
     if not resolve_bundle_vae(config.get('bundle_vae', defaults['bundle_vae']), 'moss_image'):
         raise ValueError('MOSS local refiner requires bundle_vae=true')
+    from .training_compile import settings as compile_settings
+    compile_settings(config,'full_finetune')
     validate_repa_mode(config,config.get('latent_refiner_training_mode',defaults['latent_refiner_training_mode']))
     from .training_depth import validate as validate_depth
     validate_depth(config)
@@ -280,7 +282,6 @@ def validate_options(config):
         if config.get(key):raise ValueError(f'MOSS local refiner does not support {key}')
     from .partition_offload import policy
     if (config.get('blocks_to_swap',defaults['blocks_to_swap']) > 0 and policy(config)!='host-gradients'
-            or config.get('torch_compile',defaults['torch_compile']) != 'off'
             or config.get('loras') or config.get('controlnets') or config.get('fp8_base_dtype')):
         raise ValueError('MOSS local refiner requires resident or host-gradient floating execution')
     width=config.get('latent_refiner_width',defaults['latent_refiner_width'])

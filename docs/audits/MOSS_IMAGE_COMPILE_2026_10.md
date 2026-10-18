@@ -18,7 +18,7 @@ A first real AOT test exposed checkpoint early-stop being caught as a compiler e
 
 CPU tests use actual `torch.compile`/Dynamo/AOTAutograd with the `aot_eager` backend and count captured graphs. They do not replace compiled forward/backward with identity functions. These AOT suites prove compilation and lifecycle contracts. A separate opt-in test below also executes physical CPU Inductor kernels. CUDA Graphs, autotuning, launch ordering, peak VRAM, steady-state speed and image quality remain unverified. No GPU execution or CUDA context was used.
 
-Forward fallback is permanent per failed block. Other blocks continue with their own configured callable. Report entries distinguish configured, executed, setup-fallback and forward-fallback; `executed` means the callable returned, and does not prove an Inductor kernel was produced. A backend may itself select eager subgraphs. Local-refiner compile composition remains refused by its existing run contract; no blanket cross-product acceptance is claimed.
+Forward fallback is permanent per failed block. Other blocks continue with their own configured callable. Report entries distinguish configured, executed, setup-fallback and forward-fallback; `executed` means the callable returned, and does not prove an Inductor kernel was produced. A backend may itself select eager subgraphs. Local-refiner composition was refused at this milestone; [the follow-up](MOSS_IMAGE_COMPILE_REFINER_2026_10.md) adds all-mode CPU acceptance with eager refiner/outer orchestration. No blanket cross-product or CUDA acceptance is claimed.
 
 ## Verification
 

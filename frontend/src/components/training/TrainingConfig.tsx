@@ -382,6 +382,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const visionEncoderLr = localVisionEncoderLrText;
 
   // Parameter change tracking — Phase 3k: migrated to params
+  const gradCosineProbe = params.grad_timestep_cosine_probe ?? (trainingDefaults?.grad_timestep_cosine_probe as boolean | undefined);
+  const gradCosineSketchDim = params.grad_timestep_cosine_sketch_dim ?? (trainingDefaults?.grad_timestep_cosine_sketch_dim as number | undefined);
   const paramTracking = params.param_tracking ?? (trainingDefaults?.param_tracking as boolean | undefined);
   const paramTrackingInterval = params.param_tracking_interval ?? (trainingDefaults?.param_tracking_interval as number | undefined);
 
@@ -3860,7 +3862,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={params.grad_timestep_cosine_probe ?? false}
+                    checked={gradCosineProbe ?? false}
+                    disabled={!trainingDefaults}
                     onChange={(e) => updateParam("grad_timestep_cosine_probe", e.target.checked)}
                     className="w-3.5 h-3.5"
                   />
@@ -3870,15 +3873,15 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   Diagnostic. Splits each MNT window's gradients at the sampler's median
                   timestep and charts the cosine between the two halves per branch
                   (grad_cos_t_*). Near 0 means distant timesteps are uncorrelated;
-                  negative means they conflict. Needs the fused backward path.
+                  negative may indicate conflict. {isMossImageModel ? "MOSS supports conventional and fused backward with MNT>1 and batch size1. Only two-dimensional trainable leaves are sketched; Qwen uses TE1 and other components use UNet. This is an approximate diagnostic." : "Needs the fused backward path."}
                 </p>
-                {params.grad_timestep_cosine_probe && (
+                {gradCosineProbe && typeof gradCosineSketchDim === "number" && (
                   <div className="mt-2">
                     <label className="block text-xs text-gray-400 mb-1">Sketch dimension</label>
                     <NumberInput
-                      value={params.grad_timestep_cosine_sketch_dim ?? 8}
+                      value={gradCosineSketchDim}
                       onCommit={(v) => updateParam("grad_timestep_cosine_sketch_dim", v)}
-                      defaultValue={8}
+                      defaultValue={gradCosineSketchDim}
                       min={1}
                       max={64}
                       step={1}

@@ -7677,6 +7677,9 @@ class BaseTrainer(ABC):
         later point at which both buckets' gradients exist. That is also the
         SenseNova full-fine-tune contract, which is the run this exists for.
         """
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.gradient_cosine import configure
+            return configure(self,timestep_sampler,multi_noise_timesteps,batch_size)
         self._grad_t_cos_probe = None
         if not self.config.get(
             "grad_timestep_cosine_probe",

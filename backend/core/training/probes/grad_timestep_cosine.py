@@ -1,52 +1,13 @@
-"""Does the gradient from noisy timesteps CONFLICT with the gradient from clean ones?
+"""Read-only low/high-timestep gradient cosines using bilinear sketches.
 
-Why this exists
----------------
-Min-SNR-gamma (Hang et al., ICCV 2023), "Addressing Negative Transfer in
-Diffusion Models" (Go et al., NeurIPS 2023) and Switch-DiT all rest on one
-premise: gradients from distant timesteps actively conflict -- negative cosine
--- so diffusion training is a multi-task problem needing gradient surgery,
-timestep clustering or per-interval experts.
+For each two-dimensional gradient G, store L.T @ G @ R with independent
+Gaussian projection domains for the two sides. Projections share by shape,
+side and device; private CPU generators leave training RNG streams unchanged.
+Only the small sketch is upcast to FP32. Non-matrix leaves are skipped.
 
-For SenseNova we have measured MAGNITUDES only: the understanding branch's
-gradient norm falls monotonically with t (und/gen ratio 1.74 at the noisiest
-decile, 0.52 at the cleanest) while the generation branch's is U-shaped. That
-says the two ends differ. It does NOT say they disagree.
-
-The distinction decides what to build. If the cosine is ~0, distant timesteps
-are merely uncorrelated and this is a VARIANCE problem -- stratified sampling
-and per-branch weighting are the answer, and they are nearly free. If it is
-negative, there is real negative transfer and the expensive machinery
-(PCGrad/Nash-MTL over parameter subsets, per-interval capacity) has a basis.
-Nothing published answers this for a MoT whose conditioning tower is a separate
-weight set, so it has to be measured here.
-
-How
----
-Accumulate each MNT window's gradients into two buckets split at the sampler's
-median timestep, then report the cosine between the two accumulated vectors,
-per component (generation branch vs understanding branch).
-
-The gradients are far too large to hold twice (2 x 15 GiB per MoT half), so
-each parameter's gradient is compressed by a BILINEAR SKETCH before
-accumulation: for G of shape [out, in],
-
-    S = L^T G R,    L ~ N(0, 1/k) of shape [out, k],  R ~ N(0, 1/k) of [in, k]
-
-which gives E<S_A, S_B> = <A, B> exactly (take the expectation over L first,
-then R; each contributes a Kronecker delta). Concatenated over the ~588
-trainable Linears the sketch has 588*k^2 dimensions -- 37,632 at the default
-k=8 -- which is ample for a stable cosine estimate, while costing 64 floats per
-parameter instead of its full gradient. Compute is two small matmuls per
-parameter, ~k/(2*tokens) of that parameter's own backward, i.e. ~0.1% at 4096
-tokens.
-
-L and R are shared by every parameter of the same size and are regenerated from
-a fixed seed, so the two buckets are sketched with the SAME projection -- which
-is what makes the inner product meaningful.
-
-Opt-in, off by default: it costs a little compute and a little memory, and it
-is a diagnostic, not part of training. It never modifies a gradient.
+Fused hooks can call observe(param); incoming-gradient hooks can pass the
+fresh contribution through observe_gradient(param, grad). Neither modifies
+the gradient. The reported cosine is an estimate, not a training objective.
 """
 
 from __future__ import annotations
@@ -82,26 +43,21 @@ class GradTimestepCosineProbe:
         self.k = max(1, int(sketch_dim))
         self.seed = int(seed)
         self.components = components or {}
-        # (in_or_out_size, device, dtype) -> projection matrix
+        # (size, device, dtype, side) -> projection matrix
         self._proj: Dict[Any, torch.Tensor] = {}
         # bucket -> id(param) -> sketch
         self._acc: Dict[int, Dict[int, torch.Tensor]] = {self.LOW: {}, self.HIGH: {}}
         self._bucket: Optional[int] = None
         self._passes = [0, 0]
 
-    def _projection(self, size: int, device, dtype) -> torch.Tensor:
-        """A fixed [size, k] Gaussian with variance 1/k, shared by same-sized params.
-
-        Built on a private generator seeded from (self.seed, size) so it never
-        touches the training RNG streams -- the repo has already been bitten by
-        a diagnostic consuming the training RNG (commit 28377024).
-        """
-        key = (size, str(device), dtype)
+    def _projection(self, size: int, device, dtype, *, side: int = 0) -> torch.Tensor:
+        """Return a private side-specific Gaussian without advancing training RNG."""
+        key = (size, str(device), dtype, side)
         cached = self._proj.get(key)
         if cached is not None:
             return cached
         gen = torch.Generator(device="cpu")
-        gen.manual_seed((self.seed * 1_000_003 + size) & 0x7FFFFFFF)
+        gen.manual_seed((self.seed * 1_000_003 + size + side * 97_409) & 0x7FFFFFFF)
         mat = torch.randn(size, self.k, generator=gen, dtype=torch.float32)
         mat = (mat / (self.k ** 0.5)).to(device=device, dtype=dtype)
         self._proj[key] = mat
@@ -117,30 +73,24 @@ class GradTimestepCosineProbe:
         self._passes[self._bucket] += 1
 
     def observe(self, param: torch.Tensor) -> None:
-        """Sketch ``param.grad`` into the active bucket. Never raises.
+        """Observe the fused hook's current gradient without propagating failures."""
+        try:self.observe_gradient(param,param.grad)
+        except Exception:return
 
-        Called from the fused backward hook, BEFORE it clears the gradient. Any
-        failure here must cost a diagnostic, not a training run, so everything
-        is wrapped -- including the shape check, since a non-2D trainable
-        parameter (norms, biases) simply has no bilinear sketch and is skipped
-        rather than special-cased.
-        """
+    def observe_gradient(self,param,grad,*,scale=1.0) -> None:
+        """Sketch one incoming gradient; callers retain ownership of its tensor."""
         if self._bucket is None:
             return
         try:
-            grad = param.grad
             if grad is None or grad.dim() != 2:
                 return
             with torch.no_grad():
                 g = grad.detach()
-                # Project in the gradient's OWN dtype and upcast only the k x k
-                # result. `g.float()` here allocated a full fp32 copy of every
-                # gradient -- ~49 GB of traffic per step at 8.1B params -- to
-                # feed a matmul whose accumulation is fp32 on tensor cores
-                # anyway. Measured effect on the reported cosine: 4th decimal.
+                # Keep the full gradient in its own dtype; only the small sketch uses FP32.
                 left = self._projection(g.shape[0], g.device, g.dtype)
-                right = self._projection(g.shape[1], g.device, g.dtype)
+                right = self._projection(g.shape[1], g.device, g.dtype, side=1)
                 sketch = (left.t() @ g @ right).float()  # [k, k]
+                if scale != 1.0:sketch.div_(scale)
                 store = self._acc[self._bucket]
                 key = id(param)
                 prev = store.get(key)

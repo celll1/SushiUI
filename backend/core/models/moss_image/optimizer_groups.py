@@ -89,8 +89,12 @@ def close(trainer):
     from .checkpointing import close as close_checkpointing
     try:close_checkpointing(trainer)
     finally:
-        groups=getattr(trainer,'fused_optimizer_groups',None)
-        if groups is not None and getattr(groups,'hook_handles',None):groups.remove_hooks()
+        try:
+            from .gradient_cosine import close as close_probe
+            close_probe(trainer)
+        finally:
+            groups=getattr(trainer,'fused_optimizer_groups',None)
+            if groups is not None and getattr(groups,'hook_handles',None):groups.remove_hooks()
 
 
 RESET_KEY='moss_optimizer_groups_empty_reset'

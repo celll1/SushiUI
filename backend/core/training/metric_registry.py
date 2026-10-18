@@ -239,7 +239,7 @@ EXTRA_METRIC_DEFS = {
                        "dashed": False, "axis": "right", **_SIGNED_PERIODIC},
     "grad_cos_t_unet": {"label": "Grad cos noisy/clean (gen)", "color": "#38bdf8",
                         "dashed": True, "axis": "right", **_SIGNED_PERIODIC},
-    "grad_cos_t_te1": {"label": "Grad cos noisy/clean (und)", "color": "#f472b6",
+    "grad_cos_t_te1": {"label": "Grad cos noisy/clean (TE1 / understanding)", "color": "#f472b6",
                        "dashed": True, "axis": "right", **_SIGNED_PERIODIC},
     "grad_cos_t_te": {"label": "Grad cos noisy/clean (TE)", "color": "#f472b6",
                       "dashed": True, "axis": "right", **_SIGNED_PERIODIC},

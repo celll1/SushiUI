@@ -30682,10 +30682,14 @@ components:
             gradient-surgery literature rests on.
 
             Gradients are compressed by a bilinear sketch (L^T G R) before
-            accumulation, so the cost is ~0.1% of a parameter's backward and the
-            memory is k^2 floats per parameter rather than a second copy of the
-            gradient. Requires the fused backward path and
-            `multi_noise_timesteps` > 1; disabled with a log line otherwise.
+            accumulation. MOSS supports conventional and fused backward using
+            incoming-gradient hooks before accumulation, without modifying gradients.
+            It requires batch_size=1 and multi_noise_timesteps>1; otherwise it logs
+            a disabled notice. Only two-dimensional trainable leaves are sketched;
+            Qwen uses te1 and other owned leaves use unet. GradScaler is normalized
+            per pass. Hooks are removed on success, cancellation and failure.
+            Other architectures retain their fused-only path. Cost depends on
+            parameter shapes and sketch width; MOSS GPU performance is unmeasured.
           example: false
         grad_timestep_cosine_sketch_dim:
           type: 'integer'

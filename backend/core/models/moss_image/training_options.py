@@ -36,6 +36,8 @@ def preflight_training(config,*,method):
     validate_optimizer(config)
     from .parameter_tracking import validate as validate_tracking
     validate_tracking(config)
+    from .gradient_cosine import validate as validate_gradient_cosine
+    validate_gradient_cosine(config)
     from .checkpointing import settings as checkpoint_settings
     checkpoint_settings(config)
     from .crop_augmentation import settings as crop_settings

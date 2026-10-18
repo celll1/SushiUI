@@ -380,8 +380,6 @@ export const DEFAULT_PARAMS: TrainingRunCreateRequest = {
   multi_noise_timesteps: 1,
   multi_noise_mode: "independent",
   stratified_timesteps: true,
-  grad_timestep_cosine_probe: false,
-  grad_timestep_cosine_sketch_dim: 8,
   trajectory_blend_alpha: 0.7,
   timestep_sampling: {
     distribution: "uniform",

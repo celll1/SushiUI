@@ -96,8 +96,8 @@ def preflight_training(config,*,method):
             if type(value) is not int or value<1:raise ValueError(f'MOSS Control requires positive integer {key}')
         for key,required in (('controlnet_type','lllite'),('bucket_strategy','resize')):
             if config.get(key,D[key])!=required:raise ValueError(f'MOSS Control requires {key}={required}')
-        if config.get('crop_augment_enable',D['crop_augment_enable']) or config.get('latent_encoding_mode',D['latent_encoding_mode'])=='pre_encoded_cache':
-            raise ValueError('MOSS Control requires aligned resize geometry without crop augmentation or disk latent cache')
+        if config.get('latent_encoding_mode',D['latent_encoding_mode'])=='pre_encoded_cache':
+            raise ValueError('MOSS Control requires aligned resize geometry without disk latent cache')
         if config.get('dit_rewiring_mode',D['dit_rewiring_mode'])!='inherit' or config.get('dit_rewiring_spec') not in (None,source):
             raise ValueError('MOSS Control requires the equipped checkpoint U-Net topology without edits')
         if config.get('train_adapter') is True:

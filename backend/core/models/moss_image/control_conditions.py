@@ -12,7 +12,7 @@ from PIL import Image, PngImagePlugin
 import torch
 from api.param_defaults import TRAINING_DEFAULTS as D
 from core.training.controlnet_condition_generator import ControlNetConditionGenerator, PREPROCESSOR_REGISTRY, _load_processor
-from core.training.image_preprocessing import flatten_to_rgb
+from .control_crop import aligned_image, crop_recipe
 
 
 def validate(config):
@@ -67,7 +67,8 @@ class ConditionProvider:
         payload = json.dumps([int(self.trainer.run_seed), str(path.resolve()), int(epoch)], ensure_ascii=False).encode()
         selection = int.from_bytes(hashlib.sha256(payload).digest()[:8], 'big')
         name = self.names[selection % len(self.names)]
-        return dict(format='moss-condition-v1', source=hashlib.sha256(path.read_bytes()).hexdigest(),
+        crop=crop_recipe(item)
+        return dict(**(dict(crop=crop) if crop is not None else {}),format='moss-condition-v1', source=hashlib.sha256(path.read_bytes()).hexdigest(),
             width=width, height=height, processor=name, version=self.processor_version,
             call=PREPROCESSOR_REGISTRY[name].get('call_kwargs', {}), seed=selection)
 
@@ -75,7 +76,7 @@ class ConditionProvider:
         references = item.get('reference_images') or []
         if references:
             with Image.open(references[0]) as image:
-                return flatten_to_rgb(image).resize((width, height), Image.Resampling.LANCZOS)
+                return aligned_image(image,item,width,height)
         if self.generator is None:
             return None
         recipe = self.recipe(item, width, height, epoch)
@@ -91,7 +92,14 @@ class ConditionProvider:
             processor = _load_processor(recipe['processor'])
             if hasattr(processor, 'to'):
                 processor.to('cpu')
-            image = self.generator.generate_condition(item['image_path'], width, height, preprocessor_type=recipe['processor'])
+            if recipe.get('crop') is None:
+                image = self.generator.generate_condition(item['image_path'], width, height, preprocessor_type=recipe['processor'])
+            else:
+                with Image.open(item['image_path']) as source:
+                    pixels=aligned_image(source,item,width,height)
+                image=processor(pixels,**recipe['call'])
+                if isinstance(image,np.ndarray):image=Image.fromarray(image)
+                image=image.convert('RGB').resize((width,height),Image.Resampling.LANCZOS)
         if self.mode == 'pre_generate':
             self.cache.mkdir(parents=True, exist_ok=True)
             info = PngImagePlugin.PngInfo()

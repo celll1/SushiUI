@@ -196,20 +196,11 @@ class ControlNetTrainer(BaseTrainer):
         # Override log prefix
         self.log_prefix = "[ControlNet Trainer]"
 
-        # Outpaint conditioning builds its 4-ch cond by a plain resize of the
-        # FULL image (base_trainer.py build_crop_mask_condition), while the
-        # target latents may instead honor bucket_strategy="crop"/"random_crop"
-        # or crop-augment (_crop_spec) -- either would make the known-region
-        # cond pixels stop corresponding to the teacher latent's actual crop,
-        # breaking the self-supervision the outpaint mode relies on. Only
-        # bucket_strategy="resize" with crop-augment disabled keeps the cond
-        # and latent geometry aligned. Fail fast at construction (self.config
-        # is the full YAML train_config dict, populated by BaseTrainer.__init__
-        # just above) rather than silently training on misaligned pairs.
+        # MOSS aligns epoch crops in its own condition provider.
         if self._is_outpaint_mode:
             _bucket_strategy = str((self.config or {}).get("bucket_strategy", "resize") or "resize")
             _crop_augment_enable = bool((self.config or {}).get("crop_augment_enable", False))
-            if _bucket_strategy != "resize" or _crop_augment_enable:
+            if _bucket_strategy != "resize" or (_crop_augment_enable and not self.is_moss_image):
                 raise ValueError(
                     f"{self.log_prefix} conditioning_mode='outpaint' requires "
                     f"bucket_strategy='resize' and crop_augment_enable=False (got "

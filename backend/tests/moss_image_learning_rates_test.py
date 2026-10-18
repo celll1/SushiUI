@@ -83,7 +83,7 @@ def trace_updates(monkeypatch):
     monkeypatch.setattr(BaseTrainer,'setup_optimizer',setup);return traces
 
 
-def make_owner(root,folder,method,*,resume=None,extra=None):
+def make_owner(root,folder,method,*,resume=None,extra=None,constructor_options=None):
     from core.training.full_parameter_trainer import FullParameterTrainer
     from core.training.lora_trainer import LoRATrainer
     from core.training.relora_trainer import ReLoRATrainer
@@ -95,6 +95,7 @@ def make_owner(root,folder,method,*,resume=None,extra=None):
     common=dict(model_path=str(root/'base'),output_dir=str(folder),device='cpu',weight_dtype='fp32',training_dtype='fp32',vae_dtype='fp32',mixed_precision=False,
         learning_rate=.001,unet_lr=.0004,train_text_encoder=True,text_encoder_lr=.0003,optimizer_warmup_steps=3,
         resume_from_checkpoint=resume,train_config=config)
+    common.update(constructor_options or {})
     cls={'full':FullParameterTrainer,'lora':LoRATrainer,'relora':ReLoRATrainer,'controlnet':ControlNetTrainer}[method]
     return cls(**common,**({} if method=='full' else dict(controlnet_type='lllite',lllite_rank=2,lllite_conditioning_channels=4) if method=='controlnet'
         else dict(lora_rank=2,lora_alpha=2,lora_dtype='fp32',**(dict(relora_merge_every=6,restart_warmup_steps=3) if method=='relora' else {}))))

@@ -88,7 +88,7 @@ def test_control_shared_dataset_and_continuation(tmp_path,monkeypatch,mnt,gas,to
 
 
 @pytest.mark.parametrize('change',[dict(controlnet_type='standard'),dict(bucket_strategy='crop'),
-    dict(crop_augment_enable=True),dict(latent_encoding_mode='pre_encoded_cache'),dict(conditioning_mode='invalid'),
+    dict(crop_augment_enable=True,enable_bucketing=False),dict(latent_encoding_mode='pre_encoded_cache'),dict(conditioning_mode='invalid'),
     dict(dit_rewiring_mode='unet'),dict(train_adapter=True),dict(condition_preprocessors=['missing'])])
 def test_control_preload_geometry_contract(change):
     from core.models.moss_image.training_options import preflight_training

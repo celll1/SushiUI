@@ -19,7 +19,7 @@ def dataset(root):
         y,x=np.mgrid[:height,:width];pixels=np.stack(((x+index*17)%256,(y*2)%256,(x+y*3)%256),-1).astype(np.uint8)
         path=root/f'gradient{index}.png'
         if not path.exists():Image.fromarray(pixels).save(path)
-        items.append(dict(image_path=str(path),caption='a cat',width=width,height=height))
+        items.append(dict(image_path=str(path),caption='a cat',width=width,height=height,reference_images=[str(path)]))
     def reload(**kwargs):return [dict(item) for item in items]
     return SimpleNamespace(unique_id='moss-epoch-crop',dataset_root=root,items=reload(),reload_for_epoch=reload)
 
@@ -36,7 +36,7 @@ def test_crop_contract_refuses_inert_or_invalid_options(key,value):
 def test_active_crop_options_and_inactive_compatibility(method):
     assert settings({},method) is None
     assert settings(OPTIONS,method)['crop_smaller_scale_range']==[.5,.9]
-    with pytest.raises(ValueError,match='aligned'):settings(OPTIONS,'controlnet')
+    assert settings(OPTIONS,'controlnet')['crop_augment_enable']
 
 
 @pytest.mark.parametrize('alignment',[16,32,64])
@@ -75,18 +75,31 @@ def trace_encoding(monkeypatch):
     monkeypatch.setattr(BaseTrainer,'encode_image',encode);return records
 
 
-@pytest.mark.parametrize('method',['full','lora','relora'])
+@pytest.mark.parametrize('method',['full','lora','relora','controlnet'])
 @pytest.mark.parametrize('profile',['native','parent_hybrid'])
-def test_actual_crop_pixels_epoch_rollover_and_pending_continuation(tmp_path,monkeypatch,method,profile):
+def test_actual_crop_pixels_epoch_rollover_and_pending_continuation(tmp_path,monkeypatch,method,profile,conditioning=None):
     from moss_image_frozen_caption_relora_test import source
     from moss_image_learning_rates_test import make_owner
     from moss_image_control_training_test import train
-    source(tmp_path,profile,packed=profile!='native');items=dataset(tmp_path);records=trace_encoding(monkeypatch)
+    source(tmp_path,profile,packed=profile!='native');records=trace_encoding(monkeypatch)
     options=dict(OPTIONS,full_finetune_dequantize_int8_base=profile!='native' and method in ('full','relora'))
-    def create(folder,resume=None):return make_owner(tmp_path,folder,method,resume=resume,extra=options)
+    constructor={}
+    if conditioning=='outpaint':constructor['conditioning_mode']='outpaint'
+    elif conditioning:constructor.update(condition_preprocessors=['canny'],condition_cache_mode=conditioning)
+    options.update(constructor)
+    def create(folder,resume=None):return make_owner(tmp_path,folder,method,resume=resume,extra=options,constructor_options=constructor)
+    def data():
+        value=dataset(tmp_path)
+        if conditioning and conditioning!='outpaint':
+            for item in value.items:item['reference_images']=[]
+        return value
     args=dict(num_epochs=8,total_steps=10,batch_size=1,save_every_n_steps=2,multi_noise_timesteps=2,gradient_accumulation_steps=3,
         max_step_saves_to_keep=20,max_optimizer_saves_to_keep=20,enable_bucketing=True,base_resolutions=[64,128],latent_encoding_mode='swap_onthefly',text_encoding_mode='onthefly_gpu')
-    baseline=create(tmp_path/'baseline'/'run');train(baseline,items,**args)
+    baseline=create(tmp_path/'baseline'/'run')
+    initial={key:value.clone() for key,value in baseline.controlnet.state_dict().items()} if method=='controlnet' else None
+    if conditioning=='outpaint':assert baseline._is_outpaint_mode
+    train(baseline,data(),**args)
+    if initial:assert any(not torch.equal(value,baseline.controlnet.state_dict()[key]) for key,value in initial.items())
     assert baseline.crop_planner is not None and baseline.crop_planner.divisibility==baseline._arch_pixel_align()
     assert baseline._latent_encoding_mode=='onthefly_gpu'
     original=[row for row in records if row[0] is baseline];assert len(original)==5 and len({row[1] for row in original})>2
@@ -95,10 +108,10 @@ def test_actual_crop_pixels_epoch_rollover_and_pending_continuation(tmp_path,mon
     for file in baseline.output_dir.glob('*step_000002*'):shutil.copy2(file,folder/file.name)
     assert list(folder.glob('*step_000002.safetensors'))
     restored=create(folder,'latest');assert restored._loaded_checkpoint_path
-    train(restored,dataset(tmp_path),'latest',**args)
+    train(restored,data(),'latest',**args)
     replay=[row for row in records if row[0] is restored];assert len(replay)==len(original)-1
     for left,right in zip(original[1:],replay):assert left[1:3]==right[1:3];torch.testing.assert_close(left[3],right[3],atol=0,rtol=0)
-    for component in ('transformer','text_encoder'):
+    for component in (('transformer','text_encoder','controlnet') if method=='controlnet' else ('transformer','text_encoder')):
         for key,value in getattr(baseline,component).state_dict().items():torch.testing.assert_close(value,getattr(restored,component).state_dict()[key],atol=1e-6,rtol=1e-6,msg=key)
     a=baseline.optimizer.state_dict();b=restored.optimizer.state_dict();assert a['param_groups']==b['param_groups'] and a['state'].keys()==b['state'].keys()
     for slot,state in a['state'].items():
@@ -107,20 +120,21 @@ def test_actual_crop_pixels_epoch_rollover_and_pending_continuation(tmp_path,mon
             else:assert value==b['state'][slot][key]
     assert not torch.cuda.is_initialized()
 
-@pytest.mark.parametrize('method',['full_finetune','lora','relora'])
+@pytest.mark.parametrize('method',['full_finetune','lora','relora','controlnet'])
 def test_public_crop_create_edit_yaml(tmp_path,monkeypatch,method):
     from moss_image_training_public_test import test_public_http_create_edit_and_yaml_preflight
     test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,extra_training_options=OPTIONS)
 
 
+@pytest.mark.parametrize('method',['full','controlnet'])
 @pytest.mark.parametrize('change',['legacy','seed','grid','mode'])
-def test_crop_resume_contract_refuses_changed_policy_before_updates(tmp_path,change):
+def test_crop_resume_contract_refuses_changed_policy_before_updates(tmp_path,change,method):
     from moss_image_frozen_caption_relora_test import source
     from moss_image_learning_rates_test import make_owner
     from moss_image_control_training_test import train
     from core.training.checkpoint_runtime import RUNTIME_KEY
     source(tmp_path,'native')
-    baseline=make_owner(tmp_path,tmp_path/'baseline'/'run','full',extra=OPTIONS)
+    baseline=make_owner(tmp_path,tmp_path/'baseline'/'run',method,extra=OPTIONS)
     args=dict(num_epochs=8,total_steps=6,multi_noise_timesteps=2,gradient_accumulation_steps=3,
         save_every_n_steps=2,enable_bucketing=True,base_resolutions=[64,128],text_encoding_mode='onthefly_gpu')
     train(baseline,dataset(tmp_path),**args)
@@ -134,7 +148,7 @@ def test_crop_resume_contract_refuses_changed_policy_before_updates(tmp_path,cha
     if change=='seed':options['crop_plan_seed']+=1
     if change=='grid':args['base_resolutions']=[64]
     if change=='mode':args['multi_resolution_mode']='random'
-    invalid=make_owner(tmp_path,folder,'full',resume='latest',extra=options)
+    invalid=make_owner(tmp_path,folder,method,resume='latest',extra=options)
     assert invalid._loaded_checkpoint_path
     with pytest.raises(ValueError,match='recipe|runtime|contract'):train(invalid,dataset(tmp_path),'latest',**args)
     assert invalid._optimizer_update_step==0 and not torch.cuda.is_initialized()
@@ -158,3 +172,14 @@ def test_crop_yaml_writer_uses_changed_schema_defaults_and_preserves_zero(monkey
 def test_disabled_crop_does_not_add_runtime_contract():
     from core.models.moss_image.crop_augmentation import recipe
     assert recipe(SimpleNamespace(config=dict(training_method='lora'))) is None
+
+
+@pytest.mark.parametrize('profile',['native','parent_hybrid'])
+def test_outpaint_epoch_crops_pending_continuation(tmp_path,monkeypatch,profile):
+    test_actual_crop_pixels_epoch_rollover_and_pending_continuation(tmp_path,monkeypatch,'controlnet',profile,conditioning='outpaint')
+
+
+@pytest.mark.parametrize('profile',['native','parent_hybrid'])
+@pytest.mark.parametrize('mode',['on_the_fly','pre_generate'])
+def test_generated_condition_epoch_crops_pending_continuation(tmp_path,monkeypatch,profile,mode):
+    test_actual_crop_pixels_epoch_rollover_and_pending_continuation(tmp_path,monkeypatch,'controlnet',profile,conditioning=mode)

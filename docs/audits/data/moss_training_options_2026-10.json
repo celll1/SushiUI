@@ -211,7 +211,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/control_conditions.py:90",
+        "backend/core/models/moss_image/control_conditions.py:91",
         "backend/core/models/moss_image/local_refiner.py:203",
         "backend/core/models/moss_image/local_refiner.py:216",
         "backend/core/models/moss_image/local_refiner.py:236",
@@ -1843,7 +1843,7 @@
       "status": "shared_or_request",
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/crop_augmentation.py:15",
+        "backend/core/models/moss_image/crop_augmentation.py:14",
         "backend/core/training/train_runner.py:292",
         "backend/core/training/train_runner.py:3679",
         "backend/core/training/train_runner.py:4108",
@@ -1862,7 +1862,7 @@
       "status": "shared_or_request",
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/crop_augmentation.py:42",
+        "backend/core/models/moss_image/crop_augmentation.py:41",
         "backend/core/training/base_trainer.py:16070",
         "backend/core/training/train_runner.py:3680",
         "backend/core/training/train_runner.py:4109",
@@ -1893,7 +1893,7 @@
       "status": "shared_or_request",
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/crop_augmentation.py:43",
+        "backend/core/models/moss_image/crop_augmentation.py:42",
         "backend/core/training/base_trainer.py:16177",
         "backend/core/training/train_runner.py:3682",
         "backend/core/training/train_runner.py:4590",
@@ -1905,11 +1905,10 @@
       "parameter": "crop_augment_enable",
       "default": false,
       "status": "conditional_epoch_crop",
-      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control, priority/online injection and resolution curriculum combinations refuse; swapped codec/REPA/auxiliary-loss combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md.",
+      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA/Control; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control paired maps, detector inputs/cache and outpaint known pixels align to the target crop; native/packed parent-hybrid actual mode-specific pending continuation is CPU verified. Priority/online injection and resolution curriculum combinations refuse; swapped codec/REPA/auxiliary-loss combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md and MOSS_IMAGE_CONTROL_CROP_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/crop_augmentation.py:11",
         "backend/core/models/moss_image/crop_augmentation.py:5",
-        "backend/core/models/moss_image/training_options.py:99",
         "backend/core/training/base_trainer.py:16426",
         "backend/core/training/training_config.py:428",
         "backend/core/training/training_config.py:429"
@@ -1919,9 +1918,9 @@
       "parameter": "crop_full_image_prob",
       "default": 0.7,
       "status": "conditional_epoch_crop",
-      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control, priority/online injection and resolution curriculum combinations refuse; swapped codec/REPA/auxiliary-loss combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md.",
+      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA/Control; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control paired maps, detector inputs/cache and outpaint known pixels align to the target crop; native/packed parent-hybrid actual mode-specific pending continuation is CPU verified. Priority/online injection and resolution curriculum combinations refuse; swapped codec/REPA/auxiliary-loss combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md and MOSS_IMAGE_CONTROL_CROP_2026_10.md.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/crop_augmentation.py:19",
+        "backend/core/models/moss_image/crop_augmentation.py:18",
         "backend/core/models/moss_image/crop_augmentation.py:5",
         "backend/core/training/training_config.py:430"
       ]
@@ -1930,9 +1929,9 @@
       "parameter": "crop_max_bucket_prob",
       "default": 0.7,
       "status": "conditional_epoch_crop",
-      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control, priority/online injection and resolution curriculum combinations refuse; swapped codec/REPA/auxiliary-loss combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md.",
+      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA/Control; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control paired maps, detector inputs/cache and outpaint known pixels align to the target crop; native/packed parent-hybrid actual mode-specific pending continuation is CPU verified. Priority/online injection and resolution curriculum combinations refuse; swapped codec/REPA/auxiliary-loss combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md and MOSS_IMAGE_CONTROL_CROP_2026_10.md.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/crop_augmentation.py:19",
+        "backend/core/models/moss_image/crop_augmentation.py:18",
         "backend/core/models/moss_image/crop_augmentation.py:5",
         "backend/core/training/training_config.py:431"
       ]
@@ -1941,11 +1940,11 @@
       "parameter": "crop_min_area_ratio",
       "default": 0.25,
       "status": "conditional_epoch_crop",
-      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control, priority/online injection and resolution curriculum combinations refuse; swapped codec/REPA/auxiliary-loss combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md.",
+      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA/Control; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control paired maps, detector inputs/cache and outpaint known pixels align to the target crop; native/packed parent-hybrid actual mode-specific pending continuation is CPU verified. Priority/online injection and resolution curriculum combinations refuse; swapped codec/REPA/auxiliary-loss combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md and MOSS_IMAGE_CONTROL_CROP_2026_10.md.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/crop_augmentation.py:19",
+        "backend/core/models/moss_image/crop_augmentation.py:18",
+        "backend/core/models/moss_image/crop_augmentation.py:20",
         "backend/core/models/moss_image/crop_augmentation.py:21",
-        "backend/core/models/moss_image/crop_augmentation.py:22",
         "backend/core/models/moss_image/crop_augmentation.py:5",
         "backend/core/training/training_config.py:432"
       ]
@@ -1954,9 +1953,9 @@
       "parameter": "crop_min_short_side_px",
       "default": 512,
       "status": "conditional_epoch_crop",
-      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control, priority/online injection and resolution curriculum combinations refuse; swapped codec/REPA/auxiliary-loss combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md.",
+      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA/Control; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control paired maps, detector inputs/cache and outpaint known pixels align to the target crop; native/packed parent-hybrid actual mode-specific pending continuation is CPU verified. Priority/online injection and resolution curriculum combinations refuse; swapped codec/REPA/auxiliary-loss combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md and MOSS_IMAGE_CONTROL_CROP_2026_10.md.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/crop_augmentation.py:23",
+        "backend/core/models/moss_image/crop_augmentation.py:22",
         "backend/core/models/moss_image/crop_augmentation.py:6",
         "backend/core/training/training_config.py:433"
       ]
@@ -1965,9 +1964,9 @@
       "parameter": "crop_aspect_mode",
       "default": "source",
       "status": "conditional_epoch_crop",
-      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control, priority/online injection and resolution curriculum combinations refuse; swapped codec/REPA/auxiliary-loss combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md.",
+      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA/Control; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control paired maps, detector inputs/cache and outpaint known pixels align to the target crop; native/packed parent-hybrid actual mode-specific pending continuation is CPU verified. Priority/online injection and resolution curriculum combinations refuse; swapped codec/REPA/auxiliary-loss combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md and MOSS_IMAGE_CONTROL_CROP_2026_10.md.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/crop_augmentation.py:25",
+        "backend/core/models/moss_image/crop_augmentation.py:24",
         "backend/core/models/moss_image/crop_augmentation.py:6",
         "backend/core/training/training_config.py:434"
       ]
@@ -1976,9 +1975,9 @@
       "parameter": "crop_position_mode",
       "default": "random",
       "status": "conditional_epoch_crop",
-      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control, priority/online injection and resolution curriculum combinations refuse; swapped codec/REPA/auxiliary-loss combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md.",
+      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA/Control; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control paired maps, detector inputs/cache and outpaint known pixels align to the target crop; native/packed parent-hybrid actual mode-specific pending continuation is CPU verified. Priority/online injection and resolution curriculum combinations refuse; swapped codec/REPA/auxiliary-loss combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md and MOSS_IMAGE_CONTROL_CROP_2026_10.md.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/crop_augmentation.py:25",
+        "backend/core/models/moss_image/crop_augmentation.py:24",
         "backend/core/models/moss_image/crop_augmentation.py:6",
         "backend/core/training/training_config.py:435"
       ]
@@ -1987,9 +1986,9 @@
       "parameter": "crop_smaller_bucket_mode",
       "default": "base_res",
       "status": "conditional_epoch_crop",
-      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control, priority/online injection and resolution curriculum combinations refuse; swapped codec/REPA/auxiliary-loss combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md.",
+      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA/Control; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control paired maps, detector inputs/cache and outpaint known pixels align to the target crop; native/packed parent-hybrid actual mode-specific pending continuation is CPU verified. Priority/online injection and resolution curriculum combinations refuse; swapped codec/REPA/auxiliary-loss combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md and MOSS_IMAGE_CONTROL_CROP_2026_10.md.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/crop_augmentation.py:26",
+        "backend/core/models/moss_image/crop_augmentation.py:25",
         "backend/core/models/moss_image/crop_augmentation.py:6",
         "backend/core/training/training_config.py:436"
       ]
@@ -2001,11 +2000,11 @@
         0.9
       ],
       "status": "conditional_epoch_crop",
-      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control, priority/online injection and resolution curriculum combinations refuse; swapped codec/REPA/auxiliary-loss combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md.",
+      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA/Control; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control paired maps, detector inputs/cache and outpaint known pixels align to the target crop; native/packed parent-hybrid actual mode-specific pending continuation is CPU verified. Priority/online injection and resolution curriculum combinations refuse; swapped codec/REPA/auxiliary-loss combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md and MOSS_IMAGE_CONTROL_CROP_2026_10.md.",
       "consumer_candidates": [
+        "backend/core/models/moss_image/crop_augmentation.py:28",
         "backend/core/models/moss_image/crop_augmentation.py:29",
-        "backend/core/models/moss_image/crop_augmentation.py:30",
-        "backend/core/models/moss_image/crop_augmentation.py:33",
+        "backend/core/models/moss_image/crop_augmentation.py:32",
         "backend/core/models/moss_image/crop_augmentation.py:7",
         "backend/core/training/training_config.py:437"
       ]
@@ -2014,9 +2013,9 @@
       "parameter": "full_crop_position_mode",
       "default": "center",
       "status": "conditional_epoch_crop",
-      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control, priority/online injection and resolution curriculum combinations refuse; swapped codec/REPA/auxiliary-loss combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md.",
+      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA/Control; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control paired maps, detector inputs/cache and outpaint known pixels align to the target crop; native/packed parent-hybrid actual mode-specific pending continuation is CPU verified. Priority/online injection and resolution curriculum combinations refuse; swapped codec/REPA/auxiliary-loss combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md and MOSS_IMAGE_CONTROL_CROP_2026_10.md.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/crop_augmentation.py:26",
+        "backend/core/models/moss_image/crop_augmentation.py:25",
         "backend/core/models/moss_image/crop_augmentation.py:7",
         "backend/core/training/training_config.py:438"
       ]
@@ -2027,7 +2026,7 @@
       "status": "fixed_native",
       "assessment": "MOSS consumes no SDXL time_ids. The shared planner accepts kohya for compatibility, but this field does not change MOSS conditioning; see MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/crop_augmentation.py:27",
+        "backend/core/models/moss_image/crop_augmentation.py:26",
         "backend/core/models/moss_image/crop_augmentation.py:7",
         "backend/core/training/training_config.py:439"
       ]
@@ -2036,9 +2035,9 @@
       "parameter": "crop_plan_seed",
       "default": 0,
       "status": "conditional_epoch_crop",
-      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control, priority/online injection and resolution curriculum combinations refuse; swapped codec/REPA/auxiliary-loss combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md.",
+      "assessment": "Actual epoch pixel crops/re-bucketing for LoRA/Full/FP32 ReLoRA/Control; requires bucketing, actual codec/U-Net alignment and on-the-fly latents. Active options/grid/mode bind continuation; legacy ignored-crop states require a fresh run. Native and packed parent-hybrid live-Qwen pending continuation, physical VAE inputs, API/YAML and UI defaults are CPU verified. Control paired maps, detector inputs/cache and outpaint known pixels align to the target crop; native/packed parent-hybrid actual mode-specific pending continuation is CPU verified. Priority/online injection and resolution curriculum combinations refuse; swapped codec/REPA/auxiliary-loss combinations and GPU quality remain unaccepted. See MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md and MOSS_IMAGE_CONTROL_CROP_2026_10.md.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/crop_augmentation.py:23",
+        "backend/core/models/moss_image/crop_augmentation.py:22",
         "backend/core/models/moss_image/crop_augmentation.py:7",
         "backend/core/training/base_trainer.py:16435",
         "backend/core/training/base_trainer.py:16440",
@@ -3764,7 +3763,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/crop_augmentation.py:16",
+        "backend/core/models/moss_image/crop_augmentation.py:15",
         "backend/core/models/moss_image/training_options.py:54",
         "backend/core/training/base_trainer.py:16157",
         "backend/core/training/base_trainer.py:16663",
@@ -5056,7 +5055,7 @@
         "backend/core/models/moss_image/control.py:105",
         "backend/core/models/moss_image/control.py:110",
         "backend/core/models/moss_image/control.py:23",
-        "backend/core/models/moss_image/control_outpaint.py:168",
+        "backend/core/models/moss_image/control_outpaint.py:169",
         "backend/core/models/moss_image/training_options.py:105",
         "backend/core/models/moss_image/training_options.py:107",
         "backend/core/models/moss_image/training_options.py:313",
@@ -5731,7 +5730,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/crop_augmentation.py:16",
+        "backend/core/models/moss_image/crop_augmentation.py:15",
         "backend/core/models/moss_image/training_options.py:54",
         "backend/core/training/base_trainer.py:16156",
         "backend/core/training/base_trainer.py:16193",

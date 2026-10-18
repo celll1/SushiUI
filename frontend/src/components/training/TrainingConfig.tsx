@@ -3332,9 +3332,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             </div>
 
             {conditioningMode === "outpaint" && (
-              <div className={`text-xs rounded p-2 border ${bucketStrategy === "resize" && !params.crop_augment_enable ? "border-gray-700 bg-gray-900/50 text-gray-400" : "border-yellow-700 bg-yellow-900/20 text-yellow-300"}`}>
-                Outpaint-native conditioning requires <strong>{isMossImageModel ? "MOSS native Control" : "ControlNet Type = Standard"}</strong>, <strong>Bucketing Strategy = Resize</strong>, and <strong>Crop Augmentation = disabled</strong> (Dataset / Bucketing section). Mismatched settings will fail training at startup.
-                {(bucketStrategy !== "resize" || params.crop_augment_enable) && (
+              <div className={`text-xs rounded p-2 border ${bucketStrategy === "resize" && (isMossImageModel || !params.crop_augment_enable) ? "border-gray-700 bg-gray-900/50 text-gray-400" : "border-yellow-700 bg-yellow-900/20 text-yellow-300"}`}>
+                Outpaint-native conditioning requires <strong>{isMossImageModel ? "MOSS native Control" : "ControlNet Type = Standard"}</strong>, <strong>Bucketing Strategy = Resize</strong>{isMossImageModel ? ". Epoch crop augmentation aligns both target and known-region conditioning." : <>, and <strong>Crop Augmentation = disabled</strong> (Dataset / Bucketing section).</>} Mismatched settings will fail training at startup.
+                {(bucketStrategy !== "resize" || (!isMossImageModel && params.crop_augment_enable)) && (
                   <> Current: bucket_strategy=&quot;{bucketStrategy}&quot;, crop_augment_enable={String(!!params.crop_augment_enable)}.</>
                 )}
               </div>
@@ -9277,7 +9277,6 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <input
                     type="checkbox"
                     checked={cropSettings.crop_augment_enable}
-                    disabled={isMossImageModel && trainingMethod === "controlnet" && !cropSettings.crop_augment_enable}
                     onChange={(e) => updateParam("crop_augment_enable", e.target.checked)}
                     className="w-4 h-4 text-blue-600 bg-gray-700 border-gray-600 rounded"
                   />
@@ -9287,7 +9286,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   Per (image, epoch), two independent axes decide presentation: crop
                   (full image vs random crop) and bucket size (largest-fitting vs smaller).
                   Re-bucketed each epoch. Forces on-the-fly latent encoding (no latent
-                  cache). {isMossImageModel && <>MOSS LoRA/Full/FP32 ReLoRA uses codec/U-Net-aligned buckets. Control, priority/online injection and resolution curriculum combinations are not connected.</>}
+                  cache). {isMossImageModel && <>MOSS LoRA/Full/FP32 ReLoRA/Control uses codec/U-Net-aligned buckets. Priority/online injection and resolution curriculum combinations are not connected.</>}
                 </p>
 
                 {cropSettings.crop_augment_enable && (

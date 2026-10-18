@@ -255,3 +255,5 @@ and must not be referenced as current contracts.
 - [MOSS learning-rate form and previews](../audits/MOSS_IMAGE_LR_UI_2026_10.md): schema defaults/draft preservation, strict LR input, component details/curves and asynchronous lifecycle acceptance.
 
 - [MOSS epoch crop augmentation](../audits/MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md): actual VAE crop pixels, epoch plans, strict continuation, API/YAML and schema-backed UI; bounded CPU acceptance.
+
+- [MOSS Control epoch crops](../audits/MOSS_IMAGE_CONTROL_CROP_2026_10.md): paired/reference canvas coordinates, detector order, crop-bound condition cache and outpaint known-region alignment.

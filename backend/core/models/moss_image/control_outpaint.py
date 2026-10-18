@@ -75,7 +75,8 @@ def training_condition(trainer,item,width,height,epoch):
     data=item.get('_danbooru_image_bytes')
     source=BytesIO(data) if data is not None else item['image_path']
     with Image.open(source) as image:
-        result=build_condition(trainer,image,width,height,epoch,str(item['image_path']))
+        from .control_crop import aligned_image
+        result=build_condition(trainer,aligned_image(image,item,width,height),width,height,epoch,str(item['image_path']))
         if data is not None and getattr(trainer,'_moss_outpaint_preview_source',None) is None:
             trainer._moss_outpaint_preview_source=(image.convert('RGB').resize((width,height),Image.Resampling.LANCZOS),str(item['image_path']))
     if data is not None:item['_danbooru_image_bytes']=None

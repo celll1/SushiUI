@@ -3587,4 +3587,6 @@ Native Control residual blocks now share the physical depth of their matching jo
 
 ### MOSS epoch crops
 
-LoRA/Full/FP32 ReLoRA now apply the shared epoch crop plan to actual VAE input pixels. Bucketing is required; codec/U-Net alignment, on-the-fly latents and active-policy/grid continuation are enforced. MOSS has no SDXL time_ids. Native and packed parent-hybrid live-Qwen pending continuation is CPU verified. Control/priority/online/curriculum combinations refuse; swapped-codec/REPA/auxiliary-loss combinations and GPU quality remain unaccepted. See `docs/audits/MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md`.
+LoRA/Full/FP32 ReLoRA now apply the shared epoch crop plan to actual VAE input pixels. Bucketing is required; codec/U-Net alignment, on-the-fly latents and active-policy/grid continuation are enforced. MOSS has no SDXL time_ids. Native and packed parent-hybrid live-Qwen pending continuation is CPU verified. Priority/online/curriculum combinations refuse; swapped-codec/REPA/auxiliary-loss combinations and GPU quality remain unaccepted. See `docs/audits/MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md`.
+
+MOSS Control epoch-crop follow-up: paired maps, detector inputs and outpaint known pixels now follow the same original-image crop as the VAE target. Condition caches bind crop geometry and active Control continuation records the policy. See `docs/audits/MOSS_IMAGE_CONTROL_CROP_2026_10.md` for CPU acceptance and remaining GPU/combination gates.

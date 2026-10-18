@@ -34,11 +34,12 @@ test('late schema preserves a restored crop and its bucket grid without preseed 
  assert.equal(base.enable_bucketing,false);
  assert.equal(api.preserveCropAugmentationOverrides(base,{enable_bucketing:true}),base);
 });
-test('form exposes crop to MOSS, retains a way to clear Control stale state and uses resolved settings',()=>{
+test('form exposes crop to MOSS, enables aligned Control crops and uses resolved settings',()=>{
  const form=fs.readFileSync(path.join(root,'TrainingConfig.tsx'),'utf8');
  assert.match(form,/\(isSDXLModel\(baseModelPath\) \|\| isMossImageModel\) && cropSettings/);
- assert.match(form,/isMossImageModel && trainingMethod === "controlnet" && !cropSettings.crop_augment_enable/);
+ assert.doesNotMatch(form,/disabled=\{isMossImageModel && trainingMethod === "controlnet" && !cropSettings.crop_augment_enable\}/);
  assert.match(form,/MOSS has no SDXL time_ids/);
+ assert.match(form,/Epoch crop augmentation aligns both target and known-region conditioning/);
  assert.match(form,/crop_smaller_scale_range: cropSettings\?\.crop_smaller_scale_range \?\? params.crop_smaller_scale_range/);
  assert.doesNotMatch(form,/crop_smaller_scale_range: params.crop_smaller_scale_range \?\? \[/);
  for(const key of api.CROP_SETTING_KEYS.filter(k=>k!=='crop_microcond_mode'))assert.ok(form.includes('cropSettings.'+key),key);

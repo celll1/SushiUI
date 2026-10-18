@@ -47,6 +47,8 @@ def policy(config):
     if concept is not None:value['concept']=concept
     if not config.get('crop_augment_enable',D['crop_augment_enable']):
         value['geometry']=dict(format='moss-online-concept-resolution-v1',transform=config.get('bucket_strategy',D['bucket_strategy']))
+    if value.get('geometry') and value['geometry']['transform']=='random_crop':
+        value['geometry']['dynamic_pixel_fit']='moss-random-pixel-fit-v1'
     return value
 
 
@@ -221,7 +223,7 @@ def control_pixel_fit(config):
     strategy=config.get('bucket_strategy',D['bucket_strategy'])
     if strategy=='resize':return True
     active=policy(config)
-    return strategy=='crop' and bool(active and active.get('geometry'))
+    return strategy in ('crop','random_crop') and bool(active and active.get('geometry'))
 
 
 def validate(config,method):
@@ -229,8 +231,6 @@ def validate(config,method):
     if active is None:return
     if not config.get('crop_augment_enable',D['crop_augment_enable']) and config.get('latent_encoding_mode',D['latent_encoding_mode']) not in ('swap_onthefly','onthefly_gpu'):
         raise ValueError('MOSS online journals require on-the-fly latents')
-    if method=='controlnet' and active.get('geometry') and config.get('bucket_strategy',D['bucket_strategy'])=='random_crop':
-        raise ValueError('MOSS online concept Control random-crop pixels need recorded dynamic transform support')
     if method=='controlnet' and config.get('conditioning_mode',D['conditioning_mode'])!='outpaint' and not config.get('condition_preprocessors',D['condition_preprocessors']):
         raise ValueError('MOSS online Control crops require condition_preprocessors or outpaint conditioning')
 
@@ -239,7 +239,9 @@ def snapshot(trainer,step):
     if policy(trainer.config) is None:return None
     ref=getattr(trainer,'_moss_online_ref',None)
     if step and ref is None:raise ValueError('MOSS online checkpoint requires its recorded epoch plan')
-    return dict(format=FORMAT,step=step,epoch_plan=ref)
+    from .dynamic_crop import snapshot as pixel_snapshot
+    pixels=pixel_snapshot(trainer)
+    return dict(**(dict(dynamic_pixel_fit=pixels) if pixels is not None else {}),format=FORMAT,step=step,epoch_plan=ref)
 
 
 def queue(trainer,value):
@@ -264,6 +266,8 @@ def queue(trainer,value):
         if callable(validate):validate(data)
         expected=data['prior_injected_batches']+data['injected_batches']
         if ref.get('prefix_injected_batches')!=expected:raise ValueError('MOSS online runtime batch count differs')
+    from .dynamic_crop import queue as pixel_queue
+    pixel_queue(trainer,value.get('dynamic_pixel_fit'))
     trainer._moss_online_resume_ref=ref
     trainer._moss_online_resume_step=value['step']
 

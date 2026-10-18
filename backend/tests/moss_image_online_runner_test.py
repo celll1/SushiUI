@@ -14,7 +14,7 @@ from moss_image_training_public_test import test_public_http_create_edit_and_yam
 @pytest.mark.parametrize('plan_mode',['concept','priority'])
 @pytest.mark.parametrize('method',['lora','relora','full_finetune','controlnet'])
 @pytest.mark.parametrize('moss_marker',[True,False])
-def test_public_geometry_reaches_worker_dispatch(tmp_path,monkeypatch,method,moss_marker,plan_mode):
+def test_public_geometry_reaches_worker_dispatch(tmp_path,monkeypatch,method,moss_marker,plan_mode,*,pixel_strategy=None):
     from core.training import train_runner as runner
     from database.models import TrainingRun
     options=dict(concept_batch_order=dict(D['concept_batch_order'],**dict(concept(),batch_multiplier=1)),danbooru_aug_enable=True,
@@ -25,6 +25,7 @@ def test_public_geometry_reaches_worker_dispatch(tmp_path,monkeypatch,method,mos
         latent_encoding_mode='onthefly_gpu',text_encoding_mode='onthefly_gpu')
     if plan_mode=='priority':options.update(concept_batch_order=dict(D['concept_batch_order']),
         priority_training=dict(entries=['caption:cat'],multiplier=2),danbooru_aug_enable=False,bucket_strategy='resize')
+    if pixel_strategy is not None:options['bucket_strategy']=pixel_strategy
     if method=='controlnet':options['conditioning_mode']='outpaint'
     public(tmp_path,monkeypatch,method,extra_training_options=options)
     engine=create_engine('sqlite:///'+str(tmp_path/'test.db'),connect_args={'check_same_thread':False})
@@ -84,7 +85,7 @@ def test_public_geometry_reaches_worker_dispatch(tmp_path,monkeypatch,method,mos
         assert instances[0]._optimizer_update_step==2
         if plan_mode=='concept':
             plan=instances[0]._moss_concept_resolution
-            assert plan.contract['pixel_transform']=='crop' and plan.contract['geometry']['mode']=='random'
+            assert plan.contract['pixel_transform']==options['bucket_strategy'] and plan.contract['geometry']['mode']=='random'
             assert instances[0]._moss_online_ref['total_batches']==2
             assert list((instances[0].output_dir/'.moss-online'/'objects').glob('*.image'))
         else:assert instances[0]._moss_concept_resolution is None

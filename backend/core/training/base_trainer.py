@@ -10656,6 +10656,10 @@ class BaseTrainer(ABC):
         )
         # Read (and cleared) per item by _repa_source_region, on the same
         # consume-once contract as _last_micro_cond above.
+        if getattr(self,"is_moss_image",False) and crop_box is None and bucket_strategy == "random_crop":
+            from core.models.moss_image.dynamic_crop import FORMAT
+            self._moss_last_pixel_fit = dict(policy=FORMAT,source_size=[orig_w,orig_h],
+                resized_size=[img_width,img_height],box=[crop_left,crop_top,width,height])
         self._last_source_region = _src_region
         # _src_region's pixels, at the bucket the VAE is about to see them at: REPA's
         # teacher square comes from here rather than from another downscale of the
@@ -18783,6 +18787,9 @@ class BaseTrainer(ABC):
                                 latent.cpu(),
                                 caption,  # String (CPU memory, minimal overhead)
                             )
+                            if self.is_moss_image:
+                                from core.models.moss_image.dynamic_crop import remember
+                                remember(self,item)
 
                             if self.debug_vram and idx % 50 == 0:
                                 _vramdiag(f"prefill_item_{idx}")
@@ -18987,6 +18994,9 @@ class BaseTrainer(ABC):
                         next_latent_swap_at_step+int(getattr(self,'_epoch_batch_offset',0) or 0))
                     if getattr(self,'_pending_training_runtime',None) is not None:
                         checkpoint_runtime.restore_runtime(self,optimizer_restored=optimizer_restored)
+                        if self.is_moss_image:
+                            from core.models.moss_image.dynamic_crop import restore
+                            restore(self,latent_swap_buffer)
                         if latent_swap_buffer is not None:
                             next_latent_swap_at_step=self._runtime_next_latent_swap_batch-int(getattr(self,'_epoch_batch_offset',0) or 0)
 
@@ -19291,6 +19301,9 @@ class BaseTrainer(ABC):
                                         latent.cpu(),
                                         caption,  # String (CPU memory, minimal overhead)
                                     )
+                                    if self.is_moss_image:
+                                        from core.models.moss_image.dynamic_crop import remember
+                                        remember(self,item)
                                     if _danb_b is not None and not (self.is_moss_image and getattr(self,'_is_outpaint_mode',False)):
                                         # Free the in-memory Danbooru bytes immediately
                                         # once its latent is buffered (incremental
@@ -19689,6 +19702,10 @@ class BaseTrainer(ABC):
                                 batch_has_corrupted_image = True
                                 corrupted_image_path = item["image_path"]
                                 break
+
+                        if self.is_moss_image:
+                            from core.models.moss_image.dynamic_crop import select
+                            select(self,item,width,height,latent_swap_buffer)
 
                         # REPA: clean-image pixels for this item (parallel to latents_list).
                         # A latent was appended above for this item (corrupted items break

@@ -124,6 +124,8 @@ def condition_tensor(trainer, item, width, height, epoch):
 
 
 def prepare_epoch(trainer, batches, epoch, progress_callback=None):
+    from .dynamic_crop import active
+    if active(trainer):return
     if getattr(trainer,'_is_outpaint_mode',False):return
     if trainer.condition_cache_mode != 'pre_generate' or not trainer.condition_preprocessors:
         return

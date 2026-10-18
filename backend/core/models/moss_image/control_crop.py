@@ -9,6 +9,8 @@ def crop_recipe(item):
     spec=item.get('_crop_spec')
     if spec is None:
         record=item.get('_moss_regular_geometry')
+        from .dynamic_crop import FORMAT,validate
+        if isinstance(record,dict) and record.get('policy')==FORMAT:return validate(record)
         if record is not None and (not isinstance(record,dict) or record.get('policy')!='ordinary-center-crop-v1' or record.get('strategy')!='crop' or len(record.get('source_size',[]))!=2 or any(type(n) is not int or n<=0 for n in record['source_size'])):
             raise ValueError('MOSS ordinary Control geometry is invalid')
         return record
@@ -24,6 +26,10 @@ def aligned_image(image,item,width,height):
     record=crop_recipe(item)
     if record is None:return image.resize((width,height),Image.Resampling.LANCZOS)
     ow,oh=record['source_size']
+    if record['policy']=='moss-random-pixel-fit-v1':
+        nw,nh=record['resized_size'];x,y,w,h=record['box']
+        if [w,h]!=[width,height]:raise ValueError('MOSS dynamic Control target dimensions differ')
+        return image.resize((nw,nh),Image.Resampling.LANCZOS).crop((x,y,x+w,y+h))
     if record['policy']=='ordinary-center-crop-v1':
         scale=max(width/ow,height/oh);nw,nh=int(ow*scale),int(oh*scale)
         left,top=(nw-width)//2,(nh-height)//2

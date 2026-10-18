@@ -8,6 +8,15 @@ from moss_image_online_concept_test import test_actual_online_concept_pending_re
 
 def fit_pixels(image,width,height,strategy):
     image=image.convert('RGB')
+    if strategy=='random_crop':
+        import random
+        rng=random.Random();rng.setstate(random.getstate())
+        if image.width<width or image.height<height:
+            scale=max(width/image.width,height/image.height)
+            image=image.resize((int(image.width*scale),int(image.height*scale)),Image.Resampling.LANCZOS)
+        left=rng.randint(0,image.width-width) if image.width>width else 0
+        top=rng.randint(0,image.height-height) if image.height>height else 0
+        return image.crop((left,top,left+width,top+height))
     if strategy=='crop':
         scale=max(width/image.width,height/image.height)
         nw,nh=int(image.width*scale),int(image.height*scale)
@@ -21,11 +30,30 @@ def trace_regular_encoding(monkeypatch):
     from core.training.base_trainer import BaseTrainer
     from core.training.ops import moss_image_ops as ops
     from core.models.moss_image import control_outpaint
+    from core.models.moss_image import dynamic_crop,control_conditions
     encode=BaseTrainer.encode_image;records=[];condition=control_outpaint.training_condition
+    pixels_by_latent={};select=dynamic_crop.select;provider_image=control_conditions.ConditionProvider.image
+    def key(tensor):return (tuple(tensor.shape),tensor.detach().cpu().float().numpy().tobytes())
+    def selected(owner,item,width,height,buffer):
+        select(owner,item,width,height,buffer)
+        if not dynamic_crop.active(owner):return
+        from core.training.sample_occurrence import source_identity
+        latent=buffer[source_identity(item)][0] if buffer is not None and source_identity(item) in buffer else owner._test_last_latent
+        owner._test_expected_crop=pixels_by_latent[key(latent)].copy()
+        from core.models.moss_image.control_crop import aligned_image
+        with Image.open(item['image_path']) as image:
+            np.testing.assert_array_equal(np.asarray(aligned_image(image,item,width,height)),np.asarray(owner._test_expected_crop))
+    monkeypatch.setattr(dynamic_crop,'select',selected)
+    def generated(provider,item,width,height,epoch):
+        result=provider_image(provider,item,width,height,epoch)
+        if dynamic_crop.active(provider.trainer) and result is not None:
+            np.testing.assert_array_equal(np.asarray(result),np.asarray(provider.trainer._test_expected_crop))
+        return result
+    monkeypatch.setattr(control_conditions.ConditionProvider,'image',generated)
     def aligned_condition(owner,item,width,height,epoch):
         result=condition(owner,item,width,height,epoch)
         with Image.open(item['image_path']) as image:
-            pixels=fit_pixels(image,width,height,owner.config.get('bucket_strategy','resize'))
+            pixels=(owner._test_expected_crop if dynamic_crop.active(owner) else fit_pixels(image,width,height,owner.config.get('bucket_strategy','resize')))
         expected=control_outpaint.build_condition(owner,pixels,width,height,epoch,item.get('_moss_online_identity',str(item['image_path'])))
         for actual,truth in zip(result,expected):torch.testing.assert_close(actual,truth,atol=0,rtol=0)
         return result
@@ -43,6 +71,8 @@ def trace_regular_encoding(monkeypatch):
             return native(trainer,tensor,**options)
         with monkeypatch.context() as local:
             local.setattr(ops,'vae_encode',check);result=encode(owner,image,*args,**kwargs)
+        owner._test_last_latent=result
+        pixels_by_latent[key(result)]=pixels.copy()
         records.append((owner,None,tuple(result.shape),result.detach().clone(),str(getattr(image,'filename',''))))
         return result
     monkeypatch.setattr(BaseTrainer,'encode_image',observe)

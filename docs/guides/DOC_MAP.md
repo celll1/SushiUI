@@ -272,3 +272,5 @@ and must not be referenced as current contracts.
 - [MOSS ordinary-geometry online concepts](../audits/MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md): max/random buckets, area fit, observed epoch totals, canonical latent windows and moved-folder continuation.
 - [MOSS online concept plans](../audits/MOSS_IMAGE_ONLINE_CONCEPT_2026_10.md): combined source classification, canonical exposure/caption identity, signed batch deltas and CPU continuation.
 - [MOSS online collector RNG](../audits/MOSS_IMAGE_ONLINE_RNG_2026_10.md): private query sampling, real-worker CPU continuation, drawn-seed strict signature restoration and versioned checkpoint compatibility.
+
+- `docs/audits/MOSS_IMAGE_DYNAMIC_CROP_2026_10.md`: MOSS Control encode-time random crop geometry and buffered continuation.

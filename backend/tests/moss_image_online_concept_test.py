@@ -127,6 +127,7 @@ def test_actual_online_concept_pending_resume(tmp_path,monkeypatch,method,curric
             import numpy as np
             class Processor:
                 def __call__(self,image,**kwargs):
+                    if pixel_strategy=='random_crop':return image.copy()
                     with Image.open(BytesIO(image_bytes(320,192))) as source:
                         expected=fit_pixels(source,*image.size,pixel_strategy)
                     np.testing.assert_array_equal(np.asarray(image),np.asarray(expected))

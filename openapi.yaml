@@ -29902,10 +29902,13 @@ components:
             Online concept ordering also supports ordinary max/random bucketing or
             aligned area fitting without epoch crops. The recorded source sizes and
             selected geometry bind continuation; latents must be encoded on the fly.
-            For ordinary-geometry online Control, resize and center-crop pixel fitting
-            are supported; bucket_strategy=random_crop is refused until dynamic
-            condition-transform recording is implemented. Random bucket selection
-            (multi_resolution_mode=random) is a separate supported setting.
+            For ordinary-geometry online Control, resize, center-crop and random-crop
+            pixel fitting are supported. Random crop retains encode-time draws and
+            cached-window reuse; exact resized-canvas coordinates accompany saved
+            latent windows and align paired/generated conditions and outpaint pixels.
+            Dynamic pre_generate conditions are cached on demand after each crop
+            is known. Random bucket selection (multi_resolution_mode=random) is
+            a separate supported setting.
             MOSS query selection uses a private run-seeded RNG; its version binds
             exact training continuation. Older online checkpoints without this RNG
             contract require a fresh run. Unrecorded future collection remains fresh.

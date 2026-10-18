@@ -97,18 +97,17 @@ def test_center_control_map_uses_source_canvas_geometry(map_size):
         np.testing.assert_array_equal(actual,expected)
 
 
-def test_regular_online_control_random_crop_refuses_before_loading():
+def test_regular_online_control_random_crop_preflight_accepts_recorded_geometry():
     from core.models.moss_image.training_options import preflight_training
-    with pytest.raises(ValueError,match='dynamic transform'):
-        preflight_training(dict(concept_batch_order=concept(),danbooru_aug_enable=True,
-            bucket_strategy='random_crop',conditioning_mode='outpaint'),method='controlnet')
+    preflight_training(dict(concept_batch_order=concept(),danbooru_aug_enable=True,
+        bucket_strategy='random_crop',controlnet_type='lllite',conditioning_mode='outpaint'),method='controlnet')
 
 
 
 def test_published_control_constraints_preserve_recorded_crop_choices():
     from api.arch_capabilities import training_required_values
     values=training_required_values('moss_image','controlnet')
-    assert values['bucket_strategy']['values']==['resize','crop']
+    assert values['bucket_strategy']['values']==['resize','crop','random_crop']
     assert 'crop_augment_enable' not in values
     assert 'journaled' in values['bucket_strategy']['reason']
     assert 'bucket_strategy' not in training_required_values('moss_image','lora')

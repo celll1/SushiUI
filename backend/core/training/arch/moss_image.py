@@ -28,6 +28,9 @@ class MossImageArchHandler(ArchHandler):
         from core.models.moss_image.training_depth import unet_recipe
         stochastic=unet_recipe(config,getattr(trainer,'transformer',None))
         if stochastic is not None:value=dict(value or {},unet_stochastic_depth=stochastic)
+        from core.models.moss_image.training_depth import unet_routing_recipe
+        routing=unet_routing_recipe(config,getattr(trainer,'transformer',None))
+        if routing is not None:value=dict(value or {},unet_token_routing=routing)
         if config.get('repa_enable',defaults['repa_enable']):value=dict(value or {},repa_pixel_transport='moss-shared-pixels-v1')
         if getattr(trainer,'train_text_encoder',config.get('train_text_encoder',defaults['train_text_encoder'])):
             from core.models.moss_image.text_adapters import ownership

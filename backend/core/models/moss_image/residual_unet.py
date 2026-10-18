@@ -93,10 +93,10 @@ def run_joint(model,hidden,rope,modulation,height,width,skip_layers,*,control=No
     text_rope=rope[:,count:]
     transported=torch.cat((hidden[:,count:],hidden[:,:count]),1)
     controlled=control_features is not None and bool(control_strength)
-    from .training_depth import unet_state
+    from .training_depth import unet_state,unet_kept
     depth_state=unet_state(model,height,width,hidden.device)
     if depth_state is not None and (control is not None or skip_layers or attention_context is not None):
-        raise ValueError('MOSS U-Net stochastic depth cannot share Control/guidance attention overrides')
+        raise ValueError('MOSS U-Net training depth cannot share Control/guidance attention overrides')
     def coarse_context(context,value,h,w,_prefix):
         from .partition import coarse_coordinates
         coordinates=coarse_coordinates(partition,height,width,h,w)
@@ -112,6 +112,10 @@ def run_joint(model,hidden,rope,modulation,height,width,skip_layers,*,control=No
         native=torch.cat((value[:,prefix:],value[:,:prefix]),1)
         if controlled:
             native=control.apply_block(native,control_features,index,height,width,control_strength)
+        full=native;kept=unet_kept(depth_state,index,height,width)
+        if kept is not None:
+            indices=torch.cat((kept,torch.arange(height*width,native.shape[1],device=native.device)))
+            native=native.index_select(1,indices);current_rope=current_rope.index_select(1,indices)
         layer=model.layers[index]
         layer_kwargs={} if attention_context is None else dict(attention_context=attention_context.at_prefix(prefix))
         if checkpointed[index]:
@@ -120,8 +124,10 @@ def run_joint(model,hidden,rope,modulation,height,width,skip_layers,*,control=No
         else:result=layer(native,current_rope,modulation,**layer_kwargs)
         if depth_state is not None and index in depth_state['eligible'] and depth_state['rate']:
             result=native+(result-native)/(1-depth_state['rate'])
+        if kept is not None:result=full.index_copy(1,indices,result)
         from .repa import record as record_repa
-        record_repa(model,repa_sample,index,result,height,width)
+        if depth_state is None or not depth_state['ratio'] or not depth_state['start']<=index<depth_state['end']:
+            record_repa(model,repa_sample,index,result,height,width)
         images=value.shape[1]-prefix
         return torch.cat((result[:,images:],result[:,:images]),1)
     common=dict(preservation=getattr(model,'rewiring_preservation',None),owner=model,context_image_first=True,context_sequence_axis=1)

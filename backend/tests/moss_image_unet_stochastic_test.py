@@ -121,7 +121,9 @@ def test_actual_pending_qwen_optimizer_and_native_reload(tmp_path,profile,method
     train(baseline,items,**args)
     assert any(not torch.equal(v,baseline.text_encoder.state_dict()[k]) for k,v in before_text.items())
     runtime=torch.load(baseline.output_dir/'run_step_000002_optimizer.pt',map_location='cpu',weights_only=True)[RUNTIME_KEY]
-    assert runtime['gradients'] and runtime['recipe']['unet_stochastic_depth']['format']=='moss-unet-stochastic-v1'
+    assert runtime['gradients']
+    if OPTIONS.get('block_skip_rate'):assert runtime['recipe']['unet_stochastic_depth']['format']=='moss-unet-stochastic-v1'
+    if OPTIONS.get('tread_enable'):assert runtime['recipe']['unet_token_routing']['format']=='moss-unet-routing-v1'
     if partitioned:assert len(baseline._moss_partition_last_receipt['depth_regions'])==2
     if method=='relora':assert baseline._moss_relora_history
     folder=tmp_path/'resumed'/'run';folder.mkdir(parents=True)

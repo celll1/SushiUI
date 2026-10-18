@@ -221,3 +221,5 @@ and must not be referenced as current contracts.
 - [MOSS Full refiner / native depth composition](../audits/MOSS_IMAGE_REFINER_DEPTH_2026_10.md): full-frame/partitioned execution, all update modes, CPU numerical/RNG and continuation evidence.
 
 - [MOSS U-Net stochastic depth](../audits/MOSS_IMAGE_UNET_STOCHASTIC_2026_10.md): native-index masks across resolutions/replay, captured checkpoint policy, Full/LoRA/ReLoRA and CPU acceptance.
+
+- [MOSS U-Net TREAD](../audits/MOSS_IMAGE_UNET_ROUTING_2026_10.md): per-grid routing plans, dense structural transport, rotary/text-copy preservation, CPU gradient/continuation acceptance.

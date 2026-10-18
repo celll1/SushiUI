@@ -417,7 +417,7 @@ test('MOSS native flat partition depth controls survive presets and requests',()
  }
  const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
  assert.ok(form.includes('Native flat grids support TREAD, stochastic depth and folded BlockSkip with per-tile replay plans'));
- assert.ok(form.includes('TREAD and folded BlockSkip remain unavailable with U-Net.'));
+ assert.ok(form.includes('Folded BlockSkip remains unavailable with U-Net.'));
 });
 
 
@@ -445,4 +445,16 @@ test('MOSS U-Net stochastic controls survive presets and requests',()=>{
  const section=form.split('MOSS training depth</h3>')[1].split('Quality and speed gains are unverified.')[0];
  assert.ok(section.includes('params.blockskip_enable'));
  assert.equal(section.includes('trainingMethod !== "relora"'),false);
+});
+
+
+test('MOSS U-Net routing controls survive presets and requests',()=>{
+ const input={dit_rewiring_mode:'inherit',tread_enable:true,tread_drop_ratio:.5,tread_start_block:0,tread_end_block:2,
+  block_skip_rate:.25,block_skip_protect_start:2,block_skip_protect_end:3,dit_partition_training_enabled:true};
+ for(const convert of [params.presetConfigToParams,params.passThroughParams]){
+  const output=convert(input);for(const [key,value] of Object.entries(input))assert.equal(output[key],value);
+ }
+ const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+ assert.ok(form.includes('TREAD supports U-Net grids; pooling, upsampling and learned structural operators keep the full grid'));
+ assert.ok(form.includes('Folded BlockSkip remains unavailable with U-Net.'));
 });

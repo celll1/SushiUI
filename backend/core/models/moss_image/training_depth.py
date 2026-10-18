@@ -49,12 +49,12 @@ def validate(config, depth=None):
 
 
 def requires_native(config):
-    return config.get('tread_enable',D['tread_enable']) or config.get('blockskip_enable',D['blockskip_enable'])
+    return config.get('blockskip_enable',D['blockskip_enable'])
 
 
 def validate_topology(config,spec):
     if spec is not None and requires_native(config):
-        raise ValueError('MOSS TREAD/folded BlockSkip require native topology')
+        raise ValueError('MOSS folded BlockSkip requires native topology')
 
 
 @contextmanager
@@ -77,7 +77,7 @@ def training_forward(trainer):
         folded=(config.get('blockskip_front',D['blockskip_front']),config.get('blockskip_back',D['blockskip_back'])) if config.get('blockskip_enable',D['blockskip_enable']) else None,
         protect_start=config.get('block_skip_protect_start',D['block_skip_protect_start']),
         protect_end=config.get('block_skip_protect_end',D['block_skip_protect_end']),
-        drop=None,eligible=None,indices=None,count=None)
+        drop=None,eligible=None,indices=None,count=None,unet_root=None,unet_indices=None)
     token = _ACTIVE.set(state)
     try:
         yield
@@ -108,8 +108,10 @@ def training_body_active(model):
 def partition_state(model,height,width,device):
     state=_ACTIVE.get()
     if state is None or state['model'] is not model or not training_body_active(model):return None
-    copied=dict(state,drop=None,eligible=None,indices=None,count=None)
-    if not copied['folded'] or not any(copied['folded']):prepare_decisions(copied,len(model.layers),height*width,device)
+    copied=dict(state,drop=None,eligible=None,indices=None,count=None,unet_root=None,unet_indices=None)
+    if getattr(model,'_residual_unet_spec',None) is not None and copied['end']:
+        prepare_unet_decisions(copied,model,height,width,device)
+    elif not copied['folded'] or not any(copied['folded']):prepare_decisions(copied,len(model.layers),height*width,device)
     return copied
 
 
@@ -120,12 +122,55 @@ def partition_context(state):
     finally:_ACTIVE.reset(token)
 
 
+def unet_grids(model,height,width):
+    from .partition import token_shape
+    root=token_shape(model,height,width)
+    sizes={None:root};grids=[root]
+    for region in model._residual_unet_spec['regions']:
+        h,w=sizes[region['parent']];dh,dw=region['down_factor']
+        if h%dh or w%dw:raise ValueError('MOSS routing grids must align to U-Net downsampling')
+        current=(h//dh,w//dw);sizes[region['id']]=current
+        if current not in grids:grids.append(current)
+    return grids
+
+
+def prepare_unet_decisions(state,model,height,width,device):
+    root=(height,width)
+    if state['unet_root'] is not None:
+        if state['unet_root']!=root:raise ValueError('MOSS U-Net routing requires a common external grid')
+        return
+    grids=unet_grids(model,height,width);ratio=state['ratio']
+    routed=ratio and any(h*w>1 for h,w in grids)
+    state['drop'],eligible=compute_skip_mask(len(model.layers),state['rate'],state['protect_start'],state['protect_end'],device,
+        exclude=set(range(state['start'],state['end'])) if routed else None)
+    state['eligible']=set(eligible)
+    state['unet_indices']={(h,w):select_kept_indices(h*w,ratio,device) if ratio and h*w>1 else None for h,w in grids}
+    state['unet_root']=root
+
+
+def unet_kept(state,index,height,width):
+    if state is None or not state['ratio'] or not state['start']<=index<state['end']:return None
+    key=(height,width)
+    if state['unet_indices'] is None or key not in state['unet_indices']:
+        raise ValueError('MOSS U-Net routing reached an undeclared replay grid')
+    return state['unet_indices'][key]
+
+
+def unet_routing_recipe(config,model):
+    spec=getattr(model,'_residual_unet_spec',None)
+    if spec is None or not config.get('tread_enable',D['tread_enable']):return None
+    return dict(format='moss-unet-routing-v1',topology=spec,
+        plans='shared-batch-per-grid-in-first-topology-order-before-checkpoints',
+        transport='scatter-after-each-joint-block-before-dense-structural-operators',
+        positions='gather-current-dense-rotary-rows')
+
+
 def unet_state(model,height,width,device):
     state=_ACTIVE.get()
     if state is None or state['model'] is not model or not training_body_active(model):return None
-    if state['end'] or state['folded'] is not None:
-        raise ValueError('MOSS U-Net depth execution supports stochastic depth only')
-    if state['drop'] is None:prepare_decisions(state,len(model.layers),height*width,device)
+    if state['folded'] is not None:raise ValueError('MOSS U-Net folded BlockSkip is not connected')
+    if state['end']:prepare_unet_decisions(state,model,height,width,device)
+    elif state['drop'] is None:prepare_decisions(state,len(model.layers),height*width,device)
     return state
 
 

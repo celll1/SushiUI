@@ -55,3 +55,5 @@ The overall MOSS integration goal remains open.
 Accepted CPU evidence: **790 passed, 0 skipped** across the distinct new refiner/depth (273) and existing depth/refiner (517) cases. Node request/UI contracts pass 49 cases; 13 TS/TSX syntax transpiles pass. Changed Python files pass `-m py_compile` and real production/API imports with CUDA untouched. All 49 checked SSOT/API/OpenAPI defaults agree and no default changed. The finite option inventory remains 406 top-level defaults / 446 rows; these results do not promote unexercised option cross-products.
 
 Follow-up: resident U-Net stochastic depth is now supported, including Full refiner modes; see [the CPU audit](MOSS_IMAGE_UNET_STOCHASTIC_2026_10.md). U-Net TREAD/folded BlockSkip remain required work; preceding counts retain their original scope.
+
+Follow-up: U-Net TREAD and combined stochastic depth now use fixed per-grid plans and dense structural transport; see [the routing audit](MOSS_IMAGE_UNET_ROUTING_2026_10.md). U-Net folded BlockSkip remains required work; preceding counts retain their original scope.

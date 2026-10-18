@@ -145,17 +145,18 @@ def test_postmerge_relora_depth_continuation(tmp_path,monkeypatch):
 @pytest.mark.parametrize('change',[dict(blocks_to_swap=1),dict(dit_rewiring_mode='configure')])
 def test_public_preload_execution_boundary(change):
     from core.models.moss_image.training_options import preflight_training
-    with pytest.raises(ValueError):preflight_training(dict(OPTIONS,**change),method='lora')
+    if 'blocks_to_swap' in change:
+        with pytest.raises(ValueError):preflight_training(dict(OPTIONS,**change),method='lora')
+    else:preflight_training(dict(OPTIONS,**change),method='lora')
     with pytest.raises(ValueError):preflight_training(dict(OPTIONS,controlnet_type='lllite'),method='controlnet')
 
 
 @pytest.mark.parametrize('parent',[False,True])
-def test_equipped_unet_preload_refusal(tmp_path,parent):
+def test_equipped_unet_tread_preload_acceptance(tmp_path,parent):
     from moss_image_control_training_test import equip_unet
     from core.models.moss_image.training_options import preflight_training
     equip_unet(tmp_path,parent=parent)
-    with pytest.raises(ValueError,match='native topology'):
-        preflight_training(dict(OPTIONS,base_model_path=str(tmp_path/'base')),method='lora')
+    preflight_training(dict(OPTIONS,base_model_path=str(tmp_path/'base')),method='lora')
 
 
 def test_scheduled_full_preview_is_outside_training_context(tmp_path,monkeypatch):

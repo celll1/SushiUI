@@ -281,6 +281,10 @@ class Execution:
         for region in self.plan.regions:
             depth_state=partition_state(self.model,region.input.height,region.input.width,states.device)
             if depth_state is not None:
+                if depth_state['unet_indices'] is not None:
+                    self.trainer._moss_partition_last_receipt.setdefault('routing_grids',[]).append([
+                        dict(height=h,width=w,input_tokens=h*w,kept_tokens=h*w if kept is None else len(kept))
+                        for (h,w),kept in depth_state['unet_indices'].items()])
                 receipt=self.trainer._moss_partition_last_receipt
                 receipt['training_depth']=recipe(self.trainer.config,self.model)['training_depth']
                 receipt.setdefault('depth_regions',[]).append(dict(input_tokens=region.input.height*region.input.width,

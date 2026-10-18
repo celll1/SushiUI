@@ -1,4 +1,5 @@
 """Native target-codec geometry and calibrated BCHW flow boundaries."""
+from dataclasses import dataclass
 import torch
 from core.models.components.vae_registry import _pack_2x2,_unpack_2x2
 
@@ -14,7 +15,15 @@ def latent_geometry(model):
     return pair.declaration['new_channels']*4,pair.declaration['new_scale']*2
 
 
-def input_boundary(model,states,timestep):
+@dataclass(frozen=True)
+class PartitionBoundary:
+    raw:object
+    sigma:object
+    estimate:object
+    canvas:object
+
+
+def input_boundary(model,states,timestep,*,partition=None,full_canvas=None):
     pair=getattr(model,'vae_latent_bridge',None)
     if pair is None:return states,None
     from core.models.components.latent_adapter import uses_exposure_noise
@@ -30,15 +39,38 @@ def input_boundary(model,states,timestep):
         raise ValueError('MOSS codec timestep must be scalar or [B] in [0,1000]')
     raw=_unpack_2x2(states)
     sigma=times/1000
+    if partition is not None:
+        from .partition import Coordinates
+        if (not isinstance(partition,Coordinates) or not torch.is_tensor(full_canvas)
+                or full_canvas.device!=states.device or full_canvas.dtype!=states.dtype
+                or full_canvas.shape!=(len(states),channels,partition.full_height,partition.full_width)
+                or (partition.box.height,partition.box.width)!=states.shape[-2:]
+                or not (0<=partition.box.top<partition.box.bottom<=partition.full_height and 0<=partition.box.left<partition.box.right<=partition.full_width)
+                or not torch.isfinite(full_canvas).all()):
+            raise ValueError('MOSS aligned partitions require their finite full external canvas')
+        box=partition.box
+        selected=full_canvas[...,box.top:box.bottom,box.left:box.right]
+        if not states.is_set_to(selected) and not torch.equal(states,selected):raise ValueError('MOSS codec tile differs from its full external canvas')
+        full_raw=_unpack_2x2(full_canvas)
+        prior=getattr(pair,'noise_prior',None)
+        prepared=full_raw.to(dtype=pair.input.projection.weight.dtype)
+        incoming=None if prior is None else prior.estimate(prepared,sigma)
+        estimate=incoming if prior is None or prepared.dtype==full_raw.dtype else prior.estimate(full_raw,sigma)
+        canvas=_pack_2x2(pair.flow_state(prepared,sigma,estimate=incoming))
+        box=partition.box
+        mapped=canvas[...,box.top:box.bottom,box.left:box.right]
+        local_estimate=None if estimate is None else estimate[...,box.top*2:box.bottom*2,box.left*2:box.right*2]
+        return mapped,PartitionBoundary(raw,sigma,local_estimate,canvas)
     mapped=_pack_2x2(pair.flow_state(raw.to(dtype=pair.input.projection.weight.dtype),sigma))
     return mapped,(raw,sigma)
 
 
 def output_boundary(model,prediction,context):
     if context is None:return prediction
-    raw,sigma=context
+    raw,sigma=(context.raw,context.sigma) if isinstance(context,PartitionBoundary) else context
+    estimate=context.estimate if isinstance(context,PartitionBoundary) else None
     pair=model.vae_latent_bridge
-    mapped=pair.flow_velocity(_unpack_2x2(prediction).to(dtype=pair.output.projection.weight.dtype),convention='eps_minus_x0',x_t=raw,sigma=sigma)
+    mapped=pair.flow_velocity(_unpack_2x2(prediction).to(dtype=pair.output.projection.weight.dtype),convention='eps_minus_x0',x_t=raw,sigma=sigma,estimate=estimate)
     return _pack_2x2(mapped)
 
 
@@ -69,6 +101,8 @@ def apply_swap(trainer,resolved,*,handler,module=None):
     def resize(channels):
         report=resize_latent_io(model,MOSS_IMAGE_LATENT_IO,channels)
         model.register_to_config(latent_channels=channels*4)
+        from .partition_global import resize_input
+        resize_input(model,channels*4)
         return report
     source_wiring=handler.resolve_wiring(trainer)
     from core.models.components.gaussian_alignment import POLICY
@@ -108,3 +142,19 @@ def codec_contract(model):
     if pair is None:return None
     d=pair.declaration
     return {key:d.get(key) for key in ('new_channels','new_scale','norm','norm_pack','ndim','target_identity')}
+
+
+def codec_tensor_record(tensor):
+    from .relora import tensor_digest
+    return str(tensor.dtype),list(tensor.shape),tensor_digest(tensor)
+
+
+def codec_source_identity(model,records=None):
+    pair=getattr(model,'vae_latent_bridge',None)
+    if pair is None:return None
+    if records is None:
+        saved=getattr(model,'_moss_codec_artifact_identity',None)
+        if saved is not None:return saved
+        records={key:codec_tensor_record(value) for key,value in pair.state_dict().items()}
+    import hashlib,json
+    return hashlib.sha256(json.dumps(dict(declaration=pair.declaration,tensors=records),sort_keys=True).encode()).hexdigest()

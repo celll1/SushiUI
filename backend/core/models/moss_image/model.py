@@ -76,7 +76,7 @@ def _package_files(path: Path):
     return path.parent, validate_config(json.loads(metadata["moss_image_config"])), path
 
 
-def read_weight_state(entry, *, dtype, key_filter=None):
+def read_weight_state(entry, *, dtype, key_filter=None,codec_records=None):
     """Read and validate the shared MOSS DiT/TE floating and ConvRot contracts."""
     from core.models.common.convrot_export import read_safetensors_header
     from core.models.common.convrot_marker import int8_convrot_layers_from_markers
@@ -108,6 +108,9 @@ def read_weight_state(entry, *, dtype, key_filter=None):
                 if weight_map is not None and weight_map.get(key) != filename.name:
                     raise ValueError(f"MOSS-Image weight map mismatch: {key}")
                 tensor = handle.get_tensor(key)
+                if codec_records is not None and key.startswith('vae_latent_bridge.'):
+                    from .vae_alignment import codec_tensor_record
+                    codec_records[key.removeprefix('vae_latent_bridge.')]=codec_tensor_record(tensor)
                 if tensor.is_floating_point():
                     if tensor.dtype not in (torch.float32, torch.float16, torch.bfloat16):
                         raise ValueError(f"Unsupported MOSS-Image floating codes: {key}")
@@ -142,7 +145,8 @@ def load_transformer(path, *, dtype=torch.bfloat16, device="cpu"):
     root, config, entry = _package_files(Path(path))
     from .full_text import read_record
     full_text=read_record(path)
-    state, quant_layers = read_weight_state(entry, dtype=dtype,key_filter=lambda key:not key.startswith('text_encoder.'))
+    codec_records={}
+    state, quant_layers = read_weight_state(entry, dtype=dtype,key_filter=lambda key:not key.startswith('text_encoder.'),codec_records=codec_records)
     if not is_moss_signature(state):
         raise ValueError("MOSS-Image native tensor signature missing")
     with torch.device("meta"):
@@ -181,6 +185,9 @@ def load_transformer(path, *, dtype=torch.bfloat16, device="cpu"):
     from core.rewiring.provenance import restore_record,read_checkpoint_metadata as read_initialization
     restore_record(model,read_initialization(metadata,getattr(model,'_residual_unet_spec',None)))
     validate_loaded(model)
+    if alignment is not None:
+        from .vae_alignment import codec_source_identity
+        model._moss_codec_artifact_identity=codec_source_identity(model,codec_records)
     if full_text is not None:
         from .full_text import align_cpu_storage
         align_cpu_storage(model)

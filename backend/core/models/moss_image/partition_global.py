@@ -90,8 +90,8 @@ def install(model,metadata):
     if record is not None:
         from .partition import validate_topology
         validate_topology(getattr(model,'_residual_unet_spec',None))
-        if any(getattr(model,name,None) is not None for name in ('vae_latent_bridge','latent_detail_refiner')):
-            raise ValueError('MOSS global summaries require a native codec without a refiner')
+        if getattr(model,'latent_detail_refiner',None) is not None:
+            raise ValueError('MOSS global summaries do not support a local refiner')
         with torch.device('meta'):
             model.add_module(NAME,MossPartitionGlobalAdapter(record['channels'],record['hidden'],record['rank'],record['tokens']))
 
@@ -124,6 +124,23 @@ def configure_training(trainer):
     model.add_module(NAME,MossPartitionGlobalAdapter(model.config.latent_channels,model.config.dim,rank,tokens))
 
 
+def resize_input(model,channels):
+    previous=getattr(model,NAME,None)
+    if previous is None or previous.channels==channels:return
+    count=min(previous.channels,channels);weights={}
+    for name,value in previous.state_dict().items():
+        if name in ('key.weight','value.weight','query.weight'):
+            target=value.new_zeros(value.shape[0],channels+2)
+            target[:,:count]=value[:,:count];target[:,-2:]=value[:,-2:]
+            weights[name]=target
+        else:weights[name]=value.detach().clone()
+    with torch.device('meta'):
+        replacement=MossPartitionGlobalAdapter(channels,previous.hidden,previous.rank,previous.tokens)
+    replacement.load_state_dict(weights,strict=True,assign=True)
+    for name,parameter in replacement.named_parameters():parameter.requires_grad_(dict(previous.named_parameters())[name].requires_grad)
+    model.add_module(NAME,replacement.train(previous.training))
+
+
 def preflight_source(config,metadata,shape):
     record=declaration(metadata,shape)
     if record is not None and (not value(config,'adapter_enabled') or (record['rank'],record['tokens'])!=(value(config,'rank'),value(config,'tokens'))):
@@ -137,12 +154,12 @@ def residual(model,latents,coordinates=None,full_canvas=None,*,control=None,cont
     active=[entry for entry in entries if entry['active']()]
     geometry=adapter if adapter is not None else active[0]['module'] if active else None
     if geometry is None:
-        if full_canvas is not None and not entries:raise ValueError('MOSS global canvas requires a declared adapter')
+        if full_canvas is not None and not entries and not (coordinates is not None and getattr(model,'vae_latent_bridge',None) is not None):raise ValueError('MOSS global canvas requires a declared adapter')
         return None
     from .partition import validate_topology
     validate_topology(getattr(model,'_residual_unet_spec',None))
-    if getattr(model,'vae_latent_bridge',None) is not None or getattr(model,'latent_detail_refiner',None) is not None:
-        raise ValueError('MOSS global summaries require native codec without a refiner')
+    if getattr(model,'latent_detail_refiner',None) is not None:
+        raise ValueError('MOSS global summaries do not support a local refiner')
     if coordinates is None:
         if full_canvas is not None:raise ValueError('MOSS full-frame summaries cannot override their canvas')
         canvas,box=latents,None
@@ -192,11 +209,24 @@ def register_training(adapter,layers):
     return 1
 
 
+def codec_identity(model):
+    from .vae_alignment import codec_source_identity
+    return codec_source_identity(model)
+
+
+def payload_record(source,codec=None):
+    return dict(format='moss-global-payload-v1',source=source) if codec is None else dict(format='moss-global-codec-payload-v1',source=source,codec=codec)
+
+
+def validate_codec(record,model):
+    if record.get('codec')!=codec_identity(model):raise ValueError('MOSS global-summary frozen codec source differs')
+
+
 def payload_metadata(trainer):
     module=getattr(trainer.transformer,NAME,None)
     if module is None:return {}
-    return dict(metadata_for(trainer.transformer),**{PAYLOAD_KEY:json.dumps(dict(format='moss-global-payload-v1',
-        source=trainer.transformer._moss_global_source_identity),sort_keys=True)})
+    return dict(metadata_for(trainer.transformer),**{PAYLOAD_KEY:json.dumps(payload_record(
+        trainer.transformer._moss_global_source_identity,codec_identity(trainer.transformer)),sort_keys=True)})
 
 
 def read_payload(metadata,tensors,config=None):
@@ -211,7 +241,9 @@ def read_payload(metadata,tensors,config=None):
         raise ValueError('MOSS global LoRA payload requires DiT ownership')
     try:
         record=json.loads(metadata[PAYLOAD_KEY])
-        if set(record)!={'format','source'} or record['format']!='moss-global-payload-v1':raise ValueError()
+        if record.get('format')=='moss-global-codec-payload-v1':
+            if set(record)!={'format','source','codec'} or not isinstance(record['codec'],str) or len(record['codec'])!=64 or any(c not in '0123456789abcdef' for c in record['codec']):raise ValueError()
+        elif set(record)!={'format','source'} or record['format']!='moss-global-payload-v1':raise ValueError()
         source=record['source']
         if source!='none' and (not isinstance(source,str) or len(source)!=64 or any(c not in '0123456789abcdef' for c in source)):raise ValueError()
         raw=json.loads(metadata[KEY])
@@ -233,6 +265,7 @@ def validate_resume(trainer,metadata,tensors):
     if (loaded is not None)!=(module is not None):raise ValueError('MOSS global-summary resume ownership differs')
     if loaded is not None:
         saved,record=loaded
+        validate_codec(record,trainer.transformer)
         if saved.declaration()!=module.declaration() or record['source']!=trainer.transformer._moss_global_source_identity:
             raise ValueError('MOSS global-summary resume requires the same source and dimensions')
 
@@ -252,6 +285,7 @@ class GenerationTransaction:
             payload=read_payload(file.metadata,file.tensors,model.config if file.apply_to_unet else None)
             if payload is None or not file.apply_to_unet:continue
             module,record=payload
+            validate_codec(record,model)
             if source is None:source=identity(getattr(model,NAME,None))
             if record['source']!=source:raise ValueError('MOSS global LoRA source summary differs from this model')
             strength=file.strength*file.unet_layer_weights.get(NAME,1.)
@@ -264,8 +298,8 @@ class GenerationTransaction:
         if self.entries or getattr(model,NAME,None) is not None:
             from .partition import validate_topology
             validate_topology(topology)
-        if (self.entries or getattr(model,NAME,None) is not None) and (any(getattr(model,name,None) is not None for name in ('vae_latent_bridge','latent_detail_refiner'))):
-            raise ValueError('MOSS global summaries require native codec')
+        if (self.entries or getattr(model,NAME,None) is not None) and getattr(model,'latent_detail_refiner',None) is not None:
+            raise ValueError('MOSS global summaries do not support a local refiner')
 
     def install(self):
         if not self.entries:return

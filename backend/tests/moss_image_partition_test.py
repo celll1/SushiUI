@@ -434,7 +434,7 @@ def test_partition_preserves_whole_objective_parameter_hooks_and_grad_api(count,
 
 
 @pytest.mark.parametrize('profile',['refiner','alignment'])
-def test_saved_codec_header_refuses_partition_before_component_load(tmp_path,monkeypatch,profile):
+def test_saved_codec_header_checks_partition_before_component_load(tmp_path,monkeypatch,profile):
     if profile=='refiner':
         from moss_image_local_refiner_test import saved
         _,path,_,_=saved(tmp_path)
@@ -454,9 +454,9 @@ def test_saved_codec_header_refuses_partition_before_component_load(tmp_path,mon
         assert artifact_topology(path) is None
     from core.models.moss_image import loader
     from core.training.lora_trainer import LoRATrainer
-    def forbidden(*args,**kwargs):raise AssertionError('Saved codec/refiner reached component loading')
+    def forbidden(*args,**kwargs):raise RuntimeError('Saved codec header accepted before component loading')
     monkeypatch.setattr(loader,'load_components',forbidden)
-    with pytest.raises(ValueError,match='native codec'):
+    with pytest.raises(ValueError if profile=='refiner' else RuntimeError,match='local refiner' if profile=='refiner' else 'Saved codec header accepted'):
         LoRATrainer(model_path=str(path),output_dir=str(tmp_path/'refused'),device='cpu',weight_dtype='fp32',
             training_dtype='fp32',lora_dtype='fp32',mixed_precision=False,train_config=dict(OPTIONS,bundle_vae=True))
 

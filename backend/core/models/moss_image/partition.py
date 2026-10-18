@@ -75,8 +75,8 @@ def validate_topology(spec):
 
 def alignment(model):
     validate_topology(getattr(model,'_residual_unet_spec',None))
-    from .residual_unet import spatial_alignment
-    return spatial_alignment(model)
+    from core.models.components.latent_adapter import model_grid_alignment
+    return model_grid_alignment(model,2)
 
 
 def effective_halo(config,model):
@@ -87,10 +87,12 @@ def effective_halo(config,model):
         up,down=ParentGrid.read(spec['parent_grid']).ratio
         if up>1 and down>1:radius=2
         elif up>1 and up%2:radius=1
+    from core.rewiring.hybrid_partition import resolved_partition_halo,spatial_codec_radius
+    codec=spatial_codec_radius(getattr(model,'vae_latent_bridge',None),2)
+    radii=tuple(radius+item for item in codec)
     if (spec or {}).get('method')=='hybrid_unet_ssdit':
-        from core.rewiring.hybrid_partition import resolved_partition_halo
-        return resolved_partition_halo(spec,'main',configured,codec_radius=(radius,radius))
-    return max(configured,radius)
+        return resolved_partition_halo(spec,'main',configured,codec_radius=radii)
+    return max(configured,*radii)
 
 
 def coarse_coordinates(coordinates,fine_height,fine_width,height,width):
@@ -130,9 +132,8 @@ def validate(config,*,depth=None,source=None):
     spec=None if mode=='off' else source if requested is None else requested
     if spec is None and mode=='configure':raise ValueError('MOSS partition configure requires an explicit U-Net spec')
     validate_topology(spec)
-    from core.training.vae_swap import resolve_vae_swap_source
-    if resolve_vae_swap_source(config) or config.get('latent_refiner',D['latent_refiner'])=='attach':
-        raise ValueError('MOSS partition training currently requires the native codec without a refiner')
+    if config.get('latent_refiner',D['latent_refiner'])=='attach':
+        raise ValueError('MOSS partition training does not support a local refiner')
 
 
 def recipe(config,model=None):
@@ -146,6 +147,11 @@ def recipe(config,model=None):
     if (spec or {}).get('parent_grid'):
         record.update(format='moss-partition-parent-v1',positions='root-rope-nearest-transport-v1',parent_grid=spec['parent_grid'],
             halo_policy='parent-resampling-and-hybrid-context-v1',prefix_policy='token-local-copy-area-v1')
+    pair=getattr(model,'vae_latent_bridge',None)
+    if pair is not None:
+        record.update(format='moss-partition-codec-v1',codec=pair.declaration,
+            boundary='full-external-input-and-noise-estimate-v1',alignment=list(alignment(model)),
+            halo_policy='codec-and-parent-and-hybrid-context-v1',resolved_halo=effective_halo(config,model))
     return record
 
 
@@ -189,6 +195,10 @@ class Execution:
         spec=getattr(self.model,'_residual_unet_spec',None)
         if spec is not None:trainer._moss_partition_last_receipt.update(format='moss-partition-unet-receipt-v1',topology=spec,alignment=list(alignment(self.model)),halo_requested=value(trainer.config,'halo_tokens'),halo_resolved=effective_halo(trainer.config,self.model))
         if (spec or {}).get('parent_grid'):trainer._moss_partition_last_receipt.update(parent_shape=list(token_shape(self.model,*states.shape[-2:])),token_scope='finest_hidden_image_grid')
+        pair=getattr(self.model,'vae_latent_bridge',None)
+        if pair is not None:trainer._moss_partition_last_receipt.update(format='moss-partition-codec-receipt-v1',codec=pair.declaration,
+            boundary='full-external-input-and-noise-estimate-v1',alignment=list(alignment(self.model)),
+            halo_requested=value(trainer.config,'halo_tokens'),halo_resolved=effective_halo(trainer.config,self.model))
         global_adapter=getattr(self.model,'moss_partition_global_adapter',None)
         if global_adapter is not None:
             trainer._moss_partition_last_receipt.update(attention_scope='tile_joint_caption_with_full_canvas_summaries',
@@ -197,9 +207,8 @@ class Execution:
         self.repa=current_capture(self.model) is not None
         self.profile=value(trainer.config,'profile')
         validate_topology(getattr(self.model,'_residual_unet_spec',None))
-        if (getattr(self.model,'vae_latent_bridge',None) is not None
-                or getattr(self.model,'latent_detail_refiner',None) is not None):
-            raise ValueError('MOSS partitions require native codec without a refiner')
+        if getattr(self.model,'latent_detail_refiner',None) is not None:
+            raise ValueError('MOSS partitions do not support a local refiner')
         from core.training.base_trainer import fused_backward_active
         if fused_backward_active(trainer):raise ValueError('MOSS partitions require conventional backward')
         tokens=[math.prod(token_shape(self.model,r.input.height,r.input.width)) for r in self.plan.regions]
@@ -225,9 +234,11 @@ class Execution:
         from core.training.repa import take_repa_tap
         with partition_scope(self.model,self.trainer.config),capture(self.model,len(states),self.repa) as tap:
             from .control_global import entries as control_entries
-            has_global=hasattr(self.model,'moss_partition_global_adapter') or getattr(self.model,'_moss_global_generation',None) or control_entries(self.control,self.model,self.strength)
+            has_global=getattr(self.model,'vae_latent_bridge',None) is not None or hasattr(self.model,'moss_partition_global_adapter') or getattr(self.model,'_moss_global_generation',None) or control_entries(self.control,self.model,self.strength)
+            from .vae_alignment import latent_geometry
+            stride=latent_geometry(self.model)[1]
             prediction=self.trainer.transformer(_crop(states,region.input),times,text,mask,
-                control=self.control,control_images=None if images is None else _crop(images,region.input,16),
+                control=self.control,control_images=None if images is None else _crop(images,region.input,stride),
                 control_strength=self.strength,partition=Coordinates(self.plan.full_height,self.plan.full_width,region.input),
                 **({} if not has_global else dict(full_canvas=states))).sample.float()
         feature=take_repa_tap(self.trainer) if self.repa else prediction.new_empty(0)

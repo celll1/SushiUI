@@ -136,10 +136,11 @@ class MossImageControl(nn.Module):
         if payload is not None:
             from .partition import validate_topology
             validate_topology(topology)
-            if codec_geometry is not None:raise ValueError('MOSS Control summaries require native codec')
             module,record=payload
             control.add_module('moss_partition_global_adapter',module)
             control._moss_global_source=record['source']
+            control._moss_global_codec=record.get('codec')
+            if (codec_geometry is None)!=(control._moss_global_codec is None):raise ValueError('MOSS Control summary codec declaration differs')
             control._moss_global_artifact=Path(path).name
         first=values.get('encoder.layers.0.weight')
         if first is None or first.ndim!=4 or first.shape[1]!=control.input_channels:

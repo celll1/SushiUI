@@ -270,11 +270,11 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
                 control=None,control_images=None,control_strength=1.0,nag=None,*,_refiner_features=None,partition=None,full_canvas=None):
         skip_layers = _validate_skip_layers(skip_layers, len(self.layers))
         from core.models.moss_image.vae_alignment import input_boundary,output_boundary
-        hidden_states,codec_context=input_boundary(self,hidden_states,timestep)
+        hidden_states,codec_context=input_boundary(self,hidden_states,timestep,partition=partition,full_canvas=full_canvas)
         if hidden_states.ndim != 4 or hidden_states.shape[1] != self.config.latent_channels:
             raise ValueError('hidden_states must be [B, latent_channels, H, W].')
-        if partition is not None and (codec_context is not None or nag is not None):
-            raise ValueError("MOSS partition forward requires native codec without NAG")
+        if partition is not None and nag is not None:
+            raise ValueError("MOSS partition forward does not support NAG")
         if partition is not None:
             from core.models.moss_image.partition import validate_topology
             validate_topology(getattr(self,'_residual_unet_spec',None))
@@ -282,7 +282,9 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
         from core.models.moss_image.partition_global import residual as global_residual
         from core.models.moss_image.control import validate_control
         control_features=validate_control(self,control,control_images,control_strength,height,width,batch)
-        global_features=global_residual(self,hidden_states,partition,full_canvas,control=control,control_strength=control_strength)
+        from core.models.moss_image.vae_alignment import PartitionBoundary
+        summary_canvas=codec_context.canvas if isinstance(codec_context,PartitionBoundary) else full_canvas
+        global_features=global_residual(self,hidden_states,partition,summary_canvas,control=control,control_strength=control_strength)
         if encoder_hidden_states.ndim != 3 or encoder_hidden_states.shape[0] != batch:
             raise ValueError('encoder_hidden_states must be [B, S, text_dim].')
         mask = encoder_attention_mask

@@ -6535,6 +6535,59 @@ paths:
                   dit_partition_global_rank: 64
                   dit_partition_global_tokens: 16
                   sample_every: 0
+              moss_codec_partition_global_full:
+                summary: MOSS codec-aligned Full partitions (replace target codec path)
+                value:
+                  training_method: full_finetune
+                  base_model_path: <PRIVATE_PATH>
+                  run_name: moss-codec-global
+                  dataset_configs:
+                  - dataset_id: 1
+                  total_steps: 1000
+                  train_unet: true
+                  train_text_encoder: false
+                  weight_dtype: bf16
+                  training_dtype: bf16
+                  vae_dtype: fp32
+                  mixed_precision: false
+                  full_finetune_dequantize_int8_base: true
+                  gradient_checkpointing: true
+                  bundle_vae: true
+                  vae_swap_source: file:<PRIVATE_PATH>
+                  vae_swap_token_policy: preserve_nd
+                  dit_rewiring_mode: configure
+                  dit_rewiring_spec:
+                    schema_version: 1
+                    method: residual_delta_unet
+                    architecture: moss_image
+                    streams:
+                    - name: main
+                      block_count: 42
+                    regions:
+                    - id: middle
+                      stream: main
+                      parent: null
+                      start_block: 10
+                      end_block: 32
+                      down_factor:
+                      - 2
+                      - 2
+                      down: avg_pool
+                      up: nearest
+                      align_corners: false
+                      merge: identity_delta_add
+                      position_policy: coarse_integer
+                      grid_policy: require_divisible
+                      delta_dtype: float32
+                    base_config_sha256: c98fc3a326e3f1b5b623cff58bb1acf76623c4ec2378e85ef0f4723aea667d26
+                    block_layout_sha256: d5b005e057e8f0d7660b3b2a391f7c69405a1e44208582ff4dbeb07ebf2adcce
+                  dit_partition_training_enabled: true
+                  dit_partition_fixed_count: 2
+                  dit_partition_halo_tokens: 1
+                  dit_partition_global_adapter_enabled: true
+                  dit_partition_global_rank: 64
+                  dit_partition_global_tokens: 16
+                  sample_every: 0
               moss_partition_global_full:
                 summary: MOSS native Full partition training with restored full-canvas global summaries
                 value:
@@ -27157,7 +27210,7 @@ components:
           example: 3
 
     TrainingRunCreateRequest:
-      description: MOSS-Image supports native complete-coverage partition training with centered full-canvas RoPE, fixed 2/4 or token-threshold plans, halo and deterministic split controls, independent partition checkpoint limits and optional timing. Core predictions and REPA features are stitched for the existing whole-image objectives; RNG-preserving non-reentrant tile replay performs conventional backward. Caption/Qwen, paired/outpaint Control and native auxiliary losses retain their ordinary ownership. Partitioning changes attention context and costs recomputation; Native-grid residual/gated/hybrid U-Net partitions align cores/halo to cumulative downsampling, cover hybrid convolution/interpolation context and carry full fine/coarse RoPE coordinates. Parent-token grids preserve root-transported full-canvas positions and rational physical REPA scales; codec alignment/refiners, depth transforms and Block Swap remain refused for this path. Global summaries support native Full/LoRA/FP32 ReLoRA, with source-bound adapter payloads; Control summaries use source-bound payloads and follow Control strength/window/spatial gate. MOSS-Image supports a validated first-N joint-block checkpoint count; null selects all native blocks and the global checkpoint switch takes precedence. MOSS-Image exposes native LoRA/LoHa/LoKr and full-parameter training, caption-bridge ownership, CFG-null and guidance losses, native and alternate flow-solver previews and residual U-Net topology. Unsupported features are refused before loading. Full training of owned ConvRot weights requires explicit materialization. MOSS keeps unowned packed DiT/caption and skipped-block targets frozen, with a saved decoded-weight execution declaration; header preflight checks ownership rather than unrelated packed weights. Native-codec parent-token grids support Full training, previews and continuation; equipped parent profiles support LoRA/ReLoRA/Control inheritance and paired Full VAE swap supports calibrated native-codec bridges, bundled or hash-checked local codecs and strict restoration. New swaps require a native unequipped base and train_unet=true. Parent LoRA freezes equipped IO and exact continuation requires its original base hash. ReLoRA accepts native and inherited residual/gated/parent/hybrid U-Net FP32 body scopes. Only Linear factors merge/reset; complete gate/hybrid weights train continuously and retain optimizer state. Structural artifacts require generation strength one with no step range. Caption/Qwen-only ReLoRA can inherit these bodies frozen without structural payloads. Owned ConvRot Linear targets require explicit materialization; post-merge continuation requires its matching merged-base resume companion and optimizer/state files. Native Control training uses controlnet_type=lllite with paired aligned RGB images or CPU condition preprocessors, resize bucketing, crop augmentation off and on-the-fly latent encoding. Paired references take precedence; automatic preprocessing is deterministic per seed/item/epoch and preserves training RNG. pre_generate fills a run-local PNG cache before each epoch updates, keyed by source content, size, processor version and seed. Control may inherit an equipped residual or parent-token U-Net checkpoint without topology edits; artifacts bind that topology. SD Control artifacts and topology edits during Control training are refused; native outpaint Control uses self-supervised crop/mask conditioning.
+      description: MOSS-Image supports native complete-coverage partition training with centered full-canvas RoPE, fixed 2/4 or token-threshold plans, halo and deterministic split controls, independent partition checkpoint limits and optional timing. Core predictions and REPA features are stitched for the existing whole-image objectives; RNG-preserving non-reentrant tile replay performs conventional backward. Caption/Qwen, paired/outpaint Control and native auxiliary losses retain their ordinary ownership. Partitioning changes attention context and costs recomputation; Native-grid residual/gated/hybrid U-Net partitions align cores/halo to cumulative downsampling, cover hybrid convolution/interpolation context and carry full fine/coarse RoPE coordinates. Parent-token grids preserve root-transported full-canvas positions and rational physical REPA scales; Calibrated target-native codec alignment is supported; input mapping and estimated noise use the full external canvas; summaries use the aligned full canvas. Local refiners, depth transforms and Block Swap remain refused for this path. Global summaries support native Full/LoRA/FP32 ReLoRA, with source-bound adapter payloads; Control summaries use source-bound payloads and follow Control strength/window/spatial gate. MOSS-Image supports a validated first-N joint-block checkpoint count; null selects all native blocks and the global checkpoint switch takes precedence. MOSS-Image exposes native LoRA/LoHa/LoKr and full-parameter training, caption-bridge ownership, CFG-null and guidance losses, native and alternate flow-solver previews and residual U-Net topology. Unsupported features are refused before loading. Full training of owned ConvRot weights requires explicit materialization. MOSS keeps unowned packed DiT/caption and skipped-block targets frozen, with a saved decoded-weight execution declaration; header preflight checks ownership rather than unrelated packed weights. Native-codec parent-token grids support Full training, previews and continuation; equipped parent profiles support LoRA/ReLoRA/Control inheritance and paired Full VAE swap supports calibrated native-codec bridges, bundled or hash-checked local codecs and strict restoration. New swaps require a native unequipped base and train_unet=true. Parent LoRA freezes equipped IO and exact continuation requires its original base hash. ReLoRA accepts native and inherited residual/gated/parent/hybrid U-Net FP32 body scopes. Only Linear factors merge/reset; complete gate/hybrid weights train continuously and retain optimizer state. Structural artifacts require generation strength one with no step range. Caption/Qwen-only ReLoRA can inherit these bodies frozen without structural payloads. Owned ConvRot Linear targets require explicit materialization; post-merge continuation requires its matching merged-base resume companion and optimizer/state files. Native Control training uses controlnet_type=lllite with paired aligned RGB images or CPU condition preprocessors, resize bucketing, crop augmentation off and on-the-fly latent encoding. Paired references take precedence; automatic preprocessing is deterministic per seed/item/epoch and preserves training RNG. pre_generate fills a run-local PNG cache before each epoch updates, keyed by source content, size, processor version and seed. Control may inherit an equipped residual or parent-token U-Net checkpoint without topology edits; artifacts bind that topology. SD Control artifacts and topology edits during Control training are refused; native outpaint Control uses self-supervised crop/mask conditioning.
       type: object
       required:
         - training_method
@@ -28003,7 +28056,7 @@ components:
           type: integer
           minimum: 0
           default: 0
-          description: Latent-token halo around each non-overlapping loss core. MOSS uses packed one-token units and accepts any nonnegative integer; other architectures require an even halo.
+          description: Latent-token halo around each non-overlapping loss core. MOSS uses external packed one-token units, expands halo to cover codec/parent/hybrid context, and accepts any nonnegative integer; other architectures require an even halo.
         dit_partition_split_ratio_min:
           type: number
           format: float
@@ -28132,7 +28185,7 @@ components:
           nullable: true
           default: null
           deprecated: true
-          description: Number of learned full-canvas summary tokens exposed to every target region. MOSS accepts native Full, LoRA, FP32 ReLoRA or Control partition training; LoRA/ReLoRA summary payloads bind the original summary source and support strength/window/unload. Control carries a source-bound summary payload with Control strength/window/spatial gate and GLOBAL layer weight.
+          description: Number of learned full-canvas summary tokens exposed to every target region. MOSS accepts Full, LoRA, FP32 ReLoRA or Control partition training with native or calibrated target-native codecs; LoRA/ReLoRA summary payloads bind the original summary source and support strength/window/unload. Control carries a source-bound summary payload with Control strength/window/spatial gate and GLOBAL layer weight.
         qwen_convrot_training_forward:
           type: string
           enum: [auto, cached_bf16, prefetch_bf16, transient_bf16, dequant]

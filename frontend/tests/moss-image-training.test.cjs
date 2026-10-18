@@ -304,7 +304,7 @@ test('MOSS partition options retain presets and guard unsupported global-summary
   const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
   assert.ok(form.includes('isAnimaModel(baseModelPath) || isMossImageModel'));
   assert.ok(form.includes('MOSS counts the active parent-grid H × W tokens'));
-  assert.ok(form.includes('MOSS global summaries require Full, LoRA, FP32 ReLoRA or Control partition training with a native codec.'));
+  assert.ok(form.includes('MOSS global summaries require Full, LoRA, FP32 ReLoRA or Control partition training with a native or calibrated target-native codec.'));
   assert.ok(form.includes('max={isMingImageModel || isMossImageModel ? undefined'));
   assert.ok(form.includes('step={isMossImageModel ? 1 : 2}'));
 });
@@ -377,5 +377,7 @@ test('MOSS U-Net partitions explain aligned cores and equipped parent grids',()=
  assert.ok(form.includes('U-Net cores and halos align to cumulative downsampling and parent ratios'));
  assert.ok(form.includes('including equipped spatial parent grids'));
  assert.ok(form.includes('active parent-grid H × W tokens'));
- assert.ok(form.includes('Codec swaps and local refiners remain unavailable.'));
+ assert.ok(form.includes('Calibrated target-native codecs also support partitions and summaries'));
+ assert.ok(form.includes('New codec swaps require Full training; LoRA/ReLoRA/Control inherit a calibrated source.'));
+ assert.ok(form.includes('Local refiners remain unavailable.'));
 });

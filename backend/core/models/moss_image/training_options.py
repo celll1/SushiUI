@@ -236,8 +236,16 @@ def preflight_training(config,*,method):
         from .codec_artifact import is_native_bundle
         metadata=read_metadata(str(_package_files(Path(path))[2]))
         codec=read_vae_declaration(metadata)
-        if read_manifest(metadata) is not None or codec and not is_native_bundle(codec):
-            raise ValueError('MOSS partitions require a native codec without a saved refiner/alignment')
+        if read_manifest(metadata) is not None:
+            raise ValueError('MOSS partitions do not support a saved local refiner')
+        if codec and not is_native_bundle(codec):
+            from core.models.components.spatial_swap import read_declaration
+            from core.models.components.parent_grid import native_codec_declaration
+            alignment=read_declaration(metadata)
+            if alignment is None:raise ValueError('MOSS partition codec requires its saved alignment declaration')
+            native_codec_declaration(alignment)
+            from core.models.components.latent_adapter import uses_exposure_noise
+            if uses_exposure_noise(alignment):raise ValueError('MOSS partitions require estimated-noise codec alignment')
     if config.get('full_finetune_dequantize_int8_base') and method not in ('full_finetune','relora'):
         raise ValueError('MOSS INT8 materialization requires Full or ReLoRA training')
     if method!='controlnet' and not config.get('train_unet',D['train_unet']) and config.get('train_adapter') is not True and not config.get('train_text_encoder',D['train_text_encoder']):

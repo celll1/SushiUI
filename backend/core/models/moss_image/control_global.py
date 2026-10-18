@@ -3,7 +3,7 @@ import json
 import math
 from types import SimpleNamespace
 import weakref
-from .partition_global import NAME,KEY as DECLARATION,PAYLOAD_KEY,identity,read_payload
+from .partition_global import NAME,KEY as DECLARATION,PAYLOAD_KEY,identity,read_payload,codec_identity,payload_record
 
 KEY='moss_control_global'
 
@@ -11,7 +11,7 @@ KEY='moss_control_global'
 def metadata_for(control):
     module=getattr(control,NAME,None)
     if module is None:return {}
-    return {DECLARATION:json.dumps(module.declaration(),sort_keys=True),KEY:json.dumps(dict(format='moss-global-payload-v1',source=control._moss_global_source),sort_keys=True)}
+    return {DECLARATION:json.dumps(module.declaration(),sort_keys=True),KEY:json.dumps(payload_record(control._moss_global_source,getattr(control,'_moss_global_codec',None)),sort_keys=True)}
 
 
 def read(metadata,tensors,config):
@@ -29,6 +29,7 @@ def install_training(adapter,control):
     module.requires_grad_(True)
     control.add_module(NAME,module)
     control._moss_global_source=model._moss_global_source_identity
+    control._moss_global_codec=codec_identity(model)
     control._moss_global_training=True
 
 
@@ -38,7 +39,7 @@ def validate_training(adapter,control,restored,*,resuming):
         if resuming and module is not None:raise ValueError('MOSS Control summary ownership differs on resume')
         return
     if module is None or module.declaration()!=saved.declaration():raise ValueError('MOSS Control summary ownership/dimensions differ')
-    if restored._moss_global_source!=control._moss_global_source:raise ValueError('MOSS Control summary source differs')
+    if restored._moss_global_source!=control._moss_global_source or getattr(restored,'_moss_global_codec',None)!=getattr(control,'_moss_global_codec',None):raise ValueError('MOSS Control summary source differs')
 
 
 def bind(control,model):
@@ -46,8 +47,10 @@ def bind(control,model):
     if module is None:return
     from .partition import validate_topology
     validate_topology(control.topology)
-    if control.topology!=getattr(model,'_residual_unet_spec',None) or control.codec_geometry is not None or any(getattr(model,key,None) is not None for key in ('vae_latent_bridge','latent_detail_refiner')):
-        raise ValueError('MOSS Control summaries require matching topology and native codec')
+    from .vae_alignment import codec_contract
+    if control.topology!=getattr(model,'_residual_unet_spec',None) or control.codec_geometry!=codec_contract(model) or getattr(model,'latent_detail_refiner',None) is not None:
+        raise ValueError('MOSS Control summaries require matching topology and codec')
+    if getattr(control,'_moss_global_codec',None)!=codec_identity(model):raise ValueError('MOSS Control summary frozen codec source differs')
     if module.channels!=model.config.latent_channels or module.hidden!=model.config.dim:raise ValueError('MOSS Control summary dimensions differ')
     if control._moss_global_source!=identity(getattr(model,NAME,None)):raise ValueError('MOSS Control summary source differs')
     control._moss_global_bound=weakref.ref(model)

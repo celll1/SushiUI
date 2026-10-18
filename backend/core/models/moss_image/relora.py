@@ -31,7 +31,8 @@ def initialize(trainer):
     converted=materialize_owned(trainer)
     if converted is not None:trainer._moss_relora_materialization=converted
     parent=(getattr(trainer.transformer,'_residual_unet_spec',None) or {}).get('parent_grid')
-    identity=parent_source_digest(trainer.transformer) if parent else base_digest(trainer.transformer)
+    aligned=getattr(trainer.transformer,'vae_latent_bridge',None) is not None
+    identity=parent_source_digest(trainer.transformer) if parent or aligned else base_digest(trainer.transformer)
     from api.param_defaults import TRAINING_DEFAULTS as D
     if converted is not None or getattr(trainer,'train_text_encoder',D['train_text_encoder']):
         import hashlib

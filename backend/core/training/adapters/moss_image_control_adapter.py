@@ -13,7 +13,8 @@ class MossImageControlAdapter(BaseControlNetAdapter):
         owner=self.trainer
         from core.models.moss_image.relora import base_digest,parent_source_digest
         parent=(getattr(owner.transformer,'_residual_unet_spec',None) or {}).get('parent_grid')
-        self.base_digest=parent_source_digest(owner.transformer) if parent else base_digest(owner.transformer)
+        aligned=getattr(owner.transformer,'vae_latent_bridge',None) is not None
+        self.base_digest=parent_source_digest(owner.transformer) if parent or aligned else base_digest(owner.transformer)
         from core.models.common.quantized_frozen_training import enable_frozen_training_fused
         enable_frozen_training_fused(owner.transformer,label='MOSS Control frozen ConvRot')
         owner.transformer.requires_grad_(False).train()

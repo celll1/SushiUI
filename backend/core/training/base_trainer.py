@@ -16145,6 +16145,8 @@ class BaseTrainer(ABC):
 
         from core.training.concept_batch_order import ConceptOrderConfig
         concept_config = ConceptOrderConfig.parse(concept_batch_order)
+        _moss_online_concept = bool(self.is_moss_image and concept_config and self.config.get('danbooru_aug_enable'))
+        if _moss_online_concept:self.config['concept_batch_order']=concept_batch_order
         self._concept_batch_plan_state = None
         self._concept_multiplier_active = bool(concept_config and concept_config.multiplied)
         self._occurrence_pending_gradients = None
@@ -16195,8 +16197,8 @@ class BaseTrainer(ABC):
                                    text_encoding_mode=text_encoding_mode, datasets=datasets)
             if priority_training:
                 raise ValueError("concept_batch_order cannot be combined with priority_training")
-            if self.config.get("danbooru_aug_enable"):
-                raise ValueError("concept_batch_order does not support online Danbooru augmentation")
+            if self.config.get("danbooru_aug_enable") and not (_moss_online_concept and self.config.get("crop_augment_enable")):
+                raise ValueError("concept_batch_order online augmentation requires MOSS epoch crop journals")
 
         self._warn_unused_loss_weighting_keys(_arch_name)
         _sd_ve_arch = _arch_name in ("sd15", "sdxl")
@@ -16627,6 +16629,8 @@ class BaseTrainer(ABC):
         # Persist for save_training_state() so a batch_size-only change (which the dataset
         # fingerprint does NOT capture) is detectable by the resume structure-change guard.
         self._batches_per_epoch = batches_per_epoch
+        _moss_online_source_batches = batches_per_epoch
+        self._grad_mnt_online = multi_noise_timesteps
 
         # If total_steps is specified, calculate num_epochs; otherwise use num_epochs
         if total_steps is not None:
@@ -16809,6 +16813,8 @@ class BaseTrainer(ABC):
             _preview_pairs = [(item, dataset) for dataset in datasets for item in dataset.items]
             _preview_epochs = range(num_epochs) if self.crop_planner is not None or concept_config.multiplied else range(1)
             def _preview_concept_counts(plan_seed):
+                if _moss_online_concept and self._moss_crop_curriculum is not None:
+                    return list(self.crop_planner._batches_per_epoch)
                 if self._moss_concept_resolution is not None:
                     return self._moss_concept_resolution.counts(plan_seed)
                 counts = []
@@ -17122,6 +17128,8 @@ class BaseTrainer(ABC):
         # one-time compilation cost is paid inside the loop's first iteration.
         self._maybe_compile_transformer()
 
+        if _moss_online_concept:self._batches_per_epoch=_moss_online_source_batches
+
         # Training loop
         global_step = 0
         start_epoch = 0
@@ -17421,7 +17429,7 @@ class BaseTrainer(ABC):
                     if self.crop_planner is not None:
                         self.crop_planner._batches_per_epoch = _preview_counts
                         self._crop_step_offsets = self.crop_planner.step_offsets(multi_noise_timesteps)
-                    if total_steps is None:
+                    if total_steps is None and not _moss_online_concept:
                         if _ledger_resume:
                             actual_total_steps = sum(_preview_counts) * multi_noise_timesteps
                         else:
@@ -17434,6 +17442,7 @@ class BaseTrainer(ABC):
                     from core.training.resume_batch_plan import digest
                     self._resume_plan_signature_data["seed"] = saved_seed
                     self._resume_plan_signature = digest(self._resume_plan_signature_data)
+            if _moss_online_concept:self._batches_per_epoch=_moss_online_source_batches
             if self.is_moss_image and self.run_seed_drawn and not concept_config and self._resume_plan_signature_data is not None:
                 # Optimizer runtime restores the drawn seed after this signature was built.
                 from core.training.resume_batch_plan import digest
@@ -17451,7 +17460,8 @@ class BaseTrainer(ABC):
             saved_fp = resume_training_state.get('dataset_fingerprint')
             fp_changed = self._check_dataset_fingerprint_changed(saved_fp, self._dataset_fingerprint)
             saved_bpe = resume_training_state.get('batches_per_epoch')
-            bpe_changed = (saved_bpe is not None and saved_bpe != batches_per_epoch)
+            compared_bpe = _moss_online_source_batches if _moss_online_concept else batches_per_epoch
+            bpe_changed = (saved_bpe is not None and saved_bpe != compared_bpe)
             if (fp_changed or bpe_changed) and not _concept_epoch_transition:
                 if resume_dataset_change_policy == "strict":
                     raise ValueError("Cannot resume: dataset or batch structure changed")
@@ -18315,6 +18325,10 @@ class BaseTrainer(ABC):
                     batches = homogeneous_batches(batches)
 
                 batches = self._drop_unfittable_batches(batches)
+                if _moss_online_concept:
+                    from core.models.moss_image.online_concept import prepare as prepare_online_concept
+                    concept_plan=prepare_online_concept(self,_concept_items,concept_plan,datasets,epoch,batch_size,concept_config)
+                    batches=concept_plan.batches
                 if self._concept_exposure is not None:
                     from collections import Counter
                     from core.training.concept_exposure import item_key
@@ -18349,7 +18363,7 @@ class BaseTrainer(ABC):
                     if epoch == start_epoch:
                         self._concept_exposure.publish()
                 if concept_config:
-                    if self._moss_crop_curriculum is not None or self._moss_concept_resolution is not None:
+                    if not _moss_online_concept and (self._moss_crop_curriculum is not None or self._moss_concept_resolution is not None):
                         self._batches_per_epoch = len(batches)
                     self._concept_batch_plan_state = concept_plan.state(
                         concept_config, self._concept_order_seed, self._crop_plan_fingerprint)
@@ -18385,8 +18399,9 @@ class BaseTrainer(ABC):
                 # Mid-epoch resume: skip completed batches
                 # (random state was already restored before batch building)
                 if _moss_online_crop:
-                    from core.models.moss_image.online_crop import prepare_epoch as prepare_online_epoch
-                    batches=prepare_online_epoch(self,batches,datasets,epoch)
+                    if not _moss_online_concept:
+                        from core.models.moss_image.online_crop import prepare_epoch as prepare_online_epoch
+                        batches=prepare_online_epoch(self,batches,datasets,epoch)
                     if total_steps is None:
                         planned_total=self._crop_step_offsets[-1]+self._moss_online_ref['prefix_injected_batches']*multi_noise_timesteps
                         if planned_total!=actual_total_steps:

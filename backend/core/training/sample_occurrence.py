@@ -40,6 +40,10 @@ def caption_context(seed):
         _caption_context.reset(token)
 
 
+def source_identity(item):
+    return item.get('_sample_identity',item['image_path'])
+
+
 def resolve_caption(item, dataset, exposure):
     from .caption_processor import (
         apply_caption_dropout, process_caption, process_caption_with_tag_data,
@@ -64,11 +68,11 @@ def resolve_caption(item, dataset, exposure):
                 token_rng = caption_random("token_dropout")
                 tags = [tag for index, tag in enumerate(tags)
                         if index < keep or token_rng.random() >= token_rate]
-            return process_caption_with_tag_data(tags, exposure["epoch"], item["image_path"], config)
+            return process_caption_with_tag_data(tags, exposure["epoch"], source_identity(item), config)
         allowed = inspect.signature(process_caption).parameters
         params = {key: value for key, value in config.items()
                   if key in allowed and key not in ("caption", "epoch_num", "item_path")}
-        return process_caption(raw, epoch_num=exposure["epoch"], item_path=item["image_path"], **params)
+        return process_caption(raw, epoch_num=exposure["epoch"], item_path=source_identity(item), **params)
 
 
 class OccurrenceItem(dict):
@@ -92,7 +96,7 @@ class OccurrenceItem(dict):
 
 def make_occurrence(pair, *, epoch, seed, segment, index, kind):
     item, dataset = pair
-    source = [str(dataset.unique_id), str(item["image_path"])]
+    source = [str(dataset.unique_id), str(source_identity(item))]
     exposure = {"source": source, "epoch": epoch, "seed": seed, "segment": segment,
                 "index": index, "kind": kind, "id": f"{kind}:{index}"}
     return OccurrenceItem(item, dataset, exposure), dataset
@@ -101,7 +105,7 @@ def make_occurrence(pair, *, epoch, seed, segment, index, kind):
 def text_buffer_key(item):
     exposure = item.get("_sample_occurrence")
     if exposure is None:
-        return item["image_path"]
+        return source_identity(item)
     return (*exposure["source"], exposure["id"])
 
 

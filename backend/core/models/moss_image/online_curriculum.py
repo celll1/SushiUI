@@ -37,7 +37,10 @@ class OnlineCurriculumPlanner(CurriculumCropPlanner):
         if not isinstance(history,list) or len(history)!=epoch+1 or any(type(n) is not int or n<0 for n in history):
             raise ValueError('MOSS online curriculum base-count history is invalid')
         injected=value.get('prior_injected_batches')
-        if type(prior) is not int or prior<0 or type(injected) is not int or injected<0 or prior!=sum(history[:-1])+injected:
+        if value.get('concept') is not None:
+            from .online_concept import validate_state
+            validate_state(value)
+        if type(prior) is not int or prior<0 or type(injected) is not int or (injected<0 and not value.get('concept')) or prior!=sum(history[:-1])+injected:
             raise ValueError('MOSS online curriculum cumulative batch proof differs')
         phase=self.phase(prior);counts=self.warm_counts if phase=='warmup' else self.normal_counts
         if state.get('phase')!=phase or history[-1]!=value.get('base_batches') or history[-1]!=counts[epoch]:

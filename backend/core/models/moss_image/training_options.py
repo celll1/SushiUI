@@ -51,8 +51,9 @@ def preflight_training(config,*,method):
     concept=ConceptOrderConfig.parse(config.get('concept_batch_order'))
     if concept is not None:
         validate_concept_order('moss_image',concept,text_encoding_mode=config.get('text_encoding_mode',D['text_encoding_mode']),training_method=method)
-        if config.get('priority_training') or config.get('danbooru_aug_enable'):
-            raise ValueError('MOSS concept_batch_order requires fixed image datasets without priority or online injection')
+        if config.get('priority_training'):raise ValueError('MOSS concept_batch_order cannot combine priority ordering')
+        if config.get('danbooru_aug_enable') and not config.get('crop_augment_enable',D['crop_augment_enable']):
+            raise ValueError('MOSS online concept ordering requires epoch crop journals')
         from .curriculum_crop import settings as curriculum_settings
         curriculum_settings(config)
     from .repa import validate as validate_repa

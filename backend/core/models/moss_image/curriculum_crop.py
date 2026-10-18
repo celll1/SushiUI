@@ -72,6 +72,7 @@ def prepare(trainer,datasets,epochs,batch_size,mnt,priority,progress_callback=No
         trainer._rc_active=use_warm;trainer._rc_switch_epoch=switch;trainer._rc_warmup_res=warm_res
         trainer._rc_normal_res=list(normal.base_resolutions)
         trainer._moss_crop_curriculum=planner.contract
+        if concept is not None:planner.contract['concept']=dict(format='moss-concept-crop-v1',config_hash=concept.fingerprint(),seed=trainer._concept_order_seed)
         return planned
     planner=CurriculumCropPlanner(normal,warmup,switch)
     planner._batches_per_epoch=planned

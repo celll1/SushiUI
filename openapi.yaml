@@ -29895,7 +29895,11 @@ components:
             checkpoints. Unrecorded future epochs collect fresh inputs. MOSS Control with epoch crops
             requires CPU condition_preprocessors or outpaint. Resolution curriculum
             uses recorded complete-epoch batch counts and matching checkpoint proof.
-            Concept ordering with online crops remains unsupported.
+            MOSS concept ordering with epoch crops builds its final focus/background/replay
+            and multiplier plan from ordinary plus captured sources. Collection intervals count
+            ordinary-only concept batches; final regrouping may increase or decrease batch counts.
+            Saved source pools, captions and occurrence schedules bind exact continuation.
+            Online concept ordering requires epoch crops and bucketing.
             MOSS query selection uses a private run-seeded RNG; its version binds
             exact training continuation. Older online checkpoints without this RNG
             contract require a fresh run. Unrecorded future collection remains fresh.

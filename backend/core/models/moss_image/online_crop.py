@@ -41,6 +41,9 @@ def policy(config):
     from .curriculum_crop import settings
     curriculum=settings(config)
     if curriculum is not None:value['resolution_curriculum']=dict(format='moss-online-crop-curriculum-v1',options=curriculum)
+    from .online_concept import contract
+    concept=contract(config)
+    if concept is not None:value['concept']=concept
     return value
 
 
@@ -239,6 +242,9 @@ def queue(trainer,value):
         data=_read(trainer,ref,ref['epoch'])
         if data.get('policy')!=policy(trainer.config):raise ValueError('MOSS online runtime policy differs')
         if ref.get('curriculum')!=data.get('curriculum'):raise ValueError('MOSS online runtime curriculum reference differs')
+        if policy(trainer.config).get('concept') is not None:
+            from .online_concept import validate_state
+            validate_state(data,ref)
         validate=getattr(trainer.crop_planner,'validate_online_journal',None)
         if callable(validate):validate(data)
         expected=data['prior_injected_batches']+data['injected_batches']
@@ -252,6 +258,8 @@ def validate_training_state(trainer,state):
     ref=getattr(trainer,'_moss_online_resume_ref',None)
     if not isinstance(state,dict) or ref is None or state.get('moss_online_plan')!=ref or state.get('global_step')!=getattr(trainer,'_moss_online_resume_step',None):
         raise ValueError('MOSS online training state does not match its optimizer journal proof')
+    if ref.get('concept') is not None and state.get('concept_batch_plan')!=ref['concept'].get('state'):
+        raise ValueError('MOSS online concept training state differs from its recorded plan')
 
 
 def prune(trainer,current_epoch):

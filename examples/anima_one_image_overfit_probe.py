@@ -110,14 +110,25 @@ def main():
     parser.add_argument('--model-profile',choices=('pinned_swap','original_anima'),default='pinned_swap')
     parser.add_argument('--expected-source-sha256')
     parser.add_argument('--smoke-no-generations',action='store_true')
+    parser.add_argument('--snapshot-interval',type=int,default=300)
+    parser.add_argument('--stop-after-update',type=int)
+    parser.add_argument('--bridge-legacy-scale',type=float,default=1.)
+    parser.add_argument('--bridge-head-compensation',action='store_true')
+    parser.add_argument('--gain-control-baseline',type=Path)
     parser.add_argument('--execute', action='store_true')
     args = parser.parse_args()
     if not args.execute:
         print(json.dumps(vars(args), default=str, indent=2)); return
     if args.updates < 1:
         raise ValueError('Updates must be positive')
-    if args.smoke_no_generations and args.updates!=1:
+    if args.snapshot_interval<1 or (args.stop_after_update is not None and args.stop_after_update<1):
+        raise ValueError('Snapshot and stop intervals must be positive')
+    if args.smoke_no_generations and args.updates!=1 and args.stop_after_update!=1:
         raise ValueError('Generation omission is restricted to a one-update preflight')
+    if args.bridge_legacy_scale not in (1.,.125) or (args.bridge_head_compensation and args.bridge_legacy_scale==1.):
+        raise ValueError('Gain control supports the declared 1/8 legacy scale')
+    if args.bridge_legacy_scale!=1. and args.model_profile!='pinned_swap':
+        raise ValueError('Gain control requires the pinned swap profile')
     if args.model_profile=='original_anima' and (args.token_policy!='target_native' or not args.expected_source_sha256):
         raise ValueError('Original Anima requires its pinned source SHA256 and native token policy')
     if args.weight_precision=='bf16' and args.compute_precision!='bf16':
@@ -191,7 +202,8 @@ def main():
     report['model_profile']=args.model_profile
     report['source_label']='run184 step129000'
     sample_updates={0,args.updates}
-    if args.model_profile=='original_anima':sample_updates.update(step for step in (300,600) if step<=args.updates)
+    if args.model_profile=='original_anima' or args.bridge_legacy_scale!=1.:
+        sample_updates.update(step for step in (300,600) if step<=args.updates)
     report['generation_updates']=[] if args.smoke_no_generations else sorted(sample_updates)
     channels,latent_side=(64,64) if args.model_profile=='pinned_swap' else (16,128)
     if args.model_profile=='original_anima':
@@ -282,6 +294,10 @@ def main():
                        {'parameters':sum(p.numel() for p in group['params'])} for group in groups]
     assert not ({id(p) for group in groups for p in group['params']} & {id(p) for p in vae.parameters()})
     model.cuda().eval()
+    from examples.anima_probe_control import configure_gain,pause_requested,project_gain,save_snapshot
+    if args.bridge_legacy_scale!=1.:
+        report['bridge_gain_control']=configure_gain(model,args.bridge_legacy_scale,
+            compensate=args.bridge_head_compensation,cap=3.)
     from core.training.optimizers.stochastic_rounding import attach_stochastic_rounding
     if args.weight_precision=='bf16':
         with torch.no_grad():
@@ -417,7 +433,7 @@ def main():
                 torch.save(value.cpu(),args.output/(stem+'.pt'))
                 generated.append(stem)
                 report['generations'][stem] = dict(update=update,seed=seed,cfg=cfg,steps=40,shift=3.)
-            if args.model_profile=='original_anima':
+            if args.model_profile=='original_anima' or args.bridge_legacy_scale!=1.:
                 vae.cuda()
                 for stem in generated:
                     value=torch.load(args.output/(stem+'.pt'),map_location='cpu',weights_only=True).float().cuda()
@@ -429,6 +445,13 @@ def main():
         if args.weight_precision=='bf16':
             for parameter in model.parameters():parameter.data=parameter.data.bfloat16()
     evaluate(0,generate=not args.smoke_no_generations)
+    if args.gain_control_baseline:
+        gain_baseline=json.loads((args.gain_control_baseline/'overfit.json').read_text(encoding='utf-8'))
+        assert args.bridge_head_compensation and gain_baseline['source_sha256']==report['source_sha256']
+        for path in args.output.glob('u00000*.pt'):
+            assert torch.equal(torch.load(path,map_location='cpu',weights_only=True),
+                torch.load(args.gain_control_baseline/path.name,map_location='cpu',weights_only=True)),path.name
+        report['gain_control_initial_predictions_bit_identical']=True
     if args.lr_control_baseline is not None:
         initial_files=list(args.output.glob('u00000*.pt'))
         assert len(initial_files)==9
@@ -524,16 +547,47 @@ def main():
         limit = float(config['max_grad_norm'])
         norm = torch.nn.utils.clip_grad_norm_(model.parameters(),limit if limit>0 else float('inf'),error_if_nonfinite=True)
         scaler.step(optimizer);scaler.update();optimizer.zero_grad(set_to_none=True)
+        if 'bridge_gain_control' in report:
+            report['bridge_gain_control']['projections']+=int(project_gain(model,3.))
         record = dict(update=update,sigma=float(sigma),velocity_mse=float(prediction_loss),
                       clean_mse=float(reconstruction),lr_multiplier=multiplier,
                       global_norm_before_clip=float(norm),clip=summary,elapsed=time.monotonic()-started,
                       scaler_scale=scaler.get_scale())
         report['training'].append(record); report['updates_completed'] = update
+        stopping=pause_requested(args.output,update,args.stop_after_update)
+        if stopping:
+            report['original_updates_requested']=report['updates_requested']
+            report['updates_requested']=args.updates=update
+            report['paused_by_user']=True
+            report['generation_updates']=sorted({step for step in report['generation_updates'] if step<=update}|{update})
+            milestones.add(update)
+        if update%args.snapshot_interval==0 or stopping or update==args.updates:
+            names={id(p):name for name,p in model.named_parameters()}
+            snapshot_arguments=dict(directory=weights_output.parent/(weights_output.stem+'_resume'),
+                model=model,optimizer=optimizer,update=update,source_sha256=report['source_sha256'],extra=dict(
+                    report=report.copy(),config=config,scaler=scaler.state_dict(),base_lrs=base_lrs,warmup=warmup,
+                    training_generator=training_generator.get_state(),noise_generator=noise_generator.get_state(),
+                    torch_rng=torch.get_rng_state(),cuda_rng=torch.cuda.get_rng_state_all(),
+                    training_noise_prefix_sha256=noise_digest.hexdigest(),
+                    clipper_scale={names[key]:value for key,value in clipper._scale.items()},
+                    clipper_seen={names[key]:value for key,value in clipper._seen.items()}))
+            while True:
+                try:
+                    report['latest_training_snapshot']=save_snapshot(**snapshot_arguments)
+                    break
+                except Exception as error:
+                    report['checkpoint_error']=str(error);save_report(args.output,report)
+                    print('CHECKPOINT_FAILED_TRAINING_PAUSED',repr(error),flush=True)
+                    retry=args.output/'retry_snapshot.request.json'
+                    while not retry.exists():time.sleep(1)
+                    retry.unlink()
+            print('SNAPSHOT',update,report['latest_training_snapshot']['weights'],flush=True)
         if update%10 == 0 or update == 1:
             save_report(args.output,report); print('UPDATE',json.dumps(record),flush=True)
         if update in milestones:
-            generate=(update==args.updates or (args.model_profile=='original_anima' and update in (300,600)))
+            generate=(update==args.updates or ((args.model_profile=='original_anima' or args.bridge_legacy_scale!=1.) and update in (300,600)))
             evaluate(update,generate=generate and not args.smoke_no_generations)
+        if stopping:break
     report['train_elapsed_seconds'] = time.monotonic()-started
     report['matched_training_noise_sha256']=noise_digest.hexdigest() if args.matched_precision_noise else None
     report['optimizer_state_dtypes']={str(dtype):sum(value.numel() for state in optimizer.state.values()

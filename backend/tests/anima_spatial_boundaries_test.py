@@ -86,7 +86,8 @@ def test_native_grid_sigma_mask_and_gradients(old,new,rewired):
 
 @pytest.mark.parametrize("old_c,new_c",[(4,8),(8,4),(4,4)])
 @pytest.mark.parametrize("explicit_topology",[False,True])
-def test_native_teacher_calibration_and_coarse_training_encode(tmp_path,old_c,new_c,explicit_topology):
+@pytest.mark.parametrize("channel_policy",["auto","legacy"])
+def test_native_teacher_calibration_and_coarse_training_encode(tmp_path,old_c,new_c,explicit_topology,channel_policy):
     from types import SimpleNamespace
     import numpy as np
     from PIL import Image
@@ -114,7 +115,7 @@ def test_native_teacher_calibration_and_coarse_training_encode(tmp_path,old_c,ne
         [dict(id="s",stream="main",parent=None,start_block=1,end_block=2,
             down_factor=[2,2],**OPERATORS)],native_config(value)))
     trainer=SimpleNamespace(transformer=value,vae=teacher,
-        config={"vae_swap_token_policy":"target_native", "training_method":"full_finetune","vae_swap_calibration_samples":2,
+        config={"vae_swap_token_policy":"target_native", "vae_swap_channel_policy":channel_policy,"training_method":"full_finetune","vae_swap_calibration_samples":2,
             "vae_swap_calibration_resolution":128,"vae_swap_source":resolved.source},device="cpu",weight_dtype=torch.float32,
         vae_dtype=torch.float32,wiring=ANIMA_WIRING.replace(latent_channels=old_c),
         text_encoder=None,text_encoder_2=None,log_prefix="[SyntheticAnima]",is_anima=True,
@@ -170,7 +171,12 @@ def test_native_teacher_calibration_and_coarse_training_encode(tmp_path,old_c,ne
         padding_mask=torch.zeros(1,1,8,12),**noise_kwargs(value,torch.randn_like(latent)))
     assert output.shape==(1,new_c,1,8,12)
     output.square().mean().backward()
-    assert value.vae_latent_bridge.input.projection.weight.grad.abs().sum()>0
+    if channel_policy=="legacy":
+        assert value.vae_latent_bridge.input.projection.weight.grad.abs().sum()>0
+    else:
+        assert value.in_channels==value.out_channels==new_c
+        assert value.x_embedder.proj[1].weight.grad.abs().sum()>0
+        assert value.vae_latent_bridge.input_halo.grad.abs().sum()>0
     assert not hasattr(trainer,"_anima_vae_calibration_source")
     from core.models.anima.anima_pipeline_ops import (
         vae_encode_image,vae_decode_latents,prepare_style_reference,
@@ -199,7 +205,7 @@ def test_native_teacher_calibration_and_coarse_training_encode(tmp_path,old_c,ne
     assert vae_decode_latents(trainer.vae,sampled)[0].size==image.size
     from core.training.adapters.anima_adapter import AnimaFullParameterAdapter
     from core.models.anima import anima_loader
-    if new_c>old_c:
+    if new_c>old_c or channel_policy=="auto":
         before={k:v.clone() for k,v in value.state_dict().items()}
         trainer.unet_lr=2e-6
         trainer.config.update(vae_swap_io_lr_factor=5.,vae_swap_bridge_lr_factor=3.)
@@ -208,15 +214,18 @@ def test_native_teacher_calibration_and_coarse_training_encode(tmp_path,old_c,ne
         for key,tensor in before.items():
             assert torch.equal(value.state_dict()[key],tensor)
         embed,head=value.x_embedder.proj[1],value.final_layer.linear
-        # The split selects exactly the zero-initialized target-channel columns and rows.
-        assert embed.weight_fresh.shape[1]==head.weight_fresh.shape[0]==new_c*4
-        assert not embed.weight_fresh.any() and not head.weight_fresh.any()
-        assert embed.weight_kept.abs().sum(0).all() and head.weight_kept.abs().sum(1).all()
         assert groups["vae_swap_io"]["lr"]==pytest.approx(1e-5)
-        assert {id(p) for p in groups["vae_swap_io"]["params"]}=={id(embed.weight_fresh),id(head.weight_fresh)}
         assert groups["vae_swap_bridge"]["lr"]==pytest.approx(6e-6)
-        assert {id(p) for p in groups["vae_swap_bridge"]["params"]}=={
-            id(p) for p in value.vae_latent_bridge.parameters()}
+        if channel_policy=="legacy":
+            assert embed.weight_fresh.shape[1]==head.weight_fresh.shape[0]==new_c*4
+            assert not embed.weight_fresh.any() and not head.weight_fresh.any()
+            assert embed.weight_kept.abs().sum(0).all() and head.weight_kept.abs().sum(1).all()
+            assert {id(p) for p in groups["vae_swap_io"]["params"]}=={id(embed.weight_fresh),id(head.weight_fresh)}
+            assert {id(p) for p in groups["vae_swap_bridge"]["params"]}=={id(p) for p in value.vae_latent_bridge.parameters()}
+        else:
+            halos={id(value.vae_latent_bridge.input_halo),id(value.vae_latent_bridge.output_halo)}
+            assert {id(p) for p in groups["vae_swap_io"]["params"]}=={id(embed.weight),id(head.weight),*halos}
+            assert {id(p) for p in groups["vae_swap_bridge"]["params"]}=={id(p) for p in value.vae_latent_bridge.parameters()}-halos
     trainer.bundle_vae=True
     trainer.config["vae_swap_source"]=resolved.source
     path=AnimaFullParameterAdapter(trainer).write_checkpoint(7,0,tmp_path/"full.safetensors")
@@ -227,8 +236,8 @@ def test_native_teacher_calibration_and_coarse_training_encode(tmp_path,old_c,ne
             assert torch.equal(tensor,loaded_bf16.vae_latent_bridge.noise_alignment.state_dict()[key])
         del loaded_bf16
     assert restored.vae_latent_bridge.ready
-    assert restored.in_channels==(old_c+new_c if new_c>old_c else old_c)
-    assert (value.vae_latent_bridge.declaration.get("passthrough")=="full")==(new_c>old_c)
+    assert restored.in_channels==(new_c if channel_policy=="auto" else old_c+new_c if new_c>old_c else old_c)
+    assert (value.vae_latent_bridge.declaration.get("passthrough")=="full")==(new_c>old_c and channel_policy=="legacy")
     assert restored._residual_unet_spec==value._residual_unet_spec
     for key,tensor in value.state_dict().items():
         torch.testing.assert_close(restored.state_dict()[key],tensor,rtol=0,atol=0)
@@ -239,8 +248,8 @@ def test_native_teacher_calibration_and_coarse_training_encode(tmp_path,old_c,ne
     sharded=save_single_file_state(state,metadata,str(tmp_path/"sharded.safetensors"),max_shard_bytes=32768)
     restored_shards=anima_loader.load_anima_dit(str(sharded),dtype=torch.float32,latent_channels=new_c)
     assert restored_shards.vae_latent_bridge.ready
-    torch.testing.assert_close(restored_shards.vae_latent_bridge.input.projection.weight,
-        value.vae_latent_bridge.input.projection.weight)
+    for key,tensor in value.vae_latent_bridge.state_dict().items():
+        assert torch.equal(restored_shards.vae_latent_bridge.state_dict()[key],tensor)
     with patch.object(anima_loader,"discover_anima_components",return_value={"dit":str(path),"vae":None,"text_encoder":"stub"}), \
          patch.object(anima_loader,"load_qwen3_text_encoder",return_value=(torch.nn.Linear(2,2),object())), \
          patch.object(anima_loader,"load_t5_tokenizer",return_value=object()):
@@ -259,7 +268,7 @@ def test_native_teacher_calibration_and_coarse_training_encode(tmp_path,old_c,ne
         apply_latent_space(trainer,components["declared_vae"])
     assert trainer.wiring.latent_channels==new_c and trainer.wiring.vae_scale_factor==16
     assert not hasattr(trainer,"_anima_vae_calibration_source")
-    del state["net.vae_latent_bridge.input.projection.weight"]
+    del state["net.vae_latent_bridge."+("input_halo" if channel_policy=="auto" else "input.projection.weight")]
     invalid=save_single_file_state(state,metadata,str(tmp_path/"missing_bridge.safetensors"))
     with pytest.raises(ValueError,match="does not match"):
         anima_loader.load_anima_dit(str(invalid),dtype=torch.float32,latent_channels=new_c)

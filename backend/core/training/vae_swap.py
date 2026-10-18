@@ -45,12 +45,19 @@ def latent_alignment_pair(root):
 
 def initialization_mode(config, arch):
     from api.param_defaults import TRAINING_DEFAULTS
+    channels = config.get('vae_swap_channel_policy', TRAINING_DEFAULTS['vae_swap_channel_policy'])
+    if channels not in ('auto', 'target', 'legacy'):
+        raise ValueError('Unknown VAE swap channel policy')
+    if channels == 'target' and arch != 'anima':
+        raise ValueError('Explicit target-channel initialization currently requires the Anima image execution port')
     if arch not in VAE_SWAP_ALIGNMENT:
         raise ValueError(f"Architecture {arch!r} has no declared VAE swap alignment")
     alignment = VAE_SWAP_ALIGNMENT[arch]
     if alignment is None:
         raise ValueError(f"Architecture {arch!r} has no trainable codec path for VAE swap")
     mode = config.get("vae_swap_new_channel_init", TRAINING_DEFAULTS["vae_swap_new_channel_init"])
+    if channels == 'target' and mode == 'zero':
+        raise ValueError('Target-channel initialization requires paired spatial calibration')
     if alignment == "paired_temporal":
         if mode not in ("auto", "paired_temporal"):
             raise ValueError("ACE audio swap requires auto or paired_temporal initialization")

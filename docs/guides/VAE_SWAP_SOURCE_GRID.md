@@ -11,6 +11,12 @@ remain inspectable, but runtime codec facades refuse source-grid diffusion state
 they need an explicit conversion before training or generation. Saved native v1/v2
 artifacts keep their declared behavior. No run or checkpoint is silently migrated.
 
+An independent channel-layout option now selects native target-channel IO for
+fresh paired Anima swaps. It folds spatial projections without changing this
+diffusion-state or hidden-grid contract; see
+[VAE_SWAP_TARGET_CHANNEL_IO.md](../decisions/VAE_SWAP_TARGET_CHANNEL_IO.md).
+Other execution ports retain their established channel initialization under auto.
+
 ## Geometry and initialization
 
 Let S be the source codec scale times effective source patch, and T the target

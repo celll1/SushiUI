@@ -33,6 +33,8 @@ machine-local working material.
 | [docs/decisions/DIT_STRUCTURE_TRANSITIONS.md](../decisions/DIT_STRUCTURE_TRANSITIONS.md) | Mid-training token-grid/U-Net/flat transitions with shared DiT and named optimizer migration. |
 | [docs/audits/DIT_STRUCTURE_TRANSITION_20261018.md](../audits/DIT_STRUCTURE_TRANSITION_20261018.md) | Anima step102624 conversion matrix, short full-parameter continuation and common-port verification. |
 | [docs/guides/VAE_SWAP_SOURCE_GRID.md](VAE_SWAP_SOURCE_GRID.md) | Source-N/D VAE views across image/video/audio, output-preserving U-Net gates, refiner removal and new-port contracts. |
+| [docs/decisions/VAE_SWAP_TARGET_CHANNEL_IO.md](../decisions/VAE_SWAP_TARGET_CHANNEL_IO.md) | Native target-channel spatial initialization, Anima execution port, precision and optimizer contracts. |
+| [docs/audits/ANIMA_TARGET_CHANNEL_IO_20261019.md](../audits/ANIMA_TARGET_CHANNEL_IO_20261019.md) | Anima IO80-to-64 preservation and matched one-image learning control. |
 | [docs/decisions/VAE_SWAP_ORIGINAL_GRID_INITIALIZATION.md](../decisions/VAE_SWAP_ORIGINAL_GRID_INITIALIZATION.md) | Experimental original-grid VAE initialization, codec-map limitations and function-preserving Anima token lifting before U-Net optimization. |
 | [docs/audits/VAE_SWAP_CODEC_REFINEMENT_20261017.md](../audits/VAE_SWAP_CODEC_REFINEMENT_20261017.md) | Same-grid codec failure analysis, clean conversion vs generation controls, and GPU prediction/image parity for token lifting. |
 | [docs/audits/VAE_SWAP_LIFT_UNET_20261017.md](../audits/VAE_SWAP_LIFT_UNET_20261017.md) | Bilinear/position/depth ablations and prediction/image preservation with a parent-aligned, nearest-delta Anima U-Net probe. |

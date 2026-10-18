@@ -237,6 +237,7 @@ def _build_train_section(
         "sdxl_micro_conditioning": p.get("sdxl_micro_conditioning", True),
         "vae_swap_source": p.get("vae_swap_source", _TD["vae_swap_source"]),
         "vae_swap_token_policy": p.get("vae_swap_token_policy", _TD["vae_swap_token_policy"]),
+        "vae_swap_channel_policy": p.get("vae_swap_channel_policy", _TD["vae_swap_channel_policy"]),
         "vae_swap_new_channel_init": p.get("vae_swap_new_channel_init",
                                            _TD["vae_swap_new_channel_init"]),
         "vae_swap_calibration_samples": p.get("vae_swap_calibration_samples", _TD["vae_swap_calibration_samples"]),

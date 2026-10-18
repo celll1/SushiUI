@@ -15,12 +15,17 @@ def main():
     parser.add_argument('--experiment',type=Path,required=True)
     parser.add_argument('--companion',required=True)
     parser.add_argument('--output',type=Path,required=True)
+    parser.add_argument('--target-channel-arithmetic-revision',action='store_true',
+        help='Measure, rather than assert away, BF16 drift after target-channel precision guards changed')
+    parser.add_argument('--all-t2i',action='store_true')
     parser.add_argument('--execute',action='store_true')
     args=parser.parse_args()
     if not args.execute:
         print(json.dumps(vars(args),default=str,indent=2));return
     source=json.loads((args.experiment/'overfit.json').read_text(encoding='utf-8'))
     assert source['complete']
+    if args.target_channel_arithmetic_revision:
+        assert source.get('model_profile')=='target_swap'
     for path,expected in ((source['source_checkpoint'],source['source_sha256']),
                           (source['weights_overlay'],source['overlay_sha256'])):
         with Path(path).open('rb') as stream:
@@ -29,11 +34,15 @@ def main():
         previous=json.loads((args.output/'precision.json').read_text(encoding='utf-8'))
         assert previous['overlay_sha256']==source['overlay_sha256']
         assert previous['updates']==source['updates_completed'] and previous['source_step']==source['source_step']
-        assert previous['bf16_replay_bit_identical']
+        assert previous.get('target_channel_arithmetic_revision',False)==args.target_channel_arithmetic_revision
+        assert previous['bf16_replay_bit_identical'] or args.target_channel_arithmetic_revision
         stems=[f'{arm}_s{sigma:g}' for arm in ('bf16','fp32_quantized_boundary','full_fp32')
                for sigma in (.0625,.125,.25,.5,.75,.95)]+['full_fp32_t2i']
         assert all((args.output/(stem+extension)).is_file() for stem in stems for extension in ('.pt','.png'))
-        print('REUSE_VERIFIED',args.output,flush=True);return
+        complete_t2i=not args.all_t2i or all((args.output/(stem+extension)).is_file() for stem in
+            ('full_fp32_t2i_seed918273645_cfg1','full_fp32_t2i_seed611809507_cfg3.5') for extension in ('.pt','.png'))
+        if complete_t2i:
+            print('REUSE_VERIFIED',args.output,flush=True);return
     args.output.mkdir(parents=True,exist_ok=True)
     root=Path(__file__).resolve().parents[1]
     sys.path[:0]=[str(root),str(root/'backend')]
@@ -66,6 +75,11 @@ def main():
     report=dict(source_step=source['source_step'],updates=source['updates_completed'],
         overlay_sha256=source['overlay_sha256'],arms={},scope='Inference only: no FP32 training or optimizer updates',
         geometry=source['latent'],architecture=source['architecture'],vae=source['vae'])
+    report['target_channel_arithmetic_revision']=args.target_channel_arithmetic_revision
+    report['bf16_replay_bit_identical']=True
+    report['bf16_replay_difference']=[]
+    if args.target_channel_arithmetic_revision:
+        assert model.vae_latent_bridge.declaration.get('channel_io')=='target_channels_v1'
     @torch.no_grad()
     def forward(state,sigma,arm):
         dtype=torch.bfloat16 if arm=='bf16' else torch.float32
@@ -91,7 +105,11 @@ def main():
                     torch.save(result.cpu(),args.output/f'{arm}_s{sigma:g}.pt')
                     if arm=='bf16':
                         old=torch.load(args.experiment/f'u{source["updates_completed"]:05d}_single_s{sigma:g}.pt',weights_only=True)
-                        assert torch.equal(result.cpu(),old)
+                        identical=torch.equal(result.cpu(),old)
+                        report['bf16_replay_bit_identical'] &= identical
+                        report['bf16_replay_difference'].append(dict(sigma=sigma,
+                            clean_mse=float((result.cpu()-old).square().mean()),max_abs=float((result.cpu()-old).abs().max())))
+                        assert identical or args.target_channel_arithmetic_revision
             rows.append(dict(sigma=sigma,velocity_mse=sum(errors)/len(errors),errors=errors))
         report['arms'][arm]=rows
         print(arm,[(row['sigma'],round(row['velocity_mse'],6)) for row in rows],flush=True)
@@ -102,13 +120,19 @@ def main():
             torch.Generator(device='cuda').manual_seed(source['generation_seeds'][0]),'cuda',torch.float32,spectrum_params={})
     torch.save(value.cpu(),args.output/'full_fp32_t2i.pt')
     assert torch.isfinite(value).all()
+    if args.all_t2i:
+        for seed,cfg in ((918273645,1.),(611809507,3.5)):
+            with torch.no_grad(),patch.object(ops,'calculate_shift_anima',return_value=3.):
+                value=ops.sample_txt2img(model,AnimaFlowMatchScheduler(),context32,uncond32,1024,1024,40,cfg,
+                    torch.Generator(device='cuda').manual_seed(seed),'cuda',torch.float32,spectrum_params={})
+            assert torch.isfinite(value).all()
+            torch.save(value.cpu(),args.output/f'full_fp32_t2i_seed{seed}_cfg{cfg:g}.pt')
     model.cpu();gc.collect();torch.cuda.empty_cache();vae.cuda()
     with torch.no_grad():
         for path in args.output.glob('*.pt'):
             value=torch.load(path,weights_only=True,map_location='cpu').float().cuda()
             ops.vae_decode_latents(vae,value)[0].convert('RGB').save(path.with_suffix('.png'))
     report['peak_allocated_gib']=torch.cuda.max_memory_allocated()/2**30
-    report['bf16_replay_bit_identical']=True
     from PIL import Image,ImageDraw,ImageFont
     from examples.anima_training_sample_audit import image_metrics
     with Image.open(args.experiment/'vae_before.png') as reference, Image.open(args.output/'full_fp32_t2i.png') as generated:

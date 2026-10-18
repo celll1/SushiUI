@@ -72,8 +72,23 @@ def split_passthrough_io(model):
 
 
 def calibrate(trainer,datasets):
+    import torch
     from core.models.components.spatial_swap import calibrate_images
-    calibrate_images(trainer,datasets,model=trainer.transformer,pending_key="_anima_vae_calibration_source")
+    pending=hasattr(trainer,'_anima_vae_calibration_source')
+    if pending and getattr(trainer,'use_ema',False) and getattr(trainer,'_ema_step_counter',0)!=0:
+        raise ValueError('Fresh Anima codec calibration requires an unstarted EMA initializer')
+    @torch.no_grad()
+    def complete():
+        if not getattr(trainer,'use_ema',False):return
+        model=trainer.transformer
+        pair=model.vae_latent_bridge
+        changed={id(p) for p in pair.parameters()}
+        changed.update((id(model.x_embedder.proj[1].weight),id(model.final_layer.linear.weight)))
+        for name,param in trainer._ema_param_order:
+            if id(param) in changed:
+                shadow=trainer.ema_shadow[name]
+                shadow.copy_(param.detach().to(shadow))
+    calibrate_images(trainer,datasets,model=trainer.transformer,pending_key="_anima_vae_calibration_source",on_complete=complete)
 
 
 def noise_kwargs(model, noise):
@@ -90,7 +105,8 @@ def noise_kwargs(model, noise):
 def partition_noise_estimate(model, full, box, sigma):
     """A tile's noise estimate, cropped from the full canvas so it matches unpartitioned training."""
     pair=getattr(model,"vae_latent_bridge",None)
-    if (getattr(pair,"noise_alignment",None) is None or
+    if ((getattr(pair,"noise_alignment",None) is None and
+            getattr(pair, 'declaration', {}).get('channel_io') is None) or
             pair.declaration.get("noise_estimate") is None or box is None):
         return None
     if full is None:
@@ -104,6 +120,10 @@ def partition_noise_estimate(model, full, box, sigma):
 def map_image(model, value, *, sigma=None, output=False, noise=None, x_t=None, estimate=None):
     pair=getattr(model,"vae_latent_bridge",None)
     if pair is None:
+        return value
+    if pair.declaration.get('channel_io') == 'target_channels_v1':
+        if value.ndim != 5 or value.shape[1:3] != (pair.channels, 1):
+            raise ValueError('Target-channel projection requires the declared native image latent')
         return value
     if value.ndim!=5 or value.shape[2]!=1:
         raise ValueError("Anima spatial VAE swap requires a single image frame")

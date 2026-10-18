@@ -55,7 +55,11 @@ def artifact_metadata(model):
 
 def install(model, declaration):
     if declaration is not None:
-        model.add_module(NAME, SpatialAlignmentPair(declaration))
+        if declaration.get('channel_io') == 'target_channels_v1':
+            from core.models.anima.target_channel_io import AnimaTargetChannelIO
+            model.add_module(NAME, AnimaTargetChannelIO(declaration, model.model_channels, model.patch_spatial))
+        else:
+            model.add_module(NAME, SpatialAlignmentPair(declaration))
         if declaration.get('hidden_grid') is not None and hasattr(model, 'down_blocks') and hasattr(model, 'up_blocks'):
             from core.rewiring.parent_unet import install as install_parent_unet
             install_parent_unet(model, declaration['hidden_grid'])
@@ -109,6 +113,19 @@ def initialize_image_swap(trainer, resolved, *, handler, model, old_channels,
     source_patch = source_patch_size or isqrt(source_wiring.latent_io.pack_elems)
     declaration = align_declaration(declaration, trainer.config,
         source_patch=source_patch, target_patch=patch_size)
+    from api.param_defaults import TRAINING_DEFAULTS
+    channel_policy = trainer.config.get('vae_swap_channel_policy', TRAINING_DEFAULTS['vae_swap_channel_policy'])
+    if channel_policy not in ('auto', 'target', 'legacy'):
+        raise ValueError('Unknown VAE swap channel policy')
+    if channel_policy == 'target' and handler.name != 'anima':
+        raise ValueError('Explicit target-channel initialization currently requires the Anima image execution port')
+    direct = handler.name == 'anima' and channel_policy != 'legacy'
+    source_weights = None
+    if direct:
+        declaration = dict(declaration, channel_io='target_channels_v1')
+        declaration.pop('passthrough', None)
+        source_weights = (model.x_embedder.proj[1].weight.detach().float().cpu().clone(),
+                          model.final_layer.linear.weight.detach().float().cpu().clone())
     plan = SpatialSwapPlan.build(declaration, patch_size=patch_size)
     finish_topology = None
     if trainer.config.get("dit_rewiring_spec") is not None:
@@ -129,6 +146,10 @@ def initialize_image_swap(trainer, resolved, *, handler, model, old_channels,
         finish_topology(topology_config())
     install(model, declaration)
     getattr(model, NAME).to(dtype=trainer.weight_dtype)
+    if direct:
+        import weakref
+        pair = getattr(model, NAME)
+        pair._source_weights, pair._model_ref = source_weights, weakref.ref(model)
     setattr(trainer, pending_key, (old.to("cpu").requires_grad_(False).eval(), source_wiring))
     trainer.vae = NormalizedImageVAE(target, declaration)
     trainer.vae_identity = replace(resolved, state_dict=None)

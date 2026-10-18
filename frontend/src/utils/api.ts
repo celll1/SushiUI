@@ -7516,6 +7516,7 @@ export interface TrainingRunCreateRequest {
   // Candidates come from GET /training/vae-sources; full_finetune only.
   vae_swap_source?: string;
   vae_swap_token_policy?: "preserve_nd" | "target_native";
+  vae_swap_channel_policy?: "auto" | "target" | "legacy";
   vae_swap_new_channel_init?: "auto" | "zero" | "paired_spatial" | "paired_temporal";
   vae_swap_calibration_samples?: number;
   vae_swap_calibration_resolution?: 128 | 256 | 512 | 768 | 1024 | 1536;

@@ -29770,6 +29770,12 @@ components:
           default: preserve_nd
           example: preserve_nd
           description: Both policies diffuse in the replacement VAE native channel and W/H compression format. preserve_nd adjusts hidden tokens at the source stride while retaining native hidden widths; uniform parent copies preserve initialization where available. U-Net pooling uses its coarse path immediately; pooling independent tokens is approximate. target_native omits hidden-grid adjustment. New v3 source-grid diffusion states are disabled.
+        vae_swap_channel_policy:
+          type: string
+          enum: [auto, target, legacy]
+          default: auto
+          example: target
+          description: Fresh paired Anima swaps use target-channel input and output projections under auto or target, folding calibrated spatial maps and noise corrections into trainable target-width weights. The native target VAE channel count is used even when shrinking channels. legacy retains the previous boundary layout. Explicit target currently requires the Anima image execution port; other architectures retain their established initialization under auto. Saved checkpoints restore their declared layout without implicit conversion. This setting does not change the token policy or automatically modify an existing run.
         vae_swap_new_channel_init:
           type: 'string'
           enum: ['auto', 'zero', 'paired_spatial', 'paired_temporal']
@@ -29793,7 +29799,7 @@ components:
           maximum: 1000
           default: 10.0
           example: 10.0
-          description: Full fine-tune only, Anima full-passthrough spatial swaps. Multiplies the transformer learning rate for latent input columns and output rows that carry target codec channels. New latent IO rows and columns start at zero. Other architectures ignore this factor. Checkpoints keep the merged weight layout.
+          description: Full fine-tune only, Anima spatial swaps. For target-channel projections this multiplies the transformer learning rate for the complete native input/output projections and their spatial halos. For legacy full-passthrough swaps it applies only to fresh input columns and output rows; these start at zero. Other architectures ignore this factor. Checkpoints retain their declared layout.
         vae_swap_bridge_lr_factor:
           type: number
           exclusiveMinimum: true

@@ -167,6 +167,20 @@ def test_the_value_reaches_the_yaml_and_comes_back(tmp_path):
     assert restored["vae_swap_new_channel_init"] == TRAINING_DEFAULTS["vae_swap_new_channel_init"]
 
 
+@pytest.mark.parametrize('policy',['auto','target','legacy'])
+def test_channel_policy_survives_request_yaml_and_restore(tmp_path,policy):
+    import yaml
+    from api.routes import TrainingRunCreateRequest,_extract_request_params_from_yaml
+    from core.training.training_config import TrainingConfigGenerator
+    request=TrainingRunCreateRequest(training_method='full_finetune',base_model_path='model.safetensors',
+        total_steps=1,vae_swap_channel_policy=policy)
+    text=TrainingConfigGenerator.generate_full_finetune_config(request.model_dump(),run_name='channels',
+        base_model_path='model.safetensors',output_dir=str(tmp_path),dataset_path=str(tmp_path))
+    process=yaml.safe_load(text)['config']['process'][0]
+    assert process['train']['vae_swap_channel_policy']==policy
+    assert _extract_request_params_from_yaml(process,'full_finetune')['vae_swap_channel_policy']==policy
+
+
 # ---------------------------------------------------------------------------
 # 3. The VAE keys the latents, not the namespace the text embeddings share
 # ---------------------------------------------------------------------------

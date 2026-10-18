@@ -88,8 +88,10 @@ class ImageCodecContract:
 
 
 def backbone_width(declaration):
-    """Internal latent width: "full" passthrough appends every target channel after the source channels."""
+    """Resolve target-channel IO or the retained legacy boundary width."""
     old, new = declaration["old_channels"], declaration["new_channels"]
+    if declaration.get('channel_io') == 'target_channels_v1':
+        return new
     return old + new if declaration.get("passthrough") == "full" else max(old, new)
 
 
@@ -119,6 +121,15 @@ def validate_declaration(value):
     expected_policy = 'source_grid_v1' if value['version'] == 3 else 'target_native'
     if value.get("token_policy") != expected_policy:
         raise ValueError("VAE alignment token policy disagrees with its version")
+    if value.get('channel_io') not in (None, 'target_channels_v1'):
+        raise ValueError('Unknown target-channel projection format')
+    if value.get('channel_io') is not None and (value.get('grid_transport') is not None or value.get('patch_noise') is not None):
+        raise ValueError('Target-channel projections require native image codec grids')
+    if value.get('channel_io') is not None and value.get('passthrough') is not None:
+        raise ValueError('Target-channel projections cannot append legacy latent channels')
+    if value.get('channel_io') is not None and value.get('noise_policy') is not None and (
+            value.get('noise_estimate') != NOISE_ESTIMATE or value.get('noise_output') != NOISE_OUTPUT_ESTIMATE):
+        raise ValueError('Target-channel noise corrections require estimated input and output noise')
     stride=value.get('source_token_stride')
     if stride is not None and (type(stride) is not int or stride<1 or stride%value.get('old_scale',1)):
         raise ValueError('Source token stride must match the original codec scale')
@@ -469,7 +480,7 @@ class PairedSpatialCalibration:
         d = alignment.declaration
         # Fitted scratch kernels must not advance the training RNG.
         with torch.random.fork_rng(devices=[]):
-            pack = alignment.input.source_pack
+            pack = alignment.input.source_pack if hasattr(alignment, 'input') else 1
             self.incoming = SpatialLatentBridge(d["new_channels"], d["old_channels"], source_pack=pack, target_pack=pack)
             self.outgoing = SpatialLatentBridge(d["old_channels"], d["new_channels"], source_pack=pack, target_pack=pack)
         self.input_fit = SpatialBridgeCalibrator(self.incoming, ridge=ridge)

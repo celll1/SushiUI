@@ -107,7 +107,9 @@ def main():
     parser.add_argument('--compute-precision',choices=('fp32','fp16','bf16'),default='bf16')
     parser.add_argument('--matched-precision-noise',action='store_true')
     parser.add_argument('--optimizer-state-bits',type=int,choices=(8,32),default=8)
-    parser.add_argument('--model-profile',choices=('pinned_swap','original_anima'),default='pinned_swap')
+    parser.add_argument('--model-profile',choices=('pinned_swap','original_anima','target_swap','native_random'),default='pinned_swap')
+    parser.add_argument('--random-init-seed',type=int,default=373912)
+    parser.add_argument('--evaluation-precision',choices=('fp32','bf16'),default='bf16')
     parser.add_argument('--expected-source-sha256')
     parser.add_argument('--smoke-no-generations',action='store_true')
     parser.add_argument('--snapshot-interval',type=int,default=300)
@@ -131,6 +133,13 @@ def main():
         raise ValueError('Gain control requires the pinned swap profile')
     if args.model_profile=='original_anima' and (args.token_policy!='target_native' or not args.expected_source_sha256):
         raise ValueError('Original Anima requires its pinned source SHA256 and native token policy')
+    if args.model_profile=='target_swap' and (args.token_policy!='target_native' or not args.expected_source_sha256):
+        raise ValueError('Target-channel control requires its converted source SHA256 and native token policy')
+    if args.model_profile=='native_random' and (args.token_policy!='target_native' or args.initial_overlay is not None):
+        raise ValueError('Random native control requires a fresh native-token model')
+    if args.model_profile=='native_random' and (
+            args.weight_precision,args.compute_precision,args.optimizer_state_bits,args.evaluation_precision)!=('fp32','fp32',32,'fp32'):
+        raise ValueError('The native random architecture control requires FP32 weights, compute, optimizer state and evaluation')
     if args.weight_precision=='bf16' and args.compute_precision!='bf16':
         raise ValueError('This precision control supports BF16 storage only with BF16 compute')
     if (args.weight_precision,args.compute_precision)!=('fp32','bf16') and not args.matched_precision_noise:
@@ -160,6 +169,7 @@ def main():
     from PIL import Image
     import torch
     import bitsandbytes as bnb
+    from contextlib import nullcontext
     from safetensors.torch import save_file
     from core.attention import AttentionMode
     from core.models.anima.anima_attention import set_attention_backend
@@ -202,10 +212,10 @@ def main():
     report['model_profile']=args.model_profile
     report['source_label']='run184 step129000'
     sample_updates={0,args.updates}
-    if args.model_profile=='original_anima' or args.bridge_legacy_scale!=1.:
-        sample_updates.update(step for step in (300,600) if step<=args.updates)
+    if args.model_profile in ('original_anima','target_swap','native_random') or args.bridge_legacy_scale!=1.:
+        sample_updates.update(step for step in (300,600,1000,2000) if step<=args.updates)
     report['generation_updates']=[] if args.smoke_no_generations else sorted(sample_updates)
-    channels,latent_side=(64,64) if args.model_profile=='pinned_swap' else (16,128)
+    channels,latent_side=(16,128) if args.model_profile=='original_anima' else (64,64)
     if args.model_profile=='original_anima':
         report.update(source_step=0,source_label='Original Anima pretrained base, no VAE swap',
             latent=[1,channels,1,latent_side,latent_side],N=4096,
@@ -218,9 +228,13 @@ def main():
         scaler=args.compute_precision=='fp16',matched_noise=args.matched_precision_noise,
         evaluation='All arms: FP32 stored weights, BF16 forward; FP32 state/CFG/Euler/VAE; TF32 OFF')
     report['precision']=f'{args.weight_precision} weights / {args.compute_precision} training; common BF16 evaluation'
+    report['evaluation_precision']=args.evaluation_precision
+    if args.evaluation_precision=='fp32':
+        report['precision']=f'{args.weight_precision} weights / {args.compute_precision} training; FP32 evaluation'
+        report['training_precision']['evaluation']='FP32 weights, forward, state, time, CFG, Euler and VAE; TF32 OFF'
     report['optimizer']=f'fresh AdamW{args.optimizer_state_bits}bit; source optimizer is not modified or imported'
     report['attempts_skipped']=[]
-    expected_source=(args.expected_source_sha256 if args.model_profile=='original_anima' else
+    expected_source=(args.expected_source_sha256 if args.model_profile in ('original_anima','target_swap') else
                      'e142f88294db794c5e5422cbd7c12fe7f475c0cb881396b43f44810bbb7298ca')
     if report['source_sha256'] != expected_source:
         raise ValueError('The source checkpoint does not match the pinned experiment profile')
@@ -235,6 +249,22 @@ def main():
     if args.model_profile=='pinned_swap':
         assert model.vae_latent_bridge.declaration['passthrough'] == 'full'
         assert model.vae_latent_bridge.declaration['token_policy'] == 'target_native'
+    elif args.model_profile=='target_swap':
+        assert model.vae_latent_bridge.declaration['channel_io']=='target_channels_v1'
+        assert model.in_channels==model.out_channels==model.vae_latent_bridge.declaration['new_channels']
+        report['architecture']='Anima target64 direct IO with spatial halos / flat ssDiT28 / patch2 / N1024 D2048'
+    elif args.model_profile=='native_random':
+        from examples.anima_random_native_control import initialize,fingerprint
+        model=initialize(model,64,args.random_init_seed).float().eval().requires_grad_(False)
+        components['transformer']=model
+        report.update(source_step=0,source_label='Random image DiT; inherited frozen text conditioner only',
+            architecture='Anima random native IO64 / flat ssDiT28 / patch2 / N1024 D2048',
+            topology='Native Qwen2.1 codec; no old16 branch, spatial bridge, noise correction, U-Net or refiner',
+            random_init_seed=args.random_init_seed,
+            initialization='Fresh Anima constructor and native init_weights; no source image-DiT tensor copied',
+            frozen_conditioner='Qwen TE and inherited Anima llm_adapter; no image features')
+        report['frozen_conditioner_sha256_before']=fingerprint(model.llm_adapter)
+        report['sampling_codec_contract']='Pinned native W/H scale16 and channels64, without installing a computational bridge'
     else:assert getattr(model,'vae_latent_bridge',None) is None
     encoder.cuda().eval().requires_grad_(False)
     with torch.no_grad():
@@ -277,8 +307,11 @@ def main():
     report['pixel_max_abs_error'] = 0.
     vae.cpu(); gc.collect(); torch.cuda.empty_cache()
     model.requires_grad_(True)
+    if args.model_profile=='native_random':model.llm_adapter.requires_grad_(False)
     trainer.transformer = model
     groups = AnimaFullParameterAdapter(trainer).arch_param_groups()
+    if args.model_profile=='native_random':
+        assert not {id(p) for p in model.llm_adapter.parameters()} & {id(p) for g in groups for p in g['params']}
     if args.initial_overlay is not None:
         from safetensors import safe_open
         from safetensors.torch import load_file
@@ -313,6 +346,7 @@ def main():
     context, uncond = contexts
     def forward(state, sigma, *, fp32=False):
         from contextlib import nullcontext
+        fp32=fp32 or args.evaluation_precision=='fp32'
         dtype=torch.float32 if fp32 else torch.bfloat16
         with (nullcontext() if fp32 else torch.autocast('cuda',dtype=torch.bfloat16)):
             return model(x=state[:, :, None].to(dtype),
@@ -424,17 +458,25 @@ def main():
         if generate:
             generated=[]
             for seed,cfg in [(seed,1.) for seed in GENERATION_SEEDS]+[(GENERATION_SEEDS[0],3.5)]:
-                with patch.object(ops,'calculate_shift_anima',return_value=3.),torch.autocast('cuda',dtype=torch.bfloat16):
-                    value = ops.sample_txt2img(model,AnimaFlowMatchScheduler(),context,uncond,
+                generation_dtype=torch.float32 if args.evaluation_precision=='fp32' else torch.bfloat16
+                c={key:value.to(generation_dtype) if value.is_floating_point() else value for key,value in context.items()}
+                u={key:value.to(generation_dtype) if value.is_floating_point() else value for key,value in uncond.items()}
+                geometry=(patch('core.models.anima.vae_alignment.latent_geometry',return_value=(16,64))
+                    if args.model_profile=='native_random' else nullcontext())
+                with geometry,patch.object(ops,'calculate_shift_anima',return_value=3.),torch.autocast('cuda',dtype=torch.bfloat16,enabled=generation_dtype==torch.bfloat16):
+                    value = ops.sample_txt2img(model,AnimaFlowMatchScheduler(),c,u,
                         1024,1024,40,cfg,torch.Generator(device='cuda').manual_seed(seed),
-                        'cuda',torch.bfloat16,spectrum_params={})
+                        'cuda',generation_dtype,spectrum_params={})
                 assert torch.isfinite(value).all()
+                if args.model_profile=='native_random':assert value.shape==(1,64,1,64,64)
                 stem = f'u{update:05d}_t2i_seed{seed}_cfg{cfg:g}'
                 torch.save(value.cpu(),args.output/(stem+'.pt'))
                 generated.append(stem)
                 report['generations'][stem] = dict(update=update,seed=seed,cfg=cfg,steps=40,shift=3.)
-            if args.model_profile=='original_anima' or args.bridge_legacy_scale!=1.:
+            if args.model_profile in ('original_anima','native_random') or args.bridge_legacy_scale!=1.:
                 vae.cuda()
+                if args.model_profile=='native_random':
+                    generated=[path.stem for path in sorted(args.output.glob(f'u{update:05d}*.pt'))]
                 for stem in generated:
                     value=torch.load(args.output/(stem+'.pt'),map_location='cpu',weights_only=True).float().cuda()
                     ops.vae_decode_latents(vae,value)[0].convert('RGB').save(args.output/(stem+'.png'))
@@ -501,6 +543,7 @@ def main():
     noise_digest=hashlib.sha256()
     started = time.monotonic()
     milestones = {100,300,600,args.updates}
+    if args.model_profile=='native_random':milestones.update(step for step in (1000,2000) if step<=args.updates)
     for update in range(1,args.updates+1):
         multiplier = min((update-1)/warmup,1.) if warmup else 1.
         for group,base_lr in zip(optimizer.param_groups,base_lrs):
@@ -533,7 +576,7 @@ def main():
             if args.lr_control_baseline is not None:
                 assert float(prediction_loss)==lr_control['training'][0]['velocity_mse']
                 report['lr_control_first_training_loss_bit_identical']=True
-            report['gradient_coverage_first_update'] = active/sum(p.numel() for p in model.parameters())
+            report['gradient_coverage_first_update'] = active/sum(p.numel() for p in model.parameters() if p.requires_grad)
             assert report['gradient_coverage_first_update'] > .99
             if args.token_policy=='preserve_nd':
                 report['lift_gradient_norms_first_update']={name:float(p.grad.float().norm())
@@ -585,7 +628,7 @@ def main():
         if update%10 == 0 or update == 1:
             save_report(args.output,report); print('UPDATE',json.dumps(record),flush=True)
         if update in milestones:
-            generate=(update==args.updates or ((args.model_profile=='original_anima' or args.bridge_legacy_scale!=1.) and update in (300,600)))
+            generate=(update==args.updates or ((args.model_profile in ('original_anima','target_swap','native_random') or args.bridge_legacy_scale!=1.) and update in (300,600,1000,2000)))
             evaluate(update,generate=generate and not args.smoke_no_generations)
         if stopping:break
     report['train_elapsed_seconds'] = time.monotonic()-started
@@ -603,6 +646,9 @@ def main():
         assert report['clipping']==lr_control['clipping']
         report['lr_control_sigma_lr_schedule_and_clip_identical']=True
     del optimizer; model.cpu(); gc.collect(); torch.cuda.empty_cache()
+    if args.model_profile=='native_random':
+        report['frozen_conditioner_sha256_after']=fingerprint(model.llm_adapter)
+        assert report['frozen_conditioner_sha256_after']==report['frozen_conditioner_sha256_before']
     state={name:value.detach().contiguous() for name,value in model.state_dict().items()}
     metadata={'source_sha256':report['source_sha256'],'updates':str(args.initial_updates+args.updates),
               'format':'DiT-only experimental overlay, not standalone combined checkpoint',

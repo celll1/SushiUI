@@ -34,7 +34,8 @@ def test_legacy_patch_noise_is_not_a_trainable_x_t_only_contract():
                                       'nd_unet', 'nd_sdxl', 'nd_shared_unet'])
 @pytest.mark.parametrize('checkpointing', [False, True])
 @pytest.mark.parametrize('dtype', [torch.float32, torch.bfloat16])
-def test_real_training_prediction_is_independent_of_clean_target_decomposition(structure, checkpointing, dtype):
+@pytest.mark.parametrize('channel_layout', ['legacy', 'target'])
+def test_real_training_prediction_is_independent_of_clean_target_decomposition(structure, checkpointing, dtype, channel_layout):
     with patch.object(torch.cuda, 'get_device_capability', return_value=(8, 9)), \
             patch.object(torch.cuda, '_lazy_init'), patch.object(torch._C, '_cuda_init'):
         from core.models.anima.anima_models import Anima
@@ -49,6 +50,9 @@ def test_real_training_prediction_is_independent_of_clean_target_decomposition(s
             model_channels=24, num_blocks=6, num_heads=2, mlp_ratio=1., crossattn_emb_channels=12,
             use_adaln_lora=True, adaln_lora_dim=8, use_llm_adapter=False)
         model.vae_latent_bridge = _estimated_pair(2, 4)
+        if channel_layout == 'target':
+            from core.models.anima.target_channel_io import fuse
+            fuse(model,model.vae_latent_bridge)
         if structure != 'flat':
             regions = [] if structure == 'nd_flat' else [dict(id='middle', stream='main', parent=None,
                 start_block=1, end_block=5, down_factor=[2, 2],

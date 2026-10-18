@@ -88,9 +88,16 @@ def prepare_decisions(state,depth,count,device):
     return ratio
 
 
+def training_body_active(model):
+    # Refiner-only training freezes/evaluates the DiT but still uses its depth plan.
+    module=getattr(model,'latent_detail_refiner',None)
+    return model.training or (module is not None and module.training
+        and getattr(model,'local_refiner_training_mode',None)=='refiner_only')
+
+
 def partition_state(model,height,width,device):
     state=_ACTIVE.get()
-    if state is None or state['model'] is not model or not model.training:return None
+    if state is None or state['model'] is not model or not training_body_active(model):return None
     copied=dict(state,drop=None,eligible=None,indices=None,count=None)
     if not copied['folded'] or not any(copied['folded']):prepare_decisions(copied,len(model.layers),height*width,device)
     return copied
@@ -105,7 +112,7 @@ def partition_context(state):
 
 def run(model, value, rope, modulation, height, width, *, sample, skip_layers, layer_kwargs):
     state = _ACTIVE.get()
-    if state is None or state['model'] is not model or not model.training:
+    if state is None or state['model'] is not model or not training_body_active(model):
         return None
     if skip_layers or layer_kwargs:
         raise ValueError('MOSS training depth transforms cannot share guidance/attention overrides')

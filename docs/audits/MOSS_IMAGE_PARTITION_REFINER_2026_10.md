@@ -80,3 +80,5 @@ untouched; all 39 checked SSOT/API/OpenAPI defaults agree, with no default chang
 The census remains 406 top-level defaults /446 nested-inclusive rows.
 
 Follow-up: native flat partition/depth composition is now CPU-audited separately in [MOSS_IMAGE_PARTITION_DEPTH_2026_10.md](MOSS_IMAGE_PARTITION_DEPTH_2026_10.md). U-Net/refiner depth transforms and partition Block Swap remain required work. The measurements above are unchanged.
+
+Follow-up: Full local refiners now compose with native flat depth plans in all update modes; see [the refiner/depth audit](MOSS_IMAGE_REFINER_DEPTH_2026_10.md). Earlier results above retain their original acceptance scope.

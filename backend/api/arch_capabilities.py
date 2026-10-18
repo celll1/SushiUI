@@ -1398,7 +1398,7 @@ _add_training_feature_unsupported("moss_image", "latent_refiner",
     "MOSS local refiner requires full-fine-tune ownership and a bundled compatible codec",
     methods=["lora", "relora", "controlnet"])
 _add_training_feature_advisory("moss_image", "latent_refiner", "experimental",
-    "Resident floating Full FT; bundle_vae=true. Supports leak-free target-native codec swaps, restored-grid U-Net/parent/hybrid, all update modes and boundary width/removal changes. Codec/topology are immutable while equipped; partition training with optional global summaries applies the refiner across the whole canvas. NAG previews/generation and pixel REPA in joint/base_only mode are supported; refiner_only REPA is refused. Legacy source-grid views, block swap, routing and reuse caches remain refused; quality acceptance is pending.",
+    "Resident floating Full FT; bundle_vae=true. Supports leak-free target-native codec swaps, restored-grid U-Net/parent/hybrid, all update modes and boundary width/removal changes. Codec/topology are immutable while equipped; partition training with optional global summaries applies the refiner across the whole canvas. NAG previews/generation and pixel REPA in joint/base_only mode are supported; refiner_only REPA is refused. Native flat TREAD, stochastic depth and folded BlockSkip compose with all refiner modes, full-frame or partitioned; refiner_only retains its depth plan with a frozen/evaluated DiT. Legacy source-grid views, U-Net depth composition, block swap and reuse caches remain refused; quality acceptance is pending.",
     methods=["full_finetune"])
 for _a in sorted(TRAINING_DECLARED_ARCHS - {"sensenova"}):
     _add_training_feature_unsupported(

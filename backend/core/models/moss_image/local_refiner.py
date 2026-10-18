@@ -88,7 +88,6 @@ def install_from_metadata(model, metadata, codec, *, state_dict, quant_layers=()
 def validate_execution(model, *, skip_layers=None, control=None, nag=None):
     from core.adapters import is_adapter_covered, count_quantized_linears
     from .inference_cache import _ACTIVE as inference_cache
-    from .training_depth import _ACTIVE as training_depth
     cache = inference_cache.get()
     module = getattr(model, MODULE_NAME, None)
     codec = getattr(model, '_moss_refiner_codec', None)
@@ -108,7 +107,7 @@ def validate_execution(model, *, skip_layers=None, control=None, nag=None):
             or control is not None
             or getattr(model,'latent_detail_refiner',None) is not None and model.latent_detail_refiner.spec.feature_tap != feature_tap(getattr(model,'_residual_unet_spec',None))
             or getattr(model, "_layer_offload_conductor", None) is not None
-            or hasattr(model, "_orig_mod") or training_depth.get() is not None
+            or hasattr(model, "_orig_mod")
             or cache is not None and cache.model is model
             or count_quantized_linears(model) and (torch.is_grad_enabled() or model.training
                 or getattr(model,'_moss_dit_execution',None) is None)
@@ -275,10 +274,11 @@ def validate_options(config):
     if not resolve_bundle_vae(config.get('bundle_vae', defaults['bundle_vae']), 'moss_image'):
         raise ValueError('MOSS local refiner requires bundle_vae=true')
     validate_repa_mode(config,config.get('latent_refiner_training_mode',defaults['latent_refiner_training_mode']))
-    for key in ('tread_enable','blockskip_enable','fbcache_enable','spectrum_enable'):
+    from .training_depth import validate as validate_depth
+    validate_depth(config)
+    for key in ('fbcache_enable','spectrum_enable'):
         if config.get(key):raise ValueError(f'MOSS local refiner does not support {key}')
-    if (config.get('block_skip_rate',defaults['block_skip_rate']) > 0
-            or config.get('blocks_to_swap',defaults['blocks_to_swap']) > 0
+    if (config.get('blocks_to_swap',defaults['blocks_to_swap']) > 0
             or config.get('torch_compile',defaults['torch_compile']) != 'off'
             or config.get('loras') or config.get('controlnets') or config.get('fp8_base_dtype')):
         raise ValueError('MOSS local refiner requires native resident floating execution')

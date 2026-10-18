@@ -3491,3 +3491,8 @@ MOSS native outpaint Control supports all twelve existing crop/anchor/mask/feath
 MOSS Full local refiners now accept NAG previews/generation and pixel REPA in joint/base_only mode. Refiner-only REPA is rejected because the tapped backbone cannot train the refiner. Shared LoRA/Full/ReLoRA/Control dispatch now passes target pixels to the loss and actual projector updates are verified; a REPA runtime marker rejects exact continuation of affected older states. See [the pixel transport/combination audit](../audits/MOSS_IMAGE_REFINER_REPA_NAG_2026_10.md).
 
 MOSS calibrated target-native codecs now support complete-coverage partition training and global summaries in Full/LoRA/FP32 ReLoRA/Control. Input mapping and Wiener estimation retain the full external canvas; output halos cover codec/parent/hybrid context, and Control uses the actual external pixel stride. Codec-bound payloads identify the saved alignment tensors before dtype conversion, preserving FP32/BF16 source identity. Independent gradients, all-method native/ConvRot continuation/generation, BF16, finer codecs and REPA are CPU verified. Local refiner/depth/Block Swap combinations with partitions and official GPU acceptance remain pending. See [the codec partition audit](../audits/MOSS_IMAGE_CODEC_PARTITION_2026_10.md).
+
+MOSS Full local refiners compose with native flat TREAD, stochastic depth and
+folded BlockSkip in all three update modes, full-frame or partitioned. Evaluated
+frozen DiT execution in refiner_only retains the training plan; inference does
+not install one. See [the refiner/depth CPU audit](../audits/MOSS_IMAGE_REFINER_DEPTH_2026_10.md).

@@ -417,5 +417,18 @@ test('MOSS native flat partition depth controls survive presets and requests',()
  }
  const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
  assert.ok(form.includes('Native flat grids support TREAD, stochastic depth and folded BlockSkip with per-tile replay plans'));
- assert.ok(form.includes('Depth transforms remain unavailable with U-Net or local refiner.'));
+ assert.ok(form.includes('Depth transforms remain unavailable with U-Net.'));
+});
+
+
+test('MOSS Full refiner/depth modes retain request and preset transport',()=>{
+ for(const mode of ['joint','refiner_only','base_only']){
+  const input={latent_refiner:'attach',latent_refiner_width:6,latent_refiner_training_mode:mode,
+   tread_enable:true,tread_drop_ratio:.5,tread_start_block:0,tread_end_block:2,dit_partition_training_enabled:true};
+  for(const convert of [params.presetConfigToParams,params.passThroughParams]){
+   const output=convert(input);for(const [key,value] of Object.entries(input))assert.equal(output[key],value);
+  }
+ }
+ const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+ assert.ok(form.includes('Full local refiners support flat-grid depth plans in all three update modes'));
 });

@@ -59,3 +59,5 @@ Python files pass `-m py_compile`; all three changed production modules and API
 routes import with CUDA untouched. All 49 checked SSOT/API/OpenAPI defaults agree;
 no defaults changed. The option inventory remains 406 top-level defaults / 446
 rows; pending option cross-products are not promoted by these results.
+
+Follow-up: Full local refiners now compose with native flat depth plans in all update modes; see [the refiner/depth audit](MOSS_IMAGE_REFINER_DEPTH_2026_10.md). Earlier results above retain their original acceptance scope.

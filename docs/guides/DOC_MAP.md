@@ -274,3 +274,5 @@ and must not be referenced as current contracts.
 - [MOSS online collector RNG](../audits/MOSS_IMAGE_ONLINE_RNG_2026_10.md): private query sampling, real-worker CPU continuation, drawn-seed strict signature restoration and versioned checkpoint compatibility.
 
 - `docs/audits/MOSS_IMAGE_DYNAMIC_CROP_2026_10.md`: MOSS Control encode-time random crop geometry and buffered continuation.
+
+- `docs/audits/MOSS_IMAGE_ORDINARY_CONTROL_FIT_2026_10.md`: ordinary/priority MOSS Control center/random crop and standalone runtime continuation.

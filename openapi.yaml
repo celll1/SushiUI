@@ -29187,6 +29187,14 @@ components:
         bucket_strategy:
           type: 'string'
           default: 'resize'
+          description: >-
+            Pixel fitting: resize, center crop (crop), or encode-time random_crop.
+            MOSS native Control accepts all three for ordinary and priority training
+            with immediate/windowed latent encoding. Paired/generated conditions and
+            outpaint known pixels share target geometry; random crops save exact
+            resized-canvas coordinates with latent windows. Dynamic pre_generate
+            conditions cache on demand after encoding. Epoch crop augmentation
+            requires resize; disk latent caching remains refused for MOSS Control.
         multi_resolution_mode:
           type: 'string'
           default: 'max'

@@ -584,7 +584,7 @@ for _param,_value in (('weight_dtype','fp32'),('training_dtype','fp32'),('lora_d
 _add_training_required_value('moss_image','controlnet_type','lllite',
     'MOSS uses its native image-token Control module',methods=['controlnet'])
 _add_training_required_value('moss_image','bucket_strategy',TRAINING_DEFAULTS['bucket_strategy'],
-    'MOSS Control uses resize, aligned epoch crops, or center/random crop within journaled ordinary online concept plans; other crop combinations refuse in preflight',
+    'MOSS Control uses resize, aligned epoch crops, or ordinary center/random crop with on-the-fly latents; random-crop geometry follows latent windows through continuation',
     methods=['controlnet'],values=['resize','crop','random_crop'])
 _add_training_required_value('moss_image','conditioning_mode',TRAINING_DEFAULTS['conditioning_mode'],
     'MOSS Control accepts paired RGB or native crop-mask outpaint conditioning',methods=['controlnet'],

@@ -109,5 +109,5 @@ def test_published_control_constraints_preserve_recorded_crop_choices():
     values=training_required_values('moss_image','controlnet')
     assert values['bucket_strategy']['values']==['resize','crop','random_crop']
     assert 'crop_augment_enable' not in values
-    assert 'journaled' in values['bucket_strategy']['reason']
+    assert 'latent windows' in values['bucket_strategy']['reason']
     assert 'bucket_strategy' not in training_required_values('moss_image','lora')

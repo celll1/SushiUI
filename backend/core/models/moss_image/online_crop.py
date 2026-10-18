@@ -222,8 +222,7 @@ def prepare_epoch(trainer,batches,datasets,epoch):
 def control_pixel_fit(config):
     strategy=config.get('bucket_strategy',D['bucket_strategy'])
     if strategy=='resize':return True
-    active=policy(config)
-    return strategy in ('crop','random_crop') and bool(active and active.get('geometry'))
+    return strategy in ('crop','random_crop') and not config.get('crop_augment_enable',D['crop_augment_enable'])
 
 
 def validate(config,method):

@@ -41,6 +41,10 @@ class MossImageArchHandler(ArchHandler):
         if collector is not None:value=dict(value or {},online_collector_rng=collector)
         online=online_policy(config)
         if online is not None:value=dict(value or {},online_crop=online)
+        else:
+            from core.models.moss_image.dynamic_crop import control_recipe
+            pixels=control_recipe(trainer)
+            if pixels is not None:value=dict(value or {},control_pixel_fit=pixels)
         resolution=getattr(trainer,'_moss_concept_resolution',None)
         if resolution is not None:value=dict(value or {},concept_resolution_curriculum=resolution.contract)
         priority=getattr(trainer,'_moss_control_priority',None)
@@ -128,11 +132,18 @@ class MossImageArchHandler(ArchHandler):
         return value
 
     def capture_training_runtime_extra(self,trainer,step):
-        from core.models.moss_image.online_crop import snapshot
+        from core.models.moss_image.online_crop import snapshot,policy
+        if policy(trainer.config) is None:
+            from core.models.moss_image.dynamic_crop import standalone_snapshot
+            return standalone_snapshot(trainer)
         return snapshot(trainer,step)
 
     def validate_training_runtime_extra(self,trainer,state):
-        from core.models.moss_image.online_crop import queue
+        from core.models.moss_image.online_crop import queue,policy
+        if policy(trainer.config) is None:
+            from core.models.moss_image.dynamic_crop import standalone_queue
+            standalone_queue(trainer,state)
+            return
         queue(trainer,state)
 
     def validate_training_runtime_recipe(self,trainer,saved,current):

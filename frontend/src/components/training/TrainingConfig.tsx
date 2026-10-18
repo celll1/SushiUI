@@ -510,10 +510,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const usePinnedMemory = params.use_pinned_memory ?? false;
   const senseNovaBlockSwap = isSenseNovaModel(baseModelPath);
   const isMossImageModel = getModelArchitecture(baseModelPath) === "moss_image";
-  const mossRecordedCropFit = isMossImageModel && (bucketStrategy === "crop" || bucketStrategy === "random_crop")
-    && params.danbooru_aug_enable === true && conceptOrder?.enabled === true
+  const mossOrdinaryCropFit = isMossImageModel && (bucketStrategy === "crop" || bucketStrategy === "random_crop")
     && cropSettings?.crop_augment_enable === false;
-  const outpaintGeometryAligned = mossRecordedCropFit
+  const outpaintGeometryAligned = mossOrdinaryCropFit
     || (bucketStrategy === "resize" && (isMossImageModel || !params.crop_augment_enable));
   const controlTextRecipe = trainingMethod === "controlnet" && trainTextEncoder;
   const mossControlText = isMossImageModel && controlTextRecipe;
@@ -3315,7 +3314,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <option value="standard" disabled={isMossImageModel}>Standard (diffusers ControlNetModel)</option>
                 <option value="lllite" disabled={conditioningMode === "outpaint" && !isMossImageModel}>{isMossImageModel ? 'MOSS native image-token Control' : 'LLLite (kohya-ss sd-scripts compatible)'}{conditioningMode === "outpaint" && !isMossImageModel ? " - unavailable in Outpaint-native mode" : ""}</option>
               </select>
-              {isMossImageModel && <p className="mt-1 text-xs text-gray-400">Use paired RGB conditions or self-supervised Outpaint-native crop-mask conditions. Resize or recorded online-concept center/random crops keep them aligned. SD Control checkpoints are unavailable. For U-Net Control, select an equipped checkpoint and inherit its topology, including its parent-token profile.</p>}
+              {isMossImageModel && <p className="mt-1 text-xs text-gray-400">Use paired RGB conditions or self-supervised Outpaint-native crop-mask conditions. Resize or ordinary center/random crops keep them aligned. SD Control checkpoints are unavailable. For U-Net Control, select an equipped checkpoint and inherit its topology, including its parent-token profile.</p>}
             </div>
 
             <div>
@@ -3339,7 +3338,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
             {conditioningMode === "outpaint" && (
               <div className={`text-xs rounded p-2 border ${outpaintGeometryAligned ? "border-gray-700 bg-gray-900/50 text-gray-400" : "border-yellow-700 bg-yellow-900/20 text-yellow-300"}`}>
-                Outpaint-native conditioning requires <strong>{isMossImageModel ? "MOSS native Control" : "ControlNet Type = Standard"}</strong>, <strong>{isMossImageModel ? "Resize or journaled online-concept Center/Random crop" : "Bucketing Strategy = Resize"}</strong>{isMossImageModel ? ". Epoch crop augmentation aligns both target and known-region conditioning." : <>, and <strong>Crop Augmentation = disabled</strong> (Dataset / Bucketing section).</>} Mismatched settings will fail training at startup.
+                Outpaint-native conditioning requires <strong>{isMossImageModel ? "MOSS native Control" : "ControlNet Type = Standard"}</strong>, <strong>{isMossImageModel ? "Resize or ordinary Center/Random crop" : "Bucketing Strategy = Resize"}</strong>{isMossImageModel ? ". Epoch crop augmentation aligns both target and known-region conditioning." : <>, and <strong>Crop Augmentation = disabled</strong> (Dataset / Bucketing section).</>} Mismatched settings will fail training at startup.
                 {!outpaintGeometryAligned && (
                   <> Current: bucket_strategy=&quot;{bucketStrategy}&quot;, crop_augment_enable={String(!!params.crop_augment_enable)}.</>
                 )}

@@ -74,6 +74,8 @@ class ConditionProvider:
             call=PREPROCESSOR_REGISTRY[name].get('call_kwargs', {}), seed=selection)
 
     def image(self, item, width, height, epoch):
+        from .dynamic_crop import static_fit
+        static_fit(self.trainer,item)
         references = item.get('reference_images') or []
         if references:
             with Image.open(references[0]) as image:

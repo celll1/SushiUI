@@ -216,7 +216,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/concept_crop.py:17",
         "backend/core/models/moss_image/concept_crop.py:19",
-        "backend/core/models/moss_image/control_conditions.py:92",
+        "backend/core/models/moss_image/control_conditions.py:94",
         "backend/core/models/moss_image/local_refiner.py:203",
         "backend/core/models/moss_image/local_refiner.py:216",
         "backend/core/models/moss_image/local_refiner.py:236",
@@ -1892,7 +1892,10 @@
       "assessment": "Ordinary max/random bucket selection or aligned area fit also supports journaled MOSS online concept pools without epoch crops. Original/selected dimensions and canonical source/caption/exposure/latent-window identities bind continuation and observed complete-epoch warmup totals. Resize, center-crop and random-crop pixel fitting are CPU bounded; paired/generated/outpaint Control uses source-canvas geometry, with encode-time random crop coordinates bound to saved latent windows. Random bucket selection remains a separate setting. See MOSS_IMAGE_DYNAMIC_CROP_2026_10.md. Other source/dtype/codec combinations and GPU quality remain unaccepted. See MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/concept_resolution.py:49",
-        "backend/core/models/moss_image/dynamic_crop.py:13",
+        "backend/core/models/moss_image/dynamic_crop.py:14",
+        "backend/core/models/moss_image/dynamic_crop.py:18",
+        "backend/core/models/moss_image/dynamic_crop.py:25",
+        "backend/core/models/moss_image/dynamic_crop.py:43",
         "backend/core/models/moss_image/online_crop.py:223",
         "backend/core/models/moss_image/online_crop.py:49",
         "backend/core/models/moss_image/online_resolution.py:32",
@@ -1927,8 +1930,10 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/crop_augmentation.py:11",
         "backend/core/models/moss_image/crop_augmentation.py:5",
-        "backend/core/models/moss_image/dynamic_crop.py:12",
-        "backend/core/models/moss_image/online_crop.py:232",
+        "backend/core/models/moss_image/dynamic_crop.py:13",
+        "backend/core/models/moss_image/dynamic_crop.py:42",
+        "backend/core/models/moss_image/online_crop.py:225",
+        "backend/core/models/moss_image/online_crop.py:231",
         "backend/core/models/moss_image/online_crop.py:33",
         "backend/core/models/moss_image/online_crop.py:34",
         "backend/core/models/moss_image/online_crop.py:48",
@@ -2736,7 +2741,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/online_crop.py:232",
+        "backend/core/models/moss_image/online_crop.py:231",
         "backend/core/models/moss_image/training_options.py:105",
         "backend/core/training/train_runner.py:3740",
         "backend/core/training/train_runner.py:4155",
@@ -4991,7 +4996,7 @@
       "parameter": "controlnet_type",
       "default": "standard",
       "status": "conditional_control",
-      "assessment": "Native image-token Control artifact only; prepared paired RGB, aligned resize or journaled ordinary online-concept center/random crops, no disk latent cache; encode-time random crops and their buffered geometry resume on CPU (MOSS_IMAGE_DYNAMIC_CROP_2026_10.md) (MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md). Equipped residual U-Net topology is inherited and bound in artifacts; parent-token Control also inherits its equipped frozen IO. Shared dataset/resume/preview and official packed GPU updates exercised.",
+      "assessment": "Native image-token Control artifact only; prepared paired RGB, aligned resize or ordinary center/random crops (including offline priority training), no disk latent cache; encode-time random crops and their buffered geometry resume on CPU with online or standalone runtime contracts (MOSS_IMAGE_DYNAMIC_CROP_2026_10.md; MOSS_IMAGE_ORDINARY_CONTROL_FIT_2026_10.md) (MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md). Equipped residual U-Net topology is inherited and bound in artifacts; parent-token Control also inherits its equipped frozen IO. Shared dataset/resume/preview and official packed GPU updates exercised.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:101",
         "backend/core/models/moss_image/training_options.py:319",
@@ -5005,7 +5010,7 @@
       "parameter": "controlnet_pretrained_path",
       "default": null,
       "status": "conditional_control",
-      "assessment": "Native image-token Control artifact only; prepared paired RGB, aligned resize or journaled ordinary online-concept center/random crops, no disk latent cache; encode-time random crops and their buffered geometry resume on CPU (MOSS_IMAGE_DYNAMIC_CROP_2026_10.md) (MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md). Equipped residual U-Net topology is inherited and bound in artifacts; parent-token Control also inherits its equipped frozen IO. Shared dataset/resume/preview and official packed GPU updates exercised.",
+      "assessment": "Native image-token Control artifact only; prepared paired RGB, aligned resize or ordinary center/random crops (including offline priority training), no disk latent cache; encode-time random crops and their buffered geometry resume on CPU with online or standalone runtime contracts (MOSS_IMAGE_DYNAMIC_CROP_2026_10.md; MOSS_IMAGE_ORDINARY_CONTROL_FIT_2026_10.md) (MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md). Equipped residual U-Net topology is inherited and bound in artifacts; parent-token Control also inherits its equipped frozen IO. Shared dataset/resume/preview and official packed GPU updates exercised.",
       "consumer_candidates": [
         "backend/core/training/training_config.py:1384",
         "backend/core/training/training_config.py:1385"
@@ -5024,7 +5029,7 @@
       "parameter": "lllite_conditioning_channels",
       "default": 32,
       "status": "conditional_control",
-      "assessment": "Native image-token Control artifact only; prepared paired RGB, aligned resize or journaled ordinary online-concept center/random crops, no disk latent cache; encode-time random crops and their buffered geometry resume on CPU (MOSS_IMAGE_DYNAMIC_CROP_2026_10.md) (MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md). Equipped residual U-Net topology is inherited and bound in artifacts; parent-token Control also inherits its equipped frozen IO. Shared dataset/resume/preview and official packed GPU updates exercised.",
+      "assessment": "Native image-token Control artifact only; prepared paired RGB, aligned resize or ordinary center/random crops (including offline priority training), no disk latent cache; encode-time random crops and their buffered geometry resume on CPU with online or standalone runtime contracts (MOSS_IMAGE_DYNAMIC_CROP_2026_10.md; MOSS_IMAGE_ORDINARY_CONTROL_FIT_2026_10.md) (MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md). Equipped residual U-Net topology is inherited and bound in artifacts; parent-token Control also inherits its equipped frozen IO. Shared dataset/resume/preview and official packed GPU updates exercised.",
       "consumer_candidates": [
         "backend/core/models/moss_image/control.py:31",
         "backend/core/models/moss_image/training_options.py:98",
@@ -5036,7 +5041,7 @@
       "parameter": "lllite_rank",
       "default": 64,
       "status": "conditional_control",
-      "assessment": "Native image-token Control artifact only; prepared paired RGB, aligned resize or journaled ordinary online-concept center/random crops, no disk latent cache; encode-time random crops and their buffered geometry resume on CPU (MOSS_IMAGE_DYNAMIC_CROP_2026_10.md) (MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md). Equipped residual U-Net topology is inherited and bound in artifacts; parent-token Control also inherits its equipped frozen IO. Shared dataset/resume/preview and official packed GPU updates exercised.",
+      "assessment": "Native image-token Control artifact only; prepared paired RGB, aligned resize or ordinary center/random crops (including offline priority training), no disk latent cache; encode-time random crops and their buffered geometry resume on CPU with online or standalone runtime contracts (MOSS_IMAGE_DYNAMIC_CROP_2026_10.md; MOSS_IMAGE_ORDINARY_CONTROL_FIT_2026_10.md) (MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md). Equipped residual U-Net topology is inherited and bound in artifacts; parent-token Control also inherits its equipped frozen IO. Shared dataset/resume/preview and official packed GPU updates exercised.",
       "consumer_candidates": [
         "backend/core/models/moss_image/control.py:30",
         "backend/core/models/moss_image/training_options.py:98",
@@ -5053,7 +5058,7 @@
         "backend/core/models/moss_image/control_conditions.py:19",
         "backend/core/models/moss_image/control_conditions.py:51",
         "backend/core/models/moss_image/control_conditions.py:53",
-        "backend/core/models/moss_image/online_crop.py:234",
+        "backend/core/models/moss_image/online_crop.py:233",
         "backend/core/models/moss_image/training_options.py:320",
         "backend/core/training/train_runner.py:4775",
         "backend/core/training/training_config.py:1389",
@@ -5084,7 +5089,7 @@
         "backend/core/models/moss_image/control.py:110",
         "backend/core/models/moss_image/control.py:23",
         "backend/core/models/moss_image/control_outpaint.py:169",
-        "backend/core/models/moss_image/online_crop.py:234",
+        "backend/core/models/moss_image/online_crop.py:233",
         "backend/core/models/moss_image/training_options.py:111",
         "backend/core/models/moss_image/training_options.py:113",
         "backend/core/models/moss_image/training_options.py:319",

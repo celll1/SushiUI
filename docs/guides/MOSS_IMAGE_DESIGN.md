@@ -302,3 +302,5 @@ The shared form now reads all LR defaults from the schema, preserves drafts/over
 ### MOSS dynamic crop Control
 
 MOSS ordinary online-concept Control also supports encode-time random pixel crops, including paired maps, generated conditions and outpaint. Exact resized-canvas geometry follows latent windows through checkpoints; dynamic condition pre-generation becomes on-demand caching. See `docs/audits/MOSS_IMAGE_DYNAMIC_CROP_2026_10.md` for CPU verification and remaining scope.
+
+MOSS Control center/random pixel fitting also works in ordinary or priority training without online collection/concept ordering. Standalone random-crop runtime state owns saved window geometry; center geometry derives from the original source canvas. See `docs/audits/MOSS_IMAGE_ORDINARY_CONTROL_FIT_2026_10.md` for bounded CPU acceptance.

@@ -4,6 +4,36 @@ from core.training.sample_occurrence import source_identity
 from api.param_defaults import TRAINING_DEFAULTS as D
 
 FORMAT='moss-random-pixel-fit-v1'
+CONTROL_FORMAT='moss-control-pixel-fit-v1'
+
+
+def fitted(trainer):
+    config=getattr(trainer,'config',{})
+    return bool(getattr(trainer,'is_moss_image',False) and getattr(trainer,'use_condition_images',False)
+        and not config.get('crop_augment_enable',D['crop_augment_enable'])
+        and config.get('bucket_strategy',D['bucket_strategy']) in ('crop','random_crop'))
+
+
+def static_fit(trainer,item):
+    if fitted(trainer) and trainer.config.get('bucket_strategy',D['bucket_strategy'])=='crop':
+        item['_moss_regular_geometry']=dict(policy='ordinary-center-crop-v1',strategy='crop',
+            source_size=list(trainer._get_original_size_for_item(item)))
+
+
+def control_recipe(trainer):
+    if not fitted(trainer):return None
+    return dict(format=CONTROL_FORMAT,strategy=trainer.config.get('bucket_strategy',D['bucket_strategy']))
+
+
+def standalone_snapshot(trainer):
+    return dict(format=CONTROL_FORMAT,dynamic_pixel_fit=snapshot(trainer)) if active(trainer) else None
+
+
+def standalone_queue(trainer,value):
+    if active(trainer):
+        if not isinstance(value,dict) or value.get('format')!=CONTROL_FORMAT:raise ValueError('MOSS Control pixel runtime proof is missing')
+        queue(trainer,value.get('dynamic_pixel_fit'))
+    elif value is not None:raise ValueError('MOSS Control pixel runtime differs from the configured transform')
 
 
 def active(trainer):
@@ -35,6 +65,7 @@ def remember(trainer,item):
 
 
 def select(trainer,item,width,height,buffer):
+    static_fit(trainer,item)
     if not active(trainer):return
     key=source_identity(item)
     value=(getattr(trainer,'_moss_latent_pixel_fits',{}).get(key) if buffer is not None and key in buffer

@@ -87,7 +87,7 @@ def test_control_shared_dataset_and_continuation(tmp_path,monkeypatch,mnt,gas,to
     if cuda_rng is not None:assert torch.equal(cuda_rng,torch.cuda.get_rng_state(device))
 
 
-@pytest.mark.parametrize('change',[dict(controlnet_type='standard'),dict(bucket_strategy='crop'),
+@pytest.mark.parametrize('change',[dict(controlnet_type='standard'),dict(bucket_strategy='invalid'),
     dict(crop_augment_enable=True,enable_bucketing=False),dict(latent_encoding_mode='pre_encoded_cache'),dict(conditioning_mode='invalid'),
     dict(dit_rewiring_mode='unet'),dict(train_adapter=True),dict(condition_preprocessors=['missing'])])
 def test_control_preload_geometry_contract(change):

@@ -374,7 +374,8 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
                                 value=control.apply_block(value,control.select_batch(control_features,index),layer_index,height,width,control_strength)
                             if self._should_checkpoint_block(layer_index):
                                 from torch.utils.checkpoint import checkpoint
-                                value = checkpoint(layer, value, rope, mod[index:index + 1], use_reentrant=False,**layer_kwargs)
+                                from core.models.moss_image.block_offload import checkpoint_context
+                                value = checkpoint(layer, value, rope, mod[index:index + 1], use_reentrant=False,**checkpoint_context(self),**layer_kwargs)
                             else:
                                 value = layer(value, rope, mod[index:index + 1],**layer_kwargs)
                             from core.models.moss_image.repa import record as record_repa

@@ -2260,3 +2260,18 @@ and zero spans use one dense pass. Native flat Fold is unchanged. The strict
 Control, Block Swap, TREAD and stochastic-depth combinations remain refused.
 Dropout draws differ from flat span Fold; GPU savings/quality are unaccepted.
 See [the CPU audit](../../../docs/audits/MOSS_IMAGE_UNET_FOLDED_2026_10.md).
+
+
+MOSS LoRA/Control can combine `blocks_to_swap>0` with
+`block_swap_h2d_only=true`. Only immutable joint tensors are streamed; all
+trainable leaves stay resident, so ordinary optimizer stepping supports
+accumulation, MNT and EMA. Complete-coverage partitions/global summaries are
+supported, including gated teacher and compressed-skip encoder replay. Gradient
+checkpointing is required and swapped tail blocks always checkpoint, even with
+a zero resident prefix. New block checkpoint contexts distinguish tile replay
+from actual block backward recomputation. The `moss-frozen-training-swap-v1`
+runtime recipe binds frozen ownership and conventional backward. Full/ReLoRA
+must retain mutable writeback with H2D-only false; mutable partition streaming
+is still refused. Refiner and training-depth combinations remain refused.
+CPU transfer emulation is not real CUDA transfer acceptance. See
+[the CPU audit](../../../docs/audits/MOSS_IMAGE_FROZEN_SWAP_2026_10.md).

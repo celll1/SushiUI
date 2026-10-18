@@ -8855,8 +8855,8 @@ class BaseTrainer(ABC):
         # optimizer (and therefore the trainable param groups) exists.
         self._setup_ema()
 
-        # Setup fused backward/optimizer groups if Block Swap is enabled
-        if self.blocks_to_swap > 0:
+        # Frozen-only streaming keeps every optimizer leaf resident.
+        if self.blocks_to_swap > 0 and getattr(getattr(self, "layer_offload_conductor", None), "frozen_base_only", False) is not True:
             if self.num_optimizer_groups > 0:
                 # Validate compatibility: Block Swap + Fused Optimizer Groups + 8bit optimizer.
                 # 8-bit optimizers (bitsandbytes and our ring-buffer variants) require the

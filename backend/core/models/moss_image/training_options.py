@@ -153,10 +153,13 @@ def preflight_training(config,*,method):
     if type(blocks) is not int or blocks<0:raise ValueError('MOSS blocks_to_swap must be a nonnegative integer')
     if blocks:
         if not config.get('gradient_checkpointing',D['gradient_checkpointing']):raise ValueError('MOSS block swap requires gradient checkpointing')
-        if config.get('block_swap_h2d_only',D['block_swap_h2d_only']):raise ValueError('MOSS mutable block swap requires CPU writeback')
-        if config.get('use_ema',D['use_ema']):raise ValueError('MOSS mutable block swap does not support EMA')
-        if config.get('gradient_accumulation_steps',D['gradient_accumulation_steps'])!=1:raise ValueError('MOSS mutable block swap requires GAS1')
-        if config.get('optimizer',D['optimizer']) not in ('adafactor','adamw8bit','adamw8bit_ringbuffer','lion8bit_ringbuffer'):
+        frozen=config.get('block_swap_h2d_only',D['block_swap_h2d_only'])
+        if type(frozen) is not bool:raise ValueError('MOSS block_swap_h2d_only must be boolean')
+        if frozen and method not in ('lora','controlnet'):
+            raise ValueError('MOSS frozen block swap requires LoRA or Control ownership')
+        if not frozen and config.get('use_ema',D['use_ema']):raise ValueError('MOSS mutable block swap does not support EMA')
+        if not frozen and config.get('gradient_accumulation_steps',D['gradient_accumulation_steps'])!=1:raise ValueError('MOSS mutable block swap requires GAS1')
+        if not frozen and config.get('optimizer',D['optimizer']) not in ('adafactor','adamw8bit','adamw8bit_ringbuffer','lion8bit_ringbuffer'):
             raise ValueError('MOSS mutable block swap requires a fused-backward optimizer')
         ring=config.get('block_swap_ring_size',D['block_swap_ring_size'])
         if type(ring) is not int or ring<1:raise ValueError('MOSS block swap requires a positive integer ring size')
@@ -173,7 +176,7 @@ def preflight_training(config,*,method):
         from core.training.vae_swap import resolve_vae_swap_source
         if resolve_vae_swap_source(config) and config.get('vae_swap_token_policy',D['vae_swap_token_policy'])=='preserve_nd':topology=None
         from .block_offload import validate_mutable_topology
-        validate_mutable_topology(topology)
+        if not frozen:validate_mutable_topology(topology)
     for key in ('debug_latents','convergence_diagnostics_enable'):
         if type(config.get(key,D[key])) is not bool:raise ValueError(f'MOSS {key} must be boolean')
     for enabled,key in (('debug_latents','debug_latents_every'),('convergence_diagnostics_enable','convergence_diagnostics_interval')):

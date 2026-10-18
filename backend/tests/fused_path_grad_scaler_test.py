@@ -260,6 +260,8 @@ class _StubTrainer:
         self.blocks_to_swap = 0
         self.num_optimizer_groups = 0
         self.use_ema = False
+        self.use_fused_backward = False
+        self.fused_optimizer_groups = None
         self.use_grad_scaler = False
         self.grad_scaler = None
         self.config: Dict[str, Any] = {}

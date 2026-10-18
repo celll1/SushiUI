@@ -147,3 +147,18 @@ groups and H2D-only mode remain refused. Tiny actual CUDA probes cover packed
 LoRA, FP32 Full/LoRA/Control/ReLoRA, paired Full VAE swap, pinned/ring1/2,
 previews and uninterrupted-versus-resumed weights. Official-weight throughput
 remains pending; see `docs/audits/MOSS_IMAGE_PUBLIC_TRAINING_2026_10.md`.
+
+
+### MOSS frozen training mode
+
+MOSS LoRA/Control can select `block_swap_h2d_only=true`. The existing bounded
+transfer engine streams only frozen joint tensors; adapter/structural/Control/TE
+trainable leaves stay resident and use the conventional optimizer. The mode
+supports complete-coverage partitions, accumulation, MNT and EMA. Block-level
+checkpoint contexts distinguish tile/encoder replay from actual block backward
+recomputation, so a tile prefix does not hold every GPU slot active. Gated teacher
+and compressed-skip encoder replay have CPU numerical acceptance on this mode.
+Full/ReLoRA still use mutable writeback and refuse H2D-only. Refiner and training
+depth combinations remain refused. CPU transfer emulation verifies ownership,
+replay and numerical semantics; real CUDA transfer acceptance remains pending.
+See `docs/audits/MOSS_IMAGE_FROZEN_SWAP_2026_10.md`.

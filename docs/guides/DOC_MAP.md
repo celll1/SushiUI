@@ -225,3 +225,5 @@ and must not be referenced as current contracts.
 - [MOSS U-Net TREAD](../audits/MOSS_IMAGE_UNET_ROUTING_2026_10.md): per-grid routing plans, dense structural transport, rotary/text-copy preservation, CPU gradient/continuation acceptance.
 
 - [MOSS U-Net folded BlockSkip CPU acceptance](../audits/MOSS_IMAGE_UNET_FOLDED_2026_10.md): dense teacher, structural gradients, frozen ownership and continuation.
+
+- [MOSS frozen training block streaming](../audits/MOSS_IMAGE_FROZEN_SWAP_2026_10.md): resident adapters, tiled replay scopes and CPU transfer emulation.

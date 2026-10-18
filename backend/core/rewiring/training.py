@@ -25,6 +25,8 @@ def validate_training_rewiring(config, architecture, *, checkpoint_inheritance=F
 
 def validate_training_features(config, architecture=None):
     from api.param_defaults import TRAINING_DEFAULTS, DIT_REWIRING_PRESETS
+    frozen_moss=(architecture=='moss_image' and config.get('block_swap_h2d_only') is True
+        and config.get('training_method',config.get('_rewiring_training_method')) in ('lora','controlnet'))
     requested = config.get("dit_rewiring_spec")
     requested = None if requested is None else validate_spec(requested)
     if requested is not None and requested.get('parent_grid'):
@@ -45,7 +47,7 @@ def validate_training_features(config, architecture=None):
         if method not in (None, 'full', 'full_finetune') and not (architecture=='moss_image' and
                 (method=='lora' or inherited_moss_relora or (method=='controlnet' and config.get('dit_rewiring_mode')=='inherit'))):
             raise ValueError('Output-preserving U-Net requires full_finetune (full-parameter training)')
-        if int(config.get('blocks_to_swap', TRAINING_DEFAULTS['blocks_to_swap'])) > 0:
+        if not frozen_moss and int(config.get('blocks_to_swap', TRAINING_DEFAULTS['blocks_to_swap'])) > 0:
             raise ValueError('Output-preserving teacher replay requires blocks_to_swap=0')
     if requested is not None and requested.get('token_lift'):
         if config.get('training_method') not in (None, 'full', 'full_finetune'):
@@ -55,7 +57,7 @@ def validate_training_features(config, architecture=None):
         if requested.get('preserve_output') and any(skip_storage(item) == 'recompute' for item in requested['skips']):
             raise ValueError('Output-preserving U-Net does not support compressed-skip encoder replay')
         if (any(skip_storage(item) == "recompute" for item in requested["skips"])
-                and int(config.get("blocks_to_swap", TRAINING_DEFAULTS["blocks_to_swap"])) > 0):
+                and not frozen_moss and int(config.get("blocks_to_swap", TRAINING_DEFAULTS["blocks_to_swap"])) > 0):
             raise ValueError("Hybrid encoder replay is incompatible with Block Swap; use blocks_to_swap=0")
         inherited_control=architecture=="moss_image" and config.get("training_method")=="controlnet" and config.get("dit_rewiring_mode")=="inherit"
         if config.get("training_method") not in (None, "full", "full_finetune", "lora") and not (inherited_control or inherited_moss_relora):
@@ -163,7 +165,7 @@ def resolve_training_topology(model, config, architecture, validate_topology_ide
         if (resuming or resume_spec is not NO_RESUME_SPEC) and resolved != inherited:
             raise ValueError("Resume requires the checkpoint topology without edits")
     if resolved is not None:
-        validate_training_features(dict(config, dit_rewiring_spec=resolved), architecture)
+        validate_training_features(dict(config, dit_rewiring_mode=mode, dit_rewiring_spec=resolved), architecture)
     if install:
         restore_topology(model, resolved)
         config["dit_rewiring_mode"] = mode

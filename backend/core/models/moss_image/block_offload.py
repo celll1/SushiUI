@@ -1,4 +1,52 @@
-"""Mutable joint-block residency through the shared transfer engine."""
+"""Mutable and frozen joint-block residency through the shared transfer engine."""
+
+
+from contextlib import contextmanager
+from contextvars import ContextVar
+from core.memory_management.layer_offload_conductor import LayerOffloadConductor
+
+
+_RECOMPUTE=ContextVar('moss_frozen_block_recompute',default=None)
+
+
+@contextmanager
+def _checkpoint_phase(conductor,recompute):
+    token=_RECOMPUTE.set(conductor if recompute else None)
+    try:yield
+    finally:_RECOMPUTE.reset(token)
+
+
+def checkpoint_context(model):
+    conductor=getattr(model,'_layer_offload_conductor',None)
+    if getattr(conductor,'frozen_base_only',False) is not True:return {}
+    return dict(context_fn=lambda:(_checkpoint_phase(conductor,False),_checkpoint_phase(conductor,True)))
+
+
+class FrozenTrainingConductor(LayerOffloadConductor):
+    """Stream immutable base tensors while adapter leaves remain resident."""
+    frozen_base_only=True
+
+    def _inside_backward(self):
+        return _RECOMPUTE.get() is self
+
+    @staticmethod
+    def _owned_tensors(layer):
+        return (item for item in LayerOffloadConductor._owned_tensors(layer) if not item[2].requires_grad)
+
+    def _initialize_layers(self):
+        for index in self.swappable:
+            for parameter in self.layers[index].parameters():
+                if parameter.requires_grad:parameter.data=parameter.data.to(self.device)
+        super()._initialize_layers()
+        self._trainable={index:() for index in self.swappable}
+
+    def managed_tensor_ids(self):
+        return {id(getattr(owner,name)) for layout in self._layouts.values() for owner,name,*_ in layout}
+
+    def _acquire(self,index):
+        if any(getattr(owner,name).requires_grad for owner,name,*_ in self._layouts[index]):
+            raise ValueError('MOSS frozen block swap cannot stream a trainable base tensor')
+        super()._acquire(index)
 
 
 def validate_mutable_topology(spec):
@@ -14,11 +62,16 @@ def validate_mutable_topology(spec):
 def setup_training_block_swap(trainer):
     if trainer.blocks_to_swap<=0 or getattr(trainer,'layer_offload_conductor',None) is not None:return
     if not trainer.gradient_checkpointing:raise ValueError('MOSS block swap requires gradient checkpointing')
-    if getattr(trainer,'block_swap_h2d_only',False):raise ValueError('MOSS mutable block swap requires CPU writeback')
-    validate_mutable_topology(getattr(trainer.transformer,'_residual_unet_spec',None))
+    frozen=bool(getattr(trainer,'block_swap_h2d_only',False))
+    if frozen:
+        from core.training.ops.training_method import resolve_training_method
+        if resolve_training_method(trainer) not in ('lora','controlnet') or hasattr(trainer,'relora_merge_every'):
+            raise ValueError('MOSS frozen block swap requires LoRA or Control ownership')
+    else:validate_mutable_topology(getattr(trainer.transformer,'_residual_unet_spec',None))
     trainer.transformer.enable_gradient_checkpointing()
     from core.memory_management import LayerOffloadConductor
-    conductor=LayerOffloadConductor(layers=trainer.transformer.layers,
+    conductor_class=FrozenTrainingConductor if frozen else LayerOffloadConductor
+    conductor=conductor_class(layers=trainer.transformer.layers,
         blocks_to_swap=trainer.blocks_to_swap,device=trainer.device,
         use_pinned_memory=trainer.use_pinned_memory,enable_prefetch=True,
         enable_activation_offload=False,ring_size=trainer.block_swap_ring_size)

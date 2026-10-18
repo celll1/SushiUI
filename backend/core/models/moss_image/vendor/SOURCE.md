@@ -53,3 +53,7 @@ U-Net folded BlockSkip uses an internal scoped base-forward entry so teacher and
 surrogate calls own separate parent-IO hook state. Corrected predictions and
 features precede the single refiner call. See
 `docs/audits/MOSS_IMAGE_UNET_FOLDED_2026_10.md`.
+
+Frozen training streaming adds explicit per-block checkpoint contexts. Tile replay
+releases clean slots; actual block backward recomputation holds its slot until
+backward completes. See `docs/audits/MOSS_IMAGE_FROZEN_SWAP_2026_10.md`.

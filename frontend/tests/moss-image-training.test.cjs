@@ -469,3 +469,16 @@ test('MOSS U-Net folded controls retain request and preset transport',()=>{
  const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
  assert.ok(form.includes('identity joint-block surrogate gradients and live dense structural gradients'));
 });
+
+
+test('MOSS frozen block streaming retains controls and method-specific UI state',()=>{
+ const input={blocks_to_swap:3,block_swap_h2d_only:true,block_swap_ring_size:1,
+  gradient_checkpointing:true,gradient_accumulation_steps:3,use_ema:true,dit_partition_training_enabled:true};
+ for(const convert of [params.presetConfigToParams,params.passThroughParams]){
+  const output=convert(input);for(const [key,value] of Object.entries(input))assert.deepEqual(output[key],value);
+ }
+ const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+ assert.ok(form.includes('isMossImageModel && trainingMethod !== "lora" && trainingMethod !== "controlnet"'));
+ assert.ok(form.includes('MOSS LoRA/Control: frozen base streams, adapters remain resident'));
+ assert.ok(form.includes('LoRA/Control can combine partitions with H2D-only Block Swap'));
+});

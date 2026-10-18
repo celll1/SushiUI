@@ -90,3 +90,5 @@ CUDA untouched. The 49 checked SSOT/API/OpenAPI defaults agree; no defaults
 changed. The finite option census remains 406 top-level / 446 rows, including
 15 pending/refused and 89 shared-but-unexhausted entries. These counts do not
 establish untested option cross-products.
+
+Follow-up: LoRA/Control partitions can now use frozen H2D-only block streaming with resident trainable leaves. Mutable Full/ReLoRA partition swap remains open. See [the frozen swap audit](MOSS_IMAGE_FROZEN_SWAP_2026_10.md); historical counts above are unchanged.

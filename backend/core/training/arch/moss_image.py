@@ -34,6 +34,9 @@ class MossImageArchHandler(ArchHandler):
         from core.models.moss_image.training_depth import unet_folded_recipe
         folded=unet_folded_recipe(config,getattr(trainer,'transformer',None))
         if folded is not None:value=dict(value or {},unet_folded_blockskip=folded)
+        if getattr(trainer,'blocks_to_swap',0) and config.get('block_swap_h2d_only',defaults['block_swap_h2d_only']):
+            value=dict(value or {},frozen_block_swap=dict(format='moss-frozen-training-swap-v1',
+                ownership='resident-trainable-leaves',backward='conventional',blocks=trainer.blocks_to_swap))
         if config.get('repa_enable',defaults['repa_enable']):value=dict(value or {},repa_pixel_transport='moss-shared-pixels-v1')
         if getattr(trainer,'train_text_encoder',config.get('train_text_encoder',defaults['train_text_encoder'])):
             from core.models.moss_image.text_adapters import ownership

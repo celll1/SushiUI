@@ -1649,7 +1649,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       if (params.use_pinned_memory) updateParam("use_pinned_memory", false);
       if (params.block_swap_h2d_only) updateParam("block_swap_h2d_only", false);
     }
-    if ((senseNovaBlockSwap || isMossImageModel) && params.block_swap_h2d_only) {
+    if ((senseNovaBlockSwap || (isMossImageModel && trainingMethod !== "lora" && trainingMethod !== "controlnet")) && params.block_swap_h2d_only) {
       updateParam("block_swap_h2d_only", false);
     }
     if (fusedGroupsUnsupported && params.num_optimizer_groups) {
@@ -6615,7 +6615,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <p className="text-xs text-gray-500 mt-1">
                 Number of transformer blocks to swap between GPU and CPU during training. Higher values reduce resident weight memory but may slow training. Default: 0 (disabled).{senseNovaBlockSwap ? " SenseNova accepts 1-41 of its 42 layers and requires gradient checkpointing." : ""}
               </p>
-              {isMossImageModel && <p className="text-xs text-amber-400 mt-1">MOSS requires checkpointing, a fused-backward optimizer and GAS1. Swapped tail blocks always checkpoint. Parent-token and plain U-Net grids are supported; gated teacher replay and EMA require block swap disabled.</p>}
+              {isMossImageModel && <p className="text-xs text-amber-400 mt-1">MOSS always requires checkpointing for swapped tail blocks. Mutable mode requires a fused-backward optimizer and GAS1; gated/encoder replay and EMA are refused. LoRA/Control can select H2D-only to keep trainable leaves resident and use conventional backward, including partitions, GAS/MNT and EMA. New frozen-mode CUDA acceptance is pending.</p>}
               {blocksToSwap > 0 && (
                 <p className="text-xs text-blue-400 mt-1">
                   Approximate transformer-layer share streamed: ~{Math.min(100, Math.round((blocksToSwap / blockSwapLayerCount) * 100))}%
@@ -6646,7 +6646,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             )}
 
             {/* H2D-only block swap (selectable on non-SenseNova paths) */}
-            {!blockSwapUnsupported && blocksToSwap > 0 && baseModelArch === "flux2" && trainingMethod === "lora" && (
+            {!blockSwapUnsupported && blocksToSwap > 0 && ((baseModelArch === "flux2" && trainingMethod === "lora") || (isMossImageModel && (trainingMethod === "lora" || trainingMethod === "controlnet"))) && (
               <div className="flex items-center space-x-2">
                 <input
                   type="checkbox"
@@ -6656,7 +6656,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   className="w-4 h-4"
                 />
                 <label htmlFor="block-swap-h2d-only" className="text-xs text-gray-300 cursor-pointer">
-                  H2D-only (FLUX.2 LoRA: no device-to-host of frozen base; requires gradient checkpointing)
+                  {isMossImageModel ? "H2D-only (MOSS LoRA/Control: frozen base streams, adapters remain resident; supports partitions, GAS and EMA)" : "H2D-only (FLUX.2 LoRA: no device-to-host of frozen base; requires gradient checkpointing)"}
                 </label>
               </div>
             )}
@@ -6829,7 +6829,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   but removes target attention between regions. This is not numerically equivalent to a full forward.
                 </p>
                 {isMossImageModel && <p className="text-xs text-gray-400">
-                  MOSS counts the active parent-grid H × W tokens, or packed latent tokens without a parent grid, and replays each tile during backward. Native codec and residual/gated/hybrid U-Nets are supported, including equipped spatial parent grids. Calibrated target-native codecs also support partitions and summaries; disable Block Swap. Native flat grids support TREAD, stochastic depth and folded BlockSkip with per-tile replay plans. Full local refiners support flat-grid depth plans in all three update modes, including refiner-only with a frozen DiT. U-Net supports stochastic depth with a shared block mask across resolutions and teacher replay; TREAD supports U-Net grids; pooling, upsampling and learned structural operators keep the full grid. U-Net folded BlockSkip keeps dense teacher values and live dense structural gradients; it corrects restored features before one full-canvas refiner call. U-Net cores and halos align to cumulative downsampling and parent ratios; halos also cover hybrid convolutions and rational parent resampling. Small grids may not fit the requested split count. New codec swaps require Full training; LoRA/ReLoRA/Control inherit a calibrated source. Full training can refine the stitched prediction and features once across the complete canvas; all three refiner modes are supported. Block limits are validated against the saved model depth. Full-frame previews remain available.
+                  MOSS counts the active parent-grid H × W tokens, or packed latent tokens without a parent grid, and replays each tile during backward. Native codec and residual/gated/hybrid U-Nets are supported, including equipped spatial parent grids. Calibrated target-native codecs also support partitions and summaries. LoRA/Control can combine partitions with H2D-only Block Swap and resident adapters; mutable Block Swap requires full-frame execution. Native flat grids support TREAD, stochastic depth and folded BlockSkip with per-tile replay plans. Full local refiners support flat-grid depth plans in all three update modes, including refiner-only with a frozen DiT. U-Net supports stochastic depth with a shared block mask across resolutions and teacher replay; TREAD supports U-Net grids; pooling, upsampling and learned structural operators keep the full grid. U-Net folded BlockSkip keeps dense teacher values and live dense structural gradients; it corrects restored features before one full-canvas refiner call. U-Net cores and halos align to cumulative downsampling and parent ratios; halos also cover hybrid convolutions and rational parent resampling. Small grids may not fit the requested split count. New codec swaps require Full training; LoRA/ReLoRA/Control inherit a calibrated source. Full training can refine the stitched prediction and features once across the complete canvas; all three refiner modes are supported. Block limits are validated against the saved model depth. Full-frame previews remain available.
                 </p>}
                 {isMossImageModel && trainingMethod !== "full_finetune" && trainingMethod !== "lora" && trainingMethod !== "relora" && trainingMethod !== "controlnet" && params.dit_partition_global_adapter_enabled && <p className="text-xs text-amber-400">
                   MOSS global summaries require Full, LoRA, FP32 ReLoRA or Control partition training with a native or calibrated target-native codec.

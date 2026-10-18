@@ -3519,3 +3519,13 @@ owned dense structural operators retain autograd. Predictions and final features
 are corrected before one refiner call. No-grad and zero spans use one pass.
 This is approximate training; official GPU savings and quality are unaccepted.
 See [the folded CPU audit](../audits/MOSS_IMAGE_UNET_FOLDED_2026_10.md).
+
+
+MOSS LoRA/Control can select frozen H2D-only training block streaming. Joint CPU
+masters stay immutable; adapter/structural/Control/TE optimizer leaves remain
+resident. Conventional backward supports partitions, GAS/MNT and EMA. Explicit
+block checkpoint contexts distinguish outer tile/encoder replay from actual block
+backward recomputation. CPU slot emulation verifies numerical/ownership semantics;
+real CUDA transfer and performance acceptance remain pending. Mutable Full/ReLoRA
+partition streaming is still open. See
+[the frozen training swap audit](../audits/MOSS_IMAGE_FROZEN_SWAP_2026_10.md).

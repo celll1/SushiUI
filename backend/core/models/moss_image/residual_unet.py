@@ -125,7 +125,8 @@ def run_joint(model,hidden,rope,modulation,height,width,skip_layers,*,control=No
             result=teacher+(native-native.detach())
         elif checkpointed[index]:
             from torch.utils.checkpoint import checkpoint
-            result=checkpoint(layer,native,current_rope,modulation,use_reentrant=False,**layer_kwargs)
+            from .block_offload import checkpoint_context
+            result=checkpoint(layer,native,current_rope,modulation,use_reentrant=False,**checkpoint_context(model),**layer_kwargs)
         else:result=layer(native,current_rope,modulation,**layer_kwargs)
         if depth_state is not None and depth_state['rate'] and index in depth_state['eligible']:
             result=native+(result-native)/(1-depth_state['rate'])
@@ -141,7 +142,7 @@ def run_joint(model,hidden,rope,modulation,height,width,skip_layers,*,control=No
         if modules is None or modules.declaration!=spec:raise ValueError('MOSS hybrid modules disagree with the topology')
         conductor=getattr(model,'_layer_offload_conductor',None)
         result=modules.forward_stream(transported,'main',height,width,prefix,rope,execute,coarse_context,
-            checkpoint_modules=model.gradient_checkpointing,allow_encoder_replay=conductor is None or getattr(conductor,'_closed',False),**common)
+            checkpoint_modules=model.gradient_checkpointing,allow_encoder_replay=conductor is None or getattr(conductor,'_closed',False) or getattr(conductor,'frozen_base_only',False),**common)
     else:result=run_rewired_stream(transported,spec,'main',height,width,prefix,rope,execute,coarse_context,**common)
     return torch.cat((result[:,prefix:],result[:,:prefix]),1)
 

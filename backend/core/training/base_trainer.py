@@ -8475,10 +8475,10 @@ class BaseTrainer(ABC):
         are the ones this method has always applied.
         """
         return {
-            "weight_decay": self.optimizer_weight_decay if self.optimizer_weight_decay is not None else 0.01,
-            "beta1": self.optimizer_beta1 if self.optimizer_beta1 is not None else 0.9,
-            "beta2": self.optimizer_beta2 if self.optimizer_beta2 is not None else 0.999,
-            "eps": self.optimizer_epsilon if self.optimizer_epsilon is not None else 1e-8,
+            "weight_decay": self.optimizer_weight_decay if self.optimizer_weight_decay is not None else _TRAINING_DEFAULTS["optimizer_weight_decay"],
+            "beta1": self.optimizer_beta1 if self.optimizer_beta1 is not None else _TRAINING_DEFAULTS["optimizer_beta1"],
+            "beta2": self.optimizer_beta2 if self.optimizer_beta2 is not None else _TRAINING_DEFAULTS["optimizer_beta2"],
+            "eps": self.optimizer_epsilon if self.optimizer_epsilon is not None else _TRAINING_DEFAULTS["optimizer_epsilon"],
         }
 
     # Options only the RingBuffer optimizers implement, with the value that
@@ -8826,6 +8826,8 @@ class BaseTrainer(ABC):
                 **optimizer_kwargs,
             )
         except (ValueError, ImportError) as e:
+            if getattr(self,"is_moss_image",False):
+                raise ValueError(f"MOSS optimizer '{optimizer_type}' could not be constructed; refusing an implicit AdamW fallback: {e}") from e
             print(f"{self.log_prefix} ERROR: {e}")
             print(f"{self.log_prefix} Falling back to AdamW")
             self.optimizer = torch.optim.AdamW(

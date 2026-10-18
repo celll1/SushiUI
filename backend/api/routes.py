@@ -15454,10 +15454,10 @@ class TrainingRunCreateRequest(BaseModel):
     # declare the field and Pydantic's default extra="ignore" drops it.
     optimizer: str = "adamw8bit"
     optimizer_cautious: bool = False
-    optimizer_beta1: Optional[float] = None
-    optimizer_beta2: Optional[float] = None
-    optimizer_epsilon: Optional[float] = None
-    optimizer_weight_decay: Optional[float] = None
+    optimizer_beta1: Optional[float] = TRAINING_DEFAULTS["optimizer_beta1"]
+    optimizer_beta2: Optional[float] = TRAINING_DEFAULTS["optimizer_beta2"]
+    optimizer_epsilon: Optional[float] = TRAINING_DEFAULTS["optimizer_epsilon"]
+    optimizer_weight_decay: Optional[float] = TRAINING_DEFAULTS["optimizer_weight_decay"]
     optimizer_schedule_free: bool = False  # Enable Schedule-Free optimizer (adamw8bit_ringbuffer, lion8bit_ringbuffer)
     optimizer_schedule_free_r: float = 0.0  # Schedule-Free r parameter (default: 0.0)
     optimizer_schedule_free_weight_lr_power: float = 2.0  # Schedule-Free weight lr power (default: 2.0)

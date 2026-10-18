@@ -5433,6 +5433,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   )}
                 </select>
                 <RequiredValueNote entry={requiredValue("optimizer")} />
+                {isMossImageModel && <p className="text-xs text-amber-400 mt-1">MOSS stops on optimizer initialization errors. Fix the reported dependency or configuration and retry. Adafactor uses its fixed no-momentum/epsilon policy. Adam uses beta/epsilon controls; Lion uses beta controls.</p>}
                 <p className="text-xs text-gray-500 mt-1">
                   {optimizer === "adafactor" && "Adaptive learning rate"}
                   {optimizer === "lion8bit" && "Sign-based momentum, 8-bit quantization"}
@@ -7748,8 +7749,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             <p><strong>Block Swap:</strong> Offloads transformer blocks to CPU during training, reducing VRAM usage. Only active during forward and backward passes.</p>
             <p><strong>Pinned Memory:</strong> Uses CUDA pinned memory for faster transfer between CPU and GPU. Recommended if you have sufficient system RAM.</p>
             <p><strong>Fused Optimizer Groups:</strong> {isMossImageModel ? "MOSS uses AdamW/Adafactor and checks ring capacity for each group. More groups can reduce the number of slots required." : "Enables ANY optimizer to work with Block Swap by dividing parameters into groups. Recommended: 4-10 groups for large models."}</p>
-            <p className="text-blue-500"><strong>Optimizer Compatibility:</strong> If "Fused Optimizer Groups" is 0, only Adafactor works with Block Swap (uses per-parameter updates). If Fused Optimizer Groups &gt; 0, ANY optimizer works (AdamW, AdamW8bit, Lion8bit, etc.).</p>
-            <p className="text-yellow-500"><strong>Note:</strong> Only supported for Full Fine-tuning (not LoRA). Training speed may decrease with higher block swap counts. Requires PyTorch 2.1+ for fused backward/optimizer.</p>
+            <p className="text-blue-500"><strong>Optimizer Compatibility:</strong> {isMossImageModel ? "MOSS grouped mutable swap supports AdamW/Adafactor. Without groups, mutable swap uses Adafactor or eligible fused 8-bit optimizers. Conventional host-gradient and frozen H2D modes follow their method-specific restrictions." : <>If "Fused Optimizer Groups" is 0, only Adafactor works with Block Swap (uses per-parameter updates). If Fused Optimizer Groups &gt; 0, ANY optimizer works (AdamW, AdamW8bit, Lion8bit, etc.).</>}</p>
+            <p className="text-yellow-500"><strong>Note:</strong> {isMossImageModel ? "MOSS supports eligible Full, LoRA, ReLoRA and Control configurations. Frozen H2D-only swap applies to LoRA/Control; grouped mutable swap requires GAS1 and no EMA. Transfer costs can reduce training speed." : "Only supported for Full Fine-tuning (not LoRA). Training speed may decrease with higher block swap counts. Requires PyTorch 2.1+ for fused backward/optimizer."}</p>
           </div>
         </div>
 

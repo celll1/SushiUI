@@ -29003,15 +29003,27 @@ components:
         optimizer_beta1:
           type: 'number'
           nullable: true
+          default: 0.9
+          description: >-
+            MOSS validates finite beta in [0,1); null resolves to the schema-owned default. Adam/Lion paths consume it; shared Adafactor keeps its own fixed policy.
         optimizer_beta2:
           type: 'number'
           nullable: true
+          default: 0.999
+          description: >-
+            MOSS validates finite beta in [0,1); null resolves to the schema-owned default. Adam/Lion paths consume it; shared Adafactor keeps its own fixed policy.
         optimizer_epsilon:
           type: 'number'
           nullable: true
+          default: 1.0e-8
+          description: >-
+            MOSS validates finite nonnegative epsilon; null resolves to the schema-owned default. Adam paths consume it; Lion has no epsilon and shared Adafactor keeps its fixed epsilon pair.
         optimizer_weight_decay:
           type: 'number'
           nullable: true
+          default: 0.01
+          description: >-
+            MOSS validates finite nonnegative decay; null resolves to the schema-owned default. Optimizer construction failure aborts MOSS rather than silently replacing the selected optimizer with default AdamW.
         optimizer_schedule_free:
           type: 'boolean'
           default: false

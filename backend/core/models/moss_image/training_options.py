@@ -32,6 +32,8 @@ def preflight_training(config,*,method):
     method='full_finetune' if method=='full' else method
     from .mnt_training import validate as validate_mnt
     validate_mnt(config)
+    from .optimizer_options import validate as validate_optimizer
+    validate_optimizer(config)
     from .checkpointing import settings as checkpoint_settings
     checkpoint_settings(config)
     from .crop_augmentation import settings as crop_settings
@@ -317,6 +319,8 @@ def preflight_trainer(trainer,**overrides):
         gradient_checkpointing=trainer.gradient_checkpointing,
         model_path=trainer.model_path,weight_dtype=dtype(trainer.weight_dtype),training_dtype=dtype(trainer.training_dtype),
         lora_dtype=dtype(getattr(trainer,'lora_dtype',D['lora_dtype'])),mixed_precision=trainer.mixed_precision)
+    from .optimizer_options import KEYS as optimizer_keys
+    values.update({key:getattr(trainer,key,values.get(key,D[key])) for key in optimizer_keys})
     if method=='controlnet':
         values.update({key:getattr(trainer,key) for key in ('controlnet_type','conditioning_mode',
             'condition_cache_mode','condition_preprocessors')})

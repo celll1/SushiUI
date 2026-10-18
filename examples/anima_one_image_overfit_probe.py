@@ -29,6 +29,7 @@ def _select_probe_case(selection, name):
 
 import argparse
 import gc
+import gzip
 import hashlib
 import json
 import os
@@ -68,6 +69,9 @@ def main():
     parser.add_argument('--initial-overlay', type=Path)
     parser.add_argument('--initial-updates', type=int, default=0)
     parser.add_argument('--training-seed', type=int, default=817263)
+    parser.add_argument('--token-policy', choices=('target_native','preserve_nd'), default='target_native')
+    parser.add_argument('--comparison-baseline', type=Path)
+    parser.add_argument('--weights-format', choices=('safetensors','torch_gzip'), default='safetensors')
     parser.add_argument('--execute', action='store_true')
     args = parser.parse_args()
     if not args.execute:
@@ -76,6 +80,8 @@ def main():
         raise ValueError('Updates must be positive')
     if args.initial_updates<0 or ((args.initial_overlay is None)!=(args.initial_updates==0)):
         raise ValueError('An initial overlay and its positive update count must be supplied together')
+    if args.token_policy=='preserve_nd' and (args.comparison_baseline is None or args.initial_overlay is not None):
+        raise ValueError('The preserved-N comparison requires a native baseline and starts from the pinned source')
     checkpoint = args.checkpoint.resolve(strict=True)
     weights_output = args.weights_output.resolve()
     if weights_output == checkpoint or any(part.casefold()=='training' for part in weights_output.parts):
@@ -127,6 +133,8 @@ def main():
         updates_requested=args.updates, updates_completed=0, evaluations={}, generations={}, training=[],
         limitations='One-image memorization and fresh optimizer, not a continuation of the production batch/optimizer history.',
         weights_overlay=str(weights_output))
+    report.update(token_policy=args.token_policy,N=1024 if args.token_policy=='target_native' else 4096,
+                  D=2048,weights_format=args.weights_format,phase_observations={})
     if report['source_sha256'] != 'e142f88294db794c5e5422cbd7c12fe7f475c0cb881396b43f44810bbb7298ca':
         raise ValueError('This controlled probe requires the audited step129000 checkpoint')
     save_report(args.output, report)
@@ -204,13 +212,78 @@ def main():
                    generator=torch.Generator(device='cuda').manual_seed(seed)) for seed in EVAL_SEEDS]
     torch.save([noise.cpu() for noise in eval_noises], args.output/'eval_noises.pt')
     context, uncond = contexts
-    def forward(state, sigma):
-        with torch.autocast('cuda',dtype=torch.bfloat16):
-            return model(x=state[:, :, None].bfloat16(),
-                timesteps=torch.tensor([sigma],device='cuda',dtype=torch.bfloat16),
-                context=context['prompt_embeds'],padding_mask=padding,
+    def forward(state, sigma, *, fp32=False):
+        from contextlib import nullcontext
+        dtype=torch.float32 if fp32 else torch.bfloat16
+        with (nullcontext() if fp32 else torch.autocast('cuda',dtype=torch.bfloat16)):
+            return model(x=state[:, :, None].to(dtype),
+                timesteps=torch.tensor([sigma],device='cuda',dtype=dtype),
+                context=context['prompt_embeds'].to(dtype),padding_mask=padding.to(dtype),
                 target_input_ids=context['t5_input_ids'],target_attention_mask=context['t5_attn_mask'],
                 source_attention_mask=context['source_mask'])[:, :, 0].float()
+    if args.token_policy=='preserve_nd':
+        baseline=json.loads((args.comparison_baseline/'overfit.json').read_text(encoding='utf-8'))
+        assert baseline['complete'] and baseline['source_sha256']==report['source_sha256']
+        assert baseline['updates_completed']==args.updates
+        assert baseline['training_seed']==args.training_seed and baseline['teacher']==case
+        assert baseline['clipping']==dict(factor=config['fused_grad_clip_factor'],
+            warmup=config['fused_grad_clip_warmup_steps'],global_clip=config['max_grad_norm'])
+        for filename,current in [('clean_train.pt',clean.bfloat16().cpu()),('encoded_fp32.pt',captured['encoded_fp32'])]:
+            assert torch.equal(current,torch.load(args.comparison_baseline/filename,map_location='cpu',weights_only=True))
+        previous_contexts=torch.load(args.comparison_baseline/'contexts.pt',map_location='cpu',weights_only=True)
+        assert all(torch.equal(current[key].cpu(),prior[key]) for current,prior in zip(contexts,previous_contexts) for key in current)
+        prior_noises=torch.load(args.comparison_baseline/'eval_noises.pt',map_location='cpu',weights_only=True)
+        assert all(torch.equal(noise.cpu(),prior) for noise,prior in zip(eval_noises,prior_noises))
+        native_predictions={}
+        with torch.no_grad():
+            for sigma in SIGMAS:
+                state=(1-sigma)*clean+sigma*eval_noises[0]
+                result=state-sigma*forward(state,sigma)
+                assert torch.equal(result.cpu(),torch.load(args.comparison_baseline/f'u00000_single_s{sigma:g}.pt',weights_only=True))
+                native_predictions[sigma]=forward(state,sigma,fp32=True).cpu()
+        from core.models.anima.residual_unet import configure_training_topology
+        config.update(dit_structure_transition=True,vae_swap_token_policy='preserve_nd',
+                      dit_rewiring_mode='configure',dit_rewiring_spec=None)
+        configure_training_topology(model,config,resuming=True)
+        assert model._residual_unet_spec['regions']==[]
+        assert model._residual_unet_spec['token_lift']=='anima_parent_2x2_v1'
+        groups=AnimaFullParameterAdapter(trainer).arch_param_groups()
+        report['groups']=[{key:value for key,value in group.items() if key!='params'} |
+                         {'parameters':sum(p.numel() for p in group['params'])} for group in groups]
+        assert {g['name']:g['lr'] for g in report['groups']}=={g['name']:g['lr'] for g in baseline['groups']}
+        report['transition']=model._dit_structure_transition
+        report['architecture']='Anima flat ssDiT 28 blocks, native patch2 + 2x2 parent lift, N4096, D2048'
+        report['topology']='preserve_nd; flat 28 fine blocks; U-Net/SDXL-like/refiner OFF'
+        report['new_lift_parameters']=sum(p.numel() for p in model.token_lift_io.parameters())
+        report['baseline_inputs_bit_identical']=True
+        report['comparison_baseline']=str(args.comparison_baseline.resolve())
+        report['fp32_initial_parity']={}
+        with torch.no_grad():
+            for sigma in SIGMAS:
+                state=(1-sigma)*clean+sigma*eval_noises[0]
+                expected=native_predictions[sigma].cuda();actual=forward(state,sigma,fp32=True)
+                delta=actual-expected
+                row=dict(mse=float(delta.square().mean()),max_abs=float(delta.abs().max()),
+                    relative_rms=float(delta.square().mean().sqrt()/expected.square().mean().sqrt().clamp_min(1e-8)))
+                assert row['relative_rms']<1e-4,row
+                report['fp32_initial_parity'][str(sigma)]=row
+                print('INITIAL_PARITY',sigma,row,flush=True)
+    phase_capture={'enabled':False,'values':{}}
+    handles=[]
+    block_counts=[]
+    for block in model.blocks:
+        handles.append(block.register_forward_pre_hook(lambda m,a:block_counts.append(int(a[0].shape[2]*a[0].shape[3]))))
+    def phase_hook(name,tuple_output=False):
+        def capture(module,inputs,output):
+            if not phase_capture['enabled']:return
+            value=(output[0] if tuple_output else output).detach().float()
+            b,t,h,w,d=value.shape
+            children=value.reshape(b,t,h//2,2,w//2,2,d).permute(0,1,2,4,3,5,6).reshape(-1,4,d)
+            phase_capture['values'][name]=float((children-children.mean(1,keepdim=True)).square().mean().sqrt())
+        return capture
+    if args.token_policy=='preserve_nd':
+        model.token_lift_io.register_forward_hook(phase_hook('input_child_difference_rms',True))
+        model.blocks[-1].register_forward_hook(phase_hook('last_block_child_difference_rms'))
     @torch.no_grad()
     def evaluate(update, generate=False):
         model.eval(); set_attention_backend(model,'sdpa',AttentionMode.INFERENCE)
@@ -219,7 +292,9 @@ def main():
             errors = []
             for index,noise in enumerate(eval_noises):
                 state = (1-sigma)*clean+sigma*noise
+                phase_capture['enabled']=args.token_policy=='preserve_nd' and sigma==.25 and index==0
                 prediction = forward(state,sigma)
+                phase_capture['enabled']=False
                 result = state-sigma*prediction
                 vmse = float((prediction-(noise-clean)).square().mean())
                 cmse = float((result-clean).square().mean())
@@ -231,6 +306,9 @@ def main():
                 velocity_mse=sum(row['velocity_mse'] for row in errors)/len(errors),
                 clean_mse=sum(row['clean_mse'] for row in errors)/len(errors)))
         report['evaluations'][str(update)] = rows
+        if args.token_policy=='preserve_nd':
+            report['phase_observations'][str(update)]=dict(phase_capture['values'],
+                parameter_norms={name:float(p.detach().float().norm()) for name,p in model.token_lift_io.named_parameters()})
         if generate:
             for seed,cfg in [(seed,1.) for seed in GENERATION_SEEDS]+[(GENERATION_SEEDS[0],3.5)]:
                 with patch.object(ops,'calculate_shift_anima',return_value=3.),torch.autocast('cuda',dtype=torch.bfloat16):
@@ -245,6 +323,9 @@ def main():
         print('EVALUATION',update,[(row['sigma'],round(row['velocity_mse'],6)) for row in rows],flush=True)
         model.train(); set_attention_backend(model,'sdpa',AttentionMode.TRAINING)
     evaluate(0,generate=True)
+    report['block_N']=block_counts[:len(model.blocks)]
+    assert report['block_N']==[report['N']]*len(model.blocks)
+    for handle in handles:handle.remove()
     model.enable_gradient_checkpointing()
     from core.models.anima.checkpointing import configure as configure_checkpointing
     configure_checkpointing(model,config)
@@ -274,6 +355,11 @@ def main():
         if update == 1:
             report['gradient_coverage_first_update'] = active/sum(p.numel() for p in model.parameters())
             assert report['gradient_coverage_first_update'] > .99
+            if args.token_policy=='preserve_nd':
+                report['lift_gradient_norms_first_update']={name:float(p.grad.float().norm())
+                    for name,p in model.token_lift_io.named_parameters() if p.grad is not None}
+                assert report['lift_gradient_norms_first_update']['fine_input.weight']>0
+                assert report['lift_gradient_norms_first_update']['phase']>0
         for group in optimizer.param_groups:
             for parameter in group['params']:
                 clipper.clip(parameter,optimizer)
@@ -291,10 +377,19 @@ def main():
             evaluate(update,generate=(update == args.updates))
     report['train_elapsed_seconds'] = time.monotonic()-started
     report['peak_allocated_gib'] = torch.cuda.max_memory_allocated()/2**30
+    if args.token_policy=='preserve_nd':
+        assert report['phase_observations'][str(args.updates)]['input_child_difference_rms']>0
+        assert [row['sigma'] for row in report['training']]==[row['sigma'] for row in baseline['training'][:args.updates]]
     del optimizer; model.cpu(); gc.collect(); torch.cuda.empty_cache()
-    save_file({name:value.detach().contiguous() for name,value in model.state_dict().items()},
-              str(weights_output),metadata={'source_sha256':report['source_sha256'],
-                'updates':str(args.initial_updates+args.updates),'format':'DiT-only experimental overlay, not standalone combined checkpoint'})
+    state={name:value.detach().contiguous() for name,value in model.state_dict().items()}
+    metadata={'source_sha256':report['source_sha256'],'updates':str(args.initial_updates+args.updates),
+              'format':'DiT-only experimental overlay, not standalone combined checkpoint',
+              'token_policy':args.token_policy}
+    if args.weights_format=='torch_gzip':
+        with gzip.open(weights_output,'wb',compresslevel=1) as stream:
+            torch.save(dict(state_dict=state,metadata=metadata),stream)
+    else:
+        save_file(state,str(weights_output),metadata=metadata)
     report['overlay_sha256'] = checksum(weights_output)
     vae.cuda()
     decoded = []

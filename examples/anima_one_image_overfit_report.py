@@ -9,6 +9,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--earlier',type=Path)
+    parser.add_argument('--nd-baseline',type=Path)
     args = parser.parse_args()
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
     import numpy as np
@@ -22,6 +23,7 @@ def main():
     assert report['complete'] and report['vae_before_after_max_pixel_error'] == 0
     updates = report['updates_completed']
     initial_updates = report.get('initial_updates',0)
+    token_count=report.get('N',1024)
     base_lr = next(group['lr'] for group in report['groups'] if group['name']=='base')
     font_path = Path('C:/Windows/Fonts/arial.ttf')
     font = ImageFont.truetype(str(font_path),18) if font_path.exists() else ImageFont.load_default(size=18)
@@ -50,7 +52,7 @@ def main():
             metrics['denoising'][stem] = image_errors(output/(stem+'.png'))
     (output/'image_metrics.json').write_text(json.dumps(metrics,indent=2),encoding='utf-8')
     common = [
-        'Anima | flat ssDiT 28 blocks | patch2 | N=1024, D=2048 | U-Net / SDXL-like / refiner OFF',
+        f'Anima | flat ssDiT 28 blocks | native patch2 | N={token_count}, D=2048 | U-Net / SDXL-like / refiner OFF',
         'Qwen-Image2.1 VAE 64ch / 16x | native normalized latent [1,64,1,64,64] (B,C,T,H,W) | 1024x1024 pixels',
         f'Source: run184 step129000 | one-image updates {initial_updates} -> {initial_updates+updates} | batch1, fresh AdamW8bit, LR{base_lr:g}, IO x10, warmup200',
         'FP32 weights/VAE/state/CFG/Euler; BF16 DiT; SDPA; TF32 OFF | same prompt + held-out noise before/after',
@@ -120,6 +122,67 @@ def main():
     for name,box in rois.items():
         draw_matrix('denoising_matrix_'+name,denoise_rows,320,320,
             detail_header+[f'Fixed {name} ROI {box}; NEAREST 2x'],crop=box,nearest=True)
+    if args.nd_baseline is not None:
+        previous=json.loads((args.nd_baseline/'overfit.json').read_text(encoding='utf-8'))
+        assert report['token_policy']=='preserve_nd' and previous['updates_completed']==updates
+        assert previous['source_sha256']==report['source_sha256'] and report['baseline_inputs_bit_identical']
+        baseline_metrics=json.loads((args.nd_baseline/'image_metrics.json').read_text(encoding='utf-8'))
+        prior=lambda stem:str((args.nd_baseline/stem).resolve())
+        shared=[
+            'Anima flat ssDiT 28 blocks | LOW: N1024 x28; HIGH: N4096 x28 (2x2 parent lift) | D2048 both',
+            common[1],
+            f'Same source run184 step129000 -> {updates} one-image updates | batch1, fresh AdamW8bit, LR7.5e-7, IO x10, adapter2e-7, warmup200',
+            'Same teacher pixels, BF16 training posterior, caption, noise seeds, sigma sequence | per-parameter clip8 + global1',
+            'U-Net / SDXL-like / refiner OFF | FP32 weights/state/VAE full-canvas decode; BF16 DiT; SDPA; TF32 OFF',
+            f'HIGH adds {report["new_lift_parameters"]:,} trainable lift/phase parameters; codec C/H/W and backbone D stay fixed',
+            'Initialization preserves the mathematical source function; finite-precision differences are measured, not assumed zero',
+            common[-2],
+        ]
+        cross=[]
+        for seed,cfg in rows:
+            cross.append([
+                ('teacher_pixels',['Teacher training pixels','Real image -> one Lanczos downscale','No teacher input to T2I']),
+                ('vae_before',['Frozen VAE reconstruction','Same before/after; max pixel error0','Qwen2.1 64ch/16x native latent']),
+                (prior(f'u00000_t2i_seed{seed}_cfg{cfg:g}'),['LOW before / N1024',f'0 updates / CFG{cfg:g} / seed{seed}','Flat 28 blocks / D2048']),
+                (f'u00000_t2i_seed{seed}_cfg{cfg:g}',['HIGH before / N4096','0 updates / same CFG + seed','Flat 28 lifted blocks / D2048']),
+                (prior(f'u{updates:05d}_t2i_seed{seed}_cfg{cfg:g}'),['LOW after / N1024',f'{updates} updates / same CFG + seed','Flat 28 blocks / D2048']),
+                (f'u{updates:05d}_t2i_seed{seed}_cfg{cfg:g}',['HIGH after / N4096',f'{updates} updates / same CFG + seed','Flat 28 lifted blocks / D2048']),
+            ])
+        generation_shared=shared+['PURE T2I: Euler40 / fixed shift3 / empty negative; noisy state + timestep + text only']
+        draw_matrix('nd_matrix',cross,384,384,generation_shared)
+        draw_matrix('nd_matrix_full_resolution',cross,1024,1024,generation_shared)
+        for name,box in rois.items():
+            draw_matrix('nd_matrix_'+name,cross,320,320,
+                generation_shared+[f'Fixed {name} ROI {box}; NEAREST 2x; subjects can move'],crop=box,nearest=True)
+        cross_denoise=[]
+        for sigma in (.0625,.25,.5,.95):
+            cross_denoise.append([
+                ('vae_before',['Frozen VAE reference','Teacher -> encode/decode','No DiT execution']),
+                (prior(f'u00000_single_s{sigma:g}'),['LOW before / N1024',f'sigma={sigma:g} / one forward','Known-teacher noisy state']),
+                (f'u00000_single_s{sigma:g}',['HIGH before / N4096',f'sigma={sigma:g} / one forward','Same noisy state + text']),
+                (prior(f'u{updates:05d}_single_s{sigma:g}'),['LOW after / N1024',f'{updates} updates / sigma={sigma:g}','Same noisy state + text']),
+                (f'u{updates:05d}_single_s{sigma:g}',['HIGH after / N4096',f'{updates} updates / sigma={sigma:g}','Same noisy state + text']),
+            ])
+        for name,box in [('full',None),*rois.items()]:
+            draw_matrix('nd_denoising_'+name,cross_denoise,384 if box is None else 320,
+                384 if box is None else 320,shared+[
+                    'KNOWN-TEACHER DENOISE, NOT pure T2I | x0=x_sigma-sigma*v | shown held-out noise seed911001'],
+                crop=box,nearest=box is not None)
+        comparison=dict(source_sha256=report['source_sha256'],updates=updates,
+            low=previous['evaluations'],high=report['evaluations'],
+            low_t2i=baseline_metrics['t2i'],high_t2i=metrics['t2i'],
+            initial_fp32_parity=report['fp32_initial_parity'],phase_observations=report['phase_observations'])
+        (output/'nd_comparison.json').write_text(json.dumps(comparison,indent=2),encoding='utf-8')
+        figure,axes=plt.subplots(2,3,figsize=(13,8))
+        for axis,sigma in zip(axes.flat,(.0625,.125,.25,.5,.75,.95)):
+            for label,arm in [('N1024',previous),('N4096',report)]:
+                steps=sorted(map(int,arm['evaluations']))
+                values=[next(row['velocity_mse'] for row in arm['evaluations'][str(step)] if row['sigma']==sigma) for step in steps]
+                axis.plot(steps,values,marker='o',label=label)
+            axis.set(title=f'sigma={sigma:g}',xlabel='One-image updates',ylabel='Held-out velocity MSE')
+            axis.grid(alpha=.25);axis.legend()
+        figure.suptitle('Matched source, teacher and noise: flat Anima / Qwen2.1 native VAE / D2048')
+        figure.tight_layout();figure.savefig(output/'nd_learning_curves.png',dpi=160);plt.close(figure)
     if args.earlier is not None:
         previous = json.loads((args.earlier/'overfit.json').read_text(encoding='utf-8'))
         assert previous['updates_completed']==initial_updates
@@ -173,7 +236,7 @@ def main():
         axes[1].plot(np.arange(25,len(values)+1),np.convolve(values,np.ones(25)/25,mode='valid'),label='25-update mean')
     axes[1].set(xlabel='One-image updates',ylabel='Production velocity MSE',yscale='log')
     axes[1].legend(); axes[1].grid(alpha=.25)
-    figure.suptitle('Anima low-N flat / Qwen2.1 VAE | one image | FP32 weights + BF16 compute | fixed architecture')
+    figure.suptitle(f'Anima N{token_count} flat / Qwen2.1 VAE | one image | FP32 weights + BF16 compute | fixed architecture')
     figure.tight_layout(); figure.savefig(output/'learning_curves.png',dpi=160); plt.close(figure)
     print(json.dumps({'vae_before_after_max_pixel_error':report['vae_before_after_max_pixel_error'],
         'updates':updates,'t2i':{name:row['vs_training_vae'] for name,row in metrics['t2i'].items()}},indent=2))

@@ -103,12 +103,27 @@ def main():
     parser.add_argument('--weights-format', choices=('safetensors','torch_gzip'), default='safetensors')
     parser.add_argument('--lift-feature-lr-factor',type=float,default=1.)
     parser.add_argument('--lr-control-baseline',type=Path)
+    parser.add_argument('--weight-precision',choices=('fp32','bf16'),default='fp32')
+    parser.add_argument('--compute-precision',choices=('fp32','fp16','bf16'),default='bf16')
+    parser.add_argument('--matched-precision-noise',action='store_true')
+    parser.add_argument('--optimizer-state-bits',type=int,choices=(8,32),default=8)
+    parser.add_argument('--model-profile',choices=('pinned_swap','original_anima'),default='pinned_swap')
+    parser.add_argument('--expected-source-sha256')
+    parser.add_argument('--smoke-no-generations',action='store_true')
     parser.add_argument('--execute', action='store_true')
     args = parser.parse_args()
     if not args.execute:
         print(json.dumps(vars(args), default=str, indent=2)); return
     if args.updates < 1:
         raise ValueError('Updates must be positive')
+    if args.smoke_no_generations and args.updates!=1:
+        raise ValueError('Generation omission is restricted to a one-update preflight')
+    if args.model_profile=='original_anima' and (args.token_policy!='target_native' or not args.expected_source_sha256):
+        raise ValueError('Original Anima requires its pinned source SHA256 and native token policy')
+    if args.weight_precision=='bf16' and args.compute_precision!='bf16':
+        raise ValueError('This precision control supports BF16 storage only with BF16 compute')
+    if (args.weight_precision,args.compute_precision)!=('fp32','bf16') and not args.matched_precision_noise:
+        raise ValueError('Precision comparisons require the common independent noise stream')
     if not math.isfinite(args.lift_feature_lr_factor) or args.lift_feature_lr_factor<=0:
         raise ValueError('Lift feature LR factor must be finite and positive')
     if args.lift_feature_lr_factor!=1 and (args.token_policy!='preserve_nd' or args.lr_control_baseline is None):
@@ -146,7 +161,7 @@ def main():
     from core.training.optimizers.fused_grad_clip import FusedGradClipper
     from core.training.image_preprocessing import flatten_to_rgb
     torch.set_num_threads(8)
-    torch.cuda.set_per_process_memory_fraction(.8)
+    torch.cuda.set_per_process_memory_fraction(.95 if args.matched_precision_noise else .8)
     torch.backends.cuda.matmul.allow_tf32 = False
     torch.backends.cudnn.allow_tf32 = False
     config = json.loads(args.params.read_text(encoding='utf-8'))
@@ -173,8 +188,30 @@ def main():
     report.update(token_policy=args.token_policy,N=1024 if args.token_policy=='target_native' else 4096,
                   D=2048,weights_format=args.weights_format,phase_observations={},
                   lift_feature_lr_factor=args.lift_feature_lr_factor)
-    if report['source_sha256'] != 'e142f88294db794c5e5422cbd7c12fe7f475c0cb881396b43f44810bbb7298ca':
-        raise ValueError('This controlled probe requires the audited step129000 checkpoint')
+    report['model_profile']=args.model_profile
+    report['source_label']='run184 step129000'
+    sample_updates={0,args.updates}
+    if args.model_profile=='original_anima':sample_updates.update(step for step in (300,600) if step<=args.updates)
+    report['generation_updates']=[] if args.smoke_no_generations else sorted(sample_updates)
+    channels,latent_side=(64,64) if args.model_profile=='pinned_swap' else (16,128)
+    if args.model_profile=='original_anima':
+        report.update(source_step=0,source_label='Original Anima pretrained base, no VAE swap',
+            latent=[1,channels,1,latent_side,latent_side],N=4096,
+            architecture='Anima flat ssDiT 28 blocks, native patch2, N4096, D2048',
+            vae='Original Anima Qwen-Image VAE16ch/8x native normalized latent',
+            topology='Original native VAE; U-Net/SDXL-like/refiner OFF')
+    compute_dtype={'fp32':torch.float32,'fp16':torch.float16,'bf16':torch.bfloat16}[args.compute_precision]
+    report['training_precision']=dict(weight=args.weight_precision,compute=args.compute_precision,
+        optimizer_state_bits=args.optimizer_state_bits,stochastic_rounding=args.weight_precision=='bf16',
+        scaler=args.compute_precision=='fp16',matched_noise=args.matched_precision_noise,
+        evaluation='All arms: FP32 stored weights, BF16 forward; FP32 state/CFG/Euler/VAE; TF32 OFF')
+    report['precision']=f'{args.weight_precision} weights / {args.compute_precision} training; common BF16 evaluation'
+    report['optimizer']=f'fresh AdamW{args.optimizer_state_bits}bit; source optimizer is not modified or imported'
+    report['attempts_skipped']=[]
+    expected_source=(args.expected_source_sha256 if args.model_profile=='original_anima' else
+                     'e142f88294db794c5e5422cbd7c12fe7f475c0cb881396b43f44810bbb7298ca')
+    if report['source_sha256'] != expected_source:
+        raise ValueError('The source checkpoint does not match the pinned experiment profile')
     save_report(args.output, report)
     components = load_anima_components(str(checkpoint), companion_path=args.companion,
         dit_dtype=torch.float32, te_dtype=torch.bfloat16, vae_dtype=torch.float32)
@@ -183,8 +220,10 @@ def main():
     vae.float().eval().requires_grad_(False)
     assert not getattr(model, '_residual_unet_spec', None)
     assert getattr(model, 'latent_detail_refiner', None) is None
-    assert model.vae_latent_bridge.declaration['passthrough'] == 'full'
-    assert model.vae_latent_bridge.declaration['token_policy'] == 'target_native'
+    if args.model_profile=='pinned_swap':
+        assert model.vae_latent_bridge.declaration['passthrough'] == 'full'
+        assert model.vae_latent_bridge.declaration['token_policy'] == 'target_native'
+    else:assert getattr(model,'vae_latent_bridge',None) is None
     encoder.cuda().eval().requires_grad_(False)
     with torch.no_grad():
         contexts = [ops.encode_prompt(encoder, components['tokenizer'], components['t5_tokenizer'],
@@ -215,7 +254,7 @@ def main():
     expected = torch.from_numpy(np.asarray(reference).astype(np.float32)/255)
     expected = ((expected-.5)*2).permute(2,0,1)[None]
     assert torch.equal(captured['pixels'], expected)
-    assert clean.shape == (1,64,64,64) and clean.dtype == torch.bfloat16
+    assert clean.shape == (1,channels,latent_side,latent_side) and clean.dtype == torch.bfloat16
     torch.save(clean, args.output/'clean_train.pt')
     torch.save(captured['encoded_fp32'], args.output/'encoded_fp32.pt')
     with torch.no_grad():
@@ -243,9 +282,15 @@ def main():
                        {'parameters':sum(p.numel() for p in group['params'])} for group in groups]
     assert not ({id(p) for group in groups for p in group['params']} & {id(p) for p in vae.parameters()})
     model.cuda().eval()
+    from core.training.optimizers.stochastic_rounding import attach_stochastic_rounding
+    if args.weight_precision=='bf16':
+        with torch.no_grad():
+            for parameter in model.parameters():
+                parameter.data=parameter.data.bfloat16()
+        report['initial_weight_rounding']='Standard round-to-nearest BF16 load; stochastic rounding on every optimizer write-back; buffers unchanged'
     set_attention_backend(model, 'sdpa', AttentionMode.INFERENCE)
     clean = clean.float().cuda()
-    padding = torch.zeros(1,1,64,64,device='cuda',dtype=torch.bfloat16)
+    padding = torch.zeros(1,1,latent_side,latent_side,device='cuda',dtype=torch.bfloat16)
     eval_noises = [torch.randn(clean.shape,device='cuda',dtype=torch.float32,
                    generator=torch.Generator(device='cuda').manual_seed(seed)) for seed in EVAL_SEEDS]
     torch.save([noise.cpu() for noise in eval_noises], args.output/'eval_noises.pt')
@@ -335,6 +380,8 @@ def main():
         model.blocks[-1].register_forward_hook(phase_hook('last_block_child_difference_rms'))
     @torch.no_grad()
     def evaluate(update, generate=False):
+        if args.weight_precision=='bf16':
+            for parameter in model.parameters():parameter.data=parameter.data.float()
         model.eval(); set_attention_backend(model,'sdpa',AttentionMode.INFERENCE)
         rows = []
         for sigma in SIGMAS:
@@ -359,6 +406,7 @@ def main():
             report['phase_observations'][str(update)]=dict(phase_capture['values'],
                 parameter_norms={name:float(p.detach().float().norm()) for name,p in model.token_lift_io.named_parameters()})
         if generate:
+            generated=[]
             for seed,cfg in [(seed,1.) for seed in GENERATION_SEEDS]+[(GENERATION_SEEDS[0],3.5)]:
                 with patch.object(ops,'calculate_shift_anima',return_value=3.),torch.autocast('cuda',dtype=torch.bfloat16):
                     value = ops.sample_txt2img(model,AnimaFlowMatchScheduler(),context,uncond,
@@ -367,11 +415,20 @@ def main():
                 assert torch.isfinite(value).all()
                 stem = f'u{update:05d}_t2i_seed{seed}_cfg{cfg:g}'
                 torch.save(value.cpu(),args.output/(stem+'.pt'))
+                generated.append(stem)
                 report['generations'][stem] = dict(update=update,seed=seed,cfg=cfg,steps=40,shift=3.)
+            if args.model_profile=='original_anima':
+                vae.cuda()
+                for stem in generated:
+                    value=torch.load(args.output/(stem+'.pt'),map_location='cpu',weights_only=True).float().cuda()
+                    ops.vae_decode_latents(vae,value)[0].convert('RGB').save(args.output/(stem+'.png'))
+                vae.cpu();gc.collect();torch.cuda.empty_cache()
         save_report(args.output,report)
         print('EVALUATION',update,[(row['sigma'],round(row['velocity_mse'],6)) for row in rows],flush=True)
         model.train(); set_attention_backend(model,'sdpa',AttentionMode.TRAINING)
-    evaluate(0,generate=True)
+        if args.weight_precision=='bf16':
+            for parameter in model.parameters():parameter.data=parameter.data.bfloat16()
+    evaluate(0,generate=not args.smoke_no_generations)
     if args.lr_control_baseline is not None:
         initial_files=list(args.output.glob('u00000*.pt'))
         assert len(initial_files)==9
@@ -386,8 +443,29 @@ def main():
     from core.models.anima.checkpointing import configure as configure_checkpointing
     configure_checkpointing(model,config)
     report['checkpoint_modes'] = [block.gradient_checkpoint_mode for block in model.blocks]
-    optimizer = bnb.optim.AdamW8bit(groups,lr=config['learning_rate'],betas=(config['optimizer_beta1'],config['optimizer_beta2']),
+    optimizer_class=bnb.optim.AdamW8bit if args.optimizer_state_bits==8 else bnb.optim.AdamW32bit
+    optimizer = optimizer_class(groups,lr=config['learning_rate'],betas=(config['optimizer_beta1'],config['optimizer_beta2']),
         eps=config['optimizer_epsilon'],weight_decay=config['optimizer_weight_decay'])
+    if args.weight_precision=='bf16':
+        report['stochastic_rounding_seams']=list(attach_stochastic_rounding(optimizer))
+        assert report['stochastic_rounding_seams']==['update_step']
+    report['weight_parameter_dtypes']={str(dtype):sum(p.numel() for p in model.parameters() if p.dtype==dtype)
+        for dtype in {p.dtype for p in model.parameters()}}
+    trainer.training_dtype=compute_dtype
+    trainer.mixed_precision=compute_dtype!=torch.float32
+    scaler=torch.amp.GradScaler('cuda',enabled=compute_dtype==torch.float16,init_scale=2**20,growth_interval=2000)
+    precision_handles=[]
+    report['first_training_activation_dtypes']={}
+    def precision_hook(name):
+        def capture(module,inputs,output):
+            report['first_training_activation_dtypes'][name]=dict(
+                input=str(inputs[0].dtype),output=str(output.dtype),
+                autocast=bool(torch.is_autocast_enabled('cuda')))
+        return capture
+    modules=dict(model.named_modules())
+    for name in ('x_embedder.proj.1','t_embedder.1.linear_2','t_embedding_norm',
+                 'blocks.0.self_attn.q_proj','blocks.0.adaln_modulation_self_attn.2','blocks.0'):
+        if name in modules:precision_handles.append(modules[name].register_forward_hook(precision_hook(name)))
     clipper = FusedGradClipper(config['fused_grad_clip_factor'],config['fused_grad_clip_warmup_steps'])
     clipper.name_parameters({id(p):name for name,p in model.named_parameters()})
     report['clipping'] = dict(factor=clipper.factor,warmup=clipper.warmup_steps,
@@ -396,6 +474,8 @@ def main():
     warmup = int(config['lr_warmup_steps'])
     torch.manual_seed(report['training_seed'])
     training_generator = torch.Generator(device='cuda').manual_seed(report['training_seed'])
+    noise_generator=torch.Generator(device='cuda').manual_seed(report['training_seed'])
+    noise_digest=hashlib.sha256()
     started = time.monotonic()
     milestones = {100,300,600,args.updates}
     for update in range(1,args.updates+1):
@@ -403,12 +483,30 @@ def main():
         for group,base_lr in zip(optimizer.param_groups,base_lrs):
             group['lr'] = base_lr*multiplier
         sigma = (torch.rand(1,device='cuda',generator=training_generator)+(update-1)%8)/8
+        if args.matched_precision_noise:
+            canonical_noise=torch.randn(clean.shape,device='cuda',dtype=torch.bfloat16,generator=noise_generator)
+            noise_digest.update(canonical_noise.cpu().view(torch.int16).numpy().tobytes())
+            trainer._active_mnt_noise=canonical_noise
         optimizer.zero_grad(set_to_none=True)
-        loss,prediction_loss,reconstruction = anima_ops.train_step(trainer,clean,context['prompt_embeds'],context,timesteps=sigma)
-        if not torch.isfinite(loss): raise RuntimeError('Nonfinite loss')
-        loss.backward()
+        for attempt in range(40):
+            loss,prediction_loss,reconstruction = anima_ops.train_step(trainer,clean,context['prompt_embeds'],context,timesteps=sigma)
+            if not torch.isfinite(loss):
+                save_report(args.output,report)
+                raise RuntimeError(f'Nonfinite forward loss at update{update}; loss scaling cannot repair forward overflow')
+            scaler.scale(loss).backward()
+            scaler.unscale_(optimizer)
+            norms=torch._foreach_norm([p.grad for p in model.parameters() if p.grad is not None])
+            finite=bool(torch.isfinite(torch.stack([value.float() for value in norms])).all())
+            if finite:break
+            if not scaler.is_enabled():raise RuntimeError('Nonfinite gradients without FP16 scaler')
+            scale=scaler.get_scale();scaler.step(optimizer);scaler.update();optimizer.zero_grad(set_to_none=True)
+            report['attempts_skipped'].append(dict(update=update,attempt=attempt,scale=scale,next_scale=scaler.get_scale()))
+            save_report(args.output,report)
+            print('SCALER_SKIP',report['attempts_skipped'][-1],flush=True)
+        else:raise RuntimeError('No finite FP16 gradient after40 scaler retries on the same batch')
         active = sum(p.numel() for p in model.parameters() if p.grad is not None)
         if update == 1:
+            for handle in precision_handles:handle.remove()
             if args.lr_control_baseline is not None:
                 assert float(prediction_loss)==lr_control['training'][0]['velocity_mse']
                 report['lr_control_first_training_loss_bit_identical']=True
@@ -425,16 +523,22 @@ def main():
         summary = clipper.take_step_summary(include_topk=(update%100==0))
         limit = float(config['max_grad_norm'])
         norm = torch.nn.utils.clip_grad_norm_(model.parameters(),limit if limit>0 else float('inf'),error_if_nonfinite=True)
-        optimizer.step(); optimizer.zero_grad(set_to_none=True)
+        scaler.step(optimizer);scaler.update();optimizer.zero_grad(set_to_none=True)
         record = dict(update=update,sigma=float(sigma),velocity_mse=float(prediction_loss),
                       clean_mse=float(reconstruction),lr_multiplier=multiplier,
-                      global_norm_before_clip=float(norm),clip=summary,elapsed=time.monotonic()-started)
+                      global_norm_before_clip=float(norm),clip=summary,elapsed=time.monotonic()-started,
+                      scaler_scale=scaler.get_scale())
         report['training'].append(record); report['updates_completed'] = update
         if update%10 == 0 or update == 1:
             save_report(args.output,report); print('UPDATE',json.dumps(record),flush=True)
         if update in milestones:
-            evaluate(update,generate=(update == args.updates))
+            generate=(update==args.updates or (args.model_profile=='original_anima' and update in (300,600)))
+            evaluate(update,generate=generate and not args.smoke_no_generations)
     report['train_elapsed_seconds'] = time.monotonic()-started
+    report['matched_training_noise_sha256']=noise_digest.hexdigest() if args.matched_precision_noise else None
+    report['optimizer_state_dtypes']={str(dtype):sum(value.numel() for state in optimizer.state.values()
+        for value in state.values() if torch.is_tensor(value) and value.dtype==dtype)
+        for dtype in {value.dtype for state in optimizer.state.values() for value in state.values() if torch.is_tensor(value)}}
     report['peak_allocated_gib'] = torch.cuda.max_memory_allocated()/2**30
     if args.token_policy=='preserve_nd':
         assert report['phase_observations'][str(args.updates)]['input_child_difference_rms']>0
@@ -448,7 +552,10 @@ def main():
     state={name:value.detach().contiguous() for name,value in model.state_dict().items()}
     metadata={'source_sha256':report['source_sha256'],'updates':str(args.initial_updates+args.updates),
               'format':'DiT-only experimental overlay, not standalone combined checkpoint',
-              'token_policy':args.token_policy,'lift_feature_lr_factor':str(args.lift_feature_lr_factor)}
+              'token_policy':args.token_policy,'lift_feature_lr_factor':str(args.lift_feature_lr_factor),
+              'weight_precision':args.weight_precision,'compute_precision':args.compute_precision,
+              'optimizer_state_bits':str(args.optimizer_state_bits)}
+    metadata['model_profile']=args.model_profile
     if args.weights_format=='torch_gzip':
         with gzip.open(weights_output,'wb',compresslevel=1) as stream:
             torch.save(dict(state_dict=state,metadata=metadata),stream)
@@ -458,6 +565,8 @@ def main():
     vae.cuda()
     decoded = []
     for path in sorted(args.output.glob('u*.pt')):
+        if path.with_suffix('.png').exists():
+            decoded.append(path.stem);continue
         with torch.no_grad():
             value = torch.load(path,weights_only=True,map_location='cpu').float().cuda()
             image = ops.vae_decode_latents(vae,value)[0].convert('RGB')

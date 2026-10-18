@@ -25,7 +25,15 @@ def main():
                           (source['weights_overlay'],source['overlay_sha256'])):
         with Path(path).open('rb') as stream:
             assert hashlib.file_digest(stream,'sha256').hexdigest()==expected
-    if (args.output/'precision.json').exists():raise ValueError('Use a fresh precision-control directory')
+    if (args.output/'precision.json').exists():
+        previous=json.loads((args.output/'precision.json').read_text(encoding='utf-8'))
+        assert previous['overlay_sha256']==source['overlay_sha256']
+        assert previous['updates']==source['updates_completed'] and previous['source_step']==source['source_step']
+        assert previous['bf16_replay_bit_identical']
+        stems=[f'{arm}_s{sigma:g}' for arm in ('bf16','fp32_quantized_boundary','full_fp32')
+               for sigma in (.0625,.125,.25,.5,.75,.95)]+['full_fp32_t2i']
+        assert all((args.output/(stem+extension)).is_file() for stem in stems for extension in ('.pt','.png'))
+        print('REUSE_VERIFIED',args.output,flush=True);return
     args.output.mkdir(parents=True,exist_ok=True)
     root=Path(__file__).resolve().parents[1]
     sys.path[:0]=[str(root),str(root/'backend')]
@@ -66,7 +74,7 @@ def main():
         precision=torch.autocast('cuda',dtype=torch.bfloat16) if arm=='bf16' else nullcontext()
         with precision:
             return model(x=state[:, :,None].to(dtype),timesteps=time,context=context['prompt_embeds'].to(dtype),
-                padding_mask=torch.zeros(1,1,64,64,device='cuda',dtype=dtype),
+                padding_mask=torch.zeros(1,1,*clean.shape[-2:],device='cuda',dtype=dtype),
                 target_input_ids=context['t5_input_ids'],target_attention_mask=context['t5_attn_mask'],
                 source_attention_mask=context['source_mask'])[:, :,0].float()
     for arm in ('bf16','fp32_quantized_boundary','full_fp32'):
@@ -114,8 +122,8 @@ def main():
         size=384 if box is None else 320
         canvas=Image.new('RGB',(4*(size+12)+12,220+size),'#171b21');draw=ImageDraw.Draw(canvas)
         for index,line in enumerate([
-            'Anima flat ssDiT28, patch2, N1024/D2048 | Qwen2.1 VAE64ch/16x, native latent B64x1x64x64',
-            f'Same step129000 +{source["updates_completed"]} one-image FT weights | global clip {source["clipping"]["global_clip"]} | no U-Net/refiner',
+            f'{source["architecture"]} | {source["vae"]} | latent {source["latent"]}',
+            f'{source.get("source_label","run184 step129000")} +{source["updates_completed"]} one-image FT weights | global clip {source["clipping"]["global_clip"]} | no U-Net/refiner',
             'PURE T2I: Euler40 / CFG1 / shift3 / seed611809507 | SDPA / TF32 OFF | frozen FP32 VAE decode',
             'Inference precision comparison only; no extra training. Fixed caption and FP32 initial noise.',
             'Detail crops are fixed 160x160 -> 320x320 NEAREST; generation positions may differ.',

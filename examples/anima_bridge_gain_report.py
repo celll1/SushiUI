@@ -9,6 +9,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for name in ('experiment','baseline','output'):p.add_argument('--'+name,type=Path,required=True)
     p.add_argument('--update',type=int)
+    p.add_argument('--frozen-decomposition',type=Path)
     args=p.parse_args()
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
     import torch
@@ -20,6 +21,9 @@ def main():
     update=a['updates_completed'] if args.update is None else args.update
     assert update<=a['updates_completed'] and b['complete']
     if args.update is None:assert a['complete']
+    if a.get('complete'):
+        assert a['matched_training_noise_sha256']==b['matched_training_noise_sha256']
+        assert a['source_sha256_after']==a['source_sha256'] and a['vae_before_after_max_pixel_error']==0
     for key in ('source_sha256','teacher','groups','clipping','checkpoint_modes','training_precision'):
         assert a[key]==b[key],key
     def equal(x,y):
@@ -36,7 +40,7 @@ def main():
     gain=a['bridge_gain_control'];assert gain['scale']==.125 and not gain['head_compensation']
     args.output.mkdir(parents=True,exist_ok=True)
     header=[
-        'Anima flat ssDiT28 / patch2 / N1024 D2048 / no U-Net, SDXL-like or refiner / image1024x1024',
+        'Anima flat ssDiT28 / patch2 / legacy 1/4N: N1024 D2048 / no U-Net, SDXL-like or refiner / image1024x1024',
         'Qwen2.1 VAE64ch / W,H compression16x / NATIVE normalized diffusion state B64x1x64x64',
         f'BOTH start run184 step129000; baseline +{b["updates_completed"]}, capped +{update} one-image updates',
         'CAP: output old16 weights x1/8; no head compensation; per-update convolution upper bound <=3; input and frozen noise R unchanged',
@@ -77,7 +81,8 @@ def main():
                 with Image.open(path) as image:metrics[f'{seed}_cfg{cfg:g}_{label}']=image_metrics(image,target)
     for suffix,box in [('full',None),('clothing',(175,470,335,630)),('face',(270,105,430,265))]:
         render('gain_t2i_'+suffix,rows,'PURE T2I / Euler40 / fixed shift3 / empty negative / CFG and seeds labelled per row',box)
-    if (args.experiment/f'u{update:05d}_single_s0.25.png').exists():
+    if all((args.experiment/f'u{step:05d}_single_s{sigma:g}.png').exists()
+           for step in (0,update) for sigma in (.0625,.25,.5,.95)):
         rows=[]
         for sigma in (.0625,.25,.5,.95):
             stem=lambda step:f'u{step:05d}_single_s{sigma:g}.png'
@@ -91,6 +96,41 @@ def main():
     report=dict(update=update,baseline_updates=b['updates_completed'],gain=gain,metrics_vs_own_vae=metrics,
                 evaluations=a['evaluations'],baseline_evaluations=b['evaluations'],
                 input_context_noise_sigma_lr_clip_matched=True,initial_function_preserved=False)
+    if update==a['updates_completed'] and (args.experiment/'inference_precision/precision.json').exists():
+        inference=args.experiment/'inference_precision'
+        base_inference=args.baseline/'inference_precision'
+        info=json.loads((inference/'precision.json').read_text())
+        base_info=json.loads((base_inference/'precision.json').read_text())
+        assert info['overlay_sha256']==a['overlay_sha256'] and info['bf16_replay_bit_identical']
+        assert base_info['overlay_sha256']==b['overlay_sha256'] and base_info['bf16_replay_bit_identical']
+        assert info['updates']==update and base_info['updates']==b['updates_completed']
+        header[4]='Initial functions DIFFER: direct cap damages the prior; initial predictions are shown in the separate before/after matrix.'
+        header[6]='Common EVAL: FP32 DiT/state/time/CFG/Euler/full-canvas frozen VAE; SDPA / TF32 OFF / PNG'
+        rows=[[(args.experiment/'teacher_pixels.png',['Teacher','Never a T2I input','One direct downscale']),
+               (args.experiment/'vae_before.png',['Frozen VAE reference','Same target latent','FP32 decode']),
+               (base_inference/'full_fp32_t2i.png',['BASE after training',f'{b["updates_completed"]} updates','FP32 inference']),
+               (inference/'full_fp32_t2i.png',['CAP after training',f'{update} updates','FP32 inference'])]]
+        for suffix,box in [('full',None),('clothing',(175,470,335,630)),('face',(270,105,430,265))]:
+            render('gain_fp32_t2i_'+suffix,rows,'PURE T2I / Euler40 / fixed shift3 / CFG1 / seed611809507 / empty negative',box)
+        report['common_fp32_inference']=info
+    if args.frozen_decomposition:
+        header=[
+            'FROZEN Anima flat ssDiT28 / patch2 / N1024 D2048 / Qwen2.1 VAE64ch-16x / native state B64x1x64x64',
+            'BASE run184 step129000 +1000 FP32 one-image updates; no U-Net/SDXL-like/refiner; same learned weights in all cells',
+            'KNOWN-TEACHER state: sigma=.25 / noise seed911001 / same caption / exactly ONE DiT forward / NOT pure T2I',
+            'x0_hat=x_sigma-sigma*v_intervened. Individual terms are removed only at the final readout, without retraining.',
+            'Interventions break learned signal cancellation; their differences are NOT causal error percentages.',
+            'FP32 DiT/state/time/readout/full-canvas frozen VAE; SDPA / TF32 OFF / PNG; no further training',
+        ]
+        directory=args.frozen_decomposition/'ablations'
+        rows=[[(args.baseline/'vae_before.png',['Frozen VAE reconstruction','No DiT execution','Same target latent']),
+            (directory/'s0.25_baseline.png',['Actual learned readout','All terms present','One forward']),
+            (directory/'s0.25_old_eighth.png',['Old16 output x1/8','Other terms unchanged','No head compensation']),
+            (directory/'s0.25_old_off.png',['Old16 output removed','Other terms unchanged','No retraining']),
+            (directory/'s0.25_pass_off.png',['Pass64 output removed','Other terms unchanged','No retraining']),
+            (directory/'s0.25_R_off.png',['Noise residual R removed','Other terms unchanged','No retraining'])]]
+        for suffix,box in [('full',None),('clothing',(175,470,335,630)),('face',(270,105,430,265))]:
+            render('frozen_readout_'+suffix,rows,'Frozen readout interventions at sigma=.25; displayed reference is target VAE reconstruction',box)
     (args.output/'gain_comparison.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
     print('COMPLETE',args.output.resolve(),flush=True)
 

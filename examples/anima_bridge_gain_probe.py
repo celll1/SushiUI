@@ -145,7 +145,11 @@ def analyze(args):
             state=(1-row['sigma'])*clean+row['sigma']*noises[0]
             for name,value in values.items():
                 prediction=data['prediction']+(value-error).float()
-                torch.save(state-row['sigma']*prediction,image_directory/f's{row["sigma"]:g}_{name}.pt')
+                result=state-row['sigma']*prediction
+                if name=='baseline':
+                    replay=experiment/'inference_precision'/f'full_fp32_s{row["sigma"]:g}.pt'
+                    assert torch.equal(result,torch.load(replay,map_location='cpu',weights_only=True))
+                torch.save(result,image_directory/f's{row["sigma"]:g}_{name}.pt')
         for windowed in (False,True):
             window=(torch.hann_window(64,periodic=False)[:,None]*torch.hann_window(64,periodic=False)[None,:]) if windowed else torch.ones(64,64)
             spectra={k:torch.fft.fft2(v[0].double()*window,norm='ortho').flatten(1).T for k,v in data.items() if k!='raw'}
@@ -172,7 +176,7 @@ def analyze(args):
                 error_frequency_fractions={k:float(energy[mask].sum()/energy.sum()) for k,mask in bands.items()},
                 band_frequency_fractions={k:float(mask.double().mean()) for k,mask in bands.items()},
                 contributions=contributions))
-    (args.output/'analysis.json').write_text(json.dumps(dict(records=records,maximum_legacy_gain=float(s.max()),
+    (args.output/'analysis.json').write_text(json.dumps(dict(records=records,maximum_legacy_gain=float(s.max()),baseline_replay_bit_identical=True,
         caveat='Frequency response assumes a periodic interior; Hann sensitivity suppresses zero-padding boundaries. Contributions are correlated signals, not causal error percentages.'),indent=2),encoding='utf-8')
     (args.output/'ablations.json').write_text(json.dumps(dict(records=ablations,
         scope='Frozen one-forward readout interventions, not trained models; scalar oracle uses the teacher.'),indent=2),encoding='utf-8')

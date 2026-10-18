@@ -107,9 +107,10 @@ PSNR差の全てを学習不足やartifact量に換算しない。
 - 他の2教師で残差のscalar gainだけをfitすると1.018–1.030となり、
   sigma=.25の改善は0.27–0.62%。単純な係数変更で解消する規模ではない。
 
-BF16で実行した予測から出力bridge／noise残差だけをFP32再評価した差のMSEは、
+GPU BF16で実行した予測と、出力bridge／noise残差をCPU FP32で再評価した差のMSEは、
 sigma=.25で2.28–2.72e-5（元のvelocity MSEの約0.005%相当）。
-画像の乱れも残るため、出力変換のprecisionだけでは説明しにくい。
+画像の乱れも残る。[後続の照合](ANIMA_NORMALIZED_HEAD_CAPACITY_20261018.md)で
+noise priorのCPU／CUDA差も見つかったため、この差を出力演算のprecisionだけへ帰属しない。
 ただし、全projectionのoperator norm上限はA約3.02／B約23.04であり、
 内部予測誤差の増幅まで否定したわけではない。これらはnormの上界で、実測gainではない。
 

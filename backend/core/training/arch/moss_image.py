@@ -33,6 +33,8 @@ class MossImageArchHandler(ArchHandler):
         from api.param_defaults import TRAINING_DEFAULTS as defaults
         config=getattr(trainer,'config',{})
         value=recipe(config)
+        fp8=getattr(trainer,'_moss_fp8_record',None)
+        if fp8 is not None:value=dict(value or {},fp8_base=fp8)
         from core.models.moss_image.mnt_training import recipe as mnt_recipe
         mnt=mnt_recipe(trainer)
         if mnt is not None:value=dict(value or {},mnt_sampling=mnt)

@@ -774,3 +774,19 @@ test('MOSS Control depth LR explains paired blocks and uses schema defaults',()=
   }
  }
 });
+
+
+test('MOSS frozen FP8 selection and explicit clearing survive presets and request transport', () => {
+  assert.ok(params.PARAM_KEYS.includes('fp8_base_dtype'));
+  for (const value of [null, 'fp8_e4m3fn', 'fp8_e5m2']) {
+    assert.equal(params.presetConfigToParams({ fp8_base_dtype: value }).fp8_base_dtype, value);
+    assert.equal(params.passThroughParams({ fp8_base_dtype: value }).fp8_base_dtype, value);
+  }
+  const form = fs.readFileSync(path.join(root, 'src/components/training/TrainingConfig.tsx'), 'utf8');
+  assert.ok(form.includes('Frozen DiT FP8 base (LoRA / LoHa / LoKr)'));
+  assert.ok(form.includes('trainingDefaults?.fp8_base_dtype'));
+  assert.ok(form.includes('disabled={trainingMethod !== "lora" || weightDecompose || !trainingDefaults}'));
+  assert.ok(form.includes('updateParam("fp8_base_dtype", null)'));
+  const api = fs.readFileSync(path.join(root, 'src/utils/api.ts'), 'utf8');
+  assert.ok(api.includes('fp8_base_dtype?: string | null;'));
+});

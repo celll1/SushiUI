@@ -321,6 +321,8 @@ class LoRATrainer(BaseTrainer):
         if getattr(self,'is_moss_image',False):
             from core.models.moss_image.convrot_training import validate_resume
             validate_resume(self,metadata)
+            from core.models.moss_image.fp8_base import validate_resume as validate_fp8_resume
+            validate_fp8_resume(self,metadata)
             from core.models.moss_image.partition_global import prepare_resume as prepare_global_resume
             prepare_global_resume(self,checkpoint_path)
         if getattr(self,'is_moss_image',False) and int(metadata.get('moss_relora_merges','0'))>0:

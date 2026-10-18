@@ -32,6 +32,10 @@ and other architecture recipes are unchanged.
 
 ## Runtime FP8 assessment
 
+Historical assessment: the later [FP8 base audit](MOSS_IMAGE_FP8_BASE_2026_10.md)
+supersedes the LoRA/LoHa/LoKr refusal below with CPU-verified reversible replay.
+Other method and execution combinations remain explicit implementation boundaries.
+
 Runtime FP8 on floating or explicitly materialized weights is technically
 possible, but a training-only cast does not implement the requested feature
 end to end. It remains unimplemented and counted among the eight refused or

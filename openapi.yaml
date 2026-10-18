@@ -29729,8 +29729,14 @@ components:
           nullable: true
           description: |
             Optional runtime FP8 frozen-base conversion for architectures that support it.
-            MOSS refuses this field when enabled: FP8 base replay for saved adapters is
-            not implemented; use native floating or validated INT8 ConvRot weights.
+            MOSS LoRA/LoHa/LoKr supports row-scaled E4M3FN/E5M2 frozen native DiT
+            weights, derived from floating or decoded ConvRot sources. Saved adapters
+            bind source/function hashes and replay that FP8 base in their active
+            windows. Qwen and learned structural payloads retain their existing
+            precision. MOSS currently requires automatic ConvRot execution and no
+            training block swap; DoRA, Full, ReLoRA and Control FP8 are refused.
+            Generation keeps the original base for reversible switching and can use
+            additional memory; no GPU memory/speed or image-quality gain is claimed.
         audio_loss_weight:
           type: 'number'
           default: 1.0

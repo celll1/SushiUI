@@ -146,7 +146,7 @@ def install_generation(session,files,model):
     def restore():
         for parent,slot,composite,key in reversed(installed):
             composite.remove_base_execution(key)
-            if not len(composite) and get_module_slot(parent,slot) is composite:composite.detach(parent,slot)
+            if not len(composite) and not composite._base_execution_requests and get_module_slot(parent,slot) is composite:composite.detach(parent,slot)
         owned=getattr(model,'_moss_convrot_generation',[])
         model._moss_convrot_generation=[entry for entry in owned if all(entry is not item for item in entries)]
     try:

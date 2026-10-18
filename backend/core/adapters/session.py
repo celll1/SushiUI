@@ -284,7 +284,7 @@ class AdapterSession:
                 if current is not composite or not composite.has_branch(owned.branch_name):
                     continue
                 composite.remove_branch(owned.branch_name)
-                if len(composite) == 0:
+                if len(composite) == 0 and not composite._base_execution_requests:
                     composite.detach(parent, owned.slot)
                     restored += 1
             except Exception as e:
@@ -707,7 +707,7 @@ class AdapterSession:
                     # attach() already mutated the slot; this pair has to undo
                     # itself, because it is not yet in ``done`` for the rollback
                     # below to reach.
-                    if created and len(composite) == 0:
+                    if created and len(composite) == 0 and not composite._base_execution_requests:
                         composite.detach(item.parent, item.slot)
                     raise
                 state = self.state(item.component.name)
@@ -737,7 +737,7 @@ class AdapterSession:
             state = self.state(item.component.name)
             try:
                 composite.remove_branch(item.file.branch_name)
-                if created and len(composite) == 0:
+                if created and len(composite) == 0 and not composite._base_execution_requests:
                     composite.detach(item.parent, item.slot)
             except Exception as e:
                 self._log(f"[{self._label}] rollback failed at {item.module_path} "

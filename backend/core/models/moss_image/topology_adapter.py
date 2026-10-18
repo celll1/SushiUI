@@ -145,21 +145,25 @@ def load_session(session,configs,model,component,extra_components=()):
             raise ValueError('MOSS TE adapter requires a loaded text encoder component')
     from .convrot_training import validate_generation,install_generation
     validate_generation(files,model)
+    from .fp8_base import prepare_generation,install_generation as install_fp8
+    prepared_fp8=prepare_generation(files,model)
     structural=[file for file in files if not text_only(file.metadata,file.tensors)]
     transaction=TopologyTransaction(model,structural)
     from .partition_global import GenerationTransaction
     global_transaction=GenerationTransaction(session,files,model,transaction.required)
     components=[component,*extra_components]
     session.load(files,components)
-    restore_execution=None;restore_convrot=None
+    restore_execution=None;restore_convrot=None;restore_fp8=None
     try:
         transaction.install()
         from .relora_materialization import install_execution
         restore_execution=install_execution(session,files,components)
         restore_convrot=install_generation(session,files,model)
+        restore_fp8=install_fp8(session,files,model,prepared_fp8)
         global_transaction.install()
     except BaseException:
         global_transaction.restore()
+        if restore_fp8 is not None:restore_fp8()
         if restore_convrot is not None:restore_convrot()
         if restore_execution is not None:restore_execution()
         transaction.restore()
@@ -167,6 +171,7 @@ def load_session(session,configs,model,component,extra_components=()):
     session.own_cleanup(component,transaction.restore)
     session.own_cleanup(component,restore_execution)
     session.own_cleanup(component,restore_convrot)
+    session.own_cleanup(component,restore_fp8)
     session.own_cleanup(component,global_transaction.restore)
 
 

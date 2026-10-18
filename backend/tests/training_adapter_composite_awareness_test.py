@@ -95,6 +95,7 @@ def assert_left_alone(model, parent, attr, composite, before_ids):
 
 
 def trainer(**kwargs):
+    kwargs.setdefault("config", {})
     return types.SimpleNamespace(**kwargs)
 
 

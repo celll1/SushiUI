@@ -50,7 +50,7 @@ def install_execution(session,files,components):
     def restore():
         for parent,slot,composite,key in reversed(installed):
             composite.remove_base_execution(key)
-            if not len(composite) and get_module_slot(parent,slot) is composite:composite.detach(parent,slot)
+            if not len(composite) and not composite._base_execution_requests and get_module_slot(parent,slot) is composite:composite.detach(parent,slot)
         session._moss_materialization_receipts=[]
     try:
         for file in files:

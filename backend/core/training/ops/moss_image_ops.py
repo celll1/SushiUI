@@ -204,6 +204,8 @@ def load_components(trainer):
     from core.models.moss_image.partition_global import configure_training as configure_global
     configure_global(trainer)
     for name in ('transformer','text_encoder','vae'):getattr(trainer,name).requires_grad_(False).eval()
+    from core.models.moss_image.fp8_base import configure_training as configure_fp8
+    configure_fp8(trainer)
     trainer.layer_offload_conductor=None
     setup_attention_backend(trainer)
 

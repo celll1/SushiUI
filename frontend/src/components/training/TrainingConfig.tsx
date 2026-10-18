@@ -4933,6 +4933,22 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               </label>
             )}
 
+            {isMossImageModel && (
+              <div className="mb-3 text-xs text-gray-400">
+                <label className="mb-1 block">Frozen DiT FP8 base (LoRA / LoHa / LoKr)</label>
+                <select value={params.fp8_base_dtype ?? (trainingDefaults?.fp8_base_dtype as string | null | undefined) ?? ""}
+                  disabled={trainingMethod !== "lora" || weightDecompose || !trainingDefaults}
+                  onChange={(e) => updateParam("fp8_base_dtype", e.target.value || null)}
+                  className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm">
+                  <option value="">Native floating / ConvRot base</option>
+                  <option value="fp8_e4m3fn">FP8 E4M3FN</option>
+                  <option value="fp8_e5m2">FP8 E5M2</option>
+                </select>
+                <p className="mt-1">Saved adapters replay the same frozen FP8 base during their active windows. Use automatic ConvRot execution and disable training block swap. Generation retains the original base for switching and may use more memory. GPU speed, memory and quality are unverified.</p>
+                {params.fp8_base_dtype && <button type="button" className="mt-1 underline" onClick={() => updateParam("fp8_base_dtype", null)}>Clear FP8 base request</button>}
+              </div>
+            )}
+
             {/* Text Encoder Learning Rates */}
             {effectiveTrainTextEncoder && (
               <div className="space-y-2">

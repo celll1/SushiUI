@@ -21,6 +21,10 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
     from .partition_global import describe as describe_global,record_application
     if receipt is not None:
         from .convrot_training import describe as describe_convrot
+        from .fp8_base import describe as describe_fp8
+        receipt.pop('fp8_base',None)
+        fp8=describe_fp8(model)
+        if fp8 is not None:receipt['fp8_base']=fp8
         receipt.pop('convrot_base_forward',None)
         convrot=describe_convrot(model)
         if convrot is not None:receipt['convrot_base_forward']=convrot

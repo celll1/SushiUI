@@ -129,10 +129,11 @@ def test_packed_parent_hybrid_pending_continuation(tmp_path,monkeypatch,method):
 
 
 @pytest.mark.parametrize('dtype',['fp8_e4m3fn','fp8_e5m2'])
-def test_fp8_request_refuses_before_component_loading(dtype):
+def test_fp8_mutable_request_refuses_before_component_loading(dtype):
     from core.models.moss_image.training_options import preflight_training
-    with pytest.raises(ValueError,match='FP8 base replay'):
-        preflight_training(dict(fp8_base_dtype=dtype),method='lora')
+    preflight_training(dict(fp8_base_dtype=dtype),method='lora')
+    with pytest.raises(ValueError,match='FP8.*LoRA'):
+        preflight_training(dict(fp8_base_dtype=dtype),method='full')
 
 
 @pytest.mark.parametrize('method',['full_finetune','lora','relora','controlnet'])

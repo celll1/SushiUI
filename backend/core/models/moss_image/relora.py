@@ -9,13 +9,20 @@ def tensor_digest(value):
     return hashlib.sha256(memoryview(raw)).hexdigest()
 
 
-def base_digest(model):
+def base_digest(model,*,exclude_prefixes=()):
     import hashlib
     result=hashlib.sha256()
     for name,value in sorted(model.state_dict().items()):
+        if name.startswith(exclude_prefixes):continue
         result.update(name.encode());result.update(str((value.dtype,tuple(value.shape))).encode())
         result.update(tensor_digest(value).encode())
     return result.hexdigest()
+
+
+def parent_source_digest(model):
+    from .partition_global import NAME
+    excluded=(NAME+'.',) if getattr(model,'_moss_global_source_identity',None)=='none' else ()
+    return base_digest(model,exclude_prefixes=excluded)
 
 
 def initialize(trainer):
@@ -23,7 +30,8 @@ def initialize(trainer):
     from .relora_materialization import materialize_owned
     converted=materialize_owned(trainer)
     if converted is not None:trainer._moss_relora_materialization=converted
-    identity=base_digest(trainer.transformer)
+    parent=(getattr(trainer.transformer,'_residual_unet_spec',None) or {}).get('parent_grid')
+    identity=parent_source_digest(trainer.transformer) if parent else base_digest(trainer.transformer)
     from api.param_defaults import TRAINING_DEFAULTS as D
     if converted is not None or getattr(trainer,'train_text_encoder',D['train_text_encoder']):
         import hashlib

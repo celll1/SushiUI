@@ -15,8 +15,8 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
         return bool(self.trainer.train_unet or self.trainer.config.get('train_adapter') is True)
     def apply_lora_to_unet(self,lora_layers):
         if (getattr(self.trainer.transformer,'_residual_unet_spec',None) or {}).get('parent_grid') and not hasattr(self.trainer,'_moss_parent_lora_base_digest'):
-            from core.models.moss_image.relora import base_digest
-            self.trainer._moss_parent_lora_base_digest=base_digest(self.trainer.transformer)
+            from core.models.moss_image.relora import parent_source_digest
+            self.trainer._moss_parent_lora_base_digest=parent_source_digest(self.trainer.transformer)
         if hasattr(self.trainer,'relora_merge_every'):
             from core.models.moss_image.relora import initialize
             initialize(self.trainer)

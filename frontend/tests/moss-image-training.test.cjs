@@ -303,8 +303,8 @@ test('MOSS partition options retain presets and guard unsupported global-summary
   for(const [key,value] of Object.entries(values)){assert.equal(restored[key],value);assert.equal(request[key],value);}
   const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
   assert.ok(form.includes('isAnimaModel(baseModelPath) || isMossImageModel'));
-  assert.ok(form.includes('MOSS counts packed latent H × W tokens'));
-  assert.ok(form.includes('MOSS global summaries currently require native Full, LoRA, FP32 ReLoRA or Control partition training.'));
+  assert.ok(form.includes('MOSS counts the active parent-grid H × W tokens'));
+  assert.ok(form.includes('MOSS global summaries require Full, LoRA, FP32 ReLoRA or Control partition training with a native codec.'));
   assert.ok(form.includes('max={isMingImageModel || isMossImageModel ? undefined'));
   assert.ok(form.includes('step={isMossImageModel ? 1 : 2}'));
 });
@@ -371,9 +371,11 @@ test('MOSS Control global summaries retain frozen DiT and expose GLOBAL weights'
 });
 
 
-test('MOSS U-Net partitions explain aligned cores and deferred parent grids',()=>{
+test('MOSS U-Net partitions explain aligned cores and equipped parent grids',()=>{
  const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
  assert.ok(form.includes('Native codec and residual/gated/hybrid U-Nets are supported'));
- assert.ok(form.includes('U-Net cores and halos align to cumulative downsampling'));
- assert.ok(form.includes('Parent grids and codec swaps remain unavailable.'));
+ assert.ok(form.includes('U-Net cores and halos align to cumulative downsampling and parent ratios'));
+ assert.ok(form.includes('including equipped spatial parent grids'));
+ assert.ok(form.includes('active parent-grid H × W tokens'));
+ assert.ok(form.includes('Codec swaps and local refiners remain unavailable.'));
 });

@@ -68,7 +68,9 @@ def validate_topology(spec):
     if spec is None:return
     if not isinstance(spec,dict) or spec.get('method') not in ('residual_delta_unet','hybrid_unet_ssdit'):
         raise ValueError('MOSS partitions require a valid residual/gated/hybrid U-Net topology')
-    if spec.get('parent_grid'):raise ValueError('MOSS partitions do not yet support parent-grid topology')
+    if spec.get('parent_grid'):
+        from core.models.components.parent_grid import ParentGrid
+        if ParentGrid.read(spec['parent_grid']).dimensions!=2:raise ValueError('MOSS partitions require a spatial parent-token grid')
 
 
 def alignment(model):
@@ -79,10 +81,16 @@ def alignment(model):
 
 def effective_halo(config,model):
     configured=value(config,'halo_tokens');spec=getattr(model,'_residual_unet_spec',None)
+    radius=0
+    if (spec or {}).get('parent_grid'):
+        from core.models.components.parent_grid import ParentGrid
+        up,down=ParentGrid.read(spec['parent_grid']).ratio
+        if up>1 and down>1:radius=2
+        elif up>1 and up%2:radius=1
     if (spec or {}).get('method')=='hybrid_unet_ssdit':
         from core.rewiring.hybrid_partition import resolved_partition_halo
-        return resolved_partition_halo(spec,'main',configured)
-    return configured
+        return resolved_partition_halo(spec,'main',configured,codec_radius=(radius,radius))
+    return max(configured,radius)
 
 
 def coarse_coordinates(coordinates,fine_height,fine_width,height,width):
@@ -135,12 +143,25 @@ def recipe(config,model=None):
         execution='nonreentrant-core-replay-rng-v1',positions='centered-full-packed-canvas',prefix='joint-local-caption')
     spec=getattr(model,'_residual_unet_spec',None)
     if spec is not None:record.update(format='moss-partition-unet-v1',topology=spec,alignment=list(alignment(model)),positions='centered-full-fine-and-coarse-grids',halo_policy='hybrid-convolution-or-configured-v1',resolved_halo=effective_halo(config,model))
+    if (spec or {}).get('parent_grid'):
+        record.update(format='moss-partition-parent-v1',positions='root-rope-nearest-transport-v1',parent_grid=spec['parent_grid'],
+            halo_policy='parent-resampling-and-hybrid-context-v1',prefix_policy='token-local-copy-area-v1')
     return record
+
+
+def token_shape(model,height,width):
+    spec=getattr(model,'_residual_unet_spec',None)
+    if (spec or {}).get('parent_grid'):
+        from core.models.components.parent_grid import ParentGrid
+        return ParentGrid.read(spec['parent_grid']).shape(height,width)
+    return height,width
 
 
 def region_count(trainer,states):
     if not value(trainer.config,'training_enabled'):return 1
-    tokens=states.shape[-2]*states.shape[-1];limit=value(trainer.config,'full_frame_max_tokens')
+    model=getattr(trainer.transformer,'module',trainer.transformer)
+    height,width=token_shape(model,*states.shape[-2:])
+    tokens=height*width;limit=value(trainer.config,'full_frame_max_tokens')
     if value(trainer.config,'mode')=='fixed':return value(trainer.config,'fixed_count')
     ah,aw=alignment(getattr(trainer.transformer,'module',trainer.transformer));h,w=states.shape[-2]//ah,states.shape[-1]//aw
     if tokens<=limit or max(h,w)<2:return 1
@@ -167,6 +188,7 @@ class Execution:
                 input=[r.input.top,r.input.left,r.input.bottom,r.input.right]) for r in self.plan.regions])
         spec=getattr(self.model,'_residual_unet_spec',None)
         if spec is not None:trainer._moss_partition_last_receipt.update(format='moss-partition-unet-receipt-v1',topology=spec,alignment=list(alignment(self.model)),halo_requested=value(trainer.config,'halo_tokens'),halo_resolved=effective_halo(trainer.config,self.model))
+        if (spec or {}).get('parent_grid'):trainer._moss_partition_last_receipt.update(parent_shape=list(token_shape(self.model,*states.shape[-2:])),token_scope='finest_hidden_image_grid')
         global_adapter=getattr(self.model,'moss_partition_global_adapter',None)
         if global_adapter is not None:
             trainer._moss_partition_last_receipt.update(attention_scope='tile_joint_caption_with_full_canvas_summaries',
@@ -180,8 +202,9 @@ class Execution:
             raise ValueError('MOSS partitions require native codec without a refiner')
         from core.training.base_trainer import fused_backward_active
         if fused_backward_active(trainer):raise ValueError('MOSS partitions require conventional backward')
-        for name,current in dict(count=len(self.plan.regions),largest_tokens=self.plan.largest_input_tokens,
-                total_input_tokens=sum(r.input.tokens for r in self.plan.regions)).items():self.emit(name,current)
+        tokens=[math.prod(token_shape(self.model,r.input.height,r.input.width)) for r in self.plan.regions]
+        for name,current in dict(count=len(self.plan.regions),largest_tokens=max(tokens),
+                total_input_tokens=sum(tokens)).items():self.emit(name,current)
 
     def emit(self,name,current):
         emit=getattr(self.trainer,'log_extra_metric',None)
@@ -210,7 +233,6 @@ class Execution:
         feature=take_repa_tap(self.trainer) if self.repa else prediction.new_empty(0)
         if self.repa:
             h,w=tap.grid
-            if region.input.height%h or region.input.width%w:raise ValueError('MOSS partition REPA grid must divide its input')
             feature=feature.reshape(len(states),h,w,-1)
         return prediction,feature
 
@@ -230,13 +252,15 @@ class Execution:
             box=region.core;local=region.core_in_input
             output[...,box.top:box.bottom,box.left:box.right]=_crop(prediction,local).clone()
             if self.repa:
-                grid=feature;fh,fw=region.input.height//grid.shape[1],region.input.width//grid.shape[2]
-                if any(v%f for v,f in ((box.top,fh),(box.bottom,fh),(box.left,fw),(box.right,fw),(local.top,fh),(local.bottom,fh),(local.left,fw),(local.right,fw))):
-                    raise ValueError('MOSS partition REPA cores must align to the tapped grid')
-                shape=(len(states),self.plan.full_height//fh,self.plan.full_width//fw,grid.shape[-1])
+                grid=feature;h,w=grid.shape[1:3];ih,iw=region.input.height,region.input.width
+                def mapped(current,tapped,extent):
+                    if current*tapped%extent:raise ValueError('MOSS partition REPA core must align to its physical tap grid')
+                    return current*tapped//extent
+                y=lambda current:mapped(current,h,ih);x=lambda current:mapped(current,w,iw)
+                shape=(len(states),y(self.plan.full_height),x(self.plan.full_width),grid.shape[-1])
                 if features is None:features=grid.new_zeros(shape)
                 elif tuple(features.shape)!=shape:raise ValueError('MOSS partition REPA tap scale changed between regions')
-                features[:,box.top//fh:box.bottom//fh,box.left//fw:box.right//fw]=grid[:,local.top//fh:local.bottom//fh,local.left//fw:local.right//fw].clone()
+                features[:,y(box.top):y(box.bottom),x(box.left):x(box.right)]=grid[:,y(local.top):y(local.bottom),x(local.left):x(local.right)].clone()
             del prediction,feature
         if self.repa:
             from .repa import accept_partition_capture

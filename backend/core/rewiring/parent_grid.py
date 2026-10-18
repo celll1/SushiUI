@@ -92,7 +92,7 @@ def resize_tokens(value, height, width, new_height, new_width, *, groups=1):
     return value.reshape(b, groups, d, new_height, new_width).permute(0, 1, 3, 4, 2).flatten(1, 3)
 
 
-def resize_prefix(value, count):
+def resize_prefix(value, count, *, token_count=None):
     old = value.shape[1]
     if old == count:
         return value
@@ -104,6 +104,14 @@ def resize_prefix(value, count):
         return value.repeat_interleave(count//old, 1)
     if old % count == 0:
         return value.reshape(value.shape[0], count, old//count, value.shape[-1]).mean(2)
+    if type(token_count) is int and token_count>0 and old%token_count==count%token_count==0:
+        before,after=old//token_count,count//token_count
+        source=torch.arange(before,device=value.device,dtype=torch.float32)
+        edge=torch.arange(after+1,device=value.device,dtype=torch.float32)*before/after
+        weights=(torch.minimum(source[None]+1,edge[1:,None])-torch.maximum(source[None],edge[:-1,None])).clamp_min(0)/(before/after)
+        # Copy resampling stays within each original condition token.
+        result=torch.einsum('oi,bnid->bnod',weights,value.reshape(value.shape[0],token_count,before,-1).float())
+        return result.reshape(value.shape[0],count,-1).to(value.dtype)
     raise ValueError('Condition copies must align with the parent lattice')
 
 

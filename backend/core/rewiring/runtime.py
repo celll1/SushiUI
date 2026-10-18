@@ -102,7 +102,7 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
             text = hidden[:, :prefix]
             if _parent_active:
                 from .parent_grid import resize_prefix
-                text = entry['prefix_saved']+(resize_prefix(text-entry['prefix_low'], entry['prefix_count'])).to(text)
+                text = entry['prefix_saved']+(resize_prefix(text-entry['prefix_low'], entry['prefix_count'],token_count=_native_prefix)).to(text)
                 prefix = entry['prefix_count']
             hidden = torch.cat((text,
                                 (saved.float() + update).to(saved.dtype)), dim=1)
@@ -146,7 +146,7 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
                 from .parent_grid import resize_prefix
                 copies = 1 if not _native_prefix else max(1, prefix//_native_prefix)
                 new_prefix = _native_prefix*max(1, copies//(factor[0]*factor[1]))
-                low_text = resize_prefix(text, new_prefix)
+                low_text = resize_prefix(text, new_prefix,token_count=_native_prefix)
                 stack[-1].update(prefix_saved=text, prefix_low=low_text, prefix_count=prefix)
                 text, prefix = low_text, new_prefix
             if preservation is not None:

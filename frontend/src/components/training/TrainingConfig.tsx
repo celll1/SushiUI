@@ -6818,10 +6818,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   but removes target attention between regions. This is not numerically equivalent to a full forward.
                 </p>
                 {isMossImageModel && <p className="text-xs text-gray-400">
-                  MOSS counts packed latent H × W tokens and replays each tile during backward. Native codec and residual/gated/hybrid U-Nets are supported; disable Block Swap and depth transforms. U-Net cores and halos align to cumulative downsampling; hybrid halos also cover convolution context. Small grids may not fit the requested split count. Parent grids and codec swaps remain unavailable. Block limits are validated against the saved model depth. Full-frame previews remain available.
+                  MOSS counts the active parent-grid H × W tokens, or packed latent tokens without a parent grid, and replays each tile during backward. Native codec and residual/gated/hybrid U-Nets are supported, including equipped spatial parent grids; disable Block Swap and depth transforms. U-Net cores and halos align to cumulative downsampling and parent ratios; halos also cover hybrid convolutions and rational parent resampling. Small grids may not fit the requested split count. Codec swaps and local refiners remain unavailable. Block limits are validated against the saved model depth. Full-frame previews remain available.
                 </p>}
                 {isMossImageModel && trainingMethod !== "full_finetune" && trainingMethod !== "lora" && trainingMethod !== "relora" && trainingMethod !== "controlnet" && params.dit_partition_global_adapter_enabled && <p className="text-xs text-amber-400">
-                  MOSS global summaries currently require native Full, LoRA, FP32 ReLoRA or Control partition training.
+                  MOSS global summaries require Full, LoRA, FP32 ReLoRA or Control partition training with a native codec.
                   <button type="button" onClick={() => updateParam("dit_partition_global_adapter_enabled", false)} className="ml-2 underline">Disable global summaries</button>
                 </p>}
                 {(isMingImageModel || isAnimaModel(baseModelPath) || isMossImageModel) && params.dit_partition_global_adapter_enabled &&

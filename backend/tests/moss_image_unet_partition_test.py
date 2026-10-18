@@ -70,10 +70,12 @@ def independent(value,states,times,text,mask,plan,*,repa=False,global_summary=Fa
         cropped=prediction[...,local.top:local.bottom,local.left:local.right]
         output=output+F.pad(cropped,(core.left,plan.full_width-core.right,core.top,plan.full_height-core.bottom))
         if repa:
-            h,w=tap.grid;fh,fw=window.height//h,window.width//w
+            h,w=tap.grid
+            y=lambda n:n*h//window.height
+            x=lambda n:n*w//window.width
             grid=value._repa_tap_out.reshape(len(states),h,w,-1).permute(0,3,1,2);value._repa_tap_out=None
-            cropped=grid[...,local.top//fh:local.bottom//fh,local.left//fw:local.right//fw]
-            added=F.pad(cropped,(core.left//fw,plan.full_width//fw-core.right//fw,core.top//fh,plan.full_height//fh-core.bottom//fh))
+            cropped=grid[...,y(local.top):y(local.bottom),x(local.left):x(local.right)]
+            added=F.pad(cropped,(x(core.left),x(plan.full_width)-x(core.right),y(core.top),y(plan.full_height)-y(core.bottom)))
             features=added if features is None else features+added
     return output,None if features is None else features.flatten(2).transpose(1,2)
 
@@ -83,7 +85,10 @@ def independent(value,states,times,text,mask,plan,*,repa=False,global_summary=Fa
 @pytest.mark.parametrize('depth',[0,2])
 def test_replay_and_all_gradients_match_independent_tile_graph(profile,summary,depth,*,shape=(8,12)):
     torch.manual_seed(91);value=model(profile,summary);value.gradient_checkpointing=True
-    value._repa_tap_depth=depth;reference=deepcopy(value)
+    value._repa_tap_depth=depth
+    if value._residual_unet_spec.get('parent_grid'):
+        reference=model(profile,summary);reference.load_state_dict(value.state_dict());reference._repa_tap_depth=depth
+    else:reference=deepcopy(value)
     config=dict(dit_partition_fixed_count=4,dit_partition_halo_tokens=1,dit_partition_gradient_checkpointing_blocks=1)
     trainer=owner(value,config)
     states=torch.randn(2,8,*shape,requires_grad=True);times=torch.tensor([200.,600.],requires_grad=True)
@@ -102,7 +107,14 @@ def test_replay_and_all_gradients_match_independent_tile_graph(profile,summary,d
     for (name,p),(other,q) in zip(value.named_parameters(),reference.named_parameters()):
         assert name==other;torch.testing.assert_close(p.grad,q.grad,atol=3e-6,rtol=1e-4,msg=name)
     height,width=shape
-    expected_grid=[height,width] if depth==0 else [height//4,width//4] if profile=='nested' and depth==4 else [height//2,width] if profile=='anisotropic' else [height//2,width//2]
+    spec=value._residual_unet_spec
+    if spec.get('parent_grid'):
+        from core.models.components.parent_grid import ParentGrid
+        height,width=ParentGrid.read(spec['parent_grid']).shape(height,width)
+    for region in spec['regions']:
+        if region['start_block']<=depth<region['end_block']:
+            height//=region['down_factor'][0];width//=region['down_factor'][1]
+    expected_grid=[height,width]
     assert trainer._moss_partition_last_receipt['repa_grid']==expected_grid
 
 
@@ -144,7 +156,7 @@ def data(root):
 def train(trainer,items,resume=None,**changes):
     from moss_image_control_training_test import train as shared
     shared(trainer,items,resume,num_epochs=5,total_steps=6,multi_noise_timesteps=2,gradient_accumulation_steps=2,
-        save_every_n_steps=2,text_encoding_mode=trainer.config['text_encoding_mode'],base_resolutions=[64],**changes)
+        save_every_n_steps=2,text_encoding_mode=trainer.config['text_encoding_mode'],base_resolutions=changes.pop('base_resolutions',[64]),**changes)
 
 
 @pytest.mark.parametrize('profile',['residual','gated','hybrid'])
@@ -156,9 +168,11 @@ def test_actual_unet_summary_continuation(tmp_path,profile,method,packed,*,text=
     source(tmp_path,profile,packed=packed);items=data(tmp_path)
     baseline=training_owner(tmp_path,tmp_path/'baseline'/'run',method,packed=packed,text=text)
     train(baseline,items)
-    if profile!='hybrid':assert any(row['input'][0]>0 or row['input'][1]>0 for row in baseline._moss_partition_last_receipt['regions'])
+    if 'hybrid' not in profile and baseline._moss_partition_last_receipt['halo_resolved']==0:assert any(row['input'][0]>0 or row['input'][1]>0 for row in baseline._moss_partition_last_receipt['regions'])
     recipe=baseline.arch.training_runtime_recipe(baseline)['partition_training']
-    assert recipe['format']=='moss-partition-unet-v1' and recipe['alignment']==[2,2]
+    assert recipe['format']==('moss-partition-parent-v1' if profile.startswith('parent') else 'moss-partition-unet-v1')
+    from core.models.moss_image.residual_unet import spatial_alignment
+    assert recipe['alignment']==list(spatial_alignment(baseline.transformer))
     folder=tmp_path/'restored'/'run';folder.mkdir(parents=True)
     for file in baseline.output_dir.glob('*step_000002*'):shutil.copy2(file,folder/file.name)
     restored=training_owner(tmp_path,folder,method,packed=packed,text=text,resume='latest');train(restored,items,'latest')

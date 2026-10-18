@@ -11,8 +11,9 @@ class MossImageControlAdapter(BaseControlNetAdapter):
         if self.controlnet_type!='lllite':
             raise ValueError('MOSS Control requires the native LLLite-format module')
         owner=self.trainer
-        from core.models.moss_image.relora import base_digest
-        self.base_digest=base_digest(owner.transformer)
+        from core.models.moss_image.relora import base_digest,parent_source_digest
+        parent=(getattr(owner.transformer,'_residual_unet_spec',None) or {}).get('parent_grid')
+        self.base_digest=parent_source_digest(owner.transformer) if parent else base_digest(owner.transformer)
         from core.models.common.quantized_frozen_training import enable_frozen_training_fused
         enable_frozen_training_fused(owner.transformer,label='MOSS Control frozen ConvRot')
         owner.transformer.requires_grad_(False).train()

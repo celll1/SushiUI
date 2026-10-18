@@ -8239,10 +8239,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm"
                 >
                   <option value="off">Off</option>
-                  <option value="default" disabled={isMossImageModel && trainingMethod !== "full_finetune"}>Default</option>
-                  <option value="reduce-overhead" disabled={isMossImageModel && trainingMethod !== "full_finetune"}>Reduce overhead</option>
-                  <option value="max-autotune" disabled={isMossImageModel && trainingMethod !== "full_finetune"}>Max autotune</option>
-                  <option value="max-autotune-no-cudagraphs" disabled={isMossImageModel && trainingMethod !== "full_finetune"}>Max autotune without CUDA graphs</option>
+                  <option value="default">Default</option>
+                  <option value="reduce-overhead">Reduce overhead</option>
+                  <option value="max-autotune">Max autotune</option>
+                  <option value="max-autotune-no-cudagraphs">Max autotune without CUDA graphs</option>
                 </select>
               </div>
               <div>
@@ -8264,7 +8264,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             </div>
             <p className="text-xs text-gray-500">
               Compilation is opt-in and may spend extra time compiling each resolution shape.
-              {isMossImageModel && " MOSS compiles caption/joint blocks for resident Full training. Local refiners stay eager in joint, refiner-only and base-only modes, including complete-canvas refinement after partition assembly. Adapter methods and Block Swap require Off. Forward compiler failures use eager per block; backward failures stop training. CPU AOT checks do not establish CUDA speed or memory savings."}
+              {isMossImageModel && " MOSS compiles caption/joint blocks for resident LoRA, ReLoRA, Full and Control training. Qwen and Control branches stay eager. Local refiners stay eager in joint, refiner-only and base-only modes, including complete-canvas refinement after partition assembly. Block Swap requires Off. Forward compiler failures use eager per block; backward failures stop training. CPU AOT checks do not establish CUDA speed or memory savings."}
             </p>
           </div>
 

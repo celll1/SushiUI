@@ -6659,6 +6659,60 @@ paths:
                   torch_compile_dynamic: null
                   blocks_to_swap: 0
                   sample_every: 0
+              moss_compile_lora:
+                summary: MOSS resident lora with compiled native blocks
+                value:
+                  training_method: lora
+                  base_model_path: <PRIVATE_PATH>
+                  run_name: moss-compile-lora
+                  dataset_configs: [{dataset_id: 1}]
+                  total_steps: 1000
+                  weight_dtype: fp32
+                  training_dtype: fp32
+                  lora_dtype: fp32
+                  mixed_precision: false
+                  torch_compile: default
+                  torch_compile_dynamic: null
+                  blocks_to_swap: 0
+                  sample_every: 0
+              moss_compile_relora:
+                summary: MOSS resident relora with compiled native blocks
+                value:
+                  training_method: relora
+                  base_model_path: <PRIVATE_PATH>
+                  run_name: moss-compile-relora
+                  dataset_configs: [{dataset_id: 1}]
+                  total_steps: 1000
+                  weight_dtype: fp32
+                  training_dtype: fp32
+                  lora_dtype: fp32
+                  mixed_precision: false
+                  torch_compile: default
+                  torch_compile_dynamic: null
+                  blocks_to_swap: 0
+                  sample_every: 0
+                  full_finetune_dequantize_int8_base: true
+              moss_compile_controlnet:
+                summary: MOSS resident controlnet with compiled native blocks
+                value:
+                  training_method: controlnet
+                  base_model_path: <PRIVATE_PATH>
+                  run_name: moss-compile-controlnet
+                  dataset_configs: [{dataset_id: 1}]
+                  total_steps: 1000
+                  weight_dtype: fp32
+                  training_dtype: fp32
+                  lora_dtype: fp32
+                  mixed_precision: false
+                  torch_compile: default
+                  torch_compile_dynamic: null
+                  blocks_to_swap: 0
+                  sample_every: 0
+                  controlnet_type: lllite
+                  bucket_strategy: resize
+                  crop_augment_enable: false
+                  latent_encoding_mode: swap_onthefly
+                  train_adapter: false
               moss_optimizer_groups:
                 summary: MOSS mutable Block Swap with component-preserving optimizer partitions
                 value:
@@ -29639,7 +29693,10 @@ components:
             topology/partition/checkpoint orchestration eager. Full local refiners
             can use all three update modes while the refiner itself stays eager;
             target-codec and REPA ownership rules still apply. MOSS explicitly
-            refuses adapter methods and Block Swap; its saved runtime recipe
+            supports resident LoRA/LoHa/LoKr/floating DoRA, FP32 ReLoRA and
+            native Control training as well as Full. Qwen and Control branches
+            remain eager; ReLoRA merge/reset happens outside compiled blocks.
+            Block Swap remains refused; its saved runtime recipe
             binds mode and dynamic-shape policy. Forward compiler failures fall
             back per block; backward failures propagate. CPU AOT acceptance is
             separate from pending Inductor/CUDA speed, VRAM and quality gates.

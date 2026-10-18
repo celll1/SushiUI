@@ -1,5 +1,7 @@
 # MOSS compiled backbone with eager local refiner
 
+This audit records its original milestone. [The adapter follow-up](MOSS_IMAGE_COMPILE_ADAPTERS_2026_10.md) admits resident LoRA/ReLoRA/Control compilation; the earlier ownership/refusal table and receipt remain historical evidence.
+
 Date: 2026-10-18. Branch: `codex/moss-image`. Previous milestone: `d52f4abe`.
 
 Resident Full training now composes native block compilation with an equipped local latent refiner. Caption/joint block forwards compile in place; the root, topology, partition assembly, Qwen encoder and refiner remain eager. No API field or default was added. OpenAPI includes `moss_compile_refiner_full`, and the frontend help describes this boundary.

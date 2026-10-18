@@ -1,5 +1,7 @@
 # MOSS block compilation
 
+This audit records its original milestone. [The adapter follow-up](MOSS_IMAGE_COMPILE_ADAPTERS_2026_10.md) admits resident LoRA/ReLoRA/Control compilation; the earlier ownership/refusal table and receipt remain historical evidence.
+
 The existing `torch_compile` and `torch_compile_dynamic` controls now configure MOSS resident Full training. Defaults remain `off` and null, read from `param_defaults.py`. No fields were added. OpenAPI now includes the existing UI's `max-autotune` mode; the UI also exposes the documented `max-autotune-no-cudagraphs` mode and uses the schema-owned default.
 
 | Surface | Implementation | Verification boundary |

@@ -10,7 +10,7 @@ def settings(config,method):
     if not isinstance(mode,str) or mode not in MODES:raise ValueError('Invalid MOSS torch_compile mode')
     if dynamic is not None and type(dynamic) is not bool:raise ValueError('MOSS torch_compile_dynamic must be boolean or null')
     if mode!='off':
-        if method not in ('full','full_finetune'):raise ValueError('MOSS torch.compile requires Full training')
+        if method not in ('full','full_finetune','lora','relora','controlnet'):raise ValueError('MOSS torch.compile requires a supported training method')
         if config.get('blocks_to_swap',D['blocks_to_swap']):raise ValueError('MOSS torch.compile cannot combine with Block Swap')
     return mode,dynamic
 

@@ -53,8 +53,8 @@ export default function LatentCacheRow({ datasetId }: { datasetId: number }) {
     setMessage(null);
     try {
       const result = await deleteDatasetLatentCache(datasetId, {
-        namespace: target?.namespace,
-        vae_namespace: target?.vae_namespace,
+        namespace: target?.namespace ?? undefined,
+        vae_namespace: target?.vae_namespace ?? undefined,
         dry_run: true,
       });
       setPending({ preview: result, target });
@@ -68,8 +68,8 @@ export default function LatentCacheRow({ datasetId }: { datasetId: number }) {
     setBusy(true);
     try {
       const result = await deleteDatasetLatentCache(datasetId, {
-        namespace: pending.target?.namespace,
-        vae_namespace: pending.target?.vae_namespace,
+        namespace: pending.target?.namespace ?? undefined,
+        vae_namespace: pending.target?.vae_namespace ?? undefined,
       });
       setMessage(
         `Deleted ${result.targets.length} namespace(s), ${result.total_entries} entries ` +

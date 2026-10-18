@@ -61,7 +61,7 @@ const TextareaWithTagSuggestions = forwardRef<HTMLTextAreaElement, TextareaWithT
   const [suggestionsPosition, setSuggestionsPosition] = useState({ top: 0, left: 0 });
   const [filterMode, setFilterMode] = useState<TagFilterMode>('all');
   const [h3EditingMode, setH3EditingMode] = useState<H3PromptEditingMode>("natural-language");
-  const internalTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const internalTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const tagFeaturesEnabled = suggestionMode === "tags"

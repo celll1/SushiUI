@@ -236,7 +236,7 @@ export default function ModelSelector({
               )}
               <ModelParameterStructure info={currentModel} />
               {currentModel.dit_rewiring_spec && <DiTRewiringSummary spec={currentModel.dit_rewiring_spec} tokenStride={currentModel.dit_rewiring_token_stride} temporalGeometry={currentModel.dit_rewiring_temporal_geometry} videoGeometry={currentModel.dit_rewiring_video_geometry} parameterCounts={currentModel.dit_rewiring_parameter_counts} />}
-              {["yue2", "minimax_music3"].includes(currentModel.type) && currentModel.source.toLowerCase().endsWith(".safetensors") &&
+              {currentModel.type && ["yue2", "minimax_music3"].includes(currentModel.type) && currentModel.source?.toLowerCase().endsWith(".safetensors") &&
                 <DiTAcousticExportPanel key={currentModel.source} modelPath={currentModel.source} onExported={path => {
                   setModels(previous => previous.some(model => model.path === path) ? previous : [...previous, {
                     ...previous.find(model => model.path === currentModel.source),

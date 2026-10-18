@@ -78,7 +78,7 @@ export default function HybridInitializationPanel({ modelPath, architecture, spe
     } catch (err) { if (alive.current) setError(errorMessage(err)); }
     finally { actionPending.current = false; if (alive.current) setPending(false); }
   };
-  const useResult = async () => {
+  const applyResult = async () => {
     if (actionPending.current || pending || !job?.result || job.state !== "completed" || !samePath(job.model_path, modelPath)) return;
     setPending(true); actionPending.current = true; actionVersion.current++; setError(null);
     try { await onUse(job.result.model_path); }
@@ -131,7 +131,7 @@ export default function HybridInitializationPanel({ modelPath, architecture, spe
           className="rounded bg-gray-700 px-3 py-2">{job.state === "cancelling" ? "Waiting for cleanup…" : "Cancel initialization"}</button></>}
       {job.error && <p role="alert" className="text-red-400">{job.error}</p>}
       {job.state === "completed" && job.result && <><p className="break-all">{job.result.model_path}</p>
-        {ownJob && <button type="button" disabled={pending} className="rounded bg-sky-800 px-3 py-2" onClick={() => void useResult()}>
+        {ownJob && <button type="button" disabled={pending} className="rounded bg-sky-800 px-3 py-2" onClick={() => void applyResult()}>
           Use initialized checkpoint in this training config</button>}</>}
     </div>}
     {error && <p role="alert" className="mt-2 text-red-400">{error}</p>}

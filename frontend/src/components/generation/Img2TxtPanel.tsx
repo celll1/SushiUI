@@ -125,14 +125,18 @@ export default function Img2TxtPanel() {
 
   const enqueue = (
     params: Img2TxtParams,
-    identity: { type: string; source: string } | null | undefined = modelInfo,
+    identity: { type?: string; source?: string } | null | undefined = modelInfo,
   ) => {
+    if (!identity?.type || !identity.source) {
+      alert("Load a model before queueing image-to-text generation.");
+      return;
+    }
     addToQueue({
       panel: "img2txt",
       type: "img2txt",
       params,
       prompt: params.instruction.trim() || params.task,
-      modelIdentity: identity ? { type: identity.type, source: identity.source } : undefined,
+      modelIdentity: { type: identity.type, source: identity.source },
     });
   };
 

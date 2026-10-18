@@ -1,5 +1,7 @@
 "use client";
 
+import type { InpaintParams as ApiInpaintParams } from "@/utils/api";
+
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight, X, RotateCcw, Maximize2, Minimize2 } from "lucide-react";
@@ -109,160 +111,11 @@ import SendToStudioButton from "../studio/SendToStudioButton";
 import { createH3ReferenceInventory, maybeTransformH3PromptForGeneration } from "@/utils/h3PromptAssist";
 import { maybeUpsampleQwen21Prompt } from "@/utils/qwen21PromptUpsample";
 
-interface InpaintParams {
-  ming_image_01_layers?: number;
-  ming_image_01_partition?: import("@/utils/api").QwenPartitionConfig | null;
-  anima_partition?: import("@/utils/api").QwenPartitionConfig | null;
-  qwen_image_21_partition?: import("@/utils/api").QwenPartitionConfig | null;
-  qwen_image_21_kv_cache?: boolean;
-  prompt: string;
-  negative_prompt?: string;
-  steps?: number;
-  cfg_scale?: number;
-  sampler?: string;
-  schedule_type?: string;
-  seed?: number;
-  ancestral_seed?: number;
-  width?: number;
-  height?: number;
-  denoising_strength?: number;
-  img2img_fix_steps?: boolean;
-  mask_blur?: number;
-  inpaint_full_res?: boolean;
-  inpaint_full_res_padding?: number;
-  inpaint_fill_mode?: string;
-  inpaint_fill_strength?: number;
-  inpaint_blur_strength?: number;
-  resize_mode?: string;
-  resampling_method?: string;
-  // Regional additional prompt (SD/SDXL only): conditions ONLY the repaint
-  // mask region, leaving the main prompt + preserved region untouched.
-  region_prompt?: string;
-  region_negative_prompt?: string;
-  region_prompt_strength?: number;
-  region_prompt_method?: string;
-  region_mask_feather?: number;
-  // Seam Structure Continuity (SSC, SD/SDXL only): continues thin structures
-  // that cross the region boundary (a held rod/staff, limb, torso, lines)
-  // into the generated/repainted region. x0-space, no extra U-Net forwards.
-  // 0 = off.
-  seam_structure_strength?: number;
-  seam_structure_depth?: number;
-  seam_structure_end?: number;
-  seam_structure_saliency?: number;
-  seam_structure_max_area?: number;
-  // Boundary Determinism Relaxation (BDR, SD/SDXL only): soft-pins a narrow
-  // saliency-gated seam band (annealed soft->hard) so the known-side latent
-  // can bend to meet the continuation. Most effective with Seam Structure
-  // Continuity > 0. 0 = off.
-  boundary_relax_strength?: number;
-  boundary_relax_width?: number;
-  boundary_relax_noise?: number;
-  boundary_relax_full_until?: number;
-  boundary_relax_end?: number;
-  boundary_relax_paste?: string;
-  prompt_chunking_mode?: string;
-  max_prompt_chunks?: number;
-  loras?: LoRAConfig[];
-  controlnets?: ControlNetConfig[];
-  // Advanced CFG parameters
-  cfg_schedule_type?: string;
-  cfg_schedule_min?: number;
-  cfg_schedule_max?: number;
-  cfg_schedule_power?: number;
-  cfg_rescale_snr_alpha?: number;
-  dynamic_threshold_percentile?: number;
-  dynamic_threshold_mimic_scale?: number;
-  // NAG parameters
-  nag_enable?: boolean;
-  nag_scale?: number;
-  nag_tau?: number;
-  nag_alpha?: number;
-  nag_sigma_end?: number;
-  nag_negative_prompt?: string;
-  // SDXL micro-conditioning override (inference)
-  original_size_w?: number;
-  original_size_h?: number;
-  original_size_scale?: number;
-  // U-Net Quantization
-  unet_quantization?: string | null;
-  // Quantized GEMM path for already-quantized checkpoints (ideogram4/krea2/anima).
-  // null = leave the process-level setting alone.
-  quantized_gemm_mode?: "w8a8" | "dequant" | null;
-  // Text Encoder Quantization (Z-Image only)
-  text_encoder_quantization?: string | null;
-  // Attention backend
-  attention_type?: string;
-  // SigLIP2 Vision Encoder path
-  vision_encoder_path?: string | null;
-  // Component overrides (model-global)
-  vae_path?: string | null;
-  text_encoder_path?: string | null;
-  // PiD (Pixel Diffusion Decoder) options — only relevant when vae_path
-  // selects a PiD checkpoint; ignored otherwise.
-  pid_sr_output?: string | null;
-  pid_use_gemma?: boolean;
-  pid_low_vram?: boolean;
-  pid_tile_native?: number;
-  pid_tile_overlap_ratio?: number;
-  pid_fast_large_decode?: boolean;
-  // Block swap (model-global)
-  enable_block_swap?: boolean;
-  blocks_to_swap?: number;
-  use_pinned_memory?: boolean;
-  block_swap_h2d_only?: boolean;
-  block_swap_ring_size?: number;
-  // Loop-generation decode mode (heavy-decoder aware; see loopGenerationInheritance.ts).
-  // NOTE: inpaint does NOT support loop_decode="none" / input_latent_id — the
-  // backend rejects it; intermediate loop steps fall back to "cheap"+skip_gallery.
-  loop_decode?: "full" | "cheap" | "none";
-  skip_gallery?: boolean;
-  // Keys DEFAULT_PARAMS and the controls below already set, declared here so the
-  // literal matches this type (they were being carried untyped).
-  vae_drift_correction?: boolean;
-  cpu_text_encoding?: boolean;
-  use_torch_compile?: boolean;
-  keep_models_hot?: boolean;
-  vae_tiling?: boolean;
-  vae_tile_threshold?: number;
-  vae_tile_mode?: string;
-  vae_tile_global_norm?: boolean;
-  color_flatten_strength?: number;
-  flatten_in_loop?: boolean;
-  flatten_in_loop_last_steps?: number;
-  flatten_in_loop_min_region?: number;
-  fbcache_enable?: boolean;
-  fbcache_threshold?: number;
-  fbcache_warmup_steps?: number;
-  spectrum_enable?: boolean;
-  spectrum_w?: number;
-  spectrum_w_decay?: number;
-  spectrum_delta_cap?: number;
-  spectrum_m?: number;
-  spectrum_lam?: number;
-  spectrum_warmup_steps?: number;
-  spectrum_window_size?: number;
-  spectrum_flex_window?: number;
-  spectrum_tail?: number;
-  spectrum_feature_mode?: string;
-  spectrum_cache_branch?: number;
-  spectrum_max_cache?: number;
-  preview_predicted_x0?: boolean;
-  preview_decoder?: string;
+interface InpaintParams extends ApiInpaintParams {
+  width: number;
+  height: number;
+  negative_prompt: string;
   feeling_lucky?: boolean;
-  // ── Video temporal inpaint (POST /generate/inpaint/video) ────────────────
-  // Kept in the same params object (and so in the same localStorage blob) as
-  // the image fields, the way OutpaintPanel carries its three modalities.
-  // Shared with the image path: prompt/negative_prompt/seed/width/height and
-  // the spectrum/fbcache keys. Distinct where the routes differ:
-  // `num_inference_steps` vs `steps`, `guidance_scale` vs `cfg_scale`, and
-  // `video_blocks_to_swap` vs the image path's model-global `blocks_to_swap`.
-  num_inference_steps?: number;
-  guidance_scale?: number;
-  frame_rate?: number;
-  num_videos_per_prompt?: number;
-  max_sequence_length?: number;
-  audio_enable?: boolean;
   regenerate_start_frame?: number;
   regenerate_end_frame?: number;
   input_trim_start_frames?: number;
@@ -273,11 +126,6 @@ interface InpaintParams {
   // (the OutpaintPanel pattern; not sent to the backend).
   inpaint_video_audio_mode_arch?: string;
   video_lossless?: boolean;
-  video_blocks_to_swap?: number;
-  // Tracks which loaded architecture `steps`/`cfg_scale` were last resolved
-  // for via `image_arch_overlays` (currently only SenseNova's 50/4.0). Same
-  // bookkeeping pattern as `inpaint_video_audio_mode_arch` above.
-  image_defaults_arch?: string;
 }
 
 const DEFAULT_PARAMS: InpaintParams = {
@@ -3540,7 +3388,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
       }
     }
 
-    if (!videoMode && !audioMode && modality.modelInfo?.type === "ming_image_01") {
+    if (!modality.isVideo && !modality.isAudio && modality.modelInfo?.type === "ming_image_01") {
       try {
         const upsampled = await maybeUpsampleMingPrompt({
           prompt: processedPrompt, mode: "i2i", images: [inputImagePreview!],
@@ -4029,7 +3877,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
             See backend/api/routes.py generate_inpaint region_* Form params. */}
         <p className="text-xs text-gray-500">
           Conditions only the repaint mask region — the main prompt above and the preserved (unmasked) pixels are unaffected.
-          Cost: "cfg" runs an extra regional denoise branch (up to ~2x U-Net forwards). "attention" adds no extra forward pass.
+          Cost: &quot;cfg&quot; runs an extra regional denoise branch (up to ~2x U-Net forwards). &quot;attention&quot; adds no extra forward pass.
         </p>
         <TextareaWithTagSuggestions
           label="Generated-region positive prompt"
@@ -5490,7 +5338,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
             </InlineHelp>
           </div>
           <p className="mt-2 text-xs text-gray-500">
-            To add frames and increase the clip's length, use the Outpaint tab instead.
+            To add frames and increase the clip&apos;s length, use the Outpaint tab instead.
           </p>
         </Card>
         )}
@@ -5807,7 +5655,10 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
                     { value: "channel", label: "Channel" },
                   ]}
                   value={params.cfg_norm ?? generationDefaults?.inpaint?.cfg_norm ?? "global"}
-                  onChange={(e) => setParams({ ...params, cfg_norm: e.target.value })}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    if (value === "none" || value === "global" || value === "channel") setParams({ ...params, cfg_norm: value });
+                  }}
                   title="SenseNova U1.5 CFG-overshoot clamp applied to the predicted velocity before the Euler step."
                 />
               )}

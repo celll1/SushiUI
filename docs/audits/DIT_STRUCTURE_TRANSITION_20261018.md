@@ -91,9 +91,10 @@ visibility. This does not replace owner-run browser/build/type-check acceptance.
 
 The owner subsequently delegates type-check/build execution to agents. The
 [frontend verification audit](FRONTEND_VERIFICATION_20261018.md) records an actual
-run: bundle compilation succeeds, while the complete build and standalone
-type-check fail on existing errors. A same-environment comparison to the
-pre-transition revision finds no added diagnostics.
+run and subsequent repair. Initially, bundle compilation succeeded while the
+complete build and standalone type-check failed on existing errors; comparison
+to the pre-transition revision found no added diagnostics. The follow-up source
+repair clears those errors, and type-checking and the complete build now pass.
 
 Run 184 was normally stopped at step **122587**, which saved weights, optimizer
 and training state. The resume pointer was updated to that checkpoint; token

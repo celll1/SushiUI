@@ -222,6 +222,8 @@ export const saveCaptionerBatchItem = async (jobId: string, itemId: number, prev
 import { wsClient } from "./websocket";
 import { resolveGlobalAttentionImpl, resolveGlobalAttentionMethod, resolveGlobalAttentionType } from "./attentionSettings";
 import { trainingFeatureUnsupportedReason } from "./trainingCapabilities";
+import type { TrainingFeatureAdvisory, TrainingFeatureRefusal, TrainingRequiredValue } from "./trainingCapabilities";
+export type { TrainingFeatureAdvisory, TrainingFeatureRefusal, TrainingRequiredValue } from "./trainingCapabilities";
 
 const api = axios.create({
   baseURL: "/api/v1",
@@ -680,7 +682,8 @@ export interface ControlNetConfig {
   strength: number;
   start_step: number;
   end_step: number;
-  layer_weights?: { down: number; mid: number; up: number };
+  layer_weights?: Record<string, number>;
+  use_input_image?: boolean;
   prompt?: string;
   is_lllite: boolean;
   is_reference_guide?: boolean;
@@ -722,6 +725,8 @@ export interface QwenPartitionConfig {
 
 export interface GenerationParams {
   prompt: string;
+  batch_size?: number;
+  developer_mode?: boolean;
   negative_prompt?: string;
   steps?: number;
   cfg_scale?: number;
@@ -817,6 +822,7 @@ export interface GenerationParams {
   fbcache_enable?: boolean;
   fbcache_threshold?: number;
   fbcache_warmup_steps?: number;
+  fbcache_cache_branch?: number;
   spectrum_w?: number;
   spectrum_w_decay?: number;
   spectrum_delta_cap?: number;
@@ -963,6 +969,7 @@ export interface InpaintParams extends GenerationParams {
   inpaint_full_res_padding?: number;
   inpaint_fill_mode?: string;
   inpaint_fill_strength?: number;
+  inpaint_blur_strength?: number;
   resize_mode?: string;
   resampling_method?: string;
   // VAE encode/decode round-trip color-bias correction (img2img/inpaint only)
@@ -7214,9 +7221,9 @@ export interface TrainingRun {
   progress: number;
   current_step: number;
   total_steps: number;
-  phase?: string;  // "initializing", "bucketing", "crop_precompute", "latent_cache", "text_encoder_cache", "training", "sampling"
-  phase_progress?: number;  // 0-100
-  phase_detail?: string;  // Detailed status message
+  phase?: string | null;  // "initializing", "bucketing", "crop_precompute", "latent_cache", "text_encoder_cache", "training", "sampling"
+  phase_progress?: number | null;  // 0-100
+  phase_detail?: string | null;  // Detailed status message
   loss?: number;
   learning_rate?: number;
   output_dir: string;
@@ -7829,7 +7836,7 @@ export interface TrainingRunListResponse {
 }
 
 export interface TrainingStatus {
-  status: string;
+  status: TrainingRun["status"];
   progress: number;
   current_step: number;
   total_steps: number;
@@ -8953,6 +8960,7 @@ export interface DebugLatentVisualization {
   latents_image?: string;  // base64
   noisy_latents_image?: string;  // base64
   predicted_noise_image?: string;  // base64
+  predicted_velocity_image?: string;
   predicted_latent_image?: string;  // base64
   uncond_predicted_latent_image?: string; // base64; computed guidance-loss null-prompt x0
   uncond_prediction_status?: "computed" | "not_selected";

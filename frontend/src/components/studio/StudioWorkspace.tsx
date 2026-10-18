@@ -976,7 +976,7 @@ export default function StudioWorkspace() {
         height_max: numberFilter(assetFilters.heightMax),
       });
       if (requestId !== galleryRequestRef.current) return;
-      const incoming = (result.images || []).map(galleryAsset);
+      const incoming: StudioAsset[] = (result.images || []).map(galleryAsset);
       setGalleryTotal(result.total || 0);
       setGalleryAssets((current) => {
         if (!append) return incoming;
@@ -2474,6 +2474,11 @@ export default function StudioWorkspace() {
     const planMode: StudioGenerationMode = modality.isVideo && modelInfo?.variant === "ref2va" && referenceIds.length && !outpaintTakesReferences
       ? "ref2v"
       : inferredMode;
+    const imageInput = selectedAsset?.kind === "image"
+      ? selectedAsset
+      : plan.imageClip
+        ? allAssets.find((asset) => asset.id === plan.imageClip?.assetId) || null
+        : null;
     if (!modality.isVideo && modality.modelInfo?.type === "ming_image_01" && modality.modelInfo.profile === "layer_decompose") {
       if (!imageInput) {
         setNotice("Ming Layer requires an image input. Select an image and use img2img.");
@@ -2553,11 +2558,6 @@ export default function StudioWorkspace() {
         return;
       }
     }
-    const imageInput = selectedAsset?.kind === "image"
-      ? selectedAsset
-      : plan.imageClip
-        ? allAssets.find((asset) => asset.id === plan.imageClip?.assetId) || null
-        : null;
     const videoInput = plan.videoClip
       ? allAssets.find((asset) => asset.id === plan.videoClip?.assetId) || null
       : null;
@@ -2764,8 +2764,7 @@ export default function StudioWorkspace() {
         : range
           ? Math.max(frameDuration(project.fps), range.end - range.start)
           : (asset.duration || fallbackDuration || frameDuration(project.fps));
-      const generatedCanvasFit = generatedKind !== "audio"
-        && projectRef.current.canvasMode === "auto"
+      const generatedCanvasFit = projectRef.current.canvasMode === "auto"
         && !hasStudioVisualClip(projectRef.current.clips, allAssets)
         && Number.isFinite(asset.width) && Number.isFinite(asset.height)
         && asset.width! > 0 && asset.height! > 0;
@@ -2788,7 +2787,7 @@ export default function StudioWorkspace() {
         sourceIn: 0,
         presentation: generatedKind === "image" ? "frame" : "clip",
         sourceDuration: asset.duration || targetDuration,
-        ...(generatedKind !== "audio" && form.width && form.height && (form.width !== generatedCanvasWidth || form.height !== generatedCanvasHeight)
+        ...(form.width && form.height && (form.width !== generatedCanvasWidth || form.height !== generatedCanvasHeight)
           ? { fitMode: "cover" as const }
           : {}),
         takeGroupId,
@@ -2808,7 +2807,7 @@ export default function StudioWorkspace() {
       setResultAssetIds((current) => [...generatedAssets.map(generated => generated.id), ...current]);
       if (generatedCanvasFit) setNotice(`Canvas set to ${generatedCanvasWidth}×${generatedCanvasHeight} from ${asset.name}.`);
       setJobs((current) => current.map((job) => job.id === jobId
-        ? { ...job, status: (selectedClip ? "review" : "applied") as const, assetId: asset.id }
+        ? { ...job, status: selectedClip ? "review" as const : "applied" as const, assetId: asset.id }
         : job));
       setRightPane("generate");
       refreshLibrary();

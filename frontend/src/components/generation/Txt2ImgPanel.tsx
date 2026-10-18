@@ -65,7 +65,7 @@ import {
   chainSegmentProvenance,
 } from "@/utils/videoChain";
 import { migrateLoopGenerationConfig, computeLoopDecodeDirective } from "@/utils/loopGenerationInheritance";
-import { Txt2VidParams, Ref2VidParams, OutpaintVideoParams, MiniMaxH3References, MiniMaxH3Keyframe, Txt2AudParams, GenerationParams, getSamplers, getScheduleTypes, tokenizePrompt, generateTIPOPrompt, cancelGeneration, unetQuantizationOptions, normalizeUnetQuantization, transformerQuantizationLabel, archSupportsFeature, archDisplayName, normalizeVideoFrames, videoCanvasRule, videoCanvasAxisBounds, videoMinInferenceSteps, videoCanvasExceedsEnvelope, planVideoChain, snapUpValidVideoFrameCount, effectiveSegmentFrames, VideoChainManifest, VIDEO_BLOCK_SWAP_MAX, audioDefaultsForArch } from "@/utils/api";
+import { Txt2VidParams, Ref2VidParams, OutpaintVideoParams, MiniMaxH3References, MiniMaxH3Keyframe, Txt2AudParams, GenerationParams as ApiGenerationParams, getSamplers, getScheduleTypes, tokenizePrompt, generateTIPOPrompt, cancelGeneration, unetQuantizationOptions, normalizeUnetQuantization, transformerQuantizationLabel, archSupportsFeature, archDisplayName, normalizeVideoFrames, videoCanvasRule, videoCanvasAxisBounds, videoMinInferenceSteps, videoCanvasExceedsEnvelope, planVideoChain, snapUpValidVideoFrameCount, effectiveSegmentFrames, VideoChainManifest, VIDEO_BLOCK_SWAP_MAX, audioDefaultsForArch } from "@/utils/api";
 import { useActiveTraining } from "@/hooks/useActiveTraining";
 import { useSmoothProgress } from "@/hooks/useSmoothProgress";
 import { useGenerationPanelProgress, useRestoreImageOnCancel } from "@/hooks/useGenerationPanelProgress";
@@ -98,6 +98,12 @@ const SENSENOVA_RESOLUTION_PRESETS: Array<{ label: string; width: number; height
   { label: "1:3 1152×3456", width: 1152, height: 3456 },
   { label: "3:1 3456×1152", width: 3456, height: 1152 },
 ];
+
+interface GenerationParams extends ApiGenerationParams {
+  width: number;
+  height: number;
+  negative_prompt: string;
+}
 
 const DEFAULT_PARAMS: GenerationParams = {
   prompt: "",
@@ -4408,7 +4414,10 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
                     { value: "channel", label: "Channel" },
                   ]}
                   value={params.cfg_norm ?? generationDefaults?.txt2img?.cfg_norm ?? "global"}
-                  onChange={(e) => setParams({ ...params, cfg_norm: e.target.value })}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    if (value === "none" || value === "global" || value === "channel") setParams({ ...params, cfg_norm: value });
+                  }}
                   title="SenseNova U1.5 CFG-overshoot clamp applied to the predicted velocity before the Euler step."
                 />
               )}

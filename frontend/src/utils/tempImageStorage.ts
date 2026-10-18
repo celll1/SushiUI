@@ -88,5 +88,5 @@ export async function deleteTempImageRef(reference: string): Promise<void> {
  * Check if a reference is a temp image reference
  */
 export function isTempImageRef(reference: string): boolean {
-  return reference && reference.startsWith(TEMP_IMAGE_PREFIX);
+  return !!reference && reference.startsWith(TEMP_IMAGE_PREFIX);
 }

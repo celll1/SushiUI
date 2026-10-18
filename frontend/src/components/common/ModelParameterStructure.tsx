@@ -10,7 +10,7 @@ const labels: Record<string, string> = {
 };
 const bytes = (value: number) => `${(value / 1024 ** 3).toFixed(3)} GiB`;
 
-export default function ModelParameterStructure({ info }: { info: ModelInfo }) {
+export default function ModelParameterStructure({ info }: { info: Partial<ModelInfo> }) {
   const counts = info.component_parameter_counts;
   if (!counts) return null;
   const rows = Object.entries(counts);

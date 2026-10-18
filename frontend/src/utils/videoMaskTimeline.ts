@@ -214,6 +214,7 @@ export function validateVideoMaskManifest(value: unknown): VideoMaskValidationRe
   if (!Array.isArray(value.keyframes)) {
     errors.push("keyframes must be an array.");
   } else {
+    const keyframes = value.keyframes;
     if (value.keyframes.length > MAX_MASK_KEYFRAMES) {
       errors.push(`keyframes may contain at most ${MAX_MASK_KEYFRAMES} entries.`);
     }
@@ -238,8 +239,8 @@ export function validateVideoMaskManifest(value: unknown): VideoMaskValidationRe
       previousFrame = frame;
     });
     value.keyframes.forEach((keyframe, index) => {
-      if (!isRecord(keyframe) || index >= value.keyframes.length - 1) return;
-      const nextKeyframe = value.keyframes[index + 1];
+      if (!isRecord(keyframe) || index >= keyframes.length - 1) return;
+      const nextKeyframe = keyframes[index + 1];
       if (
         isRecord(nextKeyframe) &&
         keyframe.interpolationToNext === "affine" &&

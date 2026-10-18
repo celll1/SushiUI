@@ -319,11 +319,11 @@ export default function WildcardPanel({ onInsert }: WildcardPanelProps) {
           <strong>Usage:</strong>
         </p>
         <ul className="list-disc list-inside space-y-1">
-          <li>Create groups to organize variations (e.g., "hair_color", "backgrounds")</li>
+          <li>Create groups to organize variations (e.g., &quot;hair_color&quot;, &quot;backgrounds&quot;)</li>
           <li>Add entries: single tags, multiple tags, or sentences</li>
-          <li>Click "Insert" to add wildcard placeholder: __group_name__</li>
+          <li>Click &quot;Insert&quot; to add wildcard placeholder: __group_name__</li>
           <li>When queuing, wildcards are replaced with random entries</li>
-          <li>Example: "1girl, __hair_color__ hair" → "1girl, red hair"</li>
+          <li>Example: &quot;1girl, __hair_color__ hair&quot; → &quot;1girl, red hair&quot;</li>
         </ul>
       </div>
     </div>

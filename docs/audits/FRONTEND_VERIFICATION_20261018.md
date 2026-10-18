@@ -13,7 +13,7 @@ files against installed dependencies. Build output never replaces the serving
 `.next`; only worker parallelism is limited to two. Lint/type gates are enabled.
 No server restart, dependency installation or package upgrade is performed.
 
-## Actual frontend results
+## Initial frontend results
 
 Source revision: `ea07ea44`, including the preceding `d7f753be` structure
 transition implementation. Environment: Node v22.17.0, TypeScript 5.9.3 and
@@ -60,5 +60,50 @@ exits, retained diagnostics, inclusion of uncommitted and untracked source,
 omission of deleted/ignored files, and unchanged original configuration,
 dependencies and serving output. The runner also passes `node --check`.
 
-The repository-wide errors remain outside this policy/tooling change. Browser
-interaction and deployment acceptance are separate from these command results.
+The initial policy/tooling change records these failures without repairing
+them. The subsequent source repair is verified below.
+
+## Source repair acceptance
+
+Against parent revision `6088ede0`, the frontend source now passes both the
+repository's direct TypeScript command and an isolated full Next build with
+the same installed Node/TypeScript/Next versions. No dependency versions,
+compiler strictness or lint rules are relaxed.
+
+| Check | Result |
+|---|---|
+| `npm run type-check` in the real frontend | Passed, exit 0 |
+| Isolated TypeScript check | Passed, 0 diagnostics, exit 0 |
+| Full isolated Next production build | Passed, exit 0; routes and traces completed |
+| Build-blocking lint errors | 74 → 0 |
+| `npm run test:contracts` | 12 tests passed |
+
+The source repair aligns shared API types, removes duplicate image-panel and
+ControlNet declarations, re-exports training capability types, and separates
+required panel canvas/text state from optional request fields. Loaded metadata
+and nullable training phases now have explicit types. Numeric inputs retain a
+blank uncommitted state without emitting a fabricated default or NaN. Slider
+bounds handle an absent current value; valid existing values remain supported.
+
+Runtime fixes include the missing metric selection callback, a Studio image
+input read before initialization, undefined inpaint modality variables, and
+tag inference results incorrectly treated as strings. Cached tags and aliases
+are validated as separate payload shapes; older tag entries recover their
+normalized key. Reference counts and adjacent mask validation are narrowed
+before use. Closed-choice training selects accept only their declared values.
+
+Seventy-three JSX quote escapes preserve decoded display text. An ordinary
+initialization-result handler is renamed so it is not misclassified as a Hook.
+Once those gates pass, static generation exposes a further failure: the
+progress SSE endpoint opens a live backend socket and never completes. It now
+declares `dynamic = 'force-dynamic'`. The final route table lists `/api/progress`
+as dynamic, and the successful build opens no backend WebSocket. The fixture
+test verifies event forwarding and socket cleanup on client cancellation.
+
+The final isolated evidence is under
+`outputs/frontend-verification/check-32pOCP/`: `type-check.log`, `build.log` and
+`report.json`. Twelve Node tests exercise component handlers and utility/SSE
+fixtures; they are not browser interaction tests. The build retains 105
+existing non-fatal Hook-dependency/image-element warnings. Browser interaction
+and deployment acceptance remain separate. Serving output, training runs and
+backend source are not modified by this repair or its checks.

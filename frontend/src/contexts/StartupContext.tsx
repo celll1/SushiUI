@@ -20,14 +20,13 @@ import {
   LrRetargetDefaults,
   LrTriggerDefaults,
   StyleTrainingConfig,
+  ModelInfo as LoadedModelInfo,
 } from "@/utils/api";
 import { overlayLoadedVideoConstraints } from "@/utils/videoCodecGeometry";
 
 // Loaded-model info object returned by GET /models/current -> model_info.
 // Single source of truth for the currently loaded model across generation panels.
-export interface ModelInfo {
-  loaded_video_constraints?: VideoConstraints;
-  type?: string;
+export interface ModelInfo extends Partial<LoadedModelInfo> {
   is_video?: boolean;
   is_audio?: boolean;
   // MiniMax-H3 only: which of the two released transformer partitions is

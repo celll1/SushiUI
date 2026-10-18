@@ -2,9 +2,9 @@ import { InputHTMLAttributes } from "react";
 
 interface SliderProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> {
   label?: string;
-  value: number;
+  value: number | undefined;
   min: number;
-  max: number;
+  max?: number;
   step?: number;
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
 }
@@ -23,7 +23,9 @@ export default function Slider({
     e.preventDefault();
     e.stopPropagation();
     const delta = e.deltaY < 0 ? step : -step;
-    const newValue = Math.max(min, Math.min(max, value + delta));
+    const current = value ?? e.currentTarget.valueAsNumber;
+    if (!Number.isFinite(current)) return;
+    const newValue = Math.max(min, Math.min(max ?? Infinity, current + delta));
 
     const syntheticEvent = {
       target: { value: newValue.toString() },
@@ -40,7 +42,7 @@ export default function Slider({
           <label className="block text-xs font-medium text-gray-400">
             {label}
           </label>
-          <span className="text-xs font-mono text-gray-400">{value}</span>
+          <span className="text-xs font-mono text-gray-400">{value ?? "—"}</span>
         </div>
       )}
       <div className="flex items-center space-x-2">
@@ -49,7 +51,7 @@ export default function Slider({
           min={min}
           max={max}
           step={step}
-          value={value}
+          value={value ?? ""}
           onChange={onChange}
           onWheel={handleWheel}
           className="flex-1 h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer
@@ -74,7 +76,7 @@ export default function Slider({
           min={min}
           max={max}
           step={step}
-          value={value}
+          value={value ?? ""}
           onChange={onChange}
           onWheel={handleWheel}
           className="h-7 w-16 rounded-md border border-gray-700 bg-gray-800 px-1 text-xs text-white focus:outline-none focus:ring-1 focus:ring-violet-500 sm:w-20 sm:px-2"

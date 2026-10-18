@@ -7,13 +7,13 @@ import Select from "../common/Select";
 import Textarea from "../common/Textarea";
 import { GenerationParams, Txt2AudParams } from "@/utils/api";
 
-type Props = {
-  params: GenerationParams;
+type Props<T extends GenerationParams> = {
+  params: T;
   defaults: Partial<Txt2AudParams>;
-  onChange: (params: GenerationParams) => void;
+  onChange: (params: T) => void;
 };
 
-export default function Yue2AudioControls({ params, defaults, onChange }: Props) {
+export default function Yue2AudioControls<T extends GenerationParams>({ params, defaults, onChange }: Props<T>) {
   const numeric = [
     ["audio_duration", "Duration upper bound (seconds)", 0.04, undefined, "float"],
     ["yue2_abc_max_tokens", "ABC token budget", 1, 24576, "int"],
@@ -38,7 +38,7 @@ export default function Yue2AudioControls({ params, defaults, onChange }: Props)
         {numeric.map(([key, label, min, max, parse]) => (
           <label key={key} className="block text-xs font-medium text-gray-400">
             {label}
-            <NumberInput label={label} value={(params[key] ?? defaults[key]) as number}
+            <NumberInput label={label} value={params[key] ?? defaults[key]}
               onCommit={(value) => onChange({ ...params, [key]: value })}
               min={min} max={max} parse={parse} step={parse === "int" ? 1 : "any"} className="mt-1 w-full" />
           </label>

@@ -758,7 +758,7 @@ export default function OutpaintPlacementCanvas({
         />
       </div>
       <p className="text-xs text-gray-500">
-        Canvas dimensions are snapped to multiples of 16 (the loaded architecture's latent grid); the backend re-validates regardless.
+        Canvas dimensions are snapped to multiples of 16 (the loaded architecture&apos;s latent grid); the backend re-validates regardless.
       </p>
 
       <div className="flex flex-wrap gap-2">

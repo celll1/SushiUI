@@ -10,6 +10,7 @@ From `frontend/`, using its installed dependencies:
 
 ```powershell
 npm run type-check
+npm run test:contracts
 npm run verify
 npm run verify -- --build
 ```
@@ -17,7 +18,10 @@ npm run verify -- --build
 On Windows, use `npm.cmd` for the same commands if PowerShell blocks `npm.ps1`.
 
 `type-check` runs the repository's TypeScript configuration with no emit and no
-incremental cache writes. `verify` checks an isolated copy of the current working
+incremental cache writes. `test:contracts` exercises numeric input handlers,
+cache restoration, metric selection, mask validation and SSE cancellation using
+local fixtures. It performs no generation or real WebSocket connection.
+`verify` checks an isolated copy of the current working
 frontend. `--build` also runs the installed Next production build, including its
 normal lint/type gates, even if the preceding standalone type-check failed.
 These commands do not start or restart servers or make a deployment.
@@ -58,3 +62,6 @@ Missing owner confirmation no longer blocks executing checks. Ask for owner
 intervention only when a concrete remaining dependency requires it, such as
 unavailable execution access, installation changes or authenticated browser
 acceptance. Existing unrelated errors need not stop backend/API implementation.
+
+The [2026-10-18 verification and repair audit](../audits/FRONTEND_VERIFICATION_20261018.md)
+records the initial failures and subsequent successful type-check/full build.

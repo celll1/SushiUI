@@ -442,7 +442,7 @@ export default function CaptionProcessingSettings({
                     </div>
                   ))}
                   <p className="text-xs text-gray-500 mt-2">
-                    Use ↑/↓ buttons to reorder categories. Shuffle/dropout's "keep first N tokens" and "within-category shuffle" will be based on this order.
+                    Use ↑/↓ buttons to reorder categories. Shuffle/dropout&apos;s &quot;keep first N tokens&quot; and &quot;within-category shuffle&quot; will be based on this order.
                   </p>
                 </div>
               )}

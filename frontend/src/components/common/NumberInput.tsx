@@ -21,7 +21,7 @@ interface NumberInputProps {
    */
   label?: string;
   /** Current committed value (from params/state). */
-  value: number;
+  value: number | null | undefined;
   /** Called with the parsed number whenever the draft text parses to a valid number. */
   onCommit: (value: number) => void;
   /**
@@ -104,14 +104,14 @@ export default function NumberInput({
   className,
   disabled,
 }: NumberInputProps) {
-  const [draft, setDraft] = useState<string>(String(value));
+  const [draft, setDraft] = useState<string>(value == null ? "" : String(value));
   const focusedRef = useRef(false);
 
   // Sync draft from the external value only while the field is not focused,
   // so we don't clobber what the user is typing.
   useEffect(() => {
     if (!focusedRef.current) {
-      setDraft(String(value));
+      setDraft(value == null ? "" : String(value));
     }
   }, [value]);
 
@@ -177,6 +177,10 @@ export default function NumberInput({
         const parsed = parseValue(draft);
         if (parsed === null) {
           const fallback = defaultValue !== undefined ? defaultValue : value;
+          if (fallback == null) {
+            setDraft("");
+            return;
+          }
           const resolved = normalize(fallback);
           onCommit(resolved);
           setDraft(String(resolved));

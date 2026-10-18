@@ -324,7 +324,7 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
           speedWindowRef.current = [];
           setRecentSecondsPerIteration(null);
         }
-        const updatedRun = {
+        const updatedRun: TrainingRun = {
           ...currentRun,
           progress: status.progress,
           current_step: status.current_step,

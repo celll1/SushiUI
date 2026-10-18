@@ -242,7 +242,7 @@ export default function CategoryOrderPanel({ currentPrompt, onApplyOrder }: Cate
             <li>Drag and drop rows to reorder categories</li>
             <li>Enable: Include category in reordering</li>
             <li>Random: Randomize tag order within category</li>
-            <li>Click "Apply to Current Prompt" to reorder tags in the prompt above</li>
+            <li>Click &quot;Apply to Current Prompt&quot; to reorder tags in the prompt above</li>
             <li>Category order also affects TIPO tag generation output</li>
             <li>Changes are saved automatically to localStorage</li>
           </ul>

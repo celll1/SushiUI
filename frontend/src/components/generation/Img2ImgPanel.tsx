@@ -1,5 +1,7 @@
 "use client";
 
+import type { Img2ImgParams as ApiImg2ImgParams } from "@/utils/api";
+
 import { useState, useEffect, useCallback, useRef } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight, X, RotateCcw } from "lucide-react";
@@ -79,81 +81,11 @@ import { maybeUpsampleQwen21Prompt } from "@/utils/qwen21PromptUpsample";
 import { readGlobalAttentionType } from "@/utils/attentionSettings";
 import { DEFAULT_ASPECT_RATIO_PRESETS, DEFAULT_FIXED_RESOLUTION_PRESETS, readStoredGenerationDisplaySettings } from "@/utils/generationDisplaySettings";
 
-interface Img2ImgParams {
-  ming_image_01_layers?: number;
-  ming_image_01_partition?: import("@/utils/api").QwenPartitionConfig | null;
-  anima_partition?: import("@/utils/api").QwenPartitionConfig | null;
-  qwen_image_21_partition?: import("@/utils/api").QwenPartitionConfig | null;
-  qwen_image_21_kv_cache?: boolean;
-  prompt: string;
-  negative_prompt?: string;
-  steps?: number;
-  cfg_scale?: number;
-  sampler?: string;
-  schedule_type?: string;
-  seed?: number;
-  ancestral_seed?: number;
-  width?: number;
-  height?: number;
-  denoising_strength?: number;
-  img2img_fix_steps?: boolean;
-  resize_mode?: string;
-  resampling_method?: string;
-  prompt_chunking_mode?: string;
-  max_prompt_chunks?: number;
-  loras?: LoRAConfig[];
-  controlnets?: ControlNetConfig[];
-  // Advanced CFG parameters
-  cfg_schedule_type?: string;
-  cfg_schedule_min?: number;
-  cfg_schedule_max?: number;
-  cfg_schedule_power?: number;
-  cfg_rescale_snr_alpha?: number;
-  dynamic_threshold_percentile?: number;
-  dynamic_threshold_mimic_scale?: number;
-  // NAG parameters
-  nag_enable?: boolean;
-  nag_scale?: number;
-  nag_tau?: number;
-  nag_alpha?: number;
-  nag_sigma_end?: number;
-  nag_negative_prompt?: string;
-  // SDXL micro-conditioning override (inference)
-  original_size_w?: number;
-  original_size_h?: number;
-  original_size_scale?: number;
-  // U-Net Quantization
-  unet_quantization?: string | null;
-  // Quantized GEMM path for already-quantized checkpoints (ideogram4/krea2/anima).
-  // null = leave the process-level setting alone.
-  quantized_gemm_mode?: "w8a8" | "dequant" | null;
-  // Text Encoder Quantization (Z-Image only)
-  text_encoder_quantization?: string | null;
-  // Attention type
-  attention_type?: string;
-  // SigLIP2 Vision Encoder path
-  vision_encoder_path?: string | null;
-  // Component overrides (model-global)
-  vae_path?: string | null;
-  text_encoder_path?: string | null;
-  // PiD (Pixel Diffusion Decoder) options — only relevant when vae_path
-  // selects a PiD checkpoint; ignored otherwise.
-  pid_sr_output?: string | null;
-  pid_use_gemma?: boolean;
-  pid_low_vram?: boolean;
-  pid_tile_native?: number;
-  pid_tile_overlap_ratio?: number;
-  pid_fast_large_decode?: boolean;
-  // Block swap (model-global)
-  enable_block_swap?: boolean;
-  blocks_to_swap?: number;
-  use_pinned_memory?: boolean;
-  block_swap_h2d_only?: boolean;
-  block_swap_ring_size?: number;
-  // Video generation fields (used when a video model is loaded; the panel maps
-  // these into Img2VidParams for img2vid requests, with the input image as the keyframe).
-  num_frames?: number;
-  frame_rate?: number;
+interface Img2ImgParams extends ApiImg2ImgParams {
+  width: number;
+  height: number;
+  negative_prompt: string;
+  feeling_lucky?: boolean;
   // OPTIONAL last-frame keyframe, as a data URL. Equivalent to a `keyframes`
   // entry at frame index -1 (MiniMax-H3 `fl2va`); it stays a field of its own
   // because it is the shipped alias the endpoint, the gallery send-to and this
@@ -164,25 +96,7 @@ interface Img2ImgParams {
   // clip's last frame, resolved server-side after num_frames is snapped.
   input_image_frame_index?: number;
   keyframes?: MiniMaxH3Keyframe[];
-  num_inference_steps?: number;
-  guidance_scale?: number;
-  num_videos_per_prompt?: number;
-  audio_enable?: boolean;
-  max_sequence_length?: number;
-  // Video route's block swap (Img2VidParams/Ref2VidParams' `blocks_to_swap`).
-  // Kept under its own key rather than reusing `blocks_to_swap` above, which
-  // is the model-global IMAGE block-swap setting -- a blind spread would
-  // clobber one with the other. undefined/0 = disabled, this endpoint's own
-  // default (opt-in).
-  video_blocks_to_swap?: number;
-  // Music cover fields (used when an audio model (ACE-Step) is loaded; the panel
-  // maps these into Aud2AudParams for aud2aud requests, with the uploaded
-  // reference clip as the cover source).
-  lyrics?: string;
-  inference_steps?: number;
-  shift?: number;
   cover_strength?: number;
-  vocal_language?: string;
   mode?: "cover" | "repaint";
   repaint_start?: number;
   repaint_end?: number;
@@ -196,54 +110,6 @@ interface Img2ImgParams {
   // ACE-Step's own aud2aud, which has no such sub-mode concept. Mapped onto
   // Aud2AudParams' own `music3_repaint_mode` field 1:1 at enqueue time.
   music3_repaint_mode?: "regenerate" | "rerender";
-  // Flow-matching steps PER CHUNK (200-frame window) for MiniMax Music 3
-  // repaint, distinct from `num_inference_steps` above (per-song VIDEO step
-  // count, default 8) and from ACE-Step's own `inference_steps` above
-  // (per-song, turbo distilled, default 8) -- the architectures' defaults (8
-  // vs 30) must not bleed into each other across a model switch. Mapped onto
-  // Aud2AudParams' own `num_inference_steps` field at enqueue time (see the
-  // aud2aud arch-overlay effect and handleAddToQueue).
-  music3_num_inference_steps?: number;
-  // Flow-stage CFG for MiniMax Music 3 repaint, distinct from `guidance_scale`
-  // above (ACE-Step's own per-song CFG, default 1.0) for the same reason.
-  // Mapped onto Aud2AudParams' own `flow_guidance_scale` field at enqueue time.
-  flow_guidance_scale?: number;
-  // Tracks which loaded architecture `music3_repaint_mode` /
-  // `music3_num_inference_steps` / `flow_guidance_scale` were last resolved
-  // for (the aud2aud arch-overlay effect below). Not sent to the backend --
-  // UI bookkeeping only, same pattern as Txt2ImgPanel's own
-  // `audio_defaults_arch` / OutpaintPanel's `outpaint_video_audio_mode_arch`.
-  audio_defaults_arch?: string;
-  // Tracks which loaded architecture `steps`/`cfg_scale` were last resolved
-  // for via `image_arch_overlays` (currently only SenseNova's 50/4.0). Same
-  // bookkeeping pattern as `audio_defaults_arch` just above.
-  image_defaults_arch?: string;
-  // Loop-generation decode mode (heavy-decoder aware; see loopGenerationInheritance.ts)
-  loop_decode?: "full" | "cheap" | "none";
-  skip_gallery?: boolean;
-  // Start from a server-cached latent instead of an uploaded image (loop
-  // passthrough chaining; mutually exclusive with the uploaded image).
-  input_latent_id?: string | null;
-  // FBCache / Spectrum forecasting. Declared here because the panel reads and
-  // writes them; they were used without being declared, which the LoRA
-  // "apply recommended settings" path (which assigns fbcache_enable /
-  // spectrum_enable) would otherwise have turned into a type error.
-  fbcache_enable?: boolean;
-  fbcache_threshold?: number;
-  fbcache_warmup_steps?: number;
-  spectrum_enable?: boolean;
-  spectrum_w?: number;
-  spectrum_w_decay?: number;
-  spectrum_delta_cap?: number;
-  spectrum_m?: number;
-  spectrum_lam?: number;
-  spectrum_warmup_steps?: number;
-  spectrum_window_size?: number;
-  spectrum_flex_window?: number;
-  spectrum_tail?: number;
-  spectrum_feature_mode?: string;
-  spectrum_cache_branch?: number;
-  spectrum_max_cache?: number;
 }
 
 const DEFAULT_PARAMS: Img2ImgParams = {
@@ -4260,7 +4126,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
       />
       {isMusic3 ? (
         <p className="text-xs text-gray-500">
-          MiniMax Music 3 repaint always reuses the caption/lyrics stored in the repainted song's own
+          MiniMax Music 3 repaint always reuses the caption/lyrics stored in the repainted song&apos;s own
           frame-code sidecar; the fields above have no effect. Negative prompting is unavailable for audio
           generation regardless of architecture.
         </p>
@@ -4728,7 +4594,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
                   repaint) can be repainted: the server matches the file by content against the gallery to find
                   the frame-code sidecar saved next to it, so an edited/re-encoded copy or an unrelated upload
                   is refused with that reason. Cover/style transfer from arbitrary reference audio is not
-                  available for this architecture -- the RVQ tokenizer's encoder needed to turn arbitrary audio
+                  available for this architecture -- the RVQ tokenizer&apos;s encoder needed to turn arbitrary audio
                   into semantic codes is not published in this release.
                 </p>
               )}
@@ -5612,7 +5478,10 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
                     { value: "channel", label: "Channel" },
                   ]}
                   value={params.cfg_norm ?? generationDefaults?.img2img?.cfg_norm ?? "global"}
-                  onChange={(e) => setParams({ ...params, cfg_norm: e.target.value })}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    if (value === "none" || value === "global" || value === "channel") setParams({ ...params, cfg_norm: value });
+                  }}
                   title="SenseNova U1.5 CFG-overshoot clamp applied to the predicted velocity before the Euler step."
                 />
               )}

@@ -624,8 +624,8 @@ export default function VideoInpaintTimeline({
             <p className="text-xs text-gray-500">Draw a mask at keyframes and choose how it applies until the next one.</p>
             <p className="text-xs text-gray-500">
               Inpaint range: [{rangeStart}, {rangeEnd}) (trimmed-clip frames). The ruler above and each
-              keyframe's Frame field also use trimmed-clip frames; add {trimStart} to a trimmed-clip frame
-              number to find its position on the ruler, which is drawn in the uploaded clip's own frame numbers.
+              keyframe&apos;s Frame field also use trimmed-clip frames; add {trimStart} to a trimmed-clip frame
+              number to find its position on the ruler, which is drawn in the uploaded clip&apos;s own frame numbers.
             </p>
           </div>
           <div className="flex items-center gap-1">
@@ -696,7 +696,7 @@ export default function VideoInpaintTimeline({
         {outOfRangeCount > 0 && (
           <p className="text-xs text-amber-400" role="alert">
             {outOfRangeCount} mask keyframe{outOfRangeCount === 1 ? "" : "s"} outside the current regenerate
-            range [{rangeStart}, {rangeEnd}). They are shown below (marked "outside range") and can still be
+            range [{rangeStart}, {rangeEnd}). They are shown below (marked &quot;outside range&quot;) and can still be
             edited, moved, or deleted, but will not be composited unless the regenerate range is widened to
             include them.
           </p>

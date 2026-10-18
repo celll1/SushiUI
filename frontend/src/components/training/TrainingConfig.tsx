@@ -9202,7 +9202,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 </label>
                 <p className="text-xs text-gray-500">
                   Starts below the selected base resolutions, then switches to them at an
-                  epoch boundary. This reduces early-step attention cost. {isMossImageModel && "MOSS epoch crops count actual warmup batches, including priority repetition or concept exposures and replay, before switching grids. Enable epoch crops to combine this warmup with concept ordering."}
+                  epoch boundary. This reduces early-step attention cost. {isMossImageModel && "MOSS epoch crops count actual warmup batches, including priority repetition or concept exposures and replay, before switching grids. Concept ordering also supports regular bucketing or area fitting without epoch crops."}
                 </p>
                 {curriculumSettings.res_curriculum_enable && (
                   <div className="grid grid-cols-2 gap-3">

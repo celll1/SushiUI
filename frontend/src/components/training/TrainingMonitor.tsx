@@ -665,7 +665,7 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
 
   // Clear scan message once training proper starts
   useEffect(() => {
-    if (currentRun.phase === "training" || currentRun.phase === "bucketing" || currentRun.phase === "crop_precompute" || currentRun.phase === "condition_cache" || currentRun.phase === "latent_cache" || currentRun.phase === "text_encoder_cache") {
+    if (currentRun.phase === "training" || currentRun.phase === "bucketing" || currentRun.phase === "crop_precompute" || currentRun.phase === "resolution_precompute" || currentRun.phase === "condition_cache" || currentRun.phase === "latent_cache" || currentRun.phase === "text_encoder_cache") {
       setScanMessage(null);
       setScanDatasetId(null);
       setScanSkipping(false);
@@ -964,6 +964,7 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
                   {/* Phase-based display */}
                   {currentRun.phase === "bucketing" && "Assigning buckets"}
                   {currentRun.phase === "crop_precompute" && "Planning crop schedule"}
+                  {currentRun.phase === "resolution_precompute" && "Planning resolution curriculum"}
                   {currentRun.phase === "condition_cache" && "Generating condition images"}
                   {currentRun.phase === "latent_cache" && "Encoding latents"}
                   {currentRun.phase === "text_encoder_cache" && "Text Encoder Cache"}

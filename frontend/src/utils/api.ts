@@ -7252,7 +7252,7 @@ export interface TrainingRun {
   progress: number;
   current_step: number;
   total_steps: number;
-  phase?: string;  // "initializing", "bucketing", "crop_precompute", "condition_cache", "latent_cache", "text_encoder_cache", "training", "sampling"
+  phase?: string;  // "initializing", "bucketing", "crop_precompute", "resolution_precompute", "condition_cache", "latent_cache", "text_encoder_cache", "training", "sampling"
   phase_progress?: number;  // 0-100
   phase_detail?: string;  // Detailed status message
   loss?: number;

@@ -265,3 +265,5 @@ and must not be referenced as current contracts.
 - [MOSS calibrated-codec crop objectives](../audits/MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md): inherited codecs, curriculum/REPA/MSE pixel oracles, pending continuation and artifact metadata generation.
 
 - [MOSS concept crop curriculum](../audits/MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md): actual focus/replay/multiplier batch counts, early saved-seed planning, per-epoch state counts and strict continuation.
+
+- [MOSS noncrop concept curriculum](../audits/MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md): deterministic bucket/area-fit geometry, actual occurrence counts, phase caches, planning progress and strict continuation.

@@ -85,3 +85,13 @@ def test_callback_publishes_without_touching_a_database():
     callback("training", 5, 20, epoch=1, loss=0.5, detail="ignored")
 
     assert calls == [("training", 5, 20, 1, 0.5, 2e-4, "ignored")]
+
+
+def test_resolution_planning_progress_preserves_training_position():
+    run=SimpleNamespace(current_step=7,progress=35.,loss=.2,learning_rate=.001)
+    _apply_training_progress(run,'resolution_precompute',3,6)
+    assert run.phase=='resolution_precompute' and run.phase_progress==50.
+    assert run.phase_detail=='Planning resolution curriculum: 3/6'
+    assert (run.current_step,run.progress,run.loss,run.learning_rate)==(7,35.,.2,.001)
+    _apply_training_progress(run,'training',8,20,2,.1,.0005)
+    assert run.current_step==8 and run.progress==40. and run.phase_detail=='Epoch 2, Step 8/20'

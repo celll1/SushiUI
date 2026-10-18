@@ -129,7 +129,7 @@
         "backend/core/training/base_trainer.py:730",
         "backend/core/training/base_trainer.py:755",
         "backend/core/training/train_runner.py:1516",
-        "backend/core/training/train_runner.py:5117",
+        "backend/core/training/train_runner.py:5119",
         "backend/core/training/training_config.py:1564",
         "backend/core/training/training_config.py:1595",
         "backend/core/training/training_config.py:48"
@@ -142,15 +142,15 @@
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
         "backend/core/models/moss_image/relora_accumulation.py:41",
-        "backend/core/training/train_runner.py:2964",
-        "backend/core/training/train_runner.py:3629",
-        "backend/core/training/train_runner.py:3694",
-        "backend/core/training/train_runner.py:4070",
-        "backend/core/training/train_runner.py:4121",
-        "backend/core/training/train_runner.py:4539",
-        "backend/core/training/train_runner.py:4602",
-        "backend/core/training/train_runner.py:4910",
-        "backend/core/training/train_runner.py:4983",
+        "backend/core/training/train_runner.py:2966",
+        "backend/core/training/train_runner.py:3631",
+        "backend/core/training/train_runner.py:3696",
+        "backend/core/training/train_runner.py:4072",
+        "backend/core/training/train_runner.py:4123",
+        "backend/core/training/train_runner.py:4541",
+        "backend/core/training/train_runner.py:4604",
+        "backend/core/training/train_runner.py:4912",
+        "backend/core/training/train_runner.py:4985",
         "backend/core/training/training_config.py:222",
         "backend/core/training/training_config.py:49"
       ]
@@ -165,14 +165,14 @@
         "backend/core/training/base_trainer.py:16174",
         "backend/core/training/train_runner.py:1328",
         "backend/core/training/train_runner.py:291",
-        "backend/core/training/train_runner.py:3693",
-        "backend/core/training/train_runner.py:3750",
-        "backend/core/training/train_runner.py:4120",
-        "backend/core/training/train_runner.py:4168",
-        "backend/core/training/train_runner.py:4601",
-        "backend/core/training/train_runner.py:4658",
-        "backend/core/training/train_runner.py:4982",
-        "backend/core/training/train_runner.py:5011",
+        "backend/core/training/train_runner.py:3695",
+        "backend/core/training/train_runner.py:3752",
+        "backend/core/training/train_runner.py:4122",
+        "backend/core/training/train_runner.py:4170",
+        "backend/core/training/train_runner.py:4603",
+        "backend/core/training/train_runner.py:4660",
+        "backend/core/training/train_runner.py:4984",
+        "backend/core/training/train_runner.py:5013",
         "backend/core/training/training_config.py:1564",
         "backend/core/training/training_config.py:1594",
         "backend/core/training/training_config.py:221"
@@ -192,14 +192,14 @@
         "backend/core/models/moss_image/training_options.py:123",
         "backend/core/models/moss_image/training_options.py:175",
         "backend/core/models/moss_image/training_options.py:181",
-        "backend/core/training/base_trainer.py:17342",
-        "backend/core/training/base_trainer.py:17371",
+        "backend/core/training/base_trainer.py:17353",
+        "backend/core/training/base_trainer.py:17382",
         "backend/core/training/base_trainer.py:5525",
         "backend/core/training/train_runner.py:1510",
-        "backend/core/training/train_runner.py:3784",
-        "backend/core/training/train_runner.py:4202",
-        "backend/core/training/train_runner.py:4692",
-        "backend/core/training/train_runner.py:5045",
+        "backend/core/training/train_runner.py:3786",
+        "backend/core/training/train_runner.py:4204",
+        "backend/core/training/train_runner.py:4694",
+        "backend/core/training/train_runner.py:5047",
         "backend/core/training/train_runner.py:657",
         "backend/core/training/training_config.py:1564",
         "backend/core/training/training_config.py:1596",
@@ -224,18 +224,18 @@
         "backend/core/models/moss_image/partition.py:185",
         "backend/core/training/base_trainer.py:14190",
         "backend/core/training/base_trainer.py:16174",
-        "backend/core/training/base_trainer.py:17389",
-        "backend/core/training/base_trainer.py:17392",
-        "backend/core/training/base_trainer.py:17414",
-        "backend/core/training/base_trainer.py:21413",
-        "backend/core/training/base_trainer.py:21540",
-        "backend/core/training/base_trainer.py:21608",
+        "backend/core/training/base_trainer.py:17400",
+        "backend/core/training/base_trainer.py:17403",
+        "backend/core/training/base_trainer.py:17425",
+        "backend/core/training/base_trainer.py:21430",
+        "backend/core/training/base_trainer.py:21557",
+        "backend/core/training/base_trainer.py:21625",
         "backend/core/training/base_trainer.py:3142",
-        "backend/core/training/train_runner.py:3006",
-        "backend/core/training/train_runner.py:3704",
-        "backend/core/training/train_runner.py:4131",
-        "backend/core/training/train_runner.py:4612",
-        "backend/core/training/train_runner.py:4950",
+        "backend/core/training/train_runner.py:3008",
+        "backend/core/training/train_runner.py:3706",
+        "backend/core/training/train_runner.py:4133",
+        "backend/core/training/train_runner.py:4614",
+        "backend/core/training/train_runner.py:4952",
         "backend/core/training/training_config.py:160",
         "backend/core/training/training_config.py:224"
       ]
@@ -261,16 +261,16 @@
         "batch_multiplier_max": 1
       },
       "status": "conditional_concept_order",
-      "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority/online injection and non-image data refused. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum remains refused. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
+      "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority/online injection and non-image data refused. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum now supports deterministic max/random bucket geometry or no-bucket area fits, phase-aware disk/swap cache and exact counts; see MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md. Disk latents retain the shared center-crop policy. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:51",
         "backend/core/training/train_runner.py:1695",
-        "backend/core/training/train_runner.py:3220",
-        "backend/core/training/train_runner.py:3321",
-        "backend/core/training/train_runner.py:3740",
-        "backend/core/training/train_runner.py:4237",
-        "backend/core/training/train_runner.py:4648",
-        "backend/core/training/train_runner.py:5072",
+        "backend/core/training/train_runner.py:3222",
+        "backend/core/training/train_runner.py:3323",
+        "backend/core/training/train_runner.py:3742",
+        "backend/core/training/train_runner.py:4239",
+        "backend/core/training/train_runner.py:4650",
+        "backend/core/training/train_runner.py:5074",
         "backend/core/training/training_config.py:816",
         "backend/core/training/training_config.py:817"
       ]
@@ -279,16 +279,16 @@
       "parameter": "concept_batch_order.enabled",
       "default": false,
       "status": "conditional_concept_order",
-      "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority/online injection and non-image data refused. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum remains refused. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
+      "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority/online injection and non-image data refused. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum now supports deterministic max/random bucket geometry or no-bucket area fits, phase-aware disk/swap cache and exact counts; see MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md. Disk latents retain the shared center-crop policy. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:51",
         "backend/core/training/train_runner.py:1695",
-        "backend/core/training/train_runner.py:3220",
-        "backend/core/training/train_runner.py:3321",
-        "backend/core/training/train_runner.py:3740",
-        "backend/core/training/train_runner.py:4237",
-        "backend/core/training/train_runner.py:4648",
-        "backend/core/training/train_runner.py:5072",
+        "backend/core/training/train_runner.py:3222",
+        "backend/core/training/train_runner.py:3323",
+        "backend/core/training/train_runner.py:3742",
+        "backend/core/training/train_runner.py:4239",
+        "backend/core/training/train_runner.py:4650",
+        "backend/core/training/train_runner.py:5074",
         "backend/core/training/training_config.py:816",
         "backend/core/training/training_config.py:817"
       ]
@@ -297,16 +297,16 @@
       "parameter": "concept_batch_order.category",
       "default": "character",
       "status": "conditional_concept_order",
-      "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority/online injection and non-image data refused. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum remains refused. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
+      "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority/online injection and non-image data refused. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum now supports deterministic max/random bucket geometry or no-bucket area fits, phase-aware disk/swap cache and exact counts; see MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md. Disk latents retain the shared center-crop policy. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:51",
         "backend/core/training/train_runner.py:1695",
-        "backend/core/training/train_runner.py:3220",
-        "backend/core/training/train_runner.py:3321",
-        "backend/core/training/train_runner.py:3740",
-        "backend/core/training/train_runner.py:4237",
-        "backend/core/training/train_runner.py:4648",
-        "backend/core/training/train_runner.py:5072",
+        "backend/core/training/train_runner.py:3222",
+        "backend/core/training/train_runner.py:3323",
+        "backend/core/training/train_runner.py:3742",
+        "backend/core/training/train_runner.py:4239",
+        "backend/core/training/train_runner.py:4650",
+        "backend/core/training/train_runner.py:5074",
         "backend/core/training/training_config.py:816",
         "backend/core/training/training_config.py:817"
       ]
@@ -315,16 +315,16 @@
       "parameter": "concept_batch_order.min_items_per_concept",
       "default": 8,
       "status": "conditional_concept_order",
-      "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority/online injection and non-image data refused. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum remains refused. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
+      "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority/online injection and non-image data refused. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum now supports deterministic max/random bucket geometry or no-bucket area fits, phase-aware disk/swap cache and exact counts; see MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md. Disk latents retain the shared center-crop policy. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:51",
         "backend/core/training/train_runner.py:1695",
-        "backend/core/training/train_runner.py:3220",
-        "backend/core/training/train_runner.py:3321",
-        "backend/core/training/train_runner.py:3740",
-        "backend/core/training/train_runner.py:4237",
-        "backend/core/training/train_runner.py:4648",
-        "backend/core/training/train_runner.py:5072",
+        "backend/core/training/train_runner.py:3222",
+        "backend/core/training/train_runner.py:3323",
+        "backend/core/training/train_runner.py:3742",
+        "backend/core/training/train_runner.py:4239",
+        "backend/core/training/train_runner.py:4650",
+        "backend/core/training/train_runner.py:5074",
         "backend/core/training/training_config.py:816",
         "backend/core/training/training_config.py:817"
       ]
@@ -333,16 +333,16 @@
       "parameter": "concept_batch_order.include",
       "default": [],
       "status": "conditional_concept_order",
-      "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority/online injection and non-image data refused. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum remains refused. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
+      "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority/online injection and non-image data refused. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum now supports deterministic max/random bucket geometry or no-bucket area fits, phase-aware disk/swap cache and exact counts; see MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md. Disk latents retain the shared center-crop policy. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:51",
         "backend/core/training/train_runner.py:1695",
-        "backend/core/training/train_runner.py:3220",
-        "backend/core/training/train_runner.py:3321",
-        "backend/core/training/train_runner.py:3740",
-        "backend/core/training/train_runner.py:4237",
-        "backend/core/training/train_runner.py:4648",
-        "backend/core/training/train_runner.py:5072",
+        "backend/core/training/train_runner.py:3222",
+        "backend/core/training/train_runner.py:3323",
+        "backend/core/training/train_runner.py:3742",
+        "backend/core/training/train_runner.py:4239",
+        "backend/core/training/train_runner.py:4650",
+        "backend/core/training/train_runner.py:5074",
         "backend/core/training/training_config.py:816",
         "backend/core/training/training_config.py:817"
       ]
@@ -351,16 +351,16 @@
       "parameter": "concept_batch_order.exclude",
       "default": [],
       "status": "conditional_concept_order",
-      "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority/online injection and non-image data refused. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum remains refused. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
+      "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority/online injection and non-image data refused. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum now supports deterministic max/random bucket geometry or no-bucket area fits, phase-aware disk/swap cache and exact counts; see MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md. Disk latents retain the shared center-crop policy. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:51",
         "backend/core/training/train_runner.py:1695",
-        "backend/core/training/train_runner.py:3220",
-        "backend/core/training/train_runner.py:3321",
-        "backend/core/training/train_runner.py:3740",
-        "backend/core/training/train_runner.py:4237",
-        "backend/core/training/train_runner.py:4648",
-        "backend/core/training/train_runner.py:5072",
+        "backend/core/training/train_runner.py:3222",
+        "backend/core/training/train_runner.py:3323",
+        "backend/core/training/train_runner.py:3742",
+        "backend/core/training/train_runner.py:4239",
+        "backend/core/training/train_runner.py:4650",
+        "backend/core/training/train_runner.py:5074",
         "backend/core/training/training_config.py:816",
         "backend/core/training/training_config.py:817"
       ]
@@ -369,16 +369,16 @@
       "parameter": "concept_batch_order.focus_batches",
       "default": 8,
       "status": "conditional_concept_order",
-      "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority/online injection and non-image data refused. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum remains refused. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
+      "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority/online injection and non-image data refused. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum now supports deterministic max/random bucket geometry or no-bucket area fits, phase-aware disk/swap cache and exact counts; see MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md. Disk latents retain the shared center-crop policy. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:51",
         "backend/core/training/train_runner.py:1695",
-        "backend/core/training/train_runner.py:3220",
-        "backend/core/training/train_runner.py:3321",
-        "backend/core/training/train_runner.py:3740",
-        "backend/core/training/train_runner.py:4237",
-        "backend/core/training/train_runner.py:4648",
-        "backend/core/training/train_runner.py:5072",
+        "backend/core/training/train_runner.py:3222",
+        "backend/core/training/train_runner.py:3323",
+        "backend/core/training/train_runner.py:3742",
+        "backend/core/training/train_runner.py:4239",
+        "backend/core/training/train_runner.py:4650",
+        "backend/core/training/train_runner.py:5074",
         "backend/core/training/training_config.py:816",
         "backend/core/training/training_config.py:817"
       ]
@@ -387,16 +387,16 @@
       "parameter": "concept_batch_order.local_swap_window",
       "default": 2,
       "status": "conditional_concept_order",
-      "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority/online injection and non-image data refused. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum remains refused. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
+      "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority/online injection and non-image data refused. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum now supports deterministic max/random bucket geometry or no-bucket area fits, phase-aware disk/swap cache and exact counts; see MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md. Disk latents retain the shared center-crop policy. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:51",
         "backend/core/training/train_runner.py:1695",
-        "backend/core/training/train_runner.py:3220",
-        "backend/core/training/train_runner.py:3321",
-        "backend/core/training/train_runner.py:3740",
-        "backend/core/training/train_runner.py:4237",
-        "backend/core/training/train_runner.py:4648",
-        "backend/core/training/train_runner.py:5072",
+        "backend/core/training/train_runner.py:3222",
+        "backend/core/training/train_runner.py:3323",
+        "backend/core/training/train_runner.py:3742",
+        "backend/core/training/train_runner.py:4239",
+        "backend/core/training/train_runner.py:4650",
+        "backend/core/training/train_runner.py:5074",
         "backend/core/training/training_config.py:816",
         "backend/core/training/training_config.py:817"
       ]
@@ -405,16 +405,16 @@
       "parameter": "concept_batch_order.background_placement",
       "default": "front",
       "status": "conditional_concept_order",
-      "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority/online injection and non-image data refused. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum remains refused. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
+      "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority/online injection and non-image data refused. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum now supports deterministic max/random bucket geometry or no-bucket area fits, phase-aware disk/swap cache and exact counts; see MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md. Disk latents retain the shared center-crop policy. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:51",
         "backend/core/training/train_runner.py:1695",
-        "backend/core/training/train_runner.py:3220",
-        "backend/core/training/train_runner.py:3321",
-        "backend/core/training/train_runner.py:3740",
-        "backend/core/training/train_runner.py:4237",
-        "backend/core/training/train_runner.py:4648",
-        "backend/core/training/train_runner.py:5072",
+        "backend/core/training/train_runner.py:3222",
+        "backend/core/training/train_runner.py:3323",
+        "backend/core/training/train_runner.py:3742",
+        "backend/core/training/train_runner.py:4239",
+        "backend/core/training/train_runner.py:4650",
+        "backend/core/training/train_runner.py:5074",
         "backend/core/training/training_config.py:816",
         "backend/core/training/training_config.py:817"
       ]
@@ -423,16 +423,16 @@
       "parameter": "concept_batch_order.background_interval",
       "default": 8,
       "status": "conditional_concept_order",
-      "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority/online injection and non-image data refused. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum remains refused. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
+      "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority/online injection and non-image data refused. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum now supports deterministic max/random bucket geometry or no-bucket area fits, phase-aware disk/swap cache and exact counts; see MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md. Disk latents retain the shared center-crop policy. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:51",
         "backend/core/training/train_runner.py:1695",
-        "backend/core/training/train_runner.py:3220",
-        "backend/core/training/train_runner.py:3321",
-        "backend/core/training/train_runner.py:3740",
-        "backend/core/training/train_runner.py:4237",
-        "backend/core/training/train_runner.py:4648",
-        "backend/core/training/train_runner.py:5072",
+        "backend/core/training/train_runner.py:3222",
+        "backend/core/training/train_runner.py:3323",
+        "backend/core/training/train_runner.py:3742",
+        "backend/core/training/train_runner.py:4239",
+        "backend/core/training/train_runner.py:4650",
+        "backend/core/training/train_runner.py:5074",
         "backend/core/training/training_config.py:816",
         "backend/core/training/training_config.py:817"
       ]
@@ -441,16 +441,16 @@
       "parameter": "concept_batch_order.replay_interval",
       "default": 0,
       "status": "conditional_concept_order",
-      "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority/online injection and non-image data refused. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum remains refused. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
+      "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority/online injection and non-image data refused. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum now supports deterministic max/random bucket geometry or no-bucket area fits, phase-aware disk/swap cache and exact counts; see MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md. Disk latents retain the shared center-crop policy. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:51",
         "backend/core/training/train_runner.py:1695",
-        "backend/core/training/train_runner.py:3220",
-        "backend/core/training/train_runner.py:3321",
-        "backend/core/training/train_runner.py:3740",
-        "backend/core/training/train_runner.py:4237",
-        "backend/core/training/train_runner.py:4648",
-        "backend/core/training/train_runner.py:5072",
+        "backend/core/training/train_runner.py:3222",
+        "backend/core/training/train_runner.py:3323",
+        "backend/core/training/train_runner.py:3742",
+        "backend/core/training/train_runner.py:4239",
+        "backend/core/training/train_runner.py:4650",
+        "backend/core/training/train_runner.py:5074",
         "backend/core/training/training_config.py:816",
         "backend/core/training/training_config.py:817"
       ]
@@ -459,16 +459,16 @@
       "parameter": "concept_batch_order.match_natural_language",
       "default": false,
       "status": "conditional_concept_order",
-      "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority/online injection and non-image data refused. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum remains refused. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
+      "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority/online injection and non-image data refused. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum now supports deterministic max/random bucket geometry or no-bucket area fits, phase-aware disk/swap cache and exact counts; see MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md. Disk latents retain the shared center-crop policy. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:51",
         "backend/core/training/train_runner.py:1695",
-        "backend/core/training/train_runner.py:3220",
-        "backend/core/training/train_runner.py:3321",
-        "backend/core/training/train_runner.py:3740",
-        "backend/core/training/train_runner.py:4237",
-        "backend/core/training/train_runner.py:4648",
-        "backend/core/training/train_runner.py:5072",
+        "backend/core/training/train_runner.py:3222",
+        "backend/core/training/train_runner.py:3323",
+        "backend/core/training/train_runner.py:3742",
+        "backend/core/training/train_runner.py:4239",
+        "backend/core/training/train_runner.py:4650",
+        "backend/core/training/train_runner.py:5074",
         "backend/core/training/training_config.py:816",
         "backend/core/training/training_config.py:817"
       ]
@@ -477,16 +477,16 @@
       "parameter": "concept_batch_order.batch_multiplier",
       "default": 1,
       "status": "conditional_concept_order",
-      "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority/online injection and non-image data refused. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum remains refused. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
+      "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority/online injection and non-image data refused. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum now supports deterministic max/random bucket geometry or no-bucket area fits, phase-aware disk/swap cache and exact counts; see MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md. Disk latents retain the shared center-crop policy. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:51",
         "backend/core/training/train_runner.py:1695",
-        "backend/core/training/train_runner.py:3220",
-        "backend/core/training/train_runner.py:3321",
-        "backend/core/training/train_runner.py:3740",
-        "backend/core/training/train_runner.py:4237",
-        "backend/core/training/train_runner.py:4648",
-        "backend/core/training/train_runner.py:5072",
+        "backend/core/training/train_runner.py:3222",
+        "backend/core/training/train_runner.py:3323",
+        "backend/core/training/train_runner.py:3742",
+        "backend/core/training/train_runner.py:4239",
+        "backend/core/training/train_runner.py:4650",
+        "backend/core/training/train_runner.py:5074",
         "backend/core/training/training_config.py:816",
         "backend/core/training/training_config.py:817"
       ]
@@ -495,16 +495,16 @@
       "parameter": "concept_batch_order.batch_multiplier_mode",
       "default": "fixed",
       "status": "conditional_concept_order",
-      "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority/online injection and non-image data refused. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum remains refused. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
+      "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority/online injection and non-image data refused. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum now supports deterministic max/random bucket geometry or no-bucket area fits, phase-aware disk/swap cache and exact counts; see MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md. Disk latents retain the shared center-crop policy. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:51",
         "backend/core/training/train_runner.py:1695",
-        "backend/core/training/train_runner.py:3220",
-        "backend/core/training/train_runner.py:3321",
-        "backend/core/training/train_runner.py:3740",
-        "backend/core/training/train_runner.py:4237",
-        "backend/core/training/train_runner.py:4648",
-        "backend/core/training/train_runner.py:5072",
+        "backend/core/training/train_runner.py:3222",
+        "backend/core/training/train_runner.py:3323",
+        "backend/core/training/train_runner.py:3742",
+        "backend/core/training/train_runner.py:4239",
+        "backend/core/training/train_runner.py:4650",
+        "backend/core/training/train_runner.py:5074",
         "backend/core/training/training_config.py:816",
         "backend/core/training/training_config.py:817"
       ]
@@ -513,16 +513,16 @@
       "parameter": "concept_batch_order.batch_multiplier_min",
       "default": 1,
       "status": "conditional_concept_order",
-      "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority/online injection and non-image data refused. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum remains refused. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
+      "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority/online injection and non-image data refused. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum now supports deterministic max/random bucket geometry or no-bucket area fits, phase-aware disk/swap cache and exact counts; see MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md. Disk latents retain the shared center-crop policy. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:51",
         "backend/core/training/train_runner.py:1695",
-        "backend/core/training/train_runner.py:3220",
-        "backend/core/training/train_runner.py:3321",
-        "backend/core/training/train_runner.py:3740",
-        "backend/core/training/train_runner.py:4237",
-        "backend/core/training/train_runner.py:4648",
-        "backend/core/training/train_runner.py:5072",
+        "backend/core/training/train_runner.py:3222",
+        "backend/core/training/train_runner.py:3323",
+        "backend/core/training/train_runner.py:3742",
+        "backend/core/training/train_runner.py:4239",
+        "backend/core/training/train_runner.py:4650",
+        "backend/core/training/train_runner.py:5074",
         "backend/core/training/training_config.py:816",
         "backend/core/training/training_config.py:817"
       ]
@@ -531,16 +531,16 @@
       "parameter": "concept_batch_order.batch_multiplier_max",
       "default": 1,
       "status": "conditional_concept_order",
-      "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority/online injection and non-image data refused. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum remains refused. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
+      "assessment": "Shared deterministic Character/Artist focus/background/replay plans and fixed/uniform sample exposure multipliers; per-exposure caption RNG and live conditioning, source-preserving data views, per-image losses and exposure counters. MOSS LoRA/Full/ReLoRA/native paired/outpaint Control, BF16, live Qwen, equipped U-Net and packed bases exercised on CPU; ordinary/MNT2/GAS3, post-merge and epoch-crossing continuation compare actual clean/noise/time/text/condition tensors and weights. Multiplied exposures require per-exposure text encoding; plain ordering permits frozen disk text caches. Priority/online injection and non-image data refused. Resolution curriculum composes with MOSS epoch crops using actual concept counts, restored seed and schedule-bound continuation; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md. Noncrop concept curriculum now supports deterministic max/random bucket geometry or no-bucket area fits, phase-aware disk/swap cache and exact counts; see MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md. Disk latents retain the shared center-crop policy. Completed-exposure checkpoints persist outer RNG scope; official-weight GPU and remaining cross-products pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:51",
         "backend/core/training/train_runner.py:1695",
-        "backend/core/training/train_runner.py:3220",
-        "backend/core/training/train_runner.py:3321",
-        "backend/core/training/train_runner.py:3740",
-        "backend/core/training/train_runner.py:4237",
-        "backend/core/training/train_runner.py:4648",
-        "backend/core/training/train_runner.py:5072",
+        "backend/core/training/train_runner.py:3222",
+        "backend/core/training/train_runner.py:3323",
+        "backend/core/training/train_runner.py:3742",
+        "backend/core/training/train_runner.py:4239",
+        "backend/core/training/train_runner.py:4650",
+        "backend/core/training/train_runner.py:5074",
         "backend/core/training/training_config.py:816",
         "backend/core/training/training_config.py:817"
       ]
@@ -551,10 +551,10 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/train_runner.py:3785",
-        "backend/core/training/train_runner.py:4203",
-        "backend/core/training/train_runner.py:4693",
-        "backend/core/training/train_runner.py:5046",
+        "backend/core/training/train_runner.py:3787",
+        "backend/core/training/train_runner.py:4205",
+        "backend/core/training/train_runner.py:4695",
+        "backend/core/training/train_runner.py:5048",
         "backend/core/training/training_config.py:1566",
         "backend/core/training/training_config.py:1600",
         "backend/core/training/training_config.py:225"
@@ -616,10 +616,10 @@
       "status": "conditional_learning_rates",
       "assessment": "MOSS Full/LoRA/Control actual update rates match independent nine-schedule/depth oracles; ReLoRA retains its merge restart curve and explicitly ignores per-group replacement. Component fallback and explicit-zero behavior, packed U-Net/global-summary/live-Qwen pending continuation, and component-preserving grouped Control are CPU exercised. Native Control blocks now share matching DiT depths; the shared encoder remains unscaled. Active Control depth policy/factor bind exact continuation and older unmapped states refuse. Public create/edit/YAML and schema-owned LR UI defaults/drafts are checked. The form rejects incomplete base/component rates, preserves overrides on default arrival, exposes MOSS caption/Control schedules and detailed controls for component overrides, and draws deduplicated server-sampled component curves with stale-response guards; see MOSS_IMAGE_LR_UI_2026_10.md. GPU numerics/quality and remaining optimizer/runtime-command cross-products pending; see MOSS_IMAGE_LEARNING_RATES_2026_10.md.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:22608",
-        "backend/core/training/base_trainer.py:22657",
-        "backend/core/training/base_trainer.py:22723",
-        "backend/core/training/base_trainer.py:22830",
+        "backend/core/training/base_trainer.py:22625",
+        "backend/core/training/base_trainer.py:22674",
+        "backend/core/training/base_trainer.py:22740",
+        "backend/core/training/base_trainer.py:22847",
         "backend/core/training/training_config.py:1282",
         "backend/core/training/training_config.py:1565",
         "backend/core/training/training_config.py:1597",
@@ -633,10 +633,10 @@
       "assessment": "MOSS Full/LoRA/Control actual update rates match independent nine-schedule/depth oracles; ReLoRA retains its merge restart curve and explicitly ignores per-group replacement. Component fallback and explicit-zero behavior, packed U-Net/global-summary/live-Qwen pending continuation, and component-preserving grouped Control are CPU exercised. Native Control blocks now share matching DiT depths; the shared encoder remains unscaled. Active Control depth policy/factor bind exact continuation and older unmapped states refuse. Public create/edit/YAML and schema-owned LR UI defaults/drafts are checked. The form rejects incomplete base/component rates, preserves overrides on default arrival, exposes MOSS caption/Control schedules and detailed controls for component overrides, and draws deduplicated server-sampled component curves with stale-response guards; see MOSS_IMAGE_LR_UI_2026_10.md. GPU numerics/quality and remaining optimizer/runtime-command cross-products pending; see MOSS_IMAGE_LEARNING_RATES_2026_10.md.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:362",
-        "backend/core/training/train_runner.py:3531",
-        "backend/core/training/train_runner.py:3987",
-        "backend/core/training/train_runner.py:4439",
-        "backend/core/training/train_runner.py:4885",
+        "backend/core/training/train_runner.py:3533",
+        "backend/core/training/train_runner.py:3989",
+        "backend/core/training/train_runner.py:4441",
+        "backend/core/training/train_runner.py:4887",
         "backend/core/training/training_config.py:1566",
         "backend/core/training/training_config.py:1601",
         "backend/core/training/training_config.py:289",
@@ -838,7 +838,7 @@
         "backend/core/training/base_trainer.py:10460",
         "backend/core/training/base_trainer.py:1774",
         "backend/core/training/base_trainer.py:1782",
-        "backend/core/training/base_trainer.py:22053",
+        "backend/core/training/base_trainer.py:22070",
         "backend/core/training/base_trainer.py:3095",
         "backend/core/training/base_trainer.py:351",
         "backend/core/training/base_trainer.py:6344",
@@ -847,11 +847,11 @@
         "backend/core/training/base_trainer.py:7589",
         "backend/core/training/base_trainer.py:9303",
         "backend/core/training/train_runner.py:1330",
-        "backend/core/training/train_runner.py:2923",
-        "backend/core/training/train_runner.py:3530",
-        "backend/core/training/train_runner.py:3986",
-        "backend/core/training/train_runner.py:4438",
-        "backend/core/training/train_runner.py:4884",
+        "backend/core/training/train_runner.py:2925",
+        "backend/core/training/train_runner.py:3532",
+        "backend/core/training/train_runner.py:3988",
+        "backend/core/training/train_runner.py:4440",
+        "backend/core/training/train_runner.py:4886",
         "backend/core/training/train_runner.py:739",
         "backend/core/training/training_config.py:1565",
         "backend/core/training/training_config.py:1598",
@@ -865,10 +865,10 @@
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:8493",
-        "backend/core/training/train_runner.py:3443",
-        "backend/core/training/train_runner.py:3894",
-        "backend/core/training/train_runner.py:4350",
-        "backend/core/training/train_runner.py:4803",
+        "backend/core/training/train_runner.py:3445",
+        "backend/core/training/train_runner.py:3896",
+        "backend/core/training/train_runner.py:4352",
+        "backend/core/training/train_runner.py:4805",
         "backend/core/training/training_config.py:338",
         "backend/core/training/training_config.py:339"
       ]
@@ -879,10 +879,10 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/train_runner.py:3444",
-        "backend/core/training/train_runner.py:3895",
-        "backend/core/training/train_runner.py:4351",
-        "backend/core/training/train_runner.py:4804",
+        "backend/core/training/train_runner.py:3446",
+        "backend/core/training/train_runner.py:3897",
+        "backend/core/training/train_runner.py:4353",
+        "backend/core/training/train_runner.py:4806",
         "backend/core/training/training_config.py:340",
         "backend/core/training/training_config.py:341"
       ]
@@ -893,10 +893,10 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/train_runner.py:3445",
-        "backend/core/training/train_runner.py:3896",
-        "backend/core/training/train_runner.py:4352",
-        "backend/core/training/train_runner.py:4805",
+        "backend/core/training/train_runner.py:3447",
+        "backend/core/training/train_runner.py:3898",
+        "backend/core/training/train_runner.py:4354",
+        "backend/core/training/train_runner.py:4807",
         "backend/core/training/training_config.py:342",
         "backend/core/training/training_config.py:343"
       ]
@@ -907,10 +907,10 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/train_runner.py:3446",
-        "backend/core/training/train_runner.py:3897",
-        "backend/core/training/train_runner.py:4353",
-        "backend/core/training/train_runner.py:4806",
+        "backend/core/training/train_runner.py:3448",
+        "backend/core/training/train_runner.py:3899",
+        "backend/core/training/train_runner.py:4355",
+        "backend/core/training/train_runner.py:4808",
         "backend/core/training/training_config.py:344",
         "backend/core/training/training_config.py:345"
       ]
@@ -921,10 +921,10 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/train_runner.py:3447",
-        "backend/core/training/train_runner.py:3898",
-        "backend/core/training/train_runner.py:4354",
-        "backend/core/training/train_runner.py:4807",
+        "backend/core/training/train_runner.py:3449",
+        "backend/core/training/train_runner.py:3900",
+        "backend/core/training/train_runner.py:4356",
+        "backend/core/training/train_runner.py:4809",
         "backend/core/training/training_config.py:1565",
         "backend/core/training/training_config.py:1599",
         "backend/core/training/training_config.py:346",
@@ -938,10 +938,10 @@
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:8494",
-        "backend/core/training/train_runner.py:3450",
-        "backend/core/training/train_runner.py:3901",
-        "backend/core/training/train_runner.py:4357",
-        "backend/core/training/train_runner.py:4810",
+        "backend/core/training/train_runner.py:3452",
+        "backend/core/training/train_runner.py:3903",
+        "backend/core/training/train_runner.py:4359",
+        "backend/core/training/train_runner.py:4812",
         "backend/core/training/training_config.py:348",
         "backend/core/training/training_config.py:349"
       ]
@@ -953,10 +953,10 @@
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:8495",
-        "backend/core/training/train_runner.py:3452",
-        "backend/core/training/train_runner.py:3903",
-        "backend/core/training/train_runner.py:4359",
-        "backend/core/training/train_runner.py:4812",
+        "backend/core/training/train_runner.py:3454",
+        "backend/core/training/train_runner.py:3905",
+        "backend/core/training/train_runner.py:4361",
+        "backend/core/training/train_runner.py:4814",
         "backend/core/training/training_config.py:350",
         "backend/core/training/training_config.py:351"
       ]
@@ -968,10 +968,10 @@
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:8496",
-        "backend/core/training/train_runner.py:3453",
-        "backend/core/training/train_runner.py:3904",
-        "backend/core/training/train_runner.py:4360",
-        "backend/core/training/train_runner.py:4813",
+        "backend/core/training/train_runner.py:3455",
+        "backend/core/training/train_runner.py:3906",
+        "backend/core/training/train_runner.py:4362",
+        "backend/core/training/train_runner.py:4815",
         "backend/core/training/training_config.py:352",
         "backend/core/training/training_config.py:353"
       ]
@@ -983,10 +983,10 @@
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:8497",
-        "backend/core/training/train_runner.py:3454",
-        "backend/core/training/train_runner.py:3905",
-        "backend/core/training/train_runner.py:4361",
-        "backend/core/training/train_runner.py:4814",
+        "backend/core/training/train_runner.py:3456",
+        "backend/core/training/train_runner.py:3907",
+        "backend/core/training/train_runner.py:4363",
+        "backend/core/training/train_runner.py:4816",
         "backend/core/training/training_config.py:354",
         "backend/core/training/training_config.py:355"
       ]
@@ -999,10 +999,10 @@
       "consumer_candidates": [
         "backend/core/training/train_runner.py:1336",
         "backend/core/training/train_runner.py:1341",
-        "backend/core/training/train_runner.py:3456",
-        "backend/core/training/train_runner.py:3907",
-        "backend/core/training/train_runner.py:4373",
-        "backend/core/training/train_runner.py:4816",
+        "backend/core/training/train_runner.py:3458",
+        "backend/core/training/train_runner.py:3909",
+        "backend/core/training/train_runner.py:4375",
+        "backend/core/training/train_runner.py:4818",
         "backend/core/training/train_runner.py:721",
         "backend/core/training/training_config.py:356",
         "backend/core/training/training_config.py:360"
@@ -1069,8 +1069,8 @@
         "backend/core/models/moss_image/training_options.py:313",
         "backend/core/training/base_trainer.py:3067",
         "backend/core/training/train_runner.py:1727",
-        "backend/core/training/train_runner.py:3477",
-        "backend/core/training/train_runner.py:3938",
+        "backend/core/training/train_runner.py:3479",
+        "backend/core/training/train_runner.py:3940",
         "backend/core/training/training_config.py:1153"
       ]
     },
@@ -1093,7 +1093,7 @@
         "backend/core/models/moss_image/training_options.py:63",
         "backend/core/training/train_runner.py:1197",
         "backend/core/training/train_runner.py:1730",
-        "backend/core/training/train_runner.py:3478",
+        "backend/core/training/train_runner.py:3480",
         "backend/core/training/training_config.py:1149"
       ]
     },
@@ -1109,7 +1109,7 @@
         "backend/core/models/moss_image/training_options.py:64",
         "backend/core/training/train_runner.py:1202",
         "backend/core/training/train_runner.py:1732",
-        "backend/core/training/train_runner.py:3479",
+        "backend/core/training/train_runner.py:3481",
         "backend/core/training/training_config.py:1150"
       ]
     },
@@ -1125,7 +1125,7 @@
         "backend/core/models/moss_image/training_options.py:68",
         "backend/core/training/train_runner.py:1207",
         "backend/core/training/train_runner.py:1731",
-        "backend/core/training/train_runner.py:3480",
+        "backend/core/training/train_runner.py:3482",
         "backend/core/training/training_config.py:1154"
       ]
     },
@@ -1171,7 +1171,7 @@
         "backend/core/models/moss_image/relora.py:73",
         "backend/core/models/moss_image/relora_accumulation.py:10",
         "backend/core/training/base_trainer.py:424",
-        "backend/core/training/train_runner.py:3922",
+        "backend/core/training/train_runner.py:3924",
         "backend/core/training/training_config.py:1232"
       ]
     },
@@ -1187,7 +1187,7 @@
         "backend/core/models/moss_image/relora_accumulation.py:10",
         "backend/core/models/moss_image/relora_optimizer_reset.py:26",
         "backend/core/models/moss_image/relora_optimizer_reset.py:42",
-        "backend/core/training/train_runner.py:3923",
+        "backend/core/training/train_runner.py:3925",
         "backend/core/training/training_config.py:1233"
       ]
     },
@@ -1199,7 +1199,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/relora.py:73",
         "backend/core/models/moss_image/relora_accumulation.py:10",
-        "backend/core/training/train_runner.py:3924",
+        "backend/core/training/train_runner.py:3926",
         "backend/core/training/training_config.py:1234"
       ]
     },
@@ -1209,10 +1209,10 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/training/train_runner.py:3687",
-        "backend/core/training/train_runner.py:4114",
-        "backend/core/training/train_runner.py:4595",
-        "backend/core/training/train_runner.py:4976",
+        "backend/core/training/train_runner.py:3689",
+        "backend/core/training/train_runner.py:4116",
+        "backend/core/training/train_runner.py:4597",
+        "backend/core/training/train_runner.py:4978",
         "backend/core/training/training_config.py:1163",
         "backend/core/training/training_config.py:1311",
         "backend/core/training/training_config.py:1428",
@@ -1226,10 +1226,10 @@
       "status": "shared_or_request",
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
-        "backend/core/training/train_runner.py:3686",
-        "backend/core/training/train_runner.py:4113",
-        "backend/core/training/train_runner.py:4594",
-        "backend/core/training/train_runner.py:4975",
+        "backend/core/training/train_runner.py:3688",
+        "backend/core/training/train_runner.py:4115",
+        "backend/core/training/train_runner.py:4596",
+        "backend/core/training/train_runner.py:4977",
         "backend/core/training/training_config.py:1164",
         "backend/core/training/training_config.py:1312",
         "backend/core/training/training_config.py:1429",
@@ -1242,10 +1242,10 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/training/train_runner.py:3688",
-        "backend/core/training/train_runner.py:4115",
-        "backend/core/training/train_runner.py:4596",
-        "backend/core/training/train_runner.py:4977",
+        "backend/core/training/train_runner.py:3690",
+        "backend/core/training/train_runner.py:4117",
+        "backend/core/training/train_runner.py:4598",
+        "backend/core/training/train_runner.py:4979",
         "backend/core/training/training_config.py:1165",
         "backend/core/training/training_config.py:1313",
         "backend/core/training/training_config.py:1430",
@@ -1260,10 +1260,10 @@
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:99",
-        "backend/core/training/train_runner.py:3690",
-        "backend/core/training/train_runner.py:4117",
-        "backend/core/training/train_runner.py:4598",
-        "backend/core/training/train_runner.py:4979",
+        "backend/core/training/train_runner.py:3692",
+        "backend/core/training/train_runner.py:4119",
+        "backend/core/training/train_runner.py:4600",
+        "backend/core/training/train_runner.py:4981",
         "backend/core/training/training_config.py:1166",
         "backend/core/training/training_config.py:1314",
         "backend/core/training/training_config.py:1431",
@@ -1279,15 +1279,15 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:285",
         "backend/core/training/base_trainer.py:15902",
-        "backend/core/training/base_trainer.py:21407",
+        "backend/core/training/base_trainer.py:21424",
         "backend/core/training/train_runner.py:1723",
-        "backend/core/training/train_runner.py:2984",
-        "backend/core/training/train_runner.py:3660",
-        "backend/core/training/train_runner.py:3752",
-        "backend/core/training/train_runner.py:4170",
-        "backend/core/training/train_runner.py:4568",
-        "backend/core/training/train_runner.py:4660",
-        "backend/core/training/train_runner.py:5013",
+        "backend/core/training/train_runner.py:2986",
+        "backend/core/training/train_runner.py:3662",
+        "backend/core/training/train_runner.py:3754",
+        "backend/core/training/train_runner.py:4172",
+        "backend/core/training/train_runner.py:4570",
+        "backend/core/training/train_runner.py:4662",
+        "backend/core/training/train_runner.py:5015",
         "backend/core/training/training_config.py:155"
       ]
     },
@@ -1299,7 +1299,7 @@
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:15972",
         "backend/core/training/train_runner.py:1689",
-        "backend/core/training/train_runner.py:2989",
+        "backend/core/training/train_runner.py:2991",
         "backend/core/training/training_config.py:163"
       ]
     },
@@ -1315,8 +1315,8 @@
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:16082",
-        "backend/core/training/train_runner.py:2980",
         "backend/core/training/train_runner.py:2982",
+        "backend/core/training/train_runner.py:2984",
         "backend/core/training/training_config.py:158"
       ]
     },
@@ -1327,8 +1327,8 @@
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:16082",
-        "backend/core/training/train_runner.py:2980",
         "backend/core/training/train_runner.py:2982",
+        "backend/core/training/train_runner.py:2984",
         "backend/core/training/training_config.py:158"
       ]
     },
@@ -1339,8 +1339,8 @@
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:16082",
-        "backend/core/training/train_runner.py:2980",
         "backend/core/training/train_runner.py:2982",
+        "backend/core/training/train_runner.py:2984",
         "backend/core/training/training_config.py:158"
       ]
     },
@@ -1352,13 +1352,13 @@
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:3660",
         "backend/core/training/ops/moss_image_ops.py:198",
-        "backend/core/training/train_runner.py:3165",
-        "backend/core/training/train_runner.py:3713",
-        "backend/core/training/train_runner.py:4138",
-        "backend/core/training/train_runner.py:4252",
-        "backend/core/training/train_runner.py:4621",
-        "backend/core/training/train_runner.py:4832",
-        "backend/core/training/train_runner.py:4990",
+        "backend/core/training/train_runner.py:3167",
+        "backend/core/training/train_runner.py:3715",
+        "backend/core/training/train_runner.py:4140",
+        "backend/core/training/train_runner.py:4254",
+        "backend/core/training/train_runner.py:4623",
+        "backend/core/training/train_runner.py:4834",
+        "backend/core/training/train_runner.py:4992",
         "backend/core/training/training_config.py:1606",
         "backend/core/training/training_config.py:862"
       ]
@@ -1370,10 +1370,10 @@
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:15970",
-        "backend/core/training/train_runner.py:3820",
-        "backend/core/training/train_runner.py:4238",
-        "backend/core/training/train_runner.py:4728",
-        "backend/core/training/train_runner.py:5073",
+        "backend/core/training/train_runner.py:3822",
+        "backend/core/training/train_runner.py:4240",
+        "backend/core/training/train_runner.py:4730",
+        "backend/core/training/train_runner.py:5075",
         "backend/core/training/training_config.py:863",
         "backend/core/training/training_config.py:864"
       ]
@@ -1386,7 +1386,7 @@
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:13704",
         "backend/core/training/base_trainer.py:15906",
-        "backend/core/training/train_runner.py:2986",
+        "backend/core/training/train_runner.py:2988",
         "backend/core/training/training_config.py:156"
       ]
     },
@@ -1398,7 +1398,7 @@
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:13703",
         "backend/core/training/base_trainer.py:15907",
-        "backend/core/training/train_runner.py:2987",
+        "backend/core/training/train_runner.py:2989",
         "backend/core/training/training_config.py:157"
       ]
     },
@@ -1421,12 +1421,12 @@
         "backend/core/models/moss_image/training_options.py:206",
         "backend/core/training/base_trainer.py:13705",
         "backend/core/training/base_trainer.py:15905",
-        "backend/core/training/base_trainer.py:21411",
-        "backend/core/training/train_runner.py:2988",
-        "backend/core/training/train_runner.py:3701",
-        "backend/core/training/train_runner.py:4128",
-        "backend/core/training/train_runner.py:4609",
-        "backend/core/training/train_runner.py:4947",
+        "backend/core/training/base_trainer.py:21428",
+        "backend/core/training/train_runner.py:2990",
+        "backend/core/training/train_runner.py:3703",
+        "backend/core/training/train_runner.py:4130",
+        "backend/core/training/train_runner.py:4611",
+        "backend/core/training/train_runner.py:4949",
         "backend/core/training/training_config.py:162"
       ]
     },
@@ -1438,7 +1438,7 @@
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:13706",
         "backend/core/training/base_trainer.py:15904",
-        "backend/core/training/train_runner.py:2990",
+        "backend/core/training/train_runner.py:2992",
         "backend/core/training/training_config.py:161"
       ]
     },
@@ -1452,7 +1452,7 @@
         "backend/core/training/base_trainer.py:13709",
         "backend/core/training/base_trainer.py:13786",
         "backend/core/training/base_trainer.py:15909",
-        "backend/core/training/train_runner.py:2991"
+        "backend/core/training/train_runner.py:2993"
       ]
     },
     {
@@ -1465,7 +1465,7 @@
         "backend/core/training/base_trainer.py:13710",
         "backend/core/training/base_trainer.py:13787",
         "backend/core/training/base_trainer.py:15910",
-        "backend/core/training/train_runner.py:2992"
+        "backend/core/training/train_runner.py:2994"
       ]
     },
     {
@@ -1477,7 +1477,7 @@
         "backend/core/training/base_trainer.py:13711",
         "backend/core/training/base_trainer.py:13788",
         "backend/core/training/base_trainer.py:15911",
-        "backend/core/training/train_runner.py:2993"
+        "backend/core/training/train_runner.py:2995"
       ]
     },
     {
@@ -1489,7 +1489,7 @@
         "backend/core/training/base_trainer.py:13712",
         "backend/core/training/base_trainer.py:13789",
         "backend/core/training/base_trainer.py:15912",
-        "backend/core/training/train_runner.py:2994"
+        "backend/core/training/train_runner.py:2996"
       ]
     },
     {
@@ -1501,7 +1501,7 @@
         "backend/core/training/base_trainer.py:13713",
         "backend/core/training/base_trainer.py:13790",
         "backend/core/training/base_trainer.py:15913",
-        "backend/core/training/train_runner.py:2995"
+        "backend/core/training/train_runner.py:2997"
       ]
     },
     {
@@ -1513,7 +1513,7 @@
         "backend/core/training/base_trainer.py:13714",
         "backend/core/training/base_trainer.py:13791",
         "backend/core/training/base_trainer.py:15914",
-        "backend/core/training/train_runner.py:2996"
+        "backend/core/training/train_runner.py:2998"
       ]
     },
     {
@@ -1525,7 +1525,7 @@
         "backend/core/training/base_trainer.py:13715",
         "backend/core/training/base_trainer.py:13792",
         "backend/core/training/base_trainer.py:15915",
-        "backend/core/training/train_runner.py:2997"
+        "backend/core/training/train_runner.py:2999"
       ]
     },
     {
@@ -1537,7 +1537,7 @@
         "backend/core/training/base_trainer.py:13716",
         "backend/core/training/base_trainer.py:13793",
         "backend/core/training/base_trainer.py:15916",
-        "backend/core/training/train_runner.py:2998"
+        "backend/core/training/train_runner.py:3000"
       ]
     },
     {
@@ -1549,7 +1549,7 @@
         "backend/core/training/base_trainer.py:13717",
         "backend/core/training/base_trainer.py:13794",
         "backend/core/training/base_trainer.py:15917",
-        "backend/core/training/train_runner.py:2999"
+        "backend/core/training/train_runner.py:3001"
       ]
     },
     {
@@ -1561,7 +1561,7 @@
         "backend/core/training/base_trainer.py:13718",
         "backend/core/training/base_trainer.py:13795",
         "backend/core/training/base_trainer.py:15918",
-        "backend/core/training/train_runner.py:3000"
+        "backend/core/training/train_runner.py:3002"
       ]
     },
     {
@@ -1573,7 +1573,7 @@
         "backend/core/training/base_trainer.py:13719",
         "backend/core/training/base_trainer.py:13796",
         "backend/core/training/base_trainer.py:15919",
-        "backend/core/training/train_runner.py:3001"
+        "backend/core/training/train_runner.py:3003"
       ]
     },
     {
@@ -1585,7 +1585,7 @@
         "backend/core/training/base_trainer.py:13720",
         "backend/core/training/base_trainer.py:13797",
         "backend/core/training/base_trainer.py:15920",
-        "backend/core/training/train_runner.py:3002"
+        "backend/core/training/train_runner.py:3004"
       ]
     },
     {
@@ -1597,7 +1597,7 @@
         "backend/core/training/base_trainer.py:13721",
         "backend/core/training/base_trainer.py:13798",
         "backend/core/training/base_trainer.py:15921",
-        "backend/core/training/train_runner.py:3003"
+        "backend/core/training/train_runner.py:3005"
       ]
     },
     {
@@ -1609,7 +1609,7 @@
         "backend/core/training/base_trainer.py:13722",
         "backend/core/training/base_trainer.py:13799",
         "backend/core/training/base_trainer.py:15922",
-        "backend/core/training/train_runner.py:3004"
+        "backend/core/training/train_runner.py:3006"
       ]
     },
     {
@@ -1621,7 +1621,7 @@
         "backend/core/training/base_trainer.py:13723",
         "backend/core/training/base_trainer.py:13800",
         "backend/core/training/base_trainer.py:15923",
-        "backend/core/training/train_runner.py:3005"
+        "backend/core/training/train_runner.py:3007"
       ]
     },
     {
@@ -1632,7 +1632,7 @@
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:13707",
         "backend/core/training/base_trainer.py:15908",
-        "backend/core/training/train_runner.py:3006",
+        "backend/core/training/train_runner.py:3008",
         "backend/core/training/training_config.py:160"
       ]
     },
@@ -1644,7 +1644,7 @@
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:13801",
         "backend/core/training/base_trainer.py:15924",
-        "backend/core/training/train_runner.py:3007"
+        "backend/core/training/train_runner.py:3009"
       ]
     },
     {
@@ -1655,7 +1655,7 @@
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:13802",
         "backend/core/training/base_trainer.py:15925",
-        "backend/core/training/train_runner.py:3008"
+        "backend/core/training/train_runner.py:3010"
       ]
     },
     {
@@ -1666,7 +1666,7 @@
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:13803",
         "backend/core/training/base_trainer.py:15926",
-        "backend/core/training/train_runner.py:3009"
+        "backend/core/training/train_runner.py:3011"
       ]
     },
     {
@@ -1679,10 +1679,10 @@
         "backend/core/models/moss_image/training_options.py:201",
         "backend/core/models/moss_image/training_options.py:203",
         "backend/core/training/base_trainer.py:15939",
-        "backend/core/training/train_runner.py:3667",
-        "backend/core/training/train_runner.py:4096",
-        "backend/core/training/train_runner.py:4575",
-        "backend/core/training/train_runner.py:4958",
+        "backend/core/training/train_runner.py:3669",
+        "backend/core/training/train_runner.py:4098",
+        "backend/core/training/train_runner.py:4577",
+        "backend/core/training/train_runner.py:4960",
         "backend/core/training/training_config.py:822"
       ]
     },
@@ -1694,10 +1694,10 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:201",
         "backend/core/training/base_trainer.py:15940",
-        "backend/core/training/train_runner.py:3668",
-        "backend/core/training/train_runner.py:4097",
-        "backend/core/training/train_runner.py:4576",
-        "backend/core/training/train_runner.py:4959",
+        "backend/core/training/train_runner.py:3670",
+        "backend/core/training/train_runner.py:4099",
+        "backend/core/training/train_runner.py:4578",
+        "backend/core/training/train_runner.py:4961",
         "backend/core/training/training_config.py:823"
       ]
     },
@@ -1727,11 +1727,11 @@
         "backend/core/training/base_trainer.py:13865",
         "backend/core/training/base_trainer.py:14369",
         "backend/core/training/base_trainer.py:15941",
-        "backend/core/training/base_trainer.py:21663",
-        "backend/core/training/train_runner.py:3669",
-        "backend/core/training/train_runner.py:4098",
-        "backend/core/training/train_runner.py:4577",
-        "backend/core/training/train_runner.py:4960",
+        "backend/core/training/base_trainer.py:21680",
+        "backend/core/training/train_runner.py:3671",
+        "backend/core/training/train_runner.py:4100",
+        "backend/core/training/train_runner.py:4579",
+        "backend/core/training/train_runner.py:4962",
         "backend/core/training/training_config.py:826",
         "backend/core/training/training_config.py:827"
       ]
@@ -1744,10 +1744,10 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:201",
         "backend/core/training/base_trainer.py:15942",
-        "backend/core/training/train_runner.py:3670",
-        "backend/core/training/train_runner.py:4099",
-        "backend/core/training/train_runner.py:4578",
-        "backend/core/training/train_runner.py:4961",
+        "backend/core/training/train_runner.py:3672",
+        "backend/core/training/train_runner.py:4101",
+        "backend/core/training/train_runner.py:4580",
+        "backend/core/training/train_runner.py:4963",
         "backend/core/training/training_config.py:828",
         "backend/core/training/training_config.py:829"
       ]
@@ -1760,10 +1760,10 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:327",
         "backend/core/training/base_trainer.py:5363",
-        "backend/core/training/train_runner.py:3671",
-        "backend/core/training/train_runner.py:4100",
-        "backend/core/training/train_runner.py:4579",
-        "backend/core/training/train_runner.py:4962",
+        "backend/core/training/train_runner.py:3673",
+        "backend/core/training/train_runner.py:4102",
+        "backend/core/training/train_runner.py:4581",
+        "backend/core/training/train_runner.py:4964",
         "backend/core/training/training_config.py:830",
         "backend/core/training/training_config.py:831"
       ]
@@ -1776,10 +1776,10 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:330",
         "backend/core/training/base_trainer.py:5362",
-        "backend/core/training/train_runner.py:3672",
-        "backend/core/training/train_runner.py:4101",
-        "backend/core/training/train_runner.py:4580",
-        "backend/core/training/train_runner.py:4963",
+        "backend/core/training/train_runner.py:3674",
+        "backend/core/training/train_runner.py:4103",
+        "backend/core/training/train_runner.py:4582",
+        "backend/core/training/train_runner.py:4965",
         "backend/core/training/training_config.py:832",
         "backend/core/training/training_config.py:833"
       ]
@@ -1791,10 +1791,10 @@
       "assessment": "All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Selected calibrated-codec epoch-crop/curriculum/REPA/MSE combinations are CPU verified; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Decoder may remain device-resident; quality/convergence and diagnostics are separate.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:333",
-        "backend/core/training/train_runner.py:3673",
-        "backend/core/training/train_runner.py:4102",
-        "backend/core/training/train_runner.py:4581",
-        "backend/core/training/train_runner.py:4964",
+        "backend/core/training/train_runner.py:3675",
+        "backend/core/training/train_runner.py:4104",
+        "backend/core/training/train_runner.py:4583",
+        "backend/core/training/train_runner.py:4966",
         "backend/core/training/training_config.py:834",
         "backend/core/training/training_config.py:835"
       ]
@@ -1806,10 +1806,10 @@
       "assessment": "All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Selected calibrated-codec epoch-crop/curriculum/REPA/MSE combinations are CPU verified; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Decoder may remain device-resident; quality/convergence and diagnostics are separate.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:333",
-        "backend/core/training/train_runner.py:3674",
-        "backend/core/training/train_runner.py:4103",
-        "backend/core/training/train_runner.py:4582",
-        "backend/core/training/train_runner.py:4965",
+        "backend/core/training/train_runner.py:3676",
+        "backend/core/training/train_runner.py:4105",
+        "backend/core/training/train_runner.py:4584",
+        "backend/core/training/train_runner.py:4967",
         "backend/core/training/training_config.py:836",
         "backend/core/training/training_config.py:837"
       ]
@@ -1821,10 +1821,10 @@
       "assessment": "All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Selected calibrated-codec epoch-crop/curriculum/REPA/MSE combinations are CPU verified; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Decoder may remain device-resident; quality/convergence and diagnostics are separate.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:336",
-        "backend/core/training/train_runner.py:3675",
-        "backend/core/training/train_runner.py:4104",
-        "backend/core/training/train_runner.py:4583",
-        "backend/core/training/train_runner.py:4966",
+        "backend/core/training/train_runner.py:3677",
+        "backend/core/training/train_runner.py:4106",
+        "backend/core/training/train_runner.py:4585",
+        "backend/core/training/train_runner.py:4968",
         "backend/core/training/training_config.py:838",
         "backend/core/training/training_config.py:839"
       ]
@@ -1836,10 +1836,10 @@
       "assessment": "All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Selected calibrated-codec epoch-crop/curriculum/REPA/MSE combinations are CPU verified; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Decoder may remain device-resident; quality/convergence and diagnostics are separate.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:340",
-        "backend/core/training/train_runner.py:3676",
-        "backend/core/training/train_runner.py:4105",
-        "backend/core/training/train_runner.py:4584",
-        "backend/core/training/train_runner.py:4967",
+        "backend/core/training/train_runner.py:3678",
+        "backend/core/training/train_runner.py:4107",
+        "backend/core/training/train_runner.py:4586",
+        "backend/core/training/train_runner.py:4969",
         "backend/core/training/training_config.py:840",
         "backend/core/training/training_config.py:841"
       ]
@@ -1852,10 +1852,10 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/crop_augmentation.py:14",
         "backend/core/training/train_runner.py:292",
-        "backend/core/training/train_runner.py:3679",
-        "backend/core/training/train_runner.py:4108",
-        "backend/core/training/train_runner.py:4587",
-        "backend/core/training/train_runner.py:4970",
+        "backend/core/training/train_runner.py:3681",
+        "backend/core/training/train_runner.py:4110",
+        "backend/core/training/train_runner.py:4589",
+        "backend/core/training/train_runner.py:4972",
         "backend/core/training/training_config.py:411",
         "backend/core/training/training_config.py:421",
         "backend/core/training/training_config.py:422"
@@ -1871,10 +1871,10 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/crop_augmentation.py:45",
         "backend/core/training/base_trainer.py:16074",
-        "backend/core/training/train_runner.py:3680",
-        "backend/core/training/train_runner.py:4109",
-        "backend/core/training/train_runner.py:4588",
-        "backend/core/training/train_runner.py:4971",
+        "backend/core/training/train_runner.py:3682",
+        "backend/core/training/train_runner.py:4111",
+        "backend/core/training/train_runner.py:4590",
+        "backend/core/training/train_runner.py:4973",
         "backend/core/training/training_config.py:1135",
         "backend/core/training/training_config.py:412",
         "backend/core/training/training_config.py:420"
@@ -1886,10 +1886,11 @@
       "status": "shared_or_request",
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
+        "backend/core/models/moss_image/concept_resolution.py:49",
         "backend/core/models/moss_image/training_options.py:99",
         "backend/core/training/base_trainer.py:16180",
-        "backend/core/training/train_runner.py:3681",
-        "backend/core/training/train_runner.py:4589",
+        "backend/core/training/train_runner.py:3683",
+        "backend/core/training/train_runner.py:4591",
         "backend/core/training/training_config.py:413",
         "backend/core/training/training_config.py:423"
       ]
@@ -1902,8 +1903,8 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/crop_augmentation.py:46",
         "backend/core/training/base_trainer.py:16181",
-        "backend/core/training/train_runner.py:3682",
-        "backend/core/training/train_runner.py:4590",
+        "backend/core/training/train_runner.py:3684",
+        "backend/core/training/train_runner.py:4592",
         "backend/core/training/training_config.py:414",
         "backend/core/training/training_config.py:424"
       ]
@@ -1916,7 +1917,6 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/crop_augmentation.py:11",
         "backend/core/models/moss_image/crop_augmentation.py:5",
-        "backend/core/models/moss_image/training_options.py:56",
         "backend/core/training/base_trainer.py:16430",
         "backend/core/training/training_config.py:428",
         "backend/core/training/training_config.py:429"
@@ -2077,10 +2077,10 @@
         "backend/core/training/train_runner.py:1712",
         "backend/core/training/train_runner.py:246",
         "backend/core/training/train_runner.py:309",
-        "backend/core/training/train_runner.py:3467",
-        "backend/core/training/train_runner.py:3915",
+        "backend/core/training/train_runner.py:3469",
+        "backend/core/training/train_runner.py:3917",
         "backend/core/training/train_runner.py:414",
-        "backend/core/training/train_runner.py:4338",
+        "backend/core/training/train_runner.py:4340",
         "backend/core/training/train_runner.py:626",
         "backend/core/training/train_runner.py:808",
         "backend/core/training/training_config.py:1173",
@@ -2115,10 +2115,10 @@
         "backend/core/training/train_runner.py:1524",
         "backend/core/training/train_runner.py:250",
         "backend/core/training/train_runner.py:336",
-        "backend/core/training/train_runner.py:3468",
-        "backend/core/training/train_runner.py:3916",
-        "backend/core/training/train_runner.py:4339",
-        "backend/core/training/train_runner.py:4818",
+        "backend/core/training/train_runner.py:3470",
+        "backend/core/training/train_runner.py:3918",
+        "backend/core/training/train_runner.py:4341",
+        "backend/core/training/train_runner.py:4820",
         "backend/core/training/train_runner.py:627",
         "backend/core/training/train_runner.py:809",
         "backend/core/training/training_config.py:1174",
@@ -2141,10 +2141,10 @@
         "backend/core/training/base_trainer.py:7388",
         "backend/core/training/base_trainer.py:7395",
         "backend/core/training/base_trainer.py:7406",
-        "backend/core/training/train_runner.py:3438",
-        "backend/core/training/train_runner.py:3888",
-        "backend/core/training/train_runner.py:4327",
-        "backend/core/training/train_runner.py:4801",
+        "backend/core/training/train_runner.py:3440",
+        "backend/core/training/train_runner.py:3890",
+        "backend/core/training/train_runner.py:4329",
+        "backend/core/training/train_runner.py:4803",
         "backend/core/training/training_config.py:384",
         "backend/core/training/training_config.py:394",
         "backend/core/training/training_config.py:395"
@@ -2228,7 +2228,7 @@
       "assessment": "Full-only CPU inference export after normal completion or manual stopped/completed-run API; source checkpoint/optimizer state retained. Eligible DiT/caption Linears become ConvRot; packed frozen layers, bundled Qwen/VAE, U-Net/provenance/codec metadata and component locators preserved. Single/sharded input/output, strict marker/shape/completeness checks and atomic replacement rollback verified. Refiner exports use declared decoded-weight inference; packed refiner training still requires explicit Full materialization. Official-size throughput/quality and owner UI acceptance remain pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:228",
-        "backend/core/training/train_runner.py:4738",
+        "backend/core/training/train_runner.py:4740",
         "backend/core/training/training_config.py:380",
         "backend/core/training/training_config.py:381"
       ]
@@ -2251,8 +2251,8 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17512",
-        "backend/core/training/base_trainer.py:17534",
+        "backend/core/training/base_trainer.py:17523",
+        "backend/core/training/base_trainer.py:17545",
         "backend/core/training/train_runner.py:1378",
         "backend/core/training/train_runner.py:1495",
         "backend/core/training/training_config.py:622"
@@ -2264,7 +2264,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17516",
+        "backend/core/training/base_trainer.py:17527",
         "backend/core/training/train_runner.py:1412",
         "backend/core/training/train_runner.py:1415",
         "backend/core/training/train_runner.py:1422",
@@ -2294,7 +2294,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17520",
+        "backend/core/training/base_trainer.py:17531",
         "backend/core/training/train_runner.py:1418",
         "backend/core/training/train_runner.py:1446",
         "backend/core/training/train_runner.py:1457",
@@ -2352,7 +2352,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:18533",
+        "backend/core/training/base_trainer.py:18549",
         "backend/core/training/train_runner.py:1573",
         "backend/core/training/train_runner.py:1584",
         "backend/core/training/training_config.py:628"
@@ -2364,7 +2364,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:18541",
+        "backend/core/training/base_trainer.py:18557",
         "backend/core/training/train_runner.py:1575",
         "backend/core/training/train_runner.py:1585",
         "backend/core/training/training_config.py:629"
@@ -2376,7 +2376,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:18559",
+        "backend/core/training/base_trainer.py:18575",
         "backend/core/training/train_runner.py:1581",
         "backend/core/training/train_runner.py:1586",
         "backend/core/training/training_config.py:629"
@@ -2433,10 +2433,10 @@
         "backend/core/training/base_trainer.py:7412",
         "backend/core/training/base_trainer.py:7419",
         "backend/core/training/base_trainer.py:8706",
-        "backend/core/training/train_runner.py:3439",
-        "backend/core/training/train_runner.py:3889",
-        "backend/core/training/train_runner.py:4328",
-        "backend/core/training/train_runner.py:4863",
+        "backend/core/training/train_runner.py:3441",
+        "backend/core/training/train_runner.py:3891",
+        "backend/core/training/train_runner.py:4330",
+        "backend/core/training/train_runner.py:4865",
         "backend/core/training/training_config.py:385",
         "backend/core/training/training_config.py:387",
         "backend/core/training/training_config.py:396",
@@ -2452,9 +2452,9 @@
         "backend/core/training/base_trainer.py:3155",
         "backend/core/training/base_trainer.py:7388",
         "backend/core/training/base_trainer.py:7412",
-        "backend/core/training/train_runner.py:3440",
-        "backend/core/training/train_runner.py:3890",
-        "backend/core/training/train_runner.py:4329",
+        "backend/core/training/train_runner.py:3442",
+        "backend/core/training/train_runner.py:3892",
+        "backend/core/training/train_runner.py:4331",
         "backend/core/training/training_config.py:388",
         "backend/core/training/training_config.py:399",
         "backend/core/training/training_config.py:400"
@@ -2468,9 +2468,9 @@
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:3157",
         "backend/core/training/base_trainer.py:7415",
-        "backend/core/training/train_runner.py:3441",
-        "backend/core/training/train_runner.py:3891",
-        "backend/core/training/train_runner.py:4330",
+        "backend/core/training/train_runner.py:3443",
+        "backend/core/training/train_runner.py:3893",
+        "backend/core/training/train_runner.py:4332",
         "backend/core/training/training_config.py:389",
         "backend/core/training/training_config.py:401",
         "backend/core/training/training_config.py:402"
@@ -2486,7 +2486,7 @@
         "backend/core/training/train_runner.py:1109",
         "backend/core/training/train_runner.py:1299",
         "backend/core/training/train_runner.py:1529",
-        "backend/core/training/train_runner.py:4340",
+        "backend/core/training/train_runner.py:4342",
         "backend/core/training/training_config.py:1175",
         "backend/core/training/training_config.py:1323",
         "backend/core/training/training_config.py:236"
@@ -2498,7 +2498,7 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/training/train_runner.py:4331",
+        "backend/core/training/train_runner.py:4333",
         "backend/core/training/training_config.py:391",
         "backend/core/training/training_config.py:403",
         "backend/core/training/training_config.py:404"
@@ -2511,9 +2511,9 @@
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:5346",
-        "backend/core/training/train_runner.py:3436",
-        "backend/core/training/train_runner.py:3885",
-        "backend/core/training/train_runner.py:4321",
+        "backend/core/training/train_runner.py:3438",
+        "backend/core/training/train_runner.py:3887",
+        "backend/core/training/train_runner.py:4323",
         "backend/core/training/training_config.py:457",
         "backend/core/training/training_config.py:458"
       ]
@@ -2595,10 +2595,10 @@
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:119",
-        "backend/core/training/train_runner.py:3425",
-        "backend/core/training/train_runner.py:3874",
-        "backend/core/training/train_runner.py:4310",
-        "backend/core/training/train_runner.py:4757",
+        "backend/core/training/train_runner.py:3427",
+        "backend/core/training/train_runner.py:3876",
+        "backend/core/training/train_runner.py:4312",
+        "backend/core/training/train_runner.py:4759",
         "backend/core/training/training_config.py:407"
       ]
     },
@@ -2610,10 +2610,10 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/attention.py:9",
         "backend/core/models/moss_image/training_options.py:227",
-        "backend/core/training/train_runner.py:3430",
-        "backend/core/training/train_runner.py:3879",
-        "backend/core/training/train_runner.py:4315",
-        "backend/core/training/train_runner.py:4762",
+        "backend/core/training/train_runner.py:3432",
+        "backend/core/training/train_runner.py:3881",
+        "backend/core/training/train_runner.py:4317",
+        "backend/core/training/train_runner.py:4764",
         "backend/core/training/training_config.py:446"
       ]
     },
@@ -2623,10 +2623,10 @@
       "status": "shared_or_request",
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
-        "backend/core/training/train_runner.py:3427",
-        "backend/core/training/train_runner.py:3876",
-        "backend/core/training/train_runner.py:4312",
-        "backend/core/training/train_runner.py:4759",
+        "backend/core/training/train_runner.py:3429",
+        "backend/core/training/train_runner.py:3878",
+        "backend/core/training/train_runner.py:4314",
+        "backend/core/training/train_runner.py:4761",
         "backend/core/training/training_config.py:447",
         "backend/core/training/training_config.py:449"
       ]
@@ -2639,10 +2639,10 @@
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:5067",
         "backend/core/training/base_trainer.py:5071",
-        "backend/core/training/train_runner.py:3434",
-        "backend/core/training/train_runner.py:3883",
-        "backend/core/training/train_runner.py:4319",
-        "backend/core/training/train_runner.py:4766",
+        "backend/core/training/train_runner.py:3436",
+        "backend/core/training/train_runner.py:3885",
+        "backend/core/training/train_runner.py:4321",
+        "backend/core/training/train_runner.py:4768",
         "backend/core/training/training_config.py:454"
       ]
     },
@@ -2664,10 +2664,10 @@
       "status": "not_applicable",
       "assessment": "Flow-velocity loss does not consume Min-SNR gamma; shared trainer reports this.",
       "consumer_candidates": [
-        "backend/core/training/train_runner.py:3435",
-        "backend/core/training/train_runner.py:3884",
-        "backend/core/training/train_runner.py:4320",
-        "backend/core/training/train_runner.py:4767",
+        "backend/core/training/train_runner.py:3437",
+        "backend/core/training/train_runner.py:3886",
+        "backend/core/training/train_runner.py:4322",
+        "backend/core/training/train_runner.py:4769",
         "backend/core/training/training_config.py:456"
       ]
     },
@@ -2681,11 +2681,11 @@
         "backend/core/training/train_runner.py:1587",
         "backend/core/training/train_runner.py:1697",
         "backend/core/training/train_runner.py:1707",
-        "backend/core/training/train_runner.py:3717",
-        "backend/core/training/train_runner.py:4143",
-        "backend/core/training/train_runner.py:4625",
+        "backend/core/training/train_runner.py:3719",
+        "backend/core/training/train_runner.py:4145",
+        "backend/core/training/train_runner.py:4627",
         "backend/core/training/train_runner.py:472",
-        "backend/core/training/train_runner.py:4994",
+        "backend/core/training/train_runner.py:4996",
         "backend/core/training/training_config.py:597"
       ]
     },
@@ -2695,10 +2695,10 @@
       "status": "shared_or_request",
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
-        "backend/core/training/train_runner.py:3718",
-        "backend/core/training/train_runner.py:4144",
-        "backend/core/training/train_runner.py:4626",
-        "backend/core/training/train_runner.py:4995",
+        "backend/core/training/train_runner.py:3720",
+        "backend/core/training/train_runner.py:4146",
+        "backend/core/training/train_runner.py:4628",
+        "backend/core/training/train_runner.py:4997",
         "backend/core/training/training_config.py:598"
       ]
     },
@@ -2708,10 +2708,10 @@
       "status": "shared_or_request",
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
-        "backend/core/training/train_runner.py:3719",
-        "backend/core/training/train_runner.py:4145",
-        "backend/core/training/train_runner.py:4627",
-        "backend/core/training/train_runner.py:4996",
+        "backend/core/training/train_runner.py:3721",
+        "backend/core/training/train_runner.py:4147",
+        "backend/core/training/train_runner.py:4629",
+        "backend/core/training/train_runner.py:4998",
         "backend/core/training/training_config.py:600"
       ]
     },
@@ -2722,11 +2722,11 @@
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:101",
-        "backend/core/training/train_runner.py:3721",
-        "backend/core/training/train_runner.py:4146",
-        "backend/core/training/train_runner.py:4629",
+        "backend/core/training/train_runner.py:3723",
+        "backend/core/training/train_runner.py:4148",
+        "backend/core/training/train_runner.py:4631",
         "backend/core/training/train_runner.py:473",
-        "backend/core/training/train_runner.py:4998",
+        "backend/core/training/train_runner.py:5000",
         "backend/core/training/training_config.py:819"
       ]
     },
@@ -2736,10 +2736,10 @@
       "status": "shared_or_request",
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
-        "backend/core/training/train_runner.py:3722",
-        "backend/core/training/train_runner.py:4147",
-        "backend/core/training/train_runner.py:4630",
-        "backend/core/training/train_runner.py:4999",
+        "backend/core/training/train_runner.py:3724",
+        "backend/core/training/train_runner.py:4149",
+        "backend/core/training/train_runner.py:4632",
+        "backend/core/training/train_runner.py:5001",
         "backend/core/training/training_config.py:820"
       ]
     },
@@ -2767,8 +2767,8 @@
         "backend/core/training/train_runner.py:1228",
         "backend/core/training/train_runner.py:1301",
         "backend/core/training/train_runner.py:1532",
-        "backend/core/training/train_runner.py:3493",
-        "backend/core/training/train_runner.py:4392",
+        "backend/core/training/train_runner.py:3495",
+        "backend/core/training/train_runner.py:4394",
         "backend/core/training/train_runner.py:480",
         "backend/core/training/training_config.py:462"
       ]
@@ -2780,8 +2780,8 @@
       "assessment": "Legacy fused CUDA mutable joint-block transfers; checkpointing, fused-backward optimizer and GAS1 required. Native, parent, plain residual and learned hybrid grids; Full/LoRA/Control and native/parent FP32 ReLoRA. Hybrid corrections stay resident with GPU/CPU saved skips. Swapped tails always checkpoint. Pinned/ring1/2, packed LoRA, previews and continuation tested on tiny CUDA. EMA, gated teacher replay, compressed-skip replay and optimizer groups refused on the mutable path. A separate LoRA/Control H2D-only path keeps trainable leaves resident and permits conventional partition backward, accumulation and EMA; Full partitions additionally use CPU parameter/gradient masters and CPU-compatible AdamW/Adafactor; ReLoRA partitions keep factors resident and refresh CPU merges. Both use conventional accumulation, support gated/encoder replay and strict continuation; Full supports EMA. Full-frame Full/ReLoRA select these modes with AdamW, accumulation, EMA, depth transforms or a refiner; no new defaults. Host RAM and per-use gradient transfers increase. CPU simulation verifies numerical semantics but real CUDA transfer/throughput acceptance is pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/block_offload.py:106",
-        "backend/core/training/train_runner.py:3494",
-        "backend/core/training/train_runner.py:4393",
+        "backend/core/training/train_runner.py:3496",
+        "backend/core/training/train_runner.py:4395",
         "backend/core/training/training_config.py:463"
       ]
     },
@@ -2998,9 +2998,9 @@
         "backend/core/training/base_trainer.py:473",
         "backend/core/training/train_runner.py:1303",
         "backend/core/training/train_runner.py:1533",
-        "backend/core/training/train_runner.py:3495",
+        "backend/core/training/train_runner.py:3497",
         "backend/core/training/train_runner.py:426",
-        "backend/core/training/train_runner.py:4401",
+        "backend/core/training/train_runner.py:4403",
         "backend/core/training/train_runner.py:669",
         "backend/core/training/training_config.py:500"
       ]
@@ -3013,7 +3013,7 @@
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:121",
         "backend/core/training/base_trainer.py:2564",
-        "backend/core/training/train_runner.py:4394",
+        "backend/core/training/train_runner.py:4396",
         "backend/core/training/training_config.py:503"
       ]
     },
@@ -3037,7 +3037,7 @@
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:124",
         "backend/core/training/base_trainer.py:2568",
-        "backend/core/training/train_runner.py:4395",
+        "backend/core/training/train_runner.py:4397",
         "backend/core/training/training_config.py:505"
       ]
     },
@@ -3049,7 +3049,7 @@
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:125",
         "backend/core/training/base_trainer.py:2569",
-        "backend/core/training/train_runner.py:4396",
+        "backend/core/training/train_runner.py:4398",
         "backend/core/training/training_config.py:506"
       ]
     },
@@ -3061,7 +3061,7 @@
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:127",
         "backend/core/training/base_trainer.py:2570",
-        "backend/core/training/train_runner.py:4397",
+        "backend/core/training/train_runner.py:4399",
         "backend/core/training/training_config.py:507"
       ]
     },
@@ -3073,7 +3073,7 @@
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:129",
         "backend/core/training/base_trainer.py:2571",
-        "backend/core/training/train_runner.py:4398",
+        "backend/core/training/train_runner.py:4400",
         "backend/core/training/training_config.py:508"
       ]
     },
@@ -3085,7 +3085,7 @@
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:131",
         "backend/core/training/base_trainer.py:2573",
-        "backend/core/training/train_runner.py:4399",
+        "backend/core/training/train_runner.py:4401",
         "backend/core/training/training_config.py:509"
       ]
     },
@@ -3101,7 +3101,7 @@
         "backend/core/models/moss_image/checkpointing.py:7",
         "backend/core/training/base_trainer.py:133",
         "backend/core/training/base_trainer.py:2576",
-        "backend/core/training/train_runner.py:4400",
+        "backend/core/training/train_runner.py:4402",
         "backend/core/training/training_config.py:510"
       ]
     },
@@ -3769,10 +3769,9 @@
       "parameter": "res_curriculum_enable",
       "default": false,
       "status": "conditional_crop_curriculum",
-      "assessment": "MOSS epoch crops use normal/warmup grids snapped to lcm(64, actual codec/U-Net alignment). Exact complete warmup-epoch counts include priority repetition and MNT. Effective options/grids/switch boundary bind continuation; disabled recipes stay unchanged. LoRA/Full/FP32 ReLoRA/Control, native/packed parent-hybrid, pre/post-switch pending continuation, priority and outpaint paths are CPU verified. Zero/no-effect settings, UI schema defaults and public API/YAML are covered. Concept ordering now composes through actual focus/background/replay/multiplier counts and early saved-seed planning; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md; Selected inherited calibrated-codec/REPA/MSE crop-objective combinations are CPU verified; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Dataset rebase/schedule extension, remaining combinations and GPU quality are unaccepted. See MOSS_IMAGE_CURRICULUM_CROP_2026_10.md.",
+      "assessment": "MOSS epoch crops use normal/warmup grids snapped to lcm(64, actual codec/U-Net alignment). Exact complete warmup-epoch counts include priority repetition and MNT. Effective options/grids/switch boundary bind continuation; disabled recipes stay unchanged. LoRA/Full/FP32 ReLoRA/Control, native/packed parent-hybrid, pre/post-switch pending continuation, priority and outpaint paths are CPU verified. Zero/no-effect settings, UI schema defaults and public API/YAML are covered. Concept ordering composes with epoch crops or ordinary max/random/no-bucket geometry through actual focus/background/replay/multiplier counts and early saved-seed planning; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md and MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md; Selected inherited calibrated-codec/REPA/MSE crop-objective combinations are CPU verified; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Dataset rebase/schedule extension, remaining combinations and GPU quality are unaccepted. See MOSS_IMAGE_CURRICULUM_CROP_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/curriculum_crop.py:8",
-        "backend/core/models/moss_image/training_options.py:56",
         "backend/core/training/base_trainer.py:16161",
         "backend/core/training/base_trainer.py:16667",
         "backend/core/training/training_config.py:669"
@@ -3782,7 +3781,7 @@
       "parameter": "res_curriculum_warmup_steps",
       "default": 0,
       "status": "conditional_crop_curriculum",
-      "assessment": "MOSS epoch crops use normal/warmup grids snapped to lcm(64, actual codec/U-Net alignment). Exact complete warmup-epoch counts include priority repetition and MNT. Effective options/grids/switch boundary bind continuation; disabled recipes stay unchanged. LoRA/Full/FP32 ReLoRA/Control, native/packed parent-hybrid, pre/post-switch pending continuation, priority and outpaint paths are CPU verified. Zero/no-effect settings, UI schema defaults and public API/YAML are covered. Concept ordering now composes through actual focus/background/replay/multiplier counts and early saved-seed planning; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md; Selected inherited calibrated-codec/REPA/MSE crop-objective combinations are CPU verified; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Dataset rebase/schedule extension, remaining combinations and GPU quality are unaccepted. See MOSS_IMAGE_CURRICULUM_CROP_2026_10.md.",
+      "assessment": "MOSS epoch crops use normal/warmup grids snapped to lcm(64, actual codec/U-Net alignment). Exact complete warmup-epoch counts include priority repetition and MNT. Effective options/grids/switch boundary bind continuation; disabled recipes stay unchanged. LoRA/Full/FP32 ReLoRA/Control, native/packed parent-hybrid, pre/post-switch pending continuation, priority and outpaint paths are CPU verified. Zero/no-effect settings, UI schema defaults and public API/YAML are covered. Concept ordering composes with epoch crops or ordinary max/random/no-bucket geometry through actual focus/background/replay/multiplier counts and early saved-seed planning; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md and MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md; Selected inherited calibrated-codec/REPA/MSE crop-objective combinations are CPU verified; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Dataset rebase/schedule extension, remaining combinations and GPU quality are unaccepted. See MOSS_IMAGE_CURRICULUM_CROP_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/curriculum_crop.py:8",
         "backend/core/training/base_trainer.py:16668",
@@ -3793,7 +3792,7 @@
       "parameter": "res_curriculum_warmup_scale",
       "default": 0.5,
       "status": "conditional_crop_curriculum",
-      "assessment": "MOSS epoch crops use normal/warmup grids snapped to lcm(64, actual codec/U-Net alignment). Exact complete warmup-epoch counts include priority repetition and MNT. Effective options/grids/switch boundary bind continuation; disabled recipes stay unchanged. LoRA/Full/FP32 ReLoRA/Control, native/packed parent-hybrid, pre/post-switch pending continuation, priority and outpaint paths are CPU verified. Zero/no-effect settings, UI schema defaults and public API/YAML are covered. Concept ordering now composes through actual focus/background/replay/multiplier counts and early saved-seed planning; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md; Selected inherited calibrated-codec/REPA/MSE crop-objective combinations are CPU verified; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Dataset rebase/schedule extension, remaining combinations and GPU quality are unaccepted. See MOSS_IMAGE_CURRICULUM_CROP_2026_10.md.",
+      "assessment": "MOSS epoch crops use normal/warmup grids snapped to lcm(64, actual codec/U-Net alignment). Exact complete warmup-epoch counts include priority repetition and MNT. Effective options/grids/switch boundary bind continuation; disabled recipes stay unchanged. LoRA/Full/FP32 ReLoRA/Control, native/packed parent-hybrid, pre/post-switch pending continuation, priority and outpaint paths are CPU verified. Zero/no-effect settings, UI schema defaults and public API/YAML are covered. Concept ordering composes with epoch crops or ordinary max/random/no-bucket geometry through actual focus/background/replay/multiplier counts and early saved-seed planning; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md and MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md; Selected inherited calibrated-codec/REPA/MSE crop-objective combinations are CPU verified; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Dataset rebase/schedule extension, remaining combinations and GPU quality are unaccepted. See MOSS_IMAGE_CURRICULUM_CROP_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/curriculum_crop.py:8",
         "backend/core/training/base_trainer.py:16669",
@@ -3811,15 +3810,15 @@
         "backend/core/training/base_trainer.py:11179",
         "backend/core/training/base_trainer.py:11213",
         "backend/core/training/base_trainer.py:11229",
-        "backend/core/training/base_trainer.py:17343",
-        "backend/core/training/base_trainer.py:17386",
-        "backend/core/training/base_trainer.py:17594",
+        "backend/core/training/base_trainer.py:17354",
+        "backend/core/training/base_trainer.py:17397",
+        "backend/core/training/base_trainer.py:17605",
         "backend/core/training/base_trainer.py:5478",
         "backend/core/training/train_runner.py:1311",
-        "backend/core/training/train_runner.py:3725",
-        "backend/core/training/train_runner.py:4150",
-        "backend/core/training/train_runner.py:4633",
-        "backend/core/training/train_runner.py:5002",
+        "backend/core/training/train_runner.py:3727",
+        "backend/core/training/train_runner.py:4152",
+        "backend/core/training/train_runner.py:4635",
+        "backend/core/training/train_runner.py:5004",
         "backend/core/training/train_runner.py:621",
         "backend/core/training/training_config.py:844",
         "backend/core/training/training_config.py:845"
@@ -3831,10 +3830,10 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/training/train_runner.py:3726",
-        "backend/core/training/train_runner.py:4151",
-        "backend/core/training/train_runner.py:4634",
-        "backend/core/training/train_runner.py:5003",
+        "backend/core/training/train_runner.py:3728",
+        "backend/core/training/train_runner.py:4153",
+        "backend/core/training/train_runner.py:4636",
+        "backend/core/training/train_runner.py:5005",
         "backend/core/training/training_config.py:846",
         "backend/core/training/training_config.py:847"
       ]
@@ -3845,10 +3844,10 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/training/train_runner.py:3727",
-        "backend/core/training/train_runner.py:4152",
-        "backend/core/training/train_runner.py:4635",
-        "backend/core/training/train_runner.py:5004",
+        "backend/core/training/train_runner.py:3729",
+        "backend/core/training/train_runner.py:4154",
+        "backend/core/training/train_runner.py:4637",
+        "backend/core/training/train_runner.py:5006",
         "backend/core/training/training_config.py:856",
         "backend/core/training/training_config.py:857"
       ]
@@ -3925,10 +3924,10 @@
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
         "backend/core/training/train_runner.py:1051",
-        "backend/core/training/train_runner.py:3728",
-        "backend/core/training/train_runner.py:4153",
-        "backend/core/training/train_runner.py:4636",
-        "backend/core/training/train_runner.py:5005",
+        "backend/core/training/train_runner.py:3730",
+        "backend/core/training/train_runner.py:4155",
+        "backend/core/training/train_runner.py:4638",
+        "backend/core/training/train_runner.py:5007",
         "backend/core/training/training_config.py:1046",
         "backend/core/training/training_config.py:1061",
         "backend/core/training/training_config.py:22",
@@ -3943,10 +3942,10 @@
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
         "backend/core/training/train_runner.py:1051",
-        "backend/core/training/train_runner.py:3728",
-        "backend/core/training/train_runner.py:4153",
-        "backend/core/training/train_runner.py:4636",
-        "backend/core/training/train_runner.py:5005",
+        "backend/core/training/train_runner.py:3730",
+        "backend/core/training/train_runner.py:4155",
+        "backend/core/training/train_runner.py:4638",
+        "backend/core/training/train_runner.py:5007",
         "backend/core/training/training_config.py:1046",
         "backend/core/training/training_config.py:1061",
         "backend/core/training/training_config.py:22",
@@ -3961,10 +3960,10 @@
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
         "backend/core/training/train_runner.py:1051",
-        "backend/core/training/train_runner.py:3728",
-        "backend/core/training/train_runner.py:4153",
-        "backend/core/training/train_runner.py:4636",
-        "backend/core/training/train_runner.py:5005",
+        "backend/core/training/train_runner.py:3730",
+        "backend/core/training/train_runner.py:4155",
+        "backend/core/training/train_runner.py:4638",
+        "backend/core/training/train_runner.py:5007",
         "backend/core/training/training_config.py:1046",
         "backend/core/training/training_config.py:1061",
         "backend/core/training/training_config.py:22",
@@ -3979,10 +3978,10 @@
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
         "backend/core/training/train_runner.py:1051",
-        "backend/core/training/train_runner.py:3728",
-        "backend/core/training/train_runner.py:4153",
-        "backend/core/training/train_runner.py:4636",
-        "backend/core/training/train_runner.py:5005",
+        "backend/core/training/train_runner.py:3730",
+        "backend/core/training/train_runner.py:4155",
+        "backend/core/training/train_runner.py:4638",
+        "backend/core/training/train_runner.py:5007",
         "backend/core/training/training_config.py:1046",
         "backend/core/training/training_config.py:1061",
         "backend/core/training/training_config.py:22",
@@ -3997,10 +3996,10 @@
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
         "backend/core/training/train_runner.py:1051",
-        "backend/core/training/train_runner.py:3728",
-        "backend/core/training/train_runner.py:4153",
-        "backend/core/training/train_runner.py:4636",
-        "backend/core/training/train_runner.py:5005",
+        "backend/core/training/train_runner.py:3730",
+        "backend/core/training/train_runner.py:4155",
+        "backend/core/training/train_runner.py:4638",
+        "backend/core/training/train_runner.py:5007",
         "backend/core/training/training_config.py:1046",
         "backend/core/training/training_config.py:1061",
         "backend/core/training/training_config.py:22",
@@ -4015,10 +4014,10 @@
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
         "backend/core/training/train_runner.py:1051",
-        "backend/core/training/train_runner.py:3728",
-        "backend/core/training/train_runner.py:4153",
-        "backend/core/training/train_runner.py:4636",
-        "backend/core/training/train_runner.py:5005",
+        "backend/core/training/train_runner.py:3730",
+        "backend/core/training/train_runner.py:4155",
+        "backend/core/training/train_runner.py:4638",
+        "backend/core/training/train_runner.py:5007",
         "backend/core/training/training_config.py:1046",
         "backend/core/training/training_config.py:1061",
         "backend/core/training/training_config.py:22",
@@ -4033,10 +4032,10 @@
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
         "backend/core/training/train_runner.py:1051",
-        "backend/core/training/train_runner.py:3728",
-        "backend/core/training/train_runner.py:4153",
-        "backend/core/training/train_runner.py:4636",
-        "backend/core/training/train_runner.py:5005",
+        "backend/core/training/train_runner.py:3730",
+        "backend/core/training/train_runner.py:4155",
+        "backend/core/training/train_runner.py:4638",
+        "backend/core/training/train_runner.py:5007",
         "backend/core/training/training_config.py:1046",
         "backend/core/training/training_config.py:1061",
         "backend/core/training/training_config.py:22",
@@ -4051,10 +4050,10 @@
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
         "backend/core/training/train_runner.py:1051",
-        "backend/core/training/train_runner.py:3728",
-        "backend/core/training/train_runner.py:4153",
-        "backend/core/training/train_runner.py:4636",
-        "backend/core/training/train_runner.py:5005",
+        "backend/core/training/train_runner.py:3730",
+        "backend/core/training/train_runner.py:4155",
+        "backend/core/training/train_runner.py:4638",
+        "backend/core/training/train_runner.py:5007",
         "backend/core/training/training_config.py:1046",
         "backend/core/training/training_config.py:1061",
         "backend/core/training/training_config.py:22",
@@ -4069,10 +4068,10 @@
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
         "backend/core/training/train_runner.py:1051",
-        "backend/core/training/train_runner.py:3728",
-        "backend/core/training/train_runner.py:4153",
-        "backend/core/training/train_runner.py:4636",
-        "backend/core/training/train_runner.py:5005",
+        "backend/core/training/train_runner.py:3730",
+        "backend/core/training/train_runner.py:4155",
+        "backend/core/training/train_runner.py:4638",
+        "backend/core/training/train_runner.py:5007",
         "backend/core/training/training_config.py:1046",
         "backend/core/training/training_config.py:1061",
         "backend/core/training/training_config.py:22",
@@ -4087,10 +4086,10 @@
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
         "backend/core/training/train_runner.py:1051",
-        "backend/core/training/train_runner.py:3728",
-        "backend/core/training/train_runner.py:4153",
-        "backend/core/training/train_runner.py:4636",
-        "backend/core/training/train_runner.py:5005",
+        "backend/core/training/train_runner.py:3730",
+        "backend/core/training/train_runner.py:4155",
+        "backend/core/training/train_runner.py:4638",
+        "backend/core/training/train_runner.py:5007",
         "backend/core/training/training_config.py:1046",
         "backend/core/training/training_config.py:1061",
         "backend/core/training/training_config.py:22",
@@ -4105,10 +4104,10 @@
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
         "backend/core/training/train_runner.py:1051",
-        "backend/core/training/train_runner.py:3728",
-        "backend/core/training/train_runner.py:4153",
-        "backend/core/training/train_runner.py:4636",
-        "backend/core/training/train_runner.py:5005",
+        "backend/core/training/train_runner.py:3730",
+        "backend/core/training/train_runner.py:4155",
+        "backend/core/training/train_runner.py:4638",
+        "backend/core/training/train_runner.py:5007",
         "backend/core/training/training_config.py:1046",
         "backend/core/training/training_config.py:1061",
         "backend/core/training/training_config.py:22",
@@ -4123,10 +4122,10 @@
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
         "backend/core/training/train_runner.py:1051",
-        "backend/core/training/train_runner.py:3728",
-        "backend/core/training/train_runner.py:4153",
-        "backend/core/training/train_runner.py:4636",
-        "backend/core/training/train_runner.py:5005",
+        "backend/core/training/train_runner.py:3730",
+        "backend/core/training/train_runner.py:4155",
+        "backend/core/training/train_runner.py:4638",
+        "backend/core/training/train_runner.py:5007",
         "backend/core/training/training_config.py:1046",
         "backend/core/training/training_config.py:1061",
         "backend/core/training/training_config.py:22",
@@ -4141,10 +4140,10 @@
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
         "backend/core/training/train_runner.py:1051",
-        "backend/core/training/train_runner.py:3728",
-        "backend/core/training/train_runner.py:4153",
-        "backend/core/training/train_runner.py:4636",
-        "backend/core/training/train_runner.py:5005",
+        "backend/core/training/train_runner.py:3730",
+        "backend/core/training/train_runner.py:4155",
+        "backend/core/training/train_runner.py:4638",
+        "backend/core/training/train_runner.py:5007",
         "backend/core/training/training_config.py:1046",
         "backend/core/training/training_config.py:1061",
         "backend/core/training/training_config.py:22",
@@ -4159,10 +4158,10 @@
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
         "backend/core/training/train_runner.py:1051",
-        "backend/core/training/train_runner.py:3728",
-        "backend/core/training/train_runner.py:4153",
-        "backend/core/training/train_runner.py:4636",
-        "backend/core/training/train_runner.py:5005",
+        "backend/core/training/train_runner.py:3730",
+        "backend/core/training/train_runner.py:4155",
+        "backend/core/training/train_runner.py:4638",
+        "backend/core/training/train_runner.py:5007",
         "backend/core/training/training_config.py:1046",
         "backend/core/training/training_config.py:1061",
         "backend/core/training/training_config.py:22",
@@ -4177,10 +4176,10 @@
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
         "backend/core/training/train_runner.py:1051",
-        "backend/core/training/train_runner.py:3728",
-        "backend/core/training/train_runner.py:4153",
-        "backend/core/training/train_runner.py:4636",
-        "backend/core/training/train_runner.py:5005",
+        "backend/core/training/train_runner.py:3730",
+        "backend/core/training/train_runner.py:4155",
+        "backend/core/training/train_runner.py:4638",
+        "backend/core/training/train_runner.py:5007",
         "backend/core/training/training_config.py:1046",
         "backend/core/training/training_config.py:1061",
         "backend/core/training/training_config.py:22",
@@ -4195,10 +4194,10 @@
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
         "backend/core/training/train_runner.py:1051",
-        "backend/core/training/train_runner.py:3728",
-        "backend/core/training/train_runner.py:4153",
-        "backend/core/training/train_runner.py:4636",
-        "backend/core/training/train_runner.py:5005",
+        "backend/core/training/train_runner.py:3730",
+        "backend/core/training/train_runner.py:4155",
+        "backend/core/training/train_runner.py:4638",
+        "backend/core/training/train_runner.py:5007",
         "backend/core/training/training_config.py:1046",
         "backend/core/training/training_config.py:1061",
         "backend/core/training/training_config.py:22",
@@ -4213,10 +4212,10 @@
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
         "backend/core/training/train_runner.py:1051",
-        "backend/core/training/train_runner.py:3728",
-        "backend/core/training/train_runner.py:4153",
-        "backend/core/training/train_runner.py:4636",
-        "backend/core/training/train_runner.py:5005",
+        "backend/core/training/train_runner.py:3730",
+        "backend/core/training/train_runner.py:4155",
+        "backend/core/training/train_runner.py:4638",
+        "backend/core/training/train_runner.py:5007",
         "backend/core/training/training_config.py:1046",
         "backend/core/training/training_config.py:1061",
         "backend/core/training/training_config.py:22",
@@ -4231,10 +4230,10 @@
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
         "backend/core/training/train_runner.py:1051",
-        "backend/core/training/train_runner.py:3728",
-        "backend/core/training/train_runner.py:4153",
-        "backend/core/training/train_runner.py:4636",
-        "backend/core/training/train_runner.py:5005",
+        "backend/core/training/train_runner.py:3730",
+        "backend/core/training/train_runner.py:4155",
+        "backend/core/training/train_runner.py:4638",
+        "backend/core/training/train_runner.py:5007",
         "backend/core/training/training_config.py:1046",
         "backend/core/training/training_config.py:1061",
         "backend/core/training/training_config.py:22",
@@ -4249,10 +4248,10 @@
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
         "backend/core/training/train_runner.py:1051",
-        "backend/core/training/train_runner.py:3728",
-        "backend/core/training/train_runner.py:4153",
-        "backend/core/training/train_runner.py:4636",
-        "backend/core/training/train_runner.py:5005",
+        "backend/core/training/train_runner.py:3730",
+        "backend/core/training/train_runner.py:4155",
+        "backend/core/training/train_runner.py:4638",
+        "backend/core/training/train_runner.py:5007",
         "backend/core/training/training_config.py:1046",
         "backend/core/training/training_config.py:1061",
         "backend/core/training/training_config.py:22",
@@ -4267,10 +4266,10 @@
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
         "backend/core/training/train_runner.py:1051",
-        "backend/core/training/train_runner.py:3728",
-        "backend/core/training/train_runner.py:4153",
-        "backend/core/training/train_runner.py:4636",
-        "backend/core/training/train_runner.py:5005",
+        "backend/core/training/train_runner.py:3730",
+        "backend/core/training/train_runner.py:4155",
+        "backend/core/training/train_runner.py:4638",
+        "backend/core/training/train_runner.py:5007",
         "backend/core/training/training_config.py:1046",
         "backend/core/training/training_config.py:1061",
         "backend/core/training/training_config.py:22",
@@ -4285,10 +4284,10 @@
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
         "backend/core/training/train_runner.py:1051",
-        "backend/core/training/train_runner.py:3728",
-        "backend/core/training/train_runner.py:4153",
-        "backend/core/training/train_runner.py:4636",
-        "backend/core/training/train_runner.py:5005",
+        "backend/core/training/train_runner.py:3730",
+        "backend/core/training/train_runner.py:4155",
+        "backend/core/training/train_runner.py:4638",
+        "backend/core/training/train_runner.py:5007",
         "backend/core/training/training_config.py:1046",
         "backend/core/training/training_config.py:1061",
         "backend/core/training/training_config.py:22",
@@ -4303,10 +4302,10 @@
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
         "backend/core/training/train_runner.py:1051",
-        "backend/core/training/train_runner.py:3728",
-        "backend/core/training/train_runner.py:4153",
-        "backend/core/training/train_runner.py:4636",
-        "backend/core/training/train_runner.py:5005",
+        "backend/core/training/train_runner.py:3730",
+        "backend/core/training/train_runner.py:4155",
+        "backend/core/training/train_runner.py:4638",
+        "backend/core/training/train_runner.py:5007",
         "backend/core/training/training_config.py:1046",
         "backend/core/training/training_config.py:1061",
         "backend/core/training/training_config.py:22",
@@ -4321,10 +4320,10 @@
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
         "backend/core/training/train_runner.py:1051",
-        "backend/core/training/train_runner.py:3728",
-        "backend/core/training/train_runner.py:4153",
-        "backend/core/training/train_runner.py:4636",
-        "backend/core/training/train_runner.py:5005",
+        "backend/core/training/train_runner.py:3730",
+        "backend/core/training/train_runner.py:4155",
+        "backend/core/training/train_runner.py:4638",
+        "backend/core/training/train_runner.py:5007",
         "backend/core/training/training_config.py:1046",
         "backend/core/training/training_config.py:1061",
         "backend/core/training/training_config.py:22",
@@ -4339,10 +4338,10 @@
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
         "backend/core/training/train_runner.py:1051",
-        "backend/core/training/train_runner.py:3728",
-        "backend/core/training/train_runner.py:4153",
-        "backend/core/training/train_runner.py:4636",
-        "backend/core/training/train_runner.py:5005",
+        "backend/core/training/train_runner.py:3730",
+        "backend/core/training/train_runner.py:4155",
+        "backend/core/training/train_runner.py:4638",
+        "backend/core/training/train_runner.py:5007",
         "backend/core/training/training_config.py:1046",
         "backend/core/training/training_config.py:1061",
         "backend/core/training/training_config.py:22",
@@ -4359,9 +4358,9 @@
         "backend/core/models/moss_image/regularization.py:7",
         "backend/core/training/base_trainer.py:16028",
         "backend/core/training/train_runner.py:1309",
-        "backend/core/training/train_runner.py:3599",
-        "backend/core/training/train_runner.py:4049",
-        "backend/core/training/train_runner.py:4509",
+        "backend/core/training/train_runner.py:3601",
+        "backend/core/training/train_runner.py:4051",
+        "backend/core/training/train_runner.py:4511",
         "backend/core/training/training_config.py:878",
         "backend/core/training/training_config.py:879"
       ]
@@ -4372,8 +4371,8 @@
       "status": "conditional_regularization",
       "assessment": "Eight existing controls; none/SNR/Energy/both. Shared latent moment/norm penalties on recovered x0, outer2x2 unpack before channel variance, native sigma adaptive weighting. No decode. Strict active-option validation, SSOT defaults, direct trainer/runner/API/YAML and synchronized UI toggles. CPU/CUDA objective/gradient and native/parent/swapped continuation; eight mutable Full/LoRA/ReLoRA/Control paths. Zero-energy subgradient is finite; official packed SFT 512px two LoRA updates preserve frozen DiT/VAE hashes. Quality/convergence unaccepted.",
       "consumer_candidates": [
-        "backend/core/training/train_runner.py:3612",
-        "backend/core/training/train_runner.py:4522",
+        "backend/core/training/train_runner.py:3614",
+        "backend/core/training/train_runner.py:4524",
         "backend/core/training/training_config.py:880"
       ]
     },
@@ -4383,8 +4382,8 @@
       "status": "conditional_regularization",
       "assessment": "Eight existing controls; none/SNR/Energy/both. Shared latent moment/norm penalties on recovered x0, outer2x2 unpack before channel variance, native sigma adaptive weighting. No decode. Strict active-option validation, SSOT defaults, direct trainer/runner/API/YAML and synchronized UI toggles. CPU/CUDA objective/gradient and native/parent/swapped continuation; eight mutable Full/LoRA/ReLoRA/Control paths. Zero-energy subgradient is finite; official packed SFT 512px two LoRA updates preserve frozen DiT/VAE hashes. Quality/convergence unaccepted.",
       "consumer_candidates": [
-        "backend/core/training/train_runner.py:3613",
-        "backend/core/training/train_runner.py:4523",
+        "backend/core/training/train_runner.py:3615",
+        "backend/core/training/train_runner.py:4525",
         "backend/core/training/training_config.py:881"
       ]
     },
@@ -4394,8 +4393,8 @@
       "status": "conditional_regularization",
       "assessment": "Eight existing controls; none/SNR/Energy/both. Shared latent moment/norm penalties on recovered x0, outer2x2 unpack before channel variance, native sigma adaptive weighting. No decode. Strict active-option validation, SSOT defaults, direct trainer/runner/API/YAML and synchronized UI toggles. CPU/CUDA objective/gradient and native/parent/swapped continuation; eight mutable Full/LoRA/ReLoRA/Control paths. Zero-energy subgradient is finite; official packed SFT 512px two LoRA updates preserve frozen DiT/VAE hashes. Quality/convergence unaccepted.",
       "consumer_candidates": [
-        "backend/core/training/train_runner.py:3614",
-        "backend/core/training/train_runner.py:4524",
+        "backend/core/training/train_runner.py:3616",
+        "backend/core/training/train_runner.py:4526",
         "backend/core/training/training_config.py:882"
       ]
     },
@@ -4405,8 +4404,8 @@
       "status": "conditional_regularization",
       "assessment": "Eight existing controls; none/SNR/Energy/both. Shared latent moment/norm penalties on recovered x0, outer2x2 unpack before channel variance, native sigma adaptive weighting. No decode. Strict active-option validation, SSOT defaults, direct trainer/runner/API/YAML and synchronized UI toggles. CPU/CUDA objective/gradient and native/parent/swapped continuation; eight mutable Full/LoRA/ReLoRA/Control paths. Zero-energy subgradient is finite; official packed SFT 512px two LoRA updates preserve frozen DiT/VAE hashes. Quality/convergence unaccepted.",
       "consumer_candidates": [
-        "backend/core/training/train_runner.py:3619",
-        "backend/core/training/train_runner.py:4529",
+        "backend/core/training/train_runner.py:3621",
+        "backend/core/training/train_runner.py:4531",
         "backend/core/training/training_config.py:883"
       ]
     },
@@ -4416,8 +4415,8 @@
       "status": "conditional_regularization",
       "assessment": "Eight existing controls; none/SNR/Energy/both. Shared latent moment/norm penalties on recovered x0, outer2x2 unpack before channel variance, native sigma adaptive weighting. No decode. Strict active-option validation, SSOT defaults, direct trainer/runner/API/YAML and synchronized UI toggles. CPU/CUDA objective/gradient and native/parent/swapped continuation; eight mutable Full/LoRA/ReLoRA/Control paths. Zero-energy subgradient is finite; official packed SFT 512px two LoRA updates preserve frozen DiT/VAE hashes. Quality/convergence unaccepted.",
       "consumer_candidates": [
-        "backend/core/training/train_runner.py:3620",
-        "backend/core/training/train_runner.py:4530",
+        "backend/core/training/train_runner.py:3622",
+        "backend/core/training/train_runner.py:4532",
         "backend/core/training/training_config.py:884"
       ]
     },
@@ -4427,8 +4426,8 @@
       "status": "conditional_regularization",
       "assessment": "Eight existing controls; none/SNR/Energy/both. Shared latent moment/norm penalties on recovered x0, outer2x2 unpack before channel variance, native sigma adaptive weighting. No decode. Strict active-option validation, SSOT defaults, direct trainer/runner/API/YAML and synchronized UI toggles. CPU/CUDA objective/gradient and native/parent/swapped continuation; eight mutable Full/LoRA/ReLoRA/Control paths. Zero-energy subgradient is finite; official packed SFT 512px two LoRA updates preserve frozen DiT/VAE hashes. Quality/convergence unaccepted.",
       "consumer_candidates": [
-        "backend/core/training/train_runner.py:3621",
-        "backend/core/training/train_runner.py:4531",
+        "backend/core/training/train_runner.py:3623",
+        "backend/core/training/train_runner.py:4533",
         "backend/core/training/training_config.py:885"
       ]
     },
@@ -4440,8 +4439,8 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/regularization.py:18",
         "backend/core/models/moss_image/regularization.py:35",
-        "backend/core/training/train_runner.py:3622",
-        "backend/core/training/train_runner.py:4532",
+        "backend/core/training/train_runner.py:3624",
+        "backend/core/training/train_runner.py:4534",
         "backend/core/training/training_config.py:886"
       ]
     },
@@ -4454,27 +4453,27 @@
         "backend/core/models/moss_image/training_options.py:231",
         "backend/core/training/base_trainer.py:13198",
         "backend/core/training/base_trainer.py:4856",
-        "backend/core/training/train_runner.py:3546",
-        "backend/core/training/train_runner.py:3550",
-        "backend/core/training/train_runner.py:3556",
-        "backend/core/training/train_runner.py:3565",
+        "backend/core/training/train_runner.py:3548",
+        "backend/core/training/train_runner.py:3552",
+        "backend/core/training/train_runner.py:3558",
         "backend/core/training/train_runner.py:3567",
-        "backend/core/training/train_runner.py:3581",
-        "backend/core/training/train_runner.py:3998",
-        "backend/core/training/train_runner.py:4002",
-        "backend/core/training/train_runner.py:4007",
-        "backend/core/training/train_runner.py:4015",
+        "backend/core/training/train_runner.py:3569",
+        "backend/core/training/train_runner.py:3583",
+        "backend/core/training/train_runner.py:4000",
+        "backend/core/training/train_runner.py:4004",
+        "backend/core/training/train_runner.py:4009",
         "backend/core/training/train_runner.py:4017",
-        "backend/core/training/train_runner.py:4446",
-        "backend/core/training/train_runner.py:4454",
-        "backend/core/training/train_runner.py:4458",
-        "backend/core/training/train_runner.py:4464",
-        "backend/core/training/train_runner.py:4473",
+        "backend/core/training/train_runner.py:4019",
+        "backend/core/training/train_runner.py:4448",
+        "backend/core/training/train_runner.py:4456",
+        "backend/core/training/train_runner.py:4460",
+        "backend/core/training/train_runner.py:4466",
         "backend/core/training/train_runner.py:4475",
-        "backend/core/training/train_runner.py:4489",
-        "backend/core/training/train_runner.py:4893",
-        "backend/core/training/train_runner.py:4896",
-        "backend/core/training/train_runner.py:4900",
+        "backend/core/training/train_runner.py:4477",
+        "backend/core/training/train_runner.py:4491",
+        "backend/core/training/train_runner.py:4895",
+        "backend/core/training/train_runner.py:4898",
+        "backend/core/training/train_runner.py:4902",
         "backend/core/training/training_config.py:1286",
         "backend/core/training/training_config.py:238"
       ]
@@ -4490,27 +4489,27 @@
         "backend/core/training/base_trainer.py:4854",
         "backend/core/training/base_trainer.py:4856",
         "backend/core/training/base_trainer.py:5313",
-        "backend/core/training/train_runner.py:3547",
-        "backend/core/training/train_runner.py:3551",
-        "backend/core/training/train_runner.py:3560",
-        "backend/core/training/train_runner.py:3569",
+        "backend/core/training/train_runner.py:3549",
+        "backend/core/training/train_runner.py:3553",
+        "backend/core/training/train_runner.py:3562",
         "backend/core/training/train_runner.py:3571",
-        "backend/core/training/train_runner.py:3581",
-        "backend/core/training/train_runner.py:3999",
-        "backend/core/training/train_runner.py:4003",
-        "backend/core/training/train_runner.py:4011",
-        "backend/core/training/train_runner.py:4019",
+        "backend/core/training/train_runner.py:3573",
+        "backend/core/training/train_runner.py:3583",
+        "backend/core/training/train_runner.py:4001",
+        "backend/core/training/train_runner.py:4005",
+        "backend/core/training/train_runner.py:4013",
         "backend/core/training/train_runner.py:4021",
-        "backend/core/training/train_runner.py:4447",
-        "backend/core/training/train_runner.py:4455",
-        "backend/core/training/train_runner.py:4459",
-        "backend/core/training/train_runner.py:4468",
-        "backend/core/training/train_runner.py:4477",
+        "backend/core/training/train_runner.py:4023",
+        "backend/core/training/train_runner.py:4449",
+        "backend/core/training/train_runner.py:4457",
+        "backend/core/training/train_runner.py:4461",
+        "backend/core/training/train_runner.py:4470",
         "backend/core/training/train_runner.py:4479",
-        "backend/core/training/train_runner.py:4489",
-        "backend/core/training/train_runner.py:4894",
-        "backend/core/training/train_runner.py:4897",
-        "backend/core/training/train_runner.py:4902",
+        "backend/core/training/train_runner.py:4481",
+        "backend/core/training/train_runner.py:4491",
+        "backend/core/training/train_runner.py:4896",
+        "backend/core/training/train_runner.py:4899",
+        "backend/core/training/train_runner.py:4904",
         "backend/core/training/training_config.py:239"
       ]
     },
@@ -4521,9 +4520,9 @@
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
         "backend/core/training/train_runner.py:1936",
-        "backend/core/training/train_runner.py:3552",
-        "backend/core/training/train_runner.py:4004",
-        "backend/core/training/train_runner.py:4460",
+        "backend/core/training/train_runner.py:3554",
+        "backend/core/training/train_runner.py:4006",
+        "backend/core/training/train_runner.py:4462",
         "backend/core/training/training_config.py:1287",
         "backend/core/training/training_config.py:240"
       ]
@@ -4534,7 +4533,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:19316",
+        "backend/core/training/base_trainer.py:19333",
         "backend/core/training/training_config.py:241"
       ]
     },
@@ -4880,9 +4879,9 @@
         "backend/core/training/train_runner.py:1255",
         "backend/core/training/train_runner.py:1539",
         "backend/core/training/train_runner.py:326",
-        "backend/core/training/train_runner.py:3730",
-        "backend/core/training/train_runner.py:4156",
-        "backend/core/training/train_runner.py:4638",
+        "backend/core/training/train_runner.py:3732",
+        "backend/core/training/train_runner.py:4158",
+        "backend/core/training/train_runner.py:4640",
         "backend/core/training/training_config.py:796",
         "backend/core/training/training_config.py:797"
       ]
@@ -4897,9 +4896,9 @@
         "backend/core/training/base_trainer.py:16183",
         "backend/core/training/train_runner.py:1168",
         "backend/core/training/train_runner.py:1244",
-        "backend/core/training/train_runner.py:3731",
-        "backend/core/training/train_runner.py:4157",
-        "backend/core/training/train_runner.py:4639",
+        "backend/core/training/train_runner.py:3733",
+        "backend/core/training/train_runner.py:4159",
+        "backend/core/training/train_runner.py:4641",
         "backend/core/training/training_config.py:797",
         "backend/core/training/training_config.py:800",
         "backend/core/training/training_config.py:801"
@@ -4915,9 +4914,9 @@
         "backend/core/training/train_runner.py:1167",
         "backend/core/training/train_runner.py:1169",
         "backend/core/training/train_runner.py:1243",
-        "backend/core/training/train_runner.py:3732",
-        "backend/core/training/train_runner.py:4158",
-        "backend/core/training/train_runner.py:4640",
+        "backend/core/training/train_runner.py:3734",
+        "backend/core/training/train_runner.py:4160",
+        "backend/core/training/train_runner.py:4642",
         "backend/core/training/training_config.py:802"
       ]
     },
@@ -4927,9 +4926,9 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/training/train_runner.py:3733",
-        "backend/core/training/train_runner.py:4159",
-        "backend/core/training/train_runner.py:4641",
+        "backend/core/training/train_runner.py:3735",
+        "backend/core/training/train_runner.py:4161",
+        "backend/core/training/train_runner.py:4643",
         "backend/core/training/training_config.py:803",
         "backend/core/training/training_config.py:804"
       ]
@@ -4940,9 +4939,9 @@
       "status": "pending_or_refused",
       "assessment": "Enabled mechanism is refused by per-run/shared contract; inactive sub-options can be serialized.",
       "consumer_candidates": [
-        "backend/core/training/train_runner.py:3734",
-        "backend/core/training/train_runner.py:4160",
-        "backend/core/training/train_runner.py:4642",
+        "backend/core/training/train_runner.py:3736",
+        "backend/core/training/train_runner.py:4162",
+        "backend/core/training/train_runner.py:4644",
         "backend/core/training/training_config.py:805"
       ]
     },
@@ -4952,9 +4951,9 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/train_runner.py:3735",
-        "backend/core/training/train_runner.py:4161",
-        "backend/core/training/train_runner.py:4643",
+        "backend/core/training/train_runner.py:3737",
+        "backend/core/training/train_runner.py:4163",
+        "backend/core/training/train_runner.py:4645",
         "backend/core/training/training_config.py:809"
       ]
     },
@@ -4964,9 +4963,9 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/train_runner.py:3736",
-        "backend/core/training/train_runner.py:4162",
-        "backend/core/training/train_runner.py:4644",
+        "backend/core/training/train_runner.py:3738",
+        "backend/core/training/train_runner.py:4164",
+        "backend/core/training/train_runner.py:4646",
         "backend/core/training/training_config.py:810"
       ]
     },
@@ -5011,7 +5010,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/control.py:31",
         "backend/core/models/moss_image/training_options.py:96",
-        "backend/core/training/train_runner.py:4774",
+        "backend/core/training/train_runner.py:4776",
         "backend/core/training/training_config.py:1387"
       ]
     },
@@ -5023,7 +5022,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/control.py:30",
         "backend/core/models/moss_image/training_options.py:96",
-        "backend/core/training/train_runner.py:4775",
+        "backend/core/training/train_runner.py:4777",
         "backend/core/training/training_config.py:1388"
       ]
     },
@@ -5037,7 +5036,7 @@
         "backend/core/models/moss_image/control_conditions.py:51",
         "backend/core/models/moss_image/control_conditions.py:53",
         "backend/core/models/moss_image/training_options.py:316",
-        "backend/core/training/train_runner.py:4778",
+        "backend/core/training/train_runner.py:4780",
         "backend/core/training/training_config.py:1389",
         "backend/core/training/training_config.py:1390"
       ]
@@ -5052,7 +5051,7 @@
         "backend/core/models/moss_image/control_conditions.py:51",
         "backend/core/models/moss_image/control_conditions.py:54",
         "backend/core/models/moss_image/training_options.py:316",
-        "backend/core/training/train_runner.py:4779",
+        "backend/core/training/train_runner.py:4781",
         "backend/core/training/training_config.py:1391"
       ]
     },
@@ -5069,7 +5068,7 @@
         "backend/core/models/moss_image/training_options.py:107",
         "backend/core/models/moss_image/training_options.py:109",
         "backend/core/models/moss_image/training_options.py:315",
-        "backend/core/training/train_runner.py:4782",
+        "backend/core/training/train_runner.py:4784",
         "backend/core/training/training_config.py:1393"
       ]
     },
@@ -5081,7 +5080,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/control_outpaint.py:31",
         "backend/core/models/moss_image/control_outpaint.py:59",
-        "backend/core/training/train_runner.py:4783",
+        "backend/core/training/train_runner.py:4785",
         "backend/core/training/training_config.py:1394"
       ]
     },
@@ -5093,7 +5092,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/control_outpaint.py:31",
         "backend/core/models/moss_image/control_outpaint.py:60",
-        "backend/core/training/train_runner.py:4784",
+        "backend/core/training/train_runner.py:4786",
         "backend/core/training/training_config.py:1395"
       ]
     },
@@ -5105,7 +5104,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/control_outpaint.py:33",
         "backend/core/models/moss_image/control_outpaint.py:60",
-        "backend/core/training/train_runner.py:4785",
+        "backend/core/training/train_runner.py:4787",
         "backend/core/training/training_config.py:1396"
       ]
     },
@@ -5117,7 +5116,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/control_outpaint.py:33",
         "backend/core/models/moss_image/control_outpaint.py:61",
-        "backend/core/training/train_runner.py:4786",
+        "backend/core/training/train_runner.py:4788",
         "backend/core/training/training_config.py:1397"
       ]
     },
@@ -5129,7 +5128,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/control_outpaint.py:25",
         "backend/core/models/moss_image/control_outpaint.py:68",
-        "backend/core/training/train_runner.py:4787",
+        "backend/core/training/train_runner.py:4789",
         "backend/core/training/training_config.py:1398"
       ]
     },
@@ -5141,7 +5140,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/control_outpaint.py:35",
         "backend/core/models/moss_image/control_outpaint.py:44",
-        "backend/core/training/train_runner.py:4788",
+        "backend/core/training/train_runner.py:4790",
         "backend/core/training/training_config.py:1399"
       ]
     },
@@ -5153,7 +5152,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/control_outpaint.py:46",
         "backend/core/models/moss_image/control_outpaint.py:49",
-        "backend/core/training/train_runner.py:4789",
+        "backend/core/training/train_runner.py:4791",
         "backend/core/training/training_config.py:1400"
       ]
     },
@@ -5165,8 +5164,8 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/control_outpaint.py:27",
         "backend/core/models/moss_image/control_outpaint.py:47",
-        "backend/core/training/base_trainer.py:19922",
-        "backend/core/training/train_runner.py:4790",
+        "backend/core/training/base_trainer.py:19939",
+        "backend/core/training/train_runner.py:4792",
         "backend/core/training/training_config.py:1401"
       ]
     },
@@ -5177,7 +5176,7 @@
       "assessment": "Self-supervised deterministic crop/anchor/feather, raw-codec area-coverage weighting, seam rings/continuity and optional normalization; weighted flow guidance/reconstruction, native/residual/parent training, MNT2/GAS4 continuation, PNG/manual previews and HTTP/YAML round trips verified on CPU. Automatic crop-mask and RGB edge-extrapolation generation, feather/corner confidence gates and raw-codec packed corner pin relaxation are CPU-verified. GPU/official-weight quality and full dtype/block-swap cross-products remain pending.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:13469",
-        "backend/core/training/train_runner.py:4791",
+        "backend/core/training/train_runner.py:4793",
         "backend/core/training/training_config.py:1402"
       ]
     },
@@ -5189,7 +5188,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/control_outpaint.py:25",
         "backend/core/training/base_trainer.py:13490",
-        "backend/core/training/train_runner.py:4792",
+        "backend/core/training/train_runner.py:4794",
         "backend/core/training/training_config.py:1403"
       ]
     },
@@ -5201,7 +5200,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/control_outpaint.py:37",
         "backend/core/models/moss_image/control_outpaint.py:61",
-        "backend/core/training/train_runner.py:4794",
+        "backend/core/training/train_runner.py:4796",
         "backend/core/training/training_config.py:1405"
       ]
     },
@@ -5213,7 +5212,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/control_outpaint.py:37",
         "backend/core/models/moss_image/control_outpaint.py:62",
-        "backend/core/training/train_runner.py:4795",
+        "backend/core/training/train_runner.py:4797",
         "backend/core/training/training_config.py:1406"
       ]
     },
@@ -5492,9 +5491,9 @@
         "backend/core/models/moss_image/repa.py:14",
         "backend/core/models/moss_image/training_depth.py:41",
         "backend/core/training/base_trainer.py:10663",
-        "backend/core/training/base_trainer.py:17013",
-        "backend/core/training/base_trainer.py:17850",
-        "backend/core/training/base_trainer.py:19305",
+        "backend/core/training/base_trainer.py:17024",
+        "backend/core/training/base_trainer.py:17861",
+        "backend/core/training/base_trainer.py:19322",
         "backend/core/training/base_trainer.py:3517",
         "backend/core/training/ops/moss_image_ops.py:77",
         "backend/core/training/train_runner.py:1307",
@@ -5587,9 +5586,9 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/repa.py:16",
         "backend/core/training/base_trainer.py:10664",
-        "backend/core/training/base_trainer.py:17014",
-        "backend/core/training/base_trainer.py:17851",
-        "backend/core/training/base_trainer.py:19307",
+        "backend/core/training/base_trainer.py:17025",
+        "backend/core/training/base_trainer.py:17862",
+        "backend/core/training/base_trainer.py:19324",
         "backend/core/training/base_trainer.py:3519",
         "backend/core/training/train_runner.py:1550",
         "backend/core/training/train_runner.py:1552",
@@ -5613,9 +5612,9 @@
       "assessment": "Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
         "backend/core/models/moss_image/repa.py:20",
-        "backend/core/training/base_trainer.py:19309",
-        "backend/core/training/base_trainer.py:19631",
-        "backend/core/training/base_trainer.py:22435",
+        "backend/core/training/base_trainer.py:19326",
+        "backend/core/training/base_trainer.py:19648",
+        "backend/core/training/base_trainer.py:22452",
         "backend/core/training/base_trainer.py:3524",
         "backend/core/training/training_config.py:757"
       ]
@@ -5744,7 +5743,7 @@
         "backend/core/models/moss_image/training_options.py:54",
         "backend/core/training/base_trainer.py:16160",
         "backend/core/training/base_trainer.py:16197",
-        "backend/core/training/base_trainer.py:17716",
+        "backend/core/training/base_trainer.py:17727",
         "backend/core/training/training_config.py:759"
       ]
     },
@@ -5754,7 +5753,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17773",
+        "backend/core/training/base_trainer.py:17784",
         "backend/core/training/training_config.py:760"
       ]
     },
@@ -5764,7 +5763,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17812",
+        "backend/core/training/base_trainer.py:17823",
         "backend/core/training/training_config.py:761"
       ]
     },
@@ -5774,7 +5773,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17739",
+        "backend/core/training/base_trainer.py:17750",
         "backend/core/training/training_config.py:762"
       ]
     },
@@ -5784,7 +5783,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17758",
+        "backend/core/training/base_trainer.py:17769",
         "backend/core/training/training_config.py:763"
       ]
     },
@@ -5794,7 +5793,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17759",
+        "backend/core/training/base_trainer.py:17770",
         "backend/core/training/training_config.py:764"
       ]
     },
@@ -5804,7 +5803,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17764",
+        "backend/core/training/base_trainer.py:17775",
         "backend/core/training/training_config.py:765"
       ]
     },
@@ -5814,7 +5813,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17813",
+        "backend/core/training/base_trainer.py:17824",
         "backend/core/training/training_config.py:766"
       ]
     },
@@ -5824,7 +5823,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17784",
+        "backend/core/training/base_trainer.py:17795",
         "backend/core/training/training_config.py:767"
       ]
     },
@@ -5834,7 +5833,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17781",
+        "backend/core/training/base_trainer.py:17792",
         "backend/core/training/training_config.py:768"
       ]
     },
@@ -5844,7 +5843,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17814",
+        "backend/core/training/base_trainer.py:17825",
         "backend/core/training/training_config.py:769"
       ]
     },
@@ -5854,7 +5853,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17815",
+        "backend/core/training/base_trainer.py:17826",
         "backend/core/training/training_config.py:770"
       ]
     },
@@ -5864,7 +5863,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17816",
+        "backend/core/training/base_trainer.py:17827",
         "backend/core/training/training_config.py:771"
       ]
     },
@@ -5874,7 +5873,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17817",
+        "backend/core/training/base_trainer.py:17828",
         "backend/core/training/training_config.py:772"
       ]
     },
@@ -5884,7 +5883,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17829",
+        "backend/core/training/base_trainer.py:17840",
         "backend/core/training/training_config.py:773"
       ]
     },
@@ -5894,7 +5893,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17830",
+        "backend/core/training/base_trainer.py:17841",
         "backend/core/training/training_config.py:774"
       ]
     },
@@ -5904,7 +5903,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17831",
+        "backend/core/training/base_trainer.py:17842",
         "backend/core/training/training_config.py:775"
       ]
     },
@@ -5914,7 +5913,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17832",
+        "backend/core/training/base_trainer.py:17843",
         "backend/core/training/training_config.py:776"
       ]
     },
@@ -5924,7 +5923,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17833",
+        "backend/core/training/base_trainer.py:17844",
         "backend/core/training/training_config.py:777"
       ]
     },
@@ -5934,7 +5933,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17779",
+        "backend/core/training/base_trainer.py:17790",
         "backend/core/training/training_config.py:778"
       ]
     },
@@ -5944,7 +5943,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17819",
+        "backend/core/training/base_trainer.py:17830",
         "backend/core/training/training_config.py:779"
       ]
     },
@@ -5954,7 +5953,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17820",
+        "backend/core/training/base_trainer.py:17831",
         "backend/core/training/training_config.py:780"
       ]
     },
@@ -5964,7 +5963,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17821",
+        "backend/core/training/base_trainer.py:17832",
         "backend/core/training/training_config.py:781"
       ]
     },
@@ -5974,7 +5973,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17822",
+        "backend/core/training/base_trainer.py:17833",
         "backend/core/training/training_config.py:782"
       ]
     },
@@ -5984,7 +5983,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17823",
+        "backend/core/training/base_trainer.py:17834",
         "backend/core/training/training_config.py:783"
       ]
     },
@@ -5994,7 +5993,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17795",
+        "backend/core/training/base_trainer.py:17806",
         "backend/core/training/training_config.py:784"
       ]
     },
@@ -6004,7 +6003,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17797",
+        "backend/core/training/base_trainer.py:17808",
         "backend/core/training/training_config.py:785"
       ]
     },
@@ -6014,7 +6013,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17801",
+        "backend/core/training/base_trainer.py:17812",
         "backend/core/training/training_config.py:786"
       ]
     },
@@ -6024,7 +6023,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17803",
+        "backend/core/training/base_trainer.py:17814",
         "backend/core/training/training_config.py:787"
       ]
     },
@@ -6034,7 +6033,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17793",
+        "backend/core/training/base_trainer.py:17804",
         "backend/core/training/training_config.py:788"
       ]
     },
@@ -6044,7 +6043,7 @@
       "status": "shared_unexhausted",
       "assessment": "Architecture-neutral trainer/dataset machinery; consumer retained, complete option/dtype cross-product not verified.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17794",
+        "backend/core/training/base_trainer.py:17805",
         "backend/core/training/training_config.py:789"
       ]
     }

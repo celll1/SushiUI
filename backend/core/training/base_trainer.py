@@ -16789,13 +16789,21 @@ class BaseTrainer(ABC):
                 actual_total_steps = total_steps if total_steps is not None else self._crop_step_offsets[-1]
                 print(f"{self.log_prefix} [crop] Curriculum warmup epochs={self._rc_switch_epoch}, batches={_curriculum_counts[:8]}")
 
+        self._moss_concept_resolution = None
+        if self.is_moss_image and concept_config and self.crop_planner is None:
+            from core.models.moss_image.concept_resolution import prepare as prepare_concept_resolution
+            self._moss_concept_resolution = prepare_concept_resolution(self,datasets,num_epochs,batch_size,
+                multi_noise_timesteps,concept_config,bucket_manager,progress_callback,pixel_strategy=bucket_strategy)
+
         if concept_config:
             from core.training.concept_batch_order import build_concept_batch_plan
-            if self._rc_active and self._moss_crop_curriculum is None:
+            if self._rc_active and self._moss_crop_curriculum is None and self._moss_concept_resolution is None:
                 raise ValueError("concept_batch_order does not yet support resolution curriculum")
             _preview_pairs = [(item, dataset) for dataset in datasets for item in dataset.items]
             _preview_epochs = range(num_epochs) if self.crop_planner is not None or concept_config.multiplied else range(1)
             def _preview_concept_counts(plan_seed):
+                if self._moss_concept_resolution is not None:
+                    return self._moss_concept_resolution.counts(plan_seed)
                 counts = []
                 for _preview_epoch in _preview_epochs:
                     _prepared = []
@@ -16832,7 +16840,7 @@ class BaseTrainer(ABC):
                 self._batches_per_epoch = batches_per_epoch
                 if total_steps is None:
                     actual_total_steps = (sum(_preview_counts) * multi_noise_timesteps
-                                          if concept_config.multiplied else steps_per_epoch * num_epochs)
+                                          if concept_config.multiplied or self._moss_concept_resolution is not None else steps_per_epoch * num_epochs)
             print(f"{self.log_prefix} [ConceptOrder] Planned batch counts: {_preview_counts[:8]}"
                   f"{'...' if len(_preview_counts) > 8 else ''}")
 
@@ -16959,6 +16967,9 @@ class BaseTrainer(ABC):
                 else (base_resolutions or [1024]),
             )
 
+        if self._moss_concept_resolution is not None:
+            self._moss_concept_resolution.apply([(item,dataset) for dataset in datasets for item in dataset.items],0,bucket_manager)
+
         # MiniT2I is pixel-space (no VAE): the "latent" is just the resized [-1,1]
         # RGB image, so a disk latent cache would store full-resolution RGB tensors
         # (~48x a VAE latent) while saving only a trivial resize/normalise. Force
@@ -17039,7 +17050,7 @@ class BaseTrainer(ABC):
             # now (VAE still resident) so the mid-run switch never re-encodes: rebucket to
             # the target grid, generate the missing (target-keyed) entries, then restore
             # warmup dims for epoch 0. Cache keys embed w_h, so the two sets coexist.
-            if self._rc_active and self._rc_switch_epoch < num_epochs:
+            if self._rc_active and self._rc_switch_epoch < num_epochs and self._moss_concept_resolution is None:
                 _rc_pairs = [(item, dataset) for dataset in datasets for item in dataset.items]
                 if bucket_manager:
                     self._rc_rebucket_items(_rc_pairs, bucket_manager, self._rc_normal_res)
@@ -17392,7 +17403,7 @@ class BaseTrainer(ABC):
                           f"{saved_seed} (configured seed={self.config.get('seed', -1)})")
                 self._concept_order_seed = saved_seed
                 self.run_seed = saved_seed
-                if concept_config.multiplied or self._moss_crop_curriculum is not None:
+                if concept_config.multiplied or self._moss_crop_curriculum is not None or self._moss_concept_resolution is not None:
                     _preview_counts = _preview_concept_counts(saved_seed)
                     batches_per_epoch = _preview_counts[start_epoch] if start_epoch < len(_preview_counts) else _preview_counts[0]
                     self._batches_per_epoch = batches_per_epoch
@@ -17932,6 +17943,11 @@ class BaseTrainer(ABC):
                     datasets, epoch, run_id, bucket_manager, base_resolutions
                 )
 
+                if self._moss_concept_resolution is not None:
+                    self._moss_concept_resolution.apply(all_items,epoch,bucket_manager)
+                    if latent_encoding_mode == "pre_encoded_cache":
+                        self._validate_and_generate_latent_caches(datasets,latent_caches,progress_callback,force_recache=False)
+
                 # Validate and generate text encoder cache for new captions (all architectures)
                 # Only for pre_encoded_cache mode
                 if text_encoding_mode == "pre_encoded_cache" and not getattr(self, "is_ming_image_01", False):
@@ -17943,7 +17959,7 @@ class BaseTrainer(ABC):
                 #   bucket dicts persist across epochs). No-bucketing: reload reintroduces
                 #   original dims every epoch, so re-fit each epoch to the active area.
                 # MOSS changes the crop grid here; crop specs rebuild the bucket contents.
-                if self._rc_active and (self.crop_planner is None or self._moss_crop_curriculum is not None):
+                if self._rc_active and self._moss_concept_resolution is None and (self.crop_planner is None or self._moss_crop_curriculum is not None):
                     _rc_desired = "warmup" if epoch < self._rc_switch_epoch else "normal"
                     _rc_desired_res = self._rc_warmup_res if _rc_desired == "warmup" else self._rc_normal_res
                     _rc_changed = (_rc_desired != self._rc_current_phase)
@@ -18310,7 +18326,7 @@ class BaseTrainer(ABC):
                     if epoch == start_epoch:
                         self._concept_exposure.publish()
                 if concept_config:
-                    if self._moss_crop_curriculum is not None:
+                    if self._moss_crop_curriculum is not None or self._moss_concept_resolution is not None:
                         self._batches_per_epoch = len(batches)
                     self._concept_batch_plan_state = concept_plan.state(
                         concept_config, self._concept_order_seed, self._crop_plan_fingerprint)
@@ -18803,6 +18819,7 @@ class BaseTrainer(ABC):
                 # bound and let training run to an epoch-derived count instead of stopping at
                 # total_steps (the loop stop condition at global_step >= actual_total_steps).
                 if (epoch == start_epoch and self._crop_step_offsets is None
+                        and self._moss_concept_resolution is None
                         and total_steps is None
                         and not self._concept_multiplier_active
                         and not (_ledger_resume and self._resume_plan_rebased)):
@@ -19484,7 +19501,7 @@ class BaseTrainer(ABC):
                                 latents_list.append(self._load_or_encode_video_clip(item, cache))
                             else:
                                 # Load from disk cache
-                                latent = cache.load_latent(item["image_path"], width, height)
+                                latent = cache.load_latent(item["image_path"], width, height, device=self.device)
 
                                 # On-the-fly regeneration if cache is corrupted or incompatible
                                 if latent is None:

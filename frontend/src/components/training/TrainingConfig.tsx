@@ -3596,10 +3596,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
         {isMossImageModel && trainingMethod !== "controlnet" && (
           <div className="break-inside-avoid bg-gray-800/50 rounded-lg p-3 space-y-3">
             <h3 className="text-sm font-semibold">MOSS training depth</h3>
-            {trainingMethod !== "relora" && <label className="flex items-center gap-2 text-sm">
+            <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={Boolean(params.blockskip_enable)} onChange={e => updateParam("blockskip_enable",e.target.checked)} />
               DiT-BlockSkip two-pass training
-            </label>}
+            </label>
 
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={Boolean(params.tread_enable)} onChange={e => updateParam("tread_enable",e.target.checked)} />
@@ -3623,7 +3623,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 </label>
               ))}
             </div>
-            <p className="text-xs text-amber-400">Native resident topology only; U-Net rewiring, Control and Block Swap are refused. Text rows stay intact. Stochastic depth accepts 0–0.35 and excludes the routed span. REPA needs a protected tap outside that span. DiT-BlockSkip supports LoRA/Full/ReLoRA, excludes skipped block parameters, and uses an approximate identity gradient through the frozen spans; it cannot combine with TREAD or stochastic depth. Previews run the full model. Quality and speed gains are unverified.</p>
+            <p className="text-xs text-amber-400">Resident topology required. U-Net supports stochastic depth across resolutions and teacher replay; TREAD and folded BlockSkip require a native flat grid. Control and Block Swap are refused. Text rows stay intact. Stochastic depth accepts 0–0.35 and excludes the routed span. REPA needs a protected tap outside that span. DiT-BlockSkip supports LoRA/Full/ReLoRA, excludes skipped block parameters, and uses an approximate identity gradient through the frozen spans; it cannot combine with TREAD or stochastic depth. Previews run the full model. Quality and speed gains are unverified.</p>
           </div>
         )}
 
@@ -6829,7 +6829,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   but removes target attention between regions. This is not numerically equivalent to a full forward.
                 </p>
                 {isMossImageModel && <p className="text-xs text-gray-400">
-                  MOSS counts the active parent-grid H × W tokens, or packed latent tokens without a parent grid, and replays each tile during backward. Native codec and residual/gated/hybrid U-Nets are supported, including equipped spatial parent grids. Calibrated target-native codecs also support partitions and summaries; disable Block Swap. Native flat grids support TREAD, stochastic depth and folded BlockSkip with per-tile replay plans. Full local refiners support flat-grid depth plans in all three update modes, including refiner-only with a frozen DiT. Depth transforms remain unavailable with U-Net. U-Net cores and halos align to cumulative downsampling and parent ratios; halos also cover hybrid convolutions and rational parent resampling. Small grids may not fit the requested split count. New codec swaps require Full training; LoRA/ReLoRA/Control inherit a calibrated source. Full training can refine the stitched prediction and features once across the complete canvas; all three refiner modes are supported. Block limits are validated against the saved model depth. Full-frame previews remain available.
+                  MOSS counts the active parent-grid H × W tokens, or packed latent tokens without a parent grid, and replays each tile during backward. Native codec and residual/gated/hybrid U-Nets are supported, including equipped spatial parent grids. Calibrated target-native codecs also support partitions and summaries; disable Block Swap. Native flat grids support TREAD, stochastic depth and folded BlockSkip with per-tile replay plans. Full local refiners support flat-grid depth plans in all three update modes, including refiner-only with a frozen DiT. U-Net supports stochastic depth with a shared block mask across resolutions and teacher replay; TREAD and folded BlockSkip remain unavailable with U-Net. U-Net cores and halos align to cumulative downsampling and parent ratios; halos also cover hybrid convolutions and rational parent resampling. Small grids may not fit the requested split count. New codec swaps require Full training; LoRA/ReLoRA/Control inherit a calibrated source. Full training can refine the stitched prediction and features once across the complete canvas; all three refiner modes are supported. Block limits are validated against the saved model depth. Full-frame previews remain available.
                 </p>}
                 {isMossImageModel && trainingMethod !== "full_finetune" && trainingMethod !== "lora" && trainingMethod !== "relora" && trainingMethod !== "controlnet" && params.dit_partition_global_adapter_enabled && <p className="text-xs text-amber-400">
                   MOSS global summaries require Full, LoRA, FP32 ReLoRA or Control partition training with a native or calibrated target-native codec.

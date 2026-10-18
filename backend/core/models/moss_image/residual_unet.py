@@ -93,6 +93,10 @@ def run_joint(model,hidden,rope,modulation,height,width,skip_layers,*,control=No
     text_rope=rope[:,count:]
     transported=torch.cat((hidden[:,count:],hidden[:,:count]),1)
     controlled=control_features is not None and bool(control_strength)
+    from .training_depth import unet_state
+    depth_state=unet_state(model,height,width,hidden.device)
+    if depth_state is not None and (control is not None or skip_layers or attention_context is not None):
+        raise ValueError('MOSS U-Net stochastic depth cannot share Control/guidance attention overrides')
     def coarse_context(context,value,h,w,_prefix):
         from .partition import coarse_coordinates
         coordinates=coarse_coordinates(partition,height,width,h,w)
@@ -101,17 +105,21 @@ def run_joint(model,hidden,rope,modulation,height,width,skip_layers,*,control=No
             else attention_context.rope(model,h,w,value.device,value.dtype))
         current=torch.cat((generated[:,:h*w],text_rope),1)
         return current
+    # Encoder replay outlives the refiner conditioning/checkpoint-limit contexts.
+    checkpointed=tuple(model._should_checkpoint_block(i) for i in range(len(model.layers)))
     def execute(index,value,current_rope,prefix=prefix,height=height,width=width):
-        if index in skip_layers:return value
+        if index in skip_layers or depth_state is not None and depth_state['drop'][index]:return value
         native=torch.cat((value[:,prefix:],value[:,:prefix]),1)
         if controlled:
             native=control.apply_block(native,control_features,index,height,width,control_strength)
         layer=model.layers[index]
         layer_kwargs={} if attention_context is None else dict(attention_context=attention_context.at_prefix(prefix))
-        if model._should_checkpoint_block(index):
+        if checkpointed[index]:
             from torch.utils.checkpoint import checkpoint
             result=checkpoint(layer,native,current_rope,modulation,use_reentrant=False,**layer_kwargs)
         else:result=layer(native,current_rope,modulation,**layer_kwargs)
+        if depth_state is not None and index in depth_state['eligible'] and depth_state['rate']:
+            result=native+(result-native)/(1-depth_state['rate'])
         from .repa import record as record_repa
         record_repa(model,repa_sample,index,result,height,width)
         images=value.shape[1]-prefix

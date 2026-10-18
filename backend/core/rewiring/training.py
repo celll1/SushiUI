@@ -62,7 +62,14 @@ def validate_training_features(config, architecture=None):
             raise ValueError("Hybrid U-Net supports full-parameter or LoRA training")
         if architecture not in {"anima","moss_image"} and int(config.get("blocks_to_swap", TRAINING_DEFAULTS["blocks_to_swap"])) > 0:
             raise ValueError("Hybrid U-Net training Block Swap currently supports Anima and MOSS only; use blocks_to_swap=0 and activation offload for other architectures")
-    if float(config.get("block_skip_rate", TRAINING_DEFAULTS["block_skip_rate"])) > 0:
+    if architecture=='moss_image':
+        from core.models.moss_image.training_depth import validate as validate_depth
+        validate_depth(config)
+        if config.get('block_skip_rate',TRAINING_DEFAULTS['block_skip_rate']) and (
+                config.get('_rewiring_training_method',config.get('training_method'))=='controlnet'
+                or config.get('blocks_to_swap',TRAINING_DEFAULTS['blocks_to_swap'])):
+            raise ValueError('MOSS U-Net stochastic depth requires resident training without Control')
+    elif float(config.get("block_skip_rate", TRAINING_DEFAULTS["block_skip_rate"])) > 0:
         raise ValueError("Residual rewiring is incompatible with block_skip_rate")
     if architecture=='moss_image' and any(config.get(key) for key in ('dit_partition_training_enabled','qwen_partition_training_enabled','dit_partition_global_adapter_enabled','qwen_partition_global_adapter_enabled')):
         from core.models.moss_image.partition import validate_topology

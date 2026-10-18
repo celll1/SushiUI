@@ -48,6 +48,15 @@ def validate(config, depth=None):
     return enabled or rate > 0 or folded
 
 
+def requires_native(config):
+    return config.get('tread_enable',D['tread_enable']) or config.get('blockskip_enable',D['blockskip_enable'])
+
+
+def validate_topology(config,spec):
+    if spec is not None and requires_native(config):
+        raise ValueError('MOSS TREAD/folded BlockSkip require native topology')
+
+
 @contextmanager
 def training_forward(trainer):
     config = getattr(trainer,'config',{})
@@ -56,8 +65,9 @@ def training_forward(trainer):
         return
     model = getattr(trainer.transformer, 'module', trainer.transformer)
     validate(config,len(model.layers))
-    if getattr(model,'_residual_unet_spec',None) or getattr(trainer,'blocks_to_swap',0):
-        raise ValueError('MOSS token routing/stochastic depth requires native resident joint blocks')
+    validate_topology(config,getattr(model,'_residual_unet_spec',None))
+    if getattr(trainer,'blocks_to_swap',0):
+        raise ValueError('MOSS training depth transforms require resident joint blocks')
     route = config.get('tread_enable',D['tread_enable'])
     ratio = config.get('tread_drop_ratio',D['tread_drop_ratio']) if route else 0
     start = config.get('tread_start_block',D['tread_start_block']) if route else 0
@@ -108,6 +118,23 @@ def partition_context(state):
     token=_ACTIVE.set(state)
     try:yield
     finally:_ACTIVE.reset(token)
+
+
+def unet_state(model,height,width,device):
+    state=_ACTIVE.get()
+    if state is None or state['model'] is not model or not training_body_active(model):return None
+    if state['end'] or state['folded'] is not None:
+        raise ValueError('MOSS U-Net depth execution supports stochastic depth only')
+    if state['drop'] is None:prepare_decisions(state,len(model.layers),height*width,device)
+    return state
+
+
+def unet_recipe(config,model):
+    spec=getattr(model,'_residual_unet_spec',None)
+    if spec is None or not config.get('block_skip_rate',D['block_skip_rate']):return None
+    return dict(format='moss-unet-stochastic-v1',topology=spec,
+        mask='shared-batch-per-block-index-across-resolution-and-teacher-replay',
+        replay='captured-before-body-checkpoints')
 
 
 def run(model, value, rope, modulation, height, width, *, sample, skip_layers, layer_kwargs):

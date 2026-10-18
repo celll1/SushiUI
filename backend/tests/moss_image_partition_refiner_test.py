@@ -111,7 +111,7 @@ def test_actual_refiner_partition_pending_gradients_and_optimizer_continuation(t
 
 @pytest.mark.parametrize('aligned',[False,True])
 @pytest.mark.parametrize('mode',['joint','refiner_only','base_only'])
-def test_actual_qwen_ema_preview_generation_and_mode_continuation(tmp_path,aligned,mode):
+def test_actual_qwen_ema_preview_generation_and_mode_continuation(tmp_path,aligned,mode,*,extra=None):
     import shutil
     from moss_image_frozen_caption_relora_test import source
     from moss_image_codec_partition_test import aligned_source
@@ -125,6 +125,7 @@ def test_actual_qwen_ema_preview_generation_and_mode_continuation(tmp_path,align
     common=dict(OPTIONS,latent_refiner='attach',latent_refiner_width=6,bundle_vae=True,
         use_ema=True,ema_decay=.7,ema_update_every=2,latent_refiner_training_mode='joint',
         full_finetune_dequantize_int8_base=mode=='joint')
+    common.update(extra or {})
     items=data(tmp_path)
     initial=training_owner(tmp_path,tmp_path/'initial'/'run','full',text=True,model_path=path,extra=common)
     shared_train(initial,items,total_steps=2,save_every_n_steps=2,base_resolutions=[128],text_encoding_mode='onthefly_gpu')

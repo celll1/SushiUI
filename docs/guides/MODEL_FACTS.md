@@ -3496,3 +3496,9 @@ MOSS Full local refiners compose with native flat TREAD, stochastic depth and
 folded BlockSkip in all three update modes, full-frame or partitioned. Evaluated
 frozen DiT execution in refiner_only retains the training plan; inference does
 not install one. See [the refiner/depth CPU audit](../audits/MOSS_IMAGE_REFINER_DEPTH_2026_10.md).
+
+MOSS residual/gated/parent/hybrid U-Nets support resident stochastic depth on
+native block indices across fine/coarse grids and teacher/encoder replay.
+Full/LoRA/FP32 ReLoRA, complete-coverage partitions, Full refiners and paired
+codecs have CPU acceptance. U-Net TREAD/folded BlockSkip remain refused. See
+[the CPU audit](../audits/MOSS_IMAGE_UNET_STOCHASTIC_2026_10.md).

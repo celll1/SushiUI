@@ -61,3 +61,5 @@ no defaults changed. The option inventory remains 406 top-level defaults / 446
 rows; pending option cross-products are not promoted by these results.
 
 Follow-up: Full local refiners now compose with native flat depth plans in all update modes; see [the refiner/depth audit](MOSS_IMAGE_REFINER_DEPTH_2026_10.md). Earlier results above retain their original acceptance scope.
+
+Follow-up: resident U-Net stochastic depth is now supported, including Full refiner modes; see [the CPU audit](MOSS_IMAGE_UNET_STOCHASTIC_2026_10.md). U-Net TREAD/folded BlockSkip remain required work; preceding counts retain their original scope.

@@ -315,7 +315,9 @@ def test_partition_depth_keeps_unet_refusal_and_accepts_flat_refiner(kind):
     from core.models.moss_image.partition import validate
     from core.models.moss_image.local_refiner import validate_options
     value=model(False)
-    with pytest.raises(ValueError,match='native topology'):validate(training_options(kind),depth=4,source=topology(value,'residual'))
+    if kind=='stochastic':validate(training_options(kind),depth=4,source=topology(value,'residual'))
+    else:
+        with pytest.raises(ValueError,match='native topology'):validate(training_options(kind),depth=4,source=topology(value,'residual'))
     validate_options(dict(training_options(kind),training_method='full_finetune',latent_refiner='attach',bundle_vae=True))
 
 
@@ -343,6 +345,7 @@ def test_scheduled_png_preview_is_native_and_preserves_training_rng(tmp_path,mon
 @pytest.mark.parametrize('kind',['tread','stochastic','combined','folded'])
 def test_fresh_preserve_nd_depth_swap_refuses_before_weights(kind):
     from core.models.moss_image.training_options import preflight_training
-    with pytest.raises(ValueError,match='target_native codec policy'):
-        preflight_training(dict(training_options(kind),vae_swap_source='file:must-not-load.safetensors',
-            vae_swap_token_policy='preserve_nd'),method='full_finetune')
+    config=dict(training_options(kind),vae_swap_source='file:must-not-load.safetensors',vae_swap_token_policy='preserve_nd')
+    if kind=='stochastic':preflight_training(config,method='full_finetune')
+    else:
+        with pytest.raises(ValueError,match='target_native codec policy'):preflight_training(config,method='full_finetune')

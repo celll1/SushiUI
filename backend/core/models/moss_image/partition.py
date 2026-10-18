@@ -130,8 +130,9 @@ def validate(config,*,depth=None,source=None):
     spec=None if mode=='off' or flatten else source if requested is None else requested
     if spec is None and mode=='configure' and not flatten:raise ValueError('MOSS partition configure requires an explicit U-Net spec')
     validate_topology(spec)
-    from .training_depth import validate as validate_depth
-    if validate_depth(config,depth) and spec is not None:raise ValueError('MOSS partition depth transforms require native topology')
+    from .training_depth import validate as validate_depth,validate_topology as validate_depth_topology
+    validate_depth(config,depth)
+    validate_depth_topology(config,spec)
 
 
 def recipe(config,model=None):

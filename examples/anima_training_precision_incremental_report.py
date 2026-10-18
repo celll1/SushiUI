@@ -49,13 +49,15 @@ def main():
     font=ImageFont.truetype('C:/Windows/Fonts/arial.ttf',18)
     small=ImageFont.truetype('C:/Windows/Fonts/arial.ttf',16)
     original=data.get('model_profile')=='original_anima'
+    partial_note=(f' / PARTIAL: training stopped at logged update{data["updates_completed"]}; shown images at update{updates}'
+                  if data.get('pause_control_failed') else ' / PREVIEW: training continues' if preview else '')
     lr=('Body/native IO LR7.5e-7 / adapter2e-7; no bridge or fresh swap IO' if original else
         'LR body/bridge7.5e-7 / fresh IO7.5e-6 / adapter2e-7')
     baseline_note='Matched original-Anima baseline' if original else 'Prior matched global-clip1 trial'
     common=[
         f'{data["architecture"]}; U-Net, SDXL-like and refiner OFF',
         f'{data["vae"]}; diffusion latent {data["latent"]}; image1024x1024',
-        f'{data.get("source_label","run184 step129000")} -> {updates} one-image updates'+(' / PREVIEW: training continues' if preview else ''),
+        f'{data.get("source_label","run184 step129000")} -> {updates} one-image updates'+partial_note,
         lr+'; warmup200; per-param clip8 + global1; fresh AdamW',
         'Common evaluation: FP32 stored weights, BF16 DiT; FP32 state/CFG/Euler/full-canvas frozen VAE; SDPA; TF32 OFF; PNG',
         f"Current TRAINING: weight={precision['weight']} / compute={precision['compute']} / moments={precision['optimizer_state_bits']}bit / SR={precision['stochastic_rounding']}",
@@ -146,6 +148,8 @@ def main():
             'Common evaluation: BF16 DiT; FP32 state/CFG/Euler/full-canvas VAE; SDPA; TF32 OFF; PNG',
             'Different starting checkpoints, VAE coordinates and N: this comparison does not isolate N or bridge alone.',
         ]
+        if data.get('pause_control_failed'):
+            common.append(f'Native training ended at logged update{data["updates_completed"]} without saved weights; native images shown here are update{updates}.')
         rows=[]
         for seed,cfg in ((611809507,1),(918273645,1),(611809507,3.5)):
             stem=f'u{updates:05d}_t2i_seed{seed}_cfg{cfg:g}.png'

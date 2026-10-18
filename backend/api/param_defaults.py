@@ -3220,6 +3220,7 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     "vae_swap_source": "",
     # Auto selects the architecture's paired codec calibration.
     "vae_swap_new_channel_init": "auto",
+    "vae_swap_channel_policy": "auto",
     "vae_swap_token_policy": "preserve_nd",
     "vae_swap_calibration_samples": 32,
     "vae_swap_calibration_resolution": 256,

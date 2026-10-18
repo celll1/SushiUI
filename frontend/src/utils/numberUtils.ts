@@ -34,7 +34,7 @@ export function fixFloatingPointParams<T extends Record<string, any>>(params: T)
   // Round each float parameter to 2 decimal places
   floatParams.forEach(key => {
     if (key in fixed && typeof fixed[key] === 'number') {
-      fixed[key] = roundFloat(fixed[key], 2);
+      Object.assign(fixed, { [key]: roundFloat(fixed[key], 2) });
     }
   });
   

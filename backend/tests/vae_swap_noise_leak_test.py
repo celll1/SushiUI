@@ -282,7 +282,8 @@ def test_real_anima_output_and_global_input_depend_only_on_current_state(partiti
         assert not torch.cuda.is_initialized()
 
 
-def test_real_anima_partition_tile_uses_the_cropped_full_canvas_estimate():
+@pytest.mark.parametrize('channel_layout', ['legacy', 'target'])
+def test_real_anima_partition_tile_uses_the_cropped_full_canvas_estimate(channel_layout):
     from unittest.mock import patch
     with patch.object(torch.cuda, "get_device_capability", return_value=(8, 9)), \
          patch.object(torch.cuda, "_lazy_init", return_value=None), \
@@ -295,17 +296,21 @@ def test_real_anima_partition_tile_uses_the_cropped_full_canvas_estimate():
             use_adaln_lora=True, adaln_lora_dim=8, use_llm_adapter=False)
         pair = _estimated_pair(2, 4)
         model.add_module("vae_latent_bridge", pair)
+        if channel_layout == 'target':
+            from core.models.anima.target_channel_io import fuse
+            pair=fuse(model,pair)
         full = torch.randn(2, 4, 1, 16, 24)
         box, sigma = PartitionBox(2, 3, 6, 9), torch.tensor([.3, .9])
         crop = (..., slice(4, 12), slice(6, 18))
         expected = pair.noise_prior.estimate(full, sigma)[crop].squeeze(2)
         assert not torch.allclose(expected, pair.noise_prior.estimate(full[crop].squeeze(2), sigma))
         seen = []
-        for name in ("flow_state", "flow_velocity"):
+        for name in (("estimate",) if channel_layout == 'target' else ("flow_state", "flow_velocity")):
             original = getattr(pair, name)
             def spy(*args, _original=original, **kw):
-                seen.append(kw["estimate"])
-                return _original(*args, **kw)
+                result=_original(*args, **kw)
+                seen.append(result if channel_layout == 'target' else kw["estimate"])
+                return result
             setattr(pair, name, spy)
         x_t = full[crop]
         model(x_t, sigma, torch.randn(2, 3, 12), padding_mask=torch.zeros(2, 1, 8, 12),

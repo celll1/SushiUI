@@ -374,6 +374,7 @@ def install(model, spec, architecture):
         expanded = resize_tokens(image, h, w, fh, fw, groups=groups)
         expanded = expanded+(fine-resize_tokens(coarse, h, w, fh, fw, groups=groups)).to(expanded)
         expanded = torch.cat((expanded, extra), 1) if module.image_first else torch.cat((extra, expanded), 1)
+        head['linear_features'] = expanded
         return (expanded, *args[1:])
 
     def finish_head(layer, args, output):
@@ -383,14 +384,8 @@ def install(model, spec, architecture):
         if state['head'] is None:
             return output
         head = state['head']
-        extras = head['extras']
-        if module.image_first:
-            image, extra = output[:, :output.shape[1]-extras], output[:, output.shape[1]-extras:]
-        else:
-            extra, image = output[:, :extras], output[:, extras:]
-        image = module.readout(image, head)
-        output = torch.cat((image, extra), 1) if module.image_first else torch.cat((extra, image), 1)
-        output = output.reshape(*head['original_shape'][:-1], output.shape[-1])
+        output = _finish_head(module, output, head)
+        state['readout'] = head
         state['head'] = None
         return output
 
@@ -400,6 +395,29 @@ def install(model, spec, architecture):
         model.register_forward_hook(finish, with_kwargs=True, always_call=True),
         incoming.register_forward_pre_hook(capture), outgoing.register_forward_pre_hook(prepare_head),
         outgoing.register_forward_hook(finish_head)]
+
+
+def _finish_head(module, output, head):
+    extras = head['extras']
+    if module.image_first:
+        image, extra = output[:, :output.shape[1]-extras], output[:, output.shape[1]-extras:]
+    else:
+        extra, image = output[:, :extras], output[:, extras:]
+    image = module.readout(image, head)
+    output = torch.cat((image, extra), 1) if module.image_first else torch.cat((extra, image), 1)
+    return output.reshape(*head['original_shape'][:-1], output.shape[-1])
+
+
+def project_spatial_head(owner, hidden, weight, unpack):
+    """Apply every spatial head to the same fine features and phase readout."""
+    module = getattr(owner, NAME, None)
+    if not isinstance(module, ParentTokenIO):
+        return unpack(F.linear(hidden.to(weight), weight))
+    head = _state(module).get('readout')
+    if head is None:
+        raise ValueError('Spatial target readout requires the completed native parent head')
+    output = F.linear(head['linear_features'].to(weight), weight)
+    return unpack(_finish_head(module, output, head))
 
 
 def begin_stream(model, hidden, height, width, prefix, *, groups=1):

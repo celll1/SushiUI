@@ -60,7 +60,7 @@ export interface MetricSeriesPickerProps {
 }
 
 export default function MetricSeriesPicker({
-  inventory, selected, onChange, blocked, axisTag, collapsed, onCollapsedChange, canSwap, onSwap,
+  inventory, selected, onChange, addable, blocked, axisTag, collapsed, onCollapsedChange, canSwap, onSwap,
 }: MetricSeriesPickerProps) {
   const groups = FAMILY_ORDER
     .map((f) => ({ family: f, items: inventory.filter((d) => d.family === f) }))

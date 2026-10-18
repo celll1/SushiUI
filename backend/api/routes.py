@@ -16192,6 +16192,7 @@ class TrainingRunCreateRequest(BaseModel):
     # read-only alias kept so an existing run's config still loads.
     vae_swap_source: str = TRAINING_DEFAULTS["vae_swap_source"]
     vae_swap_token_policy: Literal["preserve_nd", "target_native"] = TRAINING_DEFAULTS["vae_swap_token_policy"]
+    vae_swap_channel_policy: Literal["auto", "target", "legacy"] = TRAINING_DEFAULTS["vae_swap_channel_policy"]
     vae_swap_new_channel_init: Literal["auto", "zero", "paired_spatial", "paired_temporal"] = TRAINING_DEFAULTS[
         "vae_swap_new_channel_init"
     ]

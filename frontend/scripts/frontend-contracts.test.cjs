@@ -1,0 +1,203 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const fs = require('node:fs');
+const path = require('node:path');
+const Module = require('node:module');
+const ts = require('typescript');
+
+const sourceRoot = path.resolve(__dirname, '../src');
+function load(relative, stubs = {}, expose = '') {
+  const filename = path.resolve(sourceRoot, relative);
+  const source = fs.readFileSync(filename, 'utf8');
+  const compiled = ts.transpileModule(source, { compilerOptions: {
+    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX,
+  } }).outputText;
+  const instance = new Module(filename, module);
+  instance.filename = filename;
+  instance.paths = Module._nodeModulePaths(path.dirname(filename));
+  const original = instance.require.bind(instance);
+  instance.require = id => {
+    if (Object.hasOwn(stubs, id)) return stubs[id];
+    if (id.startsWith('.')) {
+      const resolved = path.resolve(path.dirname(filename), id);
+      if (fs.existsSync(`${resolved}.ts`)) return load(path.relative(sourceRoot, `${resolved}.ts`), stubs);
+    }
+    return original(id);
+  };
+  instance._compile(compiled + (expose ? `\nexports.helpers = { ${expose} };` : ''), filename);
+  return instance.exports;
+}
+
+// Exercise the component's handlers with persistent hook slots and parent commits.
+function numberInput(initial) {
+  let props = { ...initial };
+  const slots = [];
+  let cursor = 0;
+  let effects = [];
+  const commits = [];
+  const react = {
+    useState(initialValue) {
+      const slot = cursor++;
+      if (!(slot in slots)) slots[slot] = initialValue;
+      return [slots[slot], value => { slots[slot] = typeof value === 'function' ? value(slots[slot]) : value; }];
+    },
+    useRef(value) { const slot = cursor++; return slots[slot] ??= { current: value }; },
+    useEffect(effect, deps) {
+      const slot = cursor++;
+      if (!slots[slot] || deps.some((value, i) => value !== slots[slot][i])) effects.push(effect);
+      slots[slot] = deps;
+    },
+  };
+  const component = load('components/common/NumberInput.tsx', {
+    react, '@/lib/utils': { cn: (...values) => values.filter(Boolean).join(' ') },
+  }).default;
+  return {
+    commits,
+    render() {
+      cursor = 0; effects = [];
+      const element = component({ ...props, onCommit(value) { commits.push(value); props.value = value; } });
+      effects.forEach(effect => effect());
+      return element.props;
+    },
+  };
+}
+
+test('unset numeric input stays blank and does not commit NaN or an invented default', () => {
+  for (const value of [undefined, null]) {
+    const input = numberInput({ value });
+    assert.equal(input.render().value, '');
+    input.render().onBlur();
+    assert.deepEqual(input.commits, []);
+  }
+});
+
+test('numeric drafts preserve editing, integer rounding and explicit zero', () => {
+  const input = numberInput({ value: undefined });
+  input.render().onFocus();
+  input.render().onChange({ target: { value: '12.6' } });
+  assert.equal(input.render().value, '12.6');
+  input.render().onBlur();
+  assert.equal(input.render().value, '13');
+  input.render().onChange({ target: { value: '0' } });
+  assert.equal(input.commits.at(-1), 0);
+});
+
+test('clearing a committed value reverts on blur and explicit defaults still apply', () => {
+  const input = numberInput({ value: 5 });
+  input.render().onFocus();
+  input.render().onChange({ target: { value: '' } });
+  input.render().onBlur();
+  assert.equal(input.render().value, '5');
+  const withDefault = numberInput({ value: undefined, defaultValue: 7 });
+  withDefault.render().onBlur();
+  assert.deepEqual(withDefault.commits, [7]);
+});
+
+test('numeric snapping remains bounded after rounding', () => {
+  const input = numberInput({ value: 64, snap: 64, min: 10, max: 200 });
+  input.render().onChange({ target: { value: '31.4' } });
+  assert.equal(input.commits.at(-1), 10);
+  input.render().onChange({ target: { value: '500' } });
+  assert.equal(input.commits.at(-1), 200);
+});
+
+test('unset slider wheel input is ignored; range-origin values and bounds are respected', () => {
+  const Slider = load('components/common/Slider.tsx').default;
+  const values = [];
+  const render = value => Slider({ value, min: 0, max: 10, onChange: event => values.push(event.target.value) });
+  const range = render(undefined).props.children[1].props.children[0];
+  const wheel = valueAsNumber => ({ deltaY: -1, currentTarget: { valueAsNumber }, preventDefault() {}, stopPropagation() {} });
+  range.props.onWheel(wheel(NaN));
+  assert.deepEqual(values, []);
+  range.props.onWheel(wheel(4));
+  render(10).props.children[1].props.children[0].props.onWheel(wheel(10));
+  assert.deepEqual(values, ['5', '10']);
+});
+
+test('bounds use served defaults and user limits without inventing a missing value', () => {
+  const { resolveBound } = load('utils/paramBounds.ts');
+  assert.equal(resolveBound('width', null, null, undefined), undefined);
+  assert.equal(resolveBound('width', null, null, 0), 0);
+  const registry = { width: { builtin: 2048 } };
+  assert.equal(resolveBound('width', registry, { width: 4096 }, 512), 4096);
+  assert.equal(resolveBound('width', registry, { width: 4096 }, 512, 1024), 1024);
+  assert.equal(resolveBound('width', registry, null, 8192), 8192);
+});
+
+test('tag caches preserve legacy entries and reject incompatible alias payloads', () => {
+  const { restoreTagIndex, restoreAliasIndex } = load('utils/tagSuggestions.ts', {}, 'restoreTagIndex, restoreAliasIndex').helpers;
+  const restored = restoreTagIndex([['ca', [{ tag: 'CAT', count: 8 }]]]);
+  assert.deepEqual(restored.get('ca'), [{ tag: 'CAT', normalizedTag: 'cat', count: 8 }]);
+  assert.equal(restoreTagIndex([['cat', { originalTag: 'cat', displayName: '猫' }]]), null);
+  assert.equal(restoreAliasIndex([['ca', [{ tag: 'cat', count: 8 }]]]), null);
+  assert.deepEqual(restoreAliasIndex([['ねこ', { originalTag: 'cat', displayName: '猫' }]]).get('ねこ'),
+    { originalTag: 'cat', displayName: '猫' });
+});
+
+test('H3 manifests validate every count before restoring reference slots', async () => {
+  const old = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  let raw;
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: () => raw } });
+  try {
+    const { restoreH3References } = load('utils/h3ReferenceStorage.ts', {
+      '@/utils/mediaInputStorage': { loadMediaInput: async key => ({ name: key }), saveMediaInput() {}, deleteMediaInput() {} },
+    });
+    const valid = { version: 1, imageCount: 1, videoCount: 0, videoAudioCount: 0, audioCount: 0, referenceImageSize: 'match' };
+    raw = JSON.stringify(valid);
+    assert.equal((await restoreH3References('probe')).references.images.length, 1);
+    for (const value of [undefined, -1, 0.5, '1', 1e30]) {
+      raw = JSON.stringify({ ...valid, imageCount: value });
+      assert.equal(await restoreH3References('probe'), null);
+    }
+  } finally {
+    if (old) Object.defineProperty(globalThis, 'localStorage', old);
+    else delete globalThis.localStorage;
+  }
+});
+
+test('metric bulk selection delegates to the supplied scale-group policy', () => {
+  const Picker = load('components/training/MetricSeriesPicker.tsx').default;
+  const inventory = [{ key: 'loss', family: 'loss' }, { key: 'other-loss', family: 'loss' }];
+  let selected;
+  const tree = Picker({ inventory, selected: new Set(), onChange: value => { selected = value; },
+    addable: (_, items) => new Set(items.filter(item => item.key === 'loss').map(item => item.key)),
+    blocked: new Map(), axisTag: () => 'L', collapsed: new Set(), onCollapsedChange() {}, canSwap: false, onSwap() {} });
+  const allButton = tree.props.children[0].props.children[0];
+  allButton.props.onClick();
+  assert.deepEqual([...selected], ['loss']);
+});
+
+test('affine mask validation checks adjacent masks after narrowing the keyframe array', () => {
+  const { validateVideoMaskManifest } = load('utils/videoMaskTimeline.ts');
+  const result = validateVideoMaskManifest({ keyframes: [
+    { id: 'a', frame: 0, maskId: 'first', interpolationToNext: 'affine' },
+    { id: 'b', frame: 5, maskId: 'second', interpolationToNext: 'hold' },
+  ] });
+  assert(result.errors.some(error => error.includes('affine requires the same maskId')));
+});
+
+test('temporary-image reference detection always returns a boolean and preserves empty-value guards', () => {
+  const { isTempImageRef } = load('utils/tempImageStorage.ts', { './api': {} });
+  for (const value of ['', undefined, null, 'https://example.invalid/image.png']) assert.equal(isTempImageRef(value), false);
+  assert.equal(isTempImageRef('temp_img://sample.png'), true);
+});
+
+test('progress SSE remains dynamic, forwards events and closes its socket on cancellation', async () => {
+  const { EventEmitter } = require('node:events');
+  const sockets = [];
+  class Socket extends EventEmitter {
+    constructor(url) { super(); this.url = url; this.closed = false; sockets.push(this); }
+    close() { this.closed = true; this.emit('close', 1000, Buffer.from('fixture')); }
+  }
+  const route = load('app/api/progress/route.ts', { ws: { default: Socket } });
+  assert.equal(route.dynamic, 'force-dynamic');
+  assert.equal(sockets.length, 0);
+  const response = await route.GET({});
+  const reader = response.body.getReader();
+  sockets[0].emit('open');
+  assert.match(new TextDecoder().decode((await reader.read()).value), /"type":"connected"/);
+  sockets[0].emit('message', Buffer.from('{"type":"progress","step":4}'));
+  assert.match(new TextDecoder().decode((await reader.read()).value), /"step":4/);
+  await reader.cancel();
+  assert.equal(sockets[0].closed, true);
+});

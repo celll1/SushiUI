@@ -366,21 +366,24 @@ class VideoRopePosition3DEmb(VideoPositionEmb):
         top, left = spatial_origin
         if any(type(value) is not int or value < 0 for value in (top, left)):
             raise ValueError("Anima RoPE spatial origins must be nonnegative integers")
-        if top + H > self.max_h or left + W > self.max_w:
-            raise ValueError("Anima RoPE region exceeds the native position range")
-        half_emb_h = torch.outer(self.seq[top:top+H], h_spatial_freqs)
-        half_emb_w = torch.outer(self.seq[left:left+W], w_spatial_freqs)
+        positions = self.seq
+        extent = max(T, top + H, left + W)
+        if extent > positions.numel():
+            # The analytic RoPE has no learned table boundary; wide buckets exceed this cache.
+            positions = torch.arange(extent, device=positions.device, dtype=torch.float32)
+        half_emb_h = torch.outer(positions[top:top+H], h_spatial_freqs)
+        half_emb_w = torch.outer(positions[left:left+W], w_spatial_freqs)
 
         if self.enable_fps_modulation:
             uniform_fps = (fps is None) or (fps.min() == fps.max())
             assert uniform_fps or B == 1 or T == 1
             if fps is None:
                 assert T == 1
-                half_emb_t = torch.outer(self.seq[:T], temporal_freqs)
+                half_emb_t = torch.outer(positions[:T], temporal_freqs)
             else:
-                half_emb_t = torch.outer(self.seq[:T] / fps[:1] * self.base_fps, temporal_freqs)
+                half_emb_t = torch.outer(positions[:T] / fps[:1] * self.base_fps, temporal_freqs)
         else:
-            half_emb_t = torch.outer(self.seq[:T], temporal_freqs)
+            half_emb_t = torch.outer(positions[:T], temporal_freqs)
 
         em_T_H_W_D = torch.cat(
             [
@@ -544,7 +547,7 @@ class FinalLayer(nn.Module):
             torch.nn.init.zeros_(self.adaln_modulation[1].weight)
         self.layer_norm.reset_parameters()
 
-    def forward(self, x_B_T_H_W_D, emb_B_T_D, adaln_lora_B_T_3D=None, use_fp32=False):
+    def forward(self, x_B_T_H_W_D, emb_B_T_D, adaln_lora_B_T_3D=None, use_fp32=False, return_features=False):
         with torch.autocast(device_type=x_B_T_H_W_D.device.type, dtype=torch.float32, enabled=use_fp32):
             if self.use_adaln_lora:
                 assert adaln_lora_B_T_3D is not None
@@ -556,7 +559,8 @@ class FinalLayer(nn.Module):
         shift_B_T_1_1_D = rearrange(shift_B_T_D, "b t d -> b t 1 1 d")
         scale_B_T_1_1_D = rearrange(scale_B_T_D, "b t d -> b t 1 1 d")
         x_B_T_H_W_D = self.layer_norm(x_B_T_H_W_D) * (1 + scale_B_T_1_1_D) + shift_B_T_1_1_D
-        return self.linear(x_B_T_H_W_D)
+        result = self.linear(x_B_T_H_W_D)
+        return (result, x_B_T_H_W_D) if return_features else result
 
 
 # ----- DiT Block -----
@@ -1218,8 +1222,9 @@ class Anima(nn.Module):
             kwargs["t_extrapolation_ratio"] = self.extra_t_extrapolation_ratio
             self.extra_pos_embedder = LearnablePosEmbAxis(**kwargs)
 
-    def prepare_embedded_sequence(self, x_B_C_T_H_W, fps=None, padding_mask=None):
+    def prepare_embedded_sequence(self, x_B_C_T_H_W, fps=None, padding_mask=None, *, sigma=None, estimate=None):
         from torchvision import transforms
+        native_state = x_B_C_T_H_W
         if self.concat_padding_mask:
             padding_mask = transforms.functional.resize(
                 padding_mask, list(x_B_C_T_H_W.shape[-2:]),
@@ -1229,6 +1234,9 @@ class Anima(nn.Module):
                 [x_B_C_T_H_W, padding_mask.unsqueeze(1).repeat(1, 1, x_B_C_T_H_W.shape[2], 1, 1)], dim=1,
             )
         x_B_T_H_W_D = self.x_embedder(x_B_C_T_H_W)
+        pair = getattr(self, 'vae_latent_bridge', None)
+        if getattr(pair, 'declaration', {}).get('channel_io') == 'target_channels_v1':
+            x_B_T_H_W_D = x_B_T_H_W_D + pair.embed(native_state, sigma, estimate).to(x_B_T_H_W_D)
 
         if self.extra_per_block_abs_pos_emb:
             extra_pos_emb = self.extra_pos_embedder(x_B_T_H_W_D, fps=fps)
@@ -1352,6 +1360,10 @@ class Anima(nn.Module):
         from .vae_alignment import map_image, partition_noise_estimate
         external_x_t = x_B_C_T_H_W
         tile_estimate = partition_noise_estimate(self, partition_full_latents, partition_box, timesteps_B_T)
+        boundary = getattr(self, 'vae_latent_bridge', None)
+        if (getattr(boundary, 'declaration', {}).get('channel_io') == 'target_channels_v1'
+                and hasattr(boundary, 'noise_prior') and tile_estimate is None):
+            tile_estimate = boundary.noise_prior.estimate(external_x_t, timesteps_B_T.reshape(-1))
         x_B_C_T_H_W=map_image(self,x_B_C_T_H_W,sigma=timesteps_B_T,noise=alignment_noise,
                               estimate=tile_estimate)
         global_adapter = getattr(self, "anima_partition_global_adapter", None)
@@ -1375,6 +1387,7 @@ class Anima(nn.Module):
 
         x_B_T_H_W_D, rope_emb_L_1_1_D, extra_pos_emb = self.prepare_embedded_sequence(
             x_B_C_T_H_W, fps=fps, padding_mask=padding_mask,
+            sigma=timesteps_B_T, estimate=tile_estimate,
         )
         if partition_box is not None:
             if self.pos_emb_cls != "rope3d" or self.extra_per_block_abs_pos_emb:
@@ -1382,7 +1395,11 @@ class Anima(nn.Module):
             from .partition import region_rotary
             rope_emb_L_1_1_D = region_rotary(self.pos_embedder, x_B_T_H_W_D, partition_box, fps=fps)
         if global_adapter is not None:
-            residual = global_adapter(global_source, partition_box)
+            if getattr(global_adapter, 'channel_io', None) == 'target_channels_v1':
+                global_estimate = boundary.estimate(partition_full_latents[:,:,0], timesteps_B_T)
+                residual = global_adapter(global_source, partition_box, sigma=timesteps_B_T, noise_estimate=global_estimate)
+            else:
+                residual = global_adapter(global_source, partition_box)
             if residual.shape != x_B_T_H_W_D.shape:
                 raise ValueError("Anima global residual does not match the tile patch embeddings")
             x_B_T_H_W_D = x_B_T_H_W_D + residual.to(x_B_T_H_W_D)
@@ -1617,11 +1634,22 @@ class Anima(nn.Module):
                         x_B_T_H_W_D, "b (t h w) d -> b t h w d", t=T, h=H, w=W,
                     )
 
+        direct_pair = getattr(self, 'vae_latent_bridge', None)
+        direct = getattr(direct_pair, 'declaration', {}).get('channel_io') == 'target_channels_v1'
         x_B_T_H_W_O = self.final_layer(
             x_B_T_H_W_D, t_embedding_B_T_D,
             adaln_lora_B_T_3D=adaln_lora_B_T_3D, use_fp32=use_fp32,
+            **({'return_features': True} if direct else {}),
         )
-        prediction = map_image(self,self.unpatchify(x_B_T_H_W_O),output=True,noise=alignment_noise,
+        if direct:
+            x_B_T_H_W_O, head_features = x_B_T_H_W_O
+            from core.rewiring.parent_grid import project_spatial_head
+            native_output = direct_pair.readout(self.unpatchify(x_B_T_H_W_O), head_features,
+                self.unpatchify, x_t=external_x_t, sigma=timesteps_B_T, estimate=tile_estimate,
+                project=lambda weight:project_spatial_head(self,head_features,weight,self.unpatchify))
+        else:
+            native_output = self.unpatchify(x_B_T_H_W_O)
+        prediction = map_image(self,native_output,output=True,noise=alignment_noise,
                                x_t=external_x_t,sigma=timesteps_B_T,estimate=tile_estimate)
         if getattr(self, 'latent_detail_refiner', None) is not None:
             from .token_lift import refiner_context

@@ -117,7 +117,7 @@ def process_caption(
 
         for token in token_list:
             tag_group = tag_manager.get_tag_group(token)
-            if tag_group:
+            if tag_group in category_order:
                 if tag_group not in categorized:
                     categorized[tag_group] = []
                 categorized[tag_group].append(token)
@@ -239,6 +239,7 @@ def process_caption(
                 exclude_person_count=exclude_person_count_from_shuffle,
                 shuffle_together=shuffle_groups_together,
                 rng=rng,
+                category_order=category_order,
             )
         else:
             # Simple shuffle (all tokens)
@@ -419,87 +420,12 @@ def process_caption_with_tag_data(
         tags_to_shuffle = tags_with_categories[shuffle_keep_first_n:]
 
         if shuffle_tag_groups and len(shuffle_tag_groups) > 0:
-            # Category-aware shuffle
-            shuffle_tag_groups_set = set(shuffle_tag_groups)  # For O(1) lookup
-            groups_dict = {group: [] for group in shuffle_tag_groups}
-            person_count_tags = []  # Person count tags (1girl, 2boys, etc.)
-            non_shuffled_tags = []  # Tags not in shuffle_tag_groups (preserve category order)
-
-            for tag, category in tags_to_shuffle:
-                # Exclude person count tags if enabled (will be placed at the start of General group)
-                if exclude_person_count_from_shuffle and category == "General" and _is_person_count_tag(tag):
-                    person_count_tags.append((tag, category))
-                elif category in shuffle_tag_groups_set:
-                    groups_dict[category].append((tag, category))
-                else:
-                    # Non-shuffled tags: preserve category order
-                    non_shuffled_tags.append((tag, category))
-
-            # Shuffle within each group
-            for group in groups_dict:
-                shuffle_rng.shuffle(groups_dict[group])
-
-            # Rebuild tags in category_order (if available) or original order
-            shuffled_tags = []
-            if shuffle_groups_together:
-                # Shuffle all selected groups together
-                all_group_tags = []
-                for group_tags in groups_dict.values():
-                    all_group_tags.extend(group_tags)
-                shuffle_rng.shuffle(all_group_tags)
-                shuffled_tags.extend(all_group_tags)
-                # Append non-shuffled tags at the end
-                shuffled_tags.extend(non_shuffled_tags)
-            else:
-                # Preserve category order: iterate through all tags and insert in correct position
-                # Use category_order if available, otherwise use original tag order
-                category_order = caption_config.get("category_order", None)
-
-                if category_order:
-                    # Rebuild in category_order
-                    for category in category_order:
-                        # Insert person count tags before General group tags
-                        if category == "General" and person_count_tags:
-                            shuffle_rng.shuffle(person_count_tags)
-                            shuffled_tags.extend(person_count_tags)
-                            person_count_tags = []  # Clear to avoid duplicates
-
-                        if category in groups_dict:
-                            shuffled_tags.extend(groups_dict[category])
-
-                        category_non_shuffled = [t for t in non_shuffled_tags if t[1] == category]
-                        shuffled_tags.extend(category_non_shuffled)
-
-                    # If General was not in category_order, append person count tags at the end
-                    if person_count_tags:
-                        shuffle_rng.shuffle(person_count_tags)
-                        shuffled_tags.extend(person_count_tags)
-
-                    # Add any remaining non-shuffled tags (categories not in category_order)
-                    categorized_categories = set(category_order)
-                    remaining_non_shuffled = [t for t in non_shuffled_tags if t[1] not in categorized_categories]
-                    shuffled_tags.extend(remaining_non_shuffled)
-                else:
-                    # No category_order: fallback to original behavior (may break category order)
-                    # Insert person count tags at the start of General group
-                    person_count_inserted = False
-                    for group in shuffle_tag_groups:
-                        if group == "General" and person_count_tags and not person_count_inserted:
-                            shuffle_rng.shuffle(person_count_tags)
-                            shuffled_tags.extend(person_count_tags)
-                            person_count_inserted = True
-
-                        shuffled_tags.extend(groups_dict[group])
-
-                    # Append person count tags at the end if not inserted
-                    if person_count_tags:
-                        shuffle_rng.shuffle(person_count_tags)
-                        shuffled_tags.extend(person_count_tags)
-
-                    # Append non-shuffled tags
-                    shuffled_tags.extend(non_shuffled_tags)
-
-            tags_with_categories = kept_tags + shuffled_tags
+            from core.training.tag_group_utils import shuffle_categorized_tags
+            tags_with_categories = shuffle_categorized_tags(
+                tags_with_categories, shuffle_tag_groups, shuffle_keep_first_n,
+                exclude_person_count_from_shuffle, shuffle_groups_together,
+                shuffle_rng, category_order,
+            )
         else:
             # Simple shuffle
             shuffle_rng.shuffle(tags_to_shuffle)

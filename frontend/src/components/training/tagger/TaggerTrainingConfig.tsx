@@ -1176,7 +1176,7 @@ export default function TaggerTrainingConfig({
                   Cap on posts fetched per single Danbooru search (page 1). Per <strong>resolved tag</strong>
                   when Query Expand is on (wildcards are expanded at resolution, then each tag is searched
                   individually); per <strong>query string</strong> (whole wildcard) when off. The per-mode
-                  "Posts/tag/epoch" caps below are the cumulative per-tag limit across an epoch — effective
+                  &quot;Posts/tag/epoch&quot; caps below are the cumulative per-tag limit across an epoch — effective
                   per-tag ≈ min of the two.
                 </span>
               </div>

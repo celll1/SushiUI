@@ -69,7 +69,7 @@ export default function BulkTagEditorPanel({
         const errors: string[] = [];
         for (const item of items) {
           if (item.error) errors.push(item.rel_path);
-          else tags.set(item.rel_path, item.tags);
+          else tags.set(item.rel_path, item.tags ?? []);
         }
         setLoadedTags(tags);
         setLoadErrors(errors);

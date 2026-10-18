@@ -300,6 +300,7 @@ class AnimaFullParameterAdapter(BaseFullParameterAdapter):
         from api.param_defaults import TRAINING_DEFAULTS
         from core.models.anima.vae_alignment import split_passthrough_io
         passthrough = split_passthrough_io(trainer.transformer)
+        direct = getattr(getattr(trainer.transformer, 'vae_latent_bridge', None), 'declaration', {}).get('channel_io') == 'target_channels_v1'
         io_factor = float(trainer.config.get("vae_swap_io_lr_factor", TRAINING_DEFAULTS["vae_swap_io_lr_factor"]))
         bridge_factor = float(trainer.config.get("vae_swap_bridge_lr_factor",
                                                  TRAINING_DEFAULTS["vae_swap_bridge_lr_factor"]))
@@ -317,9 +318,12 @@ class AnimaFullParameterAdapter(BaseFullParameterAdapter):
                 continue
             if name.startswith("latent_detail_refiner."):
                 refiner_params.append(p)
+            elif direct and (name in ('x_embedder.proj.1.weight', 'final_layer.linear.weight',
+                    'vae_latent_bridge.input_halo', 'vae_latent_bridge.output_halo')):
+                io_params.append(p)
             elif passthrough and name.endswith(".weight_fresh"):
                 io_params.append(p)
-            elif passthrough and name.startswith("vae_latent_bridge."):
+            elif (passthrough or direct) and name.startswith("vae_latent_bridge."):
                 bridge_params.append(p)
             elif name.startswith("llm_adapter"):
                 adapter_params.append(p)

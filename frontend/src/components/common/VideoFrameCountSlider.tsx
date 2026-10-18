@@ -245,7 +245,7 @@ export default function VideoFrameCountSlider({
             </>
           ) : (
             <>
-              {value} frames is beyond the model's documented trained range ({c.trained_max_frames} frames
+              {value} frames is beyond the model&apos;s documented trained range ({c.trained_max_frames} frames
               {thresholdSeconds != null ? ` / ${thresholdSeconds}s` : ""}); longer is untested.
               {chainPlan != null
                 ? ` A chain segment length is set, so reaching it takes ${chainPlan.segments} generation requests (actually reaches` +

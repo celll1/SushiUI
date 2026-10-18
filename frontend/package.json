@@ -5,6 +5,9 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "type-check": "tsc --noEmit --incremental false",
+    "verify": "node scripts/verify.cjs",
+    "test:contracts": "node --test scripts/frontend-contracts.test.cjs",
     "start": "next start",
     "lint": "next lint"
   },

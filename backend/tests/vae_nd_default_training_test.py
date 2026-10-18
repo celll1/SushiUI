@@ -53,7 +53,9 @@ def test_anima_default_native_grid_calibration_full_export_and_prediction(dtype,
     assert pair.declaration['token_policy']=='target_native'
     assert trainer.wiring.vae_scale_factor==16 and trainer.wiring.latent_channels==16
     assert model.model_channels==24
-    assert pair.input.source_pack==pair.input.target_pack==1
+    assert pair.declaration['channel_io']=='target_channels_v1'
+    assert model.in_channels==model.out_channels==16
+    assert not hasattr(pair,'input')
     assert hasattr(pair,'noise_prior')
     assert model._residual_unet_spec['token_lift']=='anima_parent_2x2_v1'
     trainer.arch.calibrate_before_training(trainer,images(tmp_path),None)

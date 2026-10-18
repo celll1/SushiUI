@@ -222,6 +222,8 @@ export const saveCaptionerBatchItem = async (jobId: string, itemId: number, prev
 import { wsClient } from "./websocket";
 import { resolveGlobalAttentionImpl, resolveGlobalAttentionMethod, resolveGlobalAttentionType } from "./attentionSettings";
 import { trainingFeatureUnsupportedReason } from "./trainingCapabilities";
+import type { TrainingFeatureAdvisory, TrainingFeatureRefusal, TrainingRequiredValue } from "./trainingCapabilities";
+export type { TrainingFeatureAdvisory, TrainingFeatureRefusal, TrainingRequiredValue } from "./trainingCapabilities";
 
 const api = axios.create({
   baseURL: "/api/v1",
@@ -682,7 +684,8 @@ export interface ControlNetConfig {
   strength: number;
   start_step: number;
   end_step: number;
-  layer_weights?: { [layerName: string]: number };
+  layer_weights?: Record<string, number>;
+  use_input_image?: boolean;
   prompt?: string;
   is_lllite: boolean;
   is_reference_guide?: boolean;
@@ -734,6 +737,8 @@ export interface MossImageOptions {
 
 export interface GenerationParams {
   prompt: string;
+  batch_size?: number;
+  developer_mode?: boolean;
   negative_prompt?: string;
   steps?: number;
   cfg_scale?: number;
@@ -977,6 +982,7 @@ export interface InpaintParams extends GenerationParams {
   inpaint_full_res_padding?: number;
   inpaint_fill_mode?: string;
   inpaint_fill_strength?: number;
+  inpaint_blur_strength?: number;
   resize_mode?: string;
   resampling_method?: string;
   // VAE encode/decode round-trip color-bias correction (img2img/inpaint only)
@@ -7252,9 +7258,9 @@ export interface TrainingRun {
   progress: number;
   current_step: number;
   total_steps: number;
-  phase?: string;  // "initializing", "bucketing", "crop_precompute", "resolution_precompute", "condition_cache", "latent_cache", "text_encoder_cache", "training", "sampling"
-  phase_progress?: number;  // 0-100
-  phase_detail?: string;  // Detailed status message
+  phase?: string | null;  // "initializing", "bucketing", "crop_precompute", "resolution_precompute", "condition_cache", "latent_cache", "text_encoder_cache", "training", "sampling"
+  phase_progress?: number | null;  // 0-100
+  phase_detail?: string | null;  // Detailed status message
   loss?: number;
   learning_rate?: number;
   output_dir: string;
@@ -7548,6 +7554,7 @@ export interface TrainingRunCreateRequest {
   // Candidates come from GET /training/vae-sources; full_finetune only.
   vae_swap_source?: string;
   vae_swap_token_policy?: "preserve_nd" | "target_native";
+  vae_swap_channel_policy?: "auto" | "target" | "legacy";
   vae_swap_new_channel_init?: "auto" | "zero" | "paired_spatial" | "paired_temporal";
   vae_swap_calibration_samples?: number;
   vae_swap_calibration_resolution?: 128 | 256 | 512 | 768 | 1024 | 1536;
@@ -7881,7 +7888,7 @@ export interface TrainingRunListResponse {
 }
 
 export interface TrainingStatus {
-  status: string;
+  status: TrainingRun["status"];
   progress: number;
   current_step: number;
   total_steps: number;
@@ -9005,6 +9012,7 @@ export interface DebugLatentVisualization {
   latents_image?: string;  // base64
   noisy_latents_image?: string;  // base64
   predicted_noise_image?: string;  // base64
+  predicted_velocity_image?: string;
   predicted_latent_image?: string;  // base64
   uncond_predicted_latent_image?: string; // base64; computed guidance-loss null-prompt x0
   uncond_prediction_status?: "computed" | "not_selected";

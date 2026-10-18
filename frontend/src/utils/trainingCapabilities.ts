@@ -9,9 +9,6 @@
 import type {
   AdapterFamily,
   ArchCapabilities,
-  TrainingFeatureAdvisory,
-  TrainingFeatureRefusal,
-  TrainingRequiredValue,
 } from "./api";
 
 // The algebras a training run may pick for `arch`. Fails closed to "lora",

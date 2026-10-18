@@ -31,17 +31,18 @@ function readManifest(storageKey: string): H3ReferenceManifest | null {
     const raw = localStorage.getItem(manifestKey(storageKey));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<H3ReferenceManifest>;
+    const { imageCount, videoCount, videoAudioCount, audioCount, referenceImageSize } = parsed;
     if (
       parsed.version !== 1 ||
-      !Number.isInteger(parsed.imageCount) || parsed.imageCount < 0 ||
-      !Number.isInteger(parsed.videoCount) || parsed.videoCount < 0 ||
-      !Number.isInteger(parsed.videoAudioCount) || parsed.videoAudioCount < 0 ||
-      !Number.isInteger(parsed.audioCount) || parsed.audioCount < 0 ||
-      (parsed.referenceImageSize !== "max" && parsed.referenceImageSize !== "match")
+      typeof imageCount !== "number" || !Number.isSafeInteger(imageCount) || imageCount < 0 ||
+      typeof videoCount !== "number" || !Number.isSafeInteger(videoCount) || videoCount < 0 ||
+      typeof videoAudioCount !== "number" || !Number.isSafeInteger(videoAudioCount) || videoAudioCount < 0 ||
+      typeof audioCount !== "number" || !Number.isSafeInteger(audioCount) || audioCount < 0 ||
+      (referenceImageSize !== "max" && referenceImageSize !== "match")
     ) {
       return null;
     }
-    return parsed as H3ReferenceManifest;
+    return { version: 1, imageCount, videoCount, videoAudioCount, audioCount, referenceImageSize };
   } catch {
     return null;
   }

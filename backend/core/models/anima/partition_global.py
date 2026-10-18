@@ -11,7 +11,7 @@ APPLICATION_METADATA_KEY = "sushi.anima.partition_global_application"
 
 
 class AnimaPartitionGlobalAdapter(nn.Module):
-    def __init__(self, latent_channels, hidden_dim, *, rank, summary_tokens, dtype=torch.float32):
+    def __init__(self, latent_channels, hidden_dim, *, rank, summary_tokens, dtype=torch.float32, channel_io=None):
         super().__init__()
         if any(type(value) is not int or value < 1
                for value in (latent_channels, hidden_dim, rank, summary_tokens)):
@@ -20,6 +20,13 @@ class AnimaPartitionGlobalAdapter(nn.Module):
             raise ValueError("Anima global adapter exceeds rank/token bounds")
         self.latent_channels, self.hidden_dim = latent_channels, hidden_dim
         self.rank, self.summary_tokens = rank, summary_tokens
+        if channel_io not in (None, 'target_channels_v1'):
+            raise ValueError('Unknown global target-channel projection')
+        self.channel_io = channel_io
+        if channel_io is not None:
+            self.input_halo = nn.Parameter(torch.zeros(3, rank, latent_channels, 4, 4, dtype=dtype))
+            self.input_bias = nn.Parameter(torch.zeros(3, rank, dtype=dtype))
+            self.input_noise = nn.Parameter(torch.zeros(3, rank, latent_channels, 4, 4, dtype=dtype))
         features = 4 * latent_channels + 2
         self.key = nn.Linear(features, rank, bias=False, dtype=dtype)
         self.value = nn.Linear(features, rank, bias=False, dtype=dtype)
@@ -43,7 +50,7 @@ class AnimaPartitionGlobalAdapter(nn.Module):
         coordinates = torch.stack((y, x), dim=-1).expand(batch, -1, -1, -1)
         return torch.cat((grid, coordinates), dim=-1)
 
-    def forward(self, latents, box=None):
+    def forward(self, latents, box=None, *, sigma=None, noise_estimate=None):
         grid = self._features(latents)
         batch, height, width, _ = grid.shape
         box = PartitionBox(0, 0, height, width) if box is None else box
@@ -57,13 +64,32 @@ class AnimaPartitionGlobalAdapter(nn.Module):
             full, local = full.to(self.key.weight.dtype), local.to(self.key.weight.dtype)
         keys, values = self.key(full), self.value(full)
         queries = self.query(local)
+        if self.channel_io is not None:
+            from torch.nn import functional as F
+            if sigma is None:
+                raise ValueError('Folded global projections require their actual diffusion timestep')
+            fraction = torch.as_tensor(sigma, device=latents.device).reshape(-1,1,1,1)
+            corrections = []
+            for halo, bias, noise in zip(self.input_halo, self.input_bias, self.input_noise):
+                value = F.conv2d(latents[:,:,0].to(halo), halo, stride=2, padding=1).float()
+                value = value+(1-fraction)*bias.float()[None,:,None,None]
+                if noise_estimate is not None:
+                    estimate = noise_estimate[:,:,0] if noise_estimate.ndim==5 else noise_estimate
+                    value = value+fraction*F.conv2d(estimate.to(noise),noise,stride=2,padding=1).float()
+                corrections.append(value.permute(0,2,3,1).reshape(batch,height,width,self.rank))
+            keys = keys+corrections[0].flatten(1,2).to(keys)
+            values = values+corrections[1].flatten(1,2).to(values)
+            queries = queries+corrections[2][:,box.top:box.bottom,box.left:box.right].flatten(1,2).to(queries)
         result = self.out(global_summary_attention(self.summary_queries, keys, values, queries))
         return result.reshape(batch, 1, box.height, box.width, self.hidden_dim)
 
     def metadata(self):
-        return dict(schema_version=1, algorithm="anima_partition_global", latent_channels=self.latent_channels,
+        result = dict(schema_version=1, algorithm="anima_partition_global", latent_channels=self.latent_channels,
                     hidden_dim=self.hidden_dim, rank=self.rank, summary_tokens=self.summary_tokens,
                     target_patch_size=2, coordinate_axes=["height", "width"])
+        if self.channel_io is not None:
+            result.update(schema_version=2, channel_io=self.channel_io)
+        return result
 
 
 def install(model, declaration, *, dtype=None):
@@ -73,7 +99,7 @@ def install(model, declaration, *, dtype=None):
         raise ValueError("Anima global adapter declaration must be an object")
     adapter = AnimaPartitionGlobalAdapter(model.in_channels, model.model_channels,
         rank=declaration.get("rank"), summary_tokens=declaration.get("summary_tokens"),
-        dtype=dtype or next(model.parameters()).dtype)
+        dtype=dtype or next(model.parameters()).dtype, channel_io=declaration.get('channel_io'))
     if declaration != adapter.metadata():
         raise ValueError("Anima global adapter declaration conflicts with native model geometry")
     if model.patch_spatial != 2 or model.patch_temporal != 1:

@@ -440,6 +440,8 @@ class _StubTrainer:
         self.weight_dtype = torch.bfloat16
         self.blocks_to_swap = 0
         self.num_optimizer_groups = 0
+        self.use_fused_backward = False
+        self.fused_optimizer_groups = None
         self.use_ema = False
         self.config: Dict[str, Any] = {}
         self.optimizer_cautious = False
@@ -494,6 +496,7 @@ class TrainerAttachmentTest(unittest.TestCase):
         trainer.setup_optimizer(optimizer_type=self.DEFAULT, total_steps=10)
         self.assertFalse(_is_wrapped(trainer.optimizer, "update_step"))
 
+    @unittest.skipUnless(torch.cuda.is_available(), "Ring-buffer optimizer construction requires CUDA")
     def test_the_ring_buffer_optimizers_are_left_to_their_own_implementation(self):
         trainer = _StubTrainer(optimizer_stochastic_rounding=True)
         trainer.setup_optimizer(optimizer_type="adamw8bit_ringbuffer", total_steps=10)

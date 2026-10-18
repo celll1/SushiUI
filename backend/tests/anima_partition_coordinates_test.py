@@ -41,8 +41,39 @@ def test_invalid_region_is_rejected():
     embedder = VideoRopePosition3DEmb(head_dim=24, len_h=16, len_w=16, len_t=1)
     with pytest.raises(ValueError, match="align"):
         region_rotary(embedder, torch.zeros(1, 1, 2, 2, 24), PartitionBox(1, 1, 5, 5), factor=(2, 2))
-    with pytest.raises(ValueError, match="range"):
-        embedder.generate_embeddings((1, 1, 8, 8, 24), spatial_origin=(12, 0))
+    with pytest.raises(ValueError, match="nonnegative integers"):
+        embedder.generate_embeddings((1, 1, 8, 8, 24), spatial_origin=(-1, 0))
+
+
+def test_large_canvas_and_crossing_tile_match_analytic_rotary():
+    short = VideoRopePosition3DEmb(head_dim=24, len_h=16, len_w=20, len_t=1)
+    large = VideoRopePosition3DEmb(head_dim=24, len_h=64, len_w=80, len_t=1)
+    state = {key: value.clone() for key, value in short.state_dict().items()}
+    shape = (1, 1, 24, 52, 24)
+    full = short.generate_embeddings(shape)
+    torch.testing.assert_close(full, large.generate_embeddings(shape), rtol=0, atol=0)
+    tile = short.generate_embeddings((1, 1, 4, 10, 24), spatial_origin=(19, 25))
+    expected = full.reshape(24, 52, 1, 1, 24)[19:23, 25:35].reshape(-1, 1, 1, 24)
+    torch.testing.assert_close(tile, expected, rtol=0, atol=0)
+    small = short.generate_embeddings((1, 1, 8, 12, 24))
+    torch.testing.assert_close(small, full.reshape(24, 52, 1, 1, 24)[:8, :12].reshape(-1, 1, 1, 24), rtol=0, atol=0)
+    for key, value in state.items():
+        torch.testing.assert_close(short.state_dict()[key], value, rtol=0, atol=0)
+
+
+def test_forward_backward_beyond_the_rotary_cache():
+    from core.models.anima.anima_models import Anima
+    model = Anima(max_img_h=16, max_img_w=16, max_frames=4, in_channels=4, out_channels=4,
+        model_channels=48, num_blocks=2, num_heads=4, crossattn_emb_channels=32,
+        adaln_lora_dim=16, use_llm_adapter=False)
+    latent = torch.randn(1, 4, 1, 4, 44, requires_grad=True)
+    prediction = model(latent, torch.tensor([.25]), torch.randn(1, 5, 32),
+                       padding_mask=torch.zeros(1, 1, 4, 44))
+    assert prediction.shape == latent.shape and torch.isfinite(prediction).all()
+    prediction.square().mean().backward()
+    assert latent.grad is not None and torch.isfinite(latent.grad).all()
+    assert any(p.grad is not None and p.grad.abs().sum() > 0 for p in model.parameters())
+    assert not torch.cuda.is_initialized()
 
 
 def test_region_position_ids_retain_origin():

@@ -2,18 +2,21 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { addHybridDiTRewiring, inspectDiTRewiring, previewDiTRewiring, temporalRewiringGrid } from "@/utils/api";
-import type { DiTRewiringModelInfo, DiTRewiringPlan, DiTRewiringSpec } from "@/utils/api";
+import type { DiTRewiringModelInfo, DiTRewiringPlan, DiTRewiringSpec, TrainingRunCreateRequest } from "@/utils/api";
 import DiTRewiringGraph from "../common/DiTRewiringGraph";
 import MingGlobalSummary from "../common/MingGlobalSummary";
 import DiTParameterSummary from "../common/DiTParameterSummary";
 import HybridDiTModuleEditor from "./HybridDiTModuleEditor";
 import HybridInitializationPanel from "./HybridInitializationPanel";
+import VaeSwapTokenPolicySelector from "./VaeSwapTokenPolicySelector";
 
 interface Props {
   modelPath: string; resolution: number;
   mode: "inherit" | "configure" | undefined; spec: DiTRewiringSpec | null | undefined;
   transition?: boolean;
   onTransition?: (enabled: boolean) => void;
+  tokenPolicy?: TrainingRunCreateRequest["vae_swap_token_policy"];
+  onTokenPolicyChange?: (value: TrainingRunCreateRequest["vae_swap_token_policy"]) => void;
   onChange: (mode: "inherit" | "configure", spec: DiTRewiringSpec | null) => void;
   onValidated?: (spec: DiTRewiringSpec | null) => void;
   onInitialized?: (path: string) => void | Promise<void>;
@@ -23,7 +26,7 @@ const message = (error: unknown): string => {
   return typeof detail === "string" ? detail : error instanceof Error ? error.message : "Topology validation failed";
 };
 
-export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, transition, onTransition, onChange, onValidated, onInitialized }: Props) {
+export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, transition, onTransition, tokenPolicy, onTokenPolicyChange, onChange, onValidated, onInitialized }: Props) {
   const [info, setInfo] = useState<DiTRewiringModelInfo | null>(null);
   const [plan, setPlan] = useState<DiTRewiringPlan | null>(null);
   const [validatedSpec, setValidatedSpec] = useState<DiTRewiringSpec | null>(null);
@@ -205,7 +208,9 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, t
     <h4 className="font-medium text-gray-200">{transition && !current ? "Flat ssDiT (selected token policy)" : `${current?.method === "hybrid_unet_ssdit" ? "Hybrid" : "Residual"} U-Net topology`}</h4>
     {onTransition && <label className="block"><input type="checkbox" checked={transition === true}
       onChange={event => onTransition(event.target.checked)} /> Convert checkpoint structure on resume (full parameter)</label>}
-    {transition && <p className="text-amber-300">Keeps native DiT width and compatible named optimizer moments. Select the target token policy above. Removing learned branches can change the output; resume requires a saved optimizer boundary.</p>}
+    {transition && <p className="text-amber-300">Keeps native DiT width and compatible named optimizer moments. Removing learned branches can change the output; resume requires a saved optimizer boundary.</p>}
+    {transition && onTokenPolicyChange && <VaeSwapTokenPolicySelector value={tokenPolicy} onChange={onTokenPolicyChange} />}
+    {transition && <p className="text-gray-400">The preview describes the supplied topology. The target token grid is resolved against the checkpoint&apos;s codec on resume.</p>}
     <div className="flex flex-wrap items-center gap-3">
       <select aria-label="Topology source" value={mode ?? ""} disabled={!info}
         className="rounded bg-gray-800 p-2" onChange={e => onChange(e.target.value as "inherit" | "configure",
@@ -273,7 +278,7 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, t
         ? `Checkpoint initialized with a native teacher: ${info.initialization.sample_count} samples, ${info.initialization.phases.reduce((total, phase) => total + phase.updates, 0)} updates, seed ${info.initialization.seed}. This records its origin; weights may have been fine-tuned since initialization.`
         : "Checkpoint initialization lineage is unknown."}
     </p>}
-    {current?.method === "hybrid_unet_ssdit" && <p className="text-gray-400">Experimental learned spatial convolutions and compressed skips. {current.architecture === "moss_image" && current.parent_grid ? "MOSS parent grids support full-parameter training and equipped LoRA/Control inheritance; LoRA saves complete spatial and skip weights." : current.token_lift || current.parent_grid ? "Parent-token topologies require full-parameter training." : "Full-parameter and LoRA training are supported; LoRA checkpoints also save the complete spatial and skip weights."} {current.architecture === "moss_image" ? "Training Block Swap supports GPU/CPU saved skips with CUDA, checkpointing, a fused-backward optimizer and GAS1; corrections stay resident. Teacher and encoder replay, EMA and H2D-only mode are refused." : current.architecture === "anima" ? "Training Block Swap supports full-frame execution without EMA; partition training and encoder replay require Block Swap disabled." : "Training Block Swap must be disabled (0 blocks)."} Activation offload is supported. Partition halos may expand to cover the learned convolutions. Adding modules creates a new layout; resuming an optimizer requires the saved layout.</p>}
+    {current?.method === "hybrid_unet_ssdit" && <p className="text-gray-400">Experimental learned spatial convolutions and compressed skips. {current.architecture === "moss_image" && current.parent_grid ? "MOSS parent grids support full-parameter training and equipped LoRA/Control inheritance; LoRA saves complete spatial and skip weights." : current.token_lift || current.parent_grid ? "Parent-token topologies require full-parameter training." : "Full-parameter and LoRA training are supported; LoRA checkpoints also save the complete spatial and skip weights."} {current.architecture === "moss_image" ? "Training Block Swap supports GPU/CPU saved skips with CUDA, checkpointing, a fused-backward optimizer and GAS1; corrections stay resident. Teacher and encoder replay, EMA and H2D-only mode are refused." : current.architecture === "anima" ? "Training Block Swap supports full-frame execution without EMA; partition training and encoder replay require Block Swap disabled." : "Training Block Swap must be disabled (0 blocks)."} Activation offload is supported. Partition halos may expand to cover the learned convolutions. {transition ? "Explicit conversion retains compatible optimizer moments when the layout changes." : "Ordinary optimizer resume requires the saved layout; enable explicit conversion to change it."}</p>}
     {info && <DiTParameterSummary counts={info.parameter_counts} plan={plan} spec={current} />}
     {current && <>
       {info?.video_geometry && <p className="my-2 text-gray-400">Spatial grids and skip connections apply independently to each video frame. Frame count and audio tokens stay at native resolution.</p>}

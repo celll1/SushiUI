@@ -4,7 +4,7 @@ import { createContext, useContext, useState, useCallback, ReactNode, useEffect,
 import { GenerationParams, Img2ImgParams, Img2TxtParams, InpaintParams, InpaintVideoParams, OutpaintParams, OutpaintVideoParams, OutpaintAudioParams, UpscaleParams, Txt2VidParams, Img2VidParams, Ref2VidParams, MiniMaxH3References, Txt2AudParams, Aud2AudParams } from "@/utils/api";
 // Type-only (videoChain.ts imports QueueItem from here the same way), so this
 // mutual reference is erased at compile time and creates no runtime cycle.
-import type { MingImageResultGroup } from "@/utils/api";
+import type { MingImageResultGroup, Img2TxtResponse } from "@/utils/api";
 import type { ChainDriftPause } from "@/utils/videoChain";
 import { CFGMetrics, wsClient } from "@/utils/websocket";
 
@@ -111,7 +111,7 @@ export interface TextGenerationResultSnapshot extends GenerationResultBase {
   promptTemplateVersion: number;
   task: Img2TxtParams["task"];
   seed: number;
-  model: { type: "sensenova"; source: string | null };
+  model: Img2TxtResponse["model"];
   timing: { preprocess_seconds: number; generation_seconds: number };
   params: Img2TxtParams;
   warnings?: string[];

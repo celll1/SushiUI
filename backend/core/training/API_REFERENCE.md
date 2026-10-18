@@ -1417,11 +1417,22 @@ The initial Anima port and strict attach/resume boundary are defined in the
 `latent_refiner` defaults to `off`; off/detach removes an equipped optional branch
 before optimizer creation. Full FT at an optimizer boundary retains base moments
 and EMA while removing branch state. Explicit `inherit` retains the saved branch.
-`vae_swap_token_policy` defaults to `preserve_nd`: new swaps retain source N and D
-through a reversible codec-grid view. `target_native` selects the legacy grid;
-existing artifacts restore their saved policy. New pooled U-Net presets use
-`preserve_output: gated_teacher_v1`, initially costing native plus pooled compute.
+`vae_swap_token_policy` defaults to `preserve_nd`: the diffusion state keeps the
+replacement codec's native channels and W/H compression, while hidden parent
+tokens retain source N and D. `target_native` omits hidden-grid lifting;
+existing artifacts restore their saved policy. Parent U-Net presets use their
+coarse path immediately; pooling independent tokens is approximate.
 See the [shared contract](../../../docs/guides/VAE_SWAP_SOURCE_GRID.md).
+`vae_swap_channel_policy` independently selects `auto`, `target` or `legacy`.
+Fresh paired Anima swaps use exactly the replacement codec's channels under auto
+or target, with calibrated spatial coefficients folded into trainable input and
+output projections. Explicit target is currently Anima-only; other architectures
+keep their established auto initialization. Existing saved layouts are restored
+without implicit conversion. For target-channel Anima, `vae_swap_io_lr_factor`
+multiplies complete native IO and spatial halos, while `vae_swap_bridge_lr_factor`
+multiplies bias/noise corrections. For legacy full passthrough only fresh IO
+coordinates receive the IO factor. See the
+[target-channel contract](../../../docs/decisions/VAE_SWAP_TARGET_CHANNEL_IO.md).
 Differences in what it writes:
 
 - `learning_rate` default `1e-6` (vs `1e-4` for LoRA)

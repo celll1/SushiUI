@@ -21,6 +21,8 @@ machine-local working material.
 | [docs/reference/architectures/](../reference/architectures/README.md) | Per-architecture components, load path, tensor contract, and hook points. |
 | [docs/guides/REQUEST_LIFECYCLE.md](REQUEST_LIFECYCLE.md) | Generation request flow from frontend to persistence. |
 | [docs/guides/ADD_A_PARAMETER.md](ADD_A_PARAMETER.md) | End-to-end parameter checklist. |
+| [docs/guides/FRONTEND_VERIFICATION.md](FRONTEND_VERIFICATION.md) | Agent-run type-checks, isolated production builds and honest failure reporting. |
+| [docs/audits/FRONTEND_VERIFICATION_20261018.md](../audits/FRONTEND_VERIFICATION_20261018.md) | Frontend type/build baseline, successful source-repair acceptance and isolated-runner checks. |
 | [docs/guides/ADD_A_MODEL_ARCHITECTURE.md](ADD_A_MODEL_ARCHITECTURE.md) | Architecture integration checklist. |
 | [docs/guides/API_TESTING.md](API_TESTING.md) | Safe API verification procedures. |
 | [docs/guides/ANIMA_PARTITION_TRAINING_DESIGN.md](ANIMA_PARTITION_TRAINING_DESIGN.md) | Anima partition/global-summary training with residual U-Net and target-native VAE IO, artifact tests and DRAM investigation. |
@@ -31,6 +33,8 @@ machine-local working material.
 | [docs/decisions/DIT_STRUCTURE_TRANSITIONS.md](../decisions/DIT_STRUCTURE_TRANSITIONS.md) | Mid-training token-grid/U-Net/flat transitions with shared DiT and named optimizer migration. |
 | [docs/audits/DIT_STRUCTURE_TRANSITION_20261018.md](../audits/DIT_STRUCTURE_TRANSITION_20261018.md) | Anima step102624 conversion matrix, short full-parameter continuation and common-port verification. |
 | [docs/guides/VAE_SWAP_SOURCE_GRID.md](VAE_SWAP_SOURCE_GRID.md) | Source-N/D VAE views across image/video/audio, output-preserving U-Net gates, refiner removal and new-port contracts. |
+| [docs/decisions/VAE_SWAP_TARGET_CHANNEL_IO.md](../decisions/VAE_SWAP_TARGET_CHANNEL_IO.md) | Native target-channel spatial initialization, Anima execution port, precision and optimizer contracts. |
+| [docs/audits/ANIMA_TARGET_CHANNEL_IO_20261019.md](../audits/ANIMA_TARGET_CHANNEL_IO_20261019.md) | Anima IO80-to-64 preservation and matched one-image learning control. |
 | [docs/decisions/VAE_SWAP_ORIGINAL_GRID_INITIALIZATION.md](../decisions/VAE_SWAP_ORIGINAL_GRID_INITIALIZATION.md) | Experimental original-grid VAE initialization, codec-map limitations and function-preserving Anima token lifting before U-Net optimization. |
 | [docs/audits/VAE_SWAP_CODEC_REFINEMENT_20261017.md](../audits/VAE_SWAP_CODEC_REFINEMENT_20261017.md) | Same-grid codec failure analysis, clean conversion vs generation controls, and GPU prediction/image parity for token lifting. |
 | [docs/audits/VAE_SWAP_LIFT_UNET_20261017.md](../audits/VAE_SWAP_LIFT_UNET_20261017.md) | Bilinear/position/depth ablations and prediction/image preservation with a parent-aligned, nearest-delta Anima U-Net probe. |
@@ -115,7 +119,21 @@ Shared training memory/iteration audit and equivalent snapshot fixes:
 | [docs/decisions/VAE_SWAP_BRIDGE_REDESIGN.md](../decisions/VAE_SWAP_BRIDGE_REDESIGN.md) | Full-passthrough bridge, learnable latent IO and training-scale calibration decision and validation record. |
 | [docs/decisions/VAE_SWAP_NOISE_LEAK.md](../decisions/VAE_SWAP_NOISE_LEAK.md) | Revised Anima Gaussian-alignment contract: input and output noise estimated from the current external noisy latent. |
 | [docs/decisions/VAE_SWAP_NOISE_LEAK_PORTING.md](../decisions/VAE_SWAP_NOISE_LEAK_PORTING.md) | Plan to port the revised two-sided noise contract to the remaining VAE-swap architectures. |
+| [docs/audits/ANIMA_VAE_SWAP_DETAIL_FINDINGS_20261018.md](../audits/ANIMA_VAE_SWAP_DETAIL_FINDINGS_20261018.md) | Pre-test snapshot of the Anima swap detail problem, evidence boundaries, hypotheses and one-image overfit prerequisites. |
+| [docs/audits/ANIMA_ONE_IMAGE_OVERFIT_20261018.md](../audits/ANIMA_ONE_IMAGE_OVERFIT_20261018.md) | One-image Full FT, held-out denoising, pure T2I, frozen VAE and BF16/FP32 inference controls, with protected production resume. |
+| [docs/audits/ANIMA_ONE_IMAGE_ND_CONTROL_20261018.md](../audits/ANIMA_ONE_IMAGE_ND_CONTROL_20261018.md) | Matched low-N/preserved-N one-image Anima learning, initialization parity, child-token differentiation and trained-lift removal controls. |
+| [docs/audits/ANIMA_PARENT_LIFT_LR_CONTROL_20261018.md](../audits/ANIMA_PARENT_LIFT_LR_CONTROL_20261018.md) | Isolated 10x learning rate for parent-lift input and phase parameters, with matched initialization, one-image learning and inference ablations. |
+| [docs/audits/ANIMA_FP32_TRAINING_CONTROL_20261018.md](../audits/ANIMA_FP32_TRAINING_CONTROL_20261018.md) | Completed FP32-weight/FP32-training Anima swap overfit control, common inference precision, remaining detail artifacts and optimizer-quantization limits. |
+| [docs/audits/ANIMA_ORIGINAL_FP32_OVERFIT_20261018.md](../audits/ANIMA_ORIGINAL_FP32_OVERFIT_20261018.md) | Original-Anima FP32 control, valid 300-update matrices, and the pause-control failure that lost the unsaved 560-update weights. |
+| [docs/audits/ANIMA_BRIDGE_GAIN_CONTROL_20261018.md](../audits/ANIMA_BRIDGE_GAIN_CONTROL_20261018.md) | Output-bridge frequency gains, actual prediction-error projections and path decomposition, with a bounded-gain learning control and safe probe checkpoints. |
+| [docs/audits/ANIMA_EXPERIMENT_ARTIFACT_GIT_AUDIT_20261018.md](../audits/ANIMA_EXPERIMENT_ARTIFACT_GIT_AUDIT_20261018.md) | Teacher-image exclusion audit of current files and reachable Git objects, including an isolated local recovery-tree exception. |
+| [docs/audits/ANIMA_VAE_SWAP_DETAIL_THEORY_20261018.md](../audits/ANIMA_VAE_SWAP_DETAIL_THEORY_20261018.md) | Static/theoretical analysis of run 184 detail loss: affine equivalence of the bridges, half-resolution source view, IO gain and body drift measurements, candidate remedies. |
 | [docs/audits/VAE_SWAP_SAMPLING_METHOD_VALIDATION_2026-10.md](../audits/VAE_SWAP_SAMPLING_METHOD_VALIDATION_2026-10.md) | CPU oracle and bounded Anima/Qwen VAE inference validation; long-training acceptance deferred. |
+| [docs/audits/ANIMA_CLEAN_SAMPLING_20261018.md](../audits/ANIMA_CLEAN_SAMPLING_20261018.md) | Frozen Anima checkpoint comparison of 40/80/160 Euler steps and clean-tail refinement during continued training. |
+| [docs/audits/ANIMA_ARTIFACT_ATTRIBUTION_20261018.md](../audits/ANIMA_ARTIFACT_ATTRIBUTION_20261018.md) | Frozen run184 teacher VAE reconstructions, learned bridge capacity, denoising errors and held-out output-readout controls. |
+| [docs/audits/ANIMA_NORMALIZED_HEAD_CAPACITY_20261018.md](../audits/ANIMA_NORMALIZED_HEAD_CAPACITY_20261018.md) | Teacher-target witnesses through the actual frozen LayerNorm/AdaLN/head/bridge, including BF16 and CPU/CUDA prior parity. |
+| [docs/audits/ANIMA_TRAINING_RESIZE_20261018.md](../audits/ANIMA_TRAINING_RESIZE_20261018.md) | Run184 image-to-bucket census, exact pre-VAE pixel checks, enlargement, aspect distortion and metadata caveats. |
+| [docs/audits/VAE_SWAP_TARGET_INDEPENDENCE_20261018.md](../audits/VAE_SWAP_TARGET_INDEPENDENCE_20261018.md) | Teacher/clean-target independence in low-N and parent-grid Anima; legacy pixel-patch training refusal. |
 | [docs/audits/ANIMA_OWNER176_BRIDGE_CAPACITY_2026-10.md](../audits/ANIMA_OWNER176_BRIDGE_CAPACITY_2026-10.md) | Actual learned bridge updates, fixed convolution capacity and normalized output-head limitations. |
 | [docs/audits/ANIMA_OWNER176_FULL_PASSTHROUGH_LEARNING_2026-10.md](../audits/ANIMA_OWNER176_FULL_PASSTHROUGH_LEARNING_2026-10.md) | New direct-path gradient/update evidence and a measured BF16 bridge-bias stagnation case. |
 | [backend/core/training/API_REFERENCE.md](../../backend/core/training/API_REFERENCE.md) | Training API reference. |

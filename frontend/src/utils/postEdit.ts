@@ -336,7 +336,7 @@ export async function applyPostEdit(blob: Blob, state: PostEditState): Promise<B
     }
 
     // Must match buildFilterString ordering exactly.
-    ctx.filter = filter;
+    ctx.filter = filter ?? "none";
     ctx.drawImage(source, 0, 0, width, height);
 
     const outBlob = await new Promise<Blob | null>((resolve) =>

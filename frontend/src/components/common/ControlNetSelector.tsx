@@ -1,5 +1,7 @@
 "use client";
 
+import type { ControlNetConfig } from "@/utils/api";
+
 import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import Card from "./Card";
@@ -21,36 +23,13 @@ import RangeSlider from "./RangeSlider";
 import { saveTempImage, loadTempImage, deleteTempImageRef } from "@/utils/tempImageStorage";
 import { useStartup } from "@/contexts/StartupContext";
 
-export interface ControlNetConfig {
-  model_path: string;
-  image_base64?: string;
-  strength: number;
-  start_step: number;  // 0-1000 step range (same as LoRA)
-  end_step: number;    // 0-1000 step range (same as LoRA)
-  layer_weights?: { [layerName: string]: number };  // Changed to support per-layer weights
-  prompt?: string;
-  is_lllite: boolean;
-  is_reference_guide?: boolean;
-  preprocessor?: string;
-  enable_preprocessor: boolean;
-  is_style_transfer?: boolean;
-  style_adain_strength?: number;
-  style_blocks?: string;
-  style_low_scale_end?: number;
-  style_beta?: number;
-  style_value_mode?: string;
-  style_ref_value_mix?: number;
-  style_late_release?: number;
-  style_rope_offset?: boolean;
-  style_combine_mode?: string;  // "stack" | "common_concept" — multi-reference combine mode (N-ref style transfer only)
-  style_guidance_scale?: number;  // extra guidance pass strengthening style independently of cfg_scale (0/undefined = off)
-}
+export type { ControlNetConfig } from "@/utils/api";
 
 interface ControlNetSelectorProps {
   value: ControlNetConfig[];
   onChange: (controlnets: ControlNetConfig[]) => void;
   disabled?: boolean;
-  inputImagePreview?: string;  // For img2img/inpaint: input image to copy
+  inputImagePreview?: string | null;  // For img2img/inpaint: input image to copy
   hideImageInput?: boolean;  // Hide image input UI (for loop generation)
   imageInputOverride?: React.ReactNode;  // Custom content to show above image input
 }
@@ -1129,8 +1108,8 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
               <option value="common_concept">Common concept (average references)</option>
             </select>
             <p className="mt-2 text-xs text-gray-400">
-              Stack layers all references sequentially, applying each reference's style with the
-              configured per-entry strength. Common concept averages the references' style
+              Stack layers all references sequentially, applying each reference&apos;s style with the
+              configured per-entry strength. Common concept averages the references&apos; style
               statistics before applying them, transferring only the appearance shared across
               all references.
             </p>

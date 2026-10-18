@@ -19,6 +19,7 @@ import { resolveLearningRateSettings, preserveLearningRateOverrides, learningRat
 import { resolveCropAugmentationSettings, preserveCropAugmentationOverrides, resolveResolutionCurriculumSettings, preserveResolutionCurriculumOverrides } from "./cropAugmentationSettings";
 import GpuSelect from "./GpuSelect";
 import VaeSwapSourceSelector from "./VaeSwapSourceSelector";
+import VaeSwapTokenPolicySelector from "./VaeSwapTokenPolicySelector";
 import DanbooruAugmentationSection from "./DanbooruAugmentationSection";
 import { formatCacheBytes } from "../dataset/LatentCacheRow";
 import {
@@ -67,6 +68,7 @@ interface ModelInfo {
   type: string;
   architecture: string;
   profile?: "generation_edit" | "layer_decompose";
+  vae_type?: string;
   size_gb?: number;
   source_dir: string;
 }
@@ -110,18 +112,19 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   useEffect(() => {
     if (!editRunId || !trainingDefaults) return;
     setParams(prev => {
-      const next = { ...prev } as Record<string, unknown>;
+      const next = { ...prev };
+      const existing = new Map(Object.entries(prev));
       let changed = false;
       for (const [key, value] of Object.entries(trainingDefaults as Record<string, unknown>)) {
         if (key === "sample_prompts") continue;
         if (!key.startsWith("sample_") && !key.startsWith("sensenova_sample_")
           && key !== "dit_rewiring_mode" && key !== "dit_rewiring_spec" && key !== "dit_structure_transition") continue;
-        if (next[key] === undefined && value !== undefined) {
-          next[key] = value;
+        if (existing.get(key) === undefined && value !== undefined) {
+          Object.assign(next, { [key]: value });
           changed = true;
         }
       }
-      return changed ? (next as typeof prev) : prev;
+      return changed ? next : prev;
     });
   }, [trainingDefaults, editRunId]);
 
@@ -137,6 +140,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     },
     []
   );
+  const updateSelectParam = useCallback(
+    <K extends keyof TrainingRunCreateRequest>(key: K, raw: string, choices: readonly TrainingRunCreateRequest[K][]) => {
+      const value = choices.find(choice => choice === raw);
+      if (value !== undefined) updateParam(key, value);
+    }, [updateParam]);
   const [datasets, setDatasets] = useState<Dataset[]>([]);
   const [availableModels, setAvailableModels] = useState<ModelInfo[]>([]);
   const [runName, setRunName] = useState("");
@@ -867,6 +875,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   // and from the run's own lift params, so a CONDITIONAL entry (`unless`) is
   // resolved rather than presented as an absolute pin.
   const baseModelArch = getModelArchitecture(baseModelPath) ?? "";
+  const rewiringModelPath = params.resume_from_checkpoint && /^(?:[A-Za-z]:[\\/]|[\\/])/.test(params.resume_from_checkpoint)
+    ? params.resume_from_checkpoint : baseModelPath;
   useEffect(() => {
     if (params.dit_structure_transition && (trainingMethod !== 'full_finetune'
       || (baseModelArch && rewiringArchitectures.length > 0 && !rewiringArchitectures.includes(baseModelArch)))) {
@@ -874,11 +884,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     }
   }, [trainingMethod, baseModelArch, rewiringArchitectures, params.dit_structure_transition]);
   const onRewiringValidated = useCallback((value: DiTRewiringSpec | null) => {
-    setValidatedRewiring(value ? { modelPath: baseModelPath, input: params.dit_rewiring_spec } : null);
-  }, [baseModelPath, params.dit_rewiring_spec]);
+    setValidatedRewiring(value ? { modelPath: rewiringModelPath, input: params.dit_rewiring_spec } : null);
+  }, [rewiringModelPath, params.dit_rewiring_spec]);
   const hybridValidationNeeded = params.dit_rewiring_spec?.method === "hybrid_unet_ssdit";
   const hybridSaveBlocked = hybridValidationNeeded && (trainingMethod !== "full_finetune"
-    || validatedRewiring?.modelPath !== baseModelPath || validatedRewiring?.input !== params.dit_rewiring_spec);
+    || validatedRewiring?.modelPath !== rewiringModelPath || validatedRewiring?.input !== params.dit_rewiring_spec);
   // Which params can LIFT a conditional requirement here, read off the served
   // table: the backend owns that list (SenseNova's batch_size names
   // enable_bucketing), and a copy kept here would go stale silently.
@@ -1615,7 +1625,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     if (lastGuidanceLossModelRef.current === baseModelPath) return;
     const arch = getModelArchitecture(baseModelPath);
     if (!arch) return;
-    const weight = (arch && trainingGuidanceLossDefaultsByArch[arch])
+    const weight = trainingGuidanceLossDefaultsByArch[arch]
       ?? trainingGuidanceLossDefaultsByArch["_default"];
     lastGuidanceLossModelRef.current = baseModelPath;
     if (weight !== undefined) {
@@ -3335,7 +3345,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <option value="preprocessor">Preprocessor (paired / aux)</option>
                 <option value="outpaint">Outpaint-native (crop→full)</option>
               </select>
-              <p className="text-xs text-gray-500 mt-1">Outpaint-native builds a self-supervised crop-to-full conditioning pair from each dataset item's own image (no paired condition images needed).</p>
+              <p className="text-xs text-gray-500 mt-1">Outpaint-native builds a self-supervised crop-to-full conditioning pair from each dataset item&apos;s own image (no paired condition images needed).</p>
             </div>
 
             {conditioningMode === "outpaint" && (
@@ -3870,7 +3880,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <span className="text-xs text-gray-400">Gradient cosine probe (noisy vs clean timesteps)</span>
                 </label>
                 <p className="text-xs text-gray-500 mt-1">
-                  Diagnostic. Splits each MNT window's gradients at the sampler's median
+                  Diagnostic. Splits each MNT window&apos;s gradients at the sampler&apos;s median
                   timestep and charts the cosine between the two halves per branch
                   (grad_cos_t_*). Near 0 means distant timesteps are uncorrelated;
                   negative may indicate conflict. {isMossImageModel ? "MOSS supports conventional and fused backward with MNT>1 and batch size1. Only two-dimensional trainable leaves are sketched; Qwen uses TE1 and other components use UNet. This is an approximate diagnostic." : "Needs the fused backward path."}
@@ -3903,7 +3913,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               </label>
               <select
                 value={multiNoiseMode}
-                onChange={(e) => updateParam("multi_noise_mode", e.target.value)}
+                onChange={(e) => updateSelectParam("multi_noise_mode", e.target.value, ["independent","shared","trajectory","antithetic"])}
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               >
                 <option value="independent">Independent (Different noise)</option>
@@ -4591,20 +4601,22 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                           <option value="zero" disabled={pixelSpaceMiniT2I || !["zimage", "krea2", "lens", "flux2", "anima", "sd15", "sdxl", "minit2i", "sensenova"].includes(baseModelArch || "")}>Legacy zero</option>
                         </select>
                       </label>
-                      <label className="block text-xs text-gray-400">
-                        Swap token grid
-                        <select value={params.vae_swap_token_policy ?? ""}
-                          onChange={(e) => updateParam("vae_swap_token_policy", e.target.value === "" ? undefined : e.target.value as TrainingRunCreateRequest["vae_swap_token_policy"])}
+                      {!params.dit_structure_transition && <VaeSwapTokenPolicySelector
+                        value={params.vae_swap_token_policy}
+                        onChange={value => updateParam("vae_swap_token_policy", value)} />}
+                      {(baseModelArch === "anima" || params.vae_swap_channel_policy === "target") && <label className="block text-xs text-gray-400">
+                        Swap channel layout
+                        <select value={params.vae_swap_channel_policy ?? ""}
+                          onChange={e => updateParam("vae_swap_channel_policy", e.target.value === "" ? undefined : e.target.value as "auto" | "target" | "legacy")}
                           className="ml-2 bg-gray-800 border border-gray-600 rounded px-2 py-1">
-                          <option value="">Server default</option>
-                          <option value="preserve_nd">Native VAE latent / preserve hidden N and D</option>
-                          <option value="target_native">Native VAE latent / native hidden grid</option>
+                          <option value="">Default (from server)</option>
+                          <option value="auto">Auto</option>
+                          <option value="target" disabled={baseModelArch !== "anima"}>Target VAE channels (Anima)</option>
+                          <option value="legacy">Legacy layout</option>
                         </select>
-                      </label>
-                      <p className="text-xs text-gray-400">
-                        Diffusion uses the selected VAE's native channels and W/H compression. N is adjusted inside the model.
-                        U-Net pooling reduces compute immediately; pooling independent tokens uses approximate initialization.
-                      </p>
+                        <span className="block mt-1">Applies to a fresh paired swap. Saved checkpoints retain their channel layout.</span>
+                        {baseModelArch !== "anima" && <span className="block text-amber-300">Choose Auto or Legacy for this architecture.</span>}
+                      </label>}
                       {params.vae_swap_token_policy === "target_native" && ["zimage", "krea2", "anima", "qwen_image_21", "sd15", "sdxl", "lens", "flux2", "ming_image_01", "sensenova_sdxl_chimera"].includes(baseModelArch || "") && (
                         <p className="text-xs text-gray-400">
                           Fresh paired swaps to a stronger compression with at least as many latent channels
@@ -4638,7 +4650,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       </label>}
                       {baseModelArch === "anima" && (["vae_swap_io_lr_factor", "vae_swap_bridge_lr_factor"] as const).map(key => (
                         <label key={key} className="block text-xs text-gray-400">
-                          {key === "vae_swap_io_lr_factor" ? "New latent IO LR factor" : "Codec bridge LR factor"}
+                          {key === "vae_swap_io_lr_factor" ? "Latent IO LR factor" : "Codec correction LR factor"}
                           <input type="number" min={0} step={0.1}
                             value={params[key] ?? ""}
                             placeholder="Default"
@@ -5850,7 +5862,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <select
                   id="tq-backward-mode"
                   value={tqBackwardMode}
-                  onChange={(e) => updateParam("tq_backward_mode", e.target.value)}
+                  onChange={(e) => updateSelectParam("tq_backward_mode", e.target.value, ["auto","triton","fa2","fa2_deterministic"])}
                   className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs"
                 >
                   <option value="triton">Triton exact-P (deterministic, lowest VRAM)</option>
@@ -5881,7 +5893,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               </select>
               <p className="text-xs text-gray-500 mt-1">
                 Selects which registry runs the attention kernel (orthogonal to the backend above).
-                "diffusers" reproduces the legacy path on SDXL/SD1.5 and FLUX.2.
+                &quot;diffusers&quot; reproduces the legacy path on SDXL/SD1.5 and FLUX.2.
               </p>
             </div>}
 
@@ -6046,7 +6058,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <label className="block text-xs text-gray-400 mb-1">Flow contract</label>
               <select
                 value={params.chimera_flow_version ?? "auto"}
-                onChange={(e) => updateParam("chimera_flow_version", e.target.value)}
+                onChange={(e) => updateSelectParam("chimera_flow_version", e.target.value, ["auto","v1","v2","v3","v4"])}
                 className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs"
               >
                 <option value="auto">Artifact default</option>
@@ -6062,7 +6074,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <label className="col-span-2 text-xs text-gray-400">v2 parameterization
                   <select
                     value={params.chimera_v2_parameterization ?? "auto"}
-                    onChange={(e) => updateParam("chimera_v2_parameterization", e.target.value)}
+                    onChange={(e) => updateSelectParam("chimera_v2_parameterization", e.target.value, ["auto","analytic_residual","direct_velocity"])}
                     className="mt-1 w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs"
                   >
                     <option value="auto">Artifact default (new migration: analytic residual)</option>
@@ -6105,7 +6117,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <label className="block text-xs text-gray-400 mb-1">Training stage</label>
               <select
                 value={params.chimera_training_stage ?? "unet"}
-                onChange={(e) => updateParam("chimera_training_stage", e.target.value)}
+                onChange={(e) => updateSelectParam("chimera_training_stage", e.target.value, ["bridge_align","unet","joint"])}
                 className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs"
               >
                 <option value="bridge_align">Bridge alignment</option>
@@ -6142,7 +6154,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <div className="grid grid-cols-2 gap-2">
                 <label className="text-xs text-gray-400">Prefix prefetch device
                   <select value={params.chimera_prefix_prefetch_device ?? "auto"}
-                    onChange={(e) => updateParam("chimera_prefix_prefetch_device", e.target.value)}
+                    onChange={(e) => updateSelectParam("chimera_prefix_prefetch_device", e.target.value, ["auto","cpu","cuda"])}
                     className="mt-1 w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded">
                     <option value="auto">Auto</option>
                     <option value="cpu">CPU pinned</option>
@@ -6321,7 +6333,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                           <label className="block text-xs text-gray-400 mb-1">Window Gradient Reduction</label>
                           <select
                             value={params.sensenova_four_phase_grad_reduction ?? "sum"}
-                            onChange={(e) => updateParam("sensenova_four_phase_grad_reduction", e.target.value)}
+                            onChange={(e) => updateSelectParam("sensenova_four_phase_grad_reduction", e.target.value, ["sum","mean"])}
                             className="w-full bg-gray-800 border border-gray-700 rounded px-2 py-1 text-xs text-gray-200"
                           >
                             <option value="sum">Sum (gradient of the window&apos;s summed loss)</option>
@@ -6457,7 +6469,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     <label className="block text-xs text-gray-400 mb-1">State</label>
                     <select
                       value={params.sensenova_latent_refiner ?? "inherit"}
-                      onChange={(e) => updateParam("sensenova_latent_refiner", e.target.value)}
+                      onChange={(e) => updateSelectParam("sensenova_latent_refiner", e.target.value, ["inherit","attach","detach"])}
                       disabled={!!requiredValue("sensenova_latent_refiner")}
                       className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs disabled:opacity-60"
                     >
@@ -6470,7 +6482,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     <label className="block text-xs text-gray-400 mb-1">Training mode</label>
                     <select
                       value={params.sensenova_refiner_training_mode ?? "joint"}
-                      onChange={(e) => updateParam("sensenova_refiner_training_mode", e.target.value)}
+                      onChange={(e) => updateSelectParam("sensenova_refiner_training_mode", e.target.value, ["joint","refiner_only","base_only"])}
                       className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs"
                     >
                       <option value="joint">Joint (base + refiner)</option>
@@ -6505,7 +6517,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 {(params.sensenova_latent_refiner ?? "inherit") === "detach" && (
                   <div className="grid grid-cols-2 gap-3">
                     <select value={params.sensenova_refiner_detach_mode ?? "anneal"}
-                      onChange={(e) => updateParam("sensenova_refiner_detach_mode", e.target.value)}
+                      onChange={(e) => updateSelectParam("sensenova_refiner_detach_mode", e.target.value, ["anneal","hard"])}
                       className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs">
                       <option value="anneal">Anneal gate</option>
                       <option value="hard">Hard detach</option>
@@ -6731,9 +6743,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             )}
 
             {rewiringArchitectures.includes(getModelArchitecture(baseModelPath) ?? "") && (trainingMethod === "lora" || trainingMethod === "full_finetune") && (
-              <DiTRewiringEditor modelPath={params.resume_from_checkpoint && /^(?:[A-Za-z]:[\\/]|[\\/])/.test(params.resume_from_checkpoint) ? params.resume_from_checkpoint : baseModelPath} resolution={Math.max(...baseResolutions)}
+              <DiTRewiringEditor modelPath={rewiringModelPath} resolution={Math.max(...baseResolutions)}
                 mode={params.dit_rewiring_mode} spec={params.dit_rewiring_spec}
                 transition={params.dit_structure_transition}
+                tokenPolicy={params.vae_swap_token_policy}
+                onTokenPolicyChange={trainingMethod === 'full_finetune' ? value => updateParam("vae_swap_token_policy", value) : undefined}
                 onTransition={trainingMethod === 'full_finetune' ? enabled => {
                   setValidatedRewiring(null);
                   setParams(prev => ({ ...prev, dit_structure_transition: enabled }));
@@ -6992,8 +7006,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                           type="number"
                           min={1}
                           step={1}
-                          value={params.dit_partition_full_frame_max_tokens ?? DEFAULT_PARAMS.dit_partition_full_frame_max_tokens}
-                          onChange={(e) => updateParam("dit_partition_full_frame_max_tokens", Math.max(1, parseInt(e.target.value) || DEFAULT_PARAMS.dit_partition_full_frame_max_tokens))}
+                          value={params.dit_partition_full_frame_max_tokens ?? ""}
+                          placeholder="Server default"
+                          onChange={(e) => updateParam("dit_partition_full_frame_max_tokens", Number.isFinite(e.target.valueAsNumber) ? Math.max(1, Math.round(e.target.valueAsNumber)) : undefined)}
                           className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200"
                         />
                         <p className="text-xs text-gray-500 mt-1">
@@ -7073,8 +7088,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                           <label className="block text-xs text-gray-400 mb-1">Global Rank</label>
                           <input
                             type="number" min={1} max={512}
-                            value={params.dit_partition_global_rank ?? DEFAULT_PARAMS.dit_partition_global_rank}
-                            onChange={(e) => updateParam("dit_partition_global_rank", Math.min(512, Math.max(1, parseInt(e.target.value) || DEFAULT_PARAMS.dit_partition_global_rank)))}
+                            value={params.dit_partition_global_rank ?? ""}
+                            placeholder="Server default"
+                            onChange={(e) => updateParam("dit_partition_global_rank", Number.isFinite(e.target.valueAsNumber) ? Math.min(512, Math.max(1, Math.round(e.target.valueAsNumber))) : undefined)}
                             className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200"
                           />
                         </div>
@@ -7082,8 +7098,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                           <label className="block text-xs text-gray-400 mb-1">Global Summary Tokens</label>
                           <input
                             type="number" min={1} max={256}
-                            value={params.dit_partition_global_tokens ?? DEFAULT_PARAMS.dit_partition_global_tokens}
-                            onChange={(e) => updateParam("dit_partition_global_tokens", Math.min(256, Math.max(1, parseInt(e.target.value) || DEFAULT_PARAMS.dit_partition_global_tokens)))}
+                            value={params.dit_partition_global_tokens ?? ""}
+                            placeholder="Server default"
+                            onChange={(e) => updateParam("dit_partition_global_tokens", Number.isFinite(e.target.valueAsNumber) ? Math.min(256, Math.max(1, Math.round(e.target.valueAsNumber))) : undefined)}
                             className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200"
                           />
                         </div>
@@ -7768,7 +7785,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             <p><strong>Block Swap:</strong> Offloads transformer blocks to CPU during training, reducing VRAM usage. Only active during forward and backward passes.</p>
             <p><strong>Pinned Memory:</strong> Uses CUDA pinned memory for faster transfer between CPU and GPU. Recommended if you have sufficient system RAM.</p>
             <p><strong>Fused Optimizer Groups:</strong> {isMossImageModel ? "MOSS uses AdamW/Adafactor and checks ring capacity for each group. More groups can reduce the number of slots required." : "Enables ANY optimizer to work with Block Swap by dividing parameters into groups. Recommended: 4-10 groups for large models."}</p>
-            <p className="text-blue-500"><strong>Optimizer Compatibility:</strong> {isMossImageModel ? "MOSS grouped mutable swap supports AdamW/Adafactor. Without groups, mutable swap uses Adafactor or eligible fused 8-bit optimizers. Conventional host-gradient and frozen H2D modes follow their method-specific restrictions." : <>If "Fused Optimizer Groups" is 0, only Adafactor works with Block Swap (uses per-parameter updates). If Fused Optimizer Groups &gt; 0, ANY optimizer works (AdamW, AdamW8bit, Lion8bit, etc.).</>}</p>
+            <p className="text-blue-500"><strong>Optimizer Compatibility:</strong> {isMossImageModel ? "MOSS grouped mutable swap supports AdamW/Adafactor. Without groups, mutable swap uses Adafactor or eligible fused 8-bit optimizers. Conventional host-gradient and frozen H2D modes follow their method-specific restrictions." : <>If &quot;Fused Optimizer Groups&quot; is 0, only Adafactor works with Block Swap (uses per-parameter updates). If Fused Optimizer Groups &gt; 0, ANY optimizer works (AdamW, AdamW8bit, Lion8bit, etc.).</>}</p>
             <p className="text-yellow-500"><strong>Note:</strong> {isMossImageModel ? "MOSS supports eligible Full, LoRA, ReLoRA and Control configurations. Frozen H2D-only swap applies to LoRA/Control; grouped mutable swap requires GAS1 and no EMA. Transfer costs can reduce training speed." : "Only supported for Full Fine-tuning (not LoRA). Training speed may decrease with higher block swap counts. Requires PyTorch 2.1+ for fused backward/optimizer."}</p>
           </div>
         </div>
@@ -8544,7 +8561,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <label className="block text-xs text-gray-400 mb-1">Metric</label>
                   <select
                     value={params.crop_decode_loss_metric ?? DEFAULT_PARAMS.crop_decode_loss_metric}
-                    onChange={(e) => updateParam("crop_decode_loss_metric", e.target.value)}
+                    onChange={(e) => updateSelectParam("crop_decode_loss_metric", e.target.value, ["lpips","l1","mse","ycbcr_dc"])}
                     className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs text-white"
                   >
                     <option value="lpips">LPIPS (Perceptual)</option>
@@ -9300,7 +9317,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <option value="random_crop">Random Crop</option>
                 </select>
                 <p className="text-xs text-gray-500 mt-1">
-                  How to handle images that don't fit bucket exactly
+                  How to handle images that don&apos;t fit bucket exactly
                 </p>
               </div>
 

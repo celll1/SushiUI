@@ -171,7 +171,7 @@ def test_training_ops_forward_backward_with_per_item_sigma_and_clean_references(
     noise=torch.randn_like(clean)
     times=torch.tensor([.2,.8])
     refs=[torch.randn(1,20,2,2,dtype=dtype) for _ in range(2)]
-    trainer=SimpleNamespace(transformer=value,device=torch.device("cpu"),training_dtype=dtype,mixed_precision=mixed,
+    trainer=SimpleNamespace(transformer=value,device=torch.device("cpu"),training_dtype=dtype,mixed_precision=mixed,config={},
         noise_scheduler=FlowMatchEulerDiscreteScheduler(),noise_process="flow",prediction_target="velocity",
         snr_regularization_loss=None,energy_regularization_loss=None,reconstruction_loss_weight=0,
         _flux2_pack_latents=ops._flux2_pack_latents_for_sample,

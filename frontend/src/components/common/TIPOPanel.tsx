@@ -641,7 +641,7 @@ const TIPOPanel = forwardRef<TIPOPanelRef, TIPOPanelProps>(({ onInsert, onOverwr
           <li>Enter a short prompt (tags or natural language)</li>
           <li>TIPO will expand it into a detailed, well-structured prompt</li>
           <li>Output is automatically reordered by your category settings</li>
-          <li>Click "Insert" to add the result to your main prompt at cursor position</li>
+          <li>Click &quot;Insert&quot; to add the result to your main prompt at cursor position</li>
           <li>Configure TIPO settings in the Settings panel</li>
         </ul>
       </div>

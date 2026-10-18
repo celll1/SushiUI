@@ -313,7 +313,7 @@ export default function TagEditorPanel({
         reader.readAsDataURL(blob);
       });
       const result = await predictSigLIP2Tags(base64, 0.5);
-      const inferred: string[] = result.tags ?? [];
+      const inferred = (result.tags ?? []).map(tag => tag.tag);
       if (tags.length === 0 || confirm(`既存の ${tags.length} タグを上書きしますか？`)) {
         applyTags(inferred);
         resolveCategories(inferred);

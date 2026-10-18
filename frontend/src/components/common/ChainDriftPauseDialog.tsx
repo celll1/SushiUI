@@ -31,8 +31,8 @@ export default function ChainDriftPauseDialog({
 
         <div className="p-4 space-y-3">
           <p className="text-sm text-gray-300">
-            After segment {pause.segmentsCompleted}, the clip's actual accumulated frame count is{" "}
-            {pause.driftFrames} frames away from the chain plan, above the plan's tolerance of{" "}
+            After segment {pause.segmentsCompleted}, the clip&apos;s actual accumulated frame count is{" "}
+            {pause.driftFrames} frames away from the chain plan, above the plan&apos;s tolerance of{" "}
             {pause.toleranceFrames} frames.
           </p>
           <div className="rounded border border-gray-700 p-3 space-y-1 text-xs text-gray-300 font-mono">
@@ -43,7 +43,7 @@ export default function ChainDriftPauseDialog({
           <p className="text-xs text-gray-400">
             Continuing sends the next segment with total_frames {pause.nextTotal}, derived from the
             actual {pause.actualAccumulatedFrames} frames rather than from the plan; the segment
-            prompt's own local timing is unaffected. Stopping keeps the {pause.segmentsCompleted}{" "}
+            prompt&apos;s own local timing is unaffected. Stopping keeps the {pause.segmentsCompleted}{" "}
             segment(s) already completed, saved to the gallery.
           </p>
         </div>

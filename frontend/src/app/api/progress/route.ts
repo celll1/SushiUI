@@ -1,6 +1,9 @@
 import { NextRequest } from 'next/server';
 import WebSocket from 'ws';
 
+// Each subscriber needs a live stream; static generation would never finish.
+export const dynamic = 'force-dynamic';
+
 // This is a Next.js API Route that converts WebSocket messages to Server-Sent Events (SSE)
 // This allows the frontend to receive real-time progress updates via HTTP, which works
 // through Next.js proxy even when accessed from external networks

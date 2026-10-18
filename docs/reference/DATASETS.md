@@ -32,6 +32,17 @@ configured caption types and is included in the dataset cache key. Missing or
 changed indexed files are handled by the dataset-drift checks rather than being
 silently treated as the original dataset.
 
+For tag captions, `category_order` controls category placement;
+`shuffle_tag_groups` selects which categories shuffle internally, independently
+of that list's order. The protected `shuffle_keep_first_n` prefix stays fixed.
+Raw captions classified through the tag dictionary and stored `tag_data` use
+the same shuffle implementation. Categories omitted from a partial order and
+unknown tags are retained after the requested categories. Explicit
+`shuffle_groups_together` mixes the selected categories, while retaining
+excluded person-count tags. Natural-language captions bypass tag operations.
+Training snapshots store raw captions; restarting a run reprocesses them and
+rebuilds its in-memory text-encoding windows without a dataset rescan.
+
 Reference-image meaning is architecture and method specific:
 
 - SenseNova and FLUX.2 can consume per-item references on their supported

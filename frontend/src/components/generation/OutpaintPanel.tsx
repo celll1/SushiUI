@@ -115,6 +115,8 @@ import SendToStudioButton from "../studio/SendToStudioButton";
 // into a video request (or vice versa) on a tab switch, so video keeps its
 // own `video_blocks_to_swap` field instead.
 interface OutpaintPanelParams extends ApiOutpaintParams {
+  canvas_width: number;
+  canvas_height: number;
   frame_rate?: number;
   num_inference_steps?: number;
   guidance_scale?: number;
@@ -2385,7 +2387,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                   onChange={(e) => setParams({ ...params, outpaint_controlnet_corner_radius_px: parseFloat(e.target.value) })}
                 />
                 <p className="text-xs text-gray-500 sm:col-span-2">
-                  Rounds the ControlNet conditioning's known/unknown boundary at each corner instead of a sharp 90-degree vertex. Only takes effect together with a nonzero edge feather. 0 = disabled.
+                  Rounds the ControlNet conditioning&apos;s known/unknown boundary at each corner instead of a sharp 90-degree vertex. Only takes effect together with a nonzero edge feather. 0 = disabled.
                 </p>
                 <Slider
                   label="Pin Corner Relax Radius (px)"
@@ -2421,7 +2423,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
             generate_outpaint region_* Form params. */}
         <p className="text-xs text-gray-500">
           Conditions only the generated region — the main prompt above and the placed (preserved) input pixels are unaffected.
-          Cost: "cfg" runs an extra regional denoise branch (up to ~2x U-Net forwards, more with outpaint's resampling passes). "attention" adds no extra forward pass.
+          Cost: &quot;cfg&quot; runs an extra regional denoise branch (up to ~2x U-Net forwards, more with outpaint&apos;s resampling passes). &quot;attention&quot; adds no extra forward pass.
         </p>
         <TextareaWithTagSuggestions
           label="Generated-region positive prompt"
@@ -3114,7 +3116,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
       />
       {isMusic3 ? (
         <p className="text-xs text-gray-500">
-          Caption and lyrics are always the original song's own, read from its frame-code sidecar -- the
+          Caption and lyrics are always the original song&apos;s own, read from its frame-code sidecar -- the
           checkpoint was trained to condition a whole song on one caption/lyrics pair, so switching them
           mid-song is not offered. Negative prompt is unavailable for audio generation; the saved value is
           preserved.
@@ -3385,8 +3387,8 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                 <p className="text-xs text-gray-500">
                   {videoDurationSec.toFixed(2)}s · about {estimatedVideoRawFrames} frames at {params.frame_rate ?? 24.0} fps.
                   The browser reports duration rather than an exact frame count, and this endpoint keeps
-                  every decoded frame at the clip's own rate (no resample); correct Clip frames when it
-                  differs from the clip's real frame count.
+                  every decoded frame at the clip&apos;s own rate (no resample); correct Clip frames when it
+                  differs from the clip&apos;s real frame count.
                   Non-÷32 resolutions are center-cropped/resized once to width×height; the resized frames become the exact-preserved content.
                 </p>
               </div>
@@ -3611,7 +3613,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
               Total frames cannot go below {boundaryTotalFramesFloor}: the preserved clip{videoPlacement === "bridge" ? "s are" : " is"} placed, not
               resampled, so this is the {preservedFrames}-frame preserved length
               {videoPlacement === "bridge" ? ` (${videoPlacedFrames} head + ${bridgeFrames} bridge)` : ""} plus this
-              model's {videoConstraints?.min_frames}-frame shortest generated span, minus the{" "}
+              model&apos;s {videoConstraints?.min_frames}-frame shortest generated span, minus the{" "}
               {sharedAnchorFrames} frame{sharedAnchorFrames > 1 ? "s" : ""} shared between them as anchor
               {sharedAnchorFrames > 1 ? "s" : ""}.
             </p>
@@ -3619,7 +3621,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
           {boundaryPlacementOnly && boundaryTotalFramesCeiling != null && (
             <p className="text-xs text-gray-500 mt-1">
               Total frames cannot go above {boundaryTotalFramesCeiling}: past that point the generated
-              span is already at this model's {videoConstraints?.max_frames}-frame longest generated
+              span is already at this model&apos;s {videoConstraints?.max_frames}-frame longest generated
               span, so a larger requested total does not reach a longer effective output.
             </p>
           )}
@@ -3693,7 +3695,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
             disabled={!audioPreviewUrl}
           />
           <p className="text-xs text-gray-500 mt-2">
-            Offset/trim are snapped to the ACE-Step VAE's latent frame rate (1/25s); the backend re-snaps and clamps regardless.
+            Offset/trim are snapped to the ACE-Step VAE&apos;s latent frame rate (1/25s); the backend re-snaps and clamps regardless.
           </p>
         </Card>
         )}
@@ -3727,7 +3729,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
               />
             </div>
             <p className="text-xs text-gray-500">
-              Only forward extension is possible: MiniMax Music 3's autoregressive stage is a causal language
+              Only forward extension is possible: MiniMax Music 3&apos;s autoregressive stage is a causal language
               model, so it can only continue a song forward from its own end -- backward extension and
               regenerating a span in the middle are not possible. The extend duration above is an upper
               bound, not a target; the model may stop generating before it is reached. The original audio is
@@ -4523,13 +4525,13 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                 ]}
               />
               <p className="text-xs text-gray-500 mt-1">
-                "Preserve input clip audio" mutes the generated track over the placed span and mixes the uploaded clip's own audio in instead; falls back to "regenerate" (with a warning) if the clip has no audio stream.
+                &quot;Preserve input clip audio&quot; mutes the generated track over the placed span and mixes the uploaded clip&apos;s own audio in instead; falls back to &quot;regenerate&quot; (with a warning) if the clip has no audio stream.
               </p>
               {boundaryPlacementOnly && (
                 <p className="text-xs text-gray-500 mt-1">
                   This model generates audio jointly with video, so it produces audio only for the
-                  frames it generates. Under "Regenerate" the preserved span carries no audio and is
-                  silent; "Preserve input clip audio" is what fills it
+                  frames it generates. Under &quot;Regenerate&quot; the preserved span carries no audio and is
+                  silent; &quot;Preserve input clip audio&quot; is what fills it
                   {archAudioMode === "preserve_input" && ", and is this model's default for that reason"}.
                 </p>
               )}
@@ -4548,7 +4550,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
           </div>
           {params.video_lossless && (
             <p className="text-xs text-gray-500 ml-6">
-              Bit-exact frames, much larger file size, and generally not playable in a browser's native video element (FFV1 has no mainstream browser decoder).
+              Bit-exact frames, much larger file size, and generally not playable in a browser&apos;s native video element (FFV1 has no mainstream browser decoder).
             </p>
           )}
 
@@ -4751,7 +4753,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
             </div>
           </div>
           <p className="text-xs text-gray-500 mt-2">
-            The extended song's caption and lyrics are always the original song's own -- they are read from
+            The extended song&apos;s caption and lyrics are always the original song&apos;s own -- they are read from
             the frame-code sidecar saved next to it, not from the Prompt/Lyrics fields above.
           </p>
         </Card>

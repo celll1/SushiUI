@@ -12,7 +12,8 @@ def supported_alignment(config, alignment):
         return False
     from core.models.components.latent_adapter import uses_exposure_noise
     return (alignment is not None and alignment.get('version') == 2
-        and alignment.get('passthrough') == 'full' and not uses_exposure_noise(alignment)
+        and (alignment.get('passthrough') == 'full' or alignment.get('channel_io') == 'target_channels_v1')
+        and not uses_exposure_noise(alignment)
         and config['patch_spatial'] == 2 and config['patch_temporal'] == 1
         and alignment['new_scale'] == 2*alignment['old_scale'])
 

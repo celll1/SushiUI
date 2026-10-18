@@ -236,9 +236,37 @@ const STORE_NAME = 'tagIndices';
 interface CachedIndex {
   category: string;
   hash: string;
-  index: Array<[string, Array<{ tag: string; count: number }>]>; // Serialized Map
+  index: unknown;
   timestamp: number;
   fileModTime?: number; // File modification timestamp from server (ms)
+}
+
+function restoreTagIndex(value: unknown): NonNullable<TagCategory["index"]> | null {
+  if (!Array.isArray(value)) return null;
+  const index: NonNullable<TagCategory["index"]> = new Map();
+  for (const row of value) {
+    if (!Array.isArray(row) || typeof row[0] !== "string" || !Array.isArray(row[1])) return null;
+    const entries: Array<{ tag: string; normalizedTag: string; count: number }> = [];
+    for (const entry of row[1]) {
+      if (!entry || typeof entry.tag !== "string" || typeof entry.count !== "number") return null;
+      entries.push({ tag: entry.tag, count: entry.count,
+        normalizedTag: typeof entry.normalizedTag === "string" ? entry.normalizedTag : normalizeTag(entry.tag) });
+    }
+    index.set(row[0], entries);
+  }
+  return index;
+}
+
+function restoreAliasIndex(value: unknown): typeof otherNamesIndex | null {
+  if (!Array.isArray(value)) return null;
+  const index: typeof otherNamesIndex = new Map();
+  for (const row of value) {
+    if (!Array.isArray(row) || typeof row[0] !== "string") return null;
+    const entry = row[1];
+    if (!entry || typeof entry.originalTag !== "string" || typeof entry.displayName !== "string") return null;
+    index.set(row[0], { originalTag: entry.originalTag, displayName: entry.displayName });
+  }
+  return index;
 }
 
 /**
@@ -420,15 +448,16 @@ async function loadCategory(category: keyof typeof categories, fileTimestamps?: 
     const fileModTime = fileTimestamps?.[category];
 
     const cached = await getCachedIndex(category);
+    const restoredIndex = cached && restoreTagIndex(cached.index);
 
     // If cache exists and file hasn't been modified, use cache without fetching
-    if (cached && fileModTime && cached.fileModTime === fileModTime) {
+    if (cached && restoredIndex && fileModTime && cached.fileModTime === fileModTime) {
       console.log(`[TagSuggestions] Using cached index for ${category} (file unchanged, ${fileModTime})`);
-      const index = new Map(cached.index);
+      const index = restoredIndex;
 
       // We don't have the actual tag data, but we can reconstruct it from the index
       const tags: TagData = {};
-      for (const entries of cached.index) {
+      for (const entries of index) {
         for (const { tag, count } of entries[1]) {
           tags[tag] = count;
         }
@@ -500,11 +529,12 @@ async function loadTagOtherNames(fileTimestamps?: Record<string, number>): Promi
     const fileModTime = fileTimestamps?.['other_names'];
 
     const cached = await getCachedIndex('other_names');
+    const restoredIndex = cached && restoreAliasIndex(cached.index);
 
     // If cache exists and file hasn't been modified, use cache without fetching
-    if (cached && fileModTime && cached.fileModTime === fileModTime) {
+    if (cached && restoredIndex && fileModTime && cached.fileModTime === fileModTime) {
       console.log(`[TagSuggestions] Using cached index for other_names (file unchanged, ${fileModTime})`);
-      const index = new Map(cached.index as any);
+      const index = restoredIndex;
 
       // Reconstruct tagOtherNames from index (reverse lookup)
       const data: TagOtherNames = {};
@@ -554,7 +584,7 @@ async function loadTagOtherNames(fileTimestamps?: Record<string, number>): Promi
     await saveCachedIndex({
       category: 'other_names',
       hash: dataHash,
-      index: serializedIndex as any,
+      index: serializedIndex,
       timestamp: Date.now(),
       fileModTime: fileModTime || Date.now()
     });

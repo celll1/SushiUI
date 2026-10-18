@@ -51,7 +51,7 @@ export default function MiniMaxH3Ref2VidKeyframeSelector({
         <p className="text-xs text-gray-400">
           Placed on the generated clip AFTER every reference block, each
           pinned to one exact pixel frame (0 = first frame, -1 = the resolved
-          last frame). Combining anchors with references is beyond MiniMax's
+          last frame). Combining anchors with references is beyond MiniMax&apos;s
           model card and always warns.
         </p>
         <input

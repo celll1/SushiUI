@@ -29,9 +29,12 @@ train:
 ```
 
 The same fields are in the versioned training REST request and generated YAML.
-The training topology editor has an explicit conversion checkbox and a Flatten
-button. Its model inspection uses an absolute selected resume checkpoint when
-available. A topology preview describes the supplied spec; the selected token
+The training topology editor has an explicit conversion checkbox, a target token
+grid selector and a Flatten button. The selector is available when resuming an
+already-swapped checkpoint without choosing a new VAE source. The token policy,
+conversion flag and explicit null flatten spec survive form submission, run edits
+and preset save/load. Its model inspection uses an absolute selected resume
+checkpoint when available. A topology preview describes the supplied spec; the selected token
 policy is resolved against the loaded codec during conversion.
 
 The default is false in `backend/api/param_defaults.py`. Ordinary resume keeps

@@ -52,17 +52,32 @@ export function resolveBound(
   sliderBounds: SliderBoundsOverrides | null | undefined,
   currentValue: number,
   archLimit?: number | null,
-): number {
+): number;
+export function resolveBound(
+  boundName: string,
+  paramBounds: ParamBoundsRegistry | null | undefined,
+  sliderBounds: SliderBoundsOverrides | null | undefined,
+  currentValue: number | undefined,
+  archLimit?: number | null,
+): number | undefined;
+export function resolveBound(
+  boundName: string,
+  paramBounds: ParamBoundsRegistry | null | undefined,
+  sliderBounds: SliderBoundsOverrides | null | undefined,
+  currentValue: number | undefined,
+  archLimit?: number | null,
+): number | undefined {
   const spec = paramBounds?.[boundName];
   const builtin = spec?.builtin ?? currentValue;
   const override = sliderBounds?.[boundName];
   let resolved = override ?? builtin;
+  if (resolved === undefined) return archLimit ?? undefined;
 
   if (archLimit != null) {
     resolved = Math.min(resolved, archLimit);
   }
 
-  return Math.max(resolved, currentValue);
+  return currentValue === undefined ? resolved : Math.max(resolved, currentValue);
 }
 
 /**

@@ -28004,6 +28004,11 @@ components:
             group's own rate and earlier ones are scaled down. A parameter in no
             block (an embedder, the final layer, a text encoder) is treated as
             the last depth, i.e. left at 1.0. `1.0` = off.
+            MOSS native Control residual blocks share their matching DiT block's
+            depth; the shared conditioning encoder remains unscaled. Active
+            MOSS Control depth semantics and factor bind exact continuation;
+            checkpoints from the earlier unmapped Control implementation require
+            a fresh run or weight-only warm start.
 
             Available only where the architecture's blocks have one forward
             order to measure depth on; the U-Net architectures declare it

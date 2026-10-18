@@ -754,3 +754,23 @@ test('activation dispatcher controls read schema defaults and preserve explicit 
   }
  }
 });
+
+test('MOSS Control depth LR explains paired blocks and uses schema defaults',()=>{
+ const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+ const start=form.indexOf('const lrLayerDecay =');const end=form.indexOf(';',start)+1;
+ const code=ts.transpileModule(form.slice(start,end)+';module.exports=lrLayerDecay;',
+  {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2021}}).outputText;
+ for(const [input,defaults,wanted] of [[{},undefined,undefined],[{},.75,.75],[{lr_layer_decay:1},.75,1]]){
+  const module={exports:{}};vm.runInNewContext(code,{module,params:input,trainingDefaults:{lr_layer_decay:defaults}});assert.equal(module.exports,wanted);
+ }
+ assert.ok(form.includes('defaultValue={trainingDefaults?.lr_layer_decay as number | undefined}'));
+ assert.ok(form.includes('lrLayerDecay !== undefined'));
+ assert.ok(form.includes('Control residual blocks follow the matching DiT depth'));
+ assert.ok(form.includes('older unmapped Control states need a fresh run'));
+ for(const method of ['lora','full_finetune','relora','controlnet']){
+  const input={training_method:method,lr_layer_decay:.5,lr_group_schedules:{controlnet:'cosine',text_encoder:'linear'}};
+  for(const convert of [params.presetConfigToParams,params.passThroughParams]){
+   const output=convert(input);assert.equal(output.lr_layer_decay,.5);assert.deepEqual(output.lr_group_schedules,input.lr_group_schedules);
+  }
+ }
+});

@@ -3579,3 +3579,8 @@ The existing CPU checkpoint controls reach selected joint-block and differentiab
 ### MOSS activation dispatch
 
 Existing activation-dispatch controls now have CPU policy/integration acceptance across Full/LoRA/FP32 ReLoRA/native Control. Independent gradients, packed parent-hybrid/global-summary/live-Qwen pending continuation, fast/offload/proactive-split/fixed-batch decisions and retry-pool generations are exercised with synthetic CUDA telemetry and host-backed copies. CPU execution bypasses CUDA availability/allocator queries; UI defaults come from the schema. Physical GPU peaks, DMA, VRAM/speed/quality and remaining combinations stay pending. See `docs/audits/MOSS_IMAGE_ACTIVATION_DISPATCH_2026_10.md`.
+
+
+### MOSS Control depth and learning rates
+
+Native Control residual blocks now share the physical depth of their matching joint blocks for layer-wise LR decay; the conditioning encoder remains unscaled. Active Control depth semantics/factor bind exact continuation, with legacy unmapped states requiring a fresh run. Independent all-parameter AdamW deltas, nine actual Full/LoRA/Control schedules, ReLoRA restarts, base/zero component rates, packed U-Net/Qwen pending continuation and grouped Control are CPU verified. CUDA/quality and remaining combinations remain pending. See `docs/audits/MOSS_IMAGE_LEARNING_RATES_2026_10.md`.

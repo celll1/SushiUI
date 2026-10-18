@@ -242,7 +242,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const lrDecayShape = params.lr_decay_shape ?? "cosine";
   const lrCycleSteps = params.lr_cycle_steps ?? 0;
   const lrCyclePeakDecay = params.lr_cycle_peak_decay ?? 1.0;
-  const lrLayerDecay = params.lr_layer_decay ?? 1.0;
+  const lrLayerDecay = params.lr_layer_decay
+    ?? (trainingDefaults?.lr_layer_decay as number | undefined);
   const lrGroupSchedules = params.lr_group_schedules ?? null;
   // The curve is sampled by the backend with the trainer's own code (there is
   // deliberately no schedule maths in this file).
@@ -5220,13 +5221,13 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
             {/* Layer-wise LR decay. Hidden where the backend says the
                 architecture's blocks have no forward order to be deep in. */}
-            {!layerDecayUnsupported && (
+            {!layerDecayUnsupported && lrLayerDecay !== undefined && (
               <div>
                 <label className="block text-xs text-gray-400 mb-1">Layer-wise LR Decay</label>
                 <NumberInput
                   value={lrLayerDecay}
                   onCommit={(v) => updateParam("lr_layer_decay", v)}
-                  defaultValue={1.0}
+                  defaultValue={trainingDefaults?.lr_layer_decay as number | undefined}
                   min={0.01}
                   max={1}
                   step="any"
@@ -5236,10 +5237,13 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <p className="text-xs text-gray-500 mt-1">
                   Block at depth d of n trains at lr x this^(n-1-d): the last block keeps
                   the group&apos;s rate, earlier ones are scaled down. Anything outside the
-                  block stack stays at 1.0. 1.0 = uniform. Not available with Fused
-                  Optimizer Groups. Changing it changes the optimizer&apos;s group
-                  structure, so a resume across the change starts with fresh optimizer
-                  moments.
+                  block stack stays at 1.0. 1.0 = uniform.
+                  {!isMossImageModel && <> Not available with Fused Optimizer Groups.
+                    Changing the group structure starts with fresh optimizer moments.</>}
+                  {isMossImageModel && trainingMethod === "controlnet" && <>
+                    Control residual blocks follow the matching DiT depth; the conditioning encoder keeps its base rate.
+                    Exact continuation requires the same depth policy and factor; older unmapped Control states need a fresh run.
+                  </>}
                 </p>
               </div>
             )}

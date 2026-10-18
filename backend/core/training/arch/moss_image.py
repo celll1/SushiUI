@@ -29,6 +29,9 @@ class MossImageArchHandler(ArchHandler):
         from api.param_defaults import TRAINING_DEFAULTS as defaults
         config=getattr(trainer,'config',{})
         value=recipe(config)
+        from core.models.moss_image.learning_rates import recipe as lr_recipe
+        rates=lr_recipe(trainer)
+        if rates is not None:value=dict(value or {},control_layer_lr=rates)
         from core.models.moss_image.checkpointing import recipe as checkpoint_recipe
         checkpointed=checkpoint_recipe(config)
         if checkpointed is not None:value=dict(value or {},checkpoint_input_offload=checkpointed)
@@ -186,7 +189,9 @@ class MossImageArchHandler(ArchHandler):
         from core.models.moss_image.repa import restore
         restore(trainer,checkpoint_path)
 
-    def depth_blocks(self,trainer):return trainer.transformer.layers
+    def depth_blocks(self,trainer):
+        from core.models.moss_image.learning_rates import depth_blocks
+        return depth_blocks(trainer)
 
     def apply_caption_null_per_mnt(self,trainer,embeddings,mask,labels):
         from core.models.moss_image.cfg_null import select_empty_condition

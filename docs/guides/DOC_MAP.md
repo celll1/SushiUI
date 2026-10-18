@@ -249,3 +249,5 @@ and must not be referenced as current contracts.
 - `docs/audits/MOSS_IMAGE_ASYNC_CHECKPOINT_2026_10.md` — bounded asynchronous checkpoint input leases, OOM/arena-generation contracts, CPU protocol/gradient/training evidence and hardware gates.
 
 - [MOSS activation dispatch CPU acceptance](../audits/MOSS_IMAGE_ACTIVATION_DISPATCH_2026_10.md): policy/gradient/continuation, CPU CUDA guard, schema-owned UI defaults and remaining hardware gates.
+
+- [MOSS learning rates and Control depth](../audits/MOSS_IMAGE_LEARNING_RATES_2026_10.md): corrected native Control depth ownership, independent update/schedule and continuation acceptance, legacy boundary and remaining hardware gates.

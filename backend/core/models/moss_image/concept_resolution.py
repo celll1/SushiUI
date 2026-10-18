@@ -5,7 +5,7 @@ import math
 import random
 from core.training.bucketing import BucketManager,BucketResolution
 from core.training.concept_batch_order import build_concept_batch_plan
-from core.training.sample_occurrence import stable_seed
+from core.training.sample_occurrence import stable_seed,source_identity
 from .concept_crop import planning_seed
 from .curriculum_crop import settings,KEYS
 from api.param_defaults import TRAINING_DEFAULTS as D
@@ -65,7 +65,7 @@ class ConceptResolutionPlan:
             ow,oh=self.trainer._get_original_size_for_item(item)
             copy.update(width=ow,height=oh)
             if manager is not None:
-                rng=random.Random(stable_seed(self.seed,epoch,str(dataset.unique_id),item['image_path'],'moss-resolution-v1'))
+                rng=random.Random(stable_seed(self.seed,epoch,str(dataset.unique_id),source_identity(item),'moss-resolution-v1'))
                 bucket=manager.select_bucket(ow,oh,rng=rng);copy.update(width=bucket.width,height=bucket.height)
             result.append((copy,dataset))
         if manager is None:
@@ -97,5 +97,8 @@ class ConceptResolutionPlan:
 
 
 def prepare(trainer,datasets,epochs,batch_size,mnt,concept,manager,progress=None,*,pixel_strategy=None):
+    if trainer.config.get('danbooru_aug_enable',D['danbooru_aug_enable']):
+        from .online_resolution import OnlineConceptResolution
+        return OnlineConceptResolution(trainer,datasets,epochs,batch_size,mnt,concept,manager,progress,pixel_strategy=pixel_strategy)
     if settings(trainer.config) is None:return None
     return ConceptResolutionPlan(trainer,datasets,epochs,batch_size,mnt,concept,manager,progress,pixel_strategy=pixel_strategy)

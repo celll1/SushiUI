@@ -1,4 +1,4 @@
-"""Durable epoch plans for crop-aligned online MOSS image batches."""
+"""Durable epoch plans for crop and ordinary-geometry online MOSS batches."""
 from collections import defaultdict
 from dataclasses import asdict
 import hashlib
@@ -27,7 +27,10 @@ def collector_rng(seed):
 
 
 def policy(config):
-    if not config.get('crop_augment_enable',D['crop_augment_enable']) or not config.get('danbooru_aug_enable',D['danbooru_aug_enable']):return None
+    if not config.get('danbooru_aug_enable',D['danbooru_aug_enable']):return None
+    from .online_concept import contract
+    concept=contract(config)
+    if not config.get('crop_augment_enable',D['crop_augment_enable']) and concept is None:return None
     for key in ('danbooru_aug_enable','crop_augment_enable'):
         if type(config.get(key,D[key])) is not bool:raise ValueError('MOSS '+key+' must be boolean')
     interval=config.get('danbooru_aug_injection_interval',D['danbooru_aug_injection_interval'])
@@ -41,9 +44,9 @@ def policy(config):
     from .curriculum_crop import settings
     curriculum=settings(config)
     if curriculum is not None:value['resolution_curriculum']=dict(format='moss-online-crop-curriculum-v1',options=curriculum)
-    from .online_concept import contract
-    concept=contract(config)
     if concept is not None:value['concept']=concept
+    if not config.get('crop_augment_enable',D['crop_augment_enable']):
+        value['geometry']=dict(format='moss-online-concept-resolution-v1',transform=config.get('bucket_strategy',D['bucket_strategy']))
     return value
 
 
@@ -214,9 +217,20 @@ def prepare_epoch(trainer,batches,datasets,epoch):
     return result
 
 
+def control_pixel_fit(config):
+    strategy=config.get('bucket_strategy',D['bucket_strategy'])
+    if strategy=='resize':return True
+    active=policy(config)
+    return strategy=='crop' and bool(active and active.get('geometry'))
+
+
 def validate(config,method):
     active=policy(config)
     if active is None:return
+    if not config.get('crop_augment_enable',D['crop_augment_enable']) and config.get('latent_encoding_mode',D['latent_encoding_mode']) not in ('swap_onthefly','onthefly_gpu'):
+        raise ValueError('MOSS online journals require on-the-fly latents')
+    if method=='controlnet' and active.get('geometry') and config.get('bucket_strategy',D['bucket_strategy'])=='random_crop':
+        raise ValueError('MOSS online concept Control random-crop pixels need recorded dynamic transform support')
     if method=='controlnet' and config.get('conditioning_mode',D['conditioning_mode'])!='outpaint' and not config.get('condition_preprocessors',D['condition_preprocessors']):
         raise ValueError('MOSS online Control crops require condition_preprocessors or outpaint conditioning')
 
@@ -245,7 +259,8 @@ def queue(trainer,value):
         if policy(trainer.config).get('concept') is not None:
             from .online_concept import validate_state
             validate_state(data,ref)
-        validate=getattr(trainer.crop_planner,'validate_online_journal',None)
+        planner=trainer.crop_planner or getattr(trainer,'_moss_concept_resolution',None)
+        validate=getattr(planner,'validate_online_journal',None)
         if callable(validate):validate(data)
         expected=data['prior_injected_batches']+data['injected_batches']
         if ref.get('prefix_injected_batches')!=expected:raise ValueError('MOSS online runtime batch count differs')

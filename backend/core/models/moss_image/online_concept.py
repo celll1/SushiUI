@@ -43,6 +43,8 @@ def validate_state(value,ref=None):
 def prepare(trainer,items,base_plan,datasets,epoch,batch_size,config):
     from . import online_crop as online
     active=online.policy(trainer.config);seed=trainer._concept_order_seed
+    planner=trainer.crop_planner or trainer._moss_concept_resolution
+    regular=trainer.crop_planner is None
     base_sha=online.digest(online.encoded(online._base_records(base_plan.batches)))
     ref,value=online.recorded_epoch(trainer,epoch)
     if value is not None:
@@ -59,12 +61,19 @@ def prepare(trainer,items,base_plan,datasets,epoch,batch_size,config):
             for ready in trainer._danbooru_collector.drain_batch(trainer._danbooru_inj_batch_size) or []:
                 trainer._check_stop_requested()
                 with caption_context(stable_seed(FORMAT,seed,epoch,ready.post_id)):
-                    row=online._record(trainer,ready,epoch)
-                if row['identity'] in seen or (row['crop']['bucket_w'],row['crop']['bucket_h']) in trainer._unfittable_buckets:continue
+                    if regular:
+                        from .online_resolution import record
+                        row=record(trainer,ready,epoch,datasets[0])
+                    else:row=online._record(trainer,ready,epoch)
+                geometry=tuple(row['geometry']) if regular else (row['crop']['bucket_w'],row['crop']['bucket_h'])
+                if row['identity'] in seen or geometry in trainer._unfittable_buckets:continue
                 seen.add(row['identity']);sources.append(row)
     pool=list(items)
     for row in sources:
-        item=online._item(trainer,row,epoch)
+        if regular:
+            from .online_resolution import item as regular_item
+            item=regular_item(trainer,row,epoch,datasets[0])
+        else:item=online._item(trainer,row,epoch)
         item.update(_sample_identity=row['identity'],tag_data=row['tag_data'],is_tags_format=True,
             raw_caption=row['caption'],_caption_processing_config=dict(trainer._danbooru_caption_config or {}))
         pool.append((item,datasets[0]))
@@ -80,13 +89,13 @@ def prepare(trainer,items,base_plan,datasets,epoch,batch_size,config):
         value=dict(format=online.FORMAT,epoch=epoch,policy=active,base_sha256=base_sha,
             base_batches=len(base_plan.batches),prior_injected_batches=prior,injected_batches=len(schedule)-len(base_plan.batches),
             concept=proof,concept_sources=sources,batches=schedule)
-        state_hook=getattr(trainer.crop_planner,'online_state',None)
+        state_hook=getattr(planner,'online_state',None)
         if callable(state_hook):value['curriculum']=state_hook(epoch,len(base_plan.batches))
         payload=online.encoded(value);sha=online.digest(payload);name=f'epoch-{epoch:06d}-{sha}.json'
         online.atomic(online.root(trainer)/name,payload);ref=dict(file=name,sha256=sha,epoch=epoch)
     trainer._moss_online_ref=dict(ref,base_batches=value['base_batches'],total_batches=len(schedule),
         injected_batches=value['injected_batches'],prefix_injected_batches=value['prior_injected_batches']+value['injected_batches'],concept=proof)
-    finish=getattr(trainer.crop_planner,'finish_online_epoch',None)
+    finish=getattr(planner,'finish_online_epoch',None)
     if callable(finish):finish(trainer,value);trainer._moss_online_ref['curriculum']=value['curriculum']
     else:
         trainer.crop_planner._batches_per_epoch[epoch]=len(base_plan.batches)

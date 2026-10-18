@@ -3012,6 +3012,23 @@ def _resolve_training_sample_config(
     }
 
 
+def _training_geometry_kwargs(trainer,train_config):
+    """Forward configured geometry for MOSS workers."""
+    names=("bucket_strategy","multi_resolution_mode")
+    if getattr(trainer,"is_moss_image",False):
+        return {key:train_config.get(key,TRAINING_DEFAULTS[key]) for key in names}
+    return {key:TRAINING_DEFAULTS[key] for key in names}
+
+
+def _training_order_kwargs(trainer,train_config,*,control=False):
+    priority=train_config.get('priority_training')
+    if control and not getattr(trainer,'is_moss_image',False):
+        return dict(concept_batch_order=train_config.get('concept_batch_order',TRAINING_DEFAULTS['concept_batch_order']))
+    if isinstance(priority,str):priority={'_legacy_path':priority}
+    return dict(priority_training=priority,
+        concept_batch_order=train_config.get('concept_batch_order',TRAINING_DEFAULTS['concept_batch_order']))
+
+
 def main():
     """Main training entry point."""
     # Fix Windows cp932 encoding issue: force UTF-8 for stdout/stderr
@@ -3737,14 +3754,6 @@ def main():
             param_tracking = train_config.get('param_tracking', False)
             param_tracking_interval = train_config.get('param_tracking_interval', 100)
 
-            # Get priority training settings (inline dict or legacy file path)
-            priority_training = train_config.get('priority_training', None)
-            concept_batch_order = train_config.get('concept_batch_order', None)
-            # Legacy support: if it's a string path, load from file
-            if isinstance(priority_training, str):
-                from core.training.priority_training import PriorityTrainingConfig
-                priority_training = {"_legacy_path": priority_training}
-
             trainer.train(
                 datasets=training_datasets,
                 num_epochs=num_epochs if num_epochs else 1,
@@ -3781,8 +3790,7 @@ def main():
                 lr_scheduler_type=lr_scheduler_type,
                 enable_bucketing=enable_bucketing,
                 base_resolutions=base_resolutions,
-                bucket_strategy="resize",
-                multi_resolution_mode="max",
+                **_training_geometry_kwargs(trainer,train_config),
                 gradient_accumulation_steps=train_config.get('gradient_accumulation_steps', 1),
                 max_grad_norm=train_config.get('max_grad_norm', 1.0),
                 debug_latents=debug_latents,
@@ -3817,8 +3825,7 @@ def main():
                 gradient_routing_ve=gradient_routing_ve,
                 param_tracking=param_tracking,
                 param_tracking_interval=param_tracking_interval,
-                priority_training=priority_training,
-                concept_batch_order=concept_batch_order,
+                **_training_order_kwargs(trainer,train_config),
                 resume_dataset_change_policy=train_config.get("resume_dataset_change_policy", TRAINING_DEFAULTS["resume_dataset_change_policy"]),
             )
 
@@ -4199,8 +4206,7 @@ def main():
                 lr_scheduler_type=lr_scheduler_type,
                 enable_bucketing=enable_bucketing,
                 base_resolutions=base_resolutions,
-                bucket_strategy="resize",
-                multi_resolution_mode="max",
+                **_training_geometry_kwargs(trainer,train_config),
                 gradient_accumulation_steps=train_config.get('gradient_accumulation_steps', 1),
                 max_grad_norm=train_config.get('max_grad_norm', 1.0),
                 debug_latents=debug_latents,
@@ -4235,8 +4241,7 @@ def main():
                 gradient_routing_ve=gradient_routing_ve,
                 param_tracking=param_tracking,
                 param_tracking_interval=param_tracking_interval,
-                priority_training=priority_training,
-                concept_batch_order=train_config.get('concept_batch_order'),
+                **_training_order_kwargs(trainer,train_config),
                 resume_dataset_change_policy=train_config.get("resume_dataset_change_policy", TRAINING_DEFAULTS["resume_dataset_change_policy"]),
             )
 
@@ -4645,14 +4650,6 @@ def main():
             param_tracking = train_config.get('param_tracking', False)
             param_tracking_interval = train_config.get('param_tracking_interval', 100)
 
-            # Get priority training settings (inline dict or legacy file path)
-            priority_training = train_config.get('priority_training', None)
-            concept_batch_order = train_config.get('concept_batch_order', None)
-            # Legacy support: if it's a string path, load from file
-            if isinstance(priority_training, str):
-                from core.training.priority_training import PriorityTrainingConfig
-                priority_training = {"_legacy_path": priority_training}
-
             trainer.train(
                 datasets=training_datasets,
                 num_epochs=num_epochs if num_epochs else 1,
@@ -4689,8 +4686,7 @@ def main():
                 lr_scheduler_type=lr_scheduler_type,
                 enable_bucketing=enable_bucketing,
                 base_resolutions=base_resolutions,
-                bucket_strategy="resize",
-                multi_resolution_mode="max",
+                **_training_geometry_kwargs(trainer,train_config),
                 gradient_accumulation_steps=train_config.get('gradient_accumulation_steps', 1),
                 max_grad_norm=train_config.get('max_grad_norm', 1.0),
                 debug_latents=debug_latents,
@@ -4725,8 +4721,7 @@ def main():
                 gradient_routing_ve=gradient_routing_ve,
                 param_tracking=param_tracking,
                 param_tracking_interval=param_tracking_interval,
-                priority_training=priority_training,
-                concept_batch_order=concept_batch_order,
+                **_training_order_kwargs(trainer,train_config),
                 resume_dataset_change_policy=train_config.get("resume_dataset_change_policy", TRAINING_DEFAULTS["resume_dataset_change_policy"]),
             )
 
@@ -5042,8 +5037,7 @@ def main():
                 lr_scheduler_type=lr_scheduler_type,
                 enable_bucketing=enable_bucketing,
                 base_resolutions=base_resolutions,
-                bucket_strategy="resize",
-                multi_resolution_mode="max",
+                **_training_geometry_kwargs(trainer,train_config),
                 gradient_accumulation_steps=train_config.get('gradient_accumulation_steps', 1),
                 max_grad_norm=train_config.get('max_grad_norm', 1.0),
                 debug_latents=debug_latents,
@@ -5071,7 +5065,7 @@ def main():
                 multi_noise_mode=multi_noise_mode,
                 trajectory_blend_alpha=trajectory_blend_alpha,
                 timestep_sampling_config=timestep_sampling_config,
-                concept_batch_order=train_config.get('concept_batch_order'),
+                **_training_order_kwargs(trainer,train_config,control=True),
                 resume_dataset_change_policy=train_config.get("resume_dataset_change_policy", TRAINING_DEFAULTS["resume_dataset_change_policy"]),
             )
 

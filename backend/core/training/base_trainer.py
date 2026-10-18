@@ -45,7 +45,7 @@ from core.attention import (
 )
 from core.training import training_control_rpc as control_rpc
 from core.training.debug_decode_residency import DebugDecodeRestorationError
-from core.training.sample_occurrence import text_buffer_key, occurrence_batches
+from core.training.sample_occurrence import text_buffer_key, occurrence_batches, source_identity
 from core.training.encoder_reuse import (
     reuse_vae_posterior, reuse_caption_encoding, reuse_caption_batch, log_reuse,
 )
@@ -16197,8 +16197,8 @@ class BaseTrainer(ABC):
                                    text_encoding_mode=text_encoding_mode, datasets=datasets)
             if priority_training:
                 raise ValueError("concept_batch_order cannot be combined with priority_training")
-            if self.config.get("danbooru_aug_enable") and not (_moss_online_concept and self.config.get("crop_augment_enable")):
-                raise ValueError("concept_batch_order online augmentation requires MOSS epoch crop journals")
+            if self.config.get("danbooru_aug_enable") and not _moss_online_concept:
+                raise ValueError("concept_batch_order online augmentation requires MOSS source journals")
 
         self._warn_unused_loss_weighting_keys(_arch_name)
         _sd_ve_arch = _arch_name in ("sd15", "sdxl")
@@ -16785,10 +16785,10 @@ class BaseTrainer(ABC):
 
         self._moss_online_ref = None
         self._moss_online_resume_ref = None
-        _moss_online_crop = False
+        _moss_online_journal = False
         if self.is_moss_image:
             from core.models.moss_image.online_crop import policy as moss_online_policy
-            _moss_online_crop = moss_online_policy(self.config) is not None
+            _moss_online_journal = moss_online_policy(self.config) is not None
         self._moss_crop_curriculum = None
         if self.is_moss_image and self.crop_planner is not None:
             from core.models.moss_image.curriculum_crop import prepare as prepare_crop_curriculum
@@ -16798,7 +16798,7 @@ class BaseTrainer(ABC):
                 self._crop_step_offsets = self.crop_planner.step_offsets(multi_noise_timesteps)
                 self._crop_plan_fingerprint = self.crop_planner.fingerprint(self._dataset_fingerprint,num_epochs)
                 actual_total_steps = total_steps if total_steps is not None else self._crop_step_offsets[-1]
-                print(f"{self.log_prefix} [crop] {'Estimated online warmup' if _moss_online_crop else 'Curriculum warmup'} epochs={self._rc_switch_epoch}, batches={_curriculum_counts[:8]}")
+                print(f"{self.log_prefix} [crop] {'Estimated online warmup' if _moss_online_journal else 'Curriculum warmup'} epochs={self._rc_switch_epoch}, batches={_curriculum_counts[:8]}")
 
         self._moss_concept_resolution = None
         if self.is_moss_image and concept_config and self.crop_planner is None:
@@ -17340,7 +17340,7 @@ class BaseTrainer(ABC):
         # global_step stop target; discard the non-portable epoch/batch bookkeeping and
         # restart from a fresh epoch boundary. Fires ONLY when the dataset fingerprint or
         # batches_per_epoch changed, so a normal same-structure resume is byte-identical.
-        if _moss_online_crop and resume_from_checkpoint and global_step:
+        if _moss_online_journal and resume_from_checkpoint and global_step:
             from core.models.moss_image.online_crop import validate_training_state as validate_online_state
             validate_online_state(self,resume_training_state)
         from core.training.concept_exposure import ConceptExposure
@@ -17756,7 +17756,7 @@ class BaseTrainer(ABC):
                     print(f"{self.log_prefix} [DanbooruAug] Disabled: requires "
                           f"latent_encoding_mode swap_onthefly/onthefly_gpu "
                           f"(got {latent_encoding_mode}).")
-                elif getattr(self, "use_condition_images", False) and not getattr(self, "_is_outpaint_mode", False) and not _moss_online_crop:
+                elif getattr(self, "use_condition_images", False) and not getattr(self, "_is_outpaint_mode", False) and not _moss_online_journal:
                     # Other paired-condition paths still require a reference per injected image.
                     print(f"{self.log_prefix} [DanbooruAug] Disabled: not supported "
                           f"with ControlNet condition-image training.")
@@ -17877,7 +17877,7 @@ class BaseTrainer(ABC):
                           f"inject {self._danbooru_inj_batch_size} img every "
                           f"{self._danbooru_inj_interval} batches, buffer={_bs}")
         except Exception as _dae:  # noqa: BLE001 — legacy collectors remain best-effort
-            if _moss_online_crop:raise ValueError('MOSS online crop collector setup failed') from _dae
+            if _moss_online_journal:raise ValueError('MOSS online journal collector setup failed') from _dae
             print(f"{self.log_prefix} [DanbooruAug] Setup failed (continuing without): {_dae}")
             self._danbooru_collector = None
 
@@ -17972,6 +17972,10 @@ class BaseTrainer(ABC):
                     datasets, epoch, run_id, bucket_manager, base_resolutions
                 )
 
+                if _moss_online_journal and self.crop_planner is None:
+                    from core.models.moss_image.online_curriculum import begin_epoch as begin_online_epoch
+                    begin_online_epoch(self,epoch)
+
                 if self._moss_concept_resolution is not None:
                     self._moss_concept_resolution.apply(all_items,epoch,bucket_manager)
                     if latent_encoding_mode == "pre_encoded_cache":
@@ -17982,7 +17986,7 @@ class BaseTrainer(ABC):
                 if text_encoding_mode == "pre_encoded_cache" and not getattr(self, "is_ming_image_01", False):
                     self._validate_and_generate_text_encoder_caches(datasets, text_encoder_caches, progress_callback, epoch_num=epoch)
 
-                if _moss_online_crop:
+                if _moss_online_journal and self.crop_planner is not None:
                     from core.models.moss_image.online_curriculum import begin_epoch as begin_online_epoch
                     begin_online_epoch(self,epoch)
 
@@ -18398,7 +18402,7 @@ class BaseTrainer(ABC):
 
                 # Mid-epoch resume: skip completed batches
                 # (random state was already restored before batch building)
-                if _moss_online_crop:
+                if _moss_online_journal:
                     if not _moss_online_concept:
                         from core.models.moss_image.online_crop import prepare_epoch as prepare_online_epoch
                         batches=prepare_online_epoch(self,batches,datasets,epoch)
@@ -18517,7 +18521,7 @@ class BaseTrainer(ABC):
                 # encoded by the swap-refill cycle below (no per-step encoder
                 # swap).  Injected batches are first-class — counted in the step
                 # totals computed further down.
-                if not _moss_online_crop and getattr(self, "_danbooru_collector", None) is not None and self._danbooru_inj_interval > 0:
+                if not _moss_online_journal and getattr(self, "_danbooru_collector", None) is not None and self._danbooru_inj_interval > 0:
                     try:
                         self._danbooru_collector.reset_download_cycle()
                     except Exception:
@@ -18659,7 +18663,7 @@ class BaseTrainer(ABC):
                             embeddings, auxiliary_data = self.encode_caption(
                                 caption, requires_grad=False, lyrics=item.get("lyrics", "")
                             )
-                            # Store on CPU to save GPU VRAM, keyed by image_path
+                            # Store CPU latents by logical source identity.
                             # auxiliary_data: attention_mask (Z-Image), pooled_embeddings (SDXL), None (SD1.5)
                             swap_buffer[text_buffer_key(item)] = (
                                 embeddings.cpu(),
@@ -18756,7 +18760,7 @@ class BaseTrainer(ABC):
                             # latent via the LTX video VAE instead of Image.open.
                             if self._temporal_spec() is not None and item.get("item_type") == "video":
                                 latent = self._encode_video_clip(item)
-                                latent_swap_buffer[image_path] = (latent.cpu(), caption)
+                                latent_swap_buffer[source_identity(item)] = (latent.cpu(), caption)
                                 if self.debug_vram and idx % 50 == 0:
                                     _vramdiag(f"prefill_item_{idx}")
                                 if progress_callback and idx % 10 == 0:
@@ -18774,9 +18778,8 @@ class BaseTrainer(ABC):
                                 target_height=height,
                                 bucket_strategy=bucket_strategy
                             )
-                            # Store on CPU to save GPU VRAM, keyed by image_path
-                            # This eliminates index-based lookup issues with variable batch sizes
-                            latent_swap_buffer[image_path] = (
+                            # Logical source keys survive moving owned online media.
+                            latent_swap_buffer[source_identity(item)] = (
                                 latent.cpu(),
                                 caption,  # String (CPU memory, minimal overhead)
                             )
@@ -19208,7 +19211,7 @@ class BaseTrainer(ABC):
                                 embeddings, auxiliary_data = self.encode_caption(
                                     caption, requires_grad=False, lyrics=item.get("lyrics", "")
                                 )
-                                # Store on CPU to save GPU VRAM, keyed by image_path
+                                # Store CPU latents by logical source identity.
                                 swap_buffer[text_buffer_key(item)] = (
                                     embeddings.cpu(),
                                     self._aux_to_cpu(auxiliary_data),
@@ -19260,7 +19263,7 @@ class BaseTrainer(ABC):
                                     # LTX video VAE (Image.open cannot read .webm).
                                     if self._temporal_spec() is not None and item.get("item_type") == "video":
                                         latent = self._encode_video_clip(item)
-                                        latent_swap_buffer[image_path] = (latent.cpu(), caption)
+                                        latent_swap_buffer[source_identity(item)] = (latent.cpu(), caption)
                                         if progress_callback and idx % 10 == 0:
                                             progress_callback(
                                                 phase="latent_cache",
@@ -19283,8 +19286,8 @@ class BaseTrainer(ABC):
                                         target_height=height,
                                         bucket_strategy=bucket_strategy
                                     )
-                                    # Store on CPU to save GPU VRAM, keyed by image_path
-                                    latent_swap_buffer[image_path] = (
+                                    # Store CPU latents by logical source identity.
+                                    latent_swap_buffer[source_identity(item)] = (
                                         latent.cpu(),
                                         caption,  # String (CPU memory, minimal overhead)
                                     )
@@ -19468,8 +19471,8 @@ class BaseTrainer(ABC):
                             _repa_bucketed_image = None
 
                         if latent_encoding_mode == "swap_onthefly":
-                            if image_path in latent_swap_buffer:
-                                latent_cpu, buffer_caption = latent_swap_buffer[image_path]
+                            if source_identity(item) in latent_swap_buffer:
+                                latent_cpu, buffer_caption = latent_swap_buffer[source_identity(item)]
                                 # Transfer to GPU
                                 latent = latent_cpu.to(self.device, non_blocking=True)
                                 latents_list.append(latent)
@@ -22132,7 +22135,7 @@ class BaseTrainer(ABC):
                 try:collector.stop()
                 except Exception:pass
             if getattr(self,"is_moss_image",False):
-                if _moss_online_crop and getattr(self,'_moss_online_ref',None) is not None:
+                if _moss_online_journal and getattr(self,'_moss_online_ref',None) is not None:
                     from core.models.moss_image.online_crop import prune as prune_online_journal
                     try:prune_online_journal(self,self._moss_online_ref['epoch'])
                     except OSError as error:log_verbose(f"{self.log_prefix} Online journal cleanup deferred: {error}")

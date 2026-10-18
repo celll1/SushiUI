@@ -1,4 +1,4 @@
-"""Align Control pixels with the target's original-image epoch crop."""
+"""Align Control pixels with recorded epoch or ordinary crop geometry."""
 from core.training.image_preprocessing import flatten_to_rgb
 from PIL import Image
 
@@ -7,7 +7,11 @@ POLICY='original-pixel-crop-v1'
 
 def crop_recipe(item):
     spec=item.get('_crop_spec')
-    if spec is None:return None
+    if spec is None:
+        record=item.get('_moss_regular_geometry')
+        if record is not None and (not isinstance(record,dict) or record.get('policy')!='ordinary-center-crop-v1' or record.get('strategy')!='crop' or len(record.get('source_size',[]))!=2 or any(type(n) is not int or n<=0 for n in record['source_size'])):
+            raise ValueError('MOSS ordinary Control geometry is invalid')
+        return record
     height,width=spec.time_ids[:2]
     x,y,w,h=spec.crop_box
     if min(width,height,w,h)<=0 or min(x,y)<0 or x+w>width or y+h>height:
@@ -19,7 +23,12 @@ def aligned_image(image,item,width,height):
     image=flatten_to_rgb(image)
     record=crop_recipe(item)
     if record is None:return image.resize((width,height),Image.Resampling.LANCZOS)
-    ow,oh=record['source_size'];x,y,w,h=record['box']
+    ow,oh=record['source_size']
+    if record['policy']=='ordinary-center-crop-v1':
+        scale=max(width/ow,height/oh);nw,nh=int(ow*scale),int(oh*scale)
+        left,top=(nw-width)//2,(nh-height)//2
+        return image.resize((nw,nh),Image.Resampling.LANCZOS).crop((left,top,left+width,top+height))
+    x,y,w,h=record['box']
     if image.size==(ow,oh):
         return image.crop((x,y,x+w,y+h)).resize((width,height),Image.Resampling.LANCZOS)
     # Paired maps may have a different resolution over the same source canvas.

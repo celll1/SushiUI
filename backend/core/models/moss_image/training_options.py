@@ -52,8 +52,9 @@ def preflight_training(config,*,method):
     if concept is not None:
         validate_concept_order('moss_image',concept,text_encoding_mode=config.get('text_encoding_mode',D['text_encoding_mode']),training_method=method)
         if config.get('priority_training'):raise ValueError('MOSS concept_batch_order cannot combine priority ordering')
-        if config.get('danbooru_aug_enable') and not config.get('crop_augment_enable',D['crop_augment_enable']):
-            raise ValueError('MOSS online concept ordering requires epoch crop journals')
+        if config.get('danbooru_aug_enable'):
+            from .online_crop import validate as validate_online
+            validate_online(config,method)
         from .curriculum_crop import settings as curriculum_settings
         curriculum_settings(config)
     from .repa import validate as validate_repa
@@ -97,8 +98,10 @@ def preflight_training(config,*,method):
         for key in ('lllite_rank','lllite_conditioning_channels'):
             value=config.get(key,D[key])
             if type(value) is not int or value<1:raise ValueError(f'MOSS Control requires positive integer {key}')
-        for key,required in (('controlnet_type','lllite'),('bucket_strategy','resize')):
+        for key,required in (('controlnet_type','lllite'),):
             if config.get(key,D[key])!=required:raise ValueError(f'MOSS Control requires {key}={required}')
+        from .online_crop import control_pixel_fit
+        if not control_pixel_fit(config):raise ValueError('MOSS Control requires bucket_strategy=resize unless an ordinary online concept plan records center-crop geometry')
         if config.get('latent_encoding_mode',D['latent_encoding_mode'])=='pre_encoded_cache':
             raise ValueError('MOSS Control requires aligned resize geometry without disk latent cache')
         if config.get('dit_rewiring_mode',D['dit_rewiring_mode'])!='inherit' or config.get('dit_rewiring_spec') not in (None,source):

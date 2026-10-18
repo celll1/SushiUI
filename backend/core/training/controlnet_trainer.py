@@ -196,11 +196,15 @@ class ControlNetTrainer(BaseTrainer):
         # Override log prefix
         self.log_prefix = "[ControlNet Trainer]"
 
-        # MOSS aligns epoch crops in its own condition provider.
+        # MOSS aligns recorded crops through its condition provider.
         if self._is_outpaint_mode:
             _bucket_strategy = str((self.config or {}).get("bucket_strategy", "resize") or "resize")
             _crop_augment_enable = bool((self.config or {}).get("crop_augment_enable", False))
-            if _bucket_strategy != "resize" or (_crop_augment_enable and not self.is_moss_image):
+            _moss_aligned_fit = False
+            if self.is_moss_image:
+                from core.models.moss_image.online_crop import control_pixel_fit
+                _moss_aligned_fit = control_pixel_fit(self.config)
+            if (_bucket_strategy != "resize" and not _moss_aligned_fit) or (_crop_augment_enable and not self.is_moss_image):
                 raise ValueError(
                     f"{self.log_prefix} conditioning_mode='outpaint' requires "
                     f"bucket_strategy='resize' and crop_augment_enable=False (got "

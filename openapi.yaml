@@ -29899,7 +29899,13 @@ components:
             and multiplier plan from ordinary plus captured sources. Collection intervals count
             ordinary-only concept batches; final regrouping may increase or decrease batch counts.
             Saved source pools, captions and occurrence schedules bind exact continuation.
-            Online concept ordering requires epoch crops and bucketing.
+            Online concept ordering also supports ordinary max/random bucketing or
+            aligned area fitting without epoch crops. The recorded source sizes and
+            selected geometry bind continuation; latents must be encoded on the fly.
+            For ordinary-geometry online Control, resize and center-crop pixel fitting
+            are supported; bucket_strategy=random_crop is refused until dynamic
+            condition-transform recording is implemented. Random bucket selection
+            (multi_resolution_mode=random) is a separate supported setting.
             MOSS query selection uses a private run-seeded RNG; its version binds
             exact training continuation. Older online checkpoints without this RNG
             contract require a fresh run. Unrecorded future collection remains fresh.

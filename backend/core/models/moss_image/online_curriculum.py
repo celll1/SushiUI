@@ -88,3 +88,7 @@ class OnlineCurriculumPlanner(CurriculumCropPlanner):
 def begin_epoch(trainer,epoch):
     planner=trainer.crop_planner
     if isinstance(planner,OnlineCurriculumPlanner):planner.begin_online_epoch(trainer,epoch)
+    elif planner is None:
+        plan=getattr(trainer,'_moss_concept_resolution',None)
+        begin=getattr(plan,'begin_online_epoch',None)
+        if callable(begin):begin(trainer,epoch)

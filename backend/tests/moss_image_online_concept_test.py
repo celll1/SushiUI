@@ -65,7 +65,7 @@ def test_changed_recorded_concept_plan_refuses(tmp_path,damage):
 
 @pytest.mark.parametrize('method',['full','lora','relora','controlnet'])
 @pytest.mark.parametrize('curriculum',[False,True])
-def test_actual_online_concept_pending_resume(tmp_path,monkeypatch,method,curriculum,*,plain=False,randomized=False,repa=False,checkpoint=2,real_worker=False,seed=17,epoch_based=False):
+def test_actual_online_concept_pending_resume(tmp_path,monkeypatch,method,curriculum,*,plain=False,randomized=False,repa=False,checkpoint=2,real_worker=False,seed=17,epoch_based=False,regular_mode=None,latent_mode="onthefly_gpu",text_mode="onthefly_gpu",pixel_strategy="resize",control_preprocess=False):
     from moss_image_frozen_caption_relora_test import source
     from moss_image_learning_rates_test import make_owner
     from moss_image_learning_rates_continuation_test import compare
@@ -79,7 +79,11 @@ def test_actual_online_concept_pending_resume(tmp_path,monkeypatch,method,curric
         from core.training import base_trainer
         resolve=base_trainer.resolve_run_seed;draws=iter((17,91))
         monkeypatch.setattr(base_trainer,'resolve_run_seed',lambda value:(next(draws),True) if int(value)<0 else resolve(value))
-    source(tmp_path,'parent_hybrid',packed=True);pixels=trace_encoding(monkeypatch)
+    source(tmp_path,'parent_hybrid',packed=True)
+    if regular_mode is not None:
+        from moss_image_online_resolution_test import trace_regular_encoding
+        pixels=trace_regular_encoding(monkeypatch)
+    else:pixels=trace_encoding(monkeypatch)
     from core.training import danbooru_image_augment as augmentation
     real_collector=augmentation.DanbooruImageCollector
     created=fake_collector(monkeypatch)
@@ -108,8 +112,29 @@ def test_actual_online_concept_pending_resume(tmp_path,monkeypatch,method,curric
         danbooru_aug_tag_dropout_rate=.1,danbooru_aug_shuffle_tags=True,full_finetune_dequantize_int8_base=method in ('full','relora'))
     if curriculum:config.update(res_curriculum_enable=True,res_curriculum_warmup_steps=9,res_curriculum_warmup_scale=.5)
     if real_worker:config.update(danbooru_aug_max_posts_per_query=100000,danbooru_aug_buffer_size=8)
+    if regular_mode is not None:
+        config.update(crop_augment_enable=False,enable_bucketing=regular_mode!='none',multi_resolution_mode='random' if regular_mode=='random' else 'max')
+    config.update(latent_encoding_mode=latent_mode,text_encoding_mode=text_mode,bucket_strategy=pixel_strategy)
     constructor={}
-    if method=='controlnet':constructor['conditioning_mode']='outpaint';config.update(constructor)
+    if text_mode in ('pre_encoded_cache','cpu_prefetch'):constructor['train_text_encoder']=False
+    if method=='controlnet':
+        if control_preprocess:
+            from core.models.moss_image import control_conditions
+            from moss_image_online_crop_test import image_bytes
+            from moss_image_online_resolution_test import fit_pixels
+            from io import BytesIO
+            from PIL import Image
+            import numpy as np
+            class Processor:
+                def __call__(self,image,**kwargs):
+                    with Image.open(BytesIO(image_bytes(320,192))) as source:
+                        expected=fit_pixels(source,*image.size,pixel_strategy)
+                    np.testing.assert_array_equal(np.asarray(image),np.asarray(expected))
+                    return image.copy()
+            monkeypatch.setattr(control_conditions,'_load_processor',lambda name:Processor())
+            constructor.update(condition_preprocessors=['canny'],condition_cache_mode='pre_generate')
+        else:constructor['conditioning_mode']='outpaint'
+        config.update(constructor)
     teacher_pixels=[]
     if repa:
         from moss_image_repa_test import OPTIONS as REPA,stub_teacher
@@ -125,7 +150,10 @@ def test_actual_online_concept_pending_resume(tmp_path,monkeypatch,method,curric
     monkeypatch.setattr(ops,'train_step',observe)
     args=dict(num_epochs=2 if epoch_based else 8,total_steps=None if epoch_based else 44,batch_size=1,save_every_n_steps=2,max_step_saves_to_keep=40,max_optimizer_saves_to_keep=40,
         multi_noise_timesteps=2,gradient_accumulation_steps=3,enable_bucketing=True,base_resolutions=[64,128],
-        text_encoding_mode='onthefly_gpu',latent_encoding_mode='onthefly_gpu',resume_dataset_change_policy='strict',concept_batch_order=settings)
+        text_encoding_mode=text_mode,latent_encoding_mode=latent_mode,resume_dataset_change_policy='strict',concept_batch_order=settings)
+    if regular_mode is not None:args.update(enable_bucketing=regular_mode!='none',multi_resolution_mode='random' if regular_mode=='random' else 'max')
+    args['bucket_strategy']=pixel_strategy
+    if latent_mode=='swap_onthefly':args.update(latent_encoding_swap_interval=4,text_encoding_swap_interval=4)
     baseline=make_owner(tmp_path,tmp_path/'baseline'/'run',method,extra=config,constructor_options=constructor)
     train(baseline,concept_data(tmp_path),**args)
     total=44
@@ -135,6 +163,17 @@ def test_actual_online_concept_pending_resume(tmp_path,monkeypatch,method,curric
         total=sum(len(value['batches'])*2 for value in journals)
         assert len(traced[id(baseline)])==total
         if checkpoint=='late':checkpoint=len(next(value for value in journals if value['epoch']==0)['batches'])*2+2
+    if checkpoint=='window':
+        from core.training.checkpoint_runtime import RUNTIME_KEY
+        candidates=[]
+        for path in baseline.output_dir.glob('*_optimizer.pt'):
+            runtime=torch.load(path,map_location='cpu',weights_only=True)[RUNTIME_KEY]
+            point=runtime['architecture_state']['step']
+            if point<total and point%3 and any(str(key).startswith('danbooru://') for key in runtime['latent_buffer'] or {}):candidates.append(point)
+        assert candidates,'No pending checkpoint retained an owned online latent window'
+        checkpoint=min(candidates)
+    if regular_mode is not None:
+        assert baseline.crop_planner is None and baseline._latent_encoding_mode==latent_mode
     folder=tmp_path/'restored'/'run';folder.mkdir(parents=True)
     for path in baseline.output_dir.glob(f'*step_{checkpoint:06d}*'):shutil.copy2(path,folder/path.name)
     shutil.copytree(online_crop.root(baseline),folder/'.moss-online')

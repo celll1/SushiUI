@@ -160,7 +160,7 @@ def test_public_concept_create_edit_and_yaml(tmp_path,monkeypatch,method):
 
 
 @pytest.mark.parametrize('change',[dict(text_encoding_mode='pre_encoded_cache'),dict(priority_training={'enabled':True}),
-    dict(danbooru_aug_enable=True),dict(res_curriculum_enable=True,res_curriculum_warmup_scale=0.)])
+    dict(danbooru_aug_enable=True,latent_encoding_mode='pre_encoded_cache'),dict(res_curriculum_enable=True,res_curriculum_warmup_scale=0.)])
 def test_incompatible_concept_config_refused_before_load(change):
     from core.models.moss_image.training_options import preflight_training
     with pytest.raises(ValueError):preflight_training(dict(concept_batch_order=concept(),**change),method='lora')

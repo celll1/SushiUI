@@ -269,5 +269,6 @@ and must not be referenced as current contracts.
 - [MOSS noncrop concept curriculum](../audits/MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md): deterministic bucket/area-fit geometry, actual occurrence counts, phase caches, planning progress and strict continuation.
 - [MOSS online epoch crops](../audits/MOSS_IMAGE_ONLINE_CROP_2026_10.md): owned compressed inputs, immutable epoch schedules, matching checkpoint proof, retention and bounded CPU continuation/generation acceptance.
 - [MOSS online crop curriculum](../audits/MOSS_IMAGE_ONLINE_CURRICULUM_2026_10.md): observed warmup boundaries, cumulative checkpoint proof after pruning, future count forecasts and CPU continuation/generation.
+- [MOSS ordinary-geometry online concepts](../audits/MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md): max/random buckets, area fit, observed epoch totals, canonical latent windows and moved-folder continuation.
 - [MOSS online concept plans](../audits/MOSS_IMAGE_ONLINE_CONCEPT_2026_10.md): combined source classification, canonical exposure/caption identity, signed batch deltas and CPU continuation.
 - [MOSS online collector RNG](../audits/MOSS_IMAGE_ONLINE_RNG_2026_10.md): private query sampling, real-worker CPU continuation, drawn-seed strict signature restoration and versioned checkpoint compatibility.

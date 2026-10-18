@@ -27,6 +27,9 @@ def validate_training_features(config, architecture=None):
     from api.param_defaults import TRAINING_DEFAULTS, DIT_REWIRING_PRESETS
     frozen_moss=(architecture=='moss_image' and config.get('block_swap_h2d_only') is True
         and config.get('training_method',config.get('_rewiring_training_method')) in ('lora','controlnet'))
+    if architecture=='moss_image':
+        from core.models.moss_image.partition_offload import policy
+        frozen_moss=frozen_moss or policy(config) is not None
     requested = config.get("dit_rewiring_spec")
     requested = None if requested is None else validate_spec(requested)
     if requested is not None and requested.get('parent_grid'):

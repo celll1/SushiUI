@@ -3529,3 +3529,13 @@ backward recomputation. CPU slot emulation verifies numerical/ownership semantic
 real CUDA transfer and performance acceptance remain pending. Mutable Full/ReLoRA
 partition streaming is still open. See
 [the frozen training swap audit](../audits/MOSS_IMAGE_FROZEN_SWAP_2026_10.md).
+
+
+MOSS Full/ReLoRA partitions now support conventional block streaming with
+H2D-only false. Full retains stable CPU weight/gradient masters and requires
+CPU-compatible AdamW/Adafactor; ReLoRA retains resident factors and refreshes CPU
+merge targets before root calls. Complete accumulation precedes optimizer steps;
+Full EMA, Qwen, GAS/MNT, artifacts and strict continuation have CPU acceptance.
+Host RAM/gradient-transfer costs increase. Actual CUDA, refiner/depth compositions
+and further ownership/optimizer combinations remain pending. See
+[the CPU audit](../audits/MOSS_IMAGE_PARTITION_STREAMING_2026_10.md).

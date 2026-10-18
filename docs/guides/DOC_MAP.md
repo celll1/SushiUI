@@ -227,3 +227,5 @@ and must not be referenced as current contracts.
 - [MOSS U-Net folded BlockSkip CPU acceptance](../audits/MOSS_IMAGE_UNET_FOLDED_2026_10.md): dense teacher, structural gradients, frozen ownership and continuation.
 
 - [MOSS frozen training block streaming](../audits/MOSS_IMAGE_FROZEN_SWAP_2026_10.md): resident adapters, tiled replay scopes and CPU transfer emulation.
+
+- [MOSS Full/ReLoRA partition streaming](../audits/MOSS_IMAGE_PARTITION_STREAMING_2026_10.md): CPU gradient masters, merge refresh and conventional continuation.

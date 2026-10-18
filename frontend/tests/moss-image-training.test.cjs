@@ -482,3 +482,16 @@ test('MOSS frozen block streaming retains controls and method-specific UI state'
  assert.ok(form.includes('MOSS LoRA/Control: frozen base streams, adapters remain resident'));
  assert.ok(form.includes('LoRA/Control can combine partitions with H2D-only Block Swap'));
 });
+
+
+test('MOSS Full/ReLoRA partition streaming retains existing controls and explains host costs',()=>{
+ const input={blocks_to_swap:3,block_swap_h2d_only:false,dit_partition_training_enabled:true,
+  gradient_checkpointing:true,gradient_accumulation_steps:3,use_ema:true};
+ for(const convert of [params.presetConfigToParams,params.passThroughParams]){
+  const output=convert(input);for(const [key,value] of Object.entries(input))assert.deepEqual(output[key],value);
+ }
+ const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+ assert.ok(form.includes('Full partitions use CPU weight/gradient masters with AdamW or Adafactor'));
+ assert.ok(form.includes('ReLoRA partitions keep factors resident and refresh CPU merges'));
+ assert.ok(form.includes('Host RAM and gradient transfer costs increase'));
+});

@@ -32,3 +32,5 @@ CPU validation passed 477 distinct backend cases (146 dedicated partition cases 
 Final results are recorded in the CPU receipt（非公開証跡）. The [implementation table](data/moss_training_options_2026-10.md) now classifies 19 partition controls/aliases as conditional native support; 23 controls remain pending/refused, and other shared cross-products remain unexhausted.
 
 Follow-up: LoRA/Control partitions can now use frozen H2D-only block streaming with resident trainable leaves. Mutable Full/ReLoRA partition swap remains open. See [the frozen swap audit](MOSS_IMAGE_FROZEN_SWAP_2026_10.md); historical counts above are unchanged.
+
+Follow-up: Full/ReLoRA partitions now use host-gradient or merge-refreshed conventional streaming; the earlier partition refusal is superseded by [the partition streaming audit](MOSS_IMAGE_PARTITION_STREAMING_2026_10.md). Historical evidence above is unchanged.

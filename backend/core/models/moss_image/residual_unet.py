@@ -142,7 +142,7 @@ def run_joint(model,hidden,rope,modulation,height,width,skip_layers,*,control=No
         if modules is None or modules.declaration!=spec:raise ValueError('MOSS hybrid modules disagree with the topology')
         conductor=getattr(model,'_layer_offload_conductor',None)
         result=modules.forward_stream(transported,'main',height,width,prefix,rope,execute,coarse_context,
-            checkpoint_modules=model.gradient_checkpointing,allow_encoder_replay=conductor is None or getattr(conductor,'_closed',False) or getattr(conductor,'frozen_base_only',False),**common)
+            checkpoint_modules=model.gradient_checkpointing,allow_encoder_replay=conductor is None or getattr(conductor,'_closed',False) or getattr(conductor,'conventional_backward',False),**common)
     else:result=run_rewired_stream(transported,spec,'main',height,width,prefix,rope,execute,coarse_context,**common)
     return torch.cat((result[:,prefix:],result[:,:prefix]),1)
 

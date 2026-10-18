@@ -3085,7 +3085,8 @@ class BaseTrainer(ABC):
         # FP16 + a Block Swap fused path: refuse here, before the model load and
         # the latent/text caching that setup_optimizer sits behind. The calls in
         # the two _setup_fused_* methods stay as the backstop.
-        if self.use_grad_scaler and self.blocks_to_swap > 0:
+        from core.models.moss_image.partition_offload import preload_conventional_swap
+        if self.use_grad_scaler and self.blocks_to_swap > 0 and not preload_conventional_swap(self):
             _optimizer_type = str(self.config.get("optimizer", "adamw8bit")).lower()
             if self.num_optimizer_groups > 0:
                 refuse_grad_scaler_under_fused_path(
@@ -8855,8 +8856,8 @@ class BaseTrainer(ABC):
         # optimizer (and therefore the trainable param groups) exists.
         self._setup_ema()
 
-        # Frozen-only streaming keeps every optimizer leaf resident.
-        if self.blocks_to_swap > 0 and getattr(getattr(self, "layer_offload_conductor", None), "frozen_base_only", False) is not True:
+        # Conventional streaming updates resident leaves or host masters after backward.
+        if self.blocks_to_swap > 0 and getattr(getattr(self, "layer_offload_conductor", None), "conventional_backward", False) is not True:
             if self.num_optimizer_groups > 0:
                 # Validate compatibility: Block Swap + Fused Optimizer Groups + 8bit optimizer.
                 # 8-bit optimizers (bitsandbytes and our ring-buffer variants) require the

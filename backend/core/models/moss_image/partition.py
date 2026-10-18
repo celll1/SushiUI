@@ -121,7 +121,8 @@ def validate(config,*,depth=None,source=None):
     if any(isinstance(v,bool) or not isinstance(v,(int,float)) or not math.isfinite(v) for v in (lo,hi)) or not 0<lo<=.5<=hi<1:
         raise ValueError('MOSS partition split ratios require 0 < min <= 0.5 <= max < 1')
     if type(value(config,'seed')) is not int:raise ValueError('MOSS partition seed must be an integer')
-    if (config.get('blocks_to_swap',D['blocks_to_swap']) and not config.get('block_swap_h2d_only',D['block_swap_h2d_only'])) or config.get('num_optimizer_groups',D['num_optimizer_groups']):
+    from .partition_offload import policy
+    if (config.get('blocks_to_swap',D['blocks_to_swap']) and not config.get('block_swap_h2d_only',D['block_swap_h2d_only']) and not policy(config)) or config.get('num_optimizer_groups',D['num_optimizer_groups']):
         raise ValueError('MOSS partition training requires resident conventional backward')
     mode=config.get('dit_rewiring_mode',D['dit_rewiring_mode'])
     validate_topology(source)
@@ -233,8 +234,8 @@ class Execution:
             trainer._moss_partition_last_receipt['local_refiner']=recipe(trainer.config,self.model)['local_refiner']
         from core.training.base_trainer import fused_backward_active
         if fused_backward_active(trainer):raise ValueError('MOSS partitions require conventional backward')
-        if getattr(trainer,'blocks_to_swap',0) and not getattr(getattr(trainer,'layer_offload_conductor',None),'frozen_base_only',False):
-            raise ValueError('MOSS partition block swap requires an installed frozen-base conductor')
+        if getattr(trainer,'blocks_to_swap',0) and not getattr(getattr(trainer,'layer_offload_conductor',None),'conventional_backward',False):
+            raise ValueError('MOSS partition block swap requires an installed conventional-backward conductor')
         tokens=[math.prod(token_shape(self.model,r.input.height,r.input.width)) for r in self.plan.regions]
         for name,current in dict(count=len(self.plan.regions),largest_tokens=max(tokens),
                 total_input_tokens=sum(tokens)).items():self.emit(name,current)

@@ -18,13 +18,14 @@ def _checkpoint_phase(conductor,recompute):
 
 def checkpoint_context(model):
     conductor=getattr(model,'_layer_offload_conductor',None)
-    if getattr(conductor,'frozen_base_only',False) is not True:return {}
+    if getattr(conductor,'conventional_backward',False) is not True:return {}
     return dict(context_fn=lambda:(_checkpoint_phase(conductor,False),_checkpoint_phase(conductor,True)))
 
 
 class FrozenTrainingConductor(LayerOffloadConductor):
     """Stream immutable base tensors while adapter leaves remain resident."""
     frozen_base_only=True
+    conventional_backward=True
 
     def _inside_backward(self):
         return _RECOMPUTE.get() is self
@@ -63,19 +64,23 @@ def setup_training_block_swap(trainer):
     if trainer.blocks_to_swap<=0 or getattr(trainer,'layer_offload_conductor',None) is not None:return
     if not trainer.gradient_checkpointing:raise ValueError('MOSS block swap requires gradient checkpointing')
     frozen=bool(getattr(trainer,'block_swap_h2d_only',False))
+    from .partition_offload import policy,trainer_method,HostGradientConductor,RefreshableFrozenConductor
+    method=trainer_method(trainer)
+    stream_policy=policy(dict(getattr(trainer,'config',{}),blocks_to_swap=trainer.blocks_to_swap),method)
     if frozen:
-        from core.training.ops.training_method import resolve_training_method
-        if resolve_training_method(trainer) not in ('lora','controlnet') or hasattr(trainer,'relora_merge_every'):
+        if method not in ('lora','controlnet'):
             raise ValueError('MOSS frozen block swap requires LoRA or Control ownership')
-    else:validate_mutable_topology(getattr(trainer.transformer,'_residual_unet_spec',None))
+    elif not stream_policy:validate_mutable_topology(getattr(trainer.transformer,'_residual_unet_spec',None))
     trainer.transformer.enable_gradient_checkpointing()
     from core.memory_management import LayerOffloadConductor
-    conductor_class=FrozenTrainingConductor if frozen else LayerOffloadConductor
+    conductor_class=(HostGradientConductor if stream_policy=='host-gradients' else RefreshableFrozenConductor
+        if stream_policy=='merge-refresh' else FrozenTrainingConductor if frozen else LayerOffloadConductor)
     conductor=conductor_class(layers=trainer.transformer.layers,
         blocks_to_swap=trainer.blocks_to_swap,device=trainer.device,
         use_pinned_memory=trainer.use_pinned_memory,enable_prefetch=True,
         enable_activation_offload=False,ring_size=trainer.block_swap_ring_size)
     conductor.register_hooks()
+    if stream_policy:conductor.attach_root(trainer.transformer)
     trainer.layer_offload_conductor=conductor
     trainer.transformer._layer_offload_conductor=conductor
 

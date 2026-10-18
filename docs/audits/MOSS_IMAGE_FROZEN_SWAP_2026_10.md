@@ -66,3 +66,5 @@ internal fused-state flags as the real constructor; no scaler refusal was relaxe
 The new conventional-path switch requires the conductor flag to be exactly True.
 
 Accepted final CPU evidence: **479 passed, 40 CUDA cases skipped**. New scope: 72 slot oracles, 35 actual training/preview/recipe cases and 12 public/ownership boundaries. Compatibility: 360 passed. Exploratory and repeated runs are excluded. Node contracts: 53 passed; TS/TSX syntax: 13 files. Changed Python sources compile; all 9 changed production modules plus API routes import with CUDA untouched. All 53 checked defaults agree, with no default changes. The census remains 406 top-level defaults / 446 rows; pending/refused rows decrease from 15 to 14, with 89 shared-but-unexhausted rows unchanged. Main rewiring/Anima files have no changes after the integrated d7f753be base.
+
+Follow-up: Full/ReLoRA partitions now use host-gradient or merge-refreshed conventional streaming; the earlier partition refusal is superseded by [the partition streaming audit](MOSS_IMAGE_PARTITION_STREAMING_2026_10.md). Historical evidence above is unchanged.

@@ -57,3 +57,5 @@ features precede the single refiner call. See
 Frozen training streaming adds explicit per-block checkpoint contexts. Tile replay
 releases clean slots; actual block backward recomputation holds its slot until
 backward completes. See `docs/audits/MOSS_IMAGE_FROZEN_SWAP_2026_10.md`.
+
+The same block checkpoint contexts support Full CPU-gradient masters and merge-refreshed ReLoRA partitions; see `docs/audits/MOSS_IMAGE_PARTITION_STREAMING_2026_10.md`.

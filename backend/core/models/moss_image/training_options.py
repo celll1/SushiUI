@@ -30,6 +30,8 @@ def checkpoint_block_count(config,depth=None):
 
 def preflight_training(config,*,method):
     method='full_finetune' if method=='full' else method
+    from .partition_offload import policy as partition_policy
+    stream_policy=partition_policy(config,method)
     from core.rewiring.transition import validate as validate_transition
     validate_transition(dict(config,_rewiring_training_method=method),'moss_image')
     from .cfg_null import validate_sigma_schedule
@@ -97,7 +99,7 @@ def preflight_training(config,*,method):
         from .control_conditions import validate
         validate(config)
     if method=='relora':
-        if config.get('blocks_to_swap',D['blocks_to_swap']) and source is not None and (source['method']=='hybrid_unet_ssdit' or source.get('preserve_output')):
+        if not stream_policy and config.get('blocks_to_swap',D['blocks_to_swap']) and source is not None and (source['method']=='hybrid_unet_ssdit' or source.get('preserve_output')):
             raise ValueError('MOSS structural ReLoRA requires resident blocks')
         if config.get('training_dtype') not in (None,'fp32'):
             raise ValueError('MOSS ReLoRA acceptance requires training_dtype=fp32')
@@ -157,10 +159,15 @@ def preflight_training(config,*,method):
         if type(frozen) is not bool:raise ValueError('MOSS block_swap_h2d_only must be boolean')
         if frozen and method not in ('lora','controlnet'):
             raise ValueError('MOSS frozen block swap requires LoRA or Control ownership')
-        if not frozen and config.get('use_ema',D['use_ema']):raise ValueError('MOSS mutable block swap does not support EMA')
-        if not frozen and config.get('gradient_accumulation_steps',D['gradient_accumulation_steps'])!=1:raise ValueError('MOSS mutable block swap requires GAS1')
-        if not frozen and config.get('optimizer',D['optimizer']) not in ('adafactor','adamw8bit','adamw8bit_ringbuffer','lion8bit_ringbuffer'):
+        if not frozen and not stream_policy and config.get('use_ema',D['use_ema']):raise ValueError('MOSS mutable block swap does not support EMA')
+        if not frozen and not stream_policy and config.get('gradient_accumulation_steps',D['gradient_accumulation_steps'])!=1:raise ValueError('MOSS mutable block swap requires GAS1')
+        if not frozen and not stream_policy and config.get('optimizer',D['optimizer']) not in ('adafactor','adamw8bit','adamw8bit_ringbuffer','lion8bit_ringbuffer'):
             raise ValueError('MOSS mutable block swap requires a fused-backward optimizer')
+        if stream_policy=='host-gradients' and config.get('optimizer',D['optimizer']) not in ('adamw','adafactor'):
+            raise ValueError('MOSS host-gradient block swap requires CPU-compatible AdamW or Adafactor')
+        if stream_policy:
+            gas=config.get('gradient_accumulation_steps',D['gradient_accumulation_steps'])
+            if type(gas) is not int or gas<1:raise ValueError('MOSS partition block swap requires positive integer GAS')
         ring=config.get('block_swap_ring_size',D['block_swap_ring_size'])
         if type(ring) is not int or ring<1:raise ValueError('MOSS block swap requires a positive integer ring size')
         if path:
@@ -176,7 +183,7 @@ def preflight_training(config,*,method):
         from core.training.vae_swap import resolve_vae_swap_source
         if resolve_vae_swap_source(config) and config.get('vae_swap_token_policy',D['vae_swap_token_policy'])=='preserve_nd':topology=None
         from .block_offload import validate_mutable_topology
-        if not frozen:validate_mutable_topology(topology)
+        if not frozen and not stream_policy:validate_mutable_topology(topology)
     for key in ('debug_latents','convergence_diagnostics_enable'):
         if type(config.get(key,D[key])) is not bool:raise ValueError(f'MOSS {key} must be boolean')
     for enabled,key in (('debug_latents','debug_latents_every'),('convergence_diagnostics_enable','convergence_diagnostics_interval')):
@@ -231,7 +238,7 @@ def preflight_training(config,*,method):
         validate_topology(partition_source)
         partition_source=default_topology(_package_files(Path(path))[1])
         partition_config=dict(config,dit_rewiring_mode='inherit',dit_rewiring_spec=partition_source)
-    validate_partition(partition_config,depth=depth,source=partition_source)
+    validate_partition(dict(partition_config,training_method=method),depth=depth,source=partition_source)
     if path and partition_value(config,'training_enabled'):
         from core.models.common.single_file_format import read_metadata
         from core.models.common.vae_source import read_vae_declaration
@@ -277,11 +284,10 @@ def preflight_training(config,*,method):
 
 
 def preflight_trainer(trainer,**overrides):
-    from core.training.ops.training_method import resolve_training_method
+    from .partition_offload import trainer_method
     def dtype(value):
         return {'float32':'fp32','float16':'fp16','bfloat16':'bf16'}.get(str(value).removeprefix('torch.'),str(value))
-    method=('controlnet' if any(cls.__name__=='ControlNetTrainer' for cls in type(trainer).__mro__) else
-            'relora' if hasattr(trainer,'relora_merge_every') else resolve_training_method(trainer))
+    method=trainer_method(trainer)
     values=dict(trainer.config,train_unet=trainer.train_unet,train_text_encoder=trainer.train_text_encoder,
         adapter_algorithm=getattr(trainer,'adapter_algorithm',trainer.config.get('adapter_algorithm',D['adapter_algorithm'])),
         adapter_config=getattr(trainer,'adapter_config',trainer.config.get('adapter_config',D['adapter_config'])),
@@ -295,6 +301,9 @@ def preflight_trainer(trainer,**overrides):
             'condition_cache_mode','condition_preprocessors')})
         values.update({key:getattr(trainer,key,values.get(key,D[key])) for key in D if key.startswith('outpaint_')})
     preflight_training(dict(values,**overrides),method=method)
+    from .partition_offload import policy
+    if policy(values,method):trainer.config['_moss_partition_streaming_method']=method
+    else:trainer.config.pop('_moss_partition_streaming_method',None)
 
 
 

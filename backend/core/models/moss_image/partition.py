@@ -276,7 +276,7 @@ class Execution:
         return prediction,feature,prediction.new_empty(0) if refined is None else torch.cat(refined)
 
     def run(self,states,times,text,mask,images):
-        from torch.utils.checkpoint import checkpoint
+        from .checkpointing import checkpoint
         output=torch.zeros_like(states,dtype=torch.float32);features=None;refined=None
         differentiable=torch.is_grad_enabled()
         from .training_depth import partition_state
@@ -296,7 +296,7 @@ class Execution:
                 return self.one(states,times,text,mask,images,region,depth_state)
             contexts=lambda:(self.timing('forward',states.device),self.timing('replay',states.device))
             # Preserve ordinary parameter hooks and autograd.grad through tiled losses.
-            if differentiable:prediction,feature,refiner_feature=checkpoint(replay,states,times,text,mask,images,
+            if differentiable:prediction,feature,refiner_feature=checkpoint(self.model,replay,states,times,text,mask,images,
                 use_reentrant=False,preserve_rng_state=True,context_fn=contexts)
             else:
                 with self.timing('teacher_forward',states.device):prediction,feature,refiner_feature=self.one(states,times,text,mask,images,region,depth_state)

@@ -124,9 +124,9 @@ def run_joint(model,hidden,rope,modulation,height,width,skip_layers,*,control=No
             with torch.no_grad():teacher=layer(native,current_rope,modulation,**layer_kwargs)
             result=teacher+(native-native.detach())
         elif checkpointed[index]:
-            from torch.utils.checkpoint import checkpoint
+            from .checkpointing import checkpoint
             from .block_offload import checkpoint_context
-            result=checkpoint(layer,native,current_rope,modulation,use_reentrant=False,**checkpoint_context(model),**layer_kwargs)
+            result=checkpoint(model,layer,native,current_rope,modulation,use_reentrant=False,**checkpoint_context(model),**layer_kwargs)
         else:result=layer(native,current_rope,modulation,**layer_kwargs)
         if depth_state is not None and depth_state['rate'] and index in depth_state['eligible']:
             result=native+(result-native)/(1-depth_state['rate'])

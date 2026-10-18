@@ -238,9 +238,9 @@ def run(model, value, rope, modulation, height, width, *, sample, skip_layers, l
         if not state['drop'][index]:
             before = value
             if model._should_checkpoint_block(index):
-                from torch.utils.checkpoint import checkpoint
+                from .checkpointing import checkpoint
                 from .block_offload import checkpoint_context
-                value = checkpoint(layer,value,current_rope,modulation,use_reentrant=False,**checkpoint_context(model))
+                value = checkpoint(model,layer,value,current_rope,modulation,use_reentrant=False,**checkpoint_context(model))
             else:
                 value = layer(value,current_rope,modulation)
             if index in state['eligible'] and state['rate']:
@@ -283,9 +283,9 @@ def run_folded(model, initial, rope, modulation, height, width, *, sample, spans
     for index in range(lo,hi):
         layer=model.layers[index]
         if model._should_checkpoint_block(index):
-            from torch.utils.checkpoint import checkpoint
+            from .checkpointing import checkpoint
             from .block_offload import checkpoint_context
-            value=checkpoint(layer,value,rope,modulation,use_reentrant=False,**checkpoint_context(model))
+            value=checkpoint(model,layer,value,rope,modulation,use_reentrant=False,**checkpoint_context(model))
         else:
             value=layer(value,rope,modulation)
         from .repa import record

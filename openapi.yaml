@@ -6713,6 +6713,22 @@ paths:
                   crop_augment_enable: false
                   latent_encoding_mode: swap_onthefly
                   train_adapter: false
+              moss_checkpoint_offload_full:
+                summary: MOSS Full with pinned CPU checkpoint-input storage
+                value:
+                  training_method: full_finetune
+                  base_model_path: <PRIVATE_PATH>
+                  run_name: moss-checkpoint-offload
+                  dataset_configs: [{dataset_id: 1}]
+                  total_steps: 1000
+                  weight_dtype: fp32
+                  training_dtype: fp32
+                  mixed_precision: false
+                  full_finetune_dequantize_int8_base: true
+                  gradient_checkpointing: true
+                  cpu_offload_checkpointing: false
+                  async_cpu_offload_checkpointing: true
+                  sample_every: 0
               moss_optimizer_groups:
                 summary: MOSS mutable Block Swap with component-preserving optimizer partitions
                 value:
@@ -29634,9 +29650,21 @@ components:
         cpu_offload_checkpointing:
           type: 'boolean'
           default: false
+          description: |
+            CPU checkpoint-input offload on supported architectures. MOSS saves
+            selected joint-block and differentiable partition-checkpoint inputs
+            on CPU using non-reentrant checkpointing; gradient_checkpointing
+            must be true. Caption/Qwen/refiner activations retain their existing
+            behavior. The policy binds exact continuation.
         async_cpu_offload_checkpointing:
           type: 'boolean'
           default: false
+          description: |
+            Pinned CPU checkpoint-input offload; takes precedence over the
+            blocking flag. MOSS uses blocking device-to-host saves and pinned
+            non-blocking restores through PyTorch save_on_cpu. This does not
+            promise overlapping transfers or measured GPU memory/speed gains.
+            Requires gradient_checkpointing=true for MOSS.
         fp8_base_dtype:
           type: 'string'
           nullable: true

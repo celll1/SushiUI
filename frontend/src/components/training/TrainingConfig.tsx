@@ -8230,6 +8230,26 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               </label>
             )}
 
+            {isMossImageModel && (
+              <div className="space-y-2">
+                <label className="flex items-center gap-2 text-xs text-gray-300">
+                  <input type="checkbox"
+                    checked={Boolean(params.cpu_offload_checkpointing ?? trainingDefaults?.cpu_offload_checkpointing)}
+                    disabled={params.gradient_checkpointing === false && !params.cpu_offload_checkpointing}
+                    onChange={(event) => updateParam("cpu_offload_checkpointing", event.target.checked)} />
+                  CPU checkpoint-input offload
+                </label>
+                <label className="flex items-center gap-2 text-xs text-gray-300">
+                  <input type="checkbox"
+                    checked={Boolean(params.async_cpu_offload_checkpointing ?? trainingDefaults?.async_cpu_offload_checkpointing)}
+                    disabled={params.gradient_checkpointing === false && !params.async_cpu_offload_checkpointing}
+                    onChange={(event) => updateParam("async_cpu_offload_checkpointing", event.target.checked)} />
+                  Pinned CPU checkpoint offload (async restore)
+                </label>
+                <p className="text-xs text-gray-500">MOSS moves selected joint-block and partition-checkpoint inputs to CPU. Requires gradient checkpointing; pinned mode takes precedence. Saves are blocking and restores can be asynchronous. GPU speed and memory effects remain unverified.</p>
+              </div>
+            )}
+
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs text-gray-400 mb-1">torch.compile</label>

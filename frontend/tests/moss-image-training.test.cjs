@@ -671,3 +671,36 @@ test('MOSS compile modes remain selectable and round-trip for every training met
  assert.ok(form.includes('Qwen and Control branches stay eager'));
  assert.ok(!form.includes('disabled={isMossImageModel && trainingMethod !== "full_finetune"}'));
 });
+
+test('MOSS CPU checkpoint flags preserve all request and preset combinations',()=>{
+ for(const method of ['lora','relora','full_finetune','controlnet'])for(const cpu of [false,true])for(const pinned of [false,true]){
+  const input={training_method:method,gradient_checkpointing:true,cpu_offload_checkpointing:cpu,async_cpu_offload_checkpointing:pinned};
+  for(const convert of [params.presetConfigToParams,params.passThroughParams]){
+   const output=convert(input);assert.equal(output.cpu_offload_checkpointing,cpu);assert.equal(output.async_cpu_offload_checkpointing,pinned);
+  }
+ }
+ const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+ for(const key of ['cpu_offload_checkpointing','async_cpu_offload_checkpointing']){
+  const checked=`Boolean(params.${key} ?? trainingDefaults?.${key})`;
+  assert.ok(form.includes(`checked={${checked}}`));
+  for(const [value,defaultValue,wanted] of [[undefined,undefined,false],[undefined,true,true],[false,true,false],[true,false,true]]){
+   assert.equal(vm.runInNewContext(checked,{params:{[key]:value},trainingDefaults:{[key]:defaultValue}}),wanted);
+  }
+  assert.ok(form.includes(`updateParam("${key}", event.target.checked)`));
+ }
+ assert.ok(form.includes('pinned mode takes precedence'));
+ const syntax=ts.transpileModule(form,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2021},reportDiagnostics:true});
+ assert.deepEqual((syntax.diagnostics||[]).filter(item=>item.category===ts.DiagnosticCategory.Error),[]);
+});
+
+
+test('MOSS stale CPU checkpoint offload remains clearable after disabling checkpointing',()=>{
+ const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+ for(const key of ['cpu_offload_checkpointing','async_cpu_offload_checkpointing']){
+  const expression=`params.gradient_checkpointing === false && !params.${key}`;
+  assert.ok(form.includes(`disabled={${expression}}`));
+  for(const [checkpointing,enabled,wanted] of [[false,false,true],[false,true,false],[true,false,false],[true,true,false]]){
+   assert.equal(vm.runInNewContext(expression,{params:{gradient_checkpointing:checkpointing,[key]:enabled}}),wanted);
+  }
+ }
+});

@@ -25,6 +25,9 @@ class MossImageArchHandler(ArchHandler):
         from api.param_defaults import TRAINING_DEFAULTS as defaults
         config=getattr(trainer,'config',{})
         value=recipe(config)
+        from core.models.moss_image.checkpointing import recipe as checkpoint_recipe
+        checkpointed=checkpoint_recipe(config)
+        if checkpointed is not None:value=dict(value or {},checkpoint_input_offload=checkpointed)
         from core.models.moss_image.optimizer_groups import recipe as group_recipe
         grouped=group_recipe(trainer)
         if grouped is not None:value=dict(value or {},optimizer_groups=grouped)

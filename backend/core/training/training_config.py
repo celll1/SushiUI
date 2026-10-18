@@ -632,9 +632,9 @@ def _build_train_section(
         "chimera_clip_pooled_weight",
     ):
         train[key] = p.get(key, _TD[key])
-    train["gradient_checkpointing"] = p.get("gradient_checkpointing", True)
-    train["cpu_offload_checkpointing"] = p.get("cpu_offload_checkpointing", False)
-    train["async_cpu_offload_checkpointing"] = p.get("async_cpu_offload_checkpointing", False)
+    train["gradient_checkpointing"] = p.get("gradient_checkpointing", _TD["gradient_checkpointing"])
+    train["cpu_offload_checkpointing"] = p.get("cpu_offload_checkpointing", _TD["cpu_offload_checkpointing"])
+    train["async_cpu_offload_checkpointing"] = p.get("async_cpu_offload_checkpointing", _TD["async_cpu_offload_checkpointing"])
     train["fp8_base_dtype"] = p.get("fp8_base_dtype", None)
     # MiniMax-H3 joint video+audio objective weight. Read unconditionally; every
     # other architecture ignores it. SSoT: api/param_defaults.TRAINING_DEFAULTS.

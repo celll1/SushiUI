@@ -30,6 +30,8 @@ def checkpoint_block_count(config,depth=None):
 
 def preflight_training(config,*,method):
     method='full_finetune' if method=='full' else method
+    from .checkpointing import settings as checkpoint_settings
+    checkpoint_settings(config)
     from .convrot_training import settings
     convrot_mode,_,_=settings(config,method)
     from .optimizer_groups import validate as validate_groups

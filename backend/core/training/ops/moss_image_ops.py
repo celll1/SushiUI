@@ -167,6 +167,8 @@ def load_components(trainer):
         from core.models.common.convrot_int8_linear import materialize_convrot_linears
         trainer.moss_full_dequantized_from_int8=bool(materialize_convrot_linears(components['transformer'],trainer.weight_dtype)) or trainer.moss_full_dequantized_from_int8
     for name in ('transformer','text_encoder','tokenizer','vae','scheduler'):setattr(trainer,name,components[name])
+    from core.models.moss_image.checkpointing import configure as configure_checkpointing
+    configure_checkpointing(trainer)
     trainer.transformer_original=trainer.transformer
     trainer.transformer_uncond=None
     trainer.unet=None

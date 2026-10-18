@@ -243,3 +243,5 @@ and must not be referenced as current contracts.
 - `docs/audits/MOSS_IMAGE_COMPILE_REFINER_2026_10.md`: compiled caption/joint blocks with eager Full refiners, all-mode CPU gradients, conditioning and artifact continuation.
 
 - `docs/audits/MOSS_IMAGE_COMPILE_ADAPTERS_2026_10.md` — resident all-method block compilation, CPU gradient/continuation/merge/export evidence and remaining hardware gates.
+
+- `docs/audits/MOSS_IMAGE_CHECKPOINT_OFFLOAD_2026_10.md` — selected joint/tile checkpoint input CPU storage, pinned restore semantics, gradient/RNG/continuation evidence and GPU transfer gates.

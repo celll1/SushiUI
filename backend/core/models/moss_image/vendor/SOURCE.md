@@ -61,3 +61,5 @@ backward completes. See `docs/audits/MOSS_IMAGE_FROZEN_SWAP_2026_10.md`.
 The same block checkpoint contexts support Full CPU-gradient masters and merge-refreshed ReLoRA partitions; see `docs/audits/MOSS_IMAGE_PARTITION_STREAMING_2026_10.md`.
 
 Model `_apply` evicts the external ConvRot prefetch cache before residency/dtype changes; the next differentiable forward rebuilds it. See `docs/audits/MOSS_IMAGE_CONVROT_TRAINING_2026_10.md`.
+
+Native joint checkpoint calls now delegate to the MOSS checkpoint-input storage wrapper, retaining non-reentrant replay and existing conductor contexts. See `docs/audits/MOSS_IMAGE_CHECKPOINT_OFFLOAD_2026_10.md`.

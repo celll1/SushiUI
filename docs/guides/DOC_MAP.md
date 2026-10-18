@@ -235,3 +235,5 @@ and must not be referenced as current contracts.
 - `docs/audits/MOSS_IMAGE_FULL_FRAME_STREAMING_2026_10.md`: complete-canvas conventional transfer, depth/refiner composition and full-frame global-summary continuation.
 
 - `docs/audits/MOSS_IMAGE_CONVROT_TRAINING_2026_10.md`: explicit frozen ConvRot forward/backward policies, saved base-function identity, CPU continuation and generation acceptance.
+
+- `docs/audits/MOSS_IMAGE_COMPILE_2026_10.md`: block-granular Full compilation, real CPU AOT gradients, checkpoint early-stop and exact continuation.

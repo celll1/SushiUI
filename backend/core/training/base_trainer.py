@@ -15791,6 +15791,9 @@ class BaseTrainer(ABC):
         is on device/dtype, AFTER gradient-checkpointing + adapter/optimizer
         setup, and BEFORE the training loop.
         """
+        if getattr(self, "is_moss_image", False):
+            from core.models.moss_image.training_compile import configure
+            return configure(self)
         mode = getattr(self, "torch_compile", "off") or "off"
         if mode == "off":
             return

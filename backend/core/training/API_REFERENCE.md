@@ -2300,3 +2300,8 @@ Full/ReLoRA select conventional streaming for AdamW, accumulation, EMA, depth tr
 ### MOSS explicit ConvRot training modes
 
 The three existing `qwen_convrot_*` fields also configure MOSS LoRA. `auto` preserves the existing native execution; `dequant` records a decoded-base forward, while `transient_bf16`, `cached_bf16` and `prefetch_bf16` select the shared frozen ConvRot autograd paths. Optimized overrides require a packed DiT, CUDA, BF16 weights and BF16 training; cached modes refuse Block Swap. Overrides are refused for Full/ReLoRA/Control. Saved adapters bind the exact base function and packed target set for continuation and generation. Backward caches are nonpersistent, released on model moves and training exit, and prefetch rebuilds lazily. CPU acceptance uses substituted kernels; actual CUDA speed, memory and quality remain pending. See `docs/audits/MOSS_IMAGE_CONVROT_TRAINING_2026_10.md` for the implementation table and limits.
+
+
+### MOSS block compilation
+
+Existing `torch_compile`/`torch_compile_dynamic` configure resident Full training. Native caption and joint block forwards compile in place; root U-Net/partition/REPA/checkpoint orchestration stays eager and Qwen remains eager. Modes and dynamic-shape policy are saved in the exact-continuation recipe. Setup/forward compiler failures fall back per block, preserving checkpoint early-stop control flow; backward errors propagate. Adapter methods and Block Swap refuse explicit compilation. CPU AOT graph/gradient and lifecycle acceptance is separate from pending Inductor/CUDA speed/VRAM/quality. See `docs/audits/MOSS_IMAGE_COMPILE_2026_10.md`.

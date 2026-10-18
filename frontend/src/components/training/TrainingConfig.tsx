@@ -965,6 +965,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const effectiveTrainTextEncoder = isMingImageModel && trainingMethod === "full_finetune"
     ? (params.ming_conditioner_groups == null ? trainTextEncoder : params.ming_conditioner_groups.length > 0)
     : trainTextEncoder;
+  const torchCompileMode = params.torch_compile ?? (trainingDefaults?.torch_compile as string | undefined);
+  const torchCompileDynamic = params.torch_compile_dynamic === undefined
+    ? trainingDefaults?.torch_compile_dynamic : params.torch_compile_dynamic;
   const convrotTrainingForward = params.qwen_convrot_training_forward ??
     (trainingDefaults?.qwen_convrot_training_forward as string | undefined);
   const showConvRotTrainingControls = (trainingMethod === "lora" && (isMossImageModel || isMingImageModel
@@ -8228,25 +8231,26 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <div>
                 <label className="block text-xs text-gray-400 mb-1">torch.compile</label>
                 <select
-                  value={params.torch_compile ?? "off"}
+                  value={torchCompileMode ?? ""}
                   onChange={(e) => updateParam("torch_compile", e.target.value)}
                   className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm"
                 >
                   <option value="off">Off</option>
-                  <option value="default">Default</option>
-                  <option value="reduce-overhead">Reduce overhead</option>
-                  <option value="max-autotune">Max autotune</option>
+                  <option value="default" disabled={isMossImageModel && trainingMethod !== "full_finetune"}>Default</option>
+                  <option value="reduce-overhead" disabled={isMossImageModel && trainingMethod !== "full_finetune"}>Reduce overhead</option>
+                  <option value="max-autotune" disabled={isMossImageModel && trainingMethod !== "full_finetune"}>Max autotune</option>
+                  <option value="max-autotune-no-cudagraphs" disabled={isMossImageModel && trainingMethod !== "full_finetune"}>Max autotune without CUDA graphs</option>
                 </select>
               </div>
               <div>
                 <label className="block text-xs text-gray-400 mb-1">Dynamic shapes</label>
                 <select
-                  value={params.torch_compile_dynamic == null ? "auto" : String(params.torch_compile_dynamic)}
+                  value={torchCompileDynamic == null ? "auto" : String(torchCompileDynamic)}
                   onChange={(e) => updateParam(
                     "torch_compile_dynamic",
                     e.target.value === "auto" ? null : e.target.value === "true"
                   )}
-                  disabled={(params.torch_compile ?? "off") === "off"}
+                  disabled={torchCompileMode == null || torchCompileMode === "off"}
                   className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm disabled:opacity-50"
                 >
                   <option value="auto">Auto</option>
@@ -8257,6 +8261,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             </div>
             <p className="text-xs text-gray-500">
               Compilation is opt-in and may spend extra time compiling each resolution shape.
+              {isMossImageModel && " MOSS compiles caption/joint blocks for resident Full training. Adapter methods and Block Swap require Off. Forward compiler failures use eager per block; backward failures stop training. CPU AOT checks do not establish CUDA speed or memory savings."}
             </p>
           </div>
 

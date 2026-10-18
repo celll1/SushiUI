@@ -212,8 +212,8 @@ def preflight_training(config,*,method):
     if config.get('latent_refiner',D['latent_refiner']) not in ('off','detach'):
         from .local_refiner import validate_options as validate_refiner
         validate_refiner(dict(config,training_method='full_finetune' if method=='full_finetune' else method))
-    if config.get('torch_compile',D['torch_compile'])!='off':
-        raise ValueError('MOSS torch.compile training is not accepted yet')
+    from .training_compile import settings as compile_settings
+    compile_settings(config,method)
     if config.get('fp8_base_dtype'):
         raise ValueError('MOSS training accepts native floating or validated ConvRot weights')
     from .attention import select_backend,validate_query_chunk

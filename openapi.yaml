@@ -6639,6 +6639,23 @@ paths:
                   blockskip_front: 6
                   blockskip_back: 6
                   sample_every: 0
+              moss_compile_full:
+                summary: MOSS resident Full with block compilation and eager topology orchestration
+                value:
+                  training_method: full_finetune
+                  base_model_path: <PRIVATE_PATH>
+                  run_name: moss-compile-full
+                  dataset_configs: [{dataset_id: 1}]
+                  total_steps: 1000
+                  weight_dtype: fp32
+                  training_dtype: fp32
+                  mixed_precision: false
+                  full_finetune_dequantize_int8_base: true
+                  torch_compile: default
+                  torch_compile_dynamic: null
+                  blocks_to_swap: 0
+                  gradient_checkpointing: true
+                  sample_every: 0
               moss_convrot_lora:
                 summary: MOSS explicit frozen ConvRot forward and bounded BF16 backward cache
                 value:
@@ -29558,7 +29575,7 @@ components:
         torch_compile:
           type: 'string'
           default: 'off'
-          enum: ['off', 'default', 'reduce-overhead', 'max-autotune-no-cudagraphs']
+          enum: ['off', 'default', 'reduce-overhead', 'max-autotune', 'max-autotune-no-cudagraphs']
           description: |
             Opt-in torch.compile (Inductor) acceleration for DiT training. The
             transformer's forward is compiled once, after model/dtype/device and
@@ -29568,6 +29585,7 @@ components:
             - `off` (default): eager, no compile.
             - `default`: torch.compile(mode="default").
             - `reduce-overhead`: CUDA-graphs mode (higher VRAM).
+            - `max-autotune`: autotuned kernels with CUDA graphs where supported.
             - `max-autotune-no-cudagraphs`: autotuned kernels, no CUDA graphs.
 
             Gated to DiT architectures (Anima/Z-Image/Lens/FLUX.2/Krea2/etc.) and
@@ -29575,6 +29593,12 @@ components:
             and when block swap is active (blocks_to_swap > 0). Any Inductor
             failure at runtime falls back to eager. The forward is replaced
             in-place, so checkpoint state_dict keys stay unprefixed.
+            MOSS compiles caption and joint block forwards in-place, keeping root
+            topology/partition/checkpoint orchestration eager. MOSS explicitly
+            refuses adapter methods and Block Swap; its saved runtime recipe
+            binds mode and dynamic-shape policy. Forward compiler failures fall
+            back per block; backward failures propagate. CPU AOT acceptance is
+            separate from pending Inductor/CUDA speed, VRAM and quality gates.
           example: 'off'
         torch_compile_dynamic:
           type: 'boolean'

@@ -586,3 +586,32 @@ test('MOSS cache geometry follows explicit prefetch selection',()=>{
  const syntax=ts.transpileModule(form,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2021},reportDiagnostics:true});
  assert.deepEqual((syntax.diagnostics||[]).filter(item=>item.category===ts.DiagnosticCategory.Error),[]);
 });
+
+test('MOSS compile settings retain schema defaults and all documented modes',()=>{
+ const modes=['off','default','reduce-overhead','max-autotune','max-autotune-no-cudagraphs'];
+ for(const mode of modes)for(const dynamic of [null,false,true]){
+  const input={torch_compile:mode,torch_compile_dynamic:dynamic};
+  for(const convert of [params.presetConfigToParams,params.passThroughParams]){
+   const output=convert(input);assert.equal(output.torch_compile,mode);assert.equal(output.torch_compile_dynamic,dynamic);
+  }
+ }
+ const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+ assert.ok(form.includes('const torchCompileMode = params.torch_compile ?? (trainingDefaults?.torch_compile as string | undefined)'));
+ assert.ok(form.includes('value={torchCompileMode ?? ""}'));
+ for(const mode of modes.slice(1))assert.ok(form.includes(`<option value="${mode}" disabled={isMossImageModel && trainingMethod !== "full_finetune"}>`));
+ assert.ok(form.includes('Adapter methods and Block Swap require Off'));
+ const result=ts.transpileModule(form,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2021},reportDiagnostics:true});
+ assert.deepEqual((result.diagnostics||[]).filter(item=>item.category===ts.DiagnosticCategory.Error),[]);
+});
+
+
+test('Compile dynamic defaults preserve explicit Auto overrides',()=>{
+ const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+ const start=form.indexOf('const torchCompileDynamic =');const end=form.indexOf(';',start)+1;
+ const compiled=ts.transpileModule(form.slice(start,end)+';module.exports=torchCompileDynamic;',
+  {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2021}}).outputText;
+ for(const [input,expected] of [[{},false],[{torch_compile_dynamic:null},null],[{torch_compile_dynamic:true},true]]){
+  const module={exports:{}};vm.runInNewContext(compiled,{module,params:input,trainingDefaults:{torch_compile_dynamic:false}});
+  assert.equal(module.exports,expected);
+ }
+});

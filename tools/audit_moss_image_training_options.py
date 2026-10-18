@@ -27,6 +27,8 @@ VERIFIED={'dit_gradient_checkpointing_blocks','moss_image_max_sequence_length','
 
 
 def classify(key):
+    if key.startswith('torch_compile'):
+        return 'conditional_compile','Resident Full only: native caption/joint forwards compile in place while root topology/partition orchestration remains eager. Mode and dynamic policy bind exact continuation. Per-block forward compiler fallback preserves checkpoint early-stop; backward failures propagate. Real CPU AOT graph/gradient and training acceptance is separate from pending Inductor/CUDA speed/memory/quality. Adapter methods and Block Swap refuse. See MOSS_IMAGE_COMPILE_2026_10.md.'
     if key.startswith('qwen_convrot_'):
         return 'conditional_convrot_training','MOSS explicit LoRA overrides: dequant or CUDA BF16 transient/full/bounded-prefetch backward. Auto preserves native behavior. Cached modes refuse Block Swap; transient supports frozen streaming. Saved exact base-function/target contracts bind continuation and generation; cache tensors are nonpersistent. CPU integration and substituted-kernel autograd acceptance; real CUDA speed/memory/quality pending. See MOSS_IMAGE_CONVROT_TRAINING_2026_10.md.'
     if key=='dit_structure_transition':

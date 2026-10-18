@@ -25,6 +25,9 @@ class MossImageArchHandler(ArchHandler):
         from api.param_defaults import TRAINING_DEFAULTS as defaults
         config=getattr(trainer,'config',{})
         value=recipe(config)
+        from core.models.moss_image.training_compile import recipe as compile_recipe
+        compiled=compile_recipe(config)
+        if compiled is not None:value=dict(value or {},block_compile=compiled)
         from core.models.moss_image.training_depth import unet_recipe
         stochastic=unet_recipe(config,getattr(trainer,'transformer',None))
         if stochastic is not None:value=dict(value or {},unet_stochastic_depth=stochastic)

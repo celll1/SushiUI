@@ -2595,7 +2595,7 @@ class BaseTrainer(ABC):
         optimizer_schedule_free_weight_lr_power: float = 2.0,
         optimizer_use_radam: bool = False,
         # Stochastic rounding for BF16 parameter updates; None (unset) means on
-        optimizer_stochastic_rounding: Optional[bool] = True,
+        optimizer_stochastic_rounding: Optional[bool] = _TRAINING_DEFAULTS["optimizer_stochastic_rounding"],
         # Resume training
         resume_from_checkpoint: Optional[str] = None,
         # The full train_config dict from the YAML. Stored as self.config so
@@ -8690,6 +8690,8 @@ class BaseTrainer(ABC):
         if getattr(self,'is_moss_image',False):
             from core.models.moss_image.block_offload import validate_optimizer_mode
             validate_optimizer_mode(self,optimizer_type)
+            from core.models.moss_image.optimizer_options import validate_trainer
+            validate_trainer(self,optimizer_type)
 
         param_groups = self.setup_trainable_parameters()
 

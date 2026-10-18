@@ -29007,6 +29007,7 @@ components:
         optimizer_cautious:
           type: 'boolean'
           default: false
+          description: MOSS requires a RingBuffer optimizer when enabled and refuses combination with Schedule-Free before loading weights.
         optimizer_beta1:
           type: 'number'
           nullable: true
@@ -29038,9 +29039,13 @@ components:
             Schedule-Free learning (arXiv:2405.15682). Implemented only by
             `adamw8bit_ringbuffer`; `lion8bit_ringbuffer` REFUSES it (its kernel
             writes Lion's momentum EMA into the parameter), and every other
-            optimizer ignores it with a warning at startup. Also incompatible
-            with `blocks_to_swap > 0`, which requires a fused backward pass that
-            implements the standard update only.
+            optimizer ignores it with a warning at startup. MOSS instead refuses
+            enabled Schedule-Free with other optimizers before loading weights;
+            combining it with cautious masking is also refused. Also incompatible
+            with fused backward updates. MOSS conventional-backward streaming
+            remains governed by its per-run contract; GPU acceptance is pending.
+            MOSS requires positive beta1 and nonnegative weight_lr_power while
+            Schedule-Free is enabled. Its evaluation/export mode is still under audit.
         optimizer_schedule_free_r:
           type: 'number'
           default: 0.0
@@ -29050,6 +29055,7 @@ components:
         optimizer_use_radam:
           type: 'boolean'
           default: false
+          description: MOSS requires AdamW RingBuffer Schedule-Free when enabled; ordinary AdamW/Lion updates do not consume this flag.
         optimizer_stochastic_rounding:
           type: 'boolean'
           nullable: true
@@ -29078,7 +29084,8 @@ components:
             MoT halves that is 30.19 GiB (AdamW) or 15.09 GiB (Lion), which the
             trainer announces before taking it.
 
-            Accepted and ignored by every other optimizer. SenseNova full
+            MOSS refuses enabled host state with every other optimizer before
+            loading weights. Other architectures accept and ignore it. SenseNova full
             fine-tuning REQUIRES it for those two names and refuses them without
             it before the checkpoint loads; no other architecture requires it.
 

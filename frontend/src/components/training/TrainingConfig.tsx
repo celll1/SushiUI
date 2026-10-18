@@ -18,6 +18,7 @@ import { resolveLearningRateSettings, preserveLearningRateOverrides, learningRat
   usesLearningRateSchedule, hasLearningRateDecay, learningRatePreviewQueries, LearningRatePreviewCurve, LearningRatePreviewQuery } from "./learningRateSettings";
 import { resolveCropAugmentationSettings, preserveCropAugmentationOverrides, resolveResolutionCurriculumSettings, preserveResolutionCurriculumOverrides } from "./cropAugmentationSettings";
 import GpuSelect from "./GpuSelect";
+import { unsupportedOptimizerFlags, disabledOptimizerFlags } from "./optimizerModeOptions";
 import VaeSwapSourceSelector from "./VaeSwapSourceSelector";
 import VaeSwapTokenPolicySelector from "./VaeSwapTokenPolicySelector";
 import DanbooruAugmentationSection from "./DanbooruAugmentationSection";
@@ -1851,14 +1852,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       }
     }
 
-    // Reset options that are not supported by the new optimizer
-    if (!config.supportsCautious) updateParam("optimizer_cautious", false);
-    // Host-resident state is a ring-buffer-only allocator choice; every other
-    // optimizer accepts and ignores it, so leaving it set would show a ticked
-    // box doing nothing.
-    if (!optimizer.endsWith("_ringbuffer")) {
-      updateParam("optimizer_state_host_resident", false);
-    }
+    for (const key of unsupportedOptimizerFlags(optimizer)) updateParam(key, false);
   }, [params.optimizer, updateParam]);
 
   const loadDatasets = async () => {
@@ -5501,7 +5495,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       type="checkbox"
                       id="optimizer-cautious"
                       checked={optimizerCautious}
-                      onChange={(e) => updateParam("optimizer_cautious", e.target.checked)}
+                      onChange={(e) => {
+                        updateParam("optimizer_cautious", e.target.checked);
+                        for (const key of disabledOptimizerFlags("optimizer_cautious", e.target.checked)) updateParam(key, false);
+                      }}
                       className="w-4 h-4"
                     />
                     <label htmlFor="optimizer-cautious" className="text-xs text-gray-300 cursor-pointer">
@@ -5518,7 +5515,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                         type="checkbox"
                         id="optimizer-schedule-free"
                         checked={optimizerScheduleFree}
-                        onChange={(e) => updateParam("optimizer_schedule_free", e.target.checked)}
+                        disabled={optimizer !== "adamw8bit_ringbuffer"}
+                        onChange={(e) => {
+                          updateParam("optimizer_schedule_free", e.target.checked);
+                          for (const key of disabledOptimizerFlags("optimizer_schedule_free", e.target.checked)) updateParam(key, false);
+                        }}
                         className="w-4 h-4"
                       />
                       <label htmlFor="optimizer-schedule-free" className="text-xs text-gray-300 cursor-pointer">

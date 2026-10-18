@@ -331,7 +331,8 @@ def preflight_trainer(trainer,**overrides):
         gradient_checkpointing=trainer.gradient_checkpointing,
         model_path=trainer.model_path,weight_dtype=dtype(trainer.weight_dtype),training_dtype=dtype(trainer.training_dtype),
         lora_dtype=dtype(getattr(trainer,'lora_dtype',D['lora_dtype'])),mixed_precision=trainer.mixed_precision)
-    from .optimizer_options import KEYS as optimizer_keys
+    from .optimizer_options import KEYS, ADVANCED_KEYS
+    optimizer_keys=KEYS+ADVANCED_KEYS
     values.update({key:getattr(trainer,key,values.get(key,D[key])) for key in optimizer_keys})
     if method=='controlnet':
         values.update({key:getattr(trainer,key) for key in ('controlnet_type','conditioning_mode',

@@ -42,3 +42,25 @@ export function preserveCropAugmentationOverrides<T extends Partial<TrainingRunC
   }
   return next as T;
 }
+
+export interface ResolutionCurriculumSettings {
+  res_curriculum_enable: boolean;
+  res_curriculum_warmup_steps: number;
+  res_curriculum_warmup_scale: number;
+}
+export const CURRICULUM_SETTING_KEYS = ["res_curriculum_enable", "res_curriculum_warmup_steps", "res_curriculum_warmup_scale"] as const;
+
+export function resolveResolutionCurriculumSettings(params: Partial<TrainingRunCreateRequest>, defaults?: Partial<TrainingRunCreateRequest> | null): ResolutionCurriculumSettings | undefined {
+  const values = Object.fromEntries(CURRICULUM_SETTING_KEYS.map(key => [key, params[key] !== undefined ? params[key] : defaults?.[key]]));
+  if (typeof values.res_curriculum_enable !== "boolean" || typeof values.res_curriculum_warmup_steps !== "number" || !Number.isFinite(values.res_curriculum_warmup_steps) || typeof values.res_curriculum_warmup_scale !== "number" || !Number.isFinite(values.res_curriculum_warmup_scale)) return undefined;
+  return values as unknown as ResolutionCurriculumSettings;
+}
+
+export function preserveResolutionCurriculumOverrides<T extends Partial<TrainingRunCreateRequest>>(base: T, previous: Partial<TrainingRunCreateRequest>): T {
+  if (!CURRICULUM_SETTING_KEYS.some(key => previous[key] !== undefined)) return base;
+  const next = { ...base } as Record<string, unknown>;
+  for (const key of [...CURRICULUM_SETTING_KEYS, "enable_bucketing", "base_resolutions", "bucket_strategy", "multi_resolution_mode"] as const) {
+    if (previous[key] !== undefined) next[key] = previous[key];
+  }
+  return next as T;
+}

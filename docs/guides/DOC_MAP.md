@@ -259,3 +259,5 @@ and must not be referenced as current contracts.
 - [MOSS Control epoch crops](../audits/MOSS_IMAGE_CONTROL_CROP_2026_10.md): paired/reference canvas coordinates, detector order, crop-bound condition cache and outpaint known-region alignment.
 
 - [MOSS priority epoch crops](../audits/MOSS_IMAGE_PRIORITY_CROP_2026_10.md): entry/repetition order, exact epoch counts, metadata preservation, Control YAML and marked continuation.
+
+- [MOSS resolution curriculum with epoch crops](../audits/MOSS_IMAGE_CURRICULUM_CROP_2026_10.md): physical two-grid plans, actual cumulative warmup counts, priority/Control and strict phase continuation.

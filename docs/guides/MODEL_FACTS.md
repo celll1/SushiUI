@@ -3587,8 +3587,12 @@ Native Control residual blocks now share the physical depth of their matching jo
 
 ### MOSS epoch crops
 
-LoRA/Full/FP32 ReLoRA now apply the shared epoch crop plan to actual VAE input pixels. Bucketing is required; codec/U-Net alignment, on-the-fly latents and active-policy/grid continuation are enforced. MOSS has no SDXL time_ids. Native and packed parent-hybrid live-Qwen pending continuation is CPU verified. Online/curriculum combinations refuse; swapped-codec/REPA/auxiliary-loss combinations and GPU quality remain unaccepted. See `docs/audits/MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md`.
+LoRA/Full/FP32 ReLoRA now apply the shared epoch crop plan to actual VAE input pixels. Bucketing is required; codec/U-Net alignment, on-the-fly latents and active-policy/grid continuation are enforced. MOSS has no SDXL time_ids. Native and packed parent-hybrid live-Qwen pending continuation is CPU verified. Online injection remains refused; swapped-codec/REPA/auxiliary-loss combinations and GPU quality remain unaccepted. See `docs/audits/MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md`.
 
 MOSS Control epoch-crop follow-up: paired maps, detector inputs and outpaint known pixels now follow the same original-image crop as the VAE target. Condition caches bind crop geometry and active Control continuation records the policy. See `docs/audits/MOSS_IMAGE_CONTROL_CROP_2026_10.md` for CPU acceptance and remaining GPU/combination gates.
 
 MOSS priority epoch-crop follow-up: priority and ordinary images preserve actual crop geometry and metadata; entry order/repetition use exact per-epoch counts and effective-policy continuation. Control priority YAML and noncrop paired-reference retention are wired. Online/curriculum integration and GPU acceptance remain pending. See `docs/audits/MOSS_IMAGE_PRIORITY_CROP_2026_10.md`.
+
+MOSS crop curriculum follow-up: normal/warmup grids use lcm(64, physical codec/U-Net alignment) and exact cumulative warmup batch/MNT counts, including priority repetitions. Active schedules bind continuation. Native/packed parent-hybrid all-method phase transitions and pending continuation are CPU verified; GPU and schedule extension/rebase remain pending. See `docs/audits/MOSS_IMAGE_CURRICULUM_CROP_2026_10.md`.
+
+MOSS ordinary ReLoRA full-reset continuation now retains intentional empty moments with strict named reset metadata, avoiding accidental fresh-group LR rewarmup. Full/partial empty states preserve checkpoint groups/LR; altered or absent legacy proof refuses. Existing grouped-reset proof stays separate. See `docs/audits/MOSS_IMAGE_CURRICULUM_CROP_2026_10.md`.

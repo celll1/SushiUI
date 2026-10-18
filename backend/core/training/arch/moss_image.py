@@ -24,6 +24,10 @@ class MossImageArchHandler(ArchHandler):
     adapter_capability=declare_adapter_capability('moss_image',additive_family=True,
         initial_dora='dense',additive_reason=PHASE2_PENDING,quantized_base_additive_family=True,
         quantized_base_reason="Additive LoRA/LoHa/LoKr preserve the frozen ConvRot base forward; DoRA requires a floating base checkpoint")
+    def preserve_empty_optimizer_names(self,trainer,payload):
+        from core.models.moss_image.relora_optimizer_reset import KEY
+        return KEY in payload
+
     def training_runtime_recipe(self,trainer):
         from core.models.moss_image.training_depth import recipe
         from api.param_defaults import TRAINING_DEFAULTS as defaults

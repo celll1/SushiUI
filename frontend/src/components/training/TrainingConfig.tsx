@@ -16,7 +16,7 @@ import DiTRewiringEditor from "./DiTRewiringEditor";
 import type { DiTRewiringSpec } from "@/utils/api";
 import { resolveLearningRateSettings, preserveLearningRateOverrides, learningRateText, parseLearningRate, parseComponentLearningRate, learningRateInputError,
   usesLearningRateSchedule, hasLearningRateDecay, learningRatePreviewQueries, LearningRatePreviewCurve, LearningRatePreviewQuery } from "./learningRateSettings";
-import { resolveCropAugmentationSettings, preserveCropAugmentationOverrides } from "./cropAugmentationSettings";
+import { resolveCropAugmentationSettings, preserveCropAugmentationOverrides, resolveResolutionCurriculumSettings, preserveResolutionCurriculumOverrides } from "./cropAugmentationSettings";
 import GpuSelect from "./GpuSelect";
 import VaeSwapSourceSelector from "./VaeSwapSourceSelector";
 import DanbooruAugmentationSection from "./DanbooruAugmentationSection";
@@ -101,8 +101,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   useEffect(() => {
     if (!trainingDefaults || editRunId) return;
     lastGuidanceLossModelRef.current = null;
-    setParams(prev => preserveCropAugmentationOverrides(preserveLearningRateOverrides({ ...DEFAULT_PARAMS, ...(trainingDefaults as Partial<TrainingRunCreateRequest>),
-      ...Object.fromEntries(Object.entries(prev).filter(([key]) => key.startsWith("latent_refiner"))) }, prev), prev));
+    setParams(prev => preserveResolutionCurriculumOverrides(preserveCropAugmentationOverrides(preserveLearningRateOverrides({ ...DEFAULT_PARAMS, ...(trainingDefaults as Partial<TrainingRunCreateRequest>),
+      ...Object.fromEntries(Object.entries(prev).filter(([key]) => key.startsWith("latent_refiner"))) }, prev), prev), prev));
   }, [trainingDefaults, editRunId]);
 
   // Back-fill absent preview/topology keys from API defaults; saved values win.
@@ -239,6 +239,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const learningRate = localLrText;
   const lrSettings = resolveLearningRateSettings(params, trainingDefaults as Partial<TrainingRunCreateRequest> | null);
   const cropSettings = resolveCropAugmentationSettings(params, trainingDefaults as Partial<TrainingRunCreateRequest> | null);
+  const curriculumSettings = resolveResolutionCurriculumSettings(params, trainingDefaults as Partial<TrainingRunCreateRequest> | null);
   const lrScheduler = lrSettings?.lr_scheduler;
   const lrLayerDecay = params.lr_layer_decay
     ?? (trainingDefaults?.lr_layer_decay as number | undefined);
@@ -9189,11 +9190,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 </p>
               </div>
 
-              <div className="border-t border-gray-700 pt-3 space-y-3">
+              {curriculumSettings && (<div className="border-t border-gray-700 pt-3 space-y-3">
                 <label className="flex items-center space-x-2 cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={params.res_curriculum_enable ?? false}
+                    checked={curriculumSettings.res_curriculum_enable}
                     onChange={(e) => updateParam("res_curriculum_enable", e.target.checked)}
                     className="w-4 h-4 text-blue-600 bg-gray-700 border-gray-600 rounded"
                   />
@@ -9201,16 +9202,16 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 </label>
                 <p className="text-xs text-gray-500">
                   Starts below the selected base resolutions, then switches to them at an
-                  epoch boundary. This reduces early-step attention cost.
+                  epoch boundary. This reduces early-step attention cost. {isMossImageModel && "MOSS epoch crops count actual warmup batches, including priority repetition, before switching grids."}
                 </p>
-                {params.res_curriculum_enable && (
+                {curriculumSettings.res_curriculum_enable && (
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs text-gray-400 mb-1">Warmup steps</label>
                       <NumberInput
                         min={0} step={1}
-                        value={params.res_curriculum_warmup_steps ?? 0}
-                        defaultValue={0}
+                        value={curriculumSettings.res_curriculum_warmup_steps}
+                        defaultValue={trainingDefaults?.res_curriculum_warmup_steps as number | undefined}
                         placeholder="e.g. 500"
                         onCommit={(v) => updateParam("res_curriculum_warmup_steps", v)}
                         className="w-full px-3 py-2 text-sm"
@@ -9220,9 +9221,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       <label className="block text-xs text-gray-400 mb-1">Linear scale</label>
                       <NumberInput
                         min={0.1} max={0.99} step="any" parse="float"
-                        value={params.res_curriculum_warmup_scale ?? 0.5}
-                        defaultValue={0.5}
-                        placeholder="0.5"
+                        value={curriculumSettings.res_curriculum_warmup_scale}
+                        defaultValue={trainingDefaults?.res_curriculum_warmup_scale as number | undefined}
                         onCommit={(v) => updateParam("res_curriculum_warmup_scale", v)}
                         className="w-full px-3 py-2 text-sm"
                       />
@@ -9230,6 +9230,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   </div>
                 )}
               </div>
+              )}
 
             {/* Bucketing-specific settings */}
             {enableBucketing && (
@@ -9286,7 +9287,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   Per (image, epoch), two independent axes decide presentation: crop
                   (full image vs random crop) and bucket size (largest-fitting vs smaller).
                   Re-bucketed each epoch. Forces on-the-fly latent encoding (no latent
-                  cache). {isMossImageModel && <>MOSS LoRA/Full/FP32 ReLoRA/Control uses codec/U-Net-aligned buckets. Priority entries and repetition retain the same epoch crop plan. Online injection and resolution curriculum combinations are not connected.</>}
+                  cache). {isMossImageModel && <>MOSS LoRA/Full/FP32 ReLoRA/Control uses codec/U-Net-aligned buckets. Priority entries and repetition retain the same epoch crop plan. Resolution warmup switches crop grids at complete epoch boundaries. Online injection is not connected.</>}
                 </p>
 
                 {cropSettings.crop_augment_enable && (

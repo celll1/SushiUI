@@ -46,9 +46,10 @@ def batches(trainer,items,epoch,config,batch_size):
     return priority,normal,prioritized,ordinary
 
 
-def counts(trainer,datasets,epochs,config,batch_size,progress_callback=None):
+def counts(trainer,datasets,epochs,config,batch_size,progress_callback=None,*,planner=None):
     items=[(item,dataset) for dataset in datasets for item in dataset.items]
-    priority,normal=classify_items(items,config)
+    priority,normal=classify_items(items,config) if config is not None else ([],items)
+    planner=planner or trainer.crop_planner
     labeled=priority+[(item,dataset,None) for item,dataset in normal]
     stop=getattr(trainer,"_check_stop_requested",None)
     result=[]
@@ -58,7 +59,7 @@ def counts(trainer,datasets,epochs,config,batch_size,progress_callback=None):
         for position,(item,dataset,index) in enumerate(labeled):
             if stop and position and position%2048==0:stop()
             ow,oh=trainer._get_original_size_for_item(item)
-            spec=trainer.crop_planner.spec_for(epoch,item['image_path'],ow,oh)
+            spec=planner.spec_for(epoch,item['image_path'],ow,oh)
             if (spec.bucket_w,spec.bucket_h) not in trainer._unfittable_buckets:
                 hist[index,spec.bucket_w,spec.bucket_h]+=1
         result.append(sum(math.ceil(n/batch_size)*(config.multiplier if index is not None else 1)

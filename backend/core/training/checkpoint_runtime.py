@@ -72,7 +72,9 @@ def queue_runtime(trainer,payload):
             raise ValueError('Pending-gradient optimizer ownership differs from this run')
         trainer._empty_runtime_optimizer_verified=True
         from core.training.local_refiner import active_model
-        if active_model(trainer) is None and not getattr(trainer,'local_refiner_detached',None):
+        preserve=getattr(getattr(trainer,'arch',None),'preserve_empty_optimizer_names',None)
+        keep_named=callable(preserve) and preserve(trainer,payload)
+        if active_model(trainer) is None and not getattr(trainer,'local_refiner_detached',None) and not keep_named:
             payload.pop('_sushi_param_names')
     if type(runtime['run_seed']) is not int:raise ValueError('Saved runtime seed must be an integer')
     if trainer.run_seed_drawn:trainer.run_seed=runtime['run_seed']

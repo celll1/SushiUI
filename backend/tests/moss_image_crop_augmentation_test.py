@@ -27,7 +27,7 @@ def dataset(root):
 @pytest.mark.parametrize('key,value',[('crop_full_image_prob',1.1),('crop_min_area_ratio',0),('crop_plan_seed',True),
  ('crop_min_short_side_px',-1),('crop_aspect_mode','wrong'),('crop_position_mode','wrong'),('full_crop_position_mode','wrong'),
  ('crop_smaller_scale_range',[.8,.4]),('crop_smaller_scale_range',[0,.5]),('crop_microcond_mode','other'),
- ('enable_bucketing',False),('res_curriculum_enable',True),('priority_training',{'entries':['cat'],'multiplier':0}),('danbooru_aug_enable',True)])
+ ('enable_bucketing',False),('res_curriculum_enable','invalid'),('priority_training',{'entries':['cat'],'multiplier':0}),('danbooru_aug_enable',True)])
 def test_crop_contract_refuses_inert_or_invalid_options(key,value):
     with pytest.raises(ValueError,match='MOSS'):settings(dict(OPTIONS,**{key:value}),'lora')
 
@@ -77,17 +77,19 @@ def trace_encoding(monkeypatch):
 
 @pytest.mark.parametrize('method',['full','lora','relora','controlnet'])
 @pytest.mark.parametrize('profile',['native','parent_hybrid'])
-def test_actual_crop_pixels_epoch_rollover_and_pending_continuation(tmp_path,monkeypatch,method,profile,conditioning=None,priority=None):
+def test_actual_crop_pixels_epoch_rollover_and_pending_continuation(tmp_path,monkeypatch,method,profile,conditioning=None,priority=None,curriculum=None,resume_step=2):
     from moss_image_frozen_caption_relora_test import source
     from moss_image_learning_rates_test import make_owner
     from moss_image_control_training_test import train
     source(tmp_path,profile,packed=profile!='native');records=trace_encoding(monkeypatch)
     options=dict(OPTIONS,full_finetune_dequantize_int8_base=profile!='native' and method in ('full','relora'))
+    options['gradient_accumulation_steps']=3
     constructor={}
     if conditioning=='outpaint':constructor['conditioning_mode']='outpaint'
     elif conditioning:constructor.update(condition_preprocessors=['canny'],condition_cache_mode=conditioning)
     options.update(constructor)
     if priority:options['priority_training']=priority
+    if curriculum:options.update(curriculum)
     def create(folder,resume=None):return make_owner(tmp_path,folder,method,resume=resume,extra=options,constructor_options=constructor)
     def data():
         value=dataset(tmp_path)
@@ -111,18 +113,25 @@ def test_actual_crop_pixels_epoch_rollover_and_pending_continuation(tmp_path,mon
     if initial:assert any(not torch.equal(value,baseline.controlnet.state_dict()[key]) for key,value in initial.items())
     assert baseline.crop_planner is not None and baseline.crop_planner.divisibility==baseline._arch_pixel_align()
     assert baseline._latent_encoding_mode=='onthefly_gpu'
+    if curriculum:
+        assert baseline._moss_crop_curriculum and baseline._rc_switch_epoch==1
+        assert baseline._rc_current_phase=='normal'
     original=[row for row in records if row[0] is baseline];assert len(original)==(9 if priority else 5) and len({row[1] for row in original})>2
     assert all((row[3].shape[-1]*16)%baseline._arch_pixel_align()==0 for row in original)
     if priority:
         assert [row[4].split('gradient')[-1] for row in original]==['0.png','1.png','0.png','1.png','2.png','0.png','1.png','0.png','1.png']
         assert baseline.crop_planner._batches_per_epoch[0]==5
+    if curriculum:
+        boundary=baseline._crop_step_offsets[baseline._rc_switch_epoch]//2
+        warm={row[4]:row[2][-2:] for row in original[:boundary]}
+        assert any(row[4] in warm and row[2][-2:]!=warm[row[4]] for row in original[boundary:])
     folder=tmp_path/'restored'/'run';folder.mkdir(parents=True)
-    for file in baseline.output_dir.glob('*step_000002*'):shutil.copy2(file,folder/file.name)
-    assert list(folder.glob('*step_000002.safetensors'))
+    for file in baseline.output_dir.glob(f'*step_{resume_step:06d}*'):shutil.copy2(file,folder/file.name)
+    assert list(folder.glob(f'*step_{resume_step:06d}.safetensors'))
     restored=create(folder,'latest');assert restored._loaded_checkpoint_path
     train(restored,data(),'latest',**args)
-    replay=[row for row in records if row[0] is restored];assert len(replay)==len(original)-1
-    for left,right in zip(original[1:],replay):assert left[1:3]==right[1:3];torch.testing.assert_close(left[3],right[3],atol=0,rtol=0)
+    replay=[row for row in records if row[0] is restored];assert len(replay)==len(original)-resume_step//2
+    for left,right in zip(original[resume_step//2:],replay):assert left[1:3]==right[1:3];torch.testing.assert_close(left[3],right[3],atol=0,rtol=0)
     for component in (('transformer','text_encoder','controlnet') if method=='controlnet' else ('transformer','text_encoder')):
         for key,value in getattr(baseline,component).state_dict().items():torch.testing.assert_close(value,getattr(restored,component).state_dict()[key],atol=1e-6,rtol=1e-6,msg=key)
     a=baseline.optimizer.state_dict();b=restored.optimizer.state_dict();assert a['param_groups']==b['param_groups'] and a['state'].keys()==b['state'].keys()
@@ -209,3 +218,27 @@ def test_priority_epoch_crops_actual_order_and_pending_continuation(tmp_path,mon
 def test_public_priority_crop_create_edit_yaml(tmp_path,monkeypatch,method):
     from moss_image_training_public_test import test_public_http_create_edit_and_yaml_preflight
     test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,extra_training_options=dict(OPTIONS,priority_training=PRIORITY))
+
+
+CROP_CURRICULUM=dict(res_curriculum_enable=True,res_curriculum_warmup_steps=1,res_curriculum_warmup_scale=.5,
+    crop_full_image_prob=1.,crop_max_bucket_prob=1.)
+
+@pytest.mark.parametrize('method',['full','lora','relora','controlnet'])
+@pytest.mark.parametrize('profile,step',[('native',2),('parent_hybrid',8)])
+def test_curriculum_crop_actual_phase_change_and_pending_continuation(tmp_path,monkeypatch,method,profile,step):
+    test_actual_crop_pixels_epoch_rollover_and_pending_continuation(tmp_path,monkeypatch,method,profile,curriculum=CROP_CURRICULUM,resume_step=step)
+
+
+@pytest.mark.parametrize('method',['full','lora','relora','controlnet'])
+def test_priority_curriculum_crop_pending_continuation(tmp_path,monkeypatch,method):
+    test_actual_crop_pixels_epoch_rollover_and_pending_continuation(tmp_path,monkeypatch,method,'parent_hybrid',priority=PRIORITY,curriculum=CROP_CURRICULUM)
+
+
+def test_outpaint_curriculum_crop_pending_continuation(tmp_path,monkeypatch):
+    test_actual_crop_pixels_epoch_rollover_and_pending_continuation(tmp_path,monkeypatch,'controlnet','native',conditioning='outpaint',curriculum=CROP_CURRICULUM,resume_step=8)
+
+
+@pytest.mark.parametrize('method',['full_finetune','lora','relora','controlnet'])
+def test_public_curriculum_crop_create_edit_yaml(tmp_path,monkeypatch,method):
+    from moss_image_training_public_test import test_public_http_create_edit_and_yaml_preflight
+    test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,extra_training_options=dict(OPTIONS,**CROP_CURRICULUM))

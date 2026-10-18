@@ -54,3 +54,40 @@ test('crop defaults are owned by the API schema rather than DEFAULT_PARAMS',()=>
  const keys=new Set(initial.properties.map(p=>p.name?.getText(file).replaceAll('"','')));
  for(const key of api.CROP_SETTING_KEYS)assert.equal(keys.has(key),false,key);
 });
+
+test('curriculum settings wait for schema and follow changed defaults',()=>{
+ const defaults={res_curriculum_enable:false,res_curriculum_warmup_steps:31,res_curriculum_warmup_scale:.7};
+ assert.equal(api.resolveResolutionCurriculumSettings({},null),undefined);
+ assert.deepEqual(plain(api.resolveResolutionCurriculumSettings({},defaults)),defaults);
+ assert.equal(api.resolveResolutionCurriculumSettings({res_curriculum_warmup_scale:NaN},defaults),undefined);
+});
+test('curriculum preserves explicit false and zero through late defaults and restores its grid',()=>{
+ const defaults={res_curriculum_enable:true,res_curriculum_warmup_steps:31,res_curriculum_warmup_scale:.7};
+ const previous={res_curriculum_enable:false,res_curriculum_warmup_steps:0,res_curriculum_warmup_scale:.5,base_resolutions:[256,512],enable_bucketing:true};
+ const merged=api.preserveResolutionCurriculumOverrides(defaults,previous);
+ for(const [key,value] of Object.entries(previous))assert.deepEqual(plain(merged[key]),value);
+ assert.equal(api.preserveResolutionCurriculumOverrides(defaults,{}),defaults);
+ assert.equal(api.preserveResolutionCurriculumOverrides(defaults,{res_curriculum_warmup_steps:0}).res_curriculum_warmup_steps,0);
+ assert.equal(api.resolveResolutionCurriculumSettings(previous,defaults).res_curriculum_warmup_steps,0);
+});
+test('curriculum fields no longer duplicate API defaults in DEFAULT_PARAMS',()=>{
+ const file=ts.createSourceFile('definitions.tsx',fs.readFileSync(path.join(root,'trainingConfigDefinitions.tsx'),'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
+ let initial;
+ function walk(node){if(ts.isVariableDeclaration(node)&&node.name.getText(file)==='DEFAULT_PARAMS')initial=node.initializer;ts.forEachChild(node,walk);}
+ walk(file);assert.ok(initial);
+ const keys=new Set(initial.properties.map(p=>p.name?.getText(file).replaceAll('"','')));
+ for(const key of api.CURRICULUM_SETTING_KEYS)assert.equal(keys.has(key),false,key);
+});
+test('form displays resolved curriculum and describes cumulative crop warmup steps',()=>{
+ const form=fs.readFileSync(path.join(root,'TrainingConfig.tsx'),'utf8');
+ assert.match(form,/preserveResolutionCurriculumOverrides\(preserveCropAugmentationOverrides/);
+ for(const key of api.CURRICULUM_SETTING_KEYS)assert.ok(form.includes('curriculumSettings.'+key),key);
+ assert.match(form,/MOSS epoch crops count actual warmup batches/);
+ assert.match(form,/Resolution warmup switches crop grids at complete epoch boundaries/);
+});
+
+test('curriculum form remains valid TSX syntax',()=>{
+ const form=fs.readFileSync(path.join(root,'TrainingConfig.tsx'),'utf8');
+ const result=ts.transpileModule(form,{fileName:'TrainingConfig.tsx',compilerOptions:{jsx:ts.JsxEmit.Preserve,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2021},reportDiagnostics:true});
+ assert.deepEqual((result.diagnostics||[]).filter(d=>d.category===ts.DiagnosticCategory.Error),[]);
+});

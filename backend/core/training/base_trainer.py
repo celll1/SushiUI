@@ -5817,6 +5817,8 @@ class BaseTrainer(ABC):
         if getattr(self,"is_moss_image",False):
             from core.models.moss_image.optimizer_groups import empty_reset_marker
             payload.update(empty_reset_marker(self,step,states))
+            from core.models.moss_image.relora_optimizer_reset import capture as capture_named_reset
+            payload.update(capture_named_reset(self,step,states))
         if getattr(self, "is_ming_image_01", False):
             from core.models.ming_image_01.training_resume import capture_runtime, RUNTIME_KEY
             payload[RUNTIME_KEY] = capture_runtime(self)
@@ -5954,6 +5956,8 @@ class BaseTrainer(ABC):
         saved_states = prepare_optimizer_states(self, optimizers, saved_states, payload.get(PARKED_KEY))
 
         if getattr(self,"is_moss_image",False):
+            from core.models.moss_image.relora_optimizer_reset import restore as restore_named_reset
+            if restore_named_reset(self,payload,saved_states,optimizers):return True
             from core.models.moss_image.optimizer_groups import restore_empty_reset
             if restore_empty_reset(self,payload,saved_states,optimizers):return True
 
@@ -16663,7 +16667,7 @@ class BaseTrainer(ABC):
         _rc_enable = bool(self.config.get("res_curriculum_enable", False))
         _rc_warmup_steps = int(self.config.get("res_curriculum_warmup_steps", 0) or 0)
         _rc_scale = float(self.config.get("res_curriculum_warmup_scale", 0.5) or 0.5)
-        if _rc_enable and self.crop_planner is not None:
+        if _rc_enable and self.crop_planner is not None and not self.is_moss_image:
             # Crop augmentation owns per-epoch re-bucketing (SDXL); the curriculum's
             # phase re-bucket would fight it. Disable explicitly instead of logging
             # ENABLED and silently being overridden.
@@ -16688,11 +16692,14 @@ class BaseTrainer(ABC):
                 self._rc_warmup_res = _rc_warmup_res
                 self._rc_switch_epoch = _rc_switch_epoch
                 _rc_effective_warmup_steps = _rc_switch_epoch * steps_per_epoch
-                print(f"{self.log_prefix} [ResCurriculum] ENABLED: warmup {_rc_warmup_res} "
-                      f"(target {_rc_normal_res}), scale={_rc_scale}. Switch at epoch "
-                      f"{_rc_switch_epoch + 1} (warmup_steps={_rc_warmup_steps} rounds up to "
-                      f"{_rc_effective_warmup_steps} steps = epoch end).")
-                if _rc_switch_epoch >= num_epochs:
+                if self.is_moss_image and self.crop_planner is not None:
+                    print(f"{self.log_prefix} [ResCurriculum] Preparing crop grids; exact boundary follows batch planning")
+                else:
+                    print(f"{self.log_prefix} [ResCurriculum] ENABLED: warmup {_rc_warmup_res} "
+                          f"(target {_rc_normal_res}), scale={_rc_scale}. Switch at epoch "
+                          f"{_rc_switch_epoch + 1} (warmup_steps={_rc_warmup_steps} rounds up to "
+                          f"{_rc_effective_warmup_steps} steps = epoch end).")
+                if _rc_switch_epoch >= num_epochs and not (self.is_moss_image and self.crop_planner is not None):
                     print(f"{self.log_prefix} [ResCurriculum] WARNING: switch epoch "
                           f"({_rc_switch_epoch}) >= num_epochs ({num_epochs}) - the entire "
                           f"run stays in warmup (never reaches the target resolution).")
@@ -16770,6 +16777,17 @@ class BaseTrainer(ABC):
             self._crop_step_offsets = self.crop_planner.step_offsets(multi_noise_timesteps)
             actual_total_steps = total_steps if total_steps is not None else self._crop_step_offsets[-1]
             print(f"{self.log_prefix} [crop] Priority batch counts: {_priority_crop_counts[:8]}")
+
+        self._moss_crop_curriculum = None
+        if self.is_moss_image and self.crop_planner is not None:
+            from core.models.moss_image.curriculum_crop import prepare as prepare_crop_curriculum
+            _curriculum_counts = prepare_crop_curriculum(self,datasets,num_epochs,batch_size,
+                multi_noise_timesteps,_moss_crop_priority_config,progress_callback)
+            if _curriculum_counts is not None:
+                self._crop_step_offsets = self.crop_planner.step_offsets(multi_noise_timesteps)
+                self._crop_plan_fingerprint = self.crop_planner.fingerprint(self._dataset_fingerprint,num_epochs)
+                actual_total_steps = total_steps if total_steps is not None else self._crop_step_offsets[-1]
+                print(f"{self.log_prefix} [crop] Curriculum warmup epochs={self._rc_switch_epoch}, batches={_curriculum_counts[:8]}")
 
         if concept_config:
             from core.training.concept_batch_order import build_concept_batch_plan
@@ -17920,15 +17938,16 @@ class BaseTrainer(ABC):
                 # Bucketing: rebuild bucket assignments only when the phase changes (the
                 #   bucket dicts persist across epochs). No-bucketing: reload reintroduces
                 #   original dims every epoch, so re-fit each epoch to the active area.
-                # Skipped when crop augmentation owns per-epoch re-bucketing (SDXL-only;
-                # crop_planner is fixed at the target grid — the two features don't combine).
-                if self._rc_active and self.crop_planner is None:
+                # MOSS changes the crop grid here; crop specs rebuild the bucket contents.
+                if self._rc_active and (self.crop_planner is None or self._moss_crop_curriculum is not None):
                     _rc_desired = "warmup" if epoch < self._rc_switch_epoch else "normal"
                     _rc_desired_res = self._rc_warmup_res if _rc_desired == "warmup" else self._rc_normal_res
                     _rc_changed = (_rc_desired != self._rc_current_phase)
                     if bucket_manager is not None:
                         if _rc_changed:
-                            self._rc_rebucket_items(all_items, bucket_manager, _rc_desired_res)
+                            if self._moss_crop_curriculum is not None:
+                                self._rc_apply_bucketing_grid(bucket_manager,_rc_desired_res)
+                            else:self._rc_rebucket_items(all_items, bucket_manager, _rc_desired_res)
                     else:
                         # No-bucketing: dims come straight from all_items each epoch.
                         self._rc_refit_items(all_items, _rc_desired_res)

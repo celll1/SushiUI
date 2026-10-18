@@ -29196,7 +29196,9 @@ components:
             run. MOSS Control aligns paired maps, detector inputs and outpaint known
             pixels to the target crop; condition caches include crop coordinates.
             Priority entries/repetition retain crop plans with exact per-epoch batch
-            counts. Online injection and resolution curriculum remain refused. MOSS does not consume SDXL time_ids.
+            counts. Resolution curriculum uses warmup/normal crop grids and cumulative
+            actual warmup counts; the effective schedule binds continuation. Online
+            injection remains refused. MOSS does not consume SDXL time_ids.
         crop_full_image_prob:
           type: 'number'
           default: 0.7
@@ -29846,7 +29848,9 @@ components:
             (base_resolutions) at an epoch boundary. Lower resolution => fewer
             latent tokens => cheaper attention per step, so warmup steps are far
             faster. Default off; requires res_curriculum_warmup_steps > 0 to take
-            effect.
+            effect. MOSS epoch crops support warmup/normal grids, including priority
+            repetition and native Control, with exact batch-count planning and strict
+            active schedule continuation.
         res_curriculum_warmup_steps:
           type: 'integer'
           default: 0
@@ -29854,7 +29858,9 @@ components:
             Number of warmup steps at the scaled resolution. Rounds UP to the end
             of the epoch that contains it (the resolution switch happens at an
             epoch boundary so per-epoch batch planning stays intact). 0 = no
-            warmup (feature inert even if enabled).
+            warmup (feature inert even if enabled). MOSS crops use cumulative
+            actual warmup batches times multi_noise_timesteps, including priority
+            repetition; gradient accumulation does not redefine this step unit.
         res_curriculum_warmup_scale:
           type: 'number'
           default: 0.5
@@ -29862,7 +29868,8 @@ components:
             Warmup resolution = base_resolutions * this scale, each snapped to the
             /64 grid the bucket table is defined on (reuses the existing bucket-fit
             logic). 0.5 => half the linear size => ~1/4 the tokens. Must be in
-            (0, 1).
+            (0, 1). MOSS crop grids snap to lcm(64, actual codec/U-Net pixel
+            alignment); duplicate warmup resolutions are removed.
         danbooru_aug_enable:
           type: 'boolean'
           default: false

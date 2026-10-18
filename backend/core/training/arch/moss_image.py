@@ -39,8 +39,12 @@ class MossImageArchHandler(ArchHandler):
                 ownership='resident-trainable-leaves',backward='conventional',blocks=trainer.blocks_to_swap))
         from core.models.moss_image.partition_offload import policy
         streaming=policy(dict(config,blocks_to_swap=getattr(trainer,'blocks_to_swap',0)))
-        if streaming:value=dict(value or {},partition_block_swap=dict(format='moss-partition-stream-v1',mode=streaming,
-            blocks=trainer.blocks_to_swap,cache='invalidate-root-call',gradient_return='synchronous-host-per-use' if streaming=='host-gradients' else 'resident-factors'))
+        if streaming:
+            from core.models.moss_image.partition import value as partition_value
+            partitioned=partition_value(config,'training_enabled')
+            key='partition_block_swap' if partitioned else 'full_frame_block_swap'
+            value=dict(value or {},**{key:dict(format='moss-partition-stream-v1' if partitioned else 'moss-full-stream-v1',mode=streaming,
+                blocks=trainer.blocks_to_swap,cache='invalidate-root-call',gradient_return='synchronous-host-per-use' if streaming=='host-gradients' else 'resident-factors')})
         if config.get('repa_enable',defaults['repa_enable']):value=dict(value or {},repa_pixel_transport='moss-shared-pixels-v1')
         if getattr(trainer,'train_text_encoder',config.get('train_text_encoder',defaults['train_text_encoder'])):
             from core.models.moss_image.text_adapters import ownership

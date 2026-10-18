@@ -111,7 +111,7 @@ def test_actual_refiner_partition_pending_gradients_and_optimizer_continuation(t
 
 @pytest.mark.parametrize('aligned',[False,True])
 @pytest.mark.parametrize('mode',['joint','refiner_only','base_only'])
-def test_actual_qwen_ema_preview_generation_and_mode_continuation(tmp_path,aligned,mode,*,extra=None,packed_inherit=False):
+def test_actual_qwen_ema_preview_generation_and_mode_continuation(tmp_path,aligned,mode,*,extra=None,packed_inherit=False,partitioned=True,global_summary=None):
     import shutil
     from moss_image_frozen_caption_relora_test import source
     from moss_image_codec_partition_test import aligned_source
@@ -126,6 +126,7 @@ def test_actual_qwen_ema_preview_generation_and_mode_continuation(tmp_path,align
         use_ema=True,ema_decay=.7,ema_update_every=2,latent_refiner_training_mode='joint',
         full_finetune_dequantize_int8_base=mode=='joint')
     common.update(extra or {})
+    common.update(dit_partition_training_enabled=partitioned,dit_partition_global_adapter_enabled=partitioned if global_summary is None else global_summary)
     items=data(tmp_path)
     initial=training_owner(tmp_path,tmp_path/'initial'/'run','full',text=True,model_path=path,extra=common)
     shared_train(initial,items,total_steps=2,save_every_n_steps=2,base_resolutions=[128],text_encoding_mode='onthefly_gpu')
@@ -150,7 +151,8 @@ def test_actual_qwen_ema_preview_generation_and_mode_continuation(tmp_path,align
         base_resolutions=[128],text_encoding_mode='onthefly_gpu',sample_every_n_steps=2,sample_prompts=[dict(positive='a cat')],
         sample_width=128,sample_height=128,sample_steps=2,sample_guidance_scale=1.,sample_image_format='png')
     shared_train(baseline,items,**args)
-    assert len(baseline._moss_partition_last_receipt['regions'])==2
+    if partitioned:assert len(baseline._moss_partition_last_receipt['regions'])==2
+    else:assert baseline._moss_partition_last_receipt is None
     changed={key for key,value in baseline.transformer.state_dict().items() if not torch.equal(value,before[key])}
     if packed_inherit and options.get('blockskip_enable'):
         lo,back=options['blockskip_front'],options['blockskip_back']
@@ -192,6 +194,7 @@ def test_actual_qwen_ema_preview_generation_and_mode_continuation(tmp_path,align
         exported=export_moss_full_checkpoint(path,path.parent)
         packed=load_components(exported,torch_dtype=torch.float32)
         for module_name in ('latent_detail_refiner',NAME):
+            if not hasattr(baseline.transformer,module_name):continue
             for key,value in getattr(baseline.transformer,module_name).state_dict().items():
                 assert torch.equal(value,getattr(packed['transformer'],module_name).state_dict()[key])
         manager._install_moss_image(packed,model_id='packed-partition-refined',source_type='checkpoint',source=str(exported))

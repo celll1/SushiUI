@@ -145,7 +145,7 @@ def preflight_training(config,*,method):
     if depth_active:
         from .partition_offload import depth_streaming
         if method=='controlnet' or config.get('blocks_to_swap',D['blocks_to_swap']) and not depth_streaming(config,method):
-            raise ValueError('MOSS training depth transforms require resident or conventional partition streaming without Control')
+            raise ValueError('MOSS training depth transforms require resident or conventional streaming without Control')
         if path:
             from pathlib import Path
             from .model import _package_files
@@ -168,7 +168,7 @@ def preflight_training(config,*,method):
             raise ValueError('MOSS host-gradient block swap requires CPU-compatible AdamW or Adafactor')
         if stream_policy:
             gas=config.get('gradient_accumulation_steps',D['gradient_accumulation_steps'])
-            if type(gas) is not int or gas<1:raise ValueError('MOSS partition block swap requires positive integer GAS')
+            if type(gas) is not int or gas<1:raise ValueError('MOSS conventional block swap requires positive integer GAS')
         ring=config.get('block_swap_ring_size',D['block_swap_ring_size'])
         if type(ring) is not int or ring<1:raise ValueError('MOSS block swap requires a positive integer ring size')
         if path:

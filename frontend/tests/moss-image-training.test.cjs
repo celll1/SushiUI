@@ -304,7 +304,7 @@ test('MOSS partition options retain presets and guard unsupported global-summary
   const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
   assert.ok(form.includes('isAnimaModel(baseModelPath) || isMossImageModel'));
   assert.ok(form.includes('MOSS counts the active parent-grid H × W tokens'));
-  assert.ok(form.includes('MOSS global summaries require Full, LoRA, FP32 ReLoRA or Control partition training with a native or calibrated target-native codec.'));
+  assert.ok(form.includes('MOSS global summaries require Full, LoRA, FP32 ReLoRA or Control training with a native or calibrated target-native codec.'));
   assert.ok(form.includes('max={isMingImageModel || isMossImageModel ? undefined'));
   assert.ok(form.includes('step={isMossImageModel ? 1 : 2}'));
 });
@@ -344,7 +344,7 @@ test('MOSS native Full global summaries retain all controls and explain full-fra
   }
   const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
   assert.ok(form.includes('(!isMossImageModel || trainingMethod === "full_finetune" || trainingMethod === "lora" || trainingMethod === "relora" || trainingMethod === "controlnet")'));
-  assert.ok(form.includes('MOSS saves FP32 summaries in Full checkpoints'));
+  assert.ok(form.includes('MOSS trains summaries in full-frame or tiled execution and saves FP32 summaries in Full checkpoints'));
 });
 
 
@@ -505,7 +505,7 @@ test('MOSS depth and refiner controls survive conventional streaming round trips
   const output=convert(input);for(const [key,value] of Object.entries(input))assert.deepEqual(output[key],value);
  }
  const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
- assert.ok(form.includes('Partition streaming supports TREAD, stochastic depth and folded BlockSkip'));
+ assert.ok(form.includes('Partition and full-frame streaming support TREAD, stochastic depth and folded BlockSkip'));
  assert.ok(form.includes('Full also supports all refiner update modes'));
 });
 
@@ -524,8 +524,25 @@ test('MOSS conventional streaming keeps the global clipping advisory accurate',(
    isSenseNovaModel:()=>false,baseModelPath:'base'});
   return module.exports;
  };
- for(const method of ['full_finetune','relora'])assert.equal(evaluate(method,{dit_partition_training_enabled:true}),undefined);
+ for(const method of ['full_finetune','relora']){
+  for(const input of [{dit_partition_training_enabled:true},{gradient_accumulation_steps:3},{use_ema:true},
+   {tread_enable:true},{blockskip_enable:true},{block_skip_rate:.2},{latent_refiner:'attach'}])
+   assert.equal(evaluate(method,input),undefined);
+ }
  for(const method of ['lora','controlnet'])assert.equal(evaluate(method,{block_swap_h2d_only:true}),undefined);
  assert.match(evaluate('lora',{block_swap_h2d_only:false}),/Block Swap/);
  assert.match(evaluate('full_finetune',{dit_partition_training_enabled:true},false),/Block Swap/);
+});
+
+
+test('MOSS global summaries remain selectable and survive full-frame restoration',()=>{
+ const input={dit_partition_training_enabled:false,dit_partition_global_adapter_enabled:true,
+  dit_partition_global_rank:4,dit_partition_global_tokens:2,blocks_to_swap:3,optimizer:'adamw'};
+ for(const convert of [params.presetConfigToParams,params.passThroughParams]){
+  const value=convert(input);for(const [key,wanted] of Object.entries(input))assert.deepEqual(value[key],wanted);
+ }
+ const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+ assert.ok(form.includes('(params.dit_partition_training_enabled || isMossImageModel) && ('));
+ assert.ok(form.includes('MOSS global summaries support full-frame or tiled training'));
+ assert.ok(form.includes('(!isMossImageModel && !params.dit_partition_training_enabled)'));
 });

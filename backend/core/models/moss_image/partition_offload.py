@@ -1,4 +1,4 @@
-"""Host-updated joint masters with conventional partition backward."""
+"""Host-updated joint masters with conventional backward."""
 import functools
 import torch
 from torch import nn
@@ -9,17 +9,21 @@ from .block_offload import FrozenTrainingConductor
 def policy(config,method=None):
     from .partition import value
     from api.param_defaults import TRAINING_DEFAULTS as D
-    if not config.get('blocks_to_swap',D['blocks_to_swap']) or not value(config,'training_enabled') or config.get('block_swap_h2d_only',D['block_swap_h2d_only']):return None
+    if not config.get('blocks_to_swap',D['blocks_to_swap']) or config.get('block_swap_h2d_only',D['block_swap_h2d_only']):return None
+    conventional=(value(config,'training_enabled') or config.get('optimizer',D['optimizer'])=='adamw'
+        or config.get('gradient_accumulation_steps',D['gradient_accumulation_steps'])!=1
+        or config.get('use_ema',D['use_ema']) or config.get('latent_refiner',D['latent_refiner']) not in ('off','detach')
+        or config.get('tread_enable',D['tread_enable']) or config.get('block_skip_rate',D['block_skip_rate'])
+        or config.get('blockskip_enable',D['blockskip_enable']))
+    if not conventional:return None
     method=method or config.get('_moss_partition_streaming_method') or config.get('training_method') or config.get('_rewiring_training_method')
     return 'host-gradients' if method in ('full','full_finetune') else 'merge-refresh' if method=='relora' else None
 
 
 def depth_streaming(config,method=None):
-    from .partition import value
     from api.param_defaults import TRAINING_DEFAULTS as D
     method=method or config.get('_moss_partition_streaming_method') or config.get('training_method') or config.get('_rewiring_training_method')
-    return bool(policy(config,method) or value(config,'training_enabled')
-        and config.get('block_swap_h2d_only',D['block_swap_h2d_only']) and method=='lora')
+    return bool(policy(config,method) or config.get('block_swap_h2d_only',D['block_swap_h2d_only']) and method=='lora')
 
 
 def trainer_method(trainer):

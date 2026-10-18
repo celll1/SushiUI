@@ -22,9 +22,8 @@ def validate(config,method):
     if type(enabled) is not bool:raise ValueError('MOSS global-summary enabled must be boolean')
     if not enabled:return
     if method not in ('full_finetune','lora','relora','controlnet'):raise ValueError('MOSS global-summary training requires Full, LoRA, ReLoRA or Control')
-    from .partition import value as partition_value
-    if not partition_value(config,'training_enabled') or method!='controlnet' and not config.get('train_unet',D['train_unet']):
-        raise ValueError('MOSS global summaries require partition training and train_unet=true')
+    if method!='controlnet' and not config.get('train_unet',D['train_unet']):
+        raise ValueError('MOSS global summaries require train_unet=true except for Control')
     for name,maximum in (('rank',512),('tokens',256)):
         current=value(config,name)
         if type(current) is not int or not 1<=current<=maximum:raise ValueError('Invalid MOSS global-summary '+name)

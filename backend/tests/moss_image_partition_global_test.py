@@ -94,7 +94,7 @@ def test_unknown_global_training_method_refuses(method):
     with pytest.raises(ValueError,match='global-summary'):preflight_training(OPTIONS,method=method)
 
 
-@pytest.mark.parametrize('changes',[dict(dit_partition_training_enabled=False),dict(train_unet=False),dict(dit_partition_global_rank=0),dict(dit_partition_global_tokens=257)])
+@pytest.mark.parametrize('changes',[dict(train_unet=False),dict(dit_partition_global_rank=0),dict(dit_partition_global_tokens=257)])
 def test_invalid_global_options_refuse(changes):
     from core.models.moss_image.training_options import preflight_training
     with pytest.raises(ValueError):preflight_training(dict(OPTIONS,**changes),method='full_finetune')

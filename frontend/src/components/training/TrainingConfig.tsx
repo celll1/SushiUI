@@ -811,12 +811,20 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   // says as a trainer notice once the run has started.
   const gradClippingIgnoredReason: string | undefined = (() => {
     if ((params.max_grad_norm ?? 1.0) <= 0) return undefined;
+    const mossRefiner = params.latent_refiner ?? trainingDefaults?.latent_refiner;
+    const mossGas = params.gradient_accumulation_steps ?? trainingDefaults?.gradient_accumulation_steps;
     const mossConventional = isMossImageModel && (
       ((params.block_swap_h2d_only ?? trainingDefaults?.block_swap_h2d_only)
         && ["lora", "controlnet"].includes(trainingMethod))
-      || ((params.dit_partition_training_enabled ?? params.qwen_partition_training_enabled
-        ?? trainingDefaults?.dit_partition_training_enabled)
-        && ["full_finetune", "relora"].includes(trainingMethod)));
+      || (["full_finetune", "relora"].includes(trainingMethod) && (
+        (params.dit_partition_training_enabled ?? params.qwen_partition_training_enabled
+          ?? trainingDefaults?.dit_partition_training_enabled)
+        || optimizer === "adamw" || (typeof mossGas === "number" && mossGas !== 1)
+        || (params.use_ema ?? trainingDefaults?.use_ema)
+        || (mossRefiner !== undefined && !["off", "detach"].includes(mossRefiner))
+        || (params.tread_enable ?? trainingDefaults?.tread_enable)
+        || (params.blockskip_enable ?? trainingDefaults?.blockskip_enable)
+        || (params.block_skip_rate ?? trainingDefaults?.block_skip_rate))));
     if (mossConventional && numOptimizerGroups === 0) return undefined;
     const fusedOptimizer = ["adafactor", "adamw8bit", "adamw8bit_ringbuffer",
       "lion8bit_ringbuffer"].includes(optimizer);
@@ -6622,7 +6630,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <p className="text-xs text-gray-500 mt-1">
                 Number of transformer blocks to swap between GPU and CPU during training. Higher values reduce resident weight memory but may slow training. Default: 0 (disabled).{senseNovaBlockSwap ? " SenseNova accepts 1-41 of its 42 layers and requires gradient checkpointing." : ""}
               </p>
-              {isMossImageModel && <p className="text-xs text-amber-400 mt-1">MOSS always checkpoints swapped tail blocks. Full partitions use CPU weight/gradient masters with AdamW or Adafactor; ReLoRA partitions keep factors resident and refresh CPU merges. These use conventional backward and support GAS/MNT; Full supports EMA. Host RAM and gradient transfer costs increase. Full-frame mutable mode still requires a fused optimizer and GAS1. LoRA/Control can select H2D-only for resident adapters. Partition streaming supports TREAD, stochastic depth and folded BlockSkip for Full/ReLoRA or H2D-only LoRA; Full also supports all refiner update modes. New streaming-mode CUDA acceptance is pending.</p>}
+              {isMossImageModel && <p className="text-xs text-amber-400 mt-1">MOSS always checkpoints swapped tail blocks. Full partitions use CPU weight/gradient masters with AdamW or Adafactor; ReLoRA partitions keep factors resident and refresh CPU merges. These use conventional backward and support GAS/MNT; Full supports EMA. Host RAM and gradient transfer costs increase. Full-frame Full/ReLoRA also select conventional streaming with AdamW, accumulation, EMA, depth transforms or a refiner; Full requires AdamW/Adafactor. Other mutable runs keep the fused optimizer and GAS1. LoRA/Control can select H2D-only for resident adapters. Partition and full-frame streaming support TREAD, stochastic depth and folded BlockSkip for Full/ReLoRA or H2D-only LoRA; Full also supports all refiner update modes. New streaming-mode CUDA acceptance is pending.</p>}
               {blocksToSwap > 0 && (
                 <p className="text-xs text-blue-400 mt-1">
                   Approximate transformer-layer share streamed: ~{Math.min(100, Math.round((blocksToSwap / blockSwapLayerCount) * 100))}%
@@ -6839,13 +6847,13 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   MOSS counts the active parent-grid H × W tokens, or packed latent tokens without a parent grid, and replays each tile during backward. Native codec and residual/gated/hybrid U-Nets are supported, including equipped spatial parent grids. Calibrated target-native codecs also support partitions and summaries. LoRA/Control can combine partitions with H2D-only Block Swap and resident adapters. Full/ReLoRA partitions use conventional streaming: Full updates CPU weight/gradient masters with AdamW/Adafactor; ReLoRA refreshes merged CPU bases. Host RAM and gradient transfer costs increase. Native flat grids support TREAD, stochastic depth and folded BlockSkip with per-tile replay plans. Full local refiners support flat-grid depth plans in all three update modes, including refiner-only with a frozen DiT. U-Net supports stochastic depth with a shared block mask across resolutions and teacher replay; TREAD supports U-Net grids; pooling, upsampling and learned structural operators keep the full grid. U-Net folded BlockSkip keeps dense teacher values and live dense structural gradients; it corrects restored features before one full-canvas refiner call. U-Net cores and halos align to cumulative downsampling and parent ratios; halos also cover hybrid convolutions and rational parent resampling. Small grids may not fit the requested split count. New codec swaps require Full training; LoRA/ReLoRA/Control inherit a calibrated source. Full training can refine the stitched prediction and features once across the complete canvas; all three refiner modes are supported. Block limits are validated against the saved model depth. Full-frame previews remain available.
                 </p>}
                 {isMossImageModel && trainingMethod !== "full_finetune" && trainingMethod !== "lora" && trainingMethod !== "relora" && trainingMethod !== "controlnet" && params.dit_partition_global_adapter_enabled && <p className="text-xs text-amber-400">
-                  MOSS global summaries require Full, LoRA, FP32 ReLoRA or Control partition training with a native or calibrated target-native codec.
+                  MOSS global summaries require Full, LoRA, FP32 ReLoRA or Control training with a native or calibrated target-native codec.
                   <button type="button" onClick={() => updateParam("dit_partition_global_adapter_enabled", false)} className="ml-2 underline">Disable global summaries</button>
                 </p>}
                 {(isMingImageModel || isAnimaModel(baseModelPath) || isMossImageModel) && params.dit_partition_global_adapter_enabled &&
-                  (!params.dit_partition_training_enabled || (!trainUnet && !(isMossImageModel && trainingMethod === "controlnet"))) && (
+                  ((!isMossImageModel && !params.dit_partition_training_enabled) || (!trainUnet && !(isMossImageModel && trainingMethod === "controlnet"))) && (
                     <p className="text-xs text-amber-400">
-                      {isMossImageModel && trainingMethod === "controlnet" ? "Control global summaries require tiled training; the base DiT stays frozen." : "Global summaries require tiled training and DiT training. Restore both settings or disable global summaries before submitting."}
+                      {isMossImageModel ? "MOSS global summaries support full-frame or tiled training; enable DiT training except for Control." : "Global summaries require tiled training and DiT training. Restore both settings or disable global summaries before submitting."}
                       <button type="button" onClick={() => updateParam("dit_partition_global_adapter_enabled", false)} className="ml-2 underline">Disable global summaries</button>
                     </p>
                   )}
@@ -7002,6 +7010,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       />
                       Synchronized CUDA timing
                     </label>}
+
+                  </div>
+                )}
+                {(params.dit_partition_training_enabled || isMossImageModel) && (
+                  <div className="grid grid-cols-2 gap-3">
                     {(!isMossImageModel || trainingMethod === "full_finetune" || trainingMethod === "lora" || trainingMethod === "relora" || trainingMethod === "controlnet") && (<>
                     <label className="col-span-2 flex items-center gap-2 text-xs text-gray-300 cursor-pointer">
                       <input
@@ -7033,7 +7046,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                           />
                         </div>
                         <p className="col-span-2 text-xs text-gray-500">
-                          {isMossImageModel ? "MOSS saves FP32 summaries in Full checkpoints or source-bound LoRA/ReLoRA/Control payloads. Codec-bound payloads require the same saved alignment. Control follows strength/window/spatial gate with a GLOBAL weight. ReLoRA keeps summary weights and optimizer state through factor merges. Generation applies the LoRA summary difference with its strength/window and restores it on unload." : <>Carries learned global content into each tile, only when the batch is split. {isAnimaModel(baseModelPath) ? "Saved with full-parameter checkpoints. Non-partitioned training and full-frame generation bypass the adapter." : isMingImageModel ? "Saved with LoRA or full-parameter checkpoints; Layer summaries include every target layer. Full-frame generation ignores the summary branch." : "Saved with the LoRA checkpoint; full-frame generation ignores this training-only branch."}</>}
+                          {isMossImageModel ? "MOSS trains summaries in full-frame or tiled execution and saves FP32 summaries in Full checkpoints or source-bound LoRA/ReLoRA/Control payloads. Codec-bound payloads require the same saved alignment. Control follows strength/window/spatial gate with a GLOBAL weight. ReLoRA keeps summary weights and optimizer state through factor merges. Generation applies the LoRA summary difference with its strength/window and restores it on unload." : <>Carries learned global content into each tile, only when the batch is split. {isAnimaModel(baseModelPath) ? "Saved with full-parameter checkpoints. Non-partitioned training and full-frame generation bypass the adapter." : isMingImageModel ? "Saved with LoRA or full-parameter checkpoints; Layer summaries include every target layer. Full-frame generation ignores the summary branch." : "Saved with the LoRA checkpoint; full-frame generation ignores this training-only branch."}</>}
                         </p>
                       </>
                     )}

@@ -13,7 +13,7 @@ PROFILES=['native','residual','gated','parent','hybrid','hybrid_recompute','pare
 @pytest.mark.parametrize('dtype',[torch.float32,torch.bfloat16])
 @pytest.mark.parametrize('ring',[1,2])
 @pytest.mark.parametrize('count',[2,4])
-def test_host_master_gradients_and_updates_match_resident(monkeypatch,profile,dtype,ring,count,*,depth_kind=None):
+def test_host_master_gradients_and_updates_match_resident(monkeypatch,profile,dtype,ring,count,*,depth_kind=None,full_frame=False):
     from ming_image_01_block_offload_test import cpu_transfers
     cpu_transfers(monkeypatch);torch.manual_seed(83)
     reference=model(profile,True).to(dtype);value=model(profile,True).to(dtype);value.load_state_dict(reference.state_dict())
@@ -28,7 +28,10 @@ def test_host_master_gradients_and_updates_match_resident(monkeypatch,profile,dt
     if depth_kind:
         from moss_image_partition_depth_test import options
         config.update(options(depth_kind),repa_enable=False)
+    config.update(dit_partition_training_enabled=not full_frame,dit_partition_global_adapter_enabled=not full_frame)
     trainer=owner(value,config);expected=owner(reference,config)
+    def forward(trainer,states,times,text,mask):
+        return trainer.transformer(states,times,text,mask).sample if full_frame else execute(trainer,states,times,text,mask)
     atol=.008 if dtype==torch.bfloat16 else 4e-6;rtol=.05 if dtype==torch.bfloat16 else 3e-4
     for step in range(2):
         left.zero_grad(set_to_none=True);right.zero_grad(set_to_none=True)
@@ -38,9 +41,9 @@ def test_host_master_gradients_and_updates_match_resident(monkeypatch,profile,dt
             others=[item.detach().clone().requires_grad_() for item in (states,times,text)]
             from core.models.moss_image.training_depth import training_forward
             rng=torch.get_rng_state()
-            with training_forward(expected):wanted=execute(expected,*others,mask)
+            with training_forward(expected):wanted=forward(expected,*others,mask)
             torch.set_rng_state(rng)
-            with training_forward(trainer):actual=execute(trainer,states,times,text,mask)
+            with training_forward(trainer):actual=forward(trainer,states,times,text,mask)
             torch.testing.assert_close(actual,wanted,atol=atol,rtol=rtol)
             (wanted.float().square().mean()/2).backward();(actual.float().square().mean()/2).backward()
             conductor.finish_backward();assert not conductor.engine.active

@@ -85,7 +85,7 @@ def test_block_swap_preflight_rejects_invalid_settings():
     from core.models.moss_image.training_options import preflight_training
     for change in ({'blocks_to_swap':True},{'blocks_to_swap':-1},{'gradient_checkpointing':False},
                    {'block_swap_h2d_only':True},{'use_ema':True},{'gradient_accumulation_steps':2},
-                   {'optimizer':'adamw'},{'block_swap_ring_size':0}):
+                   {'optimizer':'unsupported'},{'block_swap_ring_size':0}):
         with pytest.raises(ValueError):preflight_training(dict({'blocks_to_swap':1},**change),method='full_finetune')
 
 

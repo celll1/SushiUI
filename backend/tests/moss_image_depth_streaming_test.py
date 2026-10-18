@@ -87,14 +87,13 @@ def test_streamed_refiner_all_gradients_match_independent_tiles(monkeypatch,prof
 
 
 @pytest.mark.parametrize('method',['full_finetune','lora','relora'])
-def test_full_frame_depth_streaming_stays_refused(method):
+def test_full_frame_depth_streaming_preflight(method):
     from moss_image_partition_depth_test import options
     from core.models.moss_image.training_options import preflight_training
     config=dict(options('combined'),repa_enable=False,blocks_to_swap=1,block_swap_h2d_only=method=='lora',
         optimizer='adamw',gradient_checkpointing=True,dit_partition_training_enabled=False,
         weight_dtype='fp32',training_dtype='fp32',lora_dtype='fp32',mixed_precision=False)
-    with pytest.raises(ValueError,match='conventional partition streaming'):
-        preflight_training(config,method=method)
+    preflight_training(config,method=method)
 
 
 def test_missing_conductor_refuses_before_partition_forward():
@@ -103,6 +102,6 @@ def test_missing_conductor_refuses_before_partition_forward():
     from moss_image_partition_test import owner
     from core.models.moss_image.training_depth import training_forward
     trainer=owner(model('native'),dict(options('combined'),training_method='full_finetune'))
-    trainer.blocks_to_swap=1
-    with pytest.raises(ValueError,match='installed conventional partition conductor'):
+    trainer.blocks_to_swap=1;trainer.config['blocks_to_swap']=1
+    with pytest.raises(ValueError,match='installed conventional conductor'):
         with training_forward(trainer):pass

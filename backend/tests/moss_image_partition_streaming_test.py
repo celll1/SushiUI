@@ -12,7 +12,7 @@ from moss_image_frozen_swap_integration_test import cpu_setup
 @pytest.mark.parametrize('method',['full','relora'])
 @pytest.mark.parametrize('profile',['native','gated','parent','hybrid_recompute'])
 @pytest.mark.parametrize('packed',[False,True])
-def test_pending_qwen_optimizer_merge_and_generation(tmp_path,monkeypatch,method,profile,packed,*,preview=False,corrupt=False,optimizer='adamw',depth_kind=None):
+def test_pending_qwen_optimizer_merge_and_generation(tmp_path,monkeypatch,method,profile,packed,*,preview=False,corrupt=False,optimizer='adamw',depth_kind=None,partitioned=True,global_summary=None):
     from core.training.full_parameter_trainer import FullParameterTrainer
     from core.training.relora_trainer import ReLoRATrainer
     from core.training.checkpoint_runtime import RUNTIME_KEY
@@ -24,6 +24,8 @@ def test_pending_qwen_optimizer_merge_and_generation(tmp_path,monkeypatch,method
         gradient_checkpointing=True,optimizer=optimizer,gradient_accumulation_steps=3,
         full_finetune_dequantize_int8_base=packed,use_ema=method=='full',ema_decay=.7,ema_update_every=2,
         bundle_vae=True,text_encoding_mode='onthefly_gpu',lora_dtype='fp32')
+    config.update(dit_partition_training_enabled=partitioned,dit_partition_global_adapter_enabled=partitioned if global_summary is None else global_summary)
+    recipe_key='partition_block_swap' if partitioned else 'full_frame_block_swap'
     if depth_kind:
         from moss_image_partition_depth_test import options
         config.update(options(depth_kind),repa_enable=False)
@@ -42,13 +44,13 @@ def test_pending_qwen_optimizer_merge_and_generation(tmp_path,monkeypatch,method
     train(baseline,items,**args)
     assert not baseline.use_fused_backward and any(not torch.equal(v,baseline.transformer.state_dict()[k]) for k,v in initial.items())
     runtime=torch.load(baseline.output_dir/'run_step_000002_optimizer.pt',map_location='cpu',weights_only=True)[RUNTIME_KEY]
-    assert runtime['gradients'] and runtime['recipe']['partition_block_swap']['mode']==('host-gradients' if method=='full' else 'merge-refresh')
+    assert runtime['gradients'] and runtime['recipe'][recipe_key]['mode']==('host-gradients' if method=='full' else 'merge-refresh')
     if method=='relora':assert baseline.merge_count and baseline._moss_relora_history
     folder=tmp_path/'resumed'/'run';folder.mkdir(parents=True)
     for file in baseline.output_dir.glob('run_step_000002*'):shutil.copy2(file,folder/file.name)
     if corrupt:
         path=folder/'run_step_000002_optimizer.pt';saved=torch.load(path,map_location='cpu',weights_only=True)
-        saved[RUNTIME_KEY]['recipe']['partition_block_swap']['mode']='early-update'
+        saved[RUNTIME_KEY]['recipe'][recipe_key]['mode']='early-update'
         torch.save(saved,path)
     resumed=owner(folder,'latest');other_conductor=resumed.layer_offload_conductor
     if corrupt:

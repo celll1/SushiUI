@@ -5081,7 +5081,7 @@
       "status": "conditional_control",
       "assessment": "Native image-token Control artifact only; prepared paired RGB, aligned resize or ordinary center/random crops (including offline priority training), offline resize/center disk caches use an isolated source/transform-seeded posterior and versioned VAE namespace (MOSS_IMAGE_CONTROL_DISK_LATENTS_2026_10.md); encode-time random crops and their buffered geometry resume on CPU with online or standalone runtime contracts (MOSS_IMAGE_DYNAMIC_CROP_2026_10.md; MOSS_IMAGE_ORDINARY_CONTROL_FIT_2026_10.md) (MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md). Equipped residual U-Net topology is inherited and bound in artifacts; parent-token Control also inherits its equipped frozen IO. Shared dataset/resume/preview and official packed GPU updates exercised.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/control.py:31",
+        "backend/core/models/moss_image/control.py:32",
         "backend/core/models/moss_image/training_options.py:108",
         "backend/core/training/train_runner.py:4771",
         "backend/core/training/training_config.py:1388"
@@ -5093,7 +5093,7 @@
       "status": "conditional_control",
       "assessment": "Native image-token Control artifact only; prepared paired RGB, aligned resize or ordinary center/random crops (including offline priority training), offline resize/center disk caches use an isolated source/transform-seeded posterior and versioned VAE namespace (MOSS_IMAGE_CONTROL_DISK_LATENTS_2026_10.md); encode-time random crops and their buffered geometry resume on CPU with online or standalone runtime contracts (MOSS_IMAGE_DYNAMIC_CROP_2026_10.md; MOSS_IMAGE_ORDINARY_CONTROL_FIT_2026_10.md) (MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md). Equipped residual U-Net topology is inherited and bound in artifacts; parent-token Control also inherits its equipped frozen IO. Shared dataset/resume/preview and official packed GPU updates exercised.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/control.py:30",
+        "backend/core/models/moss_image/control.py:31",
         "backend/core/models/moss_image/training_options.py:108",
         "backend/core/training/train_runner.py:4772",
         "backend/core/training/training_config.py:1389"
@@ -5135,9 +5135,9 @@
       "status": "conditional_control",
       "assessment": "Paired/CPU-generated RGB or self-supervised outpaint crop-RGB/known-mask (optional mask ablation); native Control artifact semantics are strict and distinct.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/control.py:105",
-        "backend/core/models/moss_image/control.py:110",
-        "backend/core/models/moss_image/control.py:23",
+        "backend/core/models/moss_image/control.py:112",
+        "backend/core/models/moss_image/control.py:117",
+        "backend/core/models/moss_image/control.py:24",
         "backend/core/models/moss_image/control_outpaint.py:169",
         "backend/core/models/moss_image/online_crop.py:233",
         "backend/core/models/moss_image/training_options.py:121",
@@ -5760,7 +5760,7 @@
       "parameter": "fp8_base_dtype",
       "default": null,
       "status": "conditional_fp8_base",
-      "assessment": "Frozen native DiT row-scaled E4M3FN/E5M2 from floating or decoded ConvRot sources supports LoRA/LoHa/LoKr. Source/function-bound metadata, pending MNT/GAS continuation, native/packed parent-hybrid training, generation replay, native inactive-window restoration and API/YAML/real-worker transport are CPU verified. Qwen and structural payloads retain existing precision. DoRA/Full/ReLoRA/Control, training block swap and non-auto ConvRot policies explicitly refuse; these are remaining implementation boundaries, not impossibility claims. Generation retains the original base and may use additional memory; GPU speed/memory/quality and other combinations are unaccepted. See MOSS_IMAGE_FP8_BASE_2026_10.md.",
+      "assessment": "Frozen native DiT row-scaled E4M3FN/E5M2 from floating or decoded ConvRot sources supports LoRA/LoHa/LoKr and native Control. Source/function-bound metadata, pending MNT/GAS continuation, native/packed parent-hybrid training, generation replay, native inactive-window restoration and API/YAML/real-worker transport are CPU verified. Qwen and structural payloads retain existing precision. Floating-Qwen Control text DoRA is supported; Control windows, mixed policies, PNG/cancel restoration and swapped-codec/global-summary hybrid continuation are CPU verified. DiT DoRA/Full/ReLoRA, training block swap and non-auto ConvRot policies explicitly refuse; these are remaining implementation boundaries, not impossibility claims. Generation retains the original base and may use additional memory; GPU speed/memory/quality and other combinations are unaccepted. See MOSS_IMAGE_FP8_BASE_2026_10.md and MOSS_IMAGE_FP8_CONTROL_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/fp8_base.py:17",
         "backend/core/models/moss_image/local_refiner.py:285",

@@ -17,8 +17,8 @@ def settings(config,method):
     value=config.get('fp8_base_dtype',D['fp8_base_dtype'])
     if value is None or value=='':return None
     if not isinstance(value,str) or value not in DTYPES:raise ValueError('MOSS fp8_base_dtype requires fp8_e4m3fn or fp8_e5m2')
-    if method!='lora':raise ValueError('MOSS FP8 frozen base currently requires LoRA training')
-    if config.get('weight_decompose',D['weight_decompose']):raise ValueError('MOSS FP8 base does not support weight decomposition')
+    if method not in ('lora','controlnet'):raise ValueError('MOSS FP8 frozen base currently requires LoRA or Control training')
+    if config.get('weight_decompose',D['weight_decompose']) and method!='controlnet':raise ValueError('MOSS FP8 DiT base does not support weight decomposition')
     if config.get('qwen_convrot_training_forward',D['qwen_convrot_training_forward'])!='auto':
         raise ValueError('MOSS FP8 base requires automatic ConvRot execution')
     if config.get('blocks_to_swap',D['blocks_to_swap']):raise ValueError('MOSS FP8 training block swap is not yet connected')
@@ -166,6 +166,8 @@ class NativeExecution(nn.Module):
 
 
 def prepare_generation(files,model):
+    files=list(files)
+    if not any(KEY in file.metadata for file in files):return {}
     result={};cache={};paths=native_paths(model)
     for file in files:
         record=read_record(file.metadata)
@@ -179,19 +181,32 @@ def prepare_generation(files,model):
             for path in paths:
                 base=base_at(model,path);layer,entry=quantize(base,record['dtype'],record['material_dtype'])
                 if entry!=record['targets'][path]:raise ValueError('MOSS FP8 source/function mismatch at '+path+'; reload the original source with compatible precision')
-                layer.to(device=base.weight.device)
-                retain_hooks(layer,base)
-                layers[path]=layer
+                existing=existing_executor(model,path,'moss-fp8:'+record['function_sha256'])
+                if existing is None:
+                    layer.to(device=base.weight.device)
+                    retain_hooks(layer,base)
+                layers[path]=layer if existing is None else existing
             cache[key]=layers
         result[id(file)]=(record,cache[key])
     return result
 
 
-def install_generation(session,files,model,prepared):
+def existing_executor(model,path,policy):
+    from core.adapters.composite import CompositeAdapterLayer
+    module=model.get_submodule(path)
+    if isinstance(module,CompositeAdapterLayer):
+        for requested,enabled,key in module._base_execution_requests.values():
+            if requested==policy and key is not None:
+                candidate=module._base_execution_modules[key]
+                if isinstance(candidate,FrozenFP8Linear):return candidate
+    return None
+
+
+def install_generation(session,files,model,prepared,*,namespace='moss-fp8',force=False):
     from core.adapters.composite import CompositeAdapterLayer,get_module_slot
-    if not prepared:return lambda:None
+    if not prepared and not force:return lambda:None
     installed=[];entries=[]
-    all_paths=sorted({path for record,layers in prepared.values() for path in layers})
+    all_paths=sorted({path for record,layers in prepared.values() for path in layers}) if prepared else native_paths(model)
     def restore():
         for parent,slot,composite,key in reversed(installed):
             composite.remove_base_execution(key)
@@ -213,7 +228,7 @@ def install_generation(session,files,model,prepared):
                 parent_path,slot=path.rsplit('.',1) if '.' in path else ('',path)
                 parent=model.get_submodule(parent_path) if parent_path else model
                 composite=CompositeAdapterLayer.attach(parent,slot)
-                key=f'moss-fp8:{id(session)}:{file.branch_name}'
+                key=f'{namespace}:{id(session)}:{file.branch_name}'
                 policy='native' if current is None else 'moss-fp8:'+current[0]['function_sha256']
                 executor=NativeExecution(composite.original_module) if current is None else current[1][path]
                 try:
@@ -223,6 +238,8 @@ def install_generation(session,files,model,prepared):
                     raise
                 installed.append((parent,slot,composite,key))
         entries=[dict(artifact=file.name,dtype=prepared[id(file)][0]['dtype'],function_sha256=prepared[id(file)][0]['function_sha256'],step_range=file.step_range) for file in files if id(file) in prepared]
+        for entry,file in zip(entries,[file for file in files if id(file) in prepared]):
+            if getattr(file,'kind',None) is not None:entry['kind']=file.kind
         model._moss_fp8_generation=[*getattr(model,'_moss_fp8_generation',[]),*entries]
     except BaseException:
         restore();raise

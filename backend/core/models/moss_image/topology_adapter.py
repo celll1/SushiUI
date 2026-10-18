@@ -173,6 +173,7 @@ def load_session(session,configs,model,component,extra_components=()):
     session.own_cleanup(component,restore_convrot)
     session.own_cleanup(component,restore_fp8)
     session.own_cleanup(component,global_transaction.restore)
+    return files
 
 
 def text_only(metadata,keys):

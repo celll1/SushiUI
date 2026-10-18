@@ -130,7 +130,7 @@ class MossImageMixin:
             try:loras,automatic=generation_configs(values.get('controlnet_images'),values.get('loras'),lora_manager._resolve_lora_path)
             except (ValueError,OSError,RuntimeError) as exc:raise ValidationError(str(exc)) from exc
             params['moss_image_actual']['control_text_adapters']=automatic
-            load_session(session,loras,model,component(model),[text_component(te)])
+            adapter_files=load_session(session,loras,model,component(model),[text_component(te)])
             params['moss_image_actual']['adapter_materialization']=list(getattr(session,'_moss_materialization_receipts',[]))
             topology=getattr(model,'_residual_unet_spec',None)
             if topology is not None:
@@ -144,7 +144,11 @@ class MossImageMixin:
                 control,control_images,control_metadata=prepare(model,values.get('controlnet_images') or [],values.get('controlnets') or [],
                     height=height,width=width,batch=batch)
             except (ValueError,OSError,RuntimeError) as exc:raise ValidationError(str(exc)) from exc
-            if control is not None:params['moss_image_actual']['controls']=control_metadata
+            if control is not None:
+                from core.models.moss_image.fp8_control import install_generation
+                try:install_generation(session,adapter_files,model,control,component(model),control_metadata)
+                except (ValueError,OSError,RuntimeError) as exc:raise ValidationError(str(exc)) from exc
+                params['moss_image_actual']['controls']=control_metadata
             if values['vae_tiling']:vae.enable_tiling()
             else:vae.disable_tiling()
             te_device='cpu' if values['cpu_text_encoding'] else device

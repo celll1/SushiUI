@@ -1226,7 +1226,7 @@ def _assert_adapter_algebra_contract(
         return  # the trainer's own backstop answers for an unknown name
     refuse_untrainable_algebra(spec, handler.adapter_capability,
                                int(train_config.get('blocks_to_swap', 0) or 0),
-                               train_config.get('fp8_base_dtype') or None,
+                               None if text_control else train_config.get('fp8_base_dtype') or None,
                                architecture=handler.name)
 
 

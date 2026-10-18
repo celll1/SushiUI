@@ -94,3 +94,9 @@ coefficient design is relevant to future MOSS VAE-swap parity, but its execution
 port and automatic initialization currently support Anima only; it is not yet
 ported or merged here. Existing MOSS residual/parent/hybrid/folded U-Net support
 remains present. The full integration goal remains active.
+
+Follow-up: native Control now also supports the frozen FP8 DiT base, including
+floating-Qwen text DoRA, strict continuation, owned generation windows and mixed
+adapter requests. See [Control audit](MOSS_IMAGE_FP8_CONTROL_2026_10.md).
+The target-channel IO port and main synchronization were completed subsequently;
+see [target IO audit](MOSS_IMAGE_TARGET_CHANNEL_IO_2026_10.md).

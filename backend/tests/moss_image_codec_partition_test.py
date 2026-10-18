@@ -204,7 +204,11 @@ def test_actual_codec_summary_continuation_and_generation(tmp_path,method,existi
     current=parts['transformer'].eval();baseline.transformer.eval();original=deepcopy(current.state_dict())
     session=make_session(lambda value:value,lambda *args:None);port=component(current);control=None
     if method in ('lora','relora'):load_session(session,[dict(path=str(artifact),strength=1.)],current,port)
-    elif method=='controlnet':control=MossImageControl.load(artifact,current.config,topology=current._residual_unet_spec,codec_geometry=codec_contract(current)).eval()
+    elif method=='controlnet':
+        control=MossImageControl.load(artifact,current.config,topology=current._residual_unet_spec,codec_geometry=codec_contract(current)).eval()
+        from core.models.moss_image.fp8_control import install_generation
+        files=load_session(session,[],current,port)
+        install_generation(session,files,current,control,port)
     channels,stride=latent_geometry(current);image=torch.randn(1,channels,128//stride,128//stride)
     times=torch.tensor([400.]);pixels=torch.rand(1,3,128,128)
     with torch.no_grad():

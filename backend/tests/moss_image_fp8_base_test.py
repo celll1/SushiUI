@@ -90,8 +90,8 @@ def test_invalid_fp8_execution_contract(change):
     with pytest.raises(ValueError):fp8.settings(dict({'fp8_base_dtype':'fp8_e4m3fn'},**change),'lora')
 
 
-@pytest.mark.parametrize('method',['full','full_finetune','relora','controlnet'])
-def test_fp8_mutable_or_control_methods_remain_explicit(method):
+@pytest.mark.parametrize('method',['full','full_finetune','relora'])
+def test_fp8_mutable_methods_remain_explicit(method):
     with pytest.raises(ValueError,match='LoRA'):fp8.settings(dict(fp8_base_dtype='fp8_e5m2'),method)
 
 

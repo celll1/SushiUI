@@ -3625,3 +3625,13 @@ MOSS native Control supports offline disk latents for resize/center-crop fitting
 MOSS native Control REPA follows exact target bucket pixels for recorded random-crop latent windows and offline resize/center disk latents. Saved resized-canvas geometry reconstructs the teacher view, including upscaled source crops. The versioned Control transport binds continuation; older affected Control REPA optimizer/runtime states require fresh compatible training. Other architectures keep their shared refusal. See `docs/audits/MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md` for CPU acceptance and remaining scope.
 
 MOSS journaled online Control REPA can reopen owned source images for immediate or windowed latents, including resize/center/random pixel fitting, combined concept exposures and resolution warmup. Its startup notice distinguishes owned journals from ephemeral injected images. Ephemeral swap prefill reads ready-image bytes; released pixels retain the injected-only REPA skip policy, while Outpaint-retained pixels remain usable by the teacher; warning emission no longer depends on a later conditional import. See `docs/audits/MOSS_IMAGE_ONLINE_CONTROL_REPA_2026_10.md` for CPU scope and remaining acceptance.
+
+MOSS native Control frozen-FP8 follow-up: E4M3FN/E5M2 quantize the native DiT
+while Control and Qwen retain established precision. Floating-Qwen text DoRA is
+allowed. Artifacts bind the source/function and exact continuation; generation
+owns base executors over Control strength/start/end windows and rejects active
+incompatible base policies. CPU acceptance includes pending continuation,
+ConvRot parent-hybrid sources, calibrated codecs/global summaries, actual
+pipeline PNG receipts and cancellation restoration. See
+`docs/audits/MOSS_IMAGE_FP8_CONTROL_2026_10.md` for boundaries; GPU acceptance
+remains pending.

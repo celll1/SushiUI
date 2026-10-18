@@ -24,6 +24,7 @@ class MossImageControlAdapter(BaseControlNetAdapter):
             conditioning_channels=owner.lllite_conditioning_channels,
             topology=getattr(owner.transformer,'_residual_unet_spec',None),codec_geometry=codec_contract(owner.transformer),
             input_channels=self.conditioning_channels,conditioning_mode=owner.conditioning_mode).to(device=owner.device,dtype=torch.float32)
+        control._moss_fp8_record=getattr(owner,'_moss_fp8_record',None)
         from core.models.moss_image.control_global import install_training
         install_training(self,control)
         from core.models.moss_image.control_text import install
@@ -54,6 +55,8 @@ class MossImageControlAdapter(BaseControlNetAdapter):
         from safetensors import safe_open
         with safe_open(str(checkpoint_path),framework='pt',device='cpu') as handle:metadata=handle.metadata() or {}
         if resuming:
+            from core.models.moss_image.fp8_base import validate_resume
+            validate_resume(self.trainer,metadata)
             from core.models.moss_image.control_conditions import validate_checkpoint
             validate_checkpoint(self.trainer,metadata)
         if resuming and metadata.get('moss_training_base_sha256')!=self.base_digest:

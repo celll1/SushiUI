@@ -29729,12 +29729,16 @@ components:
           nullable: true
           description: |
             Optional runtime FP8 frozen-base conversion for architectures that support it.
-            MOSS LoRA/LoHa/LoKr supports row-scaled E4M3FN/E5M2 frozen native DiT
+            MOSS LoRA/LoHa/LoKr and native Control support row-scaled E4M3FN/E5M2 frozen native DiT
             weights, derived from floating or decoded ConvRot sources. Saved adapters
             bind source/function hashes and replay that FP8 base in their active
             windows. Qwen and learned structural payloads retain their existing
             precision. MOSS currently requires automatic ConvRot execution and no
-            training block swap; DoRA, Full, ReLoRA and Control FP8 are refused.
+            training block swap; DiT DoRA, Full and ReLoRA FP8 remain refused. Control text
+            LoRA/LoHa/LoKr and floating-Qwen DoRA retain their existing text precision.
+            Control base replay follows nonzero overall strength and its start/end window;
+            block/spatial residual weights do not change that base contract. Independently
+            active FP8 text adapters can retain the same base outside the Control window.
             Generation keeps the original base for reversible switching and can use
             additional memory; no GPU memory/speed or image-quality gain is claimed.
         audio_loss_weight:

@@ -940,7 +940,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const weightDecomposeAvailable = (
     adapterTraining
     && (blocksToSwap === 0 || extendedAdapterBlockSwap)
-    && !params.fp8_base_dtype
+    && (!params.fp8_base_dtype || mossControlText)
     && weightDecomposeTrainable(archCapabilities, baseModelArch, adapterAlgorithm)
   );
   const weightDecomposeUnavailableNote: string | undefined = (
@@ -949,7 +949,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       ? "ReLoRA trains the ordinary low-rank branch only."
     : blocksToSwap > 0 && !extendedAdapterBlockSwap
       ? "This architecture’s block swap cannot transfer a bare dora_scale."
-    : params.fp8_base_dtype
+    : params.fp8_base_dtype && !mossControlText
       ? "An FP8 base is selected: the magnitude epilogue reads the base weight's direction and norm every forward."
     // Silent where the architecture simply has no LyCORIS row: the algorithm
     // select is hidden there too, and a decomposition refusal under a plain
@@ -4949,9 +4949,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
             {isMossImageModel && (
               <div className="mb-3 text-xs text-gray-400">
-                <label className="mb-1 block">Frozen DiT FP8 base (LoRA / LoHa / LoKr)</label>
+                <label className="mb-1 block">Frozen DiT FP8 base (LoRA / LoHa / LoKr / Control)</label>
                 <select value={params.fp8_base_dtype ?? (trainingDefaults?.fp8_base_dtype as string | null | undefined) ?? ""}
-                  disabled={trainingMethod !== "lora" || weightDecompose || !trainingDefaults}
+                  disabled={(trainingMethod !== "lora" && trainingMethod !== "controlnet") || (weightDecompose && !mossControlText) || !trainingDefaults}
                   onChange={(e) => updateParam("fp8_base_dtype", e.target.value || null)}
                   className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm">
                   <option value="">Native floating / ConvRot base</option>

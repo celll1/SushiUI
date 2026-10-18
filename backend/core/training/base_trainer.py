@@ -11888,7 +11888,11 @@ class BaseTrainer(ABC):
         OOM), which is required on Windows WDDM where overruns spill silently
         instead of raising. Disabled / non-CUDA paths return (None, None).
         """
-        if not self.activation_dispatch_enable or not torch.cuda.is_available():
+        if not self.activation_dispatch_enable:
+            return None, None
+        if torch.device(getattr(self, "device", mnt_latents.device)).type != "cuda":
+            return None, None
+        if not torch.cuda.is_available():
             return None, None
         try:
             family, lh, lw, lt, bs = self._actdispatch_workload_key(

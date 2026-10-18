@@ -27,6 +27,9 @@ VERIFIED={'dit_gradient_checkpointing_blocks','moss_image_max_sequence_length','
 
 
 def classify(key):
+    if key in ('activation_dispatch_enable','activation_dispatch_allow_batch_reduction','activation_dispatch_margin_gb',
+            'activation_dispatch_seed_coef','activation_dispatch_residual_frac','activation_dispatch_threshold_mb','activation_offload_transfer_mode'):
+        return 'conditional_activation_dispatch','Shared predictor, measured calibration, fast/offload/escalate decisions and fixed-batch policy reach MOSS. CPU execution bypasses CUDA queries. Synthetic CUDA telemetry and host-backed transport exercise independent all-input/all-parameter gradients, sync/async checkpoint pool ownership, retry generations and all-method packed parent-hybrid/global-summary/live-Qwen pending continuation. Driver headroom, physical GPU peaks, real DMA and remaining Block Swap/optimizer combinations remain unaccepted. See MOSS_IMAGE_ACTIVATION_DISPATCH_2026_10.md.'
     if key=='activation_offload_pinned_budget_mb':
         return 'conditional_checkpoint_budget','MOSS async checkpoint v2 shares one bounded engine with async activation dispatch, or owns it when dispatch is off/sync. Configured budget binds exact continuation; overflow/allocation failure uses pageable copies. Private checkpoint byte accounting avoids counting always-on input storage as extra dispatcher savings. CPU protocol/gradient/training/cleanup tests verify the wiring, not physical pinned residency or GPU throughput; see MOSS_IMAGE_ASYNC_CHECKPOINT_2026_10.md.'
     if key in {'cpu_offload_checkpointing','async_cpu_offload_checkpointing'}:

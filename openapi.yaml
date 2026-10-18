@@ -28344,6 +28344,10 @@ components:
             forward pass and offloads saved activations to CPU only on buckets that
             would otherwise exceed the VRAM budget. Proactive (no OOM detection),
             so it works on Windows WDDM which silently spills instead of raising.
+            CPU training bypasses CUDA availability and memory queries even when
+            enabled. MOSS uses its packed latent grid; shared checkpoint-input
+            storage has separate byte accounting and may borrow the async pool.
+            Real MOSS CUDA peak-memory calibration and throughput remain unverified.
           example: false
         activation_dispatch_allow_batch_reduction:
           type: boolean

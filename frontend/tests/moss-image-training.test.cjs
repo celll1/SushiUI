@@ -723,3 +723,34 @@ test('MOSS async checkpoint budget follows the schema and survives preset restor
  const syntax=ts.transpileModule(form,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2021},reportDiagnostics:true});
  assert.deepEqual((syntax.diagnostics||[]).filter(item=>item.category===ts.DiagnosticCategory.Error),[]);
 });
+
+test('activation dispatcher controls read schema defaults and preserve explicit overrides',()=>{
+ const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+ const cases=[
+  ['activationDispatchEnable','activation_dispatch_enable',true,false],
+  ['activationDispatchAllowBatchReduction','activation_dispatch_allow_batch_reduction',false,true],
+  ['activationDispatchMarginGb','activation_dispatch_margin_gb',2.5,0],
+  ['activationTransferMode','activation_offload_transfer_mode','async','sync'],
+ ];
+ for(const [variable,key,defaultValue,explicit] of cases){
+  const start=form.indexOf(`const ${variable} =`);assert.ok(start>=0);
+  const statement=form.slice(start,form.indexOf(';',start)+1);
+  const code=ts.transpileModule(statement+`;module.exports=${variable};`,
+   {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2021}}).outputText;
+  for(const [input,defaults,wanted] of [[{},undefined,undefined],[{},defaultValue,defaultValue],[{[key]:explicit},defaultValue,explicit]]){
+   const module={exports:{}};vm.runInNewContext(code,{module,params:input,trainingDefaults:{[key]:defaults}});assert.equal(module.exports,wanted);
+  }
+ }
+ assert.ok(form.includes('checked={Boolean(activationDispatchEnable)}'));
+ assert.ok(form.includes('disabled={activationDispatchAllowBatchReduction === undefined}'));
+ assert.ok(form.includes('disabled={activationTransferMode === undefined}'));
+ assert.ok(form.includes('{activationTransferMode === "async" && ('));
+ assert.ok(!form.includes('updateParam("activation_dispatch_margin_gb", 1.0)'));
+ for(const method of ['lora','full_finetune','relora','controlnet'])for(const mode of ['sync','async'])for(const allow of [false,true]){
+  const input={training_method:method,activation_dispatch_enable:true,activation_offload_transfer_mode:mode,
+   activation_dispatch_allow_batch_reduction:allow,activation_dispatch_margin_gb:0};
+  for(const convert of [params.presetConfigToParams,params.passThroughParams]){
+   const output=convert(input);for(const [key,value] of Object.entries(input))if(key!=='training_method')assert.equal(output[key],value);
+  }
+ }
+});

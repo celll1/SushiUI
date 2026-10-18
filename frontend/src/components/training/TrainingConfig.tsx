@@ -525,8 +525,14 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const numOptimizerGroups = Number(params.num_optimizer_groups ?? trainingDefaults?.num_optimizer_groups);
 
   // Per-bucket activation offload dispatcher
-  const activationDispatchEnable = params.activation_dispatch_enable ?? false;
-  const activationDispatchMarginGb = params.activation_dispatch_margin_gb ?? 1.0;
+  const activationDispatchEnable = params.activation_dispatch_enable
+    ?? (trainingDefaults?.activation_dispatch_enable as boolean | undefined);
+  const activationDispatchAllowBatchReduction = params.activation_dispatch_allow_batch_reduction
+    ?? (trainingDefaults?.activation_dispatch_allow_batch_reduction as boolean | undefined);
+  const activationDispatchMarginGb = params.activation_dispatch_margin_gb
+    ?? (trainingDefaults?.activation_dispatch_margin_gb as number | undefined);
+  const activationTransferMode = params.activation_offload_transfer_mode
+    ?? (trainingDefaults?.activation_offload_transfer_mode as "sync" | "async" | undefined);
 
   // Multi Noise-Timestep (MNT) settings
   const multiNoiseTimesteps = params.multi_noise_timesteps ?? 1;
@@ -6742,7 +6748,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <input
                   type="checkbox"
                   id="activation-dispatch-enable"
-                  checked={activationDispatchEnable}
+                  checked={Boolean(activationDispatchEnable)}
                   onChange={(e) => updateParam("activation_dispatch_enable", e.target.checked)}
                   className="w-4 h-4"
                 />
@@ -6760,7 +6766,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <label className="flex items-center gap-2 text-xs text-gray-300 cursor-pointer">
                     <input
                       type="checkbox"
-                      checked={params.activation_dispatch_allow_batch_reduction ?? true}
+                      checked={Boolean(activationDispatchAllowBatchReduction)}
+                      disabled={activationDispatchAllowBatchReduction === undefined}
                       onChange={(e) => updateParam("activation_dispatch_allow_batch_reduction", e.target.checked)}
                       className="w-4 h-4"
                     />
@@ -6771,17 +6778,19 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   </p>
                   <label className="block text-xs text-gray-300">Activation Transfer</label>
                   <select
-                    value={params.activation_offload_transfer_mode ?? "sync"}
+                    value={activationTransferMode ?? ""}
+                    disabled={activationTransferMode === undefined}
                     onChange={(e) => updateParam("activation_offload_transfer_mode", e.target.value as "sync" | "async")}
                     className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs"
                   >
+                    <option value="" disabled>Loading defaults…</option>
                     <option value="sync">Synchronous pageable (stable)</option>
                     <option value="async">Asynchronous bounded pinned arena</option>
                   </select>
                   <p className="text-xs text-gray-500">
                     Async overlaps device-to-host saves with compute. Restores wait on CUDA events; tensors beyond the fixed pinned budget fall back to synchronous pageable copies.
                   </p>
-                  {(params.activation_offload_transfer_mode ?? "sync") === "async" && (
+                  {activationTransferMode === "async" && (
                     <div>
                       <label className="block text-xs text-gray-300 mb-1">Pinned Arena Budget (MB)</label>
                       <input
@@ -6804,9 +6813,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <input
                     type="number"
                     id="activation-dispatch-margin"
-                    value={activationDispatchMarginGb}
-                    onChange={(e) => updateParam("activation_dispatch_margin_gb", e.target.value === '' ? (undefined as any) : parseFloat(e.target.value))}
-                    onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("activation_dispatch_margin_gb", 1.0); }}
+                    value={activationDispatchMarginGb ?? ""}
+                    onChange={(event) => {
+                      const value = event.target.value === "" ? undefined : Number(event.target.value);
+                      if (value === undefined || Number.isFinite(value) && value >= 0) updateParam("activation_dispatch_margin_gb", value);
+                    }}
                     min={0}
                     step="any"
                     className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs"

@@ -247,3 +247,5 @@ and must not be referenced as current contracts.
 - `docs/audits/MOSS_IMAGE_CHECKPOINT_OFFLOAD_2026_10.md` — selected joint/tile checkpoint input CPU storage, pinned restore semantics, gradient/RNG/continuation evidence and GPU transfer gates.
 
 - `docs/audits/MOSS_IMAGE_ASYNC_CHECKPOINT_2026_10.md` — bounded asynchronous checkpoint input leases, OOM/arena-generation contracts, CPU protocol/gradient/training evidence and hardware gates.
+
+- [MOSS activation dispatch CPU acceptance](../audits/MOSS_IMAGE_ACTIVATION_DISPATCH_2026_10.md): policy/gradient/continuation, CPU CUDA guard, schema-owned UI defaults and remaining hardware gates.

@@ -49,6 +49,13 @@ roadmap, abandoned alternatives, and chronological work log local.
   values. Examples must use conspicuously synthetic placeholders.
 - Paraphrase external material and link or identify the source. Do not copy
   paper prose, source comments, or implementation text into a design note.
+- Never commit third-party teacher images or their reproductions, including
+  VAE reconstructions, memorized generations, crops, comparison grids, embedded
+  image data, or decodable teacher latents. Keep these in ignored local output
+  directories; publish methods, hashes and aggregate measurements instead.
+  Numerical plots without teacher pixels may be tracked. Before committing an
+  audit, inspect staged content as well as file paths; ignore rules do not
+  remove existing Git objects or local recovery snapshots.
 - Vendored or adapted code must have a verifiable upstream repository, version
   or commit when available, upstream license, modification status, and any
   required notice or license copy recorded in `docs/legal/`.

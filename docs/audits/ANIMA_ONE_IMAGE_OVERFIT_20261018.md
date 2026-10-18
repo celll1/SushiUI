@@ -14,6 +14,10 @@ hiddenの逆解や教師hiddenの再生、reference画像を使う生成では�
 後続の同条件N1024／N4096比較は
 [低NとN保持の対照](ANIMA_ONE_IMAGE_ND_CONTROL_20261018.md)を参照。
 
+教師画像・VAE再構成・過学習生成・crop／matrix・復号可能なlatentはignoredな
+ローカル検証物として保持し、Gitには含めない。過去の文書とGit履歴の確認は
+[実験画像のGit監査](ANIMA_EXPERIMENT_ARTIFACT_GIT_AUDIT_20261018.md)を参照。
+
 ## 固定した条件
 
 | 項目 | 条件 |

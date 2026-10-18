@@ -87,7 +87,10 @@ def fake_collector(monkeypatch):
     from core.tagger import download_speed_monitor
     created=[]
     class LocalCollector:
-        def __init__(self,**kwargs):self.drains=0;self.resets=0;self.stopped=False;created.append(self)
+        def __init__(self,**kwargs):
+            import random
+            assert isinstance(kwargs.get('query_rng'),random.Random)
+            self.drains=0;self.resets=0;self.stopped=False;created.append(self)
         def start(self):pass
         def stop(self):self.stopped=True
         def reset_download_cycle(self):self.resets+=1

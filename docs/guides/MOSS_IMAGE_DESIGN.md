@@ -122,6 +122,10 @@ and the modification are recorded in `vendor/SOURCE.md`. The shared common
 ConvRot implementation is reused; no alternate adapter algebra is introduced.
 
 
+## Online collector RNG
+
+MOSS collectors use a private query RNG derived from the verified run seed. Its version is bound in runtime and crop-journal proof; old online checkpoints without that contract require a fresh run for exact continuation. The production worker is CPU-tested with a mocked client/monitor through actual buffering, crop curriculum, REPA, four-method pending continuation and generation. Drawn-seed strict signatures follow the restored runtime seed. Other architecture defaults and noncrop volatile injection semantics remain unchanged. See [the RNG audit](../audits/MOSS_IMAGE_ONLINE_RNG_2026_10.md) for scope and live-service limits.
+
 ## Online crop inputs
 
 Online injection with epoch crops snapshots ready compressed images when each epoch plan is built, then uses deterministic physical crops and an immutable combined batch schedule. Keep the run's `.moss-online` folder with training checkpoints. Recorded epochs replay without collection; unrecorded future epochs collect new inputs. Retained checkpoint states protect referenced journals/media; unreferenced past entries are pruned. Four-method CPU continuation, REPA/Control and artifact generation are covered in [the online crop audit](../audits/MOSS_IMAGE_ONLINE_CROP_2026_10.md). Online resolution curriculum now counts recorded ordinary/injected batches at complete-epoch boundaries, with compact cumulative proof and ordinary-only future estimates; see [the online curriculum audit](../audits/MOSS_IMAGE_ONLINE_CURRICULUM_2026_10.md). Online plus concept ordering remains refused; ordinary noncrop online semantics are unchanged.

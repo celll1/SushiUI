@@ -17434,6 +17434,13 @@ class BaseTrainer(ABC):
                     from core.training.resume_batch_plan import digest
                     self._resume_plan_signature_data["seed"] = saved_seed
                     self._resume_plan_signature = digest(self._resume_plan_signature_data)
+            if self.is_moss_image and self.run_seed_drawn and not concept_config and self._resume_plan_signature_data is not None:
+                # Optimizer runtime restores the drawn seed after this signature was built.
+                from core.training.resume_batch_plan import digest
+                if self._resume_plan_signature_data["seed"] != self.run_seed:
+                    print(f"{self.log_prefix} NOTICE: Restored checkpoint data-order seed {self.run_seed}")
+                self._resume_plan_signature_data["seed"] = self.run_seed
+                self._resume_plan_signature = digest(self._resume_plan_signature_data)
             if resume_dataset_change_policy == "strict":
                 if ("resume_order_signature" not in resume_training_state
                         or "resume_dataset_manifest" not in resume_training_state):
@@ -17822,6 +17829,10 @@ class BaseTrainer(ABC):
                         "tag_dropout_exclude_person_count": True,
                         "category_order": ["Rating", "General", "Character", "Copyright", "Artist", "Meta"],
                     }
+                    _collector_rng_options = {}
+                    if self.is_moss_image:
+                        from core.models.moss_image.online_crop import collector_rng
+                        _collector_rng_options['query_rng'] = collector_rng(self.run_seed)
                     self._danbooru_collector = DanbooruImageCollector(
                         static_queries=_static,
                         deficiency_queries=_defic_queries,
@@ -17839,6 +17850,7 @@ class BaseTrainer(ABC):
                         quality_tag_thresholds=str(self.config.get("danbooru_quality_tag_thresholds", "") or ""),
                         quality_tag_attach_negative=bool(self.config.get("danbooru_quality_tag_attach_negative", False)),
                         control_dir=str(self.output_dir),
+                        **_collector_rng_options,
                     )
                     # Configure the download-speed safety monitor (throttle/ban guard).
                     from core.tagger.download_speed_monitor import get_speed_monitor

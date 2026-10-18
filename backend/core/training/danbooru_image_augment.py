@@ -188,7 +188,9 @@ class DanbooruImageCollector:
         quality_tag_thresholds: str = "",
         quality_tag_attach_negative: bool = False,
         control_dir: Optional[str] = None,
+        query_rng: Optional[random.Random] = None,
     ) -> None:
+        self._query_rng = random if query_rng is None else query_rng
         # Manual-resume control channel ({control_dir}/danbooru_control.json).
         self._control_dir = control_dir
         self._control_seen_mtime = 0.0
@@ -331,7 +333,7 @@ class DanbooruImageCollector:
         if not paths:
             return None
         total = sum(w for _, w in paths)
-        r = random.random() * total
+        r = self._query_rng.random() * total
         upto = 0.0
         for name, w in paths:
             upto += w
@@ -345,7 +347,7 @@ class DanbooruImageCollector:
             avail = [q for q in pool if q not in self._exhausted_queries]
         if not avail:
             return None
-        return random.choice(avail)
+        return self._query_rng.choice(avail)
 
     def _check_resume_control(self, monitor) -> None:
         """Honor a manual resume written to ``{control_dir}/danbooru_control.json``

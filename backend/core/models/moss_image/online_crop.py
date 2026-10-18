@@ -13,6 +13,17 @@ from api.param_defaults import TRAINING_DEFAULTS as D
 from core.training.crop_planner import CropSpec
 
 FORMAT='moss-online-crop-v1'
+COLLECTOR_RNG='moss-online-private-query-rng-v1'
+
+
+def collector_recipe(config):
+    if not config.get('danbooru_aug_enable',D['danbooru_aug_enable']):return None
+    return dict(format=COLLECTOR_RNG,seed='run-seed-and-domain',scope='query-selection',future_queries='fresh-after-resume')
+
+
+def collector_rng(seed):
+    import random
+    return random.Random(f'{COLLECTOR_RNG}:{seed}')
 
 
 def policy(config):
@@ -26,7 +37,7 @@ def policy(config):
         raise ValueError('MOSS online injection ratio must be finite and positive')
     values={key:config.get(key,value) for key,value in D.items() if key.startswith(('danbooru_aug_','danbooru_quality_tag_','danbooru_speed_'))}
     json.dumps(values,allow_nan=False)
-    value=dict(format=FORMAT,options=values,source='owned-compressed-objects',future_epochs='collect-unrecorded',crop_identity='post-and-content')
+    value=dict(format=FORMAT,options=values,source='owned-compressed-objects',future_epochs='collect-unrecorded',crop_identity='post-and-content',collector_rng=COLLECTOR_RNG)
     from .curriculum_crop import settings
     curriculum=settings(config)
     if curriculum is not None:value['resolution_curriculum']=dict(format='moss-online-crop-curriculum-v1',options=curriculum)

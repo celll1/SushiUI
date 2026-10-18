@@ -36,7 +36,9 @@ class MossImageArchHandler(ArchHandler):
         from core.models.moss_image.crop_augmentation import recipe as crop_recipe
         cropped=crop_recipe(trainer)
         if cropped is not None:value=dict(value or {},epoch_crop=cropped)
-        from core.models.moss_image.online_crop import policy as online_policy
+        from core.models.moss_image.online_crop import policy as online_policy,collector_recipe
+        collector=collector_recipe(config)
+        if collector is not None:value=dict(value or {},online_collector_rng=collector)
         online=online_policy(config)
         if online is not None:value=dict(value or {},online_crop=online)
         resolution=getattr(trainer,'_moss_concept_resolution',None)
@@ -134,6 +136,9 @@ class MossImageArchHandler(ArchHandler):
         queue(trainer,state)
 
     def validate_training_runtime_recipe(self,trainer,saved,current):
+        previous=saved.get('online_collector_rng') if isinstance(saved,dict) else None
+        active=current.get('online_collector_rng') if isinstance(current,dict) else None
+        if previous!=active:raise ValueError('MOSS online collector RNG contract differs or is missing; start a fresh run')
         from core.models.moss_image.structure_transition import validate_runtime_recipe
         validate_runtime_recipe(trainer,saved,current)
 

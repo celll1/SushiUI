@@ -34,6 +34,10 @@ Dataset, optimizer, sample, exposure and dropout settings inherit #173 at creati
    reject a full canvas that violates the topology instead of dropping pixels.
 4. Keep each tile's full-canvas RoPE coordinates. At a nested downsample use coarse
    integer coordinates, with the tile origin divided by the cumulative factor.
+   The native position buffer is a cache, not a learned-table canvas limit.
+   Larger canvases use the same analytic RoPE at extended integer coordinates,
+   without resizing saved buffers. Full-canvas bounds remain enforced by the
+   partition adapter; an extended tile must still equal its full-canvas slice.
 5. Compute the global summary from the same full noisy canvas. Map through the
    VAE bridge with the noise estimate from that current canvas before native-channel
    processing; the revised output residual also uses current-state estimation

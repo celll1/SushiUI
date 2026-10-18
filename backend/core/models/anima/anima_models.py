@@ -366,21 +366,24 @@ class VideoRopePosition3DEmb(VideoPositionEmb):
         top, left = spatial_origin
         if any(type(value) is not int or value < 0 for value in (top, left)):
             raise ValueError("Anima RoPE spatial origins must be nonnegative integers")
-        if top + H > self.max_h or left + W > self.max_w:
-            raise ValueError("Anima RoPE region exceeds the native position range")
-        half_emb_h = torch.outer(self.seq[top:top+H], h_spatial_freqs)
-        half_emb_w = torch.outer(self.seq[left:left+W], w_spatial_freqs)
+        positions = self.seq
+        extent = max(T, top + H, left + W)
+        if extent > positions.numel():
+            # The analytic RoPE has no learned table boundary; wide buckets exceed this cache.
+            positions = torch.arange(extent, device=positions.device, dtype=torch.float32)
+        half_emb_h = torch.outer(positions[top:top+H], h_spatial_freqs)
+        half_emb_w = torch.outer(positions[left:left+W], w_spatial_freqs)
 
         if self.enable_fps_modulation:
             uniform_fps = (fps is None) or (fps.min() == fps.max())
             assert uniform_fps or B == 1 or T == 1
             if fps is None:
                 assert T == 1
-                half_emb_t = torch.outer(self.seq[:T], temporal_freqs)
+                half_emb_t = torch.outer(positions[:T], temporal_freqs)
             else:
-                half_emb_t = torch.outer(self.seq[:T] / fps[:1] * self.base_fps, temporal_freqs)
+                half_emb_t = torch.outer(positions[:T] / fps[:1] * self.base_fps, temporal_freqs)
         else:
-            half_emb_t = torch.outer(self.seq[:T], temporal_freqs)
+            half_emb_t = torch.outer(positions[:T], temporal_freqs)
 
         em_T_H_W_D = torch.cat(
             [

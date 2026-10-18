@@ -40,6 +40,11 @@ def preflight_training(config,*,method):
     validate_mnt(config)
     from .optimizer_options import validate as validate_optimizer
     validate_optimizer(config)
+    if config.get('optimizer_schedule_free',D['optimizer_schedule_free']):
+        if config.get('use_ema',D['use_ema']):
+            raise ValueError('MOSS Schedule-Free cannot combine with EMA trajectory weights')
+        if method=='relora':
+            raise ValueError('MOSS Schedule-Free cannot combine with ReLoRA merge/reset trajectories')
     from .gradient_clip import validate as validate_gradient_clip
     validate_gradient_clip(config)
     from .parameter_tracking import validate as validate_tracking

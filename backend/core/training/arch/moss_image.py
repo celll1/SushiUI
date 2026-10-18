@@ -146,7 +146,14 @@ class MossImageArchHandler(ArchHandler):
         from core.models.moss_image.gradient_clip import recipe as gradient_recipe
         gradient=gradient_recipe(trainer)
         if gradient is not None:value=dict(value or {},adaptive_gradient_clip=gradient)
+        from core.models.moss_image.schedule_free import recipe as sf_recipe
+        schedule_free=sf_recipe(trainer)
+        if schedule_free is not None:value=dict(value or {},schedule_free=schedule_free)
         return value
+
+    def validate_optimizer_runtime_payload(self,trainer,payload):
+        from core.models.moss_image.schedule_free import validate_payload
+        validate_payload(trainer,payload)
 
     def capture_gradient_runtime(self,trainer):
         from core.models.moss_image.gradient_clip import capture
@@ -176,6 +183,9 @@ class MossImageArchHandler(ArchHandler):
         queue(trainer,state)
 
     def validate_training_runtime_recipe(self,trainer,saved,current):
+        previous=saved.get('schedule_free') if isinstance(saved,dict) else None
+        active=current.get('schedule_free') if isinstance(current,dict) else None
+        if previous!=active:raise ValueError('MOSS Schedule-Free policy differs or is missing; start a fresh run')
         if (saved.get('adaptive_gradient_clip') if isinstance(saved,dict) else None)!=(current.get('adaptive_gradient_clip') if isinstance(current,dict) else None):
             raise ValueError('MOSS gradient clip policy differs or is missing; start a fresh run')
         previous_codec=saved.get('codec_optimizer') if isinstance(saved,dict) else None
@@ -297,4 +307,6 @@ class MossImageArchHandler(ArchHandler):
 
     def sample(self,trainer,sample_ctx):
         from core.training.ops import moss_image_ops
-        return moss_image_ops.generate_sample(trainer,sample_ctx,step_progress_callback=sample_ctx.step_progress_callback)
+        from core.models.moss_image.schedule_free import evaluation
+        with evaluation(trainer):
+            return moss_image_ops.generate_sample(trainer,sample_ctx,step_progress_callback=sample_ctx.step_progress_callback)

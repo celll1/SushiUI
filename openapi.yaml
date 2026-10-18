@@ -29045,7 +29045,12 @@ components:
             with fused backward updates. MOSS conventional-backward streaming
             remains governed by its per-run contract; GPU acceptance is pending.
             MOSS requires positive beta1 and nonnegative weight_lr_power while
-            Schedule-Free is enabled. Its evaluation/export mode is still under audit.
+            Schedule-Free is enabled. MOSS initializes training mode explicitly;
+            previews evaluate x with disk-backed exact rollback of training y and
+            RNG. MOSS uses independent per-group averaging state and validates its
+            named ownership, saved algorithm and counters before restoration. Ordinary checkpoints still contain training y; standalone
+            evaluation-weight export and CUDA acceptance remain pending. MOSS
+            refuses EMA and ReLoRA combinations with this trajectory.
         optimizer_schedule_free_r:
           type: 'number'
           default: 0.0

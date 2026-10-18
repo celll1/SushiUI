@@ -342,3 +342,24 @@ These checks do not establish CUDA RingBuffer update or Schedule-Free
 export/resume acceptance. All seven census entries remain `shared_unexhausted`
 until their runtime matrix is completed. See the
 [advanced optimizer audit](../audits/MOSS_IMAGE_OPTIMIZER_ADVANCED_2026_10.md).
+
+
+### Schedule-Free training and previews
+
+Schedule-Free now enters training mode before the first update. Native and
+parent-hybrid Full/LoRA/Control training use the existing AdamW RingBuffer
+trajectory; previews temporarily evaluate x, then restore y exactly from the
+existing disk-backed parameter stash. Preview exceptions, nested calls and disk
+capture failures cannot silently leave evaluation weights in the training model.
+The conversion's torch RNG is isolated. MOSS owns independent averaging state
+for each optimizer group; FP32/FP64 updates match independent Schedule-Free and
+RAdam equations with distinct group rates and reversed group order. Saved named
+owners, algorithm flags, counters and group averaging state are checked before
+restoration. The versioned recipe refuses missing legacy active state or changed
+settings.
+
+Ordinary checkpoints retain training y for optimizer continuation. They are not
+standalone evaluation-x exports. CPU pending MNT/GAS continuation is verified;
+CUDA 8-bit state/transfer, native-weight quality and evaluation-weight export
+remain pending. EMA and ReLoRA trajectory combinations refuse explicitly. See
+[Schedule-Free acceptance](../audits/MOSS_IMAGE_SCHEDULE_FREE_2026_10.md).

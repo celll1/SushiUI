@@ -87,6 +87,8 @@ def queue_runtime(trainer,payload):
     if callable(validate):validate(trainer,runtime.get('architecture_state'))
     validate_gradient=getattr(getattr(trainer,'arch',None),'validate_gradient_runtime',None)
     if callable(validate_gradient):validate_gradient(trainer,runtime.get('gradient_state'))
+    validate_optimizer=getattr(getattr(trainer,'arch',None),'validate_optimizer_runtime_payload',None)
+    if callable(validate_optimizer):validate_optimizer(trainer,payload)
 
 
 def restore_runtime(trainer,*,optimizer_restored):

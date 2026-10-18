@@ -9022,6 +9022,9 @@ class BaseTrainer(ABC):
         # replace self.optimizer: stochastic rounding has to wrap whatever
         # actually ends up performing the update.
         self._attach_stochastic_rounding(optimizer_type)
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.schedule_free import initialize
+            initialize(self)
 
         # After every path that can replace the optimizer or its LRs.
         self._record_configured_group_lrs(requested_group_lrs)

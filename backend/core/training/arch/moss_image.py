@@ -45,6 +45,9 @@ class MossImageArchHandler(ArchHandler):
             from core.models.moss_image.dynamic_crop import control_recipe
             pixels=control_recipe(trainer)
             if pixels is not None:value=dict(value or {},control_pixel_fit=pixels)
+        from core.models.moss_image.disk_latents import policy as disk_policy
+        disk=disk_policy(trainer)
+        if disk is not None:value=dict(value or {},control_disk_latents=disk)
         resolution=getattr(trainer,'_moss_concept_resolution',None)
         if resolution is not None:value=dict(value or {},concept_resolution_curriculum=resolution.contract)
         priority=getattr(trainer,'_moss_control_priority',None)

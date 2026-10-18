@@ -7844,6 +7844,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <option value="onthefly_gpu">On-the-Fly GPU Encoding</option>
                 </select>
                 <RequiredValueNote entry={requiredValue("latent_encoding_mode")} />
+                {isMossImageModel && trainingMethod === "controlnet" && <p className="mt-1 text-xs text-gray-400">Disk latents support offline Resize or Center crop with separate caches and reproducible regeneration. Random crop, epoch crops and online collection need on-the-fly latents.</p>}
               </div>
 
               {latentEncodingMode === "swap_onthefly" && (

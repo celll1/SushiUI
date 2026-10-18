@@ -47,7 +47,9 @@ class ConceptResolutionPlan:
         if manager is not None:
             policy.update(strategy=manager.strategy,mode=manager.multi_resolution_mode,separate_by_reference=manager.separate_by_reference)
         online=pixel_strategy if pixel_strategy is not None else manager.strategy if manager is not None else trainer.config.get('bucket_strategy',D['bucket_strategy'])
-        self.contract=dict(pixel_transform=dict(online=online,disk='center-crop-v1'),format='moss-concept-resolution-v1',options=self.options,normal_resolutions=self.normal,
+        from .disk_latents import policy as disk_policy
+        disk=disk_policy(trainer,mode=trainer.config.get('latent_encoding_mode',D['latent_encoding_mode']))
+        self.contract=dict(pixel_transform=dict(online=online,disk=disk or 'center-crop-v1'),format='moss-concept-resolution-v1',options=self.options,normal_resolutions=self.normal,
             warmup_resolutions=self.warm,switch_epoch=self.switch,concept_hash=concept.fingerprint(),seed=self.seed,
             batch_size=batch_size,mnt=mnt,epochs=epochs,geometry=policy,
             selection='original-size-per-item-epoch-v1',switch_policy='complete-cumulative-warmup-epochs',

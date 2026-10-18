@@ -29194,7 +29194,8 @@ components:
             outpaint known pixels share target geometry; random crops save exact
             resized-canvas coordinates with latent windows. Dynamic pre_generate
             conditions cache on demand after encoding. Epoch crop augmentation
-            requires resize; disk latent caching remains refused for MOSS Control.
+            requires resize. MOSS Control disk latents support offline resize/center crop,
+            with separate transform-specific caches and source-seeded posterior draws.
         multi_resolution_mode:
           type: 'string'
           default: 'max'
@@ -30040,6 +30041,14 @@ components:
         latent_encoding_mode:
           type: 'string'
           default: 'swap_onthefly'
+          description: >-
+            MOSS native Control supports pre_encoded_cache for offline resize or
+            center-crop fitting, including ordinary and priority ordering. Cache
+            production and regeneration use the same configured pixel transform
+            and source/transform-seeded posterior draws, isolated from training RNG.
+            Transform-specific namespaces prevent reuse of legacy center-only
+            entries. Random pixel crops, epoch crops and online collection require
+            on-the-fly latent encoding. Other architectures retain their policies.
         latent_encoding_swap_interval:
           type: 'integer'
           default: 256

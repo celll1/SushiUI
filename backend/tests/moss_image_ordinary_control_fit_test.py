@@ -52,7 +52,8 @@ def test_actual_ordinary_crop_and_priority_pending_resume(tmp_path,monkeypatch,s
     if priority:args['priority_training']=PRIORITY
     baseline=create(tmp_path/'baseline'/'run');train(baseline,data(),**args)
     saved=torch.load(baseline.output_dir/'run_step_000002_optimizer.pt',map_location='cpu',weights_only=True)[RUNTIME_KEY]
-    assert saved['recipe']['control_pixel_fit']['strategy']==strategy
+    if latent_mode=='pre_encoded_cache':assert saved['recipe']['control_disk_latents']['strategy']==strategy
+    else:assert saved['recipe']['control_pixel_fit']['strategy']==strategy
     assert saved['gradients']
     if strategy=='random_crop':
         proof=saved['architecture_state']['dynamic_pixel_fit']['buffer']

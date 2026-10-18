@@ -584,7 +584,7 @@ for _param,_value in (('weight_dtype','fp32'),('training_dtype','fp32'),('lora_d
 _add_training_required_value('moss_image','controlnet_type','lllite',
     'MOSS uses its native image-token Control module',methods=['controlnet'])
 _add_training_required_value('moss_image','bucket_strategy',TRAINING_DEFAULTS['bucket_strategy'],
-    'MOSS Control uses resize, aligned epoch crops, or ordinary center/random crop with on-the-fly latents; random-crop geometry follows latent windows through continuation',
+    'MOSS Control uses resize, aligned epoch crops, or ordinary center/random crop; offline resize/center fits also support versioned disk latents, while random-crop geometry follows live latent windows',
     methods=['controlnet'],values=['resize','crop','random_crop'])
 _add_training_required_value('moss_image','conditioning_mode',TRAINING_DEFAULTS['conditioning_mode'],
     'MOSS Control accepts paired RGB or native crop-mask outpaint conditioning',methods=['controlnet'],
@@ -592,9 +592,9 @@ _add_training_required_value('moss_image','conditioning_mode',TRAINING_DEFAULTS[
 for _param in ('tread_enable','block_skip_rate'):
     _add_training_required_value('moss_image',_param,TRAINING_DEFAULTS[_param],
         'MOSS Control requires full native joint blocks without image routing or stochastic depth',methods=['controlnet'])
-_add_training_required_value('moss_image','latent_encoding_mode','swap_onthefly',
-    'Paired conditions must follow the same target resize; the disk latent cache uses a different crop policy',
-    methods=['controlnet'],values=['swap_onthefly','onthefly_gpu'])
+_add_training_required_value('moss_image','latent_encoding_mode',TRAINING_DEFAULTS['latent_encoding_mode'],
+    'MOSS Control disk latents support offline resize/center crops with reproducible transform-specific caches; online, epoch and random crops require on-the-fly latents',
+    methods=['controlnet'],values=['swap_onthefly','onthefly_gpu','pre_encoded_cache'])
 
 # ---------------------------------------------------------------------------
 # TRAINING_FEATURE_ADVISORY[arch][feature] = {"level": ..., "reason": ...,

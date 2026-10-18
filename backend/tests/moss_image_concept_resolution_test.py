@@ -35,7 +35,7 @@ def test_non_crop_warmup_counts_partial_focus_batches_and_background():
 
 @pytest.mark.parametrize('method',['full','lora','relora','controlnet'])
 @pytest.mark.parametrize('mode,profile,checkpoint,seed',[('max','native',2,17),('random','parent_hybrid',26,-1),('none','parent_hybrid',26,17)])
-def test_actual_non_crop_concept_resolution_and_pending_resume(tmp_path,monkeypatch,method,mode,profile,checkpoint,seed,*,plain=False,latent_mode='onthefly_gpu',conditioning=None,epoch_based=False):
+def test_actual_non_crop_concept_resolution_and_pending_resume(tmp_path,monkeypatch,method,mode,profile,checkpoint,seed,*,plain=False,latent_mode='onthefly_gpu',conditioning=None,epoch_based=False,pixel_strategy='resize'):
     from moss_image_frozen_caption_relora_test import source
     from moss_image_learning_rates_test import make_owner
     from moss_image_control_training_test import train
@@ -49,6 +49,8 @@ def test_actual_non_crop_concept_resolution_and_pending_resume(tmp_path,monkeypa
     if plain:settings.update(batch_multiplier=1,batch_multiplier_mode='fixed')
     config=dict(CURRICULUM,concept_batch_order=settings,seed=seed,gradient_accumulation_steps=3,
         full_finetune_dequantize_int8_base=profile!='native' and method in ('full','relora'))
+    config['bucket_strategy']=pixel_strategy
+    if method=='controlnet' and latent_mode=='pre_encoded_cache':config['latent_encoding_mode']=latent_mode
     constructor=dict(conditioning_mode=conditioning) if conditioning else {}
     traces={};exposed=[];native=ops.train_step;record=ConceptExposure.record
     def observe(owner,ctx):
@@ -65,7 +67,7 @@ def test_actual_non_crop_concept_resolution_and_pending_resume(tmp_path,monkeypa
     def observed_encode(owner,image,*args,**kwargs):
         assert kwargs.get('crop_box') is None
         strategy=kwargs.get('bucket_strategy','crop')
-        assert strategy==('crop' if latent_mode=='pre_encoded_cache' else 'resize')
+        assert strategy==(pixel_strategy if method=='controlnet' and latent_mode=='pre_encoded_cache' else 'crop' if latent_mode=='pre_encoded_cache' else pixel_strategy)
         width,height=kwargs['target_width'],kwargs['target_height']
         pixels=image.convert('RGB')
         if strategy=='crop':
@@ -91,11 +93,13 @@ def test_actual_non_crop_concept_resolution_and_pending_resume(tmp_path,monkeypa
         save_every_n_steps=2,max_step_saves_to_keep=40,max_optimizer_saves_to_keep=40,multi_noise_timesteps=2,
         gradient_accumulation_steps=3,concept_batch_order=settings,enable_bucketing=mode!='none',base_resolutions=[64,128],
         multi_resolution_mode='random' if mode=='random' else 'max',latent_encoding_mode=latent_mode,
-        text_encoding_mode='onthefly_gpu',resume_dataset_change_policy='strict')
+        text_encoding_mode='onthefly_gpu',resume_dataset_change_policy='strict',bucket_strategy=pixel_strategy)
     baseline=make_owner(tmp_path,tmp_path/'baseline'/'run',method,extra=config,constructor_options=constructor)
     train(baseline,concept_data(tmp_path),**args)
     assert any(owner is baseline for owner,_,_ in pixel_inputs)
     assert baseline.crop_planner is None and baseline._moss_concept_resolution.switch==1
+    if method=='controlnet' and latent_mode=='pre_encoded_cache':
+        assert baseline._moss_concept_resolution.contract['pixel_transform']['disk']['strategy']==pixel_strategy
     assert baseline._rc_current_phase=='normal'
     original=deepcopy(exposed);exposed.clear()
     if not plain:assert any(occ['kind']=='replay' for batch in original for _,_,_,occ in batch)

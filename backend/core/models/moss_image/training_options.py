@@ -102,8 +102,8 @@ def preflight_training(config,*,method):
             if config.get(key,D[key])!=required:raise ValueError(f'MOSS Control requires {key}={required}')
         from .online_crop import control_pixel_fit
         if not control_pixel_fit(config):raise ValueError('MOSS Control requires resize for epoch crops or ordinary center/random-crop fitting')
-        if config.get('latent_encoding_mode',D['latent_encoding_mode'])=='pre_encoded_cache':
-            raise ValueError('MOSS Control requires on-the-fly latents without disk latent cache')
+        if config.get('latent_encoding_mode',D['latent_encoding_mode'])=='pre_encoded_cache' and (config.get('bucket_strategy',D['bucket_strategy'])=='random_crop' or config.get('crop_augment_enable',D['crop_augment_enable']) or config.get('danbooru_aug_enable',D['danbooru_aug_enable'])):
+            raise ValueError('MOSS Control disk latents require offline resize or center crop without epoch crops')
         if config.get('dit_rewiring_mode',D['dit_rewiring_mode'])!='inherit' or config.get('dit_rewiring_spec') not in (None,source):
             raise ValueError('MOSS Control requires the equipped checkpoint U-Net topology without edits')
         if config.get('train_adapter') is True:

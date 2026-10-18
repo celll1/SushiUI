@@ -276,3 +276,5 @@ and must not be referenced as current contracts.
 - `docs/audits/MOSS_IMAGE_DYNAMIC_CROP_2026_10.md`: MOSS Control encode-time random crop geometry and buffered continuation.
 
 - `docs/audits/MOSS_IMAGE_ORDINARY_CONTROL_FIT_2026_10.md`: ordinary/priority MOSS Control center/random crop and standalone runtime continuation.
+
+- `docs/audits/MOSS_IMAGE_CONTROL_DISK_LATENTS_2026_10.md`: offline native Control disk latents, pixel-specific caches and deterministic regeneration.

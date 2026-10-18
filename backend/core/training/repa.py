@@ -788,14 +788,9 @@ def refuse_repa(arch_name: str):
 
 
 def latent_source_strategy(latent_encoding_mode: str, bucket_strategy: str) -> str:
-    """The bucket strategy the latent a run consumes was ACTUALLY encoded with.
+    """Shared disk producers center-crop; on-the-fly producers honor the fit.
 
-    The disk latent cache is written by ``encode_image`` calls that pass no
-    ``bucket_strategy`` (``_validate_and_generate_latent_caches``,
-    ``_regenerate_single_latent``), i.e. by its default center crop, whatever the
-    config asks for. ``controlnet_trainer`` refuses outpaint on
-    ``pre_encoded_cache`` over this same fact. The two on-the-fly modes pass the
-    configured strategy through.
+    MOSS Control overrides this through its versioned disk producer.
     """
     mode = str(latent_encoding_mode or "swap_onthefly")
     if mode == "pre_encoded_cache":

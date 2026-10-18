@@ -14443,6 +14443,12 @@ class BaseTrainer(ABC):
         namespace = self._build_cache_namespace()
         vae_hash, vae_family = self._run_vae_identity()
         vae_namespace = vae_cache_namespace(vae_hash)
+        if getattr(self,'is_moss_image',False) and getattr(self,'use_condition_images',False):
+            from core.models.moss_image.disk_latents import namespace as moss_disk_namespace
+            _moss_disk_namespace=moss_disk_namespace(self)
+            if _moss_disk_namespace and vae_hash is None:
+                raise ValueError('MOSS Control disk latents require a verified VAE identity')
+            vae_namespace += _moss_disk_namespace
         if self.is_qwen_image_21:
             from core.training.image_preprocessing import QWEN_RGBA_PREPROCESSING_VERSION
             vae_namespace += f"__{QWEN_RGBA_PREPROCESSING_VERSION}"
@@ -14848,11 +14854,7 @@ class BaseTrainer(ABC):
                     try:
                         image = Image.open(image_path)
 
-                        latent = self.encode_image(
-                            image=image,
-                            target_width=width,
-                            target_height=height,
-                        )
+                        latent = BaseTrainer._encode_disk_latent(self,image,width,height)
 
                         # skip_existing defaults to True, which would encode and
                         # then discard the result on a force pass.
@@ -15238,6 +15240,12 @@ class BaseTrainer(ABC):
             return False
         return (int(height) // lh) == (int(width) // lw)
 
+    def _encode_disk_latent(self,image,width,height):
+        if getattr(self,'is_moss_image',False) and getattr(self,'use_condition_images',False):
+            from core.models.moss_image.disk_latents import encode
+            return encode(self,image,width,height)
+        return self.encode_image(image=image,target_width=width,target_height=height)
+
     def _regenerate_single_latent(
         self,
         image_path: str,
@@ -15326,11 +15334,7 @@ class BaseTrainer(ABC):
 
             print(f"{self.log_prefix} [Latent Regeneration] Encoding image: {image_path}")
             image = Image.open(image_path)
-            latent = self.encode_image(
-                image=image,
-                target_width=width,
-                target_height=height,
-            )
+            latent = BaseTrainer._encode_disk_latent(self,image,width,height)
             image.close()
 
             # Save to cache
@@ -17040,12 +17044,14 @@ class BaseTrainer(ABC):
         _repa_latent_strategy = None
         if (getattr(self, "repa_enable", False)
                 and getattr(self, "repa_target_source", "pixel") == "pixel"):
-            # On the arguments train() was handed, not the config: train_runner
-            # passes bucket_strategy="resize" regardless of what the config says,
-            # so refusing on the config would reject runs that align perfectly.
+            # Validate actual train() arguments, which worker policies may override.
             assert_repa_region_reconstructible(latent_encoding_mode, bucket_strategy)
             _repa_latent_strategy = _repa_latent_source_strategy(
                 latent_encoding_mode, bucket_strategy)
+            if self.is_moss_image and getattr(self,'use_condition_images',False):
+                from core.models.moss_image.disk_latents import policy as moss_disk_policy
+                _disk_policy=moss_disk_policy(self,mode=latent_encoding_mode)
+                if _disk_policy is not None:_repa_latent_strategy=_disk_policy['strategy']
             self._repa_pixel_cache_prior(datasets, _repa_latent_strategy)
 
         # Setup latent caches (mode-dependent)

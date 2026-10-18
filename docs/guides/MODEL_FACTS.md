@@ -3549,3 +3549,8 @@ Conventional partition streaming also supports TREAD, stochastic depth and folde
 ### MOSS full-frame conventional streaming
 
 Full/ReLoRA select conventional streaming for AdamW, accumulation, EMA, depth transforms or a local refiner, as well as partition requests. Full host-gradient masters require AdamW/Adafactor; unchanged plain fused requests retain their path. Full-frame TREAD/stochastic/folded depth, H2D-only LoRA and all Full refiner modes are supported. Optional global summaries can train on the full canvas in Full/LoRA/ReLoRA/Control with strict saved dimensions/source/codec identity. Full-frame and partition continuation have distinct recipes. CPU acceptance and limits: `docs/audits/MOSS_IMAGE_FULL_FRAME_STREAMING_2026_10.md`.
+
+
+### MOSS explicit ConvRot training modes
+
+The three existing `qwen_convrot_*` fields also configure MOSS LoRA. `auto` preserves the existing native execution; `dequant` records a decoded-base forward, while `transient_bf16`, `cached_bf16` and `prefetch_bf16` select the shared frozen ConvRot autograd paths. Optimized overrides require a packed DiT, CUDA, BF16 weights and BF16 training; cached modes refuse Block Swap. Overrides are refused for Full/ReLoRA/Control. Saved adapters bind the exact base function and packed target set for continuation and generation. Backward caches are nonpersistent, released on model moves and training exit, and prefetch rebuilds lazily. CPU acceptance uses substituted kernels; actual CUDA speed, memory and quality remain pending. See `docs/audits/MOSS_IMAGE_CONVROT_TRAINING_2026_10.md` for the implementation table and limits.

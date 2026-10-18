@@ -79,3 +79,8 @@ criteria and results. G3 and G4 are closed failures under their preregistered
 performance limits. G5 remains unresolved as a generic cross-architecture
 feature. Qwen-Image 2.1 ships only its narrower measured contract above; that
 does not close G5 for SenseNova, MiniMax-H3, W4A8, or trainable quantized bases.
+
+
+### MOSS explicit ConvRot training modes
+
+The three existing `qwen_convrot_*` fields also configure MOSS LoRA. `auto` preserves the existing native execution; `dequant` records a decoded-base forward, while `transient_bf16`, `cached_bf16` and `prefetch_bf16` select the shared frozen ConvRot autograd paths. Optimized overrides require a packed DiT, CUDA, BF16 weights and BF16 training; cached modes refuse Block Swap. Overrides are refused for Full/ReLoRA/Control. Saved adapters bind the exact base function and packed target set for continuation and generation. Backward caches are nonpersistent, released on model moves and training exit, and prefetch rebuilds lazily. CPU acceptance uses substituted kernels; actual CUDA speed, memory and quality remain pending. See `docs/audits/MOSS_IMAGE_CONVROT_TRAINING_2026_10.md` for the implementation table and limits.

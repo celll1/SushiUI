@@ -243,6 +243,7 @@ def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,
         elif method=='controlnet' and key in {'controlnet_pretrained_path','lllite_rank','lllite_conditioning_channels'}:
             actual=process['network']['controlnet'][{'controlnet_pretrained_path':'pretrained_path'}.get(key,key)]
         elif key=='training_dtype':actual=process['dtype']['training']
+        elif key=='weight_dtype':actual=process['dtype']['weight']
         elif key=='sample_image_format':actual=process['sample']['image_format']
         elif key=='full_finetune_dequantize_int8_base':actual=config.get(key,TRAINING_DEFAULTS[key])
         else:actual=process['network']['controlnet'][key] if (key in {'condition_preprocessors','condition_cache_mode','conditioning_mode'} or key.startswith('outpaint_')) and method=='controlnet' else config[key]

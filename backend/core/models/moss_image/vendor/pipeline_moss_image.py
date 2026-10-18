@@ -230,6 +230,12 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
             raise ValueError('MOSS uses non-reentrant joint-block checkpointing')
         self.gradient_checkpointing = True
 
+    def _apply(self,fn,recurse=True):
+        if getattr(self,'_moss_convrot_cache',None) is not None:
+            from core.models.moss_image.convrot_training import release_cache
+            release_cache(self,'cpu')
+        return super()._apply(fn,recurse=recurse)
+
     def _should_checkpoint_block(self,index):
         conductor=getattr(self,'_layer_offload_conductor',None)
         swapped=() if getattr(conductor,'_closed',False) else getattr(conductor,'swappable',())

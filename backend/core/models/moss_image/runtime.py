@@ -20,6 +20,10 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
     cache_options=normalize_caches(cache_params,depth=len(model.layers))
     from .partition_global import describe as describe_global,record_application
     if receipt is not None:
+        from .convrot_training import describe as describe_convrot
+        receipt.pop('convrot_base_forward',None)
+        convrot=describe_convrot(model)
+        if convrot is not None:receipt['convrot_base_forward']=convrot
         receipt.pop('global_summary',None)
         global_record=describe_global(model,control,control_strength)
         if global_record is not None:receipt['global_summary']=global_record

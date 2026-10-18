@@ -965,9 +965,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const effectiveTrainTextEncoder = isMingImageModel && trainingMethod === "full_finetune"
     ? (params.ming_conditioner_groups == null ? trainTextEncoder : params.ming_conditioner_groups.length > 0)
     : trainTextEncoder;
-  const showConvRotTrainingControls = trainingMethod === "lora" && (isMingImageModel || (isQwenImage21Model && /int8[_-]convrot/i.test(baseModelPath)));
   const convrotTrainingForward = params.qwen_convrot_training_forward ??
     (trainingDefaults?.qwen_convrot_training_forward as string | undefined);
+  const showConvRotTrainingControls = (trainingMethod === "lora" && (isMossImageModel || isMingImageModel
+    || (isQwenImage21Model && /int8[_-]convrot/i.test(baseModelPath))))
+    || (isMossImageModel && convrotTrainingForward !== undefined && convrotTrainingForward !== "auto");
 
   function isSDOrSDXLModel(modelPath: string): boolean {
     const arch = getModelArchitecture(modelPath);
@@ -6864,18 +6866,22 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     onChange={(e) => updateParam("qwen_convrot_training_forward", e.target.value as NonNullable<TrainingRunCreateRequest["qwen_convrot_training_forward"]>)}
                     className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200"
                   >
-                    <option value="auto">Auto (bounded prefetch for compatible ConvRot bases)</option>
-                    <option value="cached_bf16">Full BF16 backward cache</option>
-                    <option value="prefetch_bf16">Bounded block cache + async prefetch</option>
-                    <option value="transient_bf16">Transient per-layer rebuild (diagnostic)</option>
-                    <option value="dequant">Dense dequant forward</option>
+                    <option value="auto">{isMossImageModel ? "Auto (preserve native MOSS behavior)" : "Auto (bounded prefetch for compatible ConvRot bases)"}</option>
+                    <option value="cached_bf16" disabled={isMossImageModel && trainingMethod !== "lora"}>Full BF16 backward cache</option>
+                    <option value="prefetch_bf16" disabled={isMossImageModel && trainingMethod !== "lora"}>Bounded block cache + async prefetch</option>
+                    <option value="transient_bf16" disabled={isMossImageModel && trainingMethod !== "lora"}>Transient per-layer rebuild (diagnostic)</option>
+                    <option value="dequant" disabled={isMossImageModel && trainingMethod !== "lora"}>Dense dequant forward</option>
                   </select>
+                  {isMossImageModel && <p className="mt-1 text-xs text-amber-400">
+                    Auto preserves the existing MOSS path. Explicit overrides require LoRA. Optimized modes require CUDA and BF16 weights/training; cached modes exclude Block Swap. CPU wiring and artifact checks are separate from pending CUDA speed, memory and quality acceptance. Saved adapters bind the base function across resume and generation.
+                    {trainingMethod !== "lora" && " Select Auto to clear this override before starting this method."}
+                  </p>}
                   {isMingImageModel && <p className="mt-1 text-xs text-gray-400">
                     Optimized modes require a ConvRot base, CUDA and BF16 training. Cached modes exclude block swap.
                     Auto keeps dense or incompatible bases on dequant. Ming speed and memory use await hardware validation.
                   </p>}
                 </div>}
-                {showConvRotTrainingControls && (convrotTrainingForward === "auto" || convrotTrainingForward === "prefetch_bf16") ? (
+                {showConvRotTrainingControls && trainingMethod === "lora" && (convrotTrainingForward === "prefetch_bf16" || (!isMossImageModel && convrotTrainingForward === "auto")) ? (
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <label className="block text-xs text-gray-400 mb-1">Cache Blocks</label>
@@ -6887,8 +6893,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                           const blocks = Math.max(1, Math.min(8, Math.trunc(Number(e.target.value))));
                           if (!Number.isFinite(blocks)) return;
                           updateParam("qwen_convrot_backward_cache_blocks", blocks);
-                          if (params.qwen_convrot_backward_prefetch_depth != null && params.qwen_convrot_backward_prefetch_depth >= blocks)
-                            updateParam("qwen_convrot_backward_prefetch_depth", blocks - 1);
+                          const depth = params.qwen_convrot_backward_prefetch_depth ?? trainingDefaults?.qwen_convrot_backward_prefetch_depth;
+                          if (depth != null && depth >= blocks) updateParam("qwen_convrot_backward_prefetch_depth", blocks - 1);
                         }}
                         className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200"
                       />
@@ -6901,7 +6907,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                         onChange={(e) => {
                           if (!e.target.value) return;
                           const depth = Math.trunc(Number(e.target.value));
-                          const blocks = params.qwen_convrot_backward_cache_blocks;
+                          const blocks = params.qwen_convrot_backward_cache_blocks ?? trainingDefaults?.qwen_convrot_backward_cache_blocks;
                           if (Number.isFinite(depth) && blocks != null)
                             updateParam("qwen_convrot_backward_prefetch_depth", Math.max(0, Math.min(7, blocks - 1, depth)));
                         }}

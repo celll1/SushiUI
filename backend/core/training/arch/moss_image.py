@@ -58,6 +58,9 @@ class MossImageArchHandler(ArchHandler):
         if converted is not None:value=dict(value or {},relora_materialization=converted)
         frozen=getattr(trainer,'_moss_frozen_text_recipe',None)
         if frozen is not None:value=dict(value or {},qwen_frozen_conditioner=frozen)
+        from core.models.moss_image.convrot_training import checkpoint_metadata as convrot_metadata
+        convrot=convrot_metadata(trainer)
+        if convrot:value=dict(value or {},convrot_base_forward=convrot)
         execution=getattr(getattr(trainer,'transformer',None),'_moss_dit_execution',None)
         if execution is not None:value=dict(value or {},dit_execution=execution)
         if getattr(trainer,'_caption_null_per_mnt',False):

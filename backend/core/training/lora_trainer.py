@@ -144,6 +144,9 @@ class LoRATrainer(BaseTrainer):
                     prepare_resume(self,checkpoint)
                 self._resolved_resume_adapter_path = checkpoint
         self._apply_lora()
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.convrot_training import configure_training
+            configure_training(self)
         if not getattr(self, "is_yue2", False):
             self._load_resume_adapter(resume_request)
 
@@ -198,6 +201,9 @@ class LoRATrainer(BaseTrainer):
                 kwargs["resume_from_checkpoint"] = requested
             return super().train(*args, **kwargs)
         finally:
+            if getattr(self, "is_moss_image", False):
+                from core.models.moss_image.convrot_training import release_cache
+                release_cache(getattr(self, "transformer", None), "cpu")
             evictor = getattr(self, "sensenova_phase_evictor", None)
             if evictor is not None:
                 try:
@@ -311,6 +317,8 @@ class LoRATrainer(BaseTrainer):
                 step = int(metadata['step'])
 
         if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.convrot_training import validate_resume
+            validate_resume(self,metadata)
             from core.models.moss_image.partition_global import prepare_resume as prepare_global_resume
             prepare_global_resume(self,checkpoint_path)
         if getattr(self,'is_moss_image',False) and int(metadata.get('moss_relora_merges','0'))>0:

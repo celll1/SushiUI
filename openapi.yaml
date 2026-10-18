@@ -6639,6 +6639,24 @@ paths:
                   blockskip_front: 6
                   blockskip_back: 6
                   sample_every: 0
+              moss_convrot_lora:
+                summary: MOSS explicit frozen ConvRot forward and bounded BF16 backward cache
+                value:
+                  training_method: lora
+                  base_model_path: <PRIVATE_PATH>
+                  run_name: moss-convrot-lora
+                  dataset_configs: [{dataset_id: 1}]
+                  total_steps: 1000
+                  weight_dtype: bf16
+                  training_dtype: bf16
+                  lora_dtype: fp32
+                  optimizer: adamw
+                  gradient_checkpointing: true
+                  qwen_convrot_training_forward: prefetch_bf16
+                  qwen_convrot_backward_cache_blocks: 2
+                  qwen_convrot_backward_prefetch_depth: 1
+                  blocks_to_swap: 0
+                  sample_every: 0
               moss_full_host_training:
                 summary: MOSS Full whole-canvas host masters with accumulation and TREAD
                 value:
@@ -28484,6 +28502,12 @@ components:
             Ming includes noise/context refiners and main layers in the bounded
             block mapping. Ming performance is not yet measured. Cached modes
             cannot be combined with block swap; full finetuning uses dequant.
+            MOSS LoRA supports explicit dequant/transient_bf16/cached_bf16/prefetch_bf16.
+            MOSS auto preserves existing native behavior. Optimized MOSS overrides
+            require a frozen packed DiT, CUDA and BF16 weights/training. Explicit
+            overrides refuse Full/ReLoRA/Control. MOSS artifacts bind the base
+            function across resume/generation; caches are not saved. CPU wiring
+            acceptance does not establish CUDA speed, VRAM or quality.
         qwen_convrot_backward_cache_blocks:
           type: integer
           minimum: 1

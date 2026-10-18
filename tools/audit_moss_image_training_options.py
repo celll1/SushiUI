@@ -27,6 +27,8 @@ VERIFIED={'dit_gradient_checkpointing_blocks','moss_image_max_sequence_length','
 
 
 def classify(key):
+    if key.startswith('qwen_convrot_'):
+        return 'conditional_convrot_training','MOSS explicit LoRA overrides: dequant or CUDA BF16 transient/full/bounded-prefetch backward. Auto preserves native behavior. Cached modes refuse Block Swap; transient supports frozen streaming. Saved exact base-function/target contracts bind continuation and generation; cache tensors are nonpersistent. CPU integration and substituted-kernel autograd acceptance; real CUDA speed/memory/quality pending. See MOSS_IMAGE_CONVROT_TRAINING_2026_10.md.'
     if key=='dit_structure_transition':
         return 'conditional_structure_transition','Explicit Full checkpoint conversion between flat, residual/gated/hybrid and parent execution on native or calibrated codecs. Shared DiT Parameters, physical codec C/H/W and calibrated coefficients persist; compatible named optimizer moments, EMA cadence, live Qwen and REPA projector state resume. Source runtime/teacher/options remain strict. Missing state/names, unknown or different optimizer algorithms, partial GAS and pending gradients refuse. CPU learning, artifact generation/reload, ordinary continuation and API/YAML are verified; official-weight GPU and remaining combinations pending.'
     if key.startswith(('dit_partition_global_','qwen_partition_global_')):

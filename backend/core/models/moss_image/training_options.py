@@ -30,6 +30,8 @@ def checkpoint_block_count(config,depth=None):
 
 def preflight_training(config,*,method):
     method='full_finetune' if method=='full' else method
+    from .convrot_training import settings
+    convrot_mode,_,_=settings(config,method)
     from .partition_offload import policy as partition_policy
     stream_policy=partition_policy(config,method)
     from core.rewiring.transition import validate as validate_transition
@@ -75,6 +77,9 @@ def preflight_training(config,*,method):
         from .relora import artifact_is_packed
         if artifact_is_packed(path):
             raise ValueError('MOSS DoRA requires a floating base checkpoint; ConvRot direction/norm training is not connected')
+    if path and convrot_mode in ('transient_bf16','cached_bf16','prefetch_bf16'):
+        from .relora import artifact_is_packed
+        if not artifact_is_packed(path):raise ValueError('MOSS optimized ConvRot mode requires a packed DiT artifact')
     source=artifact_topology(path) if path and method!='full_finetune' else None
     if method=='lora' and (source or {}).get('parent_grid'):
         if config.get('dit_rewiring_mode',D['dit_rewiring_mode'])!='inherit' or config.get('dit_rewiring_spec') not in (None,source):

@@ -38,7 +38,8 @@ def build_branch(request):
     group=request.prepared.get(request.module_path)
     if group is None:return None
     dtype=getattr(request.base,'compute_dtype',lora_branch_dtype(request.base))
-    if group.algorithm!='lora' or group.weight_decompose:
+    from .convrot_training import KEY as CONVROT_KEY
+    if group.algorithm!='lora' or group.weight_decompose or CONVROT_KEY in getattr(request.file,'metadata',{}):
         # Rounding factors or magnitudes can amplify errors across the deep DiT.
         factor_dtype=None
         for name,value in group.items():
@@ -54,6 +55,8 @@ def build_branch(request):
 
 def prepare_file(file):
     from core.adapters import AdapterIncompatible
+    from .convrot_training import read_record
+    read_record(file.metadata)
     declared=file.metadata.get('model_type')
     if declared is not None and declared!='moss_image':
         raise AdapterIncompatible('MOSS adapter declares another model architecture')

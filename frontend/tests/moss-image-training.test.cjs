@@ -546,3 +546,43 @@ test('MOSS global summaries remain selectable and survive full-frame restoration
  assert.ok(form.includes('MOSS global summaries support full-frame or tiled training'));
  assert.ok(form.includes('(!isMossImageModel && !params.dit_partition_training_enabled)'));
 });
+
+test('MOSS ConvRot modes and cache geometry survive preset and request round trips',()=>{
+ for(const mode of ['auto','dequant','transient_bf16','cached_bf16','prefetch_bf16']){
+  const input={qwen_convrot_training_forward:mode,qwen_convrot_backward_cache_blocks:3,qwen_convrot_backward_prefetch_depth:1};
+  for(const convert of [params.presetConfigToParams,params.passThroughParams]){
+   const output=convert(input);for(const [key,value] of Object.entries(input))assert.equal(output[key],value);
+  }
+ }
+});
+
+test('MOSS ConvRot controls allow resetting stale method overrides',()=>{
+ const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+ const start=form.indexOf('const convrotTrainingForward =');
+ const end=form.indexOf(';',form.indexOf('const showConvRotTrainingControls',start))+1;
+ const compiled=ts.transpileModule(form.slice(start,end)+';module.exports=showConvRotTrainingControls;',
+  {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2021}}).outputText;
+ const evaluate=(trainingMethod,mode,arch='moss',baseModelPath='base')=>{
+  const module={exports:{}};vm.runInNewContext(compiled,{module,trainingMethod,baseModelPath,
+   params:mode===undefined?{}:{qwen_convrot_training_forward:mode},trainingDefaults:{qwen_convrot_training_forward:'auto'},
+   isMossImageModel:arch==='moss',isMingImageModel:arch==='ming',isQwenImage21Model:arch==='qwen'});return module.exports;
+ };
+ assert.equal(evaluate('lora',undefined),true);
+ for(const method of ['full_finetune','relora','controlnet']){
+  assert.equal(evaluate(method,'auto'),false);assert.equal(evaluate(method,'cached_bf16'),true);
+ }
+ assert.equal(evaluate('lora','auto','ming'),true);
+ assert.equal(evaluate('lora','auto','qwen'),false);
+ assert.equal(evaluate('lora','auto','qwen','INT8_CONVROT.safetensors'),true);
+});
+
+test('MOSS cache geometry follows explicit prefetch selection',()=>{
+ const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+ const expression=form.match(/\{(showConvRotTrainingControls && trainingMethod === "lora" && \(convrotTrainingForward === "prefetch_bf16"[^\n]+) \? \(/)[1];
+ const evaluate=(convrotTrainingForward,isMossImageModel,trainingMethod='lora')=>vm.runInNewContext(expression,
+  {showConvRotTrainingControls:true,trainingMethod,convrotTrainingForward,isMossImageModel});
+ assert.equal(evaluate('auto',true),false);assert.equal(evaluate('prefetch_bf16',true),true);
+ assert.equal(evaluate('prefetch_bf16',true,'relora'),false);assert.equal(evaluate('auto',false),true);
+ const syntax=ts.transpileModule(form,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2021},reportDiagnostics:true});
+ assert.deepEqual((syntax.diagnostics||[]).filter(item=>item.category===ts.DiagnosticCategory.Error),[]);
+});

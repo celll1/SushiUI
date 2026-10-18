@@ -233,3 +233,5 @@ and must not be referenced as current contracts.
 - `docs/audits/MOSS_IMAGE_DEPTH_STREAMING_2026_10.md`: MOSS conventional partition streaming with depth transforms and Full refiner update modes.
 
 - `docs/audits/MOSS_IMAGE_FULL_FRAME_STREAMING_2026_10.md`: complete-canvas conventional transfer, depth/refiner composition and full-frame global-summary continuation.
+
+- `docs/audits/MOSS_IMAGE_CONVROT_TRAINING_2026_10.md`: explicit frozen ConvRot forward/backward policies, saved base-function identity, CPU continuation and generation acceptance.

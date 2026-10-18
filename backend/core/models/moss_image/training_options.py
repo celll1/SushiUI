@@ -30,6 +30,8 @@ def checkpoint_block_count(config,depth=None):
 
 def preflight_training(config,*,method):
     method='full_finetune' if method=='full' else method
+    from core.rewiring.transition import validate as validate_transition
+    validate_transition(dict(config,_rewiring_training_method=method),'moss_image')
     from .cfg_null import validate_sigma_schedule
     validate_sigma_schedule(config)
     from .partition_global import validate as validate_global
@@ -169,7 +171,7 @@ def preflight_training(config,*,method):
         if mode=='off':topology=None
         elif mode=='configure' and config.get('dit_rewiring_spec') is None and path:
             from .residual_unet import default_topology
-            topology=default_topology(_package_files(Path(path))[1])
+            topology=None if config.get('dit_structure_transition',D['dit_structure_transition']) else default_topology(_package_files(Path(path))[1])
         from core.training.vae_swap import resolve_vae_swap_source
         if resolve_vae_swap_source(config) and config.get('vae_swap_token_policy',D['vae_swap_token_policy'])=='preserve_nd':topology=None
         from .block_offload import validate_mutable_topology
@@ -222,7 +224,7 @@ def preflight_training(config,*,method):
     partition_source=source
     if path and method=='full_finetune' and partition_value(config,'training_enabled'):partition_source=artifact_topology(path)
     partition_config=config
-    if path and partition_value(config,'training_enabled') and config.get('dit_rewiring_mode',D['dit_rewiring_mode'])=='configure' and config.get('dit_rewiring_spec') is None:
+    if path and partition_value(config,'training_enabled') and config.get('dit_rewiring_mode',D['dit_rewiring_mode'])=='configure' and config.get('dit_rewiring_spec') is None and not config.get('dit_structure_transition',D['dit_structure_transition']):
         from .partition import validate_topology
         from .residual_unet import default_topology
         validate_topology(partition_source)

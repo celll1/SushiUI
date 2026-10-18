@@ -12,6 +12,8 @@ import HybridInitializationPanel from "./HybridInitializationPanel";
 interface Props {
   modelPath: string; resolution: number;
   mode: "inherit" | "configure" | undefined; spec: DiTRewiringSpec | null | undefined;
+  transition?: boolean;
+  onTransition?: (enabled: boolean) => void;
   onChange: (mode: "inherit" | "configure", spec: DiTRewiringSpec | null) => void;
   onValidated?: (spec: DiTRewiringSpec | null) => void;
   onInitialized?: (path: string) => void | Promise<void>;
@@ -21,7 +23,7 @@ const message = (error: unknown): string => {
   return typeof detail === "string" ? detail : error instanceof Error ? error.message : "Topology validation failed";
 };
 
-export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, onChange, onValidated, onInitialized }: Props) {
+export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, transition, onTransition, onChange, onValidated, onInitialized }: Props) {
   const [info, setInfo] = useState<DiTRewiringModelInfo | null>(null);
   const [plan, setPlan] = useState<DiTRewiringPlan | null>(null);
   const [validatedSpec, setValidatedSpec] = useState<DiTRewiringSpec | null>(null);
@@ -52,7 +54,7 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, o
     return () => { cancelled = true; };
   }, [modelPath, onValidated]);
   const configuring = mode === "configure";
-  const current = configuring ? (spec ?? info?.default_spec ?? null) : (spec ?? info?.topology ?? null);
+  const current = configuring ? (transition ? spec ?? null : spec ?? info?.default_spec ?? null) : (spec ?? info?.topology ?? null);
   const conversion = useRef(0);
   const conversionSource = useRef({ current, modelPath, mode });
   conversionSource.current = { current, modelPath, mode };
@@ -200,7 +202,10 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, o
     setSelected("");
   };
   return <section className="space-y-3 rounded border border-gray-700 p-3 text-xs">
-    <h4 className="font-medium text-gray-200">{current?.method === "hybrid_unet_ssdit" ? "Hybrid" : "Residual"} U-Net topology</h4>
+    <h4 className="font-medium text-gray-200">{transition && !current ? "Flat ssDiT (selected token policy)" : `${current?.method === "hybrid_unet_ssdit" ? "Hybrid" : "Residual"} U-Net topology`}</h4>
+    {onTransition && <label className="block"><input type="checkbox" checked={transition === true}
+      onChange={event => onTransition(event.target.checked)} /> Convert checkpoint structure on resume (full parameter)</label>}
+    {transition && <p className="text-amber-300">Keeps native DiT width and compatible named optimizer moments. Select the target token policy above. Removing learned branches can change the output; resume requires a saved optimizer boundary.</p>}
     <div className="flex flex-wrap items-center gap-3">
       <select aria-label="Topology source" value={mode ?? ""} disabled={!info}
         className="rounded bg-gray-800 p-2" onChange={e => onChange(e.target.value as "inherit" | "configure",
@@ -209,6 +214,8 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, o
         <option value="inherit">Inherit checkpoint</option>
         <option value="configure">Configure a new U-Net</option>
       </select>
+      {transition && <button type="button" className="rounded bg-gray-700 px-3 py-2"
+        onClick={() => onChange("configure", null)}>Flatten (keep selected token policy)</button>}
       {configuring && <button type="button" disabled={!info?.default_spec} className="rounded bg-gray-700 px-3 py-2"
         onClick={() => onChange("configure", info?.default_spec ?? null)}>Model preset</button>}
       {current?.method === "residual_delta_unet" && info?.hybrid_default_spec && <button type="button" disabled={pending || hybridEditing}

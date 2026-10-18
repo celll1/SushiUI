@@ -5556,6 +5556,8 @@ class BaseTrainer(ABC):
             state["occurrence_gradients"] = save_pending(self, all_optimizers(self), step)
         from core.training.local_refiner import training_state as local_refiner_training_state
         state["local_refiner_state"] = local_refiner_training_state(self)
+        from core.rewiring.transition import model_receipt
+        state['dit_structure_transition'] = model_receipt(self)
         state_serializable = state.copy()
         random_state = state["random_state"]
         state_serializable["random_state"] = {
@@ -5607,6 +5609,8 @@ class BaseTrainer(ABC):
 
         if not state_file.exists():
             print(f"{self.log_prefix} No training state file found: {state_file.name}")
+            from core.rewiring.transition import guard_resume
+            guard_resume(self, None)
             self._resume_scheduler_step = None
             self._resume_optimizer_update_step = 0
             self._resume_timestep_morph = None
@@ -5622,6 +5626,8 @@ class BaseTrainer(ABC):
             state = json.load(f)
         from core.training.local_refiner import guard_resume_state
         guard_resume_state(self, state)
+        from core.rewiring.transition import guard_resume
+        guard_resume(self, state)
 
         # Captured here rather than in train()'s two resume branches: both call
         # this, and both then reach the fast-forward through the same helper.
@@ -5877,6 +5883,9 @@ class BaseTrainer(ABC):
         if not optimizer_file.exists():
             if checkpoint_runtime.enabled(self):raise ValueError('Stochastic continuation requires its optimizer checkpoint')
             print(f"{self.log_prefix} No optimizer state file found: {optimizer_file.name}")
+            from core.rewiring.transition import model_receipt
+            if model_receipt(self) is not None:
+                raise ValueError('DiT structure transition requires the saved named optimizer state')
             print(f"{self.log_prefix} Starting with fresh optimizer state")
             return False
 
@@ -5897,6 +5906,9 @@ class BaseTrainer(ABC):
         except Exception as e:
             if is_cuda_oom_error(e):
                 raise_optimizer_state_load_oom(self, e, optimizer_file.name)
+            from core.rewiring.transition import model_receipt
+            if model_receipt(self) is not None:
+                raise OptimizerStateFileUnreadable('DiT structure transition refuses unreadable optimizer state') from e
             from core.training.local_refiner import active_model
             if active_model(self) is not None or getattr(self, 'local_refiner_detached', None):
                 raise OptimizerStateFileUnreadable("Local refiner continuation refuses unreadable optimizer state") from e
@@ -5927,6 +5939,8 @@ class BaseTrainer(ABC):
         if checkpoint_runtime.enabled(self):checkpoint_runtime.queue_runtime(self,payload)
 
         saved_states, fused_save = self._split_saved_optimizer_states(payload)
+        from core.rewiring.transition import prepare_optimizer
+        saved_states = prepare_optimizer(self, optimizers, saved_states)
         from core.training.local_refiner import prepare_optimizer_states, PARKED_KEY
         saved_states = prepare_optimizer_states(self, optimizers, saved_states, payload.get(PARKED_KEY))
 
@@ -6308,7 +6322,9 @@ class BaseTrainer(ABC):
         )
         if kept == 0:
             from core.training.local_refiner import active_model
-            if active_model(self) is not None:
+            from core.rewiring.transition import model_receipt
+            transition=model_receipt(self)
+            if active_model(self) is not None or (transition is not None and 'optimizer' in transition and not saved_state):
                 optimizer.load_state_dict({"state": {}, "param_groups": live["param_groups"]})
                 return True
             print(f"{self.log_prefix} Named optimizer state load from {label}: "
@@ -6327,6 +6343,8 @@ class BaseTrainer(ABC):
 
     def _load_one_optimizer_state(self, optimizer, optimizer_state, label: str) -> bool:
         """Load one saved state dict into one optimizer."""
+        from core.rewiring.transition import model_receipt
+        transitioning = model_receipt(self) is not None
         from .optimizers.host_state_allocator import HostStateResidencyError
 
         saved_names = optimizer_state.get("_sushi_param_names")
@@ -6381,6 +6399,8 @@ class BaseTrainer(ABC):
                     optimizer_state, optimizer
                 )
                 if _algorithm_change is not None:
+                    if transitioning:
+                        raise ValueError('DiT structure transition cannot change optimizer algorithm')
                     print(
                         f"{self.log_prefix} [OptConvert] {_algorithm_change} changes "
                         "the optimizer algorithm; model/global step resume, but all "
@@ -6400,6 +6420,8 @@ class BaseTrainer(ABC):
                           "moments in an 8-bit optimizer; starting fresh")
                     return False
             except Exception as _conv_err:
+                if transitioning:
+                    raise
                 print(f"{self.log_prefix} [OptConvert] conversion skipped: {_conv_err}")
 
             host_resident = optimizer_state_is_host_resident(optimizer)
@@ -6515,8 +6537,8 @@ class BaseTrainer(ABC):
             if is_cuda_oom_error(e):
                 raise_optimizer_state_load_oom(self, e, label)
             from core.training.local_refiner import active_model
-            if active_model(self) is not None:
-                raise RuntimeError("Local refiner continuation refuses an optimizer reset") from e
+            if active_model(self) is not None or transitioning:
+                raise RuntimeError("Structural continuation refuses an optimizer reset") from e
             print(f"{self.log_prefix} ERROR: Failed to restore optimizer state from {label}: {e}")
             print(f"{self.log_prefix} Continuing with fresh optimizer state")
             return False
@@ -9688,12 +9710,17 @@ class BaseTrainer(ABC):
             return False
         ema_state_file = self.output_dir / f"{self.run_name}_step_{step:06d}_ema_state.pt"
         if not ema_state_file.exists():
+            from core.rewiring.transition import model_receipt
+            if model_receipt(self) is not None:
+                raise ValueError('DiT structure transition with EMA requires its saved shadow')
             print(f"{self.log_prefix} No saved EMA state found at step {step}; "
                   f"re-initializing EMA shadow from current weights")
             return False
         try:
             saved = torch.load(ema_state_file, map_location="cpu")
             shadow = saved.get("shadow", {}) if isinstance(saved, dict) else {}
+            from core.rewiring.transition import restore_ema as restore_structure_ema, model_receipt
+            restore_structure_ema(self, shadow)
             from core.training.local_refiner import restore_ema
             restore_ema(self, shadow)
             counter = saved.get("step_counter", 0)
@@ -9711,7 +9738,8 @@ class BaseTrainer(ABC):
             return True
         except Exception as e:
             from core.training.local_refiner import active_model
-            if active_model(self) is not None or getattr(self, 'local_refiner_detached', None):
+            from core.rewiring.transition import model_receipt
+            if active_model(self) is not None or getattr(self, 'local_refiner_detached', None) or model_receipt(self) is not None:
                 raise RuntimeError("Local refiner continuation refuses an EMA reset") from e
             print(f"{self.log_prefix} WARNING: Failed to load EMA state: {e} -- "
                   f"re-initializing EMA shadow from current weights")

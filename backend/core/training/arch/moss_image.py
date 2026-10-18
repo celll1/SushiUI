@@ -72,6 +72,10 @@ class MossImageArchHandler(ArchHandler):
             if not is_full_finetune(trainer):value['partition_global_source']=trainer.transformer._moss_global_source_identity
         return value
 
+    def validate_training_runtime_recipe(self,trainer,saved,current):
+        from core.models.moss_image.structure_transition import validate_runtime_recipe
+        validate_runtime_recipe(trainer,saved,current)
+
     pixel_align=16
     timestep_convention='t0'
     velocity_sign='eps_minus_x0'

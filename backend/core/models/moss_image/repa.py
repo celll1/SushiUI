@@ -133,8 +133,12 @@ def restore(trainer, checkpoint_path):
         if _METADATA in saved:
             raise ValueError('MOSS REPA continuation cannot disable its trained projector')
         return
-    if saved.get(_METADATA) != metadata(trainer, checkpoint_path)[_METADATA]:
-        raise ValueError('MOSS REPA continuation teacher/tap/recipe/entry differs from its sidecar')
+    expected=metadata(trainer,checkpoint_path)[_METADATA]
+    if saved.get(_METADATA)!=expected:
+        from .structure_transition import source_view
+        source=source_view(trainer)
+        if source is None or saved.get(_METADATA)!=metadata(source,checkpoint_path)[_METADATA]:
+            raise ValueError('MOSS REPA continuation teacher/tap/recipe/entry differs from its sidecar')
     values = load_file(str(path))
     expected = trainer.repa_projector.state_dict()
     if values.keys() != expected.keys() or any(values[key].shape != expected[key].shape or values[key].dtype != torch.float32 or not torch.isfinite(values[key]).all() for key in expected):

@@ -129,8 +129,9 @@ def validate(config,*,depth=None,source=None):
     mode=config.get('dit_rewiring_mode',D['dit_rewiring_mode'])
     validate_topology(source)
     requested=config.get('dit_rewiring_spec')
-    spec=None if mode=='off' else source if requested is None else requested
-    if spec is None and mode=='configure':raise ValueError('MOSS partition configure requires an explicit U-Net spec')
+    flatten=config.get('dit_structure_transition',D['dit_structure_transition']) and mode=='configure' and requested is None
+    spec=None if mode=='off' or flatten else source if requested is None else requested
+    if spec is None and mode=='configure' and not flatten:raise ValueError('MOSS partition configure requires an explicit U-Net spec')
     validate_topology(spec)
     if config.get('latent_refiner',D['latent_refiner'])=='attach':
         raise ValueError('MOSS partition training does not support a local refiner')

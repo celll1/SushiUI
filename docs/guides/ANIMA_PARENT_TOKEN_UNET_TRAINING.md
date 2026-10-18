@@ -34,7 +34,9 @@ dit_rewiring_spec: null  # モデルと交換後VAEからpresetを解決
 ```
 
 旧checkpointからの変換は、新規runのbaseとして読み込む。
-resumeはcheckpointと同じtopologyを要求するので、変換時には新しいoptimizerを構築する。
+通常resumeはcheckpointと同じtopologyを要求する。
+`dit_structure_transition: true`ではND変更・U-net化・flat化を明示でき、共通DiTと名前付きoptimizer stateを移行する。
+[共通変換の仕様](../decisions/DIT_STRUCTURE_TRANSITIONS.md)を参照。
 通常resumeでは追加parameterも復元され、既存のgroup順序とoptimizer stateを引き継ぐ。
 LoRA/ControlNet等へこの構造portを適用する学習は拒否する。
 既存の他architectureのpreset・保存operatorは変更しない。

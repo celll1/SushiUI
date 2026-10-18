@@ -7660,6 +7660,7 @@ export interface TrainingRunCreateRequest {
   dit_gradient_checkpointing_blocks?: number | null;
   dit_partition_gradient_checkpointing_blocks?: number | null;
   dit_rewiring_mode?: "inherit" | "configure";
+  dit_structure_transition?: boolean;
   dit_rewiring_spec?: DiTRewiringSpec | null;
   dit_partition_training_enabled?: boolean;
   dit_partition_mode?: "fixed" | "token_threshold";

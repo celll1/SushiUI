@@ -56,11 +56,16 @@ def queue_runtime(trainer,payload):
     scope=runtime.get('rng_scope')
     if scope not in (None,'exposure-boundary-v1') or bool(scope)!=bool(getattr(trainer,'_concept_multiplier_active',False)):
         raise ValueError('Training runtime exposure RNG scope differs or is missing')
+    from core.rewiring.transition import model_receipt
+    transitioning=model_receipt(trainer) is not None
+    if not isinstance(runtime['gradients'],dict):raise ValueError('Training runtime gradients must be named tensors')
+    if transitioning and runtime['gradients']:raise ValueError('DiT structure transition cannot restore pending runtime gradients')
     recipe=getattr(getattr(trainer,'arch',None),'training_runtime_recipe',None)
     if callable(recipe) and runtime.get('recipe')!=recipe(trainer):
-        raise ValueError('Training runtime recipe differs from the saved checkpoint')
-    if not isinstance(runtime['gradients'],dict):raise ValueError('Training runtime gradients must be named tensors')
-    if 'state' in payload and not payload['state']:
+        validator=getattr(trainer.arch,'validate_training_runtime_recipe',None)
+        if not callable(validator):raise ValueError('Training runtime recipe differs from the saved checkpoint')
+        validator(trainer,runtime.get('recipe'),recipe(trainer))
+    if 'state' in payload and not payload['state'] and not transitioning:
         names=trainer._build_ema_param_name_map()
         current=[[names[id(p)] for p in group['params']] for group in trainer.optimizer.param_groups]
         if payload.get('_sushi_param_names')!=current or payload.get('_sushi_opt_class')!=type(trainer.optimizer).__name__:

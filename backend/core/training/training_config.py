@@ -517,6 +517,7 @@ def _build_train_section(
         from core.models.anima.partition_training import validate_training_options
         validate_training_options(p, method=p.get("training_method"))
     train["dit_rewiring_mode"] = mode
+    train["dit_structure_transition"] = p.get("dit_structure_transition", _TD["dit_structure_transition"])
     train["dit_rewiring_spec"] = topology
 
     train["dit_gradient_checkpointing_blocks"] = p.get(

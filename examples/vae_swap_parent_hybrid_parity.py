@@ -66,7 +66,10 @@ def main():
     graph = default_hybrid_spec(base, {'main': model.model_channels})
     assert legacy_topology(graph) == base
     native_shapes = {key: tuple(value.shape) for key, value in model.state_dict().items()}
+    refiner_enabled = getattr(model, 'latent_detail_refiner', None) is not None
     report = dict(checkpoint=args.checkpoint, companion_model=args.companion_model, alignment=alignment,
+        scope='Existing swapped checkpoint output retention; not fresh native-base swap quality',
+        latent_refiner='inherited ON' if refiner_enabled else 'OFF',
         topology=base, hybrid_topology=graph, hybrid_parameters=hybrid_parameter_counts(graph),
         model_parameter_dtypes=sorted({str(p.dtype) for p in model.parameters()}),
         prediction_modes='FP32 input/no autocast; BF16 input/autocast; identical loaded BF16 body',
@@ -149,13 +152,15 @@ def main():
     for case in PROMPTS:
         first, second = (images[f"{case['name']}_{arm}"] for arm in ('parent', 'hybrid'))
         report['generations'][case['name']]['image_exact'] = first.mode == second.mode and first.size == second.size and first.tobytes() == second.tobytes()
-    w, h, gap, header = args.width//2, args.height//2, 12, 110
+    w, h, gap, header = args.width//2, args.height//2, 12, 166
     matrix = Image.new('RGB', (2*w+3*gap, header+2*(h+42+gap)), '#171b21')
     draw = ImageDraw.Draw(matrix)
     font = ImageFont.truetype('C:/Windows/Fonts/arial.ttf', 18)
     draw.text((gap, 8), 'Anima + Qwen2.1 VAE (64ch / 16x), native diffusion state', font=font, fill='white')
     draw.text((gap, 34), 'Both: parent U-Net 2 fine / 24 coarse / 2 fine blocks, D=2048', font=font, fill='white')
-    draw.text((gap, 60), f'Euler {args.steps}, CFG 3.5 | left: before / right: SDXL-like modules at initialization', font=font, fill='white')
+    draw.text((gap, 60), f'Existing swapped checkpoint: {Path(args.checkpoint).stem}', font=font, fill='white')
+    draw.text((gap, 86), f"Latent refiner: {'inherited ON' if refiner_enabled else 'OFF'} | Output retention of this checkpoint; not fresh native-base swap quality", font=font, fill='white')
+    draw.text((gap, 112), f'Euler {args.steps}, CFG 3.5 | left: before / right: SDXL-like modules at initialization', font=font, fill='white')
     for row, case in enumerate(PROMPTS):
         for column, arm in enumerate(('parent', 'hybrid')):
             y, left = header+row*(h+42+gap), gap+column*(w+gap)

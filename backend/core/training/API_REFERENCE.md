@@ -24,15 +24,20 @@ Training requests and run YAML carry `dit_rewiring_mode` and
 `dit_rewiring_spec`. Defaults and native-layout presets come from
 `backend/api/param_defaults.py`. `inherit` follows checkpoint metadata;
 `configure` selects an explicit graph or the model preset. Resume requires the
-same topology. Supported architectures are published by
+same topology unless `dit_structure_transition: true` explicitly requests a
+full-parameter conversion. In that mode `configure` with a null spec flattens
+the layout, and `vae_swap_token_policy` selects the hidden lattice. Compatible
+named optimizer moments and shared DiT weights survive. See
+[structure transitions](../../../docs/decisions/DIT_STRUCTURE_TRANSITIONS.md).
+Supported architectures are published by
 `GET /api/v1/schema/dit-rewiring`; this list does not enable NAR training for
 YuE2 or generation-only Music 3 training. Existing per-architecture training
 method gates still apply.
 
 New Anima presets use one `[2,26)` region with nearest delta restoration and
 parent-average RoPE. Compatible leak-free full-passthrough VAE swaps additionally
-save a parent-token lift; this path requires Full FT and a fresh optimizer for
-conversion. Ordinary resume retains the exact saved topology. See
+save a parent-token lift; this path requires Full FT. Explicit structure
+conversion migrates the named optimizer state; ordinary resume retains the exact saved topology. See
 [Anima parent-token training](../../../docs/guides/ANIMA_PARENT_TOKEN_UNET_TRAINING.md).
 
 See [the residual topology contract](../../../docs/guides/DIT_REWIRING_DESIGN.md)
@@ -2178,7 +2183,7 @@ per Euler stage. See `docs/audits/MOSS_IMAGE_DIAGNOSTICS_2026_10.md`.
 
 ### MOSS native complete-coverage partitions
 
-The existing `dit_partition_*` fields apply to native MOSS image training (LoRA/Full/ReLoRA and paired/outpaint Control), including caption/Qwen scopes. The grid is packed H×W; MOSS accepts odd halo and normalizes legacy `qwen_partition_*` aliases before preflight. Non-reentrant replay preserves ordinary autograd and whole-image auxiliary losses over stitched cores. Native-grid residual/gated/hybrid U-Nets support aligned complete-coverage partitions and global summaries; parent grids, aligned codecs/refiners, depth transforms and Block Swap combinations remain refused. Native Full/LoRA/FP32 ReLoRA/Control support global summaries. Fixed four-region plans require at least two packed tokens on each axis. Full-frame previews stay native. See the [CPU acceptance boundary](../../../docs/audits/MOSS_IMAGE_PARTITION_TRAINING_2026_10.md).
+The existing `dit_partition_*` fields apply to native MOSS image training (LoRA/Full/ReLoRA and paired/outpaint Control), including caption/Qwen scopes. The grid is packed H×W; MOSS accepts odd halo and normalizes legacy `qwen_partition_*` aliases before preflight. Non-reentrant replay preserves ordinary autograd and whole-image auxiliary losses over stitched cores. Native-grid residual/gated/hybrid U-Nets support aligned complete-coverage partitions and global summaries; equipped spatial parent grids and calibrated target-native codecs are supported, while local refiners, depth transforms and Block Swap combinations remain refused. Native Full/LoRA/FP32 ReLoRA/Control support global summaries. Fixed four-region plans require at least two packed tokens on each axis. Full-frame previews stay native. See the [CPU acceptance boundary](../../../docs/audits/MOSS_IMAGE_PARTITION_TRAINING_2026_10.md).
 
 
 MOSS supports `qwen_cfg_null_sigma_schedule=true` for active stochastic guidance and a positive aligned CFG-null rate. A shared per-image/sigma draw chooses guided loss with `p(sigma)`; ordinary native-null MSE receives probability `(1-p)*cfg_uncond_drop_rate`. MNT>1 requires `cfg_uncond_drop_per_mnt=true`. Frozen and trainable Qwen conditioning follows the selected label at MNT=1 and MNT>1; runtime/companion recipes bind the settings. See `docs/audits/MOSS_IMAGE_SIGMA_NULL_2026_10.md`.
@@ -2199,3 +2204,10 @@ Native Control also owns global summaries with partition training enabled; train
 MOSS native-codec residual/gated/hybrid U-Net partitions support all four training methods and source-bound global summaries. Core origins/extents and halo windows align to cumulative region downsampling; halo rounds outward. Coarse RoPE uses full coarse-canvas coordinates. REPA assembles the tapped physical grid, including coarse taps. `moss-partition-unet-v1` binds topology/alignment in runtime and exact ReLoRA companion recipes; native unequipped recipes remain v1. Fixed splits need at least two aligned cells along the selected axis (both axes for four-way); threshold mode falls back to a full-frame step when the aligned grid is too small. Equipped spatial parent grids and calibrated target-native codecs are supported. Codec inputs and estimated noise use the full external canvas; summaries use aligned full-canvas K/V. Adapter/Control payloads bind the original serialized alignment before runtime dtype conversion. Control crops use the actual external pixel stride. Local refiners, depth transforms and Block Swap remain refused. See `docs/audits/MOSS_IMAGE_UNET_PARTITION_2026_10.md`, `docs/audits/MOSS_IMAGE_PARENT_PARTITION_2026_10.md` and `docs/audits/MOSS_IMAGE_CODEC_PARTITION_2026_10.md`.
 
 Hybrid partition halo uses the shared convolution/interpolation context radius before outward alignment. Runtime/companion recipes bind the resolved halo policy, and receipts expose requested/resolved values. Default U-Net presets can resolve from the selected model header without an explicit spec.
+
+MOSS Full structure transitions support native and calibrated-codec checkpoints.
+The raw codec channels/compression and calibrated coefficients remain fixed;
+source runtime and REPA recipes are checked apart from the explicit topology
+change. Pending gradients, partial accumulation and unverifiable optimizer
+algorithms are refused. See the
+[MOSS transition audit](../../../docs/audits/MOSS_IMAGE_STRUCTURE_TRANSITION_2026_10.md).

@@ -43,6 +43,9 @@ def queue_runtime(trainer, payload):
     trainer._ming_pending_runtime = runtime
     if not isinstance(runtime,dict) or type(runtime.get("schema_version")) is not int or runtime.get("schema_version") != 1:
         raise ValueError("Unsupported Ming training runtime schema")
+    from core.rewiring.transition import model_receipt
+    if model_receipt(trainer) is not None and runtime.get('gradients'):
+        raise ValueError('DiT structure transition requires a Ming optimizer boundary without pending gradients')
     if "state" in payload and not payload["state"]:
         optimizer = trainer.optimizer
         names = trainer._build_ema_param_name_map()

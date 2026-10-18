@@ -373,13 +373,13 @@ def configure_training_topology(model, config, *, resuming=False, pending_adapte
     model_topology_metadata(model)
     existing = getattr(model, "_residual_unet_spec", None)
     declared = config.get("dit_rewiring_spec", TRAINING_DEFAULTS["dit_rewiring_spec"])
-    needs_identity = config.get("dit_rewiring_mode") == "configure" or existing is not None or declared is not None or (
+    needs_identity = config.get('dit_structure_transition') is True or config.get("dit_rewiring_mode") == "configure" or existing is not None or declared is not None or (
         resume_spec is not NO_RESUME_SPEC and resume_spec is not None)
     native = {}
     if needs_identity:
         from .loader import _serializable_sensenova_config
         native = _serializable_sensenova_config(model.config)
-    view = SimpleNamespace(config=native, _residual_unet_spec=existing)
+    view = SimpleNamespace(config=native, _residual_unet_spec=existing, _transition_model=model)
     staged = dict(config)
     resolved = resolve_training_topology(view, staged, "sensenova", validate_topology_identity,
         lambda owner, spec: None, default_topology, resuming=resuming, pending_adapter_resume=pending_adapter_resume,
@@ -389,7 +389,8 @@ def configure_training_topology(model, config, *, resuming=False, pending_adapte
     if resolved is not None and int(config.get("batch_size", TRAINING_DEFAULTS["batch_size"])) != 1:
         raise ValueError("SenseNova residual training currently requires batch_size 1")
     if install:
-        restore_topology(model, resolved)
+        from core.rewiring.transition import restore_training_topology
+        restore_training_topology(model, config, 'sensenova', resolved, native)
         config["dit_rewiring_mode"] = config.get("dit_rewiring_mode", TRAINING_DEFAULTS["dit_rewiring_mode"])
         config["dit_rewiring_spec"] = resolved
     return resolved

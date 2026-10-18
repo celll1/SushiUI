@@ -381,3 +381,17 @@ test('MOSS U-Net partitions explain aligned cores and equipped parent grids',()=
  assert.ok(form.includes('New codec swaps require Full training; LoRA/ReLoRA/Control inherit a calibrated source.'));
  assert.ok(form.includes('Local refiners remain unavailable.'));
 });
+
+
+test('MOSS Full structure transitions retain explicit flattening through presets and requests',()=>{
+ const values={dit_structure_transition:true,dit_rewiring_mode:'configure',dit_rewiring_spec:null};
+ for(const convert of [params.presetConfigToParams,params.passThroughParams]){
+  const restored=convert(values);
+  for(const [key,value] of Object.entries(values)) assert.equal(restored[key],value);
+ }
+ const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+ const editor=fs.readFileSync(path.join(root,'src/components/training/DiTRewiringEditor.tsx'),'utf8');
+ assert.ok(form.includes("onTransition={trainingMethod === 'full_finetune'"));
+ assert.ok(form.includes('dit_structure_transition: undefined, resume_from_checkpoint: null'));
+ assert.ok(editor.includes('transition === true'));
+});

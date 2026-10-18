@@ -6588,6 +6588,29 @@ paths:
                   dit_partition_global_rank: 64
                   dit_partition_global_tokens: 16
                   sample_every: 0
+              moss_structure_transition_full:
+                summary: MOSS Full checkpoint flattening (replace resume path; retain source run options)
+                value:
+                  training_method: full_finetune
+                  base_model_path: <PRIVATE_PATH>
+                  resume_from_checkpoint: <PRIVATE_PATH>
+                  run_name: moss-transition-full
+                  dataset_configs: [{dataset_id: 1}]
+                  total_steps: 2000
+                  train_unet: true
+                  train_text_encoder: false
+                  full_finetune_dequantize_int8_base: true
+                  weight_dtype: bf16
+                  training_dtype: bf16
+                  vae_dtype: fp32
+                  mixed_precision: false
+                  gradient_checkpointing: true
+                  bundle_vae: true
+                  dit_structure_transition: true
+                  vae_swap_token_policy: target_native
+                  dit_rewiring_mode: configure
+                  dit_rewiring_spec: null
+                  sample_every: 0
               moss_partition_global_full:
                 summary: MOSS native Full partition training with restored full-canvas global summaries
                 value:
@@ -27994,6 +28017,20 @@ components:
             Optional checkpointed-block count during complete-coverage DiT
             partition forwards. Null inherits the resolved full-frame count.
             Ming resolves the actual checkpoint depth and restores its full-frame count after each partition call.
+        dit_structure_transition:
+          type: boolean
+          default: false
+          example: true
+          description: >-
+            Explicit full-parameter checkpoint conversion at a saved optimizer boundary.
+            Keeps native DiT width and codec state geometry, changes the hidden token policy
+            and topology, and restores compatible named optimizer moments. With configure,
+            a null spec means flat execution (parent IO remains for preserve_nd).
+            MOSS-Image supports native and calibrated-codec Full checkpoints, retaining
+            codec coefficients and the original 16-pixel token stride. Saved runtime and
+            REPA recipes must match the source configuration apart from the requested
+            topology; pending gradients and unverifiable optimizer algorithms are refused.
+            Learned removed branches cannot generally be collapsed without an output difference.
         dit_rewiring_mode:
           type: string
           enum: [inherit, configure]
@@ -28005,7 +28042,8 @@ components:
             SenseNova residual training requires batch_size 1. Resume requires the same topology.
             New Anima presets use one nearest-delta region and parent-average RoPE.
             Compatible full-passthrough swaps additionally lift parent tokens to preserve original token density;
-            this structural path currently requires full_finetune and a fresh optimizer on conversion.
+            this structural path requires full_finetune. Explicit dit_structure_transition
+            retains compatible named optimizer moments during a checkpoint conversion.
             Incompatible with token/block skipping and positive stochastic block dropout.
             Ming-Image 0.1 supports combined partition/global-adapter training;
             feature compatibility is validated against the detected base architecture.
@@ -28017,6 +28055,7 @@ components:
           example: null
           description: >-
             Canonical topology. Null with configure resolves the architecture preset
+            unless dit_structure_transition is true, when it requests flat execution.
             (Qwen 32 blocks: two stages, four deepest blocks; Flux2 5 double/20 single:
             full-resolution double stream and two stages with four deepest single blocks). With inherit an explicit
             spec asserts the required checkpoint topology instead of replacing it.
@@ -30362,7 +30401,7 @@ components:
           enum: ['off', inherit, attach, detach]
           default: 'off'
           example: attach
-          description: Off (the default) or detach removes the optional branch, including its saved weights, EMA and optimizer moments. Inherit explicitly retains an equipped artifact; attach adds a branch. Removal during continuation requires an optimizer boundary. Attach supports Anima Full FT and floating MOSS Full FT, including restored-grid U-Net and leak-free target-native image codec swaps. MOSS requires bundle_vae=true; codec/topology are bound to the saved refiner. MOSS supports NAG generation/previews and pixel REPA with joint/base_only training; REPA with refiner_only is refused because its feature tap cannot train the refiner. Legacy source-grid views, quantized execution, block swap, routing and reuse caches remain refused.
+          description: Off (the default) or detach removes the optional branch, including its saved weights, EMA and optimizer moments. Inherit explicitly retains an equipped artifact; attach adds a branch. Removal during continuation requires an optimizer boundary. Attach supports Anima Full FT and floating MOSS Full FT, including restored-grid U-Net and leak-free target-native image codec swaps. MOSS requires bundle_vae=true; codec/topology are bound to the saved refiner. MOSS supports NAG generation/previews and pixel REPA with joint/base_only training; REPA with refiner_only is refused because its feature tap cannot train the refiner. Legacy source-grid views, quantized execution, block swap, routing and reuse caches remain refused. Anima full-grid residual/hybrid U-Nets retain their outer feature grid; legacy partitioned generation remains unsupported.
         latent_refiner_profile:
           type: string
           enum: ['', image_p2_l4, image_p2_k128_l4, image_p2_k256_l4]

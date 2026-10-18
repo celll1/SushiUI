@@ -65,7 +65,8 @@ def model_topology_metadata(model):
     from core.rewiring.spec import checkpoint_metadata
     spec=getattr(model,'_residual_unet_spec',None)
     from core.rewiring.provenance import model_metadata
-    return {} if spec is None else {**checkpoint_metadata(validate_topology_identity(spec,model)),**model_metadata(model)}
+    metadata={} if spec is None else checkpoint_metadata(validate_topology_identity(spec,model))
+    return dict(metadata,**model_metadata(model))
 
 
 def default_topology(config):

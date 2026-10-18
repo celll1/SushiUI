@@ -46,9 +46,9 @@ def preflight_config(config, model_path, *, method):
     from core.models.components.local_refiner import RefinerSpec
     validate_options(dict(config, training_method=method))
     from core.models.anima.residual_unet import preflight_artifact
-    from core.models.anima.local_refiner import make_spec
+    from core.models.anima.local_refiner import make_spec, supports_outer_grid
     topology, native, alignment = preflight_artifact(str(path), include_alignment=True)
-    if topology is not None and not (topology.get('token_lift') or topology.get('preserve_output')):
+    if not supports_outer_grid(topology):
         raise ValueError("Local refiner requires native execution")
     saved_spec = RefinerSpec.from_dict(manifest["entries"][0]["spec"]) if manifest else None
     selected_profile, selected_width = resolve_profile(profile, width, saved=saved_spec)
@@ -212,6 +212,9 @@ def prepare_optimizer_states(trainer, optimizers, states, parked=None):
             for name, parameter_id in zip(group_names, group["params"]):
                 record = records.get(name)
                 if record is None:
+                    from core.rewiring.transition import model_receipt, branch_name
+                    if model_receipt(trainer) is not None and branch_name(name):
+                        continue
                     if "latent_detail_refiner." not in name or not getattr(trainer, "local_refiner_newly_attached", False):
                         raise ValueError(f"Existing optimizer parameter is missing its named record: {name}")
                     continue

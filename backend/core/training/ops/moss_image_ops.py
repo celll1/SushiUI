@@ -157,7 +157,7 @@ def load_components(trainer):
     model._training_gradient_checkpointing_blocks=checkpoint_block_count(trainer.config,len(model.layers))
     trainer.moss_full_dequantized_from_int8=bool(getattr(components['transformer'],'_moss_full_dequantized_from_int8',False))
     from core.training.vae_swap import resolve_vae_swap_source
-    if getattr(trainer,'trains_base_weights',False) and (resolve_vae_swap_source(trainer.config) or (trainer.config.get('dit_rewiring_spec') or {}).get('parent_grid') or trainer.config.get('latent_refiner')=='attach') and trainer.config.get('full_finetune_dequantize_int8_base'):
+    if getattr(trainer,'trains_base_weights',False) and (resolve_vae_swap_source(trainer.config) or trainer.config.get('dit_structure_transition',TRAINING_DEFAULTS['dit_structure_transition']) or (trainer.config.get('dit_rewiring_spec') or {}).get('parent_grid') or trainer.config.get('latent_refiner')=='attach') and trainer.config.get('full_finetune_dequantize_int8_base'):
         from core.models.common.convrot_int8_linear import materialize_convrot_linears
         trainer.moss_full_dequantized_from_int8=bool(materialize_convrot_linears(components['transformer'],trainer.weight_dtype)) or trainer.moss_full_dequantized_from_int8
     for name in ('transformer','text_encoder','tokenizer','vae','scheduler'):setattr(trainer,name,components[name])

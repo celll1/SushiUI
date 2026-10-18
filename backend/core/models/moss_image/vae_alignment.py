@@ -124,7 +124,8 @@ def restore_run_topology_config(trainer):
     from core.rewiring.spec import digest,rebase_spec
     from core.rewiring.parent_grid import configure_swap
     model=trainer.transformer;pair=getattr(model,'vae_latent_bridge',None)
-    if pair is None:return
+    from core.rewiring.transition import requested as transitioning
+    if pair is None or transitioning(trainer.config):return
     requested=trainer.config.get('dit_rewiring_spec')
     current=native_config(model)
     if requested is not None and requested['base_config_sha256']!=digest(current):

@@ -99,11 +99,16 @@ LR因子の初期比較候補は1。optimizer/EMA/parked state/GAS等の契約�
 | [anima_pipeline_ops.py](../../backend/core/models/anima/anima_pipeline_ops.py) | 各solver評価とCFG両側を同じforwardへ接続 |
 
 通常Full FT、定期sample、txt2img/img2img/inpaintを一致検証する。
-分割学習、U-Net/hybrid rewiring、TREAD、BlockSkip/dropout、FBCache、Spectrum、NAG、
+分割学習、TREAD、BlockSkip/dropout、FBCache、Spectrum、NAG、
 reference-style、LoRA/ReLoRA/ControlNet、外部adapter、compile、量子化本体は最初のprofileでは拒否する。
 学習partition設定は全予定bucketでfull-grid fallbackを保証できる場合だけ受理する。
+Anima単一main streamのresidual/hybrid U-Netは、最終headより前に外側の格子へ戻すため、
+全体キャンバス実行でrefinerを継承できる。parent-grid変換は対象外とする。
+旧swapを直接poolするU-Netでも外側のH・q_base・x_tは対応するが、
+縮小による本体の出力差をrefinerが補償する保証はない。
 生成は`anima_partition`でnative本体を分割できる。CFG各側のq/Hをcore単位で組み立て、
 共通枝のhalo付き分割を一度適用する。noise推定は両境界ともfull x_t推定の切出しを使う。
+この分割生成の受理範囲は従来どおりであり、legacy U-Netの分割生成は受理しない。
 詳細は[共通execution契約](LOCAL_LATENT_REFINER_DESIGN.md#8-capabilityと非対応経路)と
 [検証記録](../audits/LOCAL_LATENT_REFINER_IMPLEMENTATION.md)を参照する。
 他architectureの共通core利用を、このAnima固有の拒否一覧で制限しない。

@@ -3029,6 +3029,7 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     "dit_gradient_checkpointing_blocks": None,
     "dit_partition_gradient_checkpointing_blocks": None,
     "dit_rewiring_mode": "inherit",
+    "dit_structure_transition": False,
     "dit_rewiring_spec": None,
     "dit_partition_training_enabled": False,
     "dit_partition_mode": "token_threshold",

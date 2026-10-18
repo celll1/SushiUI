@@ -32,6 +32,8 @@ def preflight_training(config,*,method):
     method='full_finetune' if method=='full' else method
     from .convrot_training import settings
     convrot_mode,_,_=settings(config,method)
+    from .optimizer_groups import validate as validate_groups
+    groups=validate_groups(config)
     from .partition_offload import policy as partition_policy
     stream_policy=partition_policy(config,method)
     from core.rewiring.transition import validate as validate_transition
@@ -104,7 +106,7 @@ def preflight_training(config,*,method):
         from .control_conditions import validate
         validate(config)
     if method=='relora':
-        if not stream_policy and config.get('blocks_to_swap',D['blocks_to_swap']) and source is not None and (source['method']=='hybrid_unet_ssdit' or source.get('preserve_output')):
+        if not stream_policy and not groups and config.get('blocks_to_swap',D['blocks_to_swap']) and source is not None and (source['method']=='hybrid_unet_ssdit' or source.get('preserve_output')):
             raise ValueError('MOSS structural ReLoRA requires resident blocks')
         if config.get('training_dtype') not in (None,'fp32'):
             raise ValueError('MOSS ReLoRA acceptance requires training_dtype=fp32')
@@ -155,8 +157,6 @@ def preflight_training(config,*,method):
             from pathlib import Path
             from .model import _package_files
             validate_depth(config,_package_files(Path(path))[1]['num_layers'])
-    for key in ('num_optimizer_groups',):
-        if config.get(key,0):raise ValueError(f'MOSS training does not implement {key}')
     blocks=config.get('blocks_to_swap',D['blocks_to_swap'])
     if type(blocks) is not int or blocks<0:raise ValueError('MOSS blocks_to_swap must be a nonnegative integer')
     if blocks:
@@ -167,7 +167,7 @@ def preflight_training(config,*,method):
             raise ValueError('MOSS frozen block swap requires LoRA or Control ownership')
         if not frozen and not stream_policy and config.get('use_ema',D['use_ema']):raise ValueError('MOSS mutable block swap does not support EMA')
         if not frozen and not stream_policy and config.get('gradient_accumulation_steps',D['gradient_accumulation_steps'])!=1:raise ValueError('MOSS mutable block swap requires GAS1')
-        if not frozen and not stream_policy and config.get('optimizer',D['optimizer']) not in ('adafactor','adamw8bit','adamw8bit_ringbuffer','lion8bit_ringbuffer'):
+        if not frozen and not stream_policy and not groups and config.get('optimizer',D['optimizer']) not in ('adafactor','adamw8bit','adamw8bit_ringbuffer','lion8bit_ringbuffer'):
             raise ValueError('MOSS mutable block swap requires a fused-backward optimizer')
         if stream_policy=='host-gradients' and config.get('optimizer',D['optimizer']) not in ('adamw','adafactor'):
             raise ValueError('MOSS host-gradient block swap requires CPU-compatible AdamW or Adafactor')
@@ -294,11 +294,14 @@ def preflight_trainer(trainer,**overrides):
     def dtype(value):
         return {'float32':'fp32','float16':'fp16','bfloat16':'bf16'}.get(str(value).removeprefix('torch.'),str(value))
     method=trainer_method(trainer)
+    groups=getattr(trainer,'num_optimizer_groups',trainer.config.get('num_optimizer_groups',D['num_optimizer_groups']))
+    if 'num_optimizer_groups' in trainer.config and trainer.config['num_optimizer_groups']!=groups:
+        raise ValueError('MOSS num_optimizer_groups differs between constructor and train_config')
     values=dict(trainer.config,train_unet=trainer.train_unet,train_text_encoder=trainer.train_text_encoder,
         adapter_algorithm=getattr(trainer,'adapter_algorithm',trainer.config.get('adapter_algorithm',D['adapter_algorithm'])),
         adapter_config=getattr(trainer,'adapter_config',trainer.config.get('adapter_config',D['adapter_config'])),
         weight_decompose=getattr(trainer,'weight_decompose',trainer.config.get('weight_decompose',D['weight_decompose'])),
-        attention_backend=trainer.attention_backend,blocks_to_swap=trainer.blocks_to_swap,
+        attention_backend=trainer.attention_backend,blocks_to_swap=trainer.blocks_to_swap,num_optimizer_groups=groups,
         gradient_checkpointing=trainer.gradient_checkpointing,
         model_path=trainer.model_path,weight_dtype=dtype(trainer.weight_dtype),training_dtype=dtype(trainer.training_dtype),
         lora_dtype=dtype(getattr(trainer,'lora_dtype',D['lora_dtype'])),mixed_precision=trainer.mixed_precision)
@@ -307,6 +310,7 @@ def preflight_trainer(trainer,**overrides):
             'condition_cache_mode','condition_preprocessors')})
         values.update({key:getattr(trainer,key,values.get(key,D[key])) for key in D if key.startswith('outpaint_')})
     preflight_training(dict(values,**overrides),method=method)
+    trainer.config['num_optimizer_groups']=groups
     from .partition_offload import policy
     if policy(values,method):trainer.config['_moss_partition_streaming_method']=method
     else:trainer.config.pop('_moss_partition_streaming_method',None)

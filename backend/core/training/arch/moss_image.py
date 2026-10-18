@@ -25,6 +25,9 @@ class MossImageArchHandler(ArchHandler):
         from api.param_defaults import TRAINING_DEFAULTS as defaults
         config=getattr(trainer,'config',{})
         value=recipe(config)
+        from core.models.moss_image.optimizer_groups import recipe as group_recipe
+        grouped=group_recipe(trainer)
+        if grouped is not None:value=dict(value or {},optimizer_groups=grouped)
         from core.models.moss_image.training_compile import recipe as compile_recipe
         compiled=compile_recipe(config)
         if compiled is not None:value=dict(value or {},block_compile=compiled)

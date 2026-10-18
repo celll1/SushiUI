@@ -10,6 +10,7 @@ def policy(config,method=None):
     from .partition import value
     from api.param_defaults import TRAINING_DEFAULTS as D
     if not config.get('blocks_to_swap',D['blocks_to_swap']) or config.get('block_swap_h2d_only',D['block_swap_h2d_only']):return None
+    if config.get('num_optimizer_groups',D['num_optimizer_groups']):return None
     conventional=(value(config,'training_enabled') or config.get('optimizer',D['optimizer'])=='adamw'
         or config.get('gradient_accumulation_steps',D['gradient_accumulation_steps'])!=1
         or config.get('use_ema',D['use_ema']) or config.get('latent_refiner',D['latent_refiner']) not in ('off','detach')
@@ -36,7 +37,7 @@ def preload_conventional_swap(trainer):
     from .discovery import is_moss_artifact
     if not is_moss_artifact(trainer.model_path):return False
     from api.param_defaults import TRAINING_DEFAULTS as D
-    config=dict(trainer.config,blocks_to_swap=trainer.blocks_to_swap)
+    config=dict(trainer.config,blocks_to_swap=trainer.blocks_to_swap,num_optimizer_groups=trainer.num_optimizer_groups)
     method=trainer_method(trainer)
     return bool(policy(config,method) or config.get('block_swap_h2d_only',D['block_swap_h2d_only']) and method in ('lora','controlnet'))
 

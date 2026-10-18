@@ -196,6 +196,7 @@ def create_optimizer_groups(
     weight_decay: float = 0.01,
     betas: tuple = (0.9, 0.999),
     eps: float = 1e-8,
+    preserve_param_groups: bool = False,
     **kwargs
 ) -> List[Optimizer]:
     """
@@ -214,6 +215,7 @@ def create_optimizer_groups(
     Returns:
         List of optimizer instances
     """
+    source_groups = list(params) if preserve_param_groups else None
     # Flatten parameters if nested
     flat_params = []
     for p in params:
@@ -238,6 +240,10 @@ def create_optimizer_groups(
 
         if not group_params:
             break
+        if source_groups is not None:
+            ids={id(p) for p in group_params}
+            group_params=[dict(group,params=[p for p in group['params'] if id(p) in ids]) for group in source_groups
+                if any(id(p) in ids for p in group['params'])]
 
         from ..optimizer_factory import OptimizerFactory
         optimizer = OptimizerFactory.create_optimizer(

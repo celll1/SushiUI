@@ -522,7 +522,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const lowRankTraining = adapterTraining || trainingMethod === "relora";
   const lowRankRequest = lowRankTraining || controlTextRecipe;
   const blockSwapLayerCount = (senseNovaBlockSwap || isMossImageModel) ? 42 : 30;
-  const numOptimizerGroups = params.num_optimizer_groups ?? 0;
+  const numOptimizerGroups = Number(params.num_optimizer_groups ?? trainingDefaults?.num_optimizer_groups);
 
   // Per-bucket activation offload dispatcher
   const activationDispatchEnable = params.activation_dispatch_enable ?? false;
@@ -7706,7 +7706,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             )}
 
             {/* Fused Optimizer Groups */}
-            {!fusedGroupsUnsupported && blocksToSwap > 0 && (
+            {!fusedGroupsUnsupported && (blocksToSwap > 0 || (isMossImageModel && numOptimizerGroups > 0)) && (
               <div>
                 <label htmlFor="num-optimizer-groups" className="block text-xs text-gray-300 mb-1">
                   Fused Optimizer Groups (0 to disable, recommended 4-10)
@@ -7714,7 +7714,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <input
                   type="number"
                   id="num-optimizer-groups"
-                  value={numOptimizerGroups}
+                  value={Number.isFinite(numOptimizerGroups) ? numOptimizerGroups : ""}
                   onChange={(e) => updateParam("num_optimizer_groups", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("num_optimizer_groups", 0); }}
                   min={0}
                   max={20}
@@ -7722,8 +7722,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs"
                 />
                 <p className="text-xs text-gray-500 mt-1">
-                  Divides parameters into N groups with separate optimizers. Updates each group immediately after gradients are computed. Works with ANY optimizer (AdamW, AdamW8bit, Lion8bit, etc.). Set to 0 to use Fused Backward Pass (Adafactor only).
+                  {isMossImageModel
+                    ? "MOSS groups follow mutable joint-block boundaries, preserving caption/Qwen rates and schedules. Use AdamW/Adafactor, GAS1 and no EMA. Frozen swap, partitions, depth and compile are incompatible. Every MNT backward updates weights; global norm clipping is unavailable. The server checks required ring capacity; effective group count may be smaller."
+                    : "Divides parameters into N groups with separate optimizers. Updates each group immediately after gradients are computed. Works with ANY optimizer (AdamW, AdamW8bit, Lion8bit, etc.). Set to 0 to use Fused Backward Pass (Adafactor only)."}
                 </p>
+                {isMossImageModel && numOptimizerGroups > 0 && <button type="button" onClick={() => updateParam("num_optimizer_groups", 0)} className="text-xs underline">Disable optimizer groups</button>}
               </div>
             )}
           </div>
@@ -7731,7 +7734,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
           <div className="text-xs text-gray-500 space-y-1">
             <p><strong>Block Swap:</strong> Offloads transformer blocks to CPU during training, reducing VRAM usage. Only active during forward and backward passes.</p>
             <p><strong>Pinned Memory:</strong> Uses CUDA pinned memory for faster transfer between CPU and GPU. Recommended if you have sufficient system RAM.</p>
-            <p><strong>Fused Optimizer Groups:</strong> Enables ANY optimizer to work with Block Swap by dividing parameters into groups. Recommended: 4-10 groups for large models.</p>
+            <p><strong>Fused Optimizer Groups:</strong> {isMossImageModel ? "MOSS uses AdamW/Adafactor and checks ring capacity for each group. More groups can reduce the number of slots required." : "Enables ANY optimizer to work with Block Swap by dividing parameters into groups. Recommended: 4-10 groups for large models."}</p>
             <p className="text-blue-500"><strong>Optimizer Compatibility:</strong> If "Fused Optimizer Groups" is 0, only Adafactor works with Block Swap (uses per-parameter updates). If Fused Optimizer Groups &gt; 0, ANY optimizer works (AdamW, AdamW8bit, Lion8bit, etc.).</p>
             <p className="text-yellow-500"><strong>Note:</strong> Only supported for Full Fine-tuning (not LoRA). Training speed may decrease with higher block swap counts. Requires PyTorch 2.1+ for fused backward/optimizer.</p>
           </div>

@@ -6639,6 +6639,28 @@ paths:
                   blockskip_front: 6
                   blockskip_back: 6
                   sample_every: 0
+              moss_optimizer_groups:
+                summary: MOSS mutable Block Swap with component-preserving optimizer partitions
+                value:
+                  training_method: lora
+                  base_model_path: <PRIVATE_PATH>
+                  run_name: moss-optimizer-groups
+                  dataset_configs: [{dataset_id: 1}]
+                  total_steps: 1000
+                  optimizer: adamw
+                  weight_dtype: bf16
+                  training_dtype: bf16
+                  lora_dtype: fp32
+                  mixed_precision: false
+                  gradient_checkpointing: true
+                  blocks_to_swap: 16
+                  block_swap_ring_size: 2
+                  block_swap_h2d_only: false
+                  num_optimizer_groups: 9
+                  gradient_accumulation_steps: 1
+                  use_ema: false
+                  max_grad_norm: 0
+                  sample_every: 0
               moss_compile_full:
                 summary: MOSS resident Full with block compilation and eager topology orchestration
                 value:
@@ -30361,6 +30383,16 @@ components:
         num_optimizer_groups:
           type: 'integer'
           default: 0
+          minimum: 0
+          description: |
+            Fused optimizer partitions for mutable training Block Swap. MOSS
+            preserves original component learning rates, hyperparameters and
+            schedules across partitions. MOSS requires positive Block Swap,
+            GAS1, no EMA, and native AdamW/Adafactor; frozen H2D-only swap,
+            partitions, depth transforms and torch.compile are incompatible.
+            Every MNT backward applies an update; this differs from one update
+            over the averaged MNT loss. Saved runtime recipes bind the grouping.
+            CPU transfer-stub acceptance does not establish GPU memory or speed.
         multi_noise_timesteps:
           type: 'integer'
           default: 1

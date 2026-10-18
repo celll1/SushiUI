@@ -3559,3 +3559,8 @@ The three existing `qwen_convrot_*` fields also configure MOSS LoRA. `auto` pres
 ### MOSS block compilation
 
 Existing `torch_compile`/`torch_compile_dynamic` configure resident Full training. Native caption and joint block forwards compile in place; root U-Net/partition/REPA/checkpoint orchestration stays eager and Qwen remains eager. Modes and dynamic-shape policy are saved in the exact-continuation recipe. Setup/forward compiler failures fall back per block, preserving checkpoint early-stop control flow; backward errors propagate. Adapter methods and Block Swap refuse explicit compilation. CPU AOT graph/gradient and lifecycle acceptance is separate from pending Inductor/CUDA speed/VRAM/quality. See `docs/audits/MOSS_IMAGE_COMPILE_2026_10.md`.
+
+
+### MOSS optimizer groups
+
+`num_optimizer_groups` now selects component-preserving fused optimizers with mutable Block Swap. Bins follow physical joint-block boundaries, with caption/Qwen/resident parameters outside the streamed bins. The requested count is an upper bound; the live layout checks the maximum simultaneously held blocks against ring capacity. Native AdamW/Adafactor, GAS1 and no EMA are required. Every MNT backward updates weights; global-norm clipping is unavailable. Per-component rates, hyperparameters, schedules and layer decay survive splitting. All optimizer states and group layout participate in continuation; ReLoRA full-reset empty states require an explicit merge/step/class/name marker. Normal completion and early failures remove hooks. Frozen swap, partitions, depth transforms and compile remain refused. CPU transfer-stub acceptance is separate from GPU memory/speed/quality. See `docs/audits/MOSS_IMAGE_OPTIMIZER_GROUPS_2026_10.md`.

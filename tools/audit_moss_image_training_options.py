@@ -27,6 +27,8 @@ VERIFIED={'dit_gradient_checkpointing_blocks','moss_image_max_sequence_length','
 
 
 def classify(key):
+    if key=='num_optimizer_groups':
+        return 'conditional_optimizer_groups','Mutable Block Swap with native AdamW/Adafactor, GAS1 and no EMA. Physical joint-block bins and separate outside parameters preserve component rates/hyperparameters/schedules and depth decay; required live ring capacity is checked. Every MNT backward updates weights. All four methods, native/packed sources, residual/parent/GPU-storage hybrid, all optimizer moments and strict grouping continuation are CPU tested with transfer stubs. ReLoRA full-reset empty states need a strict merge/ownership marker. Frozen swap, partition/depth/compile combinations refuse. GPU memory/speed/quality pending; see MOSS_IMAGE_OPTIMIZER_GROUPS_2026_10.md.'
     if key.startswith('torch_compile'):
         return 'conditional_compile','Resident Full only: native caption/joint forwards compile in place while root topology/partition orchestration remains eager. Mode and dynamic policy bind exact continuation. Per-block forward compiler fallback preserves checkpoint early-stop; backward failures propagate. Real CPU AOT graph/gradient and training acceptance is separate from pending Inductor/CUDA speed/memory/quality. Adapter methods and Block Swap refuse. See MOSS_IMAGE_COMPILE_2026_10.md.'
     if key.startswith('qwen_convrot_'):

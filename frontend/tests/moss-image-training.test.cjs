@@ -615,3 +615,29 @@ test('Compile dynamic defaults preserve explicit Auto overrides',()=>{
   assert.equal(module.exports,expected);
  }
 });
+
+test('MOSS optimizer partitions preserve request fields and schema defaults',()=>{
+ const input={num_optimizer_groups:3,blocks_to_swap:3,block_swap_ring_size:2,optimizer:'adamw',gradient_accumulation_steps:1,use_ema:false};
+ for(const convert of [params.presetConfigToParams,params.passThroughParams]){
+  const output=convert(input);for(const [key,value] of Object.entries(input))assert.equal(output[key],value);
+ }
+ const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+ const start=form.indexOf('const numOptimizerGroups =');const end=form.indexOf(';',start)+1;
+ const compiled=form.slice(start,end)+';module.exports=numOptimizerGroups;';
+ for(const [input,wanted] of [[{},4],[{num_optimizer_groups:0},0],[{num_optimizer_groups:3},3]]){
+  const module={exports:{}};vm.runInNewContext(compiled,{module,params:input,trainingDefaults:{num_optimizer_groups:4}});assert.equal(module.exports,wanted);
+ }
+ assert.ok(form.includes('preserving caption/Qwen rates and schedules'));
+ assert.ok(form.includes('Every MNT backward updates weights'));
+});
+
+test('MOSS stale optimizer groups can be disabled after Block Swap is cleared',()=>{
+ const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+ const condition=form.match(/\{(!fusedGroupsUnsupported && \(blocksToSwap > 0 \|\| \(isMossImageModel && numOptimizerGroups > 0\)\)) && \(/)[1];
+ const show=(blocksToSwap,numOptimizerGroups,isMossImageModel=true)=>vm.runInNewContext(condition,
+  {blocksToSwap,numOptimizerGroups,isMossImageModel,fusedGroupsUnsupported:false});
+ assert.equal(show(0,3),true);assert.equal(show(0,0),false);assert.equal(show(0,3,false),false);assert.equal(show(3,0),true);
+ assert.ok(form.includes('updateParam("num_optimizer_groups", 0)} className="text-xs underline">Disable optimizer groups'));
+ const syntax=ts.transpileModule(form,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2021},reportDiagnostics:true});
+ assert.deepEqual((syntax.diagnostics||[]).filter(item=>item.category===ts.DiagnosticCategory.Error),[]);
+});

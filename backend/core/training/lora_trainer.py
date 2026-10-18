@@ -202,6 +202,8 @@ class LoRATrainer(BaseTrainer):
             return super().train(*args, **kwargs)
         finally:
             if getattr(self, "is_moss_image", False):
+                from core.models.moss_image.optimizer_groups import close
+                close(self)
                 from core.models.moss_image.convrot_training import release_cache
                 release_cache(getattr(self, "transformer", None), "cpu")
             evictor = getattr(self, "sensenova_phase_evictor", None)

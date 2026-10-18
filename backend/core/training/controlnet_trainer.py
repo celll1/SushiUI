@@ -40,6 +40,13 @@ class ControlNetTrainer(BaseTrainer):
     - ControlNet-LLLite (kohya-ss sd-scripts compatible) [Phase 2]
     """
 
+    def train(self,*args,**kwargs):
+        try:return super().train(*args,**kwargs)
+        finally:
+            if getattr(self,"is_moss_image",False):
+                from core.models.moss_image.optimizer_groups import close
+                close(self)
+
     def __init__(
         self,
         controlnet_type: str = _TRAINING_DEFAULTS['controlnet_type'],

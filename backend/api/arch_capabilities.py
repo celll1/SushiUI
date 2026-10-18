@@ -405,8 +405,7 @@ _add_training_feature_unsupported("moss_image","dit_blockskip","MOSS DiT-BlockSk
 for _arch in ('anima','ltx2'):
     _add_training_feature_unsupported(_arch,'dit_blockskip','DiT-BlockSkip ReLoRA is supported only for MOSS',methods=['relora'])
 
-for _feature in ("fused_optimizer_groups","reference_images"):
-    _add_training_feature_unsupported('moss_image',_feature,'MOSS native training does not implement this feature')
+_add_training_feature_unsupported('moss_image','reference_images','MOSS native training does not implement this feature')
 
 assert set(CONCEPT_ORDER_SUPPORT) == set(TRAINING_DECLARED_ARCHS), (
     "Every declared training architecture needs a concept-order contract"
@@ -1384,6 +1383,8 @@ _add_training_feature_unsupported(
     methods=["lora", "relora", "controlnet"])
 
 # --- SenseNova latent refiner ----------------------------------------------
+_add_training_feature_advisory('moss_image','fused_optimizer_groups','experimental',
+    'Mutable Block Swap with native AdamW/Adafactor, GAS1 and no EMA. Physical block boundaries preserve caption/Qwen learning rates and schedules; actual group count can be lower than requested. The live layout checks ring capacity. Every MNT backward updates weights. Frozen swap, partitions, depth transforms and compile refuse. CPU transfer-stub continuation is separate from pending GPU memory/speed acceptance.')
 _add_training_feature_advisory('moss_image','text_encoder_training','experimental','Qwen3.5 uses live prompt encoding and independent TE learning rate. LoRA/Control/ReLoRA own language Linear adapters with frozen vision/embeddings/norms. Control saves its TE adapters in the same artifact and generation applies them globally; explicit LoRA settings override the automatic TE application. ReLoRA supports ordinary FP32 targets with its exact resume companion; owned ConvRot targets accept explicit materialization, with increased memory and saved decoded-base execution scope. Full owns the language model including embeddings/norms, bundles Qwen weights and requires explicit materialization for owned ConvRot targets; vision remains frozen.',methods=['lora','controlnet','relora','full_finetune'])
 for _a in sorted(TRAINING_DECLARED_ARCHS - {"anima", "moss_image"}):
     _add_training_feature_unsupported(_a, "latent_refiner",

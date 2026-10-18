@@ -156,6 +156,9 @@ class FullParameterTrainer(BaseTrainer):
                         writer.close()
             return super().train(*args, **kwargs)
         finally:
+            if getattr(self,"is_moss_image",False):
+                from core.models.moss_image.optimizer_groups import close
+                close(self)
             four_phase = getattr(self, "sensenova_four_phase", None)
             if four_phase is not None:
                 four_phase.discard()

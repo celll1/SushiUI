@@ -501,7 +501,7 @@ def apply_layer_lr_decay(trainer, param_groups):
             f"lr_layer_decay must be in (0, 1] (got {factor}): it is the factor "
             f"each step UP the block stack multiplies the learning rate by, and "
             f"1.0 means no decay.")
-    if fused_optimizer_groups_active(trainer):
+    if fused_optimizer_groups_active(trainer) and not getattr(trainer,"is_moss_image",False):
         raise ValueError(_FUSED_GROUPS_REFUSAL.format(
             groups=trainer.num_optimizer_groups, swap=trainer.blocks_to_swap,
             feature="layer-wise LR decay", key="lr_layer_decay"))
@@ -559,7 +559,7 @@ def resolve_lr_group_specs(trainer, spec, total_steps):
         raise ValueError(
             f"lr_group_schedules must be a mapping of component name -> schedule "
             f"name (got {type(mapping).__name__}).")
-    if fused_optimizer_groups_active(trainer):
+    if fused_optimizer_groups_active(trainer) and not getattr(trainer,"is_moss_image",False):
         raise ValueError(_FUSED_GROUPS_REFUSAL.format(
             groups=trainer.num_optimizer_groups, swap=trainer.blocks_to_swap,
             feature="per-component LR schedules", key="lr_group_schedules"))
@@ -5813,6 +5813,9 @@ class BaseTrainer(ABC):
                 FUSED_GROUP_STATES_KEY: states,
                 "_sushi_opt_class": states[0].get("_sushi_opt_class"),
             }
+        if getattr(self,"is_moss_image",False):
+            from core.models.moss_image.optimizer_groups import empty_reset_marker
+            payload.update(empty_reset_marker(self,step,states))
         if getattr(self, "is_ming_image_01", False):
             from core.models.ming_image_01.training_resume import capture_runtime, RUNTIME_KEY
             payload[RUNTIME_KEY] = capture_runtime(self)
@@ -5948,6 +5951,10 @@ class BaseTrainer(ABC):
         saved_states = prepare_optimizer(self, optimizers, saved_states)
         from core.training.local_refiner import prepare_optimizer_states, PARKED_KEY
         saved_states = prepare_optimizer_states(self, optimizers, saved_states, payload.get(PARKED_KEY))
+
+        if getattr(self,"is_moss_image",False):
+            from core.models.moss_image.optimizer_groups import restore_empty_reset
+            if restore_empty_reset(self,payload,saved_states,optimizers):return True
 
         if len(optimizers) == 1 and len(saved_states) == 1:
             return self._load_one_optimizer_state(
@@ -7585,7 +7592,7 @@ class BaseTrainer(ABC):
         # step 0 -- which read as both a mismatch and a dead group.
         effective = [g.get('initial_lr', g.get('lr')) for g in groups]
 
-        if fused_optimizers and requested_group_lrs and len(set(requested_group_lrs)) > 1:
+        if fused_optimizers and not getattr(self,"is_moss_image",False) and requested_group_lrs and len(set(requested_group_lrs)) > 1:
             emit_training_warning(
                 f"num_optimizer_groups={self.num_optimizer_groups} rebuilt the optimizer "
                 f"from a flat parameter list at the run's base learning rate, so the "
@@ -9494,6 +9501,9 @@ class BaseTrainer(ABC):
             total_steps: Total training steps
             lr_scheduler_type: LR scheduler type
         """
+        if getattr(self,"is_moss_image",False):
+            from core.models.moss_image.optimizer_groups import setup
+            return setup(self,optimizer_type,total_steps,lr_scheduler_type)
         refuse_grad_scaler_under_fused_path(self, optimizer_type, "fused optimizer groups")
 
         print(f"{self.log_prefix} Setting up fused optimizer groups...")
@@ -21993,6 +22003,9 @@ class BaseTrainer(ABC):
             raise  # Re-raise the original exception
 
         finally:
+            if getattr(self,"is_moss_image",False):
+                from core.models.moss_image.optimizer_groups import close
+                close(self)
             if getattr(self, "is_ming_image_01", False):
                 from core.models.ming_image_01.training_buffer import close_training_buffer
                 close_training_buffer(self)

@@ -1444,7 +1444,7 @@ class TrainingConfigGenerator:
                             include_vision_encoder=False,
                             include_param_tracking=False,
                             include_reference_images=False,
-                            include_priority_training=False,
+                            include_priority_training=arch=="moss_image",
                             include_concept_order=arch=="moss_image",
                             include_image_encoder_lr=False,
                             include_te_split_lrs=False,

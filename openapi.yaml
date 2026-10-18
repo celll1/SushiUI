@@ -29195,8 +29195,8 @@ components:
             bind exact continuation; earlier ignored-crop states require a fresh
             run. MOSS Control aligns paired maps, detector inputs and outpaint known
             pixels to the target crop; condition caches include crop coordinates.
-            Priority/online injection and resolution curriculum combinations remain
-            refused. MOSS does not consume SDXL time_ids.
+            Priority entries/repetition retain crop plans with exact per-epoch batch
+            counts. Online injection and resolution curriculum remain refused. MOSS does not consume SDXL time_ids.
         crop_full_image_prob:
           type: 'number'
           default: 0.7

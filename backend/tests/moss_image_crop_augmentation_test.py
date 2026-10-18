@@ -27,7 +27,7 @@ def dataset(root):
 @pytest.mark.parametrize('key,value',[('crop_full_image_prob',1.1),('crop_min_area_ratio',0),('crop_plan_seed',True),
  ('crop_min_short_side_px',-1),('crop_aspect_mode','wrong'),('crop_position_mode','wrong'),('full_crop_position_mode','wrong'),
  ('crop_smaller_scale_range',[.8,.4]),('crop_smaller_scale_range',[0,.5]),('crop_microcond_mode','other'),
- ('enable_bucketing',False),('res_curriculum_enable',True),('priority_training',{'entries':['cat']}),('danbooru_aug_enable',True)])
+ ('enable_bucketing',False),('res_curriculum_enable',True),('priority_training',{'entries':['cat'],'multiplier':0}),('danbooru_aug_enable',True)])
 def test_crop_contract_refuses_inert_or_invalid_options(key,value):
     with pytest.raises(ValueError,match='MOSS'):settings(dict(OPTIONS,**{key:value}),'lora')
 
@@ -70,14 +70,14 @@ def trace_encoding(monkeypatch):
             with monkeypatch.context() as local:
                 local.setattr(moss_image_ops,'vae_encode',observed)
                 result=original(owner,image,*args,**kwargs)
-            records.append((owner,box,tuple(result.shape),result.detach().clone()));return result
+            records.append((owner,box,tuple(result.shape),result.detach().clone(),str(getattr(image,'filename',''))));return result
         return original(owner,image,*args,**kwargs)
     monkeypatch.setattr(BaseTrainer,'encode_image',encode);return records
 
 
 @pytest.mark.parametrize('method',['full','lora','relora','controlnet'])
 @pytest.mark.parametrize('profile',['native','parent_hybrid'])
-def test_actual_crop_pixels_epoch_rollover_and_pending_continuation(tmp_path,monkeypatch,method,profile,conditioning=None):
+def test_actual_crop_pixels_epoch_rollover_and_pending_continuation(tmp_path,monkeypatch,method,profile,conditioning=None,priority=None):
     from moss_image_frozen_caption_relora_test import source
     from moss_image_learning_rates_test import make_owner
     from moss_image_control_training_test import train
@@ -87,14 +87,23 @@ def test_actual_crop_pixels_epoch_rollover_and_pending_continuation(tmp_path,mon
     if conditioning=='outpaint':constructor['conditioning_mode']='outpaint'
     elif conditioning:constructor.update(condition_preprocessors=['canny'],condition_cache_mode=conditioning)
     options.update(constructor)
+    if priority:options['priority_training']=priority
     def create(folder,resume=None):return make_owner(tmp_path,folder,method,resume=resume,extra=options,constructor_options=constructor)
     def data():
         value=dataset(tmp_path)
+        if priority:
+            def captions(items):
+                for item,caption in zip(items,['focus first','focus second','background']):item.update(caption=caption,raw_caption=caption)
+                return items
+            reload=value.reload_for_epoch
+            value.items=captions(value.items)
+            value.reload_for_epoch=lambda **kwargs:captions(reload(**kwargs))
         if conditioning and conditioning!='outpaint':
             for item in value.items:item['reference_images']=[]
         return value
     args=dict(num_epochs=8,total_steps=10,batch_size=1,save_every_n_steps=2,multi_noise_timesteps=2,gradient_accumulation_steps=3,
         max_step_saves_to_keep=20,max_optimizer_saves_to_keep=20,enable_bucketing=True,base_resolutions=[64,128],latent_encoding_mode='swap_onthefly',text_encoding_mode='onthefly_gpu')
+    if priority:args.update(priority_training=priority,total_steps=18)
     baseline=create(tmp_path/'baseline'/'run')
     initial={key:value.clone() for key,value in baseline.controlnet.state_dict().items()} if method=='controlnet' else None
     if conditioning=='outpaint':assert baseline._is_outpaint_mode
@@ -102,8 +111,11 @@ def test_actual_crop_pixels_epoch_rollover_and_pending_continuation(tmp_path,mon
     if initial:assert any(not torch.equal(value,baseline.controlnet.state_dict()[key]) for key,value in initial.items())
     assert baseline.crop_planner is not None and baseline.crop_planner.divisibility==baseline._arch_pixel_align()
     assert baseline._latent_encoding_mode=='onthefly_gpu'
-    original=[row for row in records if row[0] is baseline];assert len(original)==5 and len({row[1] for row in original})>2
+    original=[row for row in records if row[0] is baseline];assert len(original)==(9 if priority else 5) and len({row[1] for row in original})>2
     assert all((row[3].shape[-1]*16)%baseline._arch_pixel_align()==0 for row in original)
+    if priority:
+        assert [row[4].split('gradient')[-1] for row in original]==['0.png','1.png','0.png','1.png','2.png','0.png','1.png','0.png','1.png']
+        assert baseline.crop_planner._batches_per_epoch[0]==5
     folder=tmp_path/'restored'/'run';folder.mkdir(parents=True)
     for file in baseline.output_dir.glob('*step_000002*'):shutil.copy2(file,folder/file.name)
     assert list(folder.glob('*step_000002.safetensors'))
@@ -183,3 +195,17 @@ def test_outpaint_epoch_crops_pending_continuation(tmp_path,monkeypatch,profile)
 @pytest.mark.parametrize('mode',['on_the_fly','pre_generate'])
 def test_generated_condition_epoch_crops_pending_continuation(tmp_path,monkeypatch,profile,mode):
     test_actual_crop_pixels_epoch_rollover_and_pending_continuation(tmp_path,monkeypatch,'controlnet',profile,conditioning=mode)
+
+
+PRIORITY=dict(entries=['caption:focus first','caption:focus second'],multiplier=2,timing='epoch_start')
+
+@pytest.mark.parametrize('method',['full','lora','relora','controlnet'])
+@pytest.mark.parametrize('profile',['native','parent_hybrid'])
+def test_priority_epoch_crops_actual_order_and_pending_continuation(tmp_path,monkeypatch,method,profile):
+    test_actual_crop_pixels_epoch_rollover_and_pending_continuation(tmp_path,monkeypatch,method,profile,priority=PRIORITY)
+
+
+@pytest.mark.parametrize('method',['full_finetune','lora','relora','controlnet'])
+def test_public_priority_crop_create_edit_yaml(tmp_path,monkeypatch,method):
+    from moss_image_training_public_test import test_public_http_create_edit_and_yaml_preflight
+    test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,extra_training_options=dict(OPTIONS,priority_training=PRIORITY))

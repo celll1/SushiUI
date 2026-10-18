@@ -16710,6 +16710,20 @@ class BaseTrainer(ABC):
         # resume epoch lookup. Header sizes are read once (cached for the encode pass).
         self._crop_step_offsets = None
         self._crop_plan_fingerprint = None
+        self._moss_crop_priority = None
+        self._moss_control_priority = None
+        _moss_crop_priority_config = None
+        _moss_priority_config = None
+        _moss_priority_config_owned = bool(self.is_moss_image and priority_training and (
+            self.crop_planner is not None or getattr(self,'use_condition_images',False)))
+        if _moss_priority_config_owned:
+            from core.models.moss_image.priority_crop import parse, contract
+            _moss_priority_config = parse(priority_training)
+            if self.crop_planner is not None:
+                _moss_crop_priority_config = _moss_priority_config
+                self._moss_crop_priority = contract(_moss_crop_priority_config)
+            elif _moss_priority_config is not None:
+                self._moss_control_priority = dict(reference_policy='retained-paired-v1',priority=contract(_moss_priority_config))
         if self.crop_planner is not None:
             print(f"{self.log_prefix} [crop] Precomputing step plan: reading {total_items} "
                   f"image sizes + sampling per-epoch bucket distribution...")
@@ -16748,6 +16762,14 @@ class BaseTrainer(ABC):
                   f"{'...' if num_epochs > 8 else ''})")
             if not self.is_moss_image or total_steps is None:
                 actual_total_steps = _crop_total
+
+        if _moss_crop_priority_config is not None:
+            from core.models.moss_image.priority_crop import counts as priority_crop_counts
+            _priority_crop_counts = priority_crop_counts(self,datasets,num_epochs,_moss_crop_priority_config,batch_size,progress_callback)
+            self.crop_planner._batches_per_epoch = _priority_crop_counts
+            self._crop_step_offsets = self.crop_planner.step_offsets(multi_noise_timesteps)
+            actual_total_steps = total_steps if total_steps is not None else self._crop_step_offsets[-1]
+            print(f"{self.log_prefix} [crop] Priority batch counts: {_priority_crop_counts[:8]}")
 
         if concept_config:
             from core.training.concept_batch_order import build_concept_batch_plan
@@ -17956,7 +17978,9 @@ class BaseTrainer(ABC):
                         from core.training.priority_training import (
                             PriorityTrainingConfig, classify_items, build_priority_batches
                         )
-                        if isinstance(priority_training, dict) and "_legacy_path" in priority_training:
+                        if _moss_priority_config_owned:
+                            priority_config = _moss_priority_config
+                        elif isinstance(priority_training, dict) and "_legacy_path" in priority_training:
                             priority_config = PriorityTrainingConfig.load(priority_training["_legacy_path"])
                         else:
                             priority_config = PriorityTrainingConfig.from_dict(priority_training)
@@ -17966,14 +17990,10 @@ class BaseTrainer(ABC):
                         print(f"{self.log_prefix} WARNING: Failed to load priority training config: {e}")
                         print(f"{self.log_prefix} Continuing with normal training")
 
-                # Epoch-dynamic crop re-bucketing (SDXL crop augmentation). Re-populate
-                # bucket_manager.buckets for THIS epoch from per-(item,epoch) crop specs,
-                # and attach item["_crop_spec"] (read by the encode path). Skipped for
-                # priority training (the priority path builds its own bucket managers);
-                # in that case crop augmentation degrades to full-image bucketing.
+                # MOSS priority batches apply the same crop plan in their own builder.
                 if self.crop_planner is not None and bucket_manager is not None:
                     if priority_config and priority_config.entries:
-                        if epoch == start_epoch:
+                        if not self.is_moss_image and epoch == start_epoch:
                             print(f"{self.log_prefix} WARNING: crop augmentation is not applied "
                                   f"together with priority training (using full-image bucketing)")
                     else:
@@ -18122,41 +18142,48 @@ class BaseTrainer(ABC):
                         # Priority training: split items, build priority batches first.
                         # LTX-2.3 video items are excluded here (batched separately below)
                         # so they are not routed through the ÷8 image bucket manager.
-                        priority_items, normal_items = classify_items(_image_all_items, priority_config)
+                        if self.is_moss_image and self.crop_planner is not None:
+                            from core.models.moss_image.priority_crop import batches as priority_crop_batches
+                            priority_items,normal_items,priority_batches,normal_batches = priority_crop_batches(
+                                self,_image_all_items,epoch,priority_config,batch_size)
+                        else:
+                            priority_items, normal_items = classify_items(_image_all_items, priority_config)
 
-                        # Build priority batches (sorted by entry index, bucketed by resolution)
-                        priority_batches = build_priority_batches(
-                            priority_items, batch_size, bucket_manager
-                        )
-
-                        # Build normal batches from remaining items using bucket manager
-                        # Temporarily replace bucket contents with normal items only
-                        from core.training.bucketing import BucketManager
-                        normal_bucket_manager = BucketManager(
-                            base_resolutions=bucket_manager.base_resolutions,
-                            # Mirror the live manager: a hardcoded 8 puts the priority
-                            # path's NORMAL items on a grid a /16 or /32 arch refuses.
-                            divisibility=bucket_manager.divisibility,
-                            strategy=bucket_manager.strategy,
-                            multi_resolution_mode=bucket_manager.multi_resolution_mode,
-                        )
-                        for item, dataset in normal_items:
-                            normal_bucket_manager.assign_image_to_bucket(
-                                image_path=item["image_path"],
-                                width=item.get("width", 1024),
-                                height=item.get("height", 1024),
-                                caption=item.get("caption", ""),
-                                dataset_unique_id=getattr(dataset, 'unique_id', None),
-                                item_metadata=self._sensenova_bucket_metadata(item),
+                            # Build priority batches (sorted by entry index, bucketed by resolution)
+                            priority_batches = build_priority_batches(
+                                priority_items, batch_size, bucket_manager
                             )
-                        normal_item_batches = normal_bucket_manager.build_batch_indices(batch_size)
-                        normal_batches = []
-                        for item_batch in normal_item_batches:
-                            batch_with_dataset = [
-                                (item, path_to_dataset[item["image_path"]])
-                                for item in item_batch
-                            ]
-                            normal_batches.append(batch_with_dataset)
+
+                            # Build normal batches from remaining items using bucket manager
+                            # Temporarily replace bucket contents with normal items only
+                            from core.training.bucketing import BucketManager
+                            normal_bucket_manager = BucketManager(
+                                base_resolutions=bucket_manager.base_resolutions,
+                                # Mirror the live manager: a hardcoded 8 puts the priority
+                                # path's NORMAL items on a grid a /16 or /32 arch refuses.
+                                divisibility=bucket_manager.divisibility,
+                                strategy=bucket_manager.strategy,
+                                multi_resolution_mode=bucket_manager.multi_resolution_mode,
+                            )
+                            for item, dataset in normal_items:
+                                normal_bucket_manager.assign_image_to_bucket(
+                                    image_path=item["image_path"],
+                                    width=item.get("width", 1024),
+                                    height=item.get("height", 1024),
+                                    caption=item.get("caption", ""),
+                                    dataset_unique_id=getattr(dataset, 'unique_id', None),
+                                    has_reference=bool(item.get('reference_images')) if self.is_moss_image else False,
+                                    reference_images=item.get('reference_images') if self.is_moss_image else None,
+                                    item_metadata=self._sensenova_bucket_metadata(item),
+                                )
+                            normal_item_batches = normal_bucket_manager.build_batch_indices(batch_size)
+                            normal_batches = []
+                            for item_batch in normal_item_batches:
+                                batch_with_dataset = [
+                                    (item, path_to_dataset[item["image_path"]])
+                                    for item in item_batch
+                                ]
+                                normal_batches.append(batch_with_dataset)
 
                         # Combine: priority x multiplier + normal + LTX-2.3 video + ACE-Step audio
                         batches = (priority_batches * priority_config.multiplier + normal_batches

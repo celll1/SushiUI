@@ -39,6 +39,7 @@ test('form exposes crop to MOSS, enables aligned Control crops and uses resolved
  assert.match(form,/\(isSDXLModel\(baseModelPath\) \|\| isMossImageModel\) && cropSettings/);
  assert.doesNotMatch(form,/disabled=\{isMossImageModel && trainingMethod === "controlnet" && !cropSettings.crop_augment_enable\}/);
  assert.match(form,/MOSS has no SDXL time_ids/);
+ assert.match(form,/Priority entries and repetition retain the same epoch crop plan/);
  assert.match(form,/Epoch crop augmentation aligns both target and known-region conditioning/);
  assert.match(form,/crop_smaller_scale_range: cropSettings\?\.crop_smaller_scale_range \?\? params.crop_smaller_scale_range/);
  assert.doesNotMatch(form,/crop_smaller_scale_range: params.crop_smaller_scale_range \?\? \[/);

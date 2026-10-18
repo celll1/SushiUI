@@ -257,3 +257,5 @@ and must not be referenced as current contracts.
 - [MOSS epoch crop augmentation](../audits/MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md): actual VAE crop pixels, epoch plans, strict continuation, API/YAML and schema-backed UI; bounded CPU acceptance.
 
 - [MOSS Control epoch crops](../audits/MOSS_IMAGE_CONTROL_CROP_2026_10.md): paired/reference canvas coordinates, detector order, crop-bound condition cache and outpaint known-region alignment.
+
+- [MOSS priority epoch crops](../audits/MOSS_IMAGE_PRIORITY_CROP_2026_10.md): entry/repetition order, exact epoch counts, metadata preservation, Control YAML and marked continuation.

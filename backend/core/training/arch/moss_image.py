@@ -32,6 +32,8 @@ class MossImageArchHandler(ArchHandler):
         from core.models.moss_image.crop_augmentation import recipe as crop_recipe
         cropped=crop_recipe(trainer)
         if cropped is not None:value=dict(value or {},epoch_crop=cropped)
+        priority=getattr(trainer,'_moss_control_priority',None)
+        if priority is not None:value=dict(value or {},control_priority=priority)
         from core.models.moss_image.learning_rates import recipe as lr_recipe
         rates=lr_recipe(trainer)
         if rates is not None:value=dict(value or {},control_layer_lr=rates)

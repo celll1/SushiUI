@@ -9286,7 +9286,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   Per (image, epoch), two independent axes decide presentation: crop
                   (full image vs random crop) and bucket size (largest-fitting vs smaller).
                   Re-bucketed each epoch. Forces on-the-fly latent encoding (no latent
-                  cache). {isMossImageModel && <>MOSS LoRA/Full/FP32 ReLoRA/Control uses codec/U-Net-aligned buckets. Priority/online injection and resolution curriculum combinations are not connected.</>}
+                  cache). {isMossImageModel && <>MOSS LoRA/Full/FP32 ReLoRA/Control uses codec/U-Net-aligned buckets. Priority entries and repetition retain the same epoch crop plan. Online injection and resolution curriculum combinations are not connected.</>}
                 </p>
 
                 {cropSettings.crop_augment_enable && (

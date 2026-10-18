@@ -12,8 +12,10 @@ def settings(config,method=None):
     if type(enabled) is not bool:raise ValueError('MOSS crop_augment_enable must be boolean')
     if not enabled:return None
     if config.get('enable_bucketing',D['enable_bucketing']) is not True:raise ValueError('MOSS crop augmentation requires enable_bucketing=true')
-    if config.get('res_curriculum_enable',D['res_curriculum_enable']) or config.get('priority_training') or config.get('danbooru_aug_enable',D['danbooru_aug_enable']):
-        raise ValueError('MOSS crop augmentation requires fixed image datasets without priority, online injection or resolution curriculum')
+    if config.get('res_curriculum_enable',D['res_curriculum_enable']) or config.get('danbooru_aug_enable',D['danbooru_aug_enable']):
+        raise ValueError('MOSS crop augmentation requires fixed image datasets without online injection or resolution curriculum')
+    from .priority_crop import parse
+    parse(config.get('priority_training'))
     options={key:config.get(key,D[key]) for key in FIELDS}
     for key in ('crop_full_image_prob','crop_max_bucket_prob','crop_min_area_ratio'):
         value=options[key]
@@ -41,6 +43,8 @@ def recipe(trainer):
     resolutions=getattr(planner,'base_resolutions',None) or trainer.config.get('base_resolutions') or D['base_resolutions']
     mode=getattr(planner,'multi_resolution_mode',None) or trainer.config.get('multi_resolution_mode',D['multi_resolution_mode'])
     control=dict(control_geometry='original-pixel-crop-v1') if trainer_method(trainer)=='controlnet' else {}
+    priority=getattr(trainer,'_moss_crop_priority',None)
+    if priority is not None:control['priority']=priority
     return dict(format='moss-epoch-crop-v1',options=options,pixel_alignment=trainer._arch_pixel_align(),
         base_resolutions=list(resolutions),multi_resolution_mode=mode,
         latent_encoding='onthefly',microconditioning='unused',**control)

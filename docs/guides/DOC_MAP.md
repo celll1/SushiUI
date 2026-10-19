@@ -318,3 +318,6 @@ and must not be referenced as current contracts.
 
 
 - [MOSS decoder-only codec rebind](../audits/MOSS_IMAGE_VAE_DECODER_REBIND_2026_10.md): frozen latent-producer proof, separate streamed Full publication, bridge/refiner identity, CPU REST/CLI and receipt acceptance.
+
+
+- [MOSS decoder rebind monitor controls](../audits/MOSS_IMAGE_VAE_DECODER_REBIND_UI_2026_10.md): candidate selection, canonical global job identity, related-run protection, async reconciliation and UI verification.

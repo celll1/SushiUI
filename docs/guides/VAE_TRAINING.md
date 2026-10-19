@@ -114,9 +114,18 @@ not migrated. Select an SF evaluation-x artifact instead of training-y.
 
 Jobs operate offline and leave loaded pipelines untouched. Status is scoped to
 the backend session; successful artifacts/receipts persist, while crash/restart
-recovery is not implemented. No dedicated UI panel is added; the typed REST
-client and CLI expose the operation. See
-[decoder rebind acceptance](../audits/MOSS_IMAGE_VAE_DECODER_REBIND_2026_10.md).
+recovery is not implemented. Completed/stopped VAE runs and completed/stopped
+MOSS Full runs expose **MOSS decoder反映 · CPU** in the training monitor. Full
+runs offer checkpoint candidates (SF evaluation-x when available); the VAE
+picker offers exports explicitly recorded as encoder-frozen, including EMA/live
+variants. Manual paths remain available. Enter a new output directory, start,
+then copy the verified output path. The global job card shows its input paths
+and ID; cancellation targets that observed ID. Runs whose output directories
+contain active job paths are protected from start/delete/export in this panel.
+Unrelated runs remain operable. Status failures hold actions until verification;
+candidate-list failures still permit manual entry. See
+[decoder rebind acceptance](../audits/MOSS_IMAGE_VAE_DECODER_REBIND_2026_10.md)
+and [UI acceptance](../audits/MOSS_IMAGE_VAE_DECODER_REBIND_UI_2026_10.md).
 
 ## Running one
 

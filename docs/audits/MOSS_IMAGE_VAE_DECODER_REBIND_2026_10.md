@@ -42,8 +42,8 @@ also overrides an external default device without changing the loaded pipeline.
   uninitialized.
 
 OpenAPI was added before the implementation. There are no new request defaults.
-The typed frontend client exposes all three operations; no panel/button is
-claimed. Session-scoped thread status is not crash/restart recovery. Completed
+The typed frontend client exposes all three operations. The initial API/CLI
+acceptance predates the [monitor panel follow-up](MOSS_IMAGE_VAE_DECODER_REBIND_UI_2026_10.md). Session-scoped thread status is not crash/restart recovery. Completed
 model/locator/receipt files persist independently of that status.
 
 ## CPU acceptance
@@ -86,5 +86,6 @@ Official-weight rebind/quality, physical GPU execution, optimizer/RNG and old
 source-bound structural-adapter migration remain unaccepted. SF training-y is
 refused; select evaluation-x for inference-oriented rebinding. This is a new
 artifact/new-run workflow, not exact training continuation. Crash/restart job
-recovery and a dedicated UI panel remain absent. No license/deployment files
+recovery remains absent; live-browser acceptance of the new monitor panel is
+still pending. No license/deployment files
 under `<PRIVATE_PATH>` were modified.

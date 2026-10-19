@@ -19,14 +19,15 @@ def start(options):
     from core.models.moss_image.decoder_rebind import validate_paths
     with _lock:
         if _thread is not None and _thread.is_alive():raise RuntimeError('A MOSS decoder rebind is already running')
-        validate_paths(**options)
+        source,vae,destination,_=validate_paths(**options)
+        options=dict(source_path=str(source),vae_path=str(vae),output_directory=str(destination))
         _cancel.clear();job_id=uuid.uuid4().hex
-        _job=dict(job_id=job_id,state='queued',phase='queued')
+        _job=dict(job_id=job_id,state='queued',phase='queued',request=deepcopy(options))
         result=deepcopy(_job)
         _thread=threading.Thread(target=_run,args=(deepcopy(options),),daemon=True,name='moss-decoder-'+job_id)
         try:_thread.start()
         except BaseException:
-            _thread=None;_job=dict(job_id=job_id,state='failed',error='CPU worker could not start');raise
+            _thread=None;_job=dict(job_id=job_id,state='failed',error='CPU worker could not start',request=deepcopy(options));raise
         return result
 
 
@@ -44,6 +45,7 @@ def _run(options):
         if _cancel.is_set():raise Cancelled('MOSS decoder rebind cancelled')
     def update(value):
         with _lock:
+            if value.get('state')=='running' and _cancel.is_set():value=dict(value,state='cancelling')
             if value.get('phase')!=_job.get('phase'):
                 _job.pop('current',None);_job.pop('total',None)
             _job.update(value)

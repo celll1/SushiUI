@@ -214,6 +214,9 @@ def test_actual_rest_job_completion_conflict_and_cancel(tmp_path,monkeypatch):
     response=asyncio.run(request('POST',endpoint,json=body));assert response.status_code==202,response.text
     job._thread.join(30);assert not job._thread.is_alive()
     result=asyncio.run(request('GET',endpoint)).json()
+    assert result['request']==dict(source_path=str(checkpoint.resolve()),vae_path=str(export.resolve()),output_directory=str((tmp_path/'http').resolve()))
+    mutated=job.status();mutated['request']['source_path']='changed-client-copy'
+    assert job.status()['request']==result['request']
     assert result['state']=='completed',result
     assert Path(result['path']).is_file()
     assert asyncio.run(request('POST',endpoint,json=body)).status_code==409
@@ -367,3 +370,25 @@ def test_cancelled_readback_leaves_no_published_artifact(tmp_path):
         if value['phase']=='verifying':raise Cancelled('cancelled during readback')
     with pytest.raises(Cancelled):export_checkpoint(checkpoint,export,tmp_path/'cancelled',progress=progress)
     assert not (tmp_path/'cancelled').exists() and not list(tmp_path.glob('.cancelled-*'))
+
+
+
+def test_cancel_between_initial_check_and_running_status_stays_cancelling(monkeypatch):
+    from api import moss_decoder_rebind_job as job
+    import core.models.moss_image.decoder_rebind as core
+    class CancelAfterCheck(threading.Event):
+        first=True
+        def is_set(self):
+            if self.first:
+                self.first=False;self.set();return False
+            return super().is_set()
+    monkeypatch.setattr(job,'_cancel',CancelAfterCheck())
+    monkeypatch.setattr(job,'_job',dict(state='queued',job_id='a'*32))
+    observed=[]
+    def export(**kwargs):
+        observed.append(job.status()['state'])
+        kwargs['cancel_check']()
+        raise AssertionError('cancelled worker continued')
+    monkeypatch.setattr(core,'export_checkpoint',export)
+    job._run({})
+    assert observed==['cancelling'] and job.status()['state']=='cancelled'

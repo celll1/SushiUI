@@ -3546,8 +3546,8 @@ export interface TextEncoderEntry {
   te_type?: string | null;
 }
 
-export const fetchVaes = async (): Promise<{ vaes: VaeEntry[] }> => {
-  const response = await api.get("/models/vaes");
+export const fetchVaes = async (signal?: AbortSignal): Promise<{ vaes: VaeEntry[] }> => {
+  const response = await api.get("/models/vaes", { signal });
   return response.data;
 };
 
@@ -10288,6 +10288,7 @@ export interface MossDecoderRebindRequest {
 export interface MossDecoderRebindJob {
   state: "idle" | "queued" | "running" | "cancelling" | "completed" | "cancelled" | "failed";
   job_id?: string;
+  request?: MossDecoderRebindRequest;
   phase?: string;
   current?: number;
   total?: number;
@@ -10295,8 +10296,8 @@ export interface MossDecoderRebindJob {
   error?: string;
   report?: Record<string, unknown>;
 }
-export const getMossDecoderRebindStatus = async (): Promise<MossDecoderRebindJob> =>
-  (await api.get("/models/moss-image/vae-decoder/rebind")).data;
+export const getMossDecoderRebindStatus = async (signal?: AbortSignal): Promise<MossDecoderRebindJob> =>
+  (await api.get("/models/moss-image/vae-decoder/rebind", { signal })).data;
 export const startMossDecoderRebind = async (request: MossDecoderRebindRequest): Promise<MossDecoderRebindJob> =>
   (await api.post("/models/moss-image/vae-decoder/rebind", request)).data;
 export const cancelMossDecoderRebind = async (id: string): Promise<MossDecoderRebindJob> =>

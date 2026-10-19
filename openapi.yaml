@@ -13290,6 +13290,9 @@ components:
       properties:
         state: { type: string, enum: [idle, queued, running, cancelling, completed, cancelled, failed] }
         job_id: { type: string }
+        request:
+          allOf: [{ $ref: '#/components/schemas/MossVaeDecoderRebindRequest' }]
+          description: Canonical paths of the observed global job; present for every non-idle job
         phase: { type: string }
         current: { type: integer }
         total: { type: integer }

@@ -3908,3 +3908,14 @@ CPU native/sharded/ConvRot/frozen-FP8/legacy/Parent/clean/Qwen2.1 and generation
 PNG, new Full save, readback/cancel paths are verified. It does not migrate
 optimizer/RNG/source-bound adapter histories. See
 `docs/audits/MOSS_IMAGE_VAE_DECODER_REBIND_2026_10.md`.
+
+
+MOSS decoder rebind UI (2026-10-19): completed/stopped VAE and MOSS Full run
+monitors offer decoder export/checkpoint selection, manual paths, explicit new
+output directory, global job identity/progress/cancel and output-path copy.
+Encoder-trained/unknown-provenance exports are excluded from suggestions;
+backend state/config equality remains authoritative. Canonical job paths bind
+run mutation controls to the affected output directory. Deferred-response,
+uncertain-submit, cancellation-ID and unmount/StrictMode behavior is hook-tested.
+See `docs/audits/MOSS_IMAGE_VAE_DECODER_REBIND_UI_2026_10.md`; live-browser/GPU
+acceptance remains pending.

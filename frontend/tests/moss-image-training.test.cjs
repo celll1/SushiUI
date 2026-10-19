@@ -783,9 +783,9 @@ test('MOSS frozen FP8 selection and explicit clearing survive presets and reques
     assert.equal(params.passThroughParams({ fp8_base_dtype: value }).fp8_base_dtype, value);
   }
   const form = fs.readFileSync(path.join(root, 'src/components/training/TrainingConfig.tsx'), 'utf8');
-  assert.ok(form.includes('Frozen DiT FP8 base (LoRA / LoHa / LoKr / Control)'));
+  assert.ok(form.includes('Frozen DiT FP8 weights (adapters / partial Full / ReLoRA)'));
   assert.ok(form.includes('trainingDefaults?.fp8_base_dtype'));
-  assert.ok(form.includes('disabled={(trainingMethod !== "lora" && trainingMethod !== "controlnet") || (weightDecompose && !mossControlText) || !trainingDefaults}'));
+  assert.ok(form.includes('disabled={(trainingMethod === "lora" && weightDecompose && !mossControlText) || !trainingDefaults}'));
   assert.ok(form.includes('updateParam("fp8_base_dtype", null)'));
   const api = fs.readFileSync(path.join(root, 'src/utils/api.ts'), 'utf8');
   assert.ok(api.includes('fp8_base_dtype?: string | null;'));

@@ -76,7 +76,7 @@ def _package_files(path: Path):
     return path.parent, validate_config(json.loads(metadata["moss_image_config"])), path
 
 
-def read_weight_state(entry, *, dtype, key_filter=None,codec_records=None):
+def read_weight_state(entry, *, dtype, key_filter=None,codec_records=None,fp8_record=None):
     """Read and validate the shared MOSS DiT/TE floating and ConvRot contracts."""
     from core.models.common.convrot_export import read_safetensors_header
     from core.models.common.convrot_marker import int8_convrot_layers_from_markers
@@ -117,7 +117,8 @@ def read_weight_state(entry, *, dtype, key_filter=None,codec_records=None):
                     if not torch.isfinite(tensor).all():
                         raise ValueError(f"Nonfinite MOSS-Image tensor: {key}")
                     from .target_channel_io import precise_tensor
-                    if not precise_tensor(key) and not key.endswith(".weight_scale") and key != "rope.bands" and not key.startswith(("rewiring_preservation.", "latent_detail_refiner.", "moss_partition_global_adapter.")):
+                    from .fp8_full import precise_key as fp8_precise_key
+                    if not fp8_precise_key(key,fp8_record) and not precise_tensor(key) and not key.endswith(".weight_scale") and key != "rope.bands" and not key.startswith(("rewiring_preservation.", "latent_detail_refiner.", "moss_partition_global_adapter.")):
                         tensor = tensor.to(dtype=dtype)
                 state[key] = tensor
     if weight_map is not None and set(state) != {key for key in weight_map if key_filter is None or key_filter(key)}:
@@ -146,16 +147,18 @@ def load_transformer(path, *, dtype=torch.bfloat16, device="cpu"):
     root, config, entry = _package_files(Path(path))
     from .full_text import read_record
     full_text=read_record(path)
-    codec_records={}
-    state, quant_layers = read_weight_state(entry, dtype=dtype,key_filter=lambda key:not key.startswith('text_encoder.'),codec_records=codec_records)
-    if not is_moss_signature(state):
-        raise ValueError("MOSS-Image native tensor signature missing")
-    with torch.device("meta"):
-        model = MOSSImageTransformer(**config)
     if entry.name.endswith('.index.json'):
         metadata=json.loads(entry.read_text(encoding='utf-8-sig')).get('metadata',{})
     else:
         with safe_open(str(entry),framework='pt',device='cpu') as handle:metadata=handle.metadata() or {}
+    from .fp8_full import record as fp8_full_record
+    frozen_fp8=fp8_full_record(metadata)
+    codec_records={}
+    state, quant_layers = read_weight_state(entry, dtype=dtype,key_filter=lambda key:not key.startswith('text_encoder.'),codec_records=codec_records,fp8_record=frozen_fp8)
+    if not is_moss_signature(state):
+        raise ValueError("MOSS-Image native tensor signature missing")
+    with torch.device("meta"):
+        model = MOSSImageTransformer(**config)
     from core.rewiring.spec import read_checkpoint_metadata
     from .residual_unet import restore_topology
     from core.models.components.spatial_swap import read_declaration,install,validate_loaded
@@ -178,6 +181,8 @@ def load_transformer(path, *, dtype=torch.bfloat16, device="cpu"):
     from .partition_global import install as install_global
     install_global(model,metadata)
     swap_linears_to_convrot_int8(model, state, quant_layers, dtype)
+    from .fp8_full import restore as restore_fp8_full
+    restore_fp8_full(model,metadata,state,dtype)
     model.load_state_dict(state, strict=True, assign=True)
     from .partition_global import validate_loaded as validate_global
     validate_global(model)

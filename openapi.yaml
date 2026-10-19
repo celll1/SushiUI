@@ -29827,8 +29827,14 @@ components:
             precision. MOSS requires automatic ConvRot execution; FP8 training block swap
             supports H2D-only frozen buffers with resident trainable leaves, or normal
             mutable slots with the existing fused/grouped optimizer, GAS1 and no-EMA
-            constraints. FP8 base codes remain frozen in both modes. DiT DoRA, Full and
-            ReLoRA FP8 remain refused. Control text
+            constraints. FP8 base codes remain frozen in both modes. Partial Full and ReLoRA
+            also store the unowned native Linear complement in FP8; optimizer updates
+            and ReLoRA merge targets retain floating weights. Fully owned Full FP8
+            updates and DiT DoRA remain refused. Full checkpoints retain decoded F32
+            frozen weights plus exact row scales and restore the original FP8 bits.
+            A fresh run may expand those weights into floating owners; exact resume
+            requires the same ownership and FP8 policy. INT8 inference export validates
+            the frozen function before converting and removes active FP8 declarations. Control text
             LoRA/LoHa/LoKr and floating-Qwen DoRA retain their existing text precision.
             Control base replay follows nonzero overall strength and its start/end window;
             block/spatial residual weights do not change that base contract. Independently

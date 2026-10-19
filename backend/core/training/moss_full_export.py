@@ -83,6 +83,10 @@ def export_moss_full_checkpoint(checkpoint,output_dir,*,overwrite=False):
         install_from_metadata(model,metadata,read_vae_declaration(metadata),state_dict=refiner_state,quant_layers=packed)
         from core.models.moss_image.partition_global import install as install_global
         install_global(model,metadata)
+    from core.models.moss_image import fp8_full,fp8_base
+    def get_fp8_tensor(key):
+        with safe_open(str(locations[key]),framework='pt',device='cpu') as handle:return handle.get_tensor(key)
+    fp8_full.prepare_export(metadata,headers,get_fp8_tensor,fp8_base.native_paths(model))
     expected={key:tuple(value.shape) for key,value in model.state_dict().items()}
     actual={key:tuple(value['shape']) for key,value in headers.items()
         if not key.startswith(('text_encoder.','vae.')) and not key.endswith(('.weight_scale','.comfy_quant'))}
@@ -131,6 +135,7 @@ def export_moss_full_checkpoint(checkpoint,output_dir,*,overwrite=False):
             for file in sorted(set(locations.values())):
                 with safe_open(str(file),framework='pt',device='cpu') as handle:
                     for key in handle.keys():
+                        if key not in headers:continue
                         value=handle.get_tensor(key)
                         if value.is_floating_point() and not torch.isfinite(value).all():raise ValueError('Nonfinite MOSS export tensor: '+key)
                         if key.endswith('.weight_scale') and not torch.all(value>0):raise ValueError('Nonpositive MOSS export scale: '+key)

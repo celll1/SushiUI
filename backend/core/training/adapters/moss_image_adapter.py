@@ -185,6 +185,8 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
             moss_full_dequantized_from_int8=str(bool(getattr(self.trainer,'moss_full_dequantized_from_int8',False))).lower())
         from core.models.moss_image.schedule_free_export import metadata as sf_metadata
         metadata.update(sf_metadata(self.trainer))
+        from core.models.moss_image.fp8_full import metadata as fp8_full_metadata
+        metadata.update(fp8_full_metadata(self.trainer))
         from core.models.moss_image.residual_unet import model_topology_metadata
         metadata.update(model_topology_metadata(model))
         from core.models.components.spatial_swap import artifact_metadata
@@ -202,8 +204,9 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
         writer=ShardWriter(str(output_path),metadata,DEFAULT_EXPORT_SHARD_BYTES)
         try:
             from core.models.moss_image.target_channel_io import precise_tensor
-            for key,value in model.state_dict().items():
-                dtype=self.trainer.output_dtype if value.is_floating_point() and not precise_tensor(key) and key!='rope.bands' and not key.endswith('.weight_scale') and not key.startswith(('rewiring_preservation.','latent_detail_refiner.','moss_partition_global_adapter.')) else value.dtype
+            from core.models.moss_image.fp8_full import state_items,precise_key as fp8_precise_key
+            for key,value in state_items(self.trainer):
+                dtype=self.trainer.output_dtype if value.is_floating_point() and not fp8_precise_key(key,getattr(self.trainer,'_moss_fp8_record',None)) and not precise_tensor(key) and key!='rope.bands' and not key.endswith('.weight_scale') and not key.startswith(('rewiring_preservation.','latent_detail_refiner.','moss_partition_global_adapter.')) else value.dtype
                 writer.add(key,value.detach().to(device='cpu',dtype=dtype,copy=True).contiguous())
             if text_metadata:
                 for key,value in self.trainer.text_encoder.state_dict().items():

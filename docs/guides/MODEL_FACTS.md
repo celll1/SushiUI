@@ -3647,3 +3647,13 @@ Control workers now receive block/pinned/group/reconstruction constructor
 options, and actual conductor/mode selection is CPU verified for native and
 both FP8 variants. Physical GPU transfer and quality remain unaccepted. See
 `docs/audits/MOSS_IMAGE_FP8_MUTABLE_SWAP_2026_10.md`.
+
+MOSS partial Full and ReLoRA also use ownership-v2 frozen FP8 complements.
+Optimizer updates and ReLoRA merges retain floating targets; Qwen and structural
+precision are unchanged. Full files store exact decoded F32 frozen weights and
+row scales, recovering original FP8 bits at load. Fresh scope changes may expand
+frozen weights without changing RNG; resume requires the same FP8/ownership
+policy. INT8 inference export verifies the frozen function and removes active
+FP8 declarations/scales. CPU evidence and remaining boundaries are recorded in
+`docs/audits/MOSS_IMAGE_FP8_FULL_2026_10.md`; fully mutable all-FP8 Full and new
+mixed Full/ReLoRA streaming remain unaccepted.

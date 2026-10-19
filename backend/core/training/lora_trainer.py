@@ -159,6 +159,8 @@ class LoRATrainer(BaseTrainer):
             prepare_lora(self,getattr(self,'_resolved_resume_adapter_path',None) or initialization)
         self._apply_lora()
         if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.lora_frozen_text import install as install_frozen_text
+            install_frozen_text(self)
             from core.models.moss_image.convrot_training import configure_training
             configure_training(self)
         if initialization:
@@ -477,6 +479,11 @@ class LoRATrainer(BaseTrainer):
                 )
 
         checkpoint = load_file(checkpoint_path)
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.lora_frozen_text import validate as validate_frozen_text,mode as text_update_mode
+            validate_frozen_text(checkpoint,metadata)
+            if not _moss_initialization and (text_update_mode(metadata)=='frozen')!=bool(getattr(self,'_moss_lora_frozen_text',False)):
+                raise ValueError('MOSS continuation requires the same Qwen adapter ownership')
         from core.rewiring.training_adapters import validate_hybrid_payload_resume
         hybrid_record = validate_hybrid_payload_resume(self, self.lora_layers, metadata, checkpoint)
 
@@ -625,5 +632,7 @@ class LoRATrainer(BaseTrainer):
         if getattr(self,'is_moss_image',False):
             from core.models.moss_image.adapter_initialization import install
             install(self.adapter,initialization_record)
+            from core.models.moss_image.lora_frozen_text import bind as bind_frozen_text
+            bind_frozen_text(self)
         print(f"{self.log_prefix} Loaded LoRA checkpoint from step {step}")
         return step

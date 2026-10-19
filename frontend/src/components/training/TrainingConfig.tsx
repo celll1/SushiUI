@@ -4966,7 +4966,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <input type="text" value={params.moss_adapter_initialization_path ?? DEFAULT_PARAMS.moss_adapter_initialization_path}
                   onChange={e => updateParam("moss_adapter_initialization_path",e.target.value)}
                   className="mt-1 w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm" />
-                <span className="mt-1 block">Start a new run from adapter weights with matching exported rank, alpha, scope, codec and base. Optimizer, EMA, REPA and ReLoRA history start fresh. Normal resume uses its saved state and does not need this file.</span>
+                <span className="mt-1 block">Start a new run from adapter weights with matching exported rank, alpha, scope, codec and base. Optimizer, EMA, REPA and ReLoRA history start fresh. Normal resume uses its saved state and does not need this file. For LoRA, disabling text encoder training inherits and freezes existing Qwen adapter weights; DiT/caption scope must still match.</span>
               </label>
             )}
 

@@ -48,11 +48,8 @@ def prepare_resume(trainer,path,*,initializing=False):
     if metadata.get('moss_dit_lora')!='false':validate_metadata(metadata,trainer.transformer)
     from .partition_global import prepare_resume as prepare_global_resume
     prepare_global_resume(trainer,path)
-    from api.param_defaults import TRAINING_DEFAULTS
-    selected=bool(getattr(trainer,'train_text_encoder',trainer.config.get('train_text_encoder',TRAINING_DEFAULTS['train_text_encoder'])))
-    if selected != (metadata.get('moss_lora_layout')=='paths-v2'):
-        raise ValueError('MOSS continuation requires the same Qwen adapter ownership')
-    if selected:
+    from .lora_frozen_text import prepare as prepare_text
+    if prepare_text(trainer,metadata,initializing=initializing):
         from .text_adapters import bind_frozen_identity,ownership
         if metadata.get('moss_text_scope')!=json.dumps(ownership(trainer),sort_keys=True):
             raise ValueError('MOSS continuation requires the same DiT/caption/Qwen adapter ownership')

@@ -58,6 +58,9 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
         def bridge_lr():
             value=self.trainer.config.get('adapter_lr')
             return dit_lr() if value is None else float(value)
+        if getattr(self.trainer,'_moss_lora_frozen_text',False):
+            lora_layers={name:layer for name,layer in lora_layers.items()
+                if self.lora_components.get(name)!=LORA_COMPONENT_TEXT_ENCODER}
         return self.component_param_groups(lora_layers,{LORA_COMPONENT_UNET:dit_lr,LORA_COMPONENT_ADAPTER:bridge_lr,
             LORA_COMPONENT_TEXT_ENCODER:lambda:resolve_component_lr(self.trainer,'text_encoder_lr',label='MOSS Qwen')})
 
@@ -75,6 +78,7 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
         from core.models.moss_image.partition_global import payload_metadata
         global_metadata=payload_metadata(self.trainer) if 'moss_partition_global_adapter' in lora_layers else {}
         text=bool(getattr(self.trainer,'train_text_encoder',self.trainer.config.get('train_text_encoder',TRAINING_DEFAULTS['train_text_encoder'])))
+        text=text or getattr(self.trainer,'_moss_lora_frozen_text',False)
         dit=any(self.lora_components.get(name) in (LORA_COMPONENT_UNET,LORA_COMPONENT_ADAPTER) for name in lora_layers)
         from core.models.moss_image.convrot_training import checkpoint_metadata as convrot_metadata
         from core.models.moss_image.fp8_base import metadata as fp8_metadata
@@ -84,7 +88,7 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
         material=getattr(self.trainer,'_moss_relora_materialization',None)
         material_metadata={} if material is None else dict(moss_relora_materialization=json.dumps(material,sort_keys=True),
             moss_relora_export='cumulative_fp32_v1',moss_relora_merges='0')
-        return {**material_metadata,**initialization_metadata(self),**native_adapter_metadata(self.trainer.transformer,dit=dit),**sf_metadata(self.trainer),**fp8_metadata(self.trainer),**convrot_metadata(self.trainer),**(model_topology_metadata(self.trainer.transformer) if dit else {}),RETIRED:json.dumps(retired(self.trainer.transformer) if dit else []),
+        values={**material_metadata,**initialization_metadata(self),**native_adapter_metadata(self.trainer.transformer,dit=dit),**sf_metadata(self.trainer),**fp8_metadata(self.trainer),**convrot_metadata(self.trainer),**(model_topology_metadata(self.trainer.transformer) if dit else {}),RETIRED:json.dumps(retired(self.trainer.transformer) if dit else []),
                 'moss_parent_lora_base_sha256':getattr(self.trainer,'_moss_parent_lora_base_digest',''),
                 'model_type':'moss_image','moss_dit_lora':str(dit).lower(),**global_metadata,
                 **({'moss_text_base_sha256':self.trainer._moss_text_base_sha256,
@@ -94,6 +98,9 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
                 'lora_alpha':str(self.lora_rank*(len(self.trainer._moss_relora_history)+1) if getattr(self.trainer,'_moss_relora_history',None) else self.lora_alpha),
                 **({'moss_relora_merges':str(len(self.trainer._moss_relora_history)),
                     'moss_relora_export':'cumulative_fp32_v1'} if hasattr(self.trainer,'_moss_relora_history') else {})}
+
+        from core.models.moss_image.lora_frozen_text import metadata as frozen_metadata
+        return frozen_metadata(self,lora_layers,values)
 
     def export_state_dict(self,lora_layers):
         if getattr(self.trainer,'_moss_relora_failed',False):raise ValueError('Cannot export an incomplete MOSS ReLoRA merge')

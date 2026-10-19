@@ -28241,7 +28241,7 @@ components:
           type: string
           default: ''
           example: '<PRIVATE_PATH>'
-          description: Optional MOSS LoRA or ReLoRA weights-only initializer for a new run. Requires matching adapter algebra, exported rank/alpha, ownership, codec and frozen-base contracts. Starts fresh optimizer, scheduler, EMA, dataset position, REPA and ReLoRA history. Normal resume takes precedence and does not require the seed. Cumulative ReLoRA exports require their exported rank/alpha; no old merge companion is migrated.
+          description: Optional MOSS LoRA or ReLoRA weights-only initializer for a new run. Requires matching adapter algebra, exported rank/alpha, ownership, codec and frozen-base contracts. Starts fresh optimizer, scheduler, EMA, dataset position, REPA and ReLoRA history. Normal resume takes precedence and does not require the seed. Cumulative ReLoRA exports require their exported rank/alpha; no old merge companion is migrated. Ordinary LoRA can inherit existing Qwen adapter weights frozen when train_text_encoder is false, preserving DiT/caption scope. Frozen Qwen inheritance into a new ReLoRA run is currently refused. Normal resume preserves text update ownership.
         moss_optimizer_warmstart_path:
           type: string
           default: ''

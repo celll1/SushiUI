@@ -3997,3 +3997,16 @@ old resume state. Selected CPU FP32 AdamW/Adafactor, Qwen frozen/trainable, EMA/
 codec/Parent and public transport acceptance are recorded in the
 [audit](../audits/MOSS_IMAGE_CONTROL_INITIALIZATION_2026_10.md). Source-run state
 migration, LoRA/ReLoRA initialization and GPU/browser acceptance remain pending.
+
+
+### MOSS frozen inherited LoRA Qwen (2026-10-20)
+
+New ordinary LoRA runs may initialize matching DiT/caption factors while keeping
+inherited Qwen adapter factors frozen (`train_text_encoder=false`). Frozen factors
+remain in self-contained paths-v2 exports, outside optimizer groups. Text cache
+and runtime recipes bind their payload, original base/tokenizer, scope, sequence
+length and precision. Normal resume cannot switch text ownership; a new initializer
+can re-enable Qwen training. Selected floating/ConvRot, Parent/materialized ReLoRA
+source and decoder-rebound cases have CPU acceptance. New ReLoRA runs with frozen
+inherited Qwen remain refused. GPU and live-browser acceptance remain pending.
+See [audit](../audits/MOSS_IMAGE_LORA_FROZEN_TEXT_2026_10.md).

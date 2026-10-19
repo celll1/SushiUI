@@ -67,7 +67,7 @@ def materialize_owned(trainer):
     for path,parent,slot,current in body:
         if (bridge if path.startswith('text_embedder.') else dit) and adapter_target_allowed(trainer,path):
             selected.append((path,parent,slot,current))
-    text=bool(getattr(trainer,'train_text_encoder',D['train_text_encoder']))
+    text=bool(getattr(trainer,'train_text_encoder',D['train_text_encoder'])) or getattr(trainer,'_moss_lora_frozen_text',False)
     if text:selected.extend(targets(trainer.text_encoder))
     packed=[item for item in selected if isinstance(item[3],ConvRotInt8Linear)]
     if packed and not optin:raise ValueError('MOSS ReLoRA owned ConvRot targets require explicit floating materialization')

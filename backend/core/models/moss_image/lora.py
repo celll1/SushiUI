@@ -60,6 +60,8 @@ def prepare_file(file):
     read_record(file.metadata)
     from .fp8_base import read_record as fp8_record
     fp8_record(file.metadata)
+    from .lora_frozen_text import validate as validate_frozen_text
+    validate_frozen_text(file.tensors,file.metadata)
     declared=file.metadata.get('model_type')
     if declared is not None and declared!='moss_image':
         raise AdapterIncompatible('MOSS adapter declares another model architecture')

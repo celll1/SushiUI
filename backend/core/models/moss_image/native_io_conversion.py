@@ -26,13 +26,12 @@ def convert(model, *, validate_only=False):
             or getattr(model, '_layer_offload_conductor', None) is not None
             or hasattr(model, '_orig_mod') or any(is_adapter_covered(m) for m in model.modules())):
         raise ValueError('Native MOSS IO migration requires offline evaluation without live adapters or gradients')
-    if (getattr(model, '_residual_unet_spec', None) or getattr(model, 'parent_token_io', None) is not None
-            or getattr(model, 'latent_detail_refiner', None) is not None):
-        raise ValueError('Native MOSS IO migration currently requires a flat model without a refiner')
     if (pair.declaration.get('grid_transport') or pair.declaration.get('hidden_grid')
             or uses_exposure_noise(pair.declaration)):
         raise ValueError('Native MOSS IO migration requires native grids and estimated-noise boundaries')
     record = native_codec_io.from_alignment(pair.declaration)
+    from .native_io_structure import prepare,apply
+    structure=prepare(model,record)
     incoming, outgoing = model.video_embedder, model.final_linear_video
     if type(incoming) is not nn.Linear or type(outgoing) is not nn.Linear:
         raise ValueError('Native MOSS IO migration requires materialized floating patch projections')
@@ -90,10 +89,11 @@ def convert(model, *, validate_only=False):
     del model.vae_latent_bridge
     model.__dict__.pop('_moss_codec_artifact_identity', None)
     native_codec_io.install(model, record)
+    apply(model,structure)
     after = dict(model.named_parameters())
     if any(after.get(name) is not value for name, value in before.items() if not changed_parameter(name)):
         raise RuntimeError('Native MOSS IO migration changed a shared parameter')
-    return dict(version=1, initialization='central-seed-approximate', from_channels=width,
+    return dict(**({} if structure['receipt'] is None else dict(structure=structure['receipt'])),version=1, initialization='central-seed-approximate', from_channels=width,
         to_channels=channels, output_bias='discarded', spatial_halos='discarded', noise_R='discarded',
         shared_parameters=sorted(name for name in after if not changed_parameter(name)),
         fresh_parameters=sorted(name for name in after if changed_parameter(name)),
@@ -145,6 +145,10 @@ def export_checkpoint(source, output_dir, *, calibration_manifest=None, ridge=No
     metadata.pop('component.vae.alignment', None)
     metadata.update(native_codec_io.metadata(model))
     metadata.update(metadata_for(model))
+    from .residual_unet import model_topology_metadata
+    from core.models.components.local_refiner import metadata_for as refiner_metadata
+    metadata.update(model_topology_metadata(model))
+    metadata.update(refiner_metadata(model))
     metadata['moss_image_config'] = json.dumps(native_config(model), sort_keys=True)
     metadata['moss_native_io_migration'] = json.dumps(dict(report, source=str(source), optimizer='fresh-run-required'), sort_keys=True)
     # Source component locators may be relative to a different directory.
@@ -195,6 +199,12 @@ def migration_summary(metadata):
         raise ValueError('Invalid native IO migration receipt')
     summary=dict(version=1,initialization=record['initialization'],source_checkpoint=Path(record['source']).name,
         from_channels=record['from_channels'],to_channels=record['to_channels'],optimizer=record['optimizer'])
+    if 'structure' in record:
+        from .native_io_structure import read
+        summary['structure']=read(record['structure'])
+        if (record['structure']['source_config']['latent_channels']!=record['from_channels']*4
+                or record['structure']['target_config']['latent_channels']!=record['to_channels']*4):
+            raise ValueError('Native IO structure receipt disagrees with converted channels')
     calibration=record.get('calibration')
     if calibration is not None:
         if (not isinstance(calibration,dict) or calibration.get('format')!='moss-plain-io-ridge-v1'

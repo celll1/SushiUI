@@ -11,7 +11,7 @@ class Cancelled(RuntimeError):pass
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('source',type=Path,help='Legacy flat MOSS Full checkpoint or shard index')
+    parser.add_argument('source',type=Path,help='Legacy MOSS Full checkpoint or shard index (saved U-Net/refiner supported)')
     parser.add_argument('output_dir',type=Path,help='New directory; the source is preserved')
     parser.add_argument('--calibration-manifest',type=Path,help='Versioned image/prompt manifest with separate train/validation splits')
     parser.add_argument('--ridge',type=float,help='Explicit relative ridge in (0,1]; requires a calibration manifest')

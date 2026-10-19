@@ -2419,3 +2419,15 @@ leaves; mutable fused/grouped streaming is refused with depth transforms.
 Full/ReLoRA conventional streaming and H2D-only LoRA streaming keep their
 existing boundaries. GPU transfers/performance and official-weight quality
 remain pending. See `docs/audits/MOSS_IMAGE_CONTROL_DEPTH_2026_10.md`.
+
+
+MOSS plain-codec migration accepts saved residual/gated/hybrid U-Nets and
+compatible Full local refiners on native target grids. Structure/refiner weights
+are preserved; model identity, refiner codec/feature signatures and export
+metadata are rebased. Original refiner resize history is archived in the
+versioned migration receipt, with its original hashes. Calibration fits the base
+prediction before the retained refiner while measuring final held-out output.
+Failure/cancel restores declarations and Parameter identities. The existing
+public CPU job accepts these structures; parent/hidden-grid conversion and
+named optimizer migration remain pending. A fresh optimizer is required. See
+`docs/audits/MOSS_IMAGE_NATIVE_IO_STRUCTURE_2026_10.md`.

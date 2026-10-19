@@ -91,7 +91,7 @@ export default function MossNativeIOControls({ runId, exportBusy, onBusyChange }
   };
   return <section className="space-y-2 rounded border border-gray-700 p-3 text-xs text-gray-300">
     <div className="font-medium">MOSS plain native IO · CPU</div>
-    <p>Convert a flat legacy spatial-swap checkpoint into a separate model. Approximate conversion; start a new training run from the result with a fresh optimizer.</p>
+    <p>Convert a legacy spatial-swap checkpoint into a separate model. Saved residual/hybrid U-Net and compatible local refiner weights are preserved; parent-grid conversion remains unavailable. Approximate conversion; start a new training run from the result with a fresh optimizer.</p>
     {draft && defaults ? <fieldset disabled={disabled} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
       <label>Checkpoint filename (blank: latest complete)
         <input aria-label="Native IO checkpoint" value={draft.checkpoint} onChange={event => change("checkpoint", event.target.value)} className="mt-1 w-full rounded bg-gray-800 p-1.5" />

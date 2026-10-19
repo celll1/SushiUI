@@ -115,11 +115,12 @@ def _source(root,run_name,checkpoint):
     from core.models.components.spatial_swap import read_declaration
     from core.rewiring.spec import read_checkpoint_metadata
     declaration=read_declaration(metadata)
+    topology=read_checkpoint_metadata(metadata)
     from core.models.components.latent_adapter import uses_exposure_noise
     if (metadata.get('model_type')!='moss_image' or not declaration or declaration.get('channel_io')
-            or declaration.get('grid_transport') or declaration.get('hidden_grid') or uses_exposure_noise(declaration) or read_checkpoint_metadata(metadata)
-            or any(key in metadata for key in ('sushi.latent_refiner','moss_fp8_full','moss_schedule_free_artifact','component.vae.native_io'))):
-        raise ValueError('Native IO migration requires a flat calibrated legacy MOSS bridge on the target native grid')
+            or declaration.get('grid_transport') or declaration.get('hidden_grid') or uses_exposure_noise(declaration) or topology is not None and topology.get('parent_grid')
+            or any(key in metadata for key in ('moss_fp8_full','moss_schedule_free_artifact','component.vae.native_io'))):
+        raise ValueError('Native IO migration requires a calibrated legacy MOSS bridge without a parent grid on the target native grid')
     return source
 
 

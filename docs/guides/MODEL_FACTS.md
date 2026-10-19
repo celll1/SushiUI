@@ -3792,3 +3792,14 @@ keeping the shared encoder trainable; dense generation retains all blocks.
 Artifacts and runtime recipes bind the versioned training policy. H2D-only
 conventional streaming is supported; GPU/official quality acceptance remains
 pending. See `docs/audits/MOSS_IMAGE_CONTROL_DEPTH_2026_10.md` for CPU evidence.
+
+
+MOSS saved-structure plain codec conversion (2026-10-19): existing residual,
+gated and hybrid U-Net parameters and compatible Full local-refiner weights
+can now pass through legacy-to-plain IO conversion. Native config/topology and
+refiner codec/feature signatures are rebased; historical refiner resize hashes
+are archived in the migration receipt. Calibration targets the base prediction
+before the retained refiner. The existing public CPU migration job accepts these
+structures. A fresh optimizer is still required; parent/hidden-grid conversion,
+named optimizer migration and official-weight GPU quality remain pending. See
+`docs/audits/MOSS_IMAGE_NATIVE_IO_STRUCTURE_2026_10.md`.

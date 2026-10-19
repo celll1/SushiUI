@@ -7445,13 +7445,16 @@ paths:
       summary: Convert a stopped MOSS Full checkpoint to plain native codec IO
       description: |
         Experimental approximate conversion in an isolated CPU venv subprocess.
-        Requires a completed calibrated flat legacy bridge on the native target
+        Requires a completed calibrated legacy bridge on the native target
         grid. Source files and optimizer remain intact; the output requires a
         fresh optimizer. Optional manifest and ridge must be supplied together.
         Output is placed in a fresh exports/native_io job directory. Training,
         deletion, configuration changes and inference export for this run are
-        blocked until worker exit. Saved U-Net/parent/refiner and folded target
-        IO sources are refused. Quality acceptance is not established by fitting.
+        blocked until worker exit. Saved residual/gated/hybrid U-Net and compatible
+        local refiner weights are preserved with rebased declarations. Parent-grid,
+        hidden-grid and folded target IO sources are refused. Refiner resize history
+        is retained in the migration receipt; calibration fits the base prediction
+        before the preserved refiner to avoid applying its correction twice. Quality acceptance is not established by fitting.
       parameters:
         - {name: run_id, in: path, required: true, schema: {type: integer}}
       requestBody:

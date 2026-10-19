@@ -82,8 +82,9 @@ def validate_cases(cases,model,channels):
     return result
 
 
-def prediction(model,item):
-    result=model(item['state'],item['timestep'],item['text'],item['mask']).sample.float()
+def prediction(model,item,*,base_only=False):
+    forward=model._forward_training_base if base_only and hasattr(model,'latent_detail_refiner') else model
+    result=forward(item['state'],item['timestep'],item['text'],item['mask']).sample.float()
     if result.shape!=item['state'].shape or not torch.isfinite(result).all():
         raise ValueError('Native IO calibration prediction has invalid shape or nonfinite values')
     return result
@@ -115,7 +116,7 @@ def _calibrate(model, training, validation, *, ridge, cancel_check=None, progres
             raise ValueError('Native IO validation repeats a training case')
     cancel_check=(lambda:None) if cancel_check is None else cancel_check
     progress=(lambda value:None) if progress is None else progress
-    incoming=RidgeProjection(bias=True);global_fit=RidgeProjection();targets=[]
+    incoming=RidgeProjection(bias=True);global_fit=RidgeProjection();targets=[];base_targets=[]
     summary=getattr(model,'moss_partition_global_adapter',None)
     with capture(model) as tapped:
         for index,item in enumerate(training+validation):
@@ -129,10 +130,12 @@ def _calibrate(model, training, validation, *, ridge, cancel_check=None, progres
                     from .partition_global import MossPartitionGlobalAdapter
                     features=MossPartitionGlobalAdapter.features(SimpleNamespace(channels=channels),item['state'])
                     global_fit.add(features.flatten(1,2),torch.cat([tapped['summary'][name] for name in ('key','value','query')],-1))
+            if index<len(training):
+                base_targets.append(prediction(model,item,base_only=True).detach().clone() if hasattr(model,'latent_detail_refiner') else targets[-1])
     progress(dict(phase='input_fit'))
     input_weight=incoming.finish(ridge)
     global_weight=global_fit.finish(ridge) if summary is not None else None
-    train_targets,held_targets=targets[:len(training)],targets[len(training):]
+    held_targets=targets[len(training):]
     cancel_check();receipt=convert(model)
     progress(dict(phase='validation_central'))
     before=error_metrics(model,validation,held_targets,cancel_check)
@@ -148,10 +151,10 @@ def _calibrate(model, training, validation, *, ridge, cancel_check=None, progres
             layer.weight.copy_(weight)
     outgoing=RidgeProjection()
     with capture(model) as tapped:
-        for index,(item,target) in enumerate(zip(training,train_targets)):
+        for index,(item,target) in enumerate(zip(training,base_targets)):
             progress(dict(phase='readout_capture',current=index,total=len(training)))
             cancel_check();tapped['readout'].clear();tapped['embedding'].clear()
-            prediction(model,item)
+            prediction(model,item,base_only=True)
             outgoing.add(torch.cat(tapped['readout'],0),rows(target))
     progress(dict(phase='readout_fit'))
     weight=outgoing.finish(ridge).to(model.final_linear_video.weight)
@@ -168,6 +171,8 @@ def _calibrate(model, training, validation, *, ridge, cancel_check=None, progres
 @torch.no_grad()
 def calibrate(model, training, validation, *, ridge, cancel_check=None, progress=None):
     from core.models.components.native_codec_io import ATTR
+    from .native_io_structure import snapshot,restore
+    structure=snapshot(model)
     missing=object()
     original={name:model._modules.get(name,missing) for name in ('video_embedder','final_linear_video','vae_latent_bridge')}
     config=model._internal_dict
@@ -181,6 +186,7 @@ def calibrate(model, training, validation, *, ridge, cancel_check=None, progress
             if value is missing:model._modules.pop(name,None)
             else:setattr(model,name,value)
         model._internal_dict=config
+        restore(model,structure)
         for name,value in attrs.items():
             if value is missing:model.__dict__.pop(name,None)
             else:model.__dict__[name]=value

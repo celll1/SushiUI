@@ -79,10 +79,13 @@ def rows(states):
     return states.flatten(2).transpose(1,2)
 
 
-def validate_cases(cases,model,channels):
-    if not isinstance(cases,(list,tuple)) or not cases:raise ValueError('Native IO requires nonempty train and validation cases')
+def validate_cases(cases,model,channels,*,cancel_check=None):
+    from .native_io_storage import PacketSequence
+    disk=isinstance(cases,PacketSequence)
+    if not isinstance(cases,(list,tuple,PacketSequence)) or not cases:raise ValueError('Native IO requires nonempty train and validation cases')
     result=[]
     for item in cases:
+        if cancel_check is not None:cancel_check()
         if not isinstance(item,dict) or set(item)-{'state','timestep','text','mask'} or not {'state','timestep','text'}<=item.keys():
             raise ValueError('Invalid native IO calibration case')
         state,text=item['state'],item['text'];time=torch.as_tensor(item['timestep'],dtype=torch.float32)
@@ -98,9 +101,23 @@ def validate_cases(cases,model,channels):
         if mask is not None and (not torch.is_tensor(mask) or mask.device.type!='cpu' or mask.shape!=text.shape[:2]
                 or not torch.all((mask==0)|(mask==1)) or not mask.bool().any(1).all()):
             raise ValueError('Invalid native IO calibration text mask')
-        result.append(dict(state=state.detach().float().clone(),text=text.detach().clone(),
+        if not disk:result.append(dict(state=state.detach().float().clone(),text=text.detach().clone(),
             timestep=time.reshape(-1).clone(),mask=None if mask is None else mask.detach().clone()))
-    return result
+    return PacketSequence(cases.storage,cases.entries,normalize=True) if disk else result
+
+
+def case_digest(item):
+    import hashlib
+    digest=hashlib.sha256()
+    for key in ('state','text','timestep','mask'):
+        value=item[key]
+        digest.update(key.encode())
+        if value is None:
+            digest.update(b'none');continue
+        value=value.detach().to(dtype=torch.float64,device='cpu',copy=True).contiguous()
+        value[value==0]=0
+        digest.update(str(tuple(value.shape)).encode());digest.update(value.numpy().tobytes())
+    return digest.digest()
 
 
 def prediction(model,item,*,base_only=False):
@@ -123,7 +140,7 @@ def error_metrics(model,cases,targets,cancel_check):
 
 
 @torch.no_grad()
-def _calibrate(model, training, validation, *, ridge, cancel_check=None, progress=None):
+def _calibrate(model, training, validation, *, ridge, cancel_check=None, progress=None, _storage=None):
     """Convert a working model in-place; callers preserve the source checkpoint."""
     from .native_io_conversion import convert
     if any(p.device.type!='cpu' or p.is_floating_point() and p.dtype!=torch.float32 for p in model.parameters()):
@@ -131,20 +148,24 @@ def _calibrate(model, training, validation, *, ridge, cancel_check=None, progres
     if type(ridge) not in (int,float) or not math.isfinite(ridge) or not 0<ridge<=1:raise ValueError('Invalid native IO ridge')
     convert(model,validate_only=True)
     channels=model.vae_latent_bridge.declaration['new_channels']*4
-    training=validate_cases(training,model,channels);validation=validate_cases(validation,model,channels)
-    # Tensor-identical examples cannot be used as independent held-out evidence.
-    for held in validation:
-        if any(all(torch.equal(held[key],train[key]) for key in ('state','text','timestep'))
-               and ((held['mask'] is None and train['mask'] is None)
-                    or held['mask'] is not None and train['mask'] is not None and torch.equal(held['mask'],train['mask'])) for train in training):
-            raise ValueError('Native IO validation repeats a training case')
     cancel_check=(lambda:None) if cancel_check is None else cancel_check
+    training=validate_cases(training,model,channels,cancel_check=cancel_check)
+    validation=validate_cases(validation,model,channels,cancel_check=cancel_check)
+    training_hashes=set()
+    for item in training:
+        cancel_check();training_hashes.add(case_digest(item))
+    for item in validation:
+        cancel_check()
+        if case_digest(item) in training_hashes:raise ValueError('Native IO validation repeats a training case')
     progress=(lambda value:None) if progress is None else progress
-    incoming=RidgeProjection(bias=True);global_fit=RidgeProjection();targets=[];base_targets=[]
+    incoming=RidgeProjection(bias=True);global_fit=RidgeProjection()
+    targets=[] if _storage is None else _storage.sequence()
+    base_targets=targets if not hasattr(model,'latent_detail_refiner') else ([] if _storage is None else _storage.sequence())
     summary=getattr(model,'moss_partition_global_adapter',None)
     global_fit=RidgeProjection(bias=summary is not None and (summary.channel_io is not None or summary.projection_bias))
     with capture(model) as tapped:
-        for index,item in enumerate(training+validation):
+        from itertools import chain
+        for index,item in enumerate(chain(training,validation)):
             progress(dict(phase='teacher_capture',current=index,total=len(training)+len(validation)))
             cancel_check();tapped['embedding'].clear();tapped['readout'].clear();tapped['summary'].clear()
             tapped['case']=item
@@ -156,8 +177,8 @@ def _calibrate(model, training, validation, *, ridge, cancel_check=None, progres
                     from .partition_global import MossPartitionGlobalAdapter
                     features=MossPartitionGlobalAdapter.features(SimpleNamespace(channels=channels),item['state'])
                     global_fit.add(features.flatten(1,2),torch.cat([tapped['summary'][name] for name in ('key','value','query')],-1))
-            if index<len(training):
-                base_targets.append(prediction(model,item,base_only=True).detach().clone() if hasattr(model,'latent_detail_refiner') else targets[-1])
+            if index<len(training) and hasattr(model,'latent_detail_refiner'):
+                base_targets.append(prediction(model,item,base_only=True).detach().clone())
     progress(dict(phase='input_fit'))
     input_weight=incoming.finish(ridge)
     global_weight=global_fit.finish(ridge) if summary is not None else None
@@ -208,7 +229,7 @@ def _calibrate(model, training, validation, *, ridge, cancel_check=None, progres
 
 
 @torch.no_grad()
-def calibrate(model, training, validation, *, ridge, cancel_check=None, progress=None):
+def calibrate(model, training, validation, *, ridge, cancel_check=None, progress=None, _storage=None):
     from core.models.components.native_codec_io import ATTR
     from .native_io_structure import snapshot,restore
     structure=snapshot(model)
@@ -219,7 +240,7 @@ def calibrate(model, training, validation, *, ridge, cancel_check=None, progress
     summary=getattr(model,'moss_partition_global_adapter',None)
     projections=None if summary is None else {name:getattr(summary,name) for name in ('key','value','query')}
     channels=None if summary is None else summary.channels
-    try:return _calibrate(model,training,validation,ridge=ridge,cancel_check=cancel_check,progress=progress)
+    try:return _calibrate(model,training,validation,ridge=ridge,cancel_check=cancel_check,progress=progress,_storage=_storage)
     except BaseException:
         for name,value in original.items():
             if value is missing:model._modules.pop(name,None)
@@ -248,7 +269,7 @@ def _manifest_pixels(path, width, height):
 
 
 @torch.no_grad()
-def prepare_cases(parts, manifest_path, *, cancel_check=None, progress=None):
+def prepare_cases(parts, manifest_path, *, cancel_check=None, progress=None, _storage=None):
     import hashlib,json
     from pathlib import Path
     from .conditioning import encode_images,encode_prompts,codec_stride
@@ -283,7 +304,8 @@ def prepare_cases(parts, manifest_path, *, cancel_check=None, progress=None):
             prompt_sha256=hashlib.sha256(item['prompt'].encode()).hexdigest(),split=item['split']))
     if set(splits.values())!={'train','validation'}:raise ValueError('Native IO requires separate train and validation images')
     progress=(lambda value:None) if progress is None else progress
-    training=[];validation=[]
+    training=[] if _storage is None else _storage.sequence()
+    validation=[] if _storage is None else _storage.sequence()
     for index,(item,image,digest,identity) in enumerate(prepared):
         progress(dict(phase='encoding',current=index,total=len(prepared)))
         cancel_check()
@@ -294,13 +316,17 @@ def prepare_cases(parts, manifest_path, *, cancel_check=None, progress=None):
         del pixels
         text,mask=encode_prompts(parts['text_encoder'],parts['tokenizer'],[item['prompt']],
             device='cpu',max_sequence_length=length)
+        packet=None if _storage is None else _storage.save(dict(clean=clean,text=text,mask=mask))
         for sigma in sigmas:
             cancel_check()
             domain=f'moss-plain-io-calibration-v1:{seed}:{identity}:{float(sigma).hex()}'
             noise_seed=int.from_bytes(hashlib.sha256(domain.encode()).digest()[:8],'big')%(2**63)
-            noise=torch.randn(clean.shape,generator=torch.Generator('cpu').manual_seed(noise_seed),dtype=torch.float32)
-            case=dict(state=clean*(1-sigma)+noise*sigma,timestep=torch.tensor([sigma*1000]),text=text,mask=mask)
-            (training if item['split']=='train' else validation).append(case)
+            selected=training if item['split']=='train' else validation
+            if _storage is not None:selected.add_case(packet,sigma,noise_seed)
+            else:
+                noise=torch.randn(clean.shape,generator=torch.Generator('cpu').manual_seed(noise_seed),dtype=torch.float32)
+                case=dict(state=clean*(1-sigma)+noise*sigma,timestep=torch.tensor([sigma*1000]),text=text,mask=mask)
+                selected.append(case)
     return training,validation,dict(manifest_sha256=hashlib.sha256(raw).hexdigest(),seed=seed,
         width=width,height=height,max_sequence_length=length,sigmas=sigmas,posterior='mode',
         pixel_fit='rgb_lanczos_stretch',noise_domain='moss-plain-io-calibration-v1',cases=records)

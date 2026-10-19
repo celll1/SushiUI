@@ -410,3 +410,15 @@ silently changing the receipt. Cancellation is checked between sigma allocations
 This bounds pixel residency only: model weights, normalized states, teacher outputs
 and regression workspaces still require memory proportional to their own shapes.
 See [CPU pixel residency audit](../audits/MOSS_IMAGE_NATIVE_IO_PIXEL_RESIDENCY_2026_10.md).
+
+
+The public CPU worker and CLI now also stage clean/text packets and teacher
+predictions in owned temporary disk storage below the destination parent. Native
+noise is regenerated from the unchanged case seed domain on each read; input,
+base-refiner and held-out teacher fits keep their numerical contract. Normal
+completion, exceptions and cooperative cancellation remove the scratch folder
+before export writing. In-memory helper callers remain supported. Case overlap
+uses canonical shape/value hashes, including dtype-independent equal values,
+positive/negative zero and optional masks. Model weights, regression matrices and
+one active case remain resident; disk capacity and force-kill cleanup are separate
+limits. See [CPU tensor storage audit](../audits/MOSS_IMAGE_NATIVE_IO_STORAGE_2026_10.md).

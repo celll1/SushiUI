@@ -155,9 +155,11 @@ def export_checkpoint(source, output_dir, *, calibration_manifest=None, ridge=No
     else:
         from .native_io_calibration import prepare_cases,calibrate
         convert(model,validate_only=True)
-        training,validation,data=prepare_cases(parts,calibration_manifest,cancel_check=cancel_check,progress=progress)
-        report=calibrate(model,training,validation,ridge=ridge,cancel_check=cancel_check,progress=progress)
-        report['calibration']['data']=data
+        from .native_io_storage import NativeIOStorage
+        with NativeIOStorage(destination.parent,cancel_check=cancel_check) as storage:
+            training,validation,data=prepare_cases(parts,calibration_manifest,cancel_check=cancel_check,progress=progress,_storage=storage)
+            report=calibrate(model,training,validation,ridge=ridge,cancel_check=cancel_check,progress=progress,_storage=storage)
+            report['calibration']['data']=data
     seed=None
     if optimizer_state=='shared':
         from .optimizer_warmstart import build

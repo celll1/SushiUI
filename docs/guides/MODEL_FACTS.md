@@ -3855,3 +3855,13 @@ preserves case hashes and reduces measured peak working-set growth; full model,
 latent and regression memory remains separate. Expanded readout directions have
 independent CPU gradient/update evidence against main's native-basis requirement.
 See `docs/audits/MOSS_IMAGE_NATIVE_IO_PIXEL_RESIDENCY_2026_10.md`.
+
+
+MOSS public/CLI plain-IO calibration also uses owned temporary disk packets for
+clean/text tensors and teacher outputs, with deterministic per-sigma noisy-state
+regeneration and cleanup on normal completion, exceptions and cooperative
+cancellation. Canonical case hashes replace quadratic overlap comparisons.
+Resident/disk CPU fit parity covers legacy/target IO, Gaussian corrections,
+global summaries and independently loaded residual/hybrid local refiners. This
+bounds tensor residency by the active case, not total model/regression memory;
+see `docs/audits/MOSS_IMAGE_NATIVE_IO_STORAGE_2026_10.md`.

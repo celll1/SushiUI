@@ -370,3 +370,4 @@ and must not be referenced as current contracts.
 - [MOSS reference swap and CPU prefetch](../audits/MOSS_IMAGE_REFERENCE_BUFFER_2026_10.md): occurrence identity, serialized native-Qwen ownership, worker failures and joined cleanup.
 
 - [MOSS native Full vision training](../audits/MOSS_IMAGE_VISION_FULL_2026_10.md): independent visual ownership/LR, live references, v2 Qwen bundles, frozen INT8 language transport and CPU acceptance.
+- [MOSS native visual adapters](../audits/MOSS_IMAGE_VISION_ADAPTER_2026_10.md): shared visual Linear factory, independent LR, LoRA/Control artifacts, reversible packed-base generation and CPU continuation.

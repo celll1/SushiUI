@@ -28,6 +28,8 @@ def iter_slots(model):
 
 def block_name(path):
     parts=path.split('.')
+    if parts[:3]==['text_encoder','visual','blocks']:return f'QVE{int(parts[3]):02d}'
+    if parts[:2]==['text_encoder','visual']:return 'QVEBASE'
     if parts[:3]==['text_encoder','language_model','layers']:return f'QTE{int(parts[3]):02d}'
     if parts[0]=='layers':return f'MMB{int(parts[1]):02d}'
     if parts[:2]==['text_embedder','blocks']:return f'TREF{int(parts[2]):02d}'
@@ -40,7 +42,7 @@ def build_branch(request):
     dtype=getattr(request.base,'compute_dtype',lora_branch_dtype(request.base))
     from .convrot_training import KEY as CONVROT_KEY
     from .fp8_base import KEY as FP8_KEY
-    if group.algorithm!='lora' or group.weight_decompose or CONVROT_KEY in getattr(request.file,'metadata',{}) or FP8_KEY in getattr(request.file,'metadata',{}):
+    if group.algorithm!='lora' or group.weight_decompose or CONVROT_KEY in getattr(request.file,'metadata',{}) or FP8_KEY in getattr(request.file,'metadata',{}) or 'moss_visual_adapter' in request.file.metadata:
         # Rounding factors or magnitudes can amplify errors across the deep DiT.
         factor_dtype=None
         for name,value in group.items():
@@ -63,6 +65,8 @@ def build_branch(request):
 def prepare_file(file):
     from .reference_training import read_conditioning as read_references
     read_references(file.metadata)
+    from .vision_adapters import read as read_visual
+    read_visual(file.metadata,file.tensors)
     from core.adapters import AdapterIncompatible
     from .convrot_training import read_record
     read_record(file.metadata)

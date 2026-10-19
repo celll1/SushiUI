@@ -29021,10 +29021,10 @@ components:
             reference latents; SenseNova inserts understanding-tower image tokens
             into the prompt prefix; SD1.5/SDXL append SigLIP2 VE tokens and require
             vision_encoder_path (selecting one automatically arms this flag).
-            MOSS uses native Qwen image tokens and static paired datasets; Full may explicitly update native vision.
+            MOSS uses native Qwen image tokens and static paired datasets; Full, LoRA and Control may explicitly train native vision.
             Select onthefly_gpu; frozen Qwen also supports pre_encoded_cache, swap_onthefly and cpu_prefetch. CFG null
-            drops caption and images together. Online collection, dataset rebasing and vision updates are unsupported.
-          x-moss-contract: Native Qwen references use onthefly_gpu; frozen Qwen also supports pre_encoded_cache, swap_onthefly and bounded cpu_prefetch. Atomic reference caches bind ordered RGB images, processor, frozen conditioner, caption and CFG-null identity and rebuild corrupt entries. Vision is frozen unless Full train_image_encoder is enabled; all trainable Qwen components require live onthefly_gpu. CFG null drops caption and references together. Reference buffer hits recheck immutable sources; CPU producer/preview sessions serialize Qwen access, stop joins the worker and producer failures propagate. Online collection, dataset rebasing and visual adapter updates remain unsupported.
+            drops caption and images together. Online collection, dataset rebasing and visual ReLoRA updates are unsupported.
+          x-moss-contract: Native Qwen references use onthefly_gpu; frozen Qwen also supports pre_encoded_cache, swap_onthefly and bounded cpu_prefetch. Atomic reference caches bind ordered RGB images, processor, frozen conditioner, caption and CFG-null identity and rebuild corrupt entries. Vision is frozen unless train_image_encoder is enabled for Full/LoRA/Control; all trainable Qwen components require live onthefly_gpu. CFG null drops caption and references together. Reference buffer hits recheck immutable sources; CPU producer/preview sessions serialize Qwen access, stop joins the worker and producer failures propagate. Online collection, dataset rebasing and visual ReLoRA remains unsupported.
         # SigLIP2 Vision Encoder
         vision_encoder_path:
           type: string
@@ -30043,7 +30043,8 @@ components:
         train_image_encoder:
           type: 'boolean'
           default: false
-          description: MOSS Full updates its native Qwen visual tower independently of language and DiT, with image_encoder_lr. Requires explicit native references and onthefly_gpu. At least one paired reference is required in the dataset. Image-less/null exposures have no visual parameter gradient. Complete qwen-full-v2 checkpoints bundle Qwen with strict ownership; frozen INT8 language tensors retain FP32 scales and declared decoded execution. Owned packed language updates require explicit materialization. Visual LoRA/ReLoRA/Control and standalone VE gradient routing remain unsupported.
+          description: >-
+            MOSS independently trains native Qwen vision with image_encoder_lr: Full updates visual weights; LoRA and Control train visual Linear adapters through the shared LoRA/LoHa/LoKr/floating DoRA families. Patch convolution, position embeddings and norms stay frozen for visual adapters. Requires explicit native references and onthefly_gpu. At least one paired reference is required in the dataset. Image-less/null exposures have no visual parameter gradient. Complete qwen-full-v2 checkpoints bundle Qwen with strict ownership; frozen INT8 language tensors retain FP32 scales and declared decoded execution. Owned packed language updates require explicit materialization. Visual adapters declare complete target ownership and reversible decoded INT8 base execution. Visual ReLoRA, partial mixed-Qwen ownership changes during adapter initialization, optimized ConvRot override modes and standalone VE gradient routing remain unsupported.
         unet_lr:
           type: 'number'
           nullable: true

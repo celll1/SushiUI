@@ -4087,3 +4087,16 @@ consistently; the form exposes MOSS ReLoRA editing and accepts validated MOSS
 LoRA/ReLoRA hybrid saves. FP32/materialization/strength contracts are unchanged;
 physical CUDA, official quality, browser and unlisted products remain pending.
 See [audit](../audits/MOSS_IMAGE_NATIVE_RELORA_2026_10.md).
+
+
+MOSS native visual adapters (2026-10-20): `train_image_encoder` now also selects
+native Qwen visual Linear LoRA/LoHa/LoKr/floating DoRA and Control adapters, with
+independent `image_encoder_lr`, live explicit references and optional language
+ownership. Patch convolution, position embeddings and norms remain frozen.
+`moss_visual_adapter` records exact visual targets and packed decoded-base
+execution scopes; generation uses the shared session with component/step/strength
+gates and transactional restoration. CPU acceptance covers selected pending
+MNT/GAS/EMA continuation, null-only exposures, frozen ordinary-LoRA/Control
+inheritance and FP32/BF16 generation parity. Visual ReLoRA, standalone VE routing,
+online/rebased references and GPU/browser acceptance remain open. See
+`docs/audits/MOSS_IMAGE_VISION_ADAPTER_2026_10.md`.

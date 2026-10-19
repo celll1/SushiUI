@@ -3,6 +3,8 @@
 2026-10-20, `codex/moss-image`, base `ea29b9623`. Main is read-only.
 GPU context/query, server lifecycle actions and dependency installation were not used.
 
+Follow-up: native visual Linear LoRA/Control are now covered by the [adapter audit](MOSS_IMAGE_VISION_ADAPTER_2026_10.md); the results below record the earlier Full-only boundary.
+
 ## Implementation table
 
 | Surface | Implementation | Boundary |

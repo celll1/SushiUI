@@ -5,6 +5,7 @@ import torch
 
 KEY='moss_control_text'
 FORMAT='language-adapters-v1'
+VISION_FORMAT='qwen-adapters-v2'
 UPDATE='moss_control_text_update'
 PAYLOAD='moss_control_text_payload_sha256'
 CONDITIONER='moss_control_text_condition_sha256'
@@ -24,9 +25,12 @@ def split(tensors,metadata):
     if enabled is None:
         if text:raise ValueError('MOSS Control has undeclared text adapters')
         return dict(tensors),{}
-    if enabled!=FORMAT or not text:raise ValueError('Invalid MOSS Control text adapter declaration')
+    if enabled not in (FORMAT,VISION_FORMAT) or not text:raise ValueError('Invalid MOSS Control text adapter declaration')
     if any(not value.is_floating_point() or not torch.isfinite(value).all() for value in text.values()):
         raise ValueError('MOSS Control text tensors must be finite floating values')
+    from .vision_adapters import read as read_visual
+    visual=read_visual(metadata,text)
+    if (visual is not None)!=(enabled==VISION_FORMAT):raise ValueError('MOSS Control visual layout declaration differs')
     from .topology_adapter import text_only
     if not text_only(metadata,text):raise ValueError('MOSS Control requires TE-only adapter targets')
     return {key:value for key,value in tensors.items() if key not in text},text
@@ -36,7 +40,8 @@ def install(adapter):
     owner=adapter.trainer
     adapter.text_adapter=None;adapter.text_layers={}
     adapter.frozen_text=None;adapter.frozen_session=None
-    if not owner.train_text_encoder:return
+    from .vision_training import active as visual_active
+    if not owner.train_text_encoder and not visual_active(owner):return
     from core.training.adapters.moss_image_adapter import MossImageLoRAAdapter
     from core.training.base_trainer import get_torch_dtype
     from api.param_defaults import TRAINING_DEFAULTS as D
@@ -62,7 +67,7 @@ def export(adapter,step,epoch):
     from core.training.adapters.base_adapter import base_latent_metadata
     text=adapter.text_adapter
     metadata={**text.adapter_spec.metadata(),**base_latent_metadata(adapter.trainer),
-        **text.checkpoint_metadata(adapter.text_layers,step,epoch),KEY:FORMAT,UPDATE:'trainable'}
+        **text.checkpoint_metadata(adapter.text_layers,step,epoch),KEY:VISION_FORMAT if getattr(adapter.trainer,'_moss_visual_record',None) else FORMAT,UPDATE:'trainable'}
     return metadata,text.export_state_dict(adapter.text_layers)
 
 
@@ -70,7 +75,8 @@ def restore(adapter,tensors,metadata,*,resuming=True,path=None):
     _,text=split(tensors,metadata)
     update=metadata.get(UPDATE,'trainable')
     if update not in ('trainable','frozen'):raise ValueError('Invalid MOSS Control text update mode')
-    trainable=bool(adapter.trainer.train_text_encoder)
+    from .vision_training import active as visual_active
+    trainable=bool(adapter.trainer.train_text_encoder or visual_active(adapter.trainer))
     if resuming and text and (update=='trainable')!=trainable:
         raise ValueError('MOSS Control continuation requires the same text adapter ownership')
     if text and not trainable:
@@ -120,7 +126,7 @@ def restore(adapter,tensors,metadata,*,resuming=True,path=None):
 def payload_digest(tensors,metadata):
     import hashlib
     digest=hashlib.sha256()
-    spec={key:value for key,value in metadata.items() if key.startswith('sushi.adapter.') or key in ('lora_rank','lora_alpha','moss_lora_layout')}
+    spec={key:value for key,value in metadata.items() if key.startswith('sushi.adapter.') or key in ('lora_rank','lora_alpha','moss_lora_layout','moss_visual_adapter')}
     digest.update(json.dumps(spec,sort_keys=True).encode())
     for key,value in sorted(tensors.items()):
         value=value.detach().cpu().contiguous()
@@ -137,6 +143,9 @@ def inherit_frozen(adapter,path,text,metadata,*,resuming):
     from core.adapters.base_identity import BaseLatentIdentity
     from api.param_defaults import MOSS_IMAGE_OPTIONS
     owner=adapter.trainer
+    from .vision_adapters import read as read_visual
+    visual_record=read_visual(metadata,text)
+    owner._moss_frozen_visual_record=visual_record
     base=base_latent_metadata(owner);identity=bind_frozen_identity(owner)
     payload=payload_digest(text,metadata)
     if metadata.get(PAYLOAD,payload)!=payload or metadata.get(UPDATE)=='frozen' and PAYLOAD not in metadata:
@@ -144,7 +153,10 @@ def inherit_frozen(adapter,path,text,metadata,*,resuming):
     if resuming:
         if any(metadata.get(key)!=value for key,value in base.items()):raise ValueError('MOSS Control text continuation requires the same base latent identity')
         if metadata.get('moss_text_base_sha256')!=identity:raise ValueError('MOSS frozen text continuation requires the same frozen base and tokenizer')
-    if metadata.get('moss_text_scope')!=json.dumps(ownership(owner),sort_keys=True):raise ValueError('MOSS frozen text component scope mismatch')
+    expected_scope=ownership(owner);saved_scope=json.loads(metadata.get('moss_text_scope','{}'))
+    if not resuming and visual_record is not None:
+        for key in ('train_image_encoder','train_text_encoder'):saved_scope[key]=expected_scope[key]
+    if saved_scope!=expected_scope:raise ValueError('MOSS frozen text component scope mismatch')
     sequence=owner.config.get('moss_image_max_sequence_length',MOSS_IMAGE_OPTIONS['max_sequence_length'])
     signature=hashlib.sha256(json.dumps([payload,identity,sequence,str(owner.weight_dtype)],sort_keys=True).encode()).hexdigest()
     if resuming and metadata.get(CONDITIONER)!=signature:raise ValueError('MOSS frozen conditioner settings changed during continuation')
@@ -159,11 +171,17 @@ def inherit_frozen(adapter,path,text,metadata,*,resuming):
         from .control_global import strip_text_metadata
         for file in files:
             file.tensors=saved;file.metadata=strip_text_metadata(file.metadata)
-        session.load(files,[component(owner.text_encoder)])
+        text_component=component(owner.text_encoder)
+        session.load(files,[text_component])
+        if visual_record is not None:
+            from .vision_adapters import install_generation
+            from .lora import component as dit_component
+            cleanup=install_generation(session,files,[dit_component(owner.transformer),text_component])
+            session.own_cleanup(text_component,cleanup)
         owner.text_encoder.requires_grad_(False).eval()
     except BaseException:
         session.release();raise
-    keep=('model_type','moss_lora_layout','moss_dit_lora','lora_rank','lora_alpha','moss_text_scope',KEY)
+    keep=('model_type','moss_lora_layout','moss_dit_lora','lora_rank','lora_alpha','moss_text_scope',KEY,'moss_visual_adapter')
     saved_metadata={key:value for key,value in metadata.items() if key in keep or key.startswith('sushi.adapter.')}
     adapter.frozen_text=(saved_metadata,saved);adapter.frozen_session=session
     owner._text_conditioner_cache_signature=signature
@@ -184,7 +202,7 @@ def generation_configs(records,explicit,resolve_lora):
             with safe_open(str(path),framework='pt',device='cpu') as handle:metadata=handle.metadata() or {}
         except (OSError,SafetensorError) as exc:raise ValueError('Invalid MOSS Control artifact header') from exc
         if KEY not in metadata or path in selected or not record.get('strength',D['strength']):continue
-        if metadata[KEY]!=FORMAT:raise ValueError('Unsupported MOSS Control text adapter format')
+        if metadata[KEY] not in (FORMAT,VISION_FORMAT):raise ValueError('Unsupported MOSS Control text adapter format')
         result.append(dict(path=str(path),apply_to_unet=False,apply_to_text_encoder=True))
         selected.add(path);automatic.append(dict(file=path.name,scope='global',strength=1.))
     return result,automatic

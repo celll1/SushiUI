@@ -179,7 +179,12 @@ class ControlNetTrainer(BaseTrainer):
             from core.model_loader import ModelLoader
             if ModelLoader.detect_model_type(kwargs.get('model_path'))!='moss_image':
                 raise ValueError('Control text adapter training is currently supported only for MOSS')
-        self.train_image_encoder = False
+        self.train_image_encoder = (kwargs.get('train_config') or {}).get('train_image_encoder',_TRAINING_DEFAULTS['train_image_encoder'])
+        if type(self.train_image_encoder) is not bool:raise ValueError('train_image_encoder must be boolean')
+        if self.train_image_encoder:
+            from core.model_loader import ModelLoader
+            if ModelLoader.detect_model_type(kwargs.get('model_path'))!='moss_image':
+                raise ValueError('Control visual adapter training is currently supported only for MOSS')
 
         # Flag to signal base_trainer to load condition images
         self.use_condition_images = True

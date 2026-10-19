@@ -115,16 +115,16 @@ for (const enabled of [true, false]) {
   });
 }
 
-test('Leaving Full training clears native visual ownership', () => {
+for (const trainingMethod of ['lora', 'controlnet', 'full_finetune', 'relora']) test(`Native visual ownership across ${trainingMethod}`, () => {
   let effect;
   function find(node) {
-    if (ts.isCallExpression(node) && node.expression.getText(source) === 'useEffect' && node.arguments[0]?.getText(source).includes('trainingMethod !== "full_finetune" && params.train_image_encoder')) effect = node.arguments[0].getText(source);
+    if (ts.isCallExpression(node) && node.expression.getText(source) === 'useEffect' && node.arguments[0]?.getText(source).includes('trainingMethod === "relora" && params.train_image_encoder')) effect = node.arguments[0].getText(source);
     ts.forEachChild(node, find);
   }
   find(source); assert.ok(effect);
   let state = { train_image_encoder: true, use_reference_images: true };
-  const context = { isMossImageModel: true, trainingMethod: 'lora', params: state, setParams(update) { state = update(state); } };
+  const context = { isMossImageModel: true, trainingMethod, params: state, setParams(update) { state = update(state); } };
   vm.runInNewContext(`(${effect})();`, context);
-  assert.equal(state.train_image_encoder, false);
+  assert.equal(state.train_image_encoder, trainingMethod !== 'relora');
   assert.equal(state.use_reference_images, true);
 });

@@ -158,6 +158,7 @@ class MossImageMixin:
             params['moss_image_actual']['control_text_adapters']=automatic
             adapter_files=load_session(session,loras,model,component(model),[text_component(te)])
             params['moss_image_actual']['adapter_materialization']=list(getattr(session,'_moss_materialization_receipts',[]))
+            if getattr(session,'_moss_visual_receipts',None):params['moss_image_actual']['visual_adapters']=list(session._moss_visual_receipts)
             topology=getattr(model,'_residual_unet_spec',None)
             if topology is not None:
                 from core.rewiring.spec import digest,preview_native_plan

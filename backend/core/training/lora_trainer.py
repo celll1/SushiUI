@@ -279,7 +279,7 @@ class LoRATrainer(BaseTrainer):
         else:
             print(f"{self.log_prefix} U-Net/Transformer LoRA skipped (train_unet=False)")
 
-        if self.train_text_encoder:
+        if self.train_text_encoder or (getattr(self,'is_moss_image',False) and self.train_image_encoder):
             te_count = self.adapter.apply_lora_to_text_encoders(self.lora_layers)
             print(f"{self.log_prefix} Injected {te_count} LoRA layers into Text Encoder(s)")
         else:

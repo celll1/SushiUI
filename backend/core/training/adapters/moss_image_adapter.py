@@ -52,7 +52,8 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
         return count
 
     def apply_lora_to_text_encoders(self,lora_layers):
-        if not self.trainer.train_text_encoder:return 0
+        from core.models.moss_image.vision_training import active
+        if not self.trainer.train_text_encoder and not active(self.trainer):return 0
         if hasattr(self.trainer,'relora_merge_every'):
             from core.models.moss_image.relora import initialize
             initialize(self.trainer)
@@ -69,9 +70,10 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
             return dit_lr() if value is None else float(value)
         if getattr(self.trainer,'_moss_lora_frozen_text',False):
             lora_layers={name:layer for name,layer in lora_layers.items()
-                if self.lora_components.get(name)!=LORA_COMPONENT_TEXT_ENCODER}
+                if self.lora_components.get(name) not in (LORA_COMPONENT_TEXT_ENCODER,'vision_encoder')}
         return self.component_param_groups(lora_layers,{LORA_COMPONENT_UNET:dit_lr,LORA_COMPONENT_ADAPTER:bridge_lr,
-            LORA_COMPONENT_TEXT_ENCODER:lambda:resolve_component_lr(self.trainer,'text_encoder_lr',label='MOSS Qwen')})
+            LORA_COMPONENT_TEXT_ENCODER:lambda:resolve_component_lr(self.trainer,'text_encoder_lr',label='MOSS Qwen'),
+            'vision_encoder':lambda:float(self.trainer.config['image_encoder_lr']) if self.trainer.config.get('image_encoder_lr') is not None else resolve_component_lr(self.trainer,'image_encoder_lr',label='MOSS vision')})
 
     def save_checkpoint(self,lora_layers,step,epoch,output_path):
         from core.models.moss_image.schedule_free_export import save
@@ -87,7 +89,8 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
         from core.models.moss_image.partition_global import payload_metadata
         global_metadata=payload_metadata(self.trainer) if 'moss_partition_global_adapter' in lora_layers else {}
         text=bool(getattr(self.trainer,'train_text_encoder',self.trainer.config.get('train_text_encoder',TRAINING_DEFAULTS['train_text_encoder'])))
-        text=text or getattr(self.trainer,'_moss_lora_frozen_text',False)
+        from core.models.moss_image.vision_training import active as visual_active
+        text=text or getattr(self.trainer,'_moss_lora_frozen_text',False) or visual_active(self.trainer)
         dit=any(self.lora_components.get(name) in (LORA_COMPONENT_UNET,LORA_COMPONENT_ADAPTER) for name in lora_layers) or self.carries_native_structure
         from core.models.moss_image.convrot_training import checkpoint_metadata as convrot_metadata
         from core.models.moss_image.fp8_base import metadata as fp8_metadata
@@ -110,6 +113,10 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
 
         from core.models.moss_image.reference_training import metadata as reference_metadata
         values.update(reference_metadata(self.trainer))
+        from core.models.moss_image.vision_adapters import metadata as visual_metadata
+        from core.training.adapters.base_adapter import BaseLoRAAdapter
+        if getattr(self.trainer,'_moss_visual_record',None) or getattr(self.trainer,'_moss_frozen_visual_record',None):
+            values.update(visual_metadata(self.trainer,BaseLoRAAdapter.export_state_dict(self,lora_layers)))
         from core.models.moss_image.detail_adapters import metadata as detail_metadata
         values.update(detail_metadata(self,lora_layers))
         from core.models.moss_image.lora_frozen_text import metadata as frozen_metadata

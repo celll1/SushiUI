@@ -53,7 +53,12 @@ def prepare_resume(trainer,path,*,initializing=False):
     from .lora_frozen_text import prepare as prepare_text
     if prepare_text(trainer,metadata,initializing=initializing):
         from .text_adapters import bind_frozen_identity,ownership
-        if metadata.get('moss_text_scope')!=json.dumps(ownership(trainer),sort_keys=True):
+        scope=json.loads(metadata.get('moss_text_scope','{}'))
+        current=ownership(trainer)
+        if initializing:
+            for key in ('train_image_encoder','train_text_encoder'):
+                if key in scope:scope[key]=current.get(key,False)
+        if scope!=current:
             raise ValueError('MOSS continuation requires the same DiT/caption/Qwen adapter ownership')
         if metadata.get('moss_text_base_sha256')!=bind_frozen_identity(trainer):
             raise ValueError('MOSS Qwen continuation requires the same frozen base and tokenizer')
@@ -173,7 +178,7 @@ def load_session(session,configs,model,component,extra_components=()):
     global_transaction=GenerationTransaction(session,files,model,transaction.required)
     components=[component,*extra_components]
     session.load(files,components)
-    restore_execution=None;restore_convrot=None;restore_fp8=None
+    restore_execution=None;restore_convrot=None;restore_fp8=None;restore_visual=None
     try:
         transaction.install()
         from .relora_materialization import install_execution
@@ -181,7 +186,10 @@ def load_session(session,configs,model,component,extra_components=()):
         restore_convrot=install_generation(session,files,model)
         restore_fp8=install_fp8(session,files,model,prepared_fp8)
         global_transaction.install()
+        from .vision_adapters import install_generation as install_visual
+        restore_visual=install_visual(session,files,components)
     except BaseException:
+        if restore_visual is not None:restore_visual()
         global_transaction.restore()
         if restore_fp8 is not None:restore_fp8()
         if restore_convrot is not None:restore_convrot()
@@ -193,6 +201,7 @@ def load_session(session,configs,model,component,extra_components=()):
     session.own_cleanup(component,restore_convrot)
     session.own_cleanup(component,restore_fp8)
     session.own_cleanup(component,global_transaction.restore)
+    session.own_cleanup(component,restore_visual)
     return files
 
 

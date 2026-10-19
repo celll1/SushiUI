@@ -137,7 +137,7 @@ def preflight_training(config,*,method):
     if reason:raise ValueError(reason)
     from core.adapters.layers import validate_adapter_options
     validate_adapter_options(algorithm,config.get("adapter_config"))
-    text_control=method=='controlnet' and config.get('train_text_encoder',D['train_text_encoder'])
+    text_control=method=='controlnet' and (config.get('train_text_encoder',D['train_text_encoder']) or config.get('train_image_encoder',D['train_image_encoder']))
     if text_control:
         for key in ('lora_rank','lora_alpha'):
             value=D[key] if config.get(key) is None else config[key]

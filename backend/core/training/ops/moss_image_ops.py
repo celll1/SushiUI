@@ -217,6 +217,8 @@ def load_components(trainer):
     configure_fp8(trainer)
     trainer.layer_offload_conductor=None
     setup_attention_backend(trainer)
+    from core.models.moss_image.vision_adapters import configure as configure_visual_adapters
+    configure_visual_adapters(trainer)
 
 
 def setup_attention_backend(trainer):

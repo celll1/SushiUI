@@ -21,7 +21,11 @@ def component(model):
     from .lora import build_branch
     def slots(owner):
         for path,parent,slot,_ in targets(owner):yield parent,slot,path
-    return AdapterComponent(name='text_encoder',kind='text_encoder',module=model,iter_targets=slots,build_branch=build_branch)
+    from .vision_adapters import targets as visual_targets
+    def all_slots(owner):
+        yield from slots(owner)
+        for path,parent,slot,_ in visual_targets(owner):yield parent,slot,path
+    return AdapterComponent(name='text_encoder',kind='text_encoder',module=model,iter_targets=all_slots,build_branch=build_branch)
 
 
 def install_training(adapter,layers):
@@ -29,24 +33,34 @@ def install_training(adapter,layers):
     from .lora import flatten_to_key
     from core.models.common.quantized_frozen_training import enable_frozen_training_fused
     trainer=adapter.trainer
+    from .vision_training import active as visual_active
+    frozen=getattr(trainer,'_moss_lora_frozen_text',False)
+    visual=visual_active(trainer) or bool(getattr(trainer,'_moss_frozen_visual_record',None))
+    language=bool(trainer.train_text_encoder) or frozen and (not visual or trainer._moss_frozen_visual_record['language'])
     bind_frozen_identity(trainer)
     if hasattr(trainer,'relora_merge_every') and not getattr(trainer,'_moss_lora_frozen_text',False) and count_quantized_linears(trainer.text_encoder):
         raise ValueError('MOSS Qwen ReLoRA requires floating text weights')
-    if trainer.weight_decompose and count_quantized_linears(trainer.text_encoder):
+    if language and trainer.weight_decompose and count_quantized_linears(trainer.text_encoder):
         raise ValueError('MOSS DoRA text training requires a floating Qwen encoder')
     for model in (trainer.transformer,trainer.text_encoder):enable_frozen_training_fused(model,label='MOSS TE training')
     trainer.text_encoder.requires_grad_(False).train();trainer.transformer.train()
     if trainer.gradient_checkpointing:
         trainer.transformer.enable_gradient_checkpointing()
         trainer.text_encoder.gradient_checkpointing_enable(gradient_checkpointing_kwargs={'use_reentrant':False})
+    from .full_text import align_cpu_storage
+    if visual:
+        align_cpu_storage(trainer.text_encoder);align_cpu_storage(trainer.transformer)
     count=0
-    for path,parent,slot,current in targets(trainer.text_encoder):
+    for path,parent,slot,current in (targets(trainer.text_encoder) if language else ()):
         if is_adapter_covered(current):continue
         name=flatten_to_key(path);branch=adapter.build_branch(current,name)
         setattr(parent,slot,branch)
         adapter.register_lora_layer(layers,name,branch,LORA_COMPONENT_TEXT_ENCODER)
         count+=1
-    if not count:raise ValueError('MOSS Qwen encoder has no supported language Linear adapter targets')
+    if language and not count:raise ValueError('MOSS Qwen encoder has no supported language Linear adapter targets')
+    if visual:
+        from .vision_adapters import install
+        count+=install(adapter,layers)
     return count
 
 
@@ -112,4 +126,8 @@ def bind_frozen_identity(trainer):
 
 def ownership(trainer):
     dit=bool(trainer.train_unet);bridge=trainer.config.get('train_adapter')
-    return dict(train_unet=dit,train_adapter=dit if bridge is None else bool(bridge))
+    value=dict(train_unet=dit,train_adapter=dit if bridge is None else bool(bridge))
+    from .vision_training import active
+    if active(trainer) or getattr(trainer,'_moss_frozen_visual_record',None):
+        value.update(train_text_encoder=bool(trainer.train_text_encoder),train_image_encoder=active(trainer))
+    return value

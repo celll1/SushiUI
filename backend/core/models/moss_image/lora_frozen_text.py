@@ -58,18 +58,28 @@ def validate(tensors,metadata):
 def prepare(trainer,metadata,*,initializing):
     saved=mode(metadata)
     present=metadata.get('moss_lora_layout')=='paths-v2'
-    selected=bool(trainer.train_text_encoder)
+    from .vision_training import active as visual_active
+    from .vision_adapters import read as read_visual
+    visual_record=read_visual(metadata)
+    selected=bool(trainer.train_text_encoder or visual_active(trainer))
+    if visual_record is not None and selected and (not visual_active(trainer) or bool(trainer.train_text_encoder)!=visual_record['language']):
+        raise ValueError('MOSS visual initialization must preserve the complete Qwen adapter ownership')
     frozen=present and not selected and (initializing or saved=='frozen')
     if (selected and not present or present and not selected and not frozen
             or not initializing and present and (saved=='trainable')!=selected):
         raise ValueError('MOSS continuation requires the same Qwen adapter ownership')
     trainer._moss_lora_frozen_text=frozen
+    trainer._moss_frozen_visual_record=visual_record if frozen else None
     if frozen:
         trainer._moss_frozen_text_rank,trainer._moss_frozen_text_alpha=rank_alpha(metadata)
         trainer._moss_frozen_text_alpha_spelling=metadata.get(ALPHA,metadata['lora_alpha'])
         from .relora_materialization import read_record
         material=read_record(metadata)
         trainer._moss_frozen_text_materialized=bool(material and any(name.startswith('text_encoder.') for name in material['targets']))
+        if visual_record is not None:
+            trainer._moss_visual_record=None
+            from .vision_adapters import configure_frozen
+            configure_frozen(trainer,visual_record)
         if saved=='frozen':bind_metadata(trainer,metadata)
     return present
 
@@ -87,6 +97,9 @@ def install(trainer):
         trainer.lora_layers[name]._moss_frozen_qwen=True
         trainer.adapter.lora_components[name]=adapter.lora_components[name]
     trainer.text_encoder.requires_grad_(False).eval()
+    if getattr(trainer,'_moss_frozen_visual_record',None):
+        from core.models.moss_image.full_text import configure_packed_language
+        configure_packed_language(trainer.text_encoder)
 
 
 def split(layers):

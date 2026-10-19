@@ -3538,6 +3538,8 @@ def main():
                 # Training scope control
                 train_unet=train_unet,
                 train_text_encoder=train_text_encoder,
+                train_image_encoder=train_config.get('train_image_encoder',TRAINING_DEFAULTS['train_image_encoder']),
+                image_encoder_lr=train_config.get('image_encoder_lr',TRAINING_DEFAULTS['image_encoder_lr']),
                 # Full YAML train_config — must reach BaseTrainer.__init__
                 # BEFORE _load_*_components runs, so arch-specific setup
                 # (Anima FP8 base / checkpointing / LoRA scope / LR factors)

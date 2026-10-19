@@ -2,6 +2,8 @@
 
 2026-10-20, `codex/moss-image`, base `7ced2dba4`. CPU acceptance only.
 
+Follow-up: [native FP32 visual ReLoRA](MOSS_IMAGE_VISION_RELORA_2026_10.md) now covers visual merge/cumulative export/exact-companion continuation. The results below record this earlier LoRA/Control boundary.
+
 ## Implementation table
 
 | Surface | Implemented | Remaining boundary |

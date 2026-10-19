@@ -115,16 +115,17 @@ for (const enabled of [true, false]) {
   });
 }
 
-for (const trainingMethod of ['lora', 'controlnet', 'full_finetune', 'relora']) test(`Native visual ownership across ${trainingMethod}`, () => {
-  let effect;
-  function find(node) {
-    if (ts.isCallExpression(node) && node.expression.getText(source) === 'useEffect' && node.arguments[0]?.getText(source).includes('trainingMethod === "relora" && params.train_image_encoder')) effect = node.arguments[0].getText(source);
-    ts.forEachChild(node, find);
-  }
-  find(source); assert.ok(effect);
-  let state = { train_image_encoder: true, use_reference_images: true };
-  const context = { isMossImageModel: true, trainingMethod, params: state, setParams(update) { state = update(state); } };
-  vm.runInNewContext(`(${effect})();`, context);
-  assert.equal(state.train_image_encoder, trainingMethod !== 'relora');
-  assert.equal(state.use_reference_images, true);
-});
+for (const trainingMethod of ['lora', 'controlnet', 'full_finetune', 'relora']) for (const isMossImageModel of [false, true]) {
+  test(`Native visual controls for ${trainingMethod}, MOSS=${isMossImageModel}`, () => {
+    let condition;
+    function find(node) {
+      if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken
+          && ts.isJsxElement(node.right) && node.right.getText(source).includes('id="train-native-vision"')) condition = node.left.getText(source);
+      ts.forEachChild(node, find);
+    }
+    find(source); assert.ok(condition);
+    const context = { trainingMethod, isMossImageModel };
+    vm.runInNewContext(`result = (${condition});`, context);
+    assert.equal(context.result, isMossImageModel);
+  });
+}

@@ -4100,3 +4100,16 @@ MNT/GAS/EMA continuation, null-only exposures, frozen ordinary-LoRA/Control
 inheritance and FP32/BF16 generation parity. Visual ReLoRA, standalone VE routing,
 online/rebased references and GPU/browser acceptance remain open. See
 `docs/audits/MOSS_IMAGE_VISION_ADAPTER_2026_10.md`.
+
+
+MOSS visual ReLoRA follow-up (2026-10-20): native visual Linear ownership now
+uses the existing ordinary FP32 merge/reinitialize/reset path. Visual-only
+LoRA/Full/ReLoRA requests pass API scope validation with DiT/caption/language
+disabled. Base identity and companion recipes include visual ownership; unowned
+packed language remains frozen with declared decoded execution. Cumulative
+inference uses the existing ReLoRA FP32 tolerance, independently checked against
+effective visual weights; optimizer/EMA/pending-state continuation remains strict.
+Selected native residual/hybrid structures, production generation and companion
+corruption rollback are CPU exercised. GPU/browser, external VE, online reference
+journals and broader cumulative initializer rank/algebra transitions remain open.
+See `docs/audits/MOSS_IMAGE_VISION_RELORA_2026_10.md`.

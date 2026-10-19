@@ -4,14 +4,14 @@ from api.param_defaults import TRAINING_DEFAULTS as D
 
 
 def active(trainer):
-    return bool(getattr(trainer,'train_image_encoder',trainer.config.get('train_image_encoder',D['train_image_encoder'])))
+    return bool(getattr(trainer,'train_image_encoder',getattr(trainer,'config',{}).get('train_image_encoder',D['train_image_encoder'])))
 
 
 def validate(config,method):
     enabled=config.get('train_image_encoder',D['train_image_encoder'])
     if type(enabled) is not bool:raise ValueError('MOSS train_image_encoder must be boolean')
     if not enabled:return
-    if method not in ('full_finetune','lora','controlnet'):raise ValueError('MOSS native visual updates require Full, LoRA or Control training')
+    if method not in ('full_finetune','lora','controlnet','relora'):raise ValueError('MOSS native visual updates require Full, LoRA, ReLoRA or Control training')
     if not config.get('use_reference_images',D['use_reference_images']):raise ValueError('MOSS visual updates require explicit native references')
     if config.get('text_encoding_mode',D['text_encoding_mode'])!='onthefly_gpu':raise ValueError('MOSS visual updates require live onthefly_gpu encoding')
     if method!='full_finetune' and config.get('qwen_convrot_training_forward',D['qwen_convrot_training_forward']) not in ('auto','dequant'):

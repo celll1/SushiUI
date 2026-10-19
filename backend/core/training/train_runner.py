@@ -3986,6 +3986,8 @@ def main():
                 # Training scope control
                 train_unet=train_unet,
                 train_text_encoder=train_text_encoder,
+                train_image_encoder=train_config.get('train_image_encoder',TRAINING_DEFAULTS['train_image_encoder']),
+                image_encoder_lr=train_config.get('image_encoder_lr',TRAINING_DEFAULTS['image_encoder_lr']),
                 # ReLoRA-specific settings
                 relora_merge_every=relora_merge_every,
                 relora_merge_unit=relora_merge_unit,

@@ -527,11 +527,6 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const usePinnedMemory = params.use_pinned_memory ?? false;
   const senseNovaBlockSwap = isSenseNovaModel(baseModelPath);
   const isMossImageModel = getModelArchitecture(baseModelPath) === "moss_image";
-  useEffect(() => {
-    if (isMossImageModel && trainingMethod === "relora" && params.train_image_encoder) {
-      setParams(previous => ({ ...previous, train_image_encoder: false }));
-    }
-  }, [isMossImageModel, trainingMethod, params.train_image_encoder]);
   const mossOrdinaryCropFit = isMossImageModel && (bucketStrategy === "crop" || bucketStrategy === "random_crop")
     && cropSettings?.crop_augment_enable === false;
   const outpaintGeometryAligned = mossOrdinaryCropFit
@@ -4875,14 +4870,14 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
             </div>
 
-            {isMossImageModel && trainingMethod !== "relora" && <div className="rounded border border-gray-700 p-3 space-y-2">
+            {isMossImageModel && <div className="rounded border border-gray-700 p-3 space-y-2">
               <label className="flex gap-2 text-sm text-gray-300"><input type="checkbox" id="train-native-vision"
                 checked={trainImageEncoder} onChange={event => {
                   const enabled = event.target.checked;
                   setParams(prev => ({ ...prev, train_image_encoder: enabled,
                     ...(enabled ? { use_reference_images: true, text_encoding_mode: "onthefly_gpu" } : {}) }));
                 }} />Train native Qwen vision</label>
-              <p className="text-xs text-gray-500">Requires explicit reference images and live encoding. Language and DiT updates remain independent. Full saves complete Qwen weights; LoRA and Control train visual Linear adapters, keeping patch projection, position embeddings and norms frozen.</p>
+              <p className="text-xs text-gray-500">Requires explicit reference images and live encoding. Language and DiT updates remain independent. Full saves complete Qwen weights; LoRA, ReLoRA and Control train visual Linear adapters, keeping patch projection, position embeddings and norms frozen. ReLoRA requires FP32 weights, computation and factors; packed merge targets require explicit materialization.</p>
               {trainImageEncoder && <label className="block text-xs text-gray-400">Vision LR (empty = base LR)
                 <input type="text" value={imageEncoderLr} onChange={event => setLocalImageEncoderLrText(event.target.value)}
                   onBlur={event => { const value = parseComponentLearningRate(event.target.value); if (value !== undefined) updateParam("image_encoder_lr", value); }}

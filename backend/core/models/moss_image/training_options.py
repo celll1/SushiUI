@@ -39,7 +39,7 @@ def resolve_relora_topology(config,source,shape=None):
         if requested.get('parent_grid') or requested.get('token_lift'):
             raise ValueError('MOSS parent ReLoRA requires equipped checkpoint inheritance')
         if requested['regions'] and not config.get('train_unet',D['train_unet']) and config.get('train_adapter') is not True:
-            if not config.get('train_text_encoder',D['train_text_encoder']):
+            if not (config.get('train_text_encoder',D['train_text_encoder']) or config.get('train_image_encoder',D['train_image_encoder'])):
                 raise ValueError('MOSS configured ReLoRA requires DiT, caption or Qwen adapter ownership')
     return requested
 

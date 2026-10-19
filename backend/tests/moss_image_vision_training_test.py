@@ -95,8 +95,8 @@ def test_no_explicit_paired_reference_refuses(tmp_path):
     with pytest.raises(ValueError,match='at least one explicitly paired'):run(trainer,data,total_steps=1)
 
 
-@pytest.mark.parametrize('method',['relora'])
-def test_visual_adapters_refuse_before_load(method):
+@pytest.mark.parametrize('method',['tagger'])
+def test_unsupported_visual_method_refuses_before_load(method):
     from core.models.moss_image.training_options import preflight_training
     with pytest.raises(ValueError,match='require Full'):
         preflight_training(dict(train_image_encoder=True,use_reference_images=True,text_encoding_mode='onthefly_gpu'),method=method)

@@ -39,7 +39,8 @@ def initialize(trainer):
         identity=parent_source_digest(trainer.transformer,exclude_prefixes=('rewiring_modules.','rewiring_preservation.','rewiring_detail_gates.'))
     else:identity=parent_source_digest(trainer.transformer) if parent or aligned else base_digest(trainer.transformer)
     from api.param_defaults import TRAINING_DEFAULTS as D
-    if converted is not None or getattr(trainer,'train_text_encoder',D['train_text_encoder']) or getattr(trainer,'_moss_lora_frozen_text',False):
+    from .vision_training import active as visual_active
+    if converted is not None or getattr(trainer,'train_text_encoder',D['train_text_encoder']) or getattr(trainer,'_moss_lora_frozen_text',False) or visual_active(trainer):
         import hashlib
         from .text_adapters import bind_frozen_identity
         identity=hashlib.sha256((identity+bind_frozen_identity(trainer)).encode()).hexdigest()
@@ -96,6 +97,9 @@ def resume_recipe(trainer):
     from .attention import query_chunk_recipe
     query_chunks=query_chunk_recipe(getattr(trainer,'config',{}))
     if query_chunks is not None:recipe['full_kv_query_chunks']=query_chunks
+    from .vision_training import active as visual_active,runtime_recipe
+    if visual_active(trainer):
+        recipe['visual']=dict(runtime=runtime_recipe(trainer),declaration=trainer._moss_visual_record)
     return json.dumps(recipe,sort_keys=True)
 
 

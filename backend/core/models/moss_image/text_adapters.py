@@ -38,7 +38,7 @@ def install_training(adapter,layers):
     visual=visual_active(trainer) or bool(getattr(trainer,'_moss_frozen_visual_record',None))
     language=bool(trainer.train_text_encoder) or frozen and (not visual or trainer._moss_frozen_visual_record['language'])
     bind_frozen_identity(trainer)
-    if hasattr(trainer,'relora_merge_every') and not getattr(trainer,'_moss_lora_frozen_text',False) and count_quantized_linears(trainer.text_encoder):
+    if language and hasattr(trainer,'relora_merge_every') and not getattr(trainer,'_moss_lora_frozen_text',False) and count_quantized_linears(trainer.text_encoder):
         raise ValueError('MOSS Qwen ReLoRA requires floating text weights')
     if language and trainer.weight_decompose and count_quantized_linears(trainer.text_encoder):
         raise ValueError('MOSS DoRA text training requires a floating Qwen encoder')

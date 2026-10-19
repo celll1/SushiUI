@@ -31,8 +31,7 @@ def test_partition_mutable_and_depth_contracts():
     with pytest.raises(ValueError,match='resident conventional'):
         validate(dict(OPTIONS,block_swap_h2d_only=False))
     preflight_training(dict(OPTIONS,tread_enable=True),method='lora')
-    with pytest.raises(ValueError,match='without Control'):
-        preflight_training(dict(OPTIONS,tread_enable=True,controlnet_type='lllite'),method='controlnet')
+    preflight_training(dict(OPTIONS,tread_enable=True,controlnet_type='lllite'),method='controlnet')
     with pytest.raises(ValueError,match='boolean'):
         preflight_training(dict(OPTIONS,block_swap_h2d_only='true'),method='lora')
 

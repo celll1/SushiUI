@@ -3560,7 +3560,7 @@ and further ownership/optimizer combinations remain pending. See
 
 ### MOSS partition depth/refiner streaming follow-up
 
-Conventional partition streaming also supports TREAD, stochastic depth and folded BlockSkip for Full/ReLoRA and frozen H2D-only LoRA; Full host-gradient streaming supports all three local-refiner update modes after full-canvas assembly. Control depth transforms and mutable fused streaming remain refused; real CUDA acceptance is pending. See `docs/audits/MOSS_IMAGE_DEPTH_STREAMING_2026_10.md` for CPU acceptance and the implementation table.
+Conventional partition streaming also supports TREAD, stochastic depth and folded BlockSkip for Full/ReLoRA and frozen H2D-only LoRA; Full host-gradient streaming supports all three local-refiner update modes after full-canvas assembly. H2D-only Control depth is now supported (see the Control depth audit); mutable fused streaming remains refused; real CUDA acceptance is pending. See `docs/audits/MOSS_IMAGE_DEPTH_STREAMING_2026_10.md` for CPU acceptance and the implementation table.
 
 
 ### MOSS full-frame conventional streaming
@@ -3780,6 +3780,15 @@ MOSS plain-codec composition has selected CPU acceptance for live Qwen ownership
 Full EMA export/continuation, LoHa/LoKr/floating DoRA text branches, pixel REPA,
 depth, joint refiners and residency replay. A runtime depth/Block Swap mismatch
 now resolves the constructor count consistently with preflight/conductor setup.
-Control depth remains refused before loading. CPU transport fixtures and a
+Control depth now has separate CPU acceptance in the Control depth audit. CPU transport fixtures and a
 synthetic REPA teacher do not establish GPU transfer or official quality; see
 `docs/audits/MOSS_IMAGE_NATIVE_IO_COMPOSITION_2026_10.md` for the matrix.
+
+
+MOSS Control depth follow-up (2026-10-19): native Control now supports image
+TREAD, combined Control/DiT stochastic residuals and folded BlockSkip on flat
+and equipped U-Net paths. Folded ownership excludes outer Control blocks while
+keeping the shared encoder trainable; dense generation retains all blocks.
+Artifacts and runtime recipes bind the versioned training policy. H2D-only
+conventional streaming is supported; GPU/official quality acceptance remains
+pending. See `docs/audits/MOSS_IMAGE_CONTROL_DEPTH_2026_10.md` for CPU evidence.

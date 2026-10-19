@@ -30056,7 +30056,7 @@ components:
           type: 'boolean'
           default: false
           description: |
-            TREAD token routing (arXiv 2501.04765) for DiT training (Anima and native MOSS). MOSS routes image rows only, retains every true-length text row and its rotary coordinates, and restores bypassed images at the span end. MOSS requires resident LoRA/Full/ReLoRA execution. Native flat spans retain their original gather/scatter behavior. U-Net TREAD gathers the current physical grid and all caption copies for each routed joint block, then scatters before dense structural operators. Plans for every declared grid are batch-shared, sampled in first topology order before body checkpoints, and reused during teacher/encoder replay. Partition plans are sampled outside tile checkpoint replay. Full local refiners support all three update modes with native and U-Net routing; Control and Block Swap remain refused. A zero drop ratio is an exact no-op.
+            TREAD token routing (arXiv 2501.04765) for DiT training (Anima and native MOSS). MOSS routes image rows only, retains every true-length text row and its rotary coordinates, and restores bypassed images at the span end. MOSS supports resident or conventional-streaming LoRA/Full/ReLoRA/Control execution. Native flat spans retain their original gather/scatter behavior. U-Net TREAD gathers the current physical grid and all caption copies for each routed joint block, then scatters before dense structural operators. Plans for every declared grid are batch-shared, sampled in first topology order before body checkpoints, and reused during teacher/encoder replay. Partition plans are sampled outside tile checkpoint replay. Full local refiners support all three update modes with native and U-Net routing. MOSS Control injects dense spatial residuals before each routed DiT block and scatters after each block; its residual modules remain dense. Conventional Full/ReLoRA streaming and H2D-only LoRA/Control streaming support depth transforms; mutable fused streaming is refused. A zero drop ratio is an exact no-op.
             During training forwards only, a random token subset bypasses the
             middle transformer blocks and is reintroduced before the final
             blocks; sampling always runs the full network.
@@ -30077,11 +30077,11 @@ components:
           default: 0.0
           description: |
             Low-rate stochastic depth (per-batch block dropout) for DiT training
-            (Anima and native MOSS). MOSS requires a finite rate in [0,0.35] and resident LoRA/Full/ReLoRA execution. Training-only regularization: each step, eligible blocks
+            (Anima and native MOSS). MOSS requires a finite rate in [0,0.35] and resident or conventional-streaming execution. Training-only regularization: each step, eligible blocks
             (front/back, outside the protected middle span) are independently
             dropped with this probability; executed eligible blocks rescale their
             residual by 1/(1-rate) so the expected contribution matches the full
-            eval network. Sampling always runs every block. 0.0 = off. Legacy Anima clamps to 0.35; MOSS refuses rates above 0.35. MOSS excludes routed blocks, requires a REPA tap outside routing and protected from dropping, and binds continuation to the saved recipe. Partition training samples a batch-shared mask for each tile before checkpoint execution and reuses it during backward. MOSS residual/gated/parent/hybrid U-Nets share one mask per native block index across fine/coarse grids and teacher/encoder replay. Full local refiners support this in all three update modes. Control and Block Swap remain refused.
+            eval network. Sampling always runs every block. 0.0 = off. Legacy Anima clamps to 0.35; MOSS refuses rates above 0.35. MOSS excludes routed blocks, requires a REPA tap outside routing and protected from dropping, and binds continuation to the saved recipe. Partition training samples a batch-shared mask for each tile before checkpoint execution and reuses it during backward. MOSS residual/gated/parent/hybrid U-Nets share one mask per native block index across fine/coarse grids and teacher/encoder replay. Full local refiners support this in all three update modes. MOSS Control and DiT blocks share the drop mask and combined residual scaling. Conventional Full/ReLoRA streaming and H2D-only LoRA/Control streaming are supported; mutable fused streaming is refused.
         block_skip_protect_start:
           type: 'integer'
           default: 6
@@ -30100,7 +30100,7 @@ components:
           default: false
           description: |
             DiT-BlockSkip (arXiv 2603.20755) — training-only MEMORY-REDUCTION for
-            LoRA and full fine-tune training (Anima and native resident MOSS), plus native resident MOSS ReLoRA. MOSS reuses detached boundary states over both image and text rows, then trains the middle joint blocks and selected non-block components with identity transport through skipped spans. This is an approximate gradient; it is not full-network backpropagation. Native MOSS ReLoRA merges only owned middle/non-block targets; floating or explicitly materialized FP32 targets and the normal accumulation/update-boundary contract apply. Native MOSS flat partitions reuse immutable tile execution plans during replay and support global summaries, REPA middle taps and live Qwen. Native MOSS supports Full local refiners on flat grids; U-Net profiles support dense teacher values plus identity joint-block surrogate gradients with live dense structural operators, corrected final features and one Full refiner call; no-grad and zero spans use one dense pass. It refuses Control, Block Swap, TREAD and stochastic-depth combinations. Skips the first blockskip_front
+            LoRA and full fine-tune training (Anima and MOSS), plus MOSS ReLoRA and native Control with resident or conventional-streaming execution. MOSS reuses detached boundary states over both image and text rows, then trains the middle joint blocks and selected non-block components with identity transport through skipped spans. This is an approximate gradient; it is not full-network backpropagation. Native MOSS ReLoRA merges only owned middle/non-block targets; floating or explicitly materialized FP32 targets and the normal accumulation/update-boundary contract apply. Native MOSS flat partitions reuse immutable tile execution plans during replay and support global summaries, REPA middle taps and live Qwen. Native MOSS supports Full local refiners on flat grids; U-Net profiles support dense teacher values plus identity joint-block surrogate gradients with live dense structural operators, corrected final features and one Full refiner call; no-grad and zero spans use one dense pass. MOSS Control freezes outer residual modules and trains middle modules plus its shared conditioning encoder; artifacts bind the training policy for continuation and generation runs all blocks. Conventional streaming is supported. TREAD and stochastic-depth combinations remain refused. Skips the first blockskip_front
             and last blockskip_back transformer blocks; only the unskipped middle
             blocks train (LoRA injected there, or full parameters when
             training_method=full_finetune — the skipped blocks are frozen and
@@ -30110,8 +30110,7 @@ components:
             the middle blocks — eliminating the skipped blocks' backward-activation
             memory (and, for full-FT, their gradient + optimizer-state memory).
             Supported for LoRA and full fine-tune, and MOSS ReLoRA; unsupported
-            for other ReLoRA architectures and ControlNet. Mutually exclusive with tread_enable, block_skip_rate and
-            blocks_to_swap. Default off.
+            for other ReLoRA and ControlNet architectures. Mutually exclusive with tread_enable and block_skip_rate; MOSS additionally permits conventional streaming. Default off.
         blockskip_front:
           type: 'integer'
           default: 4

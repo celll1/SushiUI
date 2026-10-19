@@ -24,7 +24,7 @@ def policy(config,method=None):
 def depth_streaming(config,method=None):
     from api.param_defaults import TRAINING_DEFAULTS as D
     method=method or config.get('_moss_partition_streaming_method') or config.get('training_method') or config.get('_rewiring_training_method')
-    return bool(policy(config,method) or config.get('block_swap_h2d_only',D['block_swap_h2d_only']) and method=='lora')
+    return bool(policy(config,method) or config.get('block_swap_h2d_only',D['block_swap_h2d_only']) and method in ('lora','controlnet'))
 
 
 def trainer_method(trainer):

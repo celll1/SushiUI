@@ -2795,12 +2795,14 @@ class BaseTrainer(ABC):
         self.blockskip_config = None
         if bool(_tc.get("blockskip_enable", _TRAINING_DEFAULTS["blockskip_enable"])):
             trainer_cls = type(self).__name__
-            if trainer_cls not in ("LoRATrainer", "FullParameterTrainer", "ReLoRATrainer"):
+            from core.models.moss_image.discovery import is_moss_artifact
+            moss_control=trainer_cls=='ControlNetTrainer' and is_moss_artifact(self.model_path)
+            if trainer_cls not in ("LoRATrainer", "FullParameterTrainer", "ReLoRATrainer") and not moss_control:
                 raise ValueError(
                     "blockskip_enable requires LoRA, full fine-tuning or MOSS ReLoRA "
                     f"(trainer is {trainer_cls}). BlockSkip "
                     "freezes the first/last blocks and trains only the middle "
-                    "blocks; ControlNet is unsupported. Disable "
+                    "blocks; other ControlNet architectures are unsupported. Disable "
                     "blockskip_enable or switch to LoRA / full-parameter training."
                 )
             _bs_front = int(_tc.get("blockskip_front", _TRAINING_DEFAULTS["blockskip_front"]))

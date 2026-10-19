@@ -2201,7 +2201,7 @@ per Euler stage. See `docs/audits/MOSS_IMAGE_DIAGNOSTICS_2026_10.md`.
 
 ### MOSS native complete-coverage partitions
 
-The existing `dit_partition_*` fields apply to native MOSS image training (LoRA/Full/ReLoRA and paired/outpaint Control), including caption/Qwen scopes. The grid is packed H×W; MOSS accepts odd halo and normalizes legacy `qwen_partition_*` aliases before preflight. Non-reentrant replay preserves ordinary autograd and whole-image auxiliary losses over stitched cores. Native-grid residual/gated/hybrid U-Nets support aligned complete-coverage partitions and global summaries; equipped spatial parent grids and calibrated target-native codecs are supported, while U-Net folded BlockSkip and Block Swap combinations remain refused. Native flat depth transforms are supported with immutable per-tile plans. Full local refiners stitch the external base prediction and restored feature cores before one full-canvas refiner call. Native Full/LoRA/FP32 ReLoRA/Control support global summaries. Fixed four-region plans require at least two packed tokens on each axis. Full-frame previews stay native. See the [CPU acceptance boundary](../../../docs/audits/MOSS_IMAGE_PARTITION_TRAINING_2026_10.md).
+The existing `dit_partition_*` fields apply to native MOSS image training (LoRA/Full/ReLoRA and paired/outpaint Control), including caption/Qwen scopes. The grid is packed H×W; MOSS accepts odd halo and normalizes legacy `qwen_partition_*` aliases before preflight. Non-reentrant replay preserves ordinary autograd and whole-image auxiliary losses over stitched cores. Native-grid residual/gated/hybrid U-Nets support aligned complete-coverage partitions and global summaries; equipped spatial parent grids and calibrated target-native codecs are supported, U-Net folded BlockSkip and conventional streaming follow their dedicated contracts below. Native flat depth transforms are supported with immutable per-tile plans. Full local refiners stitch the external base prediction and restored feature cores before one full-canvas refiner call. Native Full/LoRA/FP32 ReLoRA/Control support global summaries. Fixed four-region plans require at least two packed tokens on each axis. Full-frame previews stay native. See the [CPU acceptance boundary](../../../docs/audits/MOSS_IMAGE_PARTITION_TRAINING_2026_10.md).
 
 
 MOSS supports `qwen_cfg_null_sigma_schedule=true` for active stochastic guidance and a positive aligned CFG-null rate. A shared per-image/sigma draw chooses guided loss with `p(sigma)`; ordinary native-null MSE receives probability `(1-p)*cfg_uncond_drop_rate`. MNT>1 requires `cfg_uncond_drop_per_mnt=true`. Frozen and trainable Qwen conditioning follows the selected label at MNT=1 and MNT>1; runtime/companion recipes bind the settings. See `docs/audits/MOSS_IMAGE_SIGMA_NULL_2026_10.md`.
@@ -2219,7 +2219,7 @@ Native FP32 ReLoRA accepts the same global-summary controls. Summary weights and
 
 Native Control also owns global summaries with partition training enabled; train_unet remains false and the base DiT stays frozen. The summary shares one FP32 parameter owner with the execution tree and exports inside the same Control artifact via `moss_control_global` plus `sushi.moss.partition_global`. Generation loads source-bound output differences into request-owned Control modules, follows Control strength/half-open window/spatial gate, and accepts `layer_weights.GLOBAL`. `GET /controlnets/{controlnet_path}/info` reports GLOBAL when present. Control/Qwen warmstarts and strict resume preserve the complete artifact; new summaries may warmstart older Control weights. See `docs/audits/MOSS_IMAGE_PARTITION_GLOBAL_CONTROL_2026_10.md`.
 
-MOSS native-codec residual/gated/hybrid U-Net partitions support all four training methods and source-bound global summaries. Core origins/extents and halo windows align to cumulative region downsampling; halo rounds outward. Coarse RoPE uses full coarse-canvas coordinates. REPA assembles the tapped physical grid, including coarse taps. `moss-partition-unet-v1` binds topology/alignment in runtime and exact ReLoRA companion recipes; native unequipped recipes remain v1. Fixed splits need at least two aligned cells along the selected axis (both axes for four-way); threshold mode falls back to a full-frame step when the aligned grid is too small. Equipped spatial parent grids and calibrated target-native codecs are supported. Codec inputs and estimated noise use the full external canvas; summaries use aligned full-canvas K/V. Adapter/Control payloads bind the original serialized alignment before runtime dtype conversion. Control crops use the actual external pixel stride. Full local refiners run after full-canvas base/feature core assembly; U-Net folded BlockSkip uses dense teacher values and identity joint-block surrogate gradients with live dense structural operators; Block Swap remains refused; native flat depth transforms are supported. See `docs/audits/MOSS_IMAGE_UNET_PARTITION_2026_10.md`, `docs/audits/MOSS_IMAGE_PARENT_PARTITION_2026_10.md` and `docs/audits/MOSS_IMAGE_CODEC_PARTITION_2026_10.md`.
+MOSS native-codec residual/gated/hybrid U-Net partitions support all four training methods and source-bound global summaries. Core origins/extents and halo windows align to cumulative region downsampling; halo rounds outward. Coarse RoPE uses full coarse-canvas coordinates. REPA assembles the tapped physical grid, including coarse taps. `moss-partition-unet-v1` binds topology/alignment in runtime and exact ReLoRA companion recipes; native unequipped recipes remain v1. Fixed splits need at least two aligned cells along the selected axis (both axes for four-way); threshold mode falls back to a full-frame step when the aligned grid is too small. Equipped spatial parent grids and calibrated target-native codecs are supported. Codec inputs and estimated noise use the full external canvas; summaries use aligned full-canvas K/V. Adapter/Control payloads bind the original serialized alignment before runtime dtype conversion. Control crops use the actual external pixel stride. Full local refiners run after full-canvas base/feature core assembly; U-Net folded BlockSkip uses dense teacher values and identity joint-block surrogate gradients with live dense structural operators; conventional streaming follows the contract below; native flat depth transforms are supported. See `docs/audits/MOSS_IMAGE_UNET_PARTITION_2026_10.md`, `docs/audits/MOSS_IMAGE_PARENT_PARTITION_2026_10.md` and `docs/audits/MOSS_IMAGE_CODEC_PARTITION_2026_10.md`.
 
 Hybrid partition halo uses the shared convolution/interpolation context radius before outward alignment. Runtime/companion recipes bind the resolved halo policy, and receipts expose requested/resolved values. Default U-Net presets can resolve from the selected model header without an explicit spec.
 
@@ -2232,7 +2232,7 @@ algorithms are refused. See the
 
 MOSS Full partition/refiner execution retains all three update modes, optional global summaries, live Qwen, EMA and pixel REPA in joint/base_only mode. Its runtime recipe binds the full-canvas application and feature tap; full feature/refiner canvases remain resident. See [the CPU audit](../../../docs/audits/MOSS_IMAGE_PARTITION_REFINER_2026_10.md).
 
-MOSS native flat partitions support TREAD, stochastic depth and folded BlockSkip with LoRA/Full/FP32 ReLoRA and optional global summaries. Each tile samples its batch-shared plan before checkpoint execution and restores that plan for backward replay, preserving body dropout RNG. Calibrated flat codecs, live Qwen and compatible REPA taps are CPU verified; Full local refiners support all three update modes on flat grids, including frozen/evaluated DiT execution in refiner_only; generation/previews do not apply training depth plans. U-Net folded BlockSkip is supported as described below; Control/Block Swap depth combinations remain refused. See [the CPU audit](../../../docs/audits/MOSS_IMAGE_PARTITION_DEPTH_2026_10.md).
+MOSS native flat partitions support TREAD, stochastic depth and folded BlockSkip with LoRA/Full/FP32 ReLoRA and optional global summaries. Each tile samples its batch-shared plan before checkpoint execution and restores that plan for backward replay, preserving body dropout RNG. Calibrated flat codecs, live Qwen and compatible REPA taps are CPU verified; Full local refiners support all three update modes on flat grids, including frozen/evaluated DiT execution in refiner_only; generation/previews do not apply training depth plans. U-Net folded BlockSkip is supported as described below; Control depth and conventional streaming are supported under the versioned policy described below. See [the CPU audit](../../../docs/audits/MOSS_IMAGE_PARTITION_DEPTH_2026_10.md).
 
 MOSS Full local refiners support native flat TREAD, stochastic depth and folded
 BlockSkip in all three update modes, on full-frame or partitioned execution.
@@ -2249,7 +2249,7 @@ teacher/encoder replay. Partition plans still choose one mask per tile before
 checkpoint execution. Encoder replay captures the original per-block checkpoint
 policy so refiner-only conditioning gradients remain valid after their forward
 context exits. Full refiners, calibrated/fresh paired codecs, Qwen/EMA and
-compatible REPA taps retain their ordinary ownership. Control and Block Swap depth combinations remain refused. Runtime recipes
+compatible REPA taps retain their ordinary ownership. Control depth and conventional streaming are supported under the versioned policy described below. Runtime recipes
 bind `moss-unet-stochastic-v1` with the complete topology and replay policy.
 See [the CPU audit](../../../docs/audits/MOSS_IMAGE_UNET_STOCHASTIC_2026_10.md).
 
@@ -2263,7 +2263,7 @@ replay. Native flat gather-once spans remain unchanged. The runtime recipe binds
 `moss-unet-routing-v1`, topology, sampling order and dense transport policy.
 `routing_grids` receipts expose per-tile physical shapes and kept/input counts;
 a single external-grid kept count does not describe U-Net routing. Full refiners,
-Qwen/EMA, paired codecs and compatible REPA taps are CPU verified. Control and Block Swap remain refused. See
+Qwen/EMA, paired codecs and compatible REPA taps are CPU verified. Control and conventional streaming follow the policy below. See
 [the CPU audit](../../../docs/audits/MOSS_IMAGE_UNET_ROUTING_2026_10.md).
 
 
@@ -2275,7 +2275,7 @@ Corrected final features and predictions feed one Full refiner call after tile
 cores are stitched. REPA taps must lie in the unskipped middle. No-grad execution
 and zero spans use one dense pass. Native flat Fold is unchanged. The strict
 `moss-unet-folded-v1` runtime recipe binds topology and approximation policy.
-Control, Block Swap, TREAD and stochastic-depth combinations remain refused.
+Control and conventional streaming follow the policy below; folded BlockSkip still refuses TREAD and stochastic-depth combinations.
 Dropout draws differ from flat span Fold; GPU savings/quality are unaccepted.
 See [the CPU audit](../../../docs/audits/MOSS_IMAGE_UNET_FOLDED_2026_10.md).
 
@@ -2307,7 +2307,7 @@ and further ownership/optimizer combinations remain pending. See
 
 ### MOSS partition depth/refiner streaming follow-up
 
-Conventional partition streaming also supports TREAD, stochastic depth and folded BlockSkip for Full/ReLoRA and frozen H2D-only LoRA; Full host-gradient streaming supports all three local-refiner update modes after full-canvas assembly. Control depth transforms and mutable fused streaming remain refused; real CUDA acceptance is pending. See `docs/audits/MOSS_IMAGE_DEPTH_STREAMING_2026_10.md` for CPU acceptance and the implementation table.
+Conventional partition streaming also supports TREAD, stochastic depth and folded BlockSkip for Full/ReLoRA and frozen H2D-only LoRA; Full host-gradient streaming supports all three local-refiner update modes after full-canvas assembly. H2D-only Control depth is now supported (see the Control depth audit); mutable fused streaming remains refused; real CUDA acceptance is pending. See `docs/audits/MOSS_IMAGE_DEPTH_STREAMING_2026_10.md` for CPU acceptance and the implementation table.
 
 
 ### MOSS full-frame conventional streaming
@@ -2392,3 +2392,30 @@ MOSS native Control supports offline disk latents for resize/center-crop fitting
 MOSS native Control REPA follows exact target bucket pixels for recorded random-crop latent windows and offline resize/center disk latents. Saved resized-canvas geometry reconstructs the teacher view, including upscaled source crops. The versioned Control transport binds continuation; older affected Control REPA optimizer/runtime states require fresh compatible training. Other architectures keep their shared refusal. See `docs/audits/MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md` for CPU acceptance and remaining scope.
 
 MOSS journaled online Control REPA can reopen owned source images for immediate or windowed latents, including resize/center/random pixel fitting, combined concept exposures and resolution warmup. Its startup notice distinguishes owned journals from ephemeral injected images. Ephemeral swap prefill reads ready-image bytes; released pixels retain the injected-only REPA skip policy, while Outpaint-retained pixels remain usable by the teacher; warning emission no longer depends on a later conditional import. See `docs/audits/MOSS_IMAGE_ONLINE_CONTROL_REPA_2026_10.md` for CPU scope and remaining acceptance.
+
+
+### MOSS Control training depth
+
+Native Control accepts the existing TREAD, stochastic-depth and folded BlockSkip
+options on flat or inherited U-Net topologies. TREAD applies Control on the full
+physical spatial grid before each routed joint block, gathers only DiT image
+rows plus all text rows, and scatters before the next Control injection. Control
+computation stays dense. Stochastic depth skips Control and DiT together and
+rescales their combined residual by `1/(1-rate)`. An all-dropped Control batch
+retains backward through a transient input leaf without fabricating owned
+parameter gradients or optimizer state. Folded BlockSkip freezes and
+excludes outer Control block parameters from the optimizer, while middle blocks
+and the shared conditioning encoder retain gradients. All blocks remain in
+artifacts and run during dense previews/generation. U-Net folded execution uses
+dense teacher values with identity outer joint-block surrogate Jacobians.
+
+`moss_control_training_depth` records the versioned training policy in Control
+artifacts. Resume requires identical policy before loading trained tensors;
+legacy artifacts without depth metadata retain ordinary no-depth continuation.
+A fresh pretrained-Control warmstart may choose a new depth policy. The runtime
+recipe additionally binds this policy for pending-gradient/optimizer restoration.
+H2D-only Control streaming uses conventional backward with resident trainable
+leaves; mutable fused/grouped streaming is refused with depth transforms.
+Full/ReLoRA conventional streaming and H2D-only LoRA streaming keep their
+existing boundaries. GPU transfers/performance and official-weight quality
+remain pending. See `docs/audits/MOSS_IMAGE_CONTROL_DEPTH_2026_10.md`.

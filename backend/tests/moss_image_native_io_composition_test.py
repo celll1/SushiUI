@@ -87,6 +87,9 @@ def exercise(tmp_path,monkeypatch,method,joint,layout,*,repa=False,depth=None,st
             with Image.open(preview) as image:assert json.loads(image.text['moss_image_sampling_actual'])['nag']['paired_evaluations']>0
         runtime=torch.load(baseline.output_dir/f'run_step_{step:06d}_optimizer.pt',map_location='cpu',weights_only=True)[RUNTIME_KEY]
         assert runtime['gradients'] and runtime['recipe']['qwen_text_training']
+        if method=='controlnet' and depth:
+            from core.models.moss_image.control_depth import recipe
+            assert runtime['recipe']['control_depth']==recipe(baseline.config)
         if stream:
             if method in ('full','relora'):
                 key='partition_block_swap' if joint else 'full_frame_block_swap'
@@ -171,15 +174,10 @@ def test_native_packed_qwen_pixel_objectives(tmp_path,monkeypatch,method):
 
 
 @pytest.mark.parametrize('kind',['tread','stochastic','folded'])
-def test_native_control_depth_refuses_before_component_load(tmp_path,monkeypatch,kind):
-    from moss_image_partition_depth_test import options
-    import core.models.moss_image.loader as loader
-    path=source(tmp_path/'source',16,3,'hybrid')
-    def forbidden(*a,**k):raise AssertionError('Control depth refusal must precede model loading')
-    monkeypatch.setattr(loader,'load_components',forbidden)
-    with pytest.raises(ValueError,match='without Control|ControlNet is unsupported'):
-        owner(path,tmp_path/'run','controlnet',extra=options(kind))
-    assert not torch.cuda.is_initialized()
+@pytest.mark.parametrize('layout',['flat','hybrid'])
+@pytest.mark.parametrize('stream',[False,True])
+def test_native_control_depth_continuation_and_generation(tmp_path,monkeypatch,kind,layout,stream):
+    exercise(tmp_path,monkeypatch,'controlnet',True,layout,repa=True,depth=kind,stream=stream)
 
 
 @pytest.mark.parametrize('method',['lora','controlnet'])

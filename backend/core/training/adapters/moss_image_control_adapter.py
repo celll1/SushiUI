@@ -32,11 +32,13 @@ class MossImageControlAdapter(BaseControlNetAdapter):
         if pretrained_path and getattr(owner,'_controlnet_resume_path',None) is None:self._load(control,pretrained_path,resuming=False)
         from core.models.moss_image.block_offload import setup_training_block_swap
         setup_training_block_swap(owner)
+        from core.models.moss_image.control_depth import configure
+        configure(owner,control)
         return control.train()
 
     def setup_trainable_parameters(self,controlnet):
         from core.training.repa import projector_param_groups
-        return [dict(params=list(controlnet.parameters()),lr=self.trainer.unet_lr,
+        return [dict(params=[parameter for parameter in controlnet.parameters() if parameter.requires_grad],lr=self.trainer.unet_lr,
             name='controlnet',component='controlnet')]+([] if self.text_adapter is None else self.text_adapter.arch_param_groups(self.text_layers))+projector_param_groups(self.trainer,label='MOSS Control')
 
     def save_checkpoint(self,controlnet,step,epoch,output_path):
@@ -49,6 +51,8 @@ class MossImageControlAdapter(BaseControlNetAdapter):
         metadata,tensors=export(self,step,epoch)
         from core.models.moss_image.schedule_free_export import metadata as sf_metadata
         metadata.update(sf_metadata(self.trainer))
+        from core.models.moss_image.control_depth import metadata as depth_metadata
+        metadata.update(depth_metadata(self.trainer))
         controlnet.save(output_path,step=step,epoch=epoch,extra_tensors=tensors,extra_metadata={**metadata,
             'moss_training_base_sha256':self.base_digest, 'moss_condition_recipe':checkpoint_recipe(self.trainer)})
         from core.training.repa import save_projector_sidecar
@@ -61,6 +65,8 @@ class MossImageControlAdapter(BaseControlNetAdapter):
         from safetensors import safe_open
         with safe_open(str(checkpoint_path),framework='pt',device='cpu') as handle:metadata=handle.metadata() or {}
         if resuming:
+            from core.models.moss_image.control_depth import validate_resume as validate_depth
+            validate_depth(self.trainer,metadata)
             from core.models.moss_image.schedule_free_export import refuse_resume
             refuse_resume(metadata)
             from core.models.moss_image.fp8_base import validate_resume

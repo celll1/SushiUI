@@ -33,6 +33,10 @@ class MossImageArchHandler(ArchHandler):
         from api.param_defaults import TRAINING_DEFAULTS as defaults
         config=getattr(trainer,'config',{})
         value=recipe(config)
+        from core.models.moss_image.partition_offload import trainer_method
+        if trainer_method(trainer)=='controlnet' and value is not None:
+            from core.models.moss_image.control_depth import recipe as control_depth
+            value=dict(value,control_depth=control_depth(config))
         from core.models.moss_image.vae_alignment import optimizer_policy
         codec_optimizer=optimizer_policy(trainer)
         if codec_optimizer is not None:value=dict(value or {},codec_optimizer=codec_optimizer)

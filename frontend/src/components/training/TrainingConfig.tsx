@@ -3613,7 +3613,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
           </div>
         )}
 
-        {isMossImageModel && trainingMethod !== "controlnet" && (
+        {isMossImageModel && (
           <div className="break-inside-avoid bg-gray-800/50 rounded-lg p-3 space-y-3">
             <h3 className="text-sm font-semibold">MOSS training depth</h3>
             <label className="flex items-center gap-2 text-sm">
@@ -3643,7 +3643,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 </label>
               ))}
             </div>
-            <p className="text-xs text-amber-400">Resident topology required. U-Net supports stochastic depth across resolutions and teacher replay; TREAD restores dense grids before U-Net structural operators; U-Net folded BlockSkip keeps dense teacher values with identity joint-block surrogate gradients and live dense structural gradients. Control and Block Swap are refused. Text rows stay intact. Stochastic depth accepts 0–0.35 and excludes the routed span. REPA needs a protected tap outside that span. DiT-BlockSkip supports LoRA/Full/ReLoRA, excludes skipped block parameters, and uses an approximate identity gradient through the frozen spans; it cannot combine with TREAD or stochastic depth. Previews run the full model. Quality and speed gains are unverified.</p>
+            <p className="text-xs text-amber-400">Resident or conventional streaming required. U-Net supports stochastic depth across resolutions and teacher replay; TREAD restores dense grids before U-Net structural operators; U-Net folded BlockSkip keeps dense teacher values with identity joint-block surrogate gradients and live dense structural gradients. Control keeps spatial residuals dense before each routed DiT block, shares stochastic drop masks and combined residual scaling, and freezes outer Control blocks for folded BlockSkip while training the shared encoder. H2D-only LoRA/Control and conventional Full/ReLoRA streaming support these transforms. Text rows stay intact. Stochastic depth accepts 0–0.35 and excludes the routed span. REPA needs a protected tap outside that span. DiT-BlockSkip supports LoRA/Full/ReLoRA/Control, excludes skipped block parameters, and uses an approximate identity gradient through the frozen spans; it cannot combine with TREAD or stochastic depth. Previews run the full model. Quality and speed gains are unverified.</p>
           </div>
         )}
 
@@ -6682,7 +6682,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <p className="text-xs text-gray-500 mt-1">
                 Number of transformer blocks to swap between GPU and CPU during training. Higher values reduce resident weight memory but may slow training. Default: 0 (disabled).{senseNovaBlockSwap ? " SenseNova accepts 1-41 of its 42 layers and requires gradient checkpointing." : ""}
               </p>
-              {isMossImageModel && <p className="text-xs text-amber-400 mt-1">MOSS always checkpoints swapped tail blocks. Full partitions use CPU weight/gradient masters with AdamW or Adafactor; ReLoRA partitions keep factors resident and refresh CPU merges. These use conventional backward and support GAS/MNT; Full supports EMA. Host RAM and gradient transfer costs increase. Full-frame Full/ReLoRA also select conventional streaming with AdamW, accumulation, EMA, depth transforms or a refiner; Full requires AdamW/Adafactor. Other mutable runs keep the fused optimizer and GAS1. LoRA/Control can select H2D-only for resident adapters. Partition and full-frame streaming support TREAD, stochastic depth and folded BlockSkip for Full/ReLoRA or H2D-only LoRA; Full also supports all refiner update modes. New streaming-mode CUDA acceptance is pending.</p>}
+              {isMossImageModel && <p className="text-xs text-amber-400 mt-1">MOSS always checkpoints swapped tail blocks. Full partitions use CPU weight/gradient masters with AdamW or Adafactor; ReLoRA partitions keep factors resident and refresh CPU merges. These use conventional backward and support GAS/MNT; Full supports EMA. Host RAM and gradient transfer costs increase. Full-frame Full/ReLoRA also select conventional streaming with AdamW, accumulation, EMA, depth transforms or a refiner; Full requires AdamW/Adafactor. Other mutable runs keep the fused optimizer and GAS1. LoRA/Control can select H2D-only for resident adapters. Partition and full-frame streaming support TREAD, stochastic depth and folded BlockSkip for Full/ReLoRA or H2D-only LoRA/Control; Full also supports all refiner update modes. New streaming-mode CUDA acceptance is pending.</p>}
               {blocksToSwap > 0 && (
                 <p className="text-xs text-blue-400 mt-1">
                   Approximate transformer-layer share streamed: ~{Math.min(100, Math.round((blocksToSwap / blockSwapLayerCount) * 100))}%

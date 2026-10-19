@@ -827,3 +827,15 @@ test('MOSS H2D-only selection inherits the served default and preserves an expli
   assert.ok(form.includes('Full/ReLoRA support conventional host-gradient or merge-refresh streaming'));
   assert.ok(form.includes('Full needs a frozen component, skipped blocks or refiner-only mode.'));
 });
+
+test('MOSS Control exposes depth transforms and preserves their saved settings',()=>{
+ const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+ const before=form.split('MOSS training depth</h3>')[0].slice(-400);
+ assert.equal(before.includes('trainingMethod !== "controlnet"'),false);
+ assert.ok(form.includes('Control keeps spatial residuals dense before each routed DiT block'));
+ const input={blockskip_enable:true,blockskip_front:1,blockskip_back:1,
+  tread_enable:false,tread_drop_ratio:0,block_skip_rate:0};
+ for(const convert of [params.presetConfigToParams,params.passThroughParams]){
+  const output=convert(input);for(const [key,value] of Object.entries(input))assert.equal(output[key],value);
+ }
+});

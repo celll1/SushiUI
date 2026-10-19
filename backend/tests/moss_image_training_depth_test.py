@@ -149,7 +149,7 @@ def test_public_preload_execution_boundary(change):
     if 'blocks_to_swap' in change:
         with pytest.raises(ValueError):preflight_training(dict(OPTIONS,**change),method='lora')
     else:preflight_training(dict(OPTIONS,**change),method='lora')
-    with pytest.raises(ValueError):preflight_training(dict(OPTIONS,controlnet_type='lllite'),method='controlnet')
+    preflight_training(dict(OPTIONS,controlnet_type='lllite'),method='controlnet')
 
 
 @pytest.mark.parametrize('parent',[False,True])
@@ -195,8 +195,8 @@ def test_invalid_rewiring_mode_remains_refused():
     with pytest.raises(ValueError):preflight_training(dict(OPTIONS,dit_rewiring_mode='off'),method='lora')
 
 
-def test_control_method_switch_has_required_depth_values():
+def test_control_method_switch_allows_depth_values():
     from api.arch_capabilities import TRAINING_REQUIRED_VALUES
     values=TRAINING_REQUIRED_VALUES['moss_image']
     for key in ('tread_enable','block_skip_rate'):
-        assert values[key]['value']==depth.D[key] and values[key]['methods']==['controlnet']
+        assert key not in values or 'controlnet' not in values[key].get('methods',[])

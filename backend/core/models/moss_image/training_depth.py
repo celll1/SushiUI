@@ -186,8 +186,8 @@ def folded_unet_base(model,call,features,*,skip_layers=None,control=None,nag=Non
     if (state is None or state['model'] is not model or not training_body_active(model)
             or getattr(model,'_residual_unet_spec',None) is None or not state['folded'] or not any(state['folded'])):
         return None
-    if skip_layers or control is not None or nag is not None:
-        raise ValueError('MOSS U-Net folded BlockSkip cannot share Control/guidance attention overrides')
+    if skip_layers or nag is not None:
+        raise ValueError('MOSS U-Net folded BlockSkip cannot share guidance attention overrides')
     from .repa import suspended
     permitted=_FOLD_BASE.set(model)
     try:
@@ -217,14 +217,17 @@ def unet_recipe(config,model):
         replay='captured-before-body-checkpoints')
 
 
-def run(model, value, rope, modulation, height, width, *, sample, skip_layers, layer_kwargs):
+def run(model, value, rope, modulation, height, width, *, sample, skip_layers, layer_kwargs, control=None, control_features=None, control_strength=1.):
     state = _ACTIVE.get()
     if state is None or state['model'] is not model or not training_body_active(model):
         return None
     if skip_layers or layer_kwargs:
         raise ValueError('MOSS training depth transforms cannot share guidance/attention overrides')
     if state['folded'] and any(state['folded']):
-        return run_folded(model,value,rope,modulation,height,width,sample=sample,spans=state['folded'])
+        return run_folded(model,value,rope,modulation,height,width,sample=sample,spans=state['folded'],
+            control=control,control_features=control_features,control_strength=control_strength)
+    if control_features is not None and control_strength:
+        return run_control(model,value,rope,modulation,height,width,state,sample,control,control_features,control_strength)
     count = height*width
     ratio = prepare_decisions(state,len(model.layers),count,value.device)
     kept = state['indices']
@@ -267,7 +270,7 @@ def recipe(config):
     return value
 
 
-def run_folded(model, initial, rope, modulation, height, width, *, sample, spans):
+def run_folded(model, initial, rope, modulation, height, width, *, sample, spans, control=None, control_features=None, control_strength=1.):
     lo,back=spans
     hi=len(model.layers)-back
     with torch.no_grad():
@@ -275,6 +278,8 @@ def run_folded(model, initial, rope, modulation, height, width, *, sample, spans
         low=initial.detach() if lo==0 else None
         high=None
         for index,layer in enumerate(model.layers):
+            if control_features is not None and control_strength:
+                teacher=control.apply_block(teacher,control_features,index,height,width,control_strength)
             teacher=layer(teacher,rope,modulation)
             if index+1==lo:low=teacher
             if index+1==hi:high=teacher
@@ -282,6 +287,8 @@ def run_folded(model, initial, rope, modulation, height, width, *, sample, spans
     # Zero-valued differences preserve boundary values and identity transport gradients.
     value=(initial-initial.detach())+low
     for index in range(lo,hi):
+        if control_features is not None and control_strength:
+            value=control.apply_block(value,control_features,index,height,width,control_strength)
         layer=model.layers[index]
         if model._should_checkpoint_block(index):
             from .checkpointing import checkpoint
@@ -313,3 +320,37 @@ def freeze_skipped_blocks(trainer):
     if span is None:return
     for index,layer in enumerate(trainer.transformer.layers):
         if not span[0]<=index<span[1]:layer.requires_grad_(False)
+
+
+def run_control(model,value,rope,modulation,height,width,state,sample,control,features,strength):
+    count=height*width
+    ratio=prepare_decisions(state,len(model.layers),count,value.device)
+    value=control_backward_input(value,state)
+    for index,layer in enumerate(model.layers):
+        if state['drop'][index]:continue
+        before=value
+        value=control.apply_block(value,features,index,height,width,strength)
+        full=value;current_rope=rope
+        routed=ratio and state['start']<=index<state['end']
+        if routed:
+            indices=torch.cat((state['indices'],torch.arange(count,value.shape[1],device=value.device)))
+            value=gather_tokens(value,indices);current_rope=rope.index_select(1,indices)
+        if model._should_checkpoint_block(index):
+            from .checkpointing import checkpoint
+            from .block_offload import checkpoint_context
+            value=checkpoint(model,layer,value,current_rope,modulation,use_reentrant=False,**checkpoint_context(model))
+        else:value=layer(value,current_rope,modulation)
+        if routed:value=scatter_tokens(full,value,indices)
+        if index in state['eligible'] and state['rate']:value=before+(value-before)/(1-state['rate'])
+        if not routed:
+            from .repa import record
+            record(model,sample,index,value,height,width)
+    return value
+
+
+def control_backward_input(value,state):
+    # An all-dropped frozen body still needs backward, without fabricated owner gradients.
+    if (torch.is_grad_enabled() and state is not None and state['drop'] is not None
+            and all(state['drop']) and not value.requires_grad):
+        return value.detach().requires_grad_(True)
+    return value

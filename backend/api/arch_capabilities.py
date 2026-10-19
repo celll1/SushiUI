@@ -401,7 +401,6 @@ for _feature, _wired in (("token_routing", {"anima","ltx2","moss_image"}),
                          ("dit_blockskip", {"anima","ltx2","moss_image"})):
     for _arch in TRAINING_DECLARED_ARCHS - _wired:
         _add_training_feature_unsupported(_arch,_feature,"This architecture has no training block-loop consumer for this feature")
-_add_training_feature_unsupported("moss_image","dit_blockskip","MOSS DiT-BlockSkip supports resident LoRA/Full/ReLoRA only",methods=["controlnet"])
 for _arch in ('anima','ltx2'):
     _add_training_feature_unsupported(_arch,'dit_blockskip','DiT-BlockSkip ReLoRA is supported only for MOSS',methods=['relora'])
 
@@ -589,9 +588,6 @@ _add_training_required_value('moss_image','bucket_strategy',TRAINING_DEFAULTS['b
 _add_training_required_value('moss_image','conditioning_mode',TRAINING_DEFAULTS['conditioning_mode'],
     'MOSS Control accepts paired RGB or native crop-mask outpaint conditioning',methods=['controlnet'],
     values=['preprocessor','outpaint'])
-for _param in ('tread_enable','block_skip_rate'):
-    _add_training_required_value('moss_image',_param,TRAINING_DEFAULTS[_param],
-        'MOSS Control requires full native joint blocks without image routing or stochastic depth',methods=['controlnet'])
 _add_training_required_value('moss_image','latent_encoding_mode',TRAINING_DEFAULTS['latent_encoding_mode'],
     'MOSS Control disk latents support offline resize/center crops with reproducible transform-specific caches; online, epoch and random crops require on-the-fly latents',
     methods=['controlnet'],values=['swap_onthefly','onthefly_gpu','pre_encoded_cache'])

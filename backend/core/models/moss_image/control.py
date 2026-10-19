@@ -74,6 +74,8 @@ class MossImageControl(nn.Module):
         if read_record(extra_metadata or {}) not in (None,self._moss_fp8_record):raise ValueError('MOSS Control FP8 metadata differs from its frozen base')
         metadata=dict(fp8_metadata(self),**(extra_metadata or {}))
         read_record(metadata)
+        from .control_depth import read as read_depth
+        read_depth(metadata,self.native_config['num_layers'])
         metadata.update(moss_control_codec=json.dumps(self.codec_geometry,sort_keys=True),moss_control_topology=json.dumps(self.topology,sort_keys=True),format=self.artifact_format,model_type='moss_image',moss_control_config=json.dumps(self.native_config,sort_keys=True),
             rank=str(self.rank),conditioning_channels=str(self.conditioning_channels),step=str(step),epoch=str(epoch))
         if self.conditioning_mode=='outpaint':
@@ -99,6 +101,8 @@ class MossImageControl(nn.Module):
     def header_options(cls,metadata,config,*,topology=None,codec_geometry=None):
         from .fp8_base import read_record
         read_record(metadata)
+        from .control_depth import read as read_depth
+        read_depth(metadata,config['num_layers'])
         expected={key:config[key] for key in CONFIG_FIELDS}
         outpaint=metadata.get('format')==OUTPAINT_FORMAT
         if metadata.get('format')!=(OUTPAINT_FORMAT if outpaint else CODEC_FORMAT if codec_geometry is not None else UNET_FORMAT if topology is not None else FORMAT) or json.loads(metadata.get('moss_control_config','null'))!=expected:

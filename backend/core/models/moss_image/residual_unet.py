@@ -93,10 +93,11 @@ def run_joint(model,hidden,rope,modulation,height,width,skip_layers,*,control=No
     text_rope=rope[:,count:]
     transported=torch.cat((hidden[:,count:],hidden[:,:count]),1)
     controlled=control_features is not None and bool(control_strength)
-    from .training_depth import unet_state,unet_kept
+    from .training_depth import unet_state,unet_kept,control_backward_input
     depth_state=unet_state(model,height,width,hidden.device)
-    if depth_state is not None and (control is not None or skip_layers or attention_context is not None):
-        raise ValueError('MOSS U-Net training depth cannot share Control/guidance attention overrides')
+    if controlled:transported=control_backward_input(transported,depth_state)
+    if depth_state is not None and (skip_layers or attention_context is not None):
+        raise ValueError('MOSS U-Net training depth cannot share guidance attention overrides')
     def coarse_context(context,value,h,w,_prefix):
         from .partition import coarse_coordinates
         coordinates=coarse_coordinates(partition,height,width,h,w)
@@ -110,16 +111,20 @@ def run_joint(model,hidden,rope,modulation,height,width,skip_layers,*,control=No
     def execute(index,value,current_rope,prefix=prefix,height=height,width=width):
         if index in skip_layers or depth_state is not None and depth_state['drop'] is not None and depth_state['drop'][index]:return value
         native=torch.cat((value[:,prefix:],value[:,:prefix]),1)
+        uncontrolled=native
+        spans=None if depth_state is None else depth_state['folded']
+        folded=spans is not None and (index<spans[0] or index>=len(model.layers)-spans[1])
         if controlled:
-            native=control.apply_block(native,control_features,index,height,width,control_strength)
+            if folded:
+                with torch.no_grad():conditioned=control.apply_block(native,control_features,index,height,width,control_strength)
+                native=conditioned+(uncontrolled-uncontrolled.detach())
+            else:native=control.apply_block(native,control_features,index,height,width,control_strength)
         full=native;kept=unet_kept(depth_state,index,height,width)
         if kept is not None:
             indices=torch.cat((kept,torch.arange(height*width,native.shape[1],device=native.device)))
             native=native.index_select(1,indices);current_rope=current_rope.index_select(1,indices)
         layer=model.layers[index]
         layer_kwargs={} if attention_context is None else dict(attention_context=attention_context.at_prefix(prefix))
-        spans=None if depth_state is None else depth_state['folded']
-        folded=spans is not None and (index<spans[0] or index>=len(model.layers)-spans[1])
         if folded:
             with torch.no_grad():teacher=layer(native,current_rope,modulation,**layer_kwargs)
             result=teacher+(native-native.detach())
@@ -129,7 +134,7 @@ def run_joint(model,hidden,rope,modulation,height,width,skip_layers,*,control=No
             result=checkpoint(model,layer,native,current_rope,modulation,use_reentrant=False,**checkpoint_context(model),**layer_kwargs)
         else:result=layer(native,current_rope,modulation,**layer_kwargs)
         if depth_state is not None and depth_state['rate'] and index in depth_state['eligible']:
-            result=native+(result-native)/(1-depth_state['rate'])
+            result=uncontrolled+(result-uncontrolled)/(1-depth_state['rate'])
         if kept is not None:result=full.index_copy(1,indices,result)
         from .repa import record as record_repa
         if not folded and (depth_state is None or not depth_state['ratio'] or not depth_state['start']<=index<depth_state['end']):

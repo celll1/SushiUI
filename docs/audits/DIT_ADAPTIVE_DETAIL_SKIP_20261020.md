@@ -82,3 +82,29 @@ comparison. The sample config is unchanged. Completion requires a new finite-los
 training update above137853, matching target structure and named-state restoration.
 This final check is handed to a bounded scheduled follow-up rather than repeated
 short polling during dataset planning.
+
+## Production continuation accepted
+
+The second scheduled check at2026-10-19T21:36Z confirms active training at
+step137938,85 updates beyond the source, with finite loss0.3993325233 and
+LR7.5e-7. The complete API parameter map equals the verified target map, including
+`detail_skip: adaptive_parent_v1`, hybrid `[6,22)` middle region, preserve-N token
+policy, legacy internal80 channel policy and latent refiner off. Source headers
+confirm28 blocks/D2048/internal80 and native Qwen2.1 C64/16x; head/loss/bridge/R
+remain those of the previously accepted velocity source.
+
+The production log confirms resume state epoch0/batch49962/step137853 and
+`756 tensor(s) restored, 1 start fresh`. Its configured200-step fresh-group
+warmup is re-armed for the new gate tensor; the underlying scheduler retains its
+position. The temporary planning total changes from3886887 through3796647 to
+3886886, with the logged continuous schedule remap at137853. Training is advancing
+with activation offload, without a new traceback in the inspected log tail.
+
+At the checkpoint inventory snapshot, only the137853 source family existed;
+there was no new gated production checkpoint whose four coefficients could be
+inspected. This check establishes successful production updates and optimizer
+ownership, while direct coefficient-growth evidence remains the earlier GPU
+canary. No additional save or run interruption was requested. Image-quality
+improvement is still unmeasured. The completion receipt and log/API snapshots
+are retained privately, and the bounded startup follow-up is stopped after
+recording acceptance.

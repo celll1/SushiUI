@@ -352,3 +352,4 @@ and must not be referenced as current contracts.
 
 - [MOSS fixed-Qwen BF16 LoRA acceptance](../audits/MOSS_IMAGE_FROZEN_TEXT_BF16_2026_10.md): BF16 base with FP32/BF16 factors, exact generation/continuation, packed Qwen and public precision transport.
 - [MOSS fixed-Qwen structural execution](../audits/MOSS_IMAGE_FROZEN_TEXT_EXECUTION_2026_10.md): CPU source/factor alignment, gated/hybrid/Parent learning, offload/stream/AOT and pending continuation.
+- [MOSS native-base structural adapters](../audits/MOSS_IMAGE_NATIVE_STRUCTURAL_ADAPTER_2026_10.md): gated/hybrid configure, frozen Qwen and algebra/precision continuation, generation cleanup and rollback.

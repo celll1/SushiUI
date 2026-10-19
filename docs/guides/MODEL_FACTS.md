@@ -4052,3 +4052,17 @@ LoRA uses frozen H2D-only streaming; ReLoRA requires conventional merge-refresh.
 Pinned mode is CPU fallback. Physical GPU transfer/compiler/quality and unlisted
 combined precision/algebra/optimizer paths remain pending.
 See [audit](../audits/MOSS_IMAGE_FROZEN_TEXT_EXECUTION_2026_10.md).
+
+
+### MOSS native-base gated/hybrid adapters (2026-10-20)
+
+Native bases support configured gated/hybrid LoRA with self-contained structural
+payloads and fixed inherited Qwen. Selected FP32/BF16 LoRA/LoHa/LoKr/floating
+DoRA, packed DiT/Qwen, factor precision, AdamW/EMA pending MNT2/GAS3 continuation,
+public settings and native-base generation have CPU acceptance. Release restores
+exact tensor storage and bare-base output; malformed/missing payloads, duplicate
+owners and late installation failure/cancellation leave a reusable session.
+Selected FP32 logical stream/AOT cases retain the same partition reference;
+physical CUDA, other products and official quality remain pending. Parent
+adapters still require equipped bases; ReLoRA contracts are unchanged.
+See [audit](../audits/MOSS_IMAGE_NATIVE_STRUCTURAL_ADAPTER_2026_10.md).

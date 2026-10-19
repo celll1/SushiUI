@@ -3897,3 +3897,14 @@ includes all latent axes. Source resolution follows the active codec's spatial
 scale. Actual tiny codec updates/scopes, encoder gates, continuation, export,
 public API and pixel-loop EMA/validation are CPU verified. Full video sequences
 and physical GPU/quality remain pending. See `docs/audits/MOSS_IMAGE_VAE_FRAME_2026_10.md`.
+
+
+MOSS decoder-only codec rebind (2026-10-19): a new CPU REST/CLI workflow proves
+unchanged encoder/quant-conv/normalization state, embeds the trained decoder
+and explicitly updates active codec/bridge/refiner identities while retaining
+shared tensors and quantization codes/scales. Native replacements use plain
+native IO with `identity_native=false`; source weights remain unchanged. Tiny
+CPU native/sharded/ConvRot/frozen-FP8/legacy/Parent/clean/Qwen2.1 and generation,
+PNG, new Full save, readback/cancel paths are verified. It does not migrate
+optimizer/RNG/source-bound adapter histories. See
+`docs/audits/MOSS_IMAGE_VAE_DECODER_REBIND_2026_10.md`.

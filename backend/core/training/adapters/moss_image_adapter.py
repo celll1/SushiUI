@@ -192,6 +192,11 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
         metadata.update(model_topology_metadata(model))
         from core.models.components.spatial_swap import artifact_metadata
         metadata.update(codec_metadata)
+        rebound=getattr(model,'_moss_decoder_rebind_raw',None)
+        if rebound is not None:
+            from core.models.moss_image.decoder_rebind import KEY as decoder_key,summary as decoder_summary
+            metadata[decoder_key]=rebound
+            decoder_summary(metadata)
         metadata.update(artifact_metadata(model))
         from core.models.components.native_codec_io import metadata as native_io_metadata
         metadata.update(native_io_metadata(model))

@@ -10287,6 +10287,8 @@ from api.rewiring_routes import router as rewiring_router
 router.include_router(rewiring_router)
 from api.depth_routes import router as depth_router
 router.include_router(depth_router)
+from api.moss_decoder_rebind_routes import router as moss_decoder_rebind_router
+router.include_router(moss_decoder_rebind_router)
 
 
 @router.post("/models/load")

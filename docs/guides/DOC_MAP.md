@@ -315,3 +315,6 @@ and must not be referenced as current contracts.
 
 
 - [MOSS single-frame/RGBA VAE training](../audits/MOSS_IMAGE_VAE_FRAME_2026_10.md): Qwen/Qwen2.1 raw frame IO, alpha supervision, KL normalization, spatial alignment and CPU acceptance.
+
+
+- [MOSS decoder-only codec rebind](../audits/MOSS_IMAGE_VAE_DECODER_REBIND_2026_10.md): frozen latent-producer proof, separate streamed Full publication, bridge/refiner identity, CPU REST/CLI and receipt acceptance.

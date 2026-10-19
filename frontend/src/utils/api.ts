@@ -10278,3 +10278,26 @@ export const listTrainingCheckpoints = async (
   const response = await api.get(`/training/runs/${runId}/checkpoints`, { signal });
   return response.data.checkpoints;
 };
+
+
+export interface MossDecoderRebindRequest {
+  source_path: string;
+  vae_path: string;
+  output_directory: string;
+}
+export interface MossDecoderRebindJob {
+  state: "idle" | "queued" | "running" | "cancelling" | "completed" | "cancelled" | "failed";
+  job_id?: string;
+  phase?: string;
+  current?: number;
+  total?: number;
+  path?: string;
+  error?: string;
+  report?: Record<string, unknown>;
+}
+export const getMossDecoderRebindStatus = async (): Promise<MossDecoderRebindJob> =>
+  (await api.get("/models/moss-image/vae-decoder/rebind")).data;
+export const startMossDecoderRebind = async (request: MossDecoderRebindRequest): Promise<MossDecoderRebindJob> =>
+  (await api.post("/models/moss-image/vae-decoder/rebind", request)).data;
+export const cancelMossDecoderRebind = async (id: string): Promise<MossDecoderRebindJob> =>
+  (await api.delete(`/models/moss-image/vae-decoder/rebind/${encodeURIComponent(id)}`)).data;

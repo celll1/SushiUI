@@ -95,6 +95,9 @@ def load_components(path, *, torch_dtype=torch.bfloat16, text_encoder_path=None,
         if sf_record is not None:provenance=dict(provenance or {},schedule_free=sf_record)
     from .native_io_conversion import migration_summary
     from .depth_conversion import describe as describe_depth
+    from .decoder_rebind import summary as decoder_summary
+    rebound=decoder_summary(metadata)
+    if rebound is not None:provenance=dict(provenance or {},vae_decoder_rebind=rebound)
     depth=describe_depth(transformer)
     if depth is not None:provenance=dict(provenance or {},depth_conversion=depth)
     migration=migration_summary(metadata)

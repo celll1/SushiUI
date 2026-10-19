@@ -212,5 +212,7 @@ def load_transformer(path, *, dtype=torch.bfloat16, device="cpu"):
         align_cpu_storage(model)
     from .optimizer_warmstart import restore as restore_warmstart
     restore_warmstart(model,metadata)
+    from .decoder_rebind import summary as decoder_summary,KEY as decoder_key
+    if decoder_summary(metadata) is not None:model._moss_decoder_rebind_raw=metadata[decoder_key]
     model._moss_full_dequantized_from_int8=metadata.get('moss_full_dequantized_from_int8')=='true'
     return model.to(device=device)

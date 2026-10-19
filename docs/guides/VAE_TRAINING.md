@@ -85,6 +85,39 @@ Diffusers exports retain the raw class/state and record the image contract in
 Qwen classes use their native output normalization module for `conv_out` scope.
 See [single-frame/alpha acceptance](../audits/MOSS_IMAGE_VAE_FRAME_2026_10.md).
 
+### Rebind a decoder export to a saved MOSS Full
+
+The explicit CPU workflow accepts a single/sharded MOSS Full and a raw VAE
+export directory, then writes a new model directory. It proves identical raw
+class/config and all state outside `decoder.*` / `post_quant_conv.*`, including
+encoder, quant-conv and BN. Encoder-trained exports, changed normalization,
+nonfinite weights and unchanged decoders are refused. Sources are never
+modified. Shared model weights and quantization codes/scales are copied without
+loading DiT/Qwen; only identity buffers are rebound.
+
+Use the repo virtualenv interpreter with
+`tools/rebind_moss_image_vae_decoder.py --source-path <full-file-or-index>
+--vae-path <decoder-export> --output-directory <new-directory>`, or POST the
+same three fields (`source_path`, `vae_path`, `output_directory`) to
+`/api/v1/models/moss-image/vae-decoder/rebind`. GET that endpoint for progress;
+DELETE its `/{job_id}` child to cancel the matching job before publication.
+All fields are required; there are no new defaults. Output includes the Full,
+component locators and `decoder_rebind.json`.
+
+A native FLUX.2 replacement is structurally native but has different weights;
+its declaration sets `identity_native=false` and uses the existing plain
+native-codec IO. Rebound Fulls retain bridge/refiner weights and record new
+codec identities. Original refiner resize lineage is archived in the receipt
+rather than relabelled as history against the new codec. New Full training and
+Full resave are CPU verified; optimizer/RNG/source-bound adapter histories are
+not migrated. Select an SF evaluation-x artifact instead of training-y.
+
+Jobs operate offline and leave loaded pipelines untouched. Status is scoped to
+the backend session; successful artifacts/receipts persist, while crash/restart
+recovery is not implemented. No dedicated UI panel is added; the typed REST
+client and CLI expose the operation. See
+[decoder rebind acceptance](../audits/MOSS_IMAGE_VAE_DECODER_REBIND_2026_10.md).
+
 ## Running one
 
 ### Config shape

@@ -92,6 +92,10 @@ only the two post-update files.
 
 ## Remaining acceptance
 
+Follow-up: [execution combinations](MOSS_IMAGE_MATERIALIZED_EXECUTION_2026_10.md)
+records selected CPU offload, frozen transfer simulation, Parent partition and
+actual AOT numerical/continuation acceptance beyond this original milestone.
+
 FP32 is the accepted inherited numerical contract. Other dtypes, offload,
 FP8, compilation and remaining mechanism combinations need separate acceptance.
 Original source optimizer/runtime and ReLoRA companion migration are outside

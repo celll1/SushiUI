@@ -341,3 +341,5 @@ and must not be referenced as current contracts.
 - [MOSS LoRA/ReLoRA weights-only initialization](../audits/MOSS_IMAGE_ADAPTER_INITIALIZATION_2026_10.md): public new-run seed input, strict adapter/base contracts, fresh optimizer and merge history, and seed-independent continuation.
 
 - [MOSS inherited FP32 materialization for ordinary LoRA](../audits/MOSS_IMAGE_MATERIALIZED_LORA_2026_10.md): reconstructing declared ConvRot bases, durable generation execution metadata, explicit API/UI opt-in and seed-independent continuation.
+
+- [MOSS inherited FP32 execution combinations](../audits/MOSS_IMAGE_MATERIALIZED_EXECUTION_2026_10.md): resident-reference optimizer/EMA oracles, checkpoint-input offload, frozen transfer simulation, Parent partitions and actual AOT continuation.

@@ -28235,6 +28235,11 @@ components:
         - training_method
         - base_model_path
       properties:
+        moss_adapter_initialization_path:
+          type: string
+          default: ''
+          example: '<PRIVATE_PATH>'
+          description: Optional MOSS LoRA or ReLoRA weights-only initializer for a new run. Requires matching adapter algebra, exported rank/alpha, ownership, codec and frozen-base contracts. Starts fresh optimizer, scheduler, EMA, dataset position, REPA and ReLoRA history. Normal resume takes precedence and does not require the seed. Cumulative ReLoRA exports require their exported rank/alpha; no old merge companion is migrated.
         moss_optimizer_warmstart_path:
           type: string
           default: ''

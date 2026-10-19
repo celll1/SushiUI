@@ -15332,6 +15332,14 @@ class TrainingRunCreateRequest(BaseModel):
     training_method: Literal["lora", "relora", "full_finetune", "controlnet",
                              "vae_decoder"]
     base_model_path: str
+    moss_adapter_initialization_path: str = Field(default=TRAINING_DEFAULTS["moss_adapter_initialization_path"],strict=True)
+
+    @model_validator(mode="after")
+    def validate_moss_adapter_initialization_method(self):
+        if self.moss_adapter_initialization_path and self.training_method not in ("lora","relora"):
+            raise ValueError("MOSS adapter initialization requires lora or relora")
+        return self
+
     moss_optimizer_warmstart_path: str = Field(default=TRAINING_DEFAULTS["moss_optimizer_warmstart_path"],strict=True)
 
     @model_validator(mode="after")

@@ -38,9 +38,12 @@ def register_gates(adapter,layers):
         adapter.register_lora_layer(layers,NAME,FullModulePayload(view),LORA_COMPONENT_UNET)
 
 
-def prepare_resume(trainer,path):
+def prepare_resume(trainer,path,*,initializing=False):
     from safetensors import safe_open
     with safe_open(str(path),framework='pt',device='cpu') as handle:metadata=handle.metadata() or {}
+    if initializing:
+        from .adapter_initialization import effective_metadata
+        metadata=effective_metadata(metadata)
     from .native_io_adapters import validate_metadata
     if metadata.get('moss_dit_lora')!='false':validate_metadata(metadata,trainer.transformer)
     from .partition_global import prepare_resume as prepare_global_resume

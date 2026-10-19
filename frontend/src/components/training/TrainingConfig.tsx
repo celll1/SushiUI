@@ -1040,6 +1040,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     return {
       ...passThroughParams(params),
       moss_image_max_sequence_length: params.moss_image_max_sequence_length,
+      moss_adapter_initialization_path: isMossImageModel && (trainingMethod === "lora" || trainingMethod === "relora") ? params.moss_adapter_initialization_path : trainingDefaults?.moss_adapter_initialization_path,
       moss_optimizer_warmstart_path: isMossImageModel && trainingMethod === "full_finetune" ? params.moss_optimizer_warmstart_path : trainingDefaults?.moss_optimizer_warmstart_path,
       ming_conditioner_groups: isMingImageModel && trainingMethod === "full_finetune" ? params.ming_conditioner_groups : null,
       ming_conditioner_lrs: isMingImageModel && trainingMethod === "full_finetune" ? params.ming_conditioner_lrs : null,
@@ -4956,6 +4957,16 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   value={params.moss_image_max_sequence_length ?? DEFAULT_PARAMS.moss_image_max_sequence_length}
                   onChange={(e) => { const value = Number(e.target.value); if (Number.isInteger(value) && value >= 1 && value <= 4096) updateParam("moss_image_max_sequence_length", value); }}
                   className="mt-1 w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm" />
+              </label>
+            )}
+
+            {isMossImageModel && (trainingMethod === "lora" || trainingMethod === "relora") && (
+              <label className="mb-3 block text-xs text-gray-400">
+                MOSS adapter initialization (optional local path)
+                <input type="text" value={params.moss_adapter_initialization_path ?? DEFAULT_PARAMS.moss_adapter_initialization_path}
+                  onChange={e => updateParam("moss_adapter_initialization_path",e.target.value)}
+                  className="mt-1 w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm" />
+                <span className="mt-1 block">Start a new run from adapter weights with matching exported rank, alpha, scope, codec and base. Optimizer, EMA, REPA and ReLoRA history start fresh. Normal resume uses its saved state and does not need this file.</span>
               </label>
             )}
 

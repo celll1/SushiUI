@@ -2626,6 +2626,7 @@ VAE_SWAP_CALIBRATION_RESOLUTIONS = (128, 256, 512, 768, 1024, 1536)
 TRAINING_DEFAULTS: Dict[str, Any] = {
     "moss_image_max_sequence_length": MOSS_IMAGE_OPTIONS["max_sequence_length"],
     "moss_optimizer_warmstart_path": "",
+    "moss_adapter_initialization_path": "",
     # Dataset
     "dataset_configs": [],
     "run_name": None,

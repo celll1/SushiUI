@@ -2957,6 +2957,10 @@ class BaseTrainer(ABC):
         if _tc.get('moss_optimizer_warmstart_path',_TRAINING_DEFAULTS['moss_optimizer_warmstart_path']):
             from core.models.moss_image.discovery import is_moss_artifact
             if not is_moss_artifact(self.model_path):raise ValueError('Optimizer warmstart is available only for MOSS plain-codec Full training')
+        if _tc.get('moss_adapter_initialization_path',_TRAINING_DEFAULTS['moss_adapter_initialization_path']):
+            from core.models.moss_image.discovery import is_moss_artifact
+            if not is_moss_artifact(self.model_path) or not any(cls.__name__=='LoRATrainer' for cls in type(self).__mro__):
+                raise ValueError('Adapter initialization is available only for MOSS LoRA or ReLoRA')
         self._loaded_checkpoint_path = None  # Actual checkpoint path loaded (may differ from requested if fallback occurred)
 
         # Convert dtype strings to torch.dtype

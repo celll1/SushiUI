@@ -878,3 +878,35 @@ test('MOSS Control path can be pasted outside the registry and restored for edit
   assert.match(form,/controlnet_pretrained_path: trainingMethod === "controlnet" && params.controlnet_pretrained_path \? params.controlnet_pretrained_path : undefined/);
   assert.match(form,/optimizerや学習位置は引き継ぎません/);
 });
+
+
+test('MOSS weights-only adapter initialization preserves edits and method-gated input', () => {
+  const key='moss_adapter_initialization_path',seed='M:/runs/converted/moss_image_adapter.safetensors';
+  assert.equal(params.presetConfigToParams({[key]:seed})[key],seed);
+  assert.equal(params.passThroughParams({[key]:seed})[key],seed);
+  const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+  const parsed=ts.createSourceFile('TrainingConfig.tsx',form,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
+  const candidates=[];
+  function walk(node) {
+    if(ts.isJsxExpression(node)&&node.expression&&node.getText(parsed).includes('MOSS adapter initialization (optional local path)')) candidates.push(node.expression.getText(parsed));
+    ts.forEachChild(node,walk);
+  }
+  walk(parsed);candidates.sort((a,b)=>a.length-b.length);assert.ok(candidates.length);
+  const source=`export function Field({isMossImageModel,trainingMethod,params,DEFAULT_PARAMS,updateParam}:any){return (${candidates[0]});}`;
+  const built=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2021,jsx:ts.JsxEmit.ReactJSX},reportDiagnostics:true});
+  assert.equal((built.diagnostics||[]).filter(x=>x.category===ts.DiagnosticCategory.Error).length,0);
+  const mod={exports:{}};
+  vm.runInNewContext(built.outputText,{exports:mod.exports,module:mod,require:name=>{assert.equal(name,'react/jsx-runtime');return {jsx:(type,props)=>({type,props}),jsxs:(type,props)=>({type,props})};}});
+  const nodes=(node,out=[])=>{if(!node||typeof node!=='object')return out;if(Array.isArray(node)){node.forEach(x=>nodes(x,out));return out;}out.push(node);nodes(node.props?.children,out);return out;};
+  const changes=[];
+  const render=(moss,method,value=seed)=>mod.exports.Field({isMossImageModel:moss,trainingMethod:method,params:{[key]:value},DEFAULT_PARAMS:{[key]:'server-default'},updateParam:(...args)=>changes.push(args)});
+  for(const method of ['lora','relora']) {
+    const input=nodes(render(true,method)).find(x=>x.type==='input');
+    assert.equal(input.props.value,seed);input.props.onChange({target:{value:'M:/new/seed.safetensors'}});
+    assert.equal(nodes(render(true,method,null)).find(x=>x.type==='input').props.value,'server-default');
+  }
+  assert.deepEqual(changes,[[key,'M:/new/seed.safetensors'],[key,'M:/new/seed.safetensors']]);
+  for(const method of ['full_finetune','controlnet','vae_decoder'])assert.equal(render(true,method),false);
+  assert.equal(render(false,'lora'),false);
+  assert.match(form,/moss_adapter_initialization_path: isMossImageModel && \(trainingMethod === "lora" \|\| trainingMethod === "relora"\)/);
+});

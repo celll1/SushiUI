@@ -337,3 +337,5 @@ and must not be referenced as current contracts.
 - [MOSS decoder-adapter monitor controls](../audits/MOSS_IMAGE_DECODER_ADAPTER_MONITOR_2026_10.md): explicit pair/candidate selection, global job reconciliation, cancellation and related-run operation guards.
 
 - [MOSS Control initialization after decoder replacement](../audits/MOSS_IMAGE_CONTROL_INITIALIZATION_2026_10.md): weights-only pretrained loading, durable seed provenance, fresh optimizer state and source-independent continuation.
+
+- [MOSS LoRA/ReLoRA weights-only initialization](../audits/MOSS_IMAGE_ADAPTER_INITIALIZATION_2026_10.md): public new-run seed input, strict adapter/base contracts, fresh optimizer and merge history, and seed-independent continuation.

@@ -7496,6 +7496,7 @@ export interface TrainingRunCreateRequest {
   train_text_encoder?: boolean;
   unet_lr?: number | null;
   moss_image_max_sequence_length?: number;
+  moss_adapter_initialization_path?: string;
   moss_optimizer_warmstart_path?: string;
   ming_conditioner_groups?: MingConditionerGroup[] | null;
   ming_conditioner_lrs?: Partial<Record<MingConditionerGroup, number>> | null;

@@ -210,12 +210,16 @@ def _build_train_section(
     """
     from api.param_defaults import TRAINING_DEFAULTS as _TD
 
+    if p.get('moss_adapter_initialization_path',_TD['moss_adapter_initialization_path']):
+        if arch!='moss_image' or p.get('training_method','lora') not in ('lora','relora'):
+            raise ValueError('MOSS adapter initialization requires MOSS LoRA or ReLoRA')
     if arch=='moss_image':
         from core.models.moss_image.training_options import preflight_training
         preflight_training(dict(p,train_unet=train_unet,train_text_encoder=train_text_encoder),method=p.get('training_method','lora'))
     lr = learning_rate if learning_rate is not None else p.get("learning_rate", 1e-4)
     train: Dict[str, Any] = {
         "moss_image_max_sequence_length": p.get("moss_image_max_sequence_length",_TD["moss_image_max_sequence_length"]),
+        "moss_adapter_initialization_path": p.get("moss_adapter_initialization_path",_TD["moss_adapter_initialization_path"]),
         "moss_optimizer_warmstart_path": p.get("moss_optimizer_warmstart_path",_TD["moss_optimizer_warmstart_path"]),
         # Consumed at spawn time; the trainer sees its GPU as cuda:0.
         "gpu_index": p.get("gpu_index"),

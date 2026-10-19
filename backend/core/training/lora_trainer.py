@@ -143,10 +143,23 @@ class LoRATrainer(BaseTrainer):
                     from core.models.moss_image.topology_adapter import prepare_resume
                     prepare_resume(self,checkpoint)
                 self._resolved_resume_adapter_path = checkpoint
+        initialization = None
+        if getattr(self,'is_moss_image',False) and not getattr(self,'_resolved_resume_adapter_path',None):
+            from api.param_defaults import TRAINING_DEFAULTS
+            initialization=self.config.get('moss_adapter_initialization_path',TRAINING_DEFAULTS['moss_adapter_initialization_path'])
+            if initialization:
+                from core.models.moss_image.adapter_initialization import snapshot
+                self._moss_initialization_snapshot=snapshot(initialization)
+                from core.rewiring.training_adapters import prepare_hybrid_resume
+                from core.models.moss_image.topology_adapter import prepare_resume
+                prepare_hybrid_resume(self,initialization)
+                prepare_resume(self,initialization,initializing=True)
         self._apply_lora()
         if getattr(self,'is_moss_image',False):
             from core.models.moss_image.convrot_training import configure_training
             configure_training(self)
+        if initialization:
+            self.load_checkpoint(initialization,_moss_initialization=True)
         if not getattr(self, "is_yue2", False):
             self._load_resume_adapter(resume_request)
 
@@ -296,7 +309,7 @@ class LoRATrainer(BaseTrainer):
         self.adapter.save_checkpoint(self.lora_layers, step, epoch, checkpoint_path)
         self._save_vision_encoder_checkpoint(step, epoch)
 
-    def load_checkpoint(self, checkpoint_path: str) -> int:
+    def load_checkpoint(self, checkpoint_path: str, *, _moss_initialization=False) -> int:
         """
         Load LoRA checkpoint for resuming training.
 
@@ -318,9 +331,21 @@ class LoRATrainer(BaseTrainer):
             if 'step' in metadata:
                 step = int(metadata['step'])
 
+        initialization_record = None
+        if _moss_initialization and not getattr(self,'is_moss_image',False):
+            raise ValueError('Weights-only adapter initialization requires MOSS')
         if getattr(self,'is_moss_image',False):
-            from core.models.moss_image.schedule_free_export import refuse_resume
-            refuse_resume(metadata)
+            from core.models.moss_image.adapter_initialization import prepare,effective_metadata,validate_source,snapshot
+            initialization_record=prepare(metadata,checkpoint_path,resuming=not _moss_initialization)
+            if _moss_initialization:
+                validate_source(self,metadata)
+                if snapshot(checkpoint_path)!=self._moss_initialization_snapshot:
+                    raise ValueError('MOSS initializer changed while preparing adapters')
+                metadata=effective_metadata(metadata)
+                step=0
+            else:
+                from core.models.moss_image.schedule_free_export import refuse_resume
+                refuse_resume(metadata)
             from core.models.moss_image.convrot_training import validate_resume
             validate_resume(self,metadata)
             from core.models.moss_image.fp8_base import validate_resume as validate_fp8_resume
@@ -333,6 +358,8 @@ class LoRATrainer(BaseTrainer):
             from core.models.moss_image.relora import restore_resume
             step=restore_resume(self,checkpoint_path,metadata)
             self.arch.restore_repa_checkpoint(self,checkpoint_path)
+            from core.models.moss_image.adapter_initialization import install
+            install(self.adapter,initialization_record)
             return step
 
         if getattr(self, "is_yue2", False):
@@ -511,6 +538,14 @@ class LoRATrainer(BaseTrainer):
             from core.models.moss_image.topology_adapter import retired,validate_retired
             if not moss_text_only and validate_retired(metadata,resume_topology)!=retired(self.transformer):
                 raise ValueError('MOSS retired U-Net state differs from this run')
+            if _moss_initialization:
+                if any(not torch.isfinite(value).all() for value in checkpoint.values()):
+                    raise ValueError('MOSS initializer tensors must be finite')
+                for name,layer in self.lora_layers.items():
+                    if getattr(layer,'CHECKPOINT_WRITES_ALPHA',True):
+                        alpha=checkpoint.get(f'{name}.alpha')
+                        if alpha is None or alpha.numel()!=1 or float(alpha)!=float(self.lora_alpha):
+                            raise ValueError('MOSS initializer alpha tensor differs')
             expected_keys={f'{name}.{key}' for name,layer in self.lora_layers.items() for key in layer.branch_tensors()}
             expected_keys.update(f'{name}.alpha' for name,layer in self.lora_layers.items() if getattr(layer,'CHECKPOINT_WRITES_ALPHA',True))
             if set(checkpoint)!=expected_keys:raise ValueError('MOSS LoRA resume target scope differs from this run')
@@ -551,6 +586,10 @@ class LoRATrainer(BaseTrainer):
                     ) from exc
             prepared.append((lora_layer, targets, slice_))
 
+        if _moss_initialization:
+            from core.models.moss_image.adapter_initialization import snapshot
+            if snapshot(checkpoint_path)!=self._moss_initialization_snapshot:
+                raise ValueError('MOSS initializer changed while reading weights')
         snapshots = [
             {name: tensor.detach().clone() for name, tensor in targets.items()}
             for _layer, targets, _slice in prepared
@@ -579,6 +618,9 @@ class LoRATrainer(BaseTrainer):
             from core.rewiring.provenance import restore_record
             restore_record(self.transformer, hybrid_record)
         restore_aux=getattr(getattr(self,'arch',None),'restore_repa_checkpoint',None)
-        if callable(restore_aux):restore_aux(self,checkpoint_path)
+        if callable(restore_aux) and not _moss_initialization:restore_aux(self,checkpoint_path)
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.adapter_initialization import install
+            install(self.adapter,initialization_record)
         print(f"{self.log_prefix} Loaded LoRA checkpoint from step {step}")
         return step

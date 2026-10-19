@@ -10051,6 +10051,43 @@ export interface HybridInitializationRequest extends HybridInitializationSetting
   item_ids?: number[] | null; spec?: HybridDiTRewiringSpec | null;
   phases: HybridInitializationRecord["phases"];
 }
+
+export interface DepthInsertion { before: number; donor: number; count: number }
+export interface DepthPreviewRequest { model_path: string; remove: number[]; insert: DepthInsertion[] }
+export interface DepthSettings {
+  output_directory: string | null;
+  remove: number[]; insert: DepthInsertion[]; prompts: string[]; holdout_prompts: number;
+  negative_prompt: string; seed: number; width: number; height: number; teacher_steps: number;
+  cfg_scale: number; examples_per_prompt: number; max_cache_bytes: number;
+  local_updates: number; global_updates: number; learning_rate: number; weight_decay: number;
+  global_scope: "local" | "all";
+  clip_norm: number; stochastic_rounding: boolean; precision: "fp32" | "bf16";
+  max_relative_rms: number; student_rollouts: boolean; resume_prefix: string;
+  resume_optimizer: string | null; resume_ema: string | null; resume_state: string | null; resume_reset_fitted: boolean;
+}
+export interface DepthConversionRequest extends DepthSettings { model_path: string; output_name: string }
+export interface DepthPlan {
+  architecture: string; source_count: number; target_count: number;
+  removed: number[]; source_to_target: Record<string, number>;
+  source_topology: DiTRewiringSpec | null; target_topology: DiTRewiringSpec | null;
+  [key: string]: unknown;
+}
+export interface DepthConversionJob {
+  state: "idle" | "queued" | "running" | "cancelling" | "completed" | "cancelled" | "failed";
+  job_id?: string; model_path?: string; output_name?: string; stage?: string;
+  completed?: number; total?: number; error?: string | null;
+  result?: { model_path: string; artifact_directory: string; record: DepthPlan } | null;
+}
+export const getDepthConversionSchema = async (): Promise<{ architectures: string[]; defaults: DepthSettings }> =>
+  (await api.get("/schema/depth-conversion")).data;
+export const previewDepthConversion = async (request: DepthPreviewRequest): Promise<DepthPlan> =>
+  (await api.post("/models/depth/preview", request)).data;
+export const getDepthConversionStatus = async (): Promise<DepthConversionJob> =>
+  (await api.get("/models/depth/convert")).data;
+export const startDepthConversion = async (request: DepthConversionRequest): Promise<DepthConversionJob> =>
+  (await api.post("/models/depth/convert", request)).data;
+export const cancelDepthConversion = async (id: string): Promise<DepthConversionJob> =>
+  (await api.delete(`/models/depth/convert/${encodeURIComponent(id)}`)).data;
 export interface HybridInitializationJob {
   state: "idle" | "queued" | "running" | "cancelling" | "completed" | "cancelled" | "failed";
   job_id?: string; model_path?: string; output_name?: string; stage?: string;
@@ -10073,7 +10110,7 @@ export interface DiTRewiringModelInfo {
   architecture: string; streams: DiTRewiringSpec["streams"];
   base_config_sha256: string; block_layout_sha256: string;
   topology: DiTRewiringSpec | null; topology_sha256: string | null; default_spec: DiTRewiringSpec | null;
-  initial_spec: DiTRewiringSpec;
+  initial_spec: DiTRewiringSpec | null;
   latent_scale_factor: number; pixel_alignment: number;
   temporal_geometry?: DiTRewiringTemporalGeometry;
   video_geometry?: DiTRewiringVideoGeometry;

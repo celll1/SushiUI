@@ -184,8 +184,10 @@ class SupportedLoaderTest(unittest.TestCase):
 
     def test_supported_set_matches_the_shared_tuple(self):
         from core.models.common.int8_runtime_quantize import QUANTIZED_LINEAR_ARCHS
+        from core.models.ming_image_01.quantization import load_quantized_transformer, prepare_quantized_transformer
 
-        self.assertEqual(set(self.SUPPORTED), set(QUANTIZED_LINEAR_ARCHS))
+        self.assertTrue(callable(load_quantized_transformer) and callable(prepare_quantized_transformer))
+        self.assertEqual(set(self.SUPPORTED) | {'ming_image_01'}, set(QUANTIZED_LINEAR_ARCHS))
 
     def test_no_arch_both_refuses_and_supports(self):
         # The guard's message is built from QUANTIZED_LINEAR_ARCHS, so an arch

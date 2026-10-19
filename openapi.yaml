@@ -4004,7 +4004,8 @@ paths:
                     nullable: true
                   initial_spec:
                     allOf: [{$ref: '#/components/schemas/DiTRewiringSpec'}]
-                    description: Explicit single-region starting topology for custom layouts; selecting configure without a spec still uses default_spec.
+                    nullable: true
+                    description: Explicit single-region starting topology; null for native streams too shallow to contain a U-Net region.
                   ming_partition_global:
                     $ref: '#/components/schemas/MingGlobalSummaryInfo'
                   parameter_counts:
@@ -4019,6 +4020,92 @@ paths:
                     $ref: '#/components/schemas/DiTRewiringTemporalGeometry'
         '422':
           description: Unsupported model or incompatible artifact topology
+  /schema/depth-conversion:
+    get:
+      tags: [models]
+      summary: Read native depth ports and conversion defaults
+      responses:
+        '200':
+          description: Supported native ports and defaults from param_defaults.py
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [architectures, defaults]
+                properties:
+                  architectures: {type: array, items: {type: string}}
+                  defaults: {$ref: '#/components/schemas/DepthConversionRequest'}
+  /models/depth/preview:
+    post:
+      tags: [models]
+      summary: Validate original-index layer edits against the loaded native model
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DepthPreviewRequest'}
+      responses:
+        '200':
+          description: Source/target block layouts, stage boundaries and identity mapping; no GPU work or mutation
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: true}
+        '409': {description: Loaded model differs from source or another lifecycle operation is active}
+        '422': {description: Unsupported native block contract or incompatible edit}
+  /models/depth/convert:
+    get:
+      tags: [models]
+      summary: Read the latest process-local depth conversion job
+      responses:
+        '200':
+          description: Idle, active progress or terminal job
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DepthConversionJob'}
+    post:
+      tags: [models]
+      summary: Publish a separate output-preserving depth conversion candidate
+      description: >-
+        Requires the matching loaded floating native model and an idle model lifecycle.
+        Anima, Qwen-Image 2.1, Ming, Z-Image and Krea2 are supported. Captures bounded
+        native teacher trajectory inputs using disjoint fit/holdout prompts, reloads
+        exact checkpoint weights, inserts identity blocks and locally/globally
+        distills retained native blocks for removals. Student rollouts use fitting
+        prompts only. Compares native prediction outputs, independent of prediction
+        target convention, and requires all holdout prompt/trajectory strata to pass.
+        Preserves codec and token geometry. Publishes a new standalone file or
+        Qwen/Ming package without loading or promoting it. No input file is overwritten.
+        Optional named optimizer/EMA sidecars preserve unchanged entries and reset fitted entries.
+        Generation similarity and the achievable pruning ratio remain model dependent.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DepthConversionRequest'}
+      responses:
+        '202':
+          description: Exclusive cancellable job accepted
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DepthConversionJob'}
+        '409': {description: Busy lifecycle, active training, mismatched source or existing output}
+        '422': {description: Invalid request or unsupported native artifact}
+  /models/depth/convert/{job_id}:
+    delete:
+      tags: [models]
+      summary: Cancel the matching depth conversion before publication
+      parameters:
+        - in: path
+          name: job_id
+          required: true
+          schema: {type: string, pattern: '^[0-9a-f]{32}$'}
+      responses:
+        '200':
+          description: Cooperative cancellation or retained terminal result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DepthConversionJob'}
+        '409': {description: Job ID mismatch}
   /models/rewiring/initialize:
     get:
       tags: [models]
@@ -5863,13 +5950,13 @@ paths:
     post:
       tags: [system]
       summary: Restart backend server
-      description: Refuses restart while a training child is live or registered for startup, so process tracking cannot be orphaned. Stop training first.
+      description: Refuses restart while a training child is live or registered for startup, or while hybrid/depth conversion is running. Stop training or cancel the conversion and wait for cleanup first.
       operationId: restartBackend
       responses:
         '200':
           description: Restart initiated
         '409':
-          description: Training must be stopped before backend restart
+          description: Training must be stopped and conversions must finish cleanup before backend restart
           content:
             application/json:
               schema:
@@ -12192,6 +12279,80 @@ components:
       bearerFormat: JWT
 
   schemas:
+    DepthInsertion:
+      type: object
+      additionalProperties: false
+      required: [before, donor, count]
+      properties:
+        before: {type: integer, minimum: 0, description: Boundary in the original block list; count appends}
+        donor: {type: integer, minimum: 0, description: Original same-stage block used to initialize native weights}
+        count: {type: integer, minimum: 1, maximum: 32}
+    DepthPreviewRequest:
+      type: object
+      additionalProperties: false
+      required: [model_path]
+      properties:
+        model_path: {type: string, minLength: 1}
+        remove: {type: array, maxItems: 4096, items: {type: integer, minimum: 0}, default: []}
+        insert: {type: array, maxItems: 128, items: {$ref: '#/components/schemas/DepthInsertion'}, default: []}
+      example: {model_path: '<MODEL_ROOT>/source.safetensors', remove: [12], insert: []}
+    DepthConversionRequest:
+      type: object
+      additionalProperties: false
+      required: [model_path, output_name]
+      properties:
+        model_path: {type: string, minLength: 1}
+        output_name: {type: string, minLength: 1, description: New safetensors basename or new Qwen/Ming package basename}
+        output_directory: {type: string, nullable: true, default: null, description: Existing absolute destination directory; null uses the source parent. Output and sidecars share an atomic .depth container.}
+        remove: {type: array, maxItems: 4096, items: {type: integer, minimum: 0}, default: []}
+        insert: {type: array, maxItems: 128, items: {$ref: '#/components/schemas/DepthInsertion'}, default: []}
+        prompts: {type: array, minItems: 2, maxItems: 16, uniqueItems: true, items: {type: string, minLength: 1}, description: Ordered fit prompts followed by held-out prompts}
+        holdout_prompts: {type: integer, minimum: 1, maximum: 15, default: 1}
+        negative_prompt: {type: string, default: ''}
+        seed: {type: integer, minimum: 0, maximum: 2147483647, default: 42}
+        width: {type: integer, minimum: 64, maximum: 2048, default: 512}
+        height: {type: integer, minimum: 64, maximum: 2048, default: 512}
+        teacher_steps: {type: integer, minimum: 4, maximum: 100, default: 20}
+        cfg_scale: {type: number, minimum: 1, maximum: 20, default: 3.5}
+        examples_per_prompt: {type: integer, minimum: 3, maximum: 128, default: 16}
+        max_cache_bytes: {type: integer, minimum: 1048576, maximum: 8589934592, default: 536870912}
+        local_updates: {type: integer, minimum: 0, maximum: 10000, default: 256}
+        global_updates: {type: integer, minimum: 0, maximum: 10000, default: 256}
+        global_scope: {type: string, enum: [local, all], default: local, description: End-to-end fitting updates compatible neighboring blocks by default; all permits the full retained body}
+        learning_rate: {type: number, exclusiveMinimum: true, minimum: 0, maximum: 1, default: 0.000001}
+        weight_decay: {type: number, minimum: 0, maximum: 1, default: 0}
+        clip_norm: {type: number, exclusiveMinimum: true, minimum: 0, maximum: 100, default: 1}
+        stochastic_rounding: {type: boolean, default: true}
+        precision: {type: string, enum: [fp32, bf16], default: bf16, description: Forward autocast; checkpoint weight precision is restored separately}
+        max_relative_rms: {type: number, minimum: 0, maximum: 1, default: 0.05, description: Upper bound for every held-out prompt and early/middle/late trajectory stratum}
+        student_rollouts: {type: boolean, default: true}
+        resume_prefix: {type: string, default: auto, description: Infer the unique native block owner, or require an explicit prefix}
+        resume_optimizer: {type: string, nullable: true, default: null}
+        resume_ema: {type: string, nullable: true, default: null}
+        resume_state: {type: string, nullable: true, default: null}
+        resume_reset_fitted: {type: boolean, default: true, description: Reset moments and EMA for repaired blocks; unchanged parameters retain their states}
+      example:
+        model_path: '<MODEL_ROOT>/source.safetensors'
+        output_name: source_depth27.safetensors
+        remove: [12]
+        global_updates: 256
+        prompts: ['portrait in daylight', 'mountain village', 'full body embroidered dress']
+    DepthConversionJob:
+      type: object
+      required: [state]
+      properties:
+        state: {type: string, enum: [idle, queued, running, cancelling, completed, cancelled, failed]}
+        job_id: {type: string}
+        model_path: {type: string}
+        output_name: {type: string}
+        stage: {type: string}
+        completed: {type: integer}
+        total: {type: integer}
+        error: {type: string, nullable: true}
+        result: {type: object, additionalProperties: true, nullable: true}
+        started_at: {type: number}
+        finished_at: {type: number, nullable: true}
+      additionalProperties: true
     HybridDiTActivationLayout:
       type: object
       required: [basis, entries, streams]

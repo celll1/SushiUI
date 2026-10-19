@@ -259,8 +259,8 @@ def inspect_model(model_path):
     block_count = config["llm_config"]["num_hidden_layers"] if architecture == "sensenova" else config[count_key]
     if architecture == "sensenova":
         token_scale = alignment = sensenova_stride
-    if type(block_count) is not int or not 3 <= block_count <= 4096:
-        raise ValueError("Native stream block count must be an integer between 3 and 4096")
+    if type(block_count) is not int or not 1 <= block_count <= 4096:
+        raise ValueError("Native stream block count must be an integer between 1 and 4096")
     streams = [{"name": "main", "block_count": block_count}]
     if architecture == "flux2":
         single_count = config["num_single_layers"]
@@ -290,7 +290,7 @@ def inspect_model(model_path):
     initial = build_spec(architecture, streams, [dict(
         id="r0", stream=streams[0]["name"], parent=None,
         start_block=edges, end_block=block_count-edges,
-        down_factor=DIT_REWIRING_REGION_DEFAULTS["temporal_down_factor" if architecture == "acestep" else "down_factor"], **OPERATORS)], config)
+        down_factor=DIT_REWIRING_REGION_DEFAULTS["temporal_down_factor" if architecture == "acestep" else "down_factor"], **OPERATORS)], config) if block_count>=3 else None
     from .parameters import parameter_counts
     info = dict(parameter_counts=parameter_counts(architecture, config),
                 architecture=architecture, streams=streams,
@@ -320,8 +320,8 @@ def inspect_model(model_path):
         from .hybrid_spec import default_hybrid_spec, measured_hybrid_candidates
         width = config["model_channels"] if architecture == "anima" else config["num_attention_heads"] * config["attention_head_dim"]
         base = topology or info['default_spec'] or initial
-        info["hybrid_default_spec"] = default_hybrid_spec(base, {"main": width})
-        info["hybrid_candidates"] = [] if base.get('token_lift') or base.get('parent_grid') else measured_hybrid_candidates(
+        info["hybrid_default_spec"] = None if base is None else default_hybrid_spec(base, {"main": width})
+        info["hybrid_candidates"] = [] if base is None or base.get('token_lift') or base.get('parent_grid') else measured_hybrid_candidates(
             initial, {"main": width}, native_patch_spatial=config.get("patch_spatial"))
         info["initialization"] = initialization
     return info
@@ -383,14 +383,14 @@ def _inspect_ming(path):
     edges = DIT_REWIRING_REGION_DEFAULTS["edge_blocks"]
     initial = build_spec("ming_image_01", streams, [dict(id="r0", stream="main", parent=None,
         start_block=edges, end_block=count-edges,
-        down_factor=DIT_REWIRING_REGION_DEFAULTS["down_factor"], **OPERATORS)], config)
+        down_factor=DIT_REWIRING_REGION_DEFAULTS["down_factor"], **OPERATORS)], config) if count>=3 else None
     from .hybrid_spec import default_hybrid_spec
     info = dict(architecture="ming_image_01", streams=streams, base_config_sha256=digest(config),
         initialization=initialization,
         block_layout_sha256=digest(streams), topology=topology,
         topology_sha256=None if topology is None else digest(topology),
         default_spec=adapter.default_topology(config), initial_spec=initial,
-        hybrid_default_spec=default_hybrid_spec(topology or adapter.default_topology(config) or initial, {"main": config["dim"]}),
+        hybrid_default_spec=None if initial is None else default_hybrid_spec(topology or adapter.default_topology(config) or initial, {"main": config["dim"]}),
         latent_scale_factor=16, pixel_alignment=16, parameter_counts=parameter_counts("ming_image_01", config),
         ming_partition_global=None if artifact.global_summary is None else
             {**{key:artifact.global_summary[key] for key in ('metadata','parameters','storage_bytes')},'loaded_in_model':False})

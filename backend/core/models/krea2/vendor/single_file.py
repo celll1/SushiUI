@@ -517,6 +517,8 @@ def load_single_file(path: str, torch_dtype: torch.dtype = torch.bfloat16) -> di
     declaration = read_declaration(metadata)
     model = build_krea2_transformer(diffusers_sd, config, torch_dtype, alignment_declaration=declaration, topology=topology)
     restore_topology(model, topology)
+    from core.depth.artifacts import restore_metadata
+    restore_metadata(model,metadata)
     return {
         "transformer": model,
         "text_encoder_state_dict": te_sd,

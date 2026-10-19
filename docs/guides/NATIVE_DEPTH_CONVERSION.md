@@ -1,0 +1,185 @@
+# Native layer addition and removal
+
+`backend/core/depth/` changes native block count while retaining the codec,
+latent format, patching and hidden width. This is an offline conversion into
+a separate candidate, not an in-place edit to a running training model.
+
+## Supported contracts
+
+| Port | Native block list | Count field | Identity initialization |
+|---|---|---|---|
+| Anima | `blocks` | `num_blocks` | Zero self/cross-attention and MLP output projections. |
+| Qwen-Image 2.1 | `transformer_blocks` | `num_layers` | Zero attention and image MLP output projections. |
+| Ming-Image 0.1 | `layers` | `n_layers` | Zero attention and FFN output projections. |
+| Z-Image | `layers` | `n_layers` | Zero attention and FFN output projections. |
+| Krea2 | `transformer_blocks` | `num_layers` | Zero attention and FFN output projections. |
+
+The ports cover the main image denoiser stream. They do not edit text encoders,
+Ming/Z-Image input refiners, or native multi-stream/video/audio networks.
+Unsupported architectures fail explicitly. Native CNN U-Nets need a dedicated
+port; equal tensor sizes alone do not establish a compatible residual contract.
+
+Residual U-Net and hybrid/SDXL-like topologies on these ports retain their
+spatial modules. Edits stay within a contiguous stage contract. Region
+boundaries and stream counts are remapped, and topology hashes are recomputed.
+Hybrid refiners on removed blocks remain attached to a compatible surviving
+block in the same stage. Skip endpoints are protected; deleting one requires
+an explicit preceding topology edit. A stage must retain an original block.
+
+Plain native streams can retain as few as one block. This is a structural
+lower bound, not a claim that one block can preserve a trained model's function.
+Streams too shallow to contain a valid U-Net interval have no initial U-Net spec.
+
+Runtime adapters, live gradients, block offload, compiled wrappers, reference
+style state and inference skip/cache state must be inactive. Anima per-block
+absolute position injection is refused. Source DiT weights must be floating.
+Packed conditioner assets in a Ming package remain supported and unchanged.
+
+## Editing layers
+
+The training configuration's U-Net editor contains **層の追加・削除**. Load the
+matching source as the generation model and stop training before execution.
+Preview checks the loaded native graph without GPU execution. Start reserves
+the model lifecycle gate; another generation, training or mutation cannot overlap.
+The panel exposes the full conversion recipe as JSON using server-provided defaults.
+
+Indices always refer to the original block list:
+
+```json
+{
+  "remove": [12],
+  "insert": [{"before": 20, "donor": 19, "count": 1}]
+}
+```
+
+`before` is an original boundary; the source block count appends at the end.
+The donor supplies native upstream weights and must share the insertion stage.
+Only the added block's residual output projections are zeroed. Surviving blocks
+keep their original order. At least one edit and one original survivor are required.
+
+For residual blocks, zeroing the residual projections makes an insertion an
+identity at initialization while allowing projection gradients. Copying a whole
+trained block into the sequence is not an identity. In Anima, zeroing only local
+AdaLN gates is insufficient because shared AdaLN gates are added to them.
+Exact insertion equality is verified for supported configurations; it does not
+promise identical stochastic training RNG consumption or useful new capacity
+before further learning.
+
+## Removal and compensation
+
+The converter reloads exact checkpoint tensors rather than fitting a copy of
+inference-rounded weights. It freezes teacher, codec, TE, IO and spatial module
+weights. Native forward inputs are collected from seeded pure-noise generations;
+no teacher image or teacher clean latent is injected into the student forward.
+
+For each removal, a compatible neighboring interval is compressed, for example
+three original blocks into two retained blocks. Local fitting matches interval
+exits at the same input and conditioning. It never matches layers merely because
+their numeric indices coincide after deletion. Windows do not cross stage changes.
+When a window contains additional hybrid refiner/skip execution, its local budget
+uses end-to-end fitting instead of omitting those operations.
+
+End-to-end fitting then adjusts compatible neighboring native blocks against fixed teacher
+predictions, normalizing each example's loss by its teacher output energy so
+large-output timesteps do not starve the clean end. It compares the model's
+actual native return: clean sample, epsilon,
+velocity or flow output as applicable. There is no singular conversion through
+division by a clean-endpoint sigma. Positive and negative conditioning use the
+actual sampler's native calls. Midway through global fitting, optional student
+rollouts add student-generated states labeled by the fixed teacher. Held-out
+prompts are never used in fitting.
+
+The default `global_scope: local` keeps the remaining distant blocks frozen;
+`all` permits fitting the full retained body. The official-weight probe showed
+that fitting billions of parameters to a few trajectories can improve fit loss
+while worsening held-out prompts. Full-body fitting requires broader calibration;
+it is not the safe default for a short conversion.
+
+The teacher can be offloaded during global fitting because teacher targets are
+already captured. Student and teacher residency alternate when labeling new
+rollout states. Local hidden caches and native calibration tensors are bounded.
+The implementation still requires enough memory for the selected model and
+native AdamW repair; this is not a low-memory full-model training replacement.
+BF16 weights use FP32 AdamW moments and sequential FP32 updates with stochastic
+BF16 writeback by default. FP16 source weights are promoted to FP32 before
+fitting; mixed/native inference precision remains part of the comparison recipe.
+
+The implementation uses direct interval compression followed by global fitting.
+The proposed gradual-gate strategy is not the default: the preliminary CPU study
+did not show an advantage from a fixed gate decay schedule. No removed layer or
+teacher inference branch is stored in the final artifact.
+
+## Acceptance and interpretation
+
+The recipe separates fit and holdout prompts. It evaluates native prediction
+RMS error relative to teacher output energy for each held-out prompt and the
+observed early/middle/late trajectory strata. These strata use evaluation order,
+not a claim that different architecture clocks have the same numeric sigma.
+Student-generated held-out trajectories undergo the same prediction check after
+fitting. Every observed stratum must pass `max_relative_rms` before publication.
+
+This tolerance is a configurable numerical acceptance criterion. It does not
+guarantee equal images, all-prompt generalization, or a universal removable layer
+percentage. Review ordinary generation at multiple seeds, CFG scales, resolutions
+and clean-endpoint detail before adopting a candidate. The saved record is
+historical conversion evidence; subsequent fine-tuning can change its quality.
+
+Failure or cancellation publishes no candidate. The original checkpoint is never
+overwritten. Loaded component ownership is restored before the lifecycle gate is
+released. The job does not select its result for generation or modify a run.
+The panel's explicit result-selection button changes the training base selection.
+
+## Artifacts and continuation
+
+Outputs live in a new `.depth` container in the source parent or an explicit
+existing `output_directory`. Native single files, or Qwen/Ming packages, and their
+optional optimizer/EMA/state siblings are published together by an atomic directory
+rename. Qwen packages reference unchanged TE/VAE assets; Ming packages copy owned
+assets, separate VAE alignment, optional global adapter and training provenance.
+Input paths and existing destinations are never overwritten.
+
+Metadata carries source/target config and topology, original-to-target parameter
+mapping, edits, fitted/fresh parameters, recipe, measurements and source digest.
+The source digest is `named_files_sha256_v1`: native weight filenames and bytes,
+plus external alignment weights where present. It is not the bare SHA256 of a
+single file. Normal native loaders use the updated count/config and standard
+weights; no conversion runtime is required.
+
+Optional continuation requires matching training state JSON at an optimizer
+boundary. Pending gradients, including Ming runtime gradients, are refused.
+The output basename must contain `_step_<global_step>` so the normal resume path
+can discover its matching sidecars.
+
+Named optimizer entries and EMA values follow original parameter identity across
+index shifts. The unique native owner prefix is inferred, or explicitly required
+through `resume_prefix`. Removed entries are omitted, additions start fresh, and
+unchanged entries retain their moments/step. By default, repaired block moments
+and EMA entries reset to account for conversion fitting; `resume_reset_fitted`
+allows explicit retention instead. Fused optimizer chunks retain their separate
+ownership. Unnamed optimizer checkpoints are refused rather than paired by position.
+Sidecars use `torch.load(weights_only=True)` without an unsafe fallback.
+Obsolete structure-transition receipts are cleared so an old N/U-Net operation
+cannot be applied again while resuming the depth-converted model.
+
+## API and extending ports
+
+- `GET /api/v1/schema/depth-conversion`: supported ports and recipe defaults.
+- `POST /api/v1/models/depth/preview`: source-index edit validation.
+- `POST /api/v1/models/depth/convert`: exclusive cancellable conversion job.
+- `GET /api/v1/models/depth/convert`: latest job and diagnostics.
+- `DELETE /api/v1/models/depth/convert/{job_id}`: cooperative cancellation.
+
+API defaults live in `backend/api/param_defaults.py`; the contract is in
+`openapi.yaml`. Direct Python callers can use `construct`, `fit` and `publish`
+separately, supplying native examples and a prediction-call callback.
+
+To add a port, declare its native block list, count field, local state argument
+and verified identity output projections in `core/depth/ports.py`. Supply its
+native config/topology owner and artifact format binding. Verify condition,
+position, masking, auxiliary execution and native save/load behavior; do not
+register a model by matching parameter shapes alone. Keep dtype forward/backward,
+source immutability and strict reconstruction tests for the new port.
+
+GPU smoke tests are opt-in through `SUSHI_DEPTH_GPU_SMOKE=1` and must run in a
+separate process without CUDA stubs. Tests and limits are recorded in the
+[depth conversion audit](../audits/NATIVE_DEPTH_CONVERSION_20261019.md).

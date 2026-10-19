@@ -1202,7 +1202,10 @@ class ModelLoader:
             if alignment_backbone_width(declaration) != in_channels:
                 raise ValueError("Z-Image internal channels disagree with spatial alignment")
         topology = None
+        depth_metadata = {}
         if Path(path).is_file() or Path(str(path)+".index.json").is_file():
+            from core.models.common.single_file_format import read_metadata
+            depth_metadata = read_metadata(path)
             topology, _declared_config = preflight_artifact(path)
             if topology is not None:
                 validate_topology_identity(topology, dict(transformer_config,
@@ -1307,6 +1310,8 @@ class ModelLoader:
         from core.models.components.spatial_swap import validate_loaded
         validate_loaded(transformer)
         restore_topology(transformer, topology)
+        from core.depth.artifacts import restore_metadata
+        restore_metadata(transformer, depth_metadata)
         return transformer
 
     @staticmethod

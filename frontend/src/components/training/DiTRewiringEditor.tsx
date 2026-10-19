@@ -9,6 +9,7 @@ import DiTParameterSummary from "../common/DiTParameterSummary";
 import HybridDiTModuleEditor from "./HybridDiTModuleEditor";
 import HybridInitializationPanel from "./HybridInitializationPanel";
 import VaeSwapTokenPolicySelector from "./VaeSwapTokenPolicySelector";
+import DepthConversionPanel from "./DepthConversionPanel";
 
 interface Props {
   modelPath: string; resolution: number;
@@ -146,7 +147,7 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, t
     setSelectedStream(chosen.stream); setSelected(id);
   };
   const customLayout = (): DiTRewiringSpec | null => {
-    if (!info || !stream) return null;
+    if (!info?.initial_spec || !stream) return null;
     const template = info.initial_spec.regions[0];
     return { ...info.initial_spec, regions: [{ ...template, stream: stream.name, parent: null,
       start_block: template.start_block, end_block: stream.block_count - template.start_block }] };
@@ -163,7 +164,7 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, t
     onChange("configure", { ...current, regions: current.regions.map(r => r.id === id ? { ...r, ...patch } : r) });
   };
   const freeInterval = (parent: string | null): [number, number] | null => {
-    if (!current || !info || current.regions.length >= 64) return null;
+    if (!current || !info?.initial_spec || current.regions.length >= 64) return null;
     const template = info.initial_spec.regions[0];
     const owner = parent ? current.regions.find(r => r.id === parent) : null;
     const streamName = owner?.stream ?? stream?.name;
@@ -180,7 +181,7 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, t
     return cursor < end ? [cursor, end] : null;
   };
   const addRegion = (parent: string | null) => {
-    if (!info || !stream || !editable) return;
+    if (!info?.initial_spec || !stream || !editable) return;
     if (!current) {
       const layout = customLayout();
       if (layout) { onChange("configure", layout); setSelected(layout.regions[0].id); }
@@ -355,6 +356,7 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, t
         : "Drag skip endpoints or edit the interval and per-axis shrink factors. Pooling and residual update addition preserve parameter count. RMS pooling preserves local feature magnitude; quality may still degrade without calibration."}</p>
     </>}
     {info && !current && <p className="text-gray-400">{configuring ? "No model preset is available. Create a region and edit its interval and shrink factors." : "The checkpoint uses the native DiT sequence."}</p>}
+    {info && <DepthConversionPanel modelPath={modelPath} architecture={info.architecture} onUse={onInitialized} />}
     {pending && <p className="text-gray-400">Validating topology…{plan && " The graph shows the last validated configuration."}</p>}
     {error && <p role="alert" className="text-red-400">{error}</p>}
   </section>;

@@ -29,9 +29,10 @@ def restore_topology(model, spec):
 
 def model_topology_metadata(model):
     from core.rewiring.spec import checkpoint_metadata
+    from core.depth.artifacts import model_metadata
     spec = getattr(model, "_residual_unet_spec", None)
-    return {} if spec is None else checkpoint_metadata(
-        validate_topology_identity(spec, dict(model.config)))
+    metadata = {} if spec is None else checkpoint_metadata(validate_topology_identity(spec, dict(model.config)))
+    return dict(metadata,**model_metadata(model))
 
 
 def preflight_artifact_topology(path):

@@ -53,21 +53,31 @@ def decode_latents(vae, latents):
 
 
 def encode_prompts(text_encoder, tokenizer, prompts, *, device, max_sequence_length,
-                   requires_grad=False):
+                   requires_grad=False, reference_images=None, processor=None):
     """Retain official thinking template and unpadded Qwen GDN forwards."""
     prompts = [prompts] if isinstance(prompts, str) else list(prompts)
     if not prompts or not all(isinstance(value, str) for value in prompts):
         raise ValueError('MOSS prompts must be a nonempty sequence of strings')
     if type(max_sequence_length) is not int or not 1 <= max_sequence_length <= 4096:
         raise ValueError('MOSS text length must be an integer in [1,4096]')
+    packets=None
+    if reference_images is not None:
+        from .vision_conditioning import prepare_reference_inputs,preserve_position_state
+        packets=prepare_reference_inputs(text_encoder,tokenizer,processor,prompts,reference_images,
+            device=device,max_sequence_length=max_sequence_length)
+    elif processor is not None:
+        raise ValueError('MOSS reference processor requires explicit reference image lists')
     rows = []
     with nullcontext() if requires_grad else torch.no_grad():
-        for value in prompts:
-            formatted = tokenizer.apply_chat_template([dict(role='user',content=value)],
-                tokenize=False, add_generation_prompt=True, enable_thinking=True)
-            inputs = tokenizer(formatted, return_tensors='pt', truncation=True,
-                               max_length=max_sequence_length).to(device)
-            output = text_encoder(**inputs, use_cache=False, return_dict=True)
+        for index,value in enumerate(prompts):
+            inputs=None if packets is None else packets[index]
+            if inputs is None:
+                formatted = tokenizer.apply_chat_template([dict(role='user',content=value)],
+                    tokenize=False, add_generation_prompt=True, enable_thinking=True)
+                inputs = tokenizer(formatted, return_tensors='pt', truncation=True,
+                                   max_length=max_sequence_length).to(device)
+            with preserve_position_state(text_encoder) if packets is not None and packets[index] is not None else nullcontext():
+                output = text_encoder(**inputs, use_cache=False, return_dict=True)
             rows.append(output.last_hidden_state[0])
         length = max(row.shape[0] for row in rows)
         embeds = rows[0].new_zeros(len(rows), length, rows[0].shape[-1])

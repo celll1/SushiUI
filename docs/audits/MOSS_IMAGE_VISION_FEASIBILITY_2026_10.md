@@ -1,6 +1,7 @@
 # MOSS learned vision/reference conditioning feasibility
 
-This is an outstanding integration item, not an implemented training feature.
+Public integration remains outstanding. A first internal image-packet and
+gradient path is implemented and CPU verified in the [foundation audit](MOSS_IMAGE_VISION_CONDITIONING_2026_10.md); dataset/API/generation job wiring is not yet complete.
 It must not be confused with the existing generation-time Reference Guide or
 native paired Control. The [official repository](https://github.com/OpenMOSS/MOSS-Image)
 identifies Base as text-to-image. The pinned
@@ -11,9 +12,7 @@ is recorded in `backend/core/models/moss_image/vendor/SOURCE.md`.
 
 - `text.build_text_encoder` constructs a complete `Qwen3_5Model`, including the
   visual tower. Loading that tower does not imply it receives training input.
-- `conditioning.encode_prompts` formats string-only user messages, calls the
-  tokenizer, and passes those text tensors to Qwen. It passes no `pixel_values`
-  or image-grid inputs. The joint DiT receives the resulting language features.
+- Public `conditioning.encode_prompts` callers still supply text-only messages. Its internal reference extension now validates native image patches, grids and modality types; it has CPU output/gradient acceptance but is not wired into public training or generation jobs.
 - `reference_guide.py` is an ordered post-step latent blend using the active
   codec. It does not train a visual conditioner. Native Control has its own
   image-residual pathway and separate artifact/ownership contract.

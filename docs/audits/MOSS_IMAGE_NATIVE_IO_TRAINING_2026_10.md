@@ -118,3 +118,9 @@ on plain codecs and broader adapter combinations still need acceptance. Named
 optimizer migration across bridge removal, saved-topology conversion and learned
 vision/reference training remain open. The overall MOSS integration goal remains
 active.
+
+
+Selected Qwen/REPA/depth/residency combinations have a follow-up CPU matrix in
+[MOSS_IMAGE_NATIVE_IO_COMPOSITION_2026_10.md](MOSS_IMAGE_NATIVE_IO_COMPOSITION_2026_10.md).
+It records its own tested scope and constructor/config Block Swap count repair;
+remaining-acceptance statements above describe the original milestone.

@@ -128,7 +128,7 @@ def preflight_training(config,*,method):
         if config.get('dit_rewiring_mode',D['dit_rewiring_mode'])!='inherit' or config.get('dit_rewiring_spec') not in (None,source):
             raise ValueError('MOSS Control requires the equipped checkpoint U-Net topology without edits')
         if config.get('train_adapter') is True:
-            raise ValueError('MOSS Control trains only its native Control module')
+            raise ValueError('MOSS Control supports its native module and optional Qwen adapters; the caption bridge must stay frozen (train_adapter must not be true)')
         if config.get('conditioning_mode',D['conditioning_mode']) not in ('preprocessor','outpaint'):
             raise ValueError('MOSS conditioning_mode must be preprocessor or outpaint')
         if config.get('conditioning_mode',D['conditioning_mode'])=='outpaint':

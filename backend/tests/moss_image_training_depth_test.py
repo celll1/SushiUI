@@ -102,11 +102,12 @@ def test_repa_preflight_grid_and_drop_refusal(tap):
 def test_runtime_recipe_matching_and_legacy_guard(changed):
     from core.training.arch.moss_image import MossImageArchHandler
     from core.training.checkpoint_runtime import queue_runtime,RUNTIME_KEY
-    owner=SimpleNamespace(arch=MossImageArchHandler(),config=OPTIONS,run_seed=17,run_seed_drawn=False)
+    owner=SimpleNamespace(arch=MossImageArchHandler(),transformer=MOSSImageTransformer(**CONFIG),
+        config=dict(OPTIONS),run_seed=17,run_seed_drawn=False,train_unet=True,train_text_encoder=False,training_method='full_finetune')
     runtime=dict(schema_version=1,contract='moss-image-v1',run_seed=17,gradient_accumulation_steps=1,
         torch_device='cpu',torch_cpu=torch.get_rng_state(),torch_cuda=None,numpy=None,python=None,gradients={},
         grad_scaler=None,latent_encoding_mode='swap_onthefly',text_encoding_mode='swap_onthefly',
-        latent_buffer=None,next_latent_swap_batch=0,recipe=depth.recipe(OPTIONS))
+        latent_buffer=None,next_latent_swap_batch=0,recipe=owner.arch.training_runtime_recipe(owner))
     if changed:owner.config=dict(OPTIONS,tread_drop_ratio=.25)
     if changed:
         with pytest.raises(ValueError,match='recipe differs'):queue_runtime(owner,{RUNTIME_KEY:runtime})

@@ -122,7 +122,9 @@ def validate(config,*,depth=None,source=None):
         raise ValueError('MOSS partition split ratios require 0 < min <= 0.5 <= max < 1')
     if type(value(config,'seed')) is not int:raise ValueError('MOSS partition seed must be an integer')
     from .partition_offload import policy
-    if (config.get('blocks_to_swap',D['blocks_to_swap']) and not config.get('block_swap_h2d_only',D['block_swap_h2d_only']) and not policy(config)) or config.get('num_optimizer_groups',D['num_optimizer_groups']):
+    if config.get('num_optimizer_groups',D['num_optimizer_groups']):
+        raise ValueError('MOSS partition training requires num_optimizer_groups=0')
+    if config.get('blocks_to_swap',D['blocks_to_swap']) and not config.get('block_swap_h2d_only',D['block_swap_h2d_only']) and not policy(config):
         raise ValueError('MOSS partition training requires resident conventional backward')
     mode=config.get('dit_rewiring_mode',D['dit_rewiring_mode'])
     validate_topology(source)

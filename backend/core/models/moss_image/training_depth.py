@@ -60,7 +60,8 @@ def training_forward(trainer):
     if getattr(trainer,'blocks_to_swap',0):
         from .partition_offload import depth_streaming,trainer_method
         conductor=getattr(model,'_layer_offload_conductor',None)
-        if not depth_streaming(config,trainer_method(trainer)) or not getattr(conductor,'conventional_backward',False):
+        streaming_config=dict(config,blocks_to_swap=trainer.blocks_to_swap)
+        if not depth_streaming(streaming_config,trainer_method(trainer)) or not getattr(conductor,'conventional_backward',False):
             raise ValueError('MOSS training depth transforms require an installed conventional conductor')
     route = config.get('tread_enable',D['tread_enable'])
     ratio = config.get('tread_drop_ratio',D['tread_drop_ratio']) if route else 0

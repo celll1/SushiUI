@@ -3774,3 +3774,12 @@ refiner contract binds the bundled target codec and physical grid without an
 alignment bridge. Old experimental plain adapters missing the new binding refuse.
 See `docs/audits/MOSS_IMAGE_NATIVE_IO_TRAINING_2026_10.md` for tested boundaries;
 named optimizer migration and official-weight/GPU quality remain pending.
+
+
+MOSS plain-codec composition has selected CPU acceptance for live Qwen ownership,
+Full EMA export/continuation, LoHa/LoKr/floating DoRA text branches, pixel REPA,
+depth, joint refiners and residency replay. A runtime depth/Block Swap mismatch
+now resolves the constructor count consistently with preflight/conductor setup.
+Control depth remains refused before loading. CPU transport fixtures and a
+synthetic REPA teacher do not establish GPU transfer or official quality; see
+`docs/audits/MOSS_IMAGE_NATIVE_IO_COMPOSITION_2026_10.md` for the matrix.

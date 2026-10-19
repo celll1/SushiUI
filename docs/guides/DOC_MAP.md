@@ -323,3 +323,5 @@ and must not be referenced as current contracts.
 - [MOSS decoder rebind monitor controls](../audits/MOSS_IMAGE_VAE_DECODER_REBIND_UI_2026_10.md): candidate selection, canonical global job identity, related-run protection, async reconciliation and UI verification.
 
 - [MOSS native/plain clean-head conversion](../audits/MOSS_IMAGE_CLEAN_IO_NATIVE_2026_10.md): native codec preservation, CPU regression and public jobs.
+
+- [MOSS native clean adapters and Parent structure](../audits/MOSS_IMAGE_CLEAN_IO_NATIVE_ADAPTERS_2026_10.md): inherited training, codec-bound hidden grids, main identity contract and CPU acceptance.

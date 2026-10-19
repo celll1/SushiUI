@@ -46,7 +46,7 @@ def load_native_bundle(path,declaration):
     return module,replace(resolved,state_dict=None,struct_native=True,identity_native=True)
 
 
-def validate_clean_alignment(codec,alignment):
+def validate_clean_alignment(codec,alignment,topology=None):
     from core.models.common.vae_source import latent_space_hash
     from core.models.components.native_codec_io import from_alignment
     if not is_native_bundle(codec) or not isinstance(alignment,dict):
@@ -58,5 +58,14 @@ def validate_clean_alignment(codec,alignment):
             or alignment.get('source_identity')!=expected['target_identity']
             or alignment.get('old_channels')!=expected['channels'] or alignment.get('old_scale')!=8
             or alignment.get('output_prediction')!='sample_v1' or alignment.get('channel_io')!='target_channels_v1'
-            or any(k in alignment for k in ('noise_policy','grid_transport','hidden_grid','moss_parent_input'))):
+            or any(k in alignment for k in ('noise_policy','grid_transport','moss_parent_input'))):
         raise ValueError('Native clean codec alignment changes its original latent coordinates')
+    from core.models.components.parent_grid import ParentGrid
+    hidden=alignment.get('hidden_grid');saved=(topology or {}).get('parent_grid')
+    if hidden is not None:
+        grid=ParentGrid.read(hidden)
+        if (grid.target_stride!=16 or alignment.get('source_token_stride')!=grid.source_stride
+                or saved!=hidden):
+            raise ValueError('Native clean codec hidden grid disagrees with its Parent topology')
+    elif saved is not None:
+        raise ValueError('Native clean Parent topology requires its hidden-grid declaration')

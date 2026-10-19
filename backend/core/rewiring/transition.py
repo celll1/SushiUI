@@ -132,7 +132,7 @@ def _rebind_alignment(model, declaration):
         return
     from core.models.components.target_channel_io import TargetChannelIO
     if isinstance(pair, TargetChannelIO):
-        pair.rebind_grid(declaration)
+        pair.rebind_hidden_grid(declaration)
         if hasattr(model, 'register_to_config') and 'vae_alignment' in model.config:
             model.register_to_config(vae_alignment=deepcopy(declaration))
         return

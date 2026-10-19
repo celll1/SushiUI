@@ -70,7 +70,8 @@ remains; no failure is suppressed.
 ## Remaining acceptance
 
 Official-weight conversion/quality, low-precision training and physical GPU
-behavior are not established. Native/plain source-specific inherited-adapter,
-refiner and additional option cross-products remain separate from earlier
+behavior are not established. Native clean inherited-adapter/refiner and Parent structure acceptance is now
+recorded in the [follow-up](MOSS_IMAGE_CLEAN_IO_NATIVE_ADAPTERS_2026_10.md).
+Other native/plain option cross-products remain separate from earlier
 calibrated clean-head acceptance. No source velocity-refiner transfer, shared
 optimizer warmstart or exact source-run continuation is claimed.

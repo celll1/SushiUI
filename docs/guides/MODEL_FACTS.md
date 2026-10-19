@@ -3930,3 +3930,15 @@ plain conversion history becomes archived initialization evidence, not an active
 plain-velocity contract. Fresh optimizer, held-out manifest/ridge and no velocity
 refiner remain required. See `docs/audits/MOSS_IMAGE_CLEAN_IO_NATIVE_2026_10.md`
 for CPU, API and frontend evidence and deferred GPU/quality acceptance.
+
+
+MOSS native clean continuation follow-up (2026-10-19): native VAE clean bundles
+now permit matched Parent hidden-grid/topology declarations while retaining
+strict physical codec identity. The shared hidden-grid rebind contract follows
+main `c5f7976f9` and refuses source-config/prediction/codec changes. Native clean
+LoRA/LoHa/LoKr/floating DoRA/ReLoRA/Control, fresh refiner modes and actual Full
+INT8 export have bounded CPU evidence, including pending continuation and
+reload/generation. Native clean Parent/hybrid Full transitions retain compatible
+named optimizer moments and ordinary continuation. See
+`docs/audits/MOSS_IMAGE_CLEAN_IO_NATIVE_ADAPTERS_2026_10.md`; GPU/quality and
+additional cross-products remain pending.

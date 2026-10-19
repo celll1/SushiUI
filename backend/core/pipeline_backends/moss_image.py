@@ -63,8 +63,13 @@ class MossImageMixin:
         from core.models.moss_image.nag import normalize_nag,enabled as nag_enabled,native_cutoff
         try:nag=normalize_nag(values)
         except ValueError as exc:raise ValidationError(str(exc)) from exc
+        references=[];reference_metadata=None;reference_processor=None
         if values.get('ref_images'):
-            raise ValidationError('MOSS native reference-image tokens are not implemented; Reference Guide entries support latent blending')
+            from core.models.moss_image.reference_processor import load as load_reference_processor,snapshot_images
+            try:
+                references,reference_metadata=snapshot_images(values['ref_images'])
+                reference_processor,processor_receipt=load_reference_processor(self.moss_image_components)
+            except (ValueError,OSError,TypeError) as exc:raise ValidationError(str(exc)) from exc
         width,height,batch,steps=(values[key] for key in ('width','height','batch_size','steps'))
         from core.models.moss_image.vae_alignment import latent_geometry
         _,stride=latent_geometry(model)
@@ -109,6 +114,9 @@ class MossImageMixin:
             provenance=self.moss_image_components.get('provenance'),checkpoint_execution=execution_receipt(model),
             codec=codec.facts() if codec is not None else None,codec_layout=layout,batch_seeds=[seed+i for i in range(batch)],
             ancestral_seeds=[ancestral+i for i in range(batch)],sampling=dict(effective_steps=0,model_evaluations=0,guidance=guidance,guidance_trace=[],nag=dict(options=nag,native_sigma_end=native_cutoff(nag),paired_evaluations=0)))
+        if references:
+            params['moss_image_actual']['native_references']=dict(format='qwen-native-images-v1',
+                branches=['positive'],encoded=False,images=reference_metadata,processor=processor_receipt)
         def cancel():
             if getattr(self,'cancel_requested',False):raise RuntimeError('Generation cancelled by user')
         cancel()
@@ -178,9 +186,13 @@ class MossImageMixin:
             prompts={'positive':[values['prompt']]*batch}
             if needs_negative(cfg,guidance):prompts['negative']=[values['negative_prompt']]*batch
             if nag_enabled(nag):prompts['nag_negative']=[nag['nag_negative_prompt'] or values['negative_prompt']]*batch
-            conditioning=ConditioningTimeline(session,te,components['tokenizer'],prompts,steps=total,
-                te_device=te_device,device=device,max_sequence_length=options['max_sequence_length'],cancel=cancel)
+            reference_args={} if not references else dict(references={'positive':[references for _ in range(batch)]},processor=reference_processor)
+            try:
+                conditioning=ConditioningTimeline(session,te,components['tokenizer'],prompts,steps=total,
+                    te_device=te_device,device=device,max_sequence_length=options['max_sequence_length'],cancel=cancel,**reference_args)
+            except ValueError as exc:raise ValidationError(str(exc)) from exc
             params['moss_image_actual']['text_conditioning']=conditioning.receipt()
+            if references:params['moss_image_actual']['native_references']['encoded']=True
             rows=conditioning(0,total)
             positive,positive_mask=rows['positive'],rows['positive_mask']
             negative,negative_mask=rows.get('negative'),rows.get('negative_mask')

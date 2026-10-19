@@ -17661,7 +17661,7 @@ components:
           items:
             type: string
             format: binary
-          description: "Reference images for FLUX.2 Image Edit or SigLIP2 vision encoder conditioning (multipart upload)"
+          description: "Reference images for native supported image conditioning or SigLIP2 (multipart upload). MOSS optionally encodes these through native Qwen visual tokens on the positive branch; negative/NAG branches remain text-only. Requires a verified local reference_processor bundle beside the active tokenizer directory. Image tokens and prompt must fit moss_image_options.max_sequence_length; complete image blocks are never truncated. MOSS records image hashes, processor identity and whether encoding executed in moss_image_actual.native_references. Experimental MOSS reference quality and vision training remain unaccepted."
         loop_decode:
           type: string
           enum: [full, cheap, none]

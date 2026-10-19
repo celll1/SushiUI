@@ -1070,6 +1070,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
   // SENSENOVA_MAX_REFERENCE_IMAGES (backend/core/pipeline_backends/sensenova.py).
   // FLUX.2 has no backend-enforced cap; 10 is this UI's own upload-grid limit.
   const isSenseNovaModel = currentModelInfo?.model_info?.type === "sensenova";
+  const isMossImageModel = currentModelInfo?.model_info?.type === "moss_image";
   const maxRefImages = isSenseNovaModel ? 5 : 10;
 
   const [loopGenerationConfig, setLoopGenerationConfig] = useState<LoopGenerationConfig>({
@@ -5471,11 +5472,13 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
 
 
         {/* FLUX.2 Image Edit / SenseNova U1.5 / Vision Encoder: Reference Images */}
-        {!isVideo && (currentModelInfo?.model_info?.type === "flux2" || isSenseNovaModel || params.vision_encoder_path) && (
+        {!isVideo && (currentModelInfo?.model_info?.type === "flux2" || isSenseNovaModel || isMossImageModel || params.vision_encoder_path) && (
           <Card
             title={
               currentModelInfo?.model_info?.type === "flux2"
                 ? "FLUX.2 Image Edit (Reference Images)"
+                : isMossImageModel
+                ? "MOSS-Image (Native References, Experimental)"
                 : isSenseNovaModel
                 ? "SenseNova U1.5 (Reference Images)"
                 : "Vision Encoder (Reference Images)"
@@ -5492,6 +5495,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
             }
           >
             <div className="space-y-3">
+              {isMossImageModel && <p className="text-xs text-gray-400">Native Qwen image conditioning applies to the positive branch. Images and prompt share the MOSS token budget. A local reference processor bundle is required; reference quality is experimental.</p>}
               {/* Upload section */}
               <div className="flex gap-2">
                 <input

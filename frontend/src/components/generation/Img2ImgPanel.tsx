@@ -785,6 +785,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
   // SENSENOVA_MAX_REFERENCE_IMAGES (backend/core/pipeline_backends/sensenova.py).
   // FLUX.2 has no backend-enforced cap; 10 is this UI's own upload-grid limit.
   const isSenseNovaModel = currentModelInfo?.model_info?.type === "sensenova";
+  const isMossImageModel = currentModelInfo?.model_info?.type === "moss_image";
   const isQwenImage21Model = currentModelInfo?.model_info?.type === "qwen_image_21";
   const isMingImageModel = currentModelInfo?.model_info?.type === "ming_image_01";
   // Qwen accepts ten images total; Img2Img already consumes one primary image.
@@ -4621,7 +4622,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
         )}
 
         {/* Native edit / reference-conditioning images. */}
-        {(currentModelInfo?.model_info?.type === "flux2" || isSenseNovaModel || isQwenImage21Model || isMingImageModel || params.vision_encoder_path) && (
+        {(currentModelInfo?.model_info?.type === "flux2" || isSenseNovaModel || isMossImageModel || isQwenImage21Model || isMingImageModel || params.vision_encoder_path) && (
           <Card
             title={
               currentModelInfo?.model_info?.type === "flux2"
@@ -4630,6 +4631,8 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
                 ? "Ming Image 0.1 (Reference Images)"
                 : isQwenImage21Model
                 ? "Qwen-Image 2.1 (Reference Images)"
+                : isMossImageModel
+                ? "MOSS-Image (Native References, Experimental)"
                 : isSenseNovaModel
                 ? "SenseNova U1.5 (Reference Images)"
                 : "Vision Encoder (Reference Images)"
@@ -4646,6 +4649,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
             }
           >
             <div className="space-y-3">
+              {isMossImageModel && <p className="text-xs text-gray-400">Native Qwen image conditioning applies to the positive branch. Images and prompt share the MOSS token budget. A local reference processor bundle is required; reference quality is experimental.</p>}
               {/* Upload section */}
               <div className="flex gap-2">
                 <input

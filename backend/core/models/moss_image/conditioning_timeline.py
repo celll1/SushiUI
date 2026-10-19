@@ -3,9 +3,15 @@ from .conditioning import encode_prompts
 
 
 class ConditioningTimeline:
-    def __init__(self,session,encoder,tokenizer,prompts,*,steps,te_device,device,max_sequence_length,cancel):
+    def __init__(self,session,encoder,tokenizer,prompts,*,steps,te_device,device,max_sequence_length,cancel,references=None,processor=None):
         self.steps=steps;self.device=device;self.profiles=[];self.indices=[]
         self._active=None;self._rows=None
+        references={} if references is None else references
+        if not isinstance(references,dict) or set(references)-set(prompts):
+            raise ValueError('MOSS conditioning references must name existing prompt roles')
+        if any(not isinstance(rows,(list,tuple)) or len(rows)!=len(prompts[role]) for role,rows in references.items()):
+            raise ValueError('MOSS conditioning references must align with each prompt batch')
+        self.reference_counts={role:[len(images) for images in rows] for role,rows in references.items()}
         identities={}
         try:
             encoder.to(te_device)
@@ -16,7 +22,8 @@ class ConditioningTimeline:
                     rows={}
                     for role,text in prompts.items():
                         cancel()
-                        value,mask=encode_prompts(encoder,tokenizer,text,device=te_device,max_sequence_length=max_sequence_length)
+                        extra={} if role not in references else dict(reference_images=references[role],processor=processor)
+                        value,mask=encode_prompts(encoder,tokenizer,text,device=te_device,max_sequence_length=max_sequence_length,**extra)
                         rows[role]=value.detach().cpu();rows[role+'_mask']=mask.detach().cpu()
                     identities[signature]=len(self.profiles);self.profiles.append(rows)
                 self.indices.append(identities[signature])
@@ -32,4 +39,6 @@ class ConditioningTimeline:
         return self._rows
 
     def receipt(self):
-        return dict(format='adapter-state-timeline-v1',profiles=len(self.profiles),effective_steps=self.steps,step_profiles=self.indices)
+        result=dict(format='adapter-state-timeline-v1',profiles=len(self.profiles),effective_steps=self.steps,step_profiles=self.indices)
+        if self.reference_counts:result['reference_images']=self.reference_counts
+        return result

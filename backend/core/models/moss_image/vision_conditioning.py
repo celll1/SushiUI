@@ -11,14 +11,7 @@ def prepare_reference_inputs(model,tokenizer,processor,prompts,references,*,devi
     if any(not isinstance(row,(list,tuple)) or any(not isinstance(image,Image.Image) for image in row) for row in references):
         raise ValueError('MOSS references must be per-prompt PIL image lists')
     if not any(references):return [None]*len(prompts)
-    if processor is None or getattr(processor,'tokenizer',None) is not tokenizer:
-        raise ValueError('MOSS reference processor must share the active tokenizer')
-    vision=model.config.vision_config;image_processor=processor.image_processor
-    for field,expected in (('patch_size',vision.patch_size),('temporal_patch_size',vision.temporal_patch_size),('merge_size',vision.spatial_merge_size)):
-        if getattr(image_processor,field,None)!=expected:raise ValueError('MOSS reference processor geometry differs from Qwen')
-    for token,field in ((processor.image_token,'image_token_id'),(processor.vision_start_token,'vision_start_token_id'),(processor.vision_end_token,'vision_end_token_id')):
-        if tokenizer.convert_tokens_to_ids(token)!=getattr(model.config,field):
-            raise ValueError('MOSS reference tokenizer special tokens differ from Qwen')
+    validate_processor(model,tokenizer,processor)
     packets=[]
     for prompt,images in zip(prompts,references):
         if not images:
@@ -75,3 +68,13 @@ def preserve_position_state(model):
     previous=model.rope_deltas
     try:yield
     finally:model.rope_deltas=previous
+
+def validate_processor(model,tokenizer,processor):
+    if processor is None or getattr(processor,'tokenizer',None) is not tokenizer:
+        raise ValueError('MOSS reference processor must share the active tokenizer')
+    vision=model.config.vision_config;image_processor=processor.image_processor
+    for field,expected in (('patch_size',vision.patch_size),('temporal_patch_size',vision.temporal_patch_size),('merge_size',vision.spatial_merge_size)):
+        if getattr(image_processor,field,None)!=expected:raise ValueError('MOSS reference processor geometry differs from Qwen')
+    for token,field in ((processor.image_token,'image_token_id'),(processor.vision_start_token,'vision_start_token_id'),(processor.vision_end_token,'vision_end_token_id')):
+        if tokenizer.convert_tokens_to_ids(token)!=getattr(model.config,field):
+            raise ValueError('MOSS reference tokenizer special tokens differ from Qwen')

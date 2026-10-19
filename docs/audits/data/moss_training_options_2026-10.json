@@ -2663,7 +2663,7 @@
       "parameter": "train_image_encoder",
       "default": false,
       "status": "pending_or_refused",
-      "assessment": "The loaded Qwen vision tower is not an image-conditioning route: public training/generation callers still pass text-only prompts. An internal native image-packet encoder now has CPU output/gradient and component roundtrip acceptance (MOSS_IMAGE_VISION_CONDITIONING_2026_10.md), but dataset/job/optimizer/artifact wiring remains outstanding. Reference Guide is latent blending, not learned reference tokens. A paired conditioning/dataset/generation contract is required before vision parameters can participate in the loss; current flags remain refused and inactive LR values only serialize. See MOSS_IMAGE_VISION_FEASIBILITY_2026_10.md.",
+      "assessment": "The loaded Qwen vision tower is not an image-conditioning route: public training callers still pass text-only prompts. Standalone generation now accepts native Qwen image references through a verified local processor, including positive-only CFG/NAG branches and adapter timelines (MOSS_IMAGE_REFERENCE_GENERATION_2026_10.md). Internal image-packet/gradient/component roundtrip acceptance exists, but training dataset/job/optimizer/artifact wiring remains outstanding. Reference Guide is latent blending, not learned reference tokens. A paired conditioning/dataset/generation contract is required before vision parameters can participate in the loss; current flags remain refused and inactive LR values only serialize. See MOSS_IMAGE_VISION_FEASIBILITY_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:6",
         "backend/core/training/train_runner.py:1109",
@@ -2679,7 +2679,7 @@
       "parameter": "image_encoder_lr",
       "default": null,
       "status": "pending_or_refused",
-      "assessment": "The loaded Qwen vision tower is not an image-conditioning route: public training/generation callers still pass text-only prompts. An internal native image-packet encoder now has CPU output/gradient and component roundtrip acceptance (MOSS_IMAGE_VISION_CONDITIONING_2026_10.md), but dataset/job/optimizer/artifact wiring remains outstanding. Reference Guide is latent blending, not learned reference tokens. A paired conditioning/dataset/generation contract is required before vision parameters can participate in the loss; current flags remain refused and inactive LR values only serialize. See MOSS_IMAGE_VISION_FEASIBILITY_2026_10.md.",
+      "assessment": "The loaded Qwen vision tower is not an image-conditioning route: public training callers still pass text-only prompts. Standalone generation now accepts native Qwen image references through a verified local processor, including positive-only CFG/NAG branches and adapter timelines (MOSS_IMAGE_REFERENCE_GENERATION_2026_10.md). Internal image-packet/gradient/component roundtrip acceptance exists, but training dataset/job/optimizer/artifact wiring remains outstanding. Reference Guide is latent blending, not learned reference tokens. A paired conditioning/dataset/generation contract is required before vision parameters can participate in the loss; current flags remain refused and inactive LR values only serialize. See MOSS_IMAGE_VISION_FEASIBILITY_2026_10.md.",
       "consumer_candidates": [
         "backend/core/training/train_runner.py:4339",
         "backend/core/training/training_config.py:397",
@@ -5101,7 +5101,7 @@
       "parameter": "use_reference_images",
       "default": false,
       "status": "pending_or_refused",
-      "assessment": "The loaded Qwen vision tower is not an image-conditioning route: public training/generation callers still pass text-only prompts. An internal native image-packet encoder now has CPU output/gradient and component roundtrip acceptance (MOSS_IMAGE_VISION_CONDITIONING_2026_10.md), but dataset/job/optimizer/artifact wiring remains outstanding. Reference Guide is latent blending, not learned reference tokens. A paired conditioning/dataset/generation contract is required before vision parameters can participate in the loss; current flags remain refused and inactive LR values only serialize. See MOSS_IMAGE_VISION_FEASIBILITY_2026_10.md.",
+      "assessment": "The loaded Qwen vision tower is not an image-conditioning route: public training callers still pass text-only prompts. Standalone generation now accepts native Qwen image references through a verified local processor, including positive-only CFG/NAG branches and adapter timelines (MOSS_IMAGE_REFERENCE_GENERATION_2026_10.md). Internal image-packet/gradient/component roundtrip acceptance exists, but training dataset/job/optimizer/artifact wiring remains outstanding. Reference Guide is latent blending, not learned reference tokens. A paired conditioning/dataset/generation contract is required before vision parameters can participate in the loss; current flags remain refused and inactive LR values only serialize. See MOSS_IMAGE_VISION_FEASIBILITY_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:6",
         "backend/core/training/base_trainer.py:16237",
@@ -5120,7 +5120,7 @@
       "parameter": "vision_encoder_path",
       "default": null,
       "status": "pending_or_refused",
-      "assessment": "The loaded Qwen vision tower is not an image-conditioning route: public training/generation callers still pass text-only prompts. An internal native image-packet encoder now has CPU output/gradient and component roundtrip acceptance (MOSS_IMAGE_VISION_CONDITIONING_2026_10.md), but dataset/job/optimizer/artifact wiring remains outstanding. Reference Guide is latent blending, not learned reference tokens. A paired conditioning/dataset/generation contract is required before vision parameters can participate in the loss; current flags remain refused and inactive LR values only serialize. See MOSS_IMAGE_VISION_FEASIBILITY_2026_10.md.",
+      "assessment": "The loaded Qwen vision tower is not an image-conditioning route: public training callers still pass text-only prompts. Standalone generation now accepts native Qwen image references through a verified local processor, including positive-only CFG/NAG branches and adapter timelines (MOSS_IMAGE_REFERENCE_GENERATION_2026_10.md). Internal image-packet/gradient/component roundtrip acceptance exists, but training dataset/job/optimizer/artifact wiring remains outstanding. Reference Guide is latent blending, not learned reference tokens. A paired conditioning/dataset/generation contract is required before vision parameters can participate in the loss; current flags remain refused and inactive LR values only serialize. See MOSS_IMAGE_VISION_FEASIBILITY_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:286",
         "backend/core/training/base_trainer.py:16238",
@@ -5138,7 +5138,7 @@
       "parameter": "train_vision_encoder",
       "default": false,
       "status": "pending_or_refused",
-      "assessment": "The loaded Qwen vision tower is not an image-conditioning route: public training/generation callers still pass text-only prompts. An internal native image-packet encoder now has CPU output/gradient and component roundtrip acceptance (MOSS_IMAGE_VISION_CONDITIONING_2026_10.md), but dataset/job/optimizer/artifact wiring remains outstanding. Reference Guide is latent blending, not learned reference tokens. A paired conditioning/dataset/generation contract is required before vision parameters can participate in the loss; current flags remain refused and inactive LR values only serialize. See MOSS_IMAGE_VISION_FEASIBILITY_2026_10.md.",
+      "assessment": "The loaded Qwen vision tower is not an image-conditioning route: public training callers still pass text-only prompts. Standalone generation now accepts native Qwen image references through a verified local processor, including positive-only CFG/NAG branches and adapter timelines (MOSS_IMAGE_REFERENCE_GENERATION_2026_10.md). Internal image-packet/gradient/component roundtrip acceptance exists, but training dataset/job/optimizer/artifact wiring remains outstanding. Reference Guide is latent blending, not learned reference tokens. A paired conditioning/dataset/generation contract is required before vision parameters can participate in the loss; current flags remain refused and inactive LR values only serialize. See MOSS_IMAGE_VISION_FEASIBILITY_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:6",
         "backend/core/training/train_runner.py:1167",
@@ -5154,7 +5154,7 @@
       "parameter": "vision_encoder_lr",
       "default": null,
       "status": "pending_or_refused",
-      "assessment": "The loaded Qwen vision tower is not an image-conditioning route: public training/generation callers still pass text-only prompts. An internal native image-packet encoder now has CPU output/gradient and component roundtrip acceptance (MOSS_IMAGE_VISION_CONDITIONING_2026_10.md), but dataset/job/optimizer/artifact wiring remains outstanding. Reference Guide is latent blending, not learned reference tokens. A paired conditioning/dataset/generation contract is required before vision parameters can participate in the loss; current flags remain refused and inactive LR values only serialize. See MOSS_IMAGE_VISION_FEASIBILITY_2026_10.md.",
+      "assessment": "The loaded Qwen vision tower is not an image-conditioning route: public training callers still pass text-only prompts. Standalone generation now accepts native Qwen image references through a verified local processor, including positive-only CFG/NAG branches and adapter timelines (MOSS_IMAGE_REFERENCE_GENERATION_2026_10.md). Internal image-packet/gradient/component roundtrip acceptance exists, but training dataset/job/optimizer/artifact wiring remains outstanding. Reference Guide is latent blending, not learned reference tokens. A paired conditioning/dataset/generation contract is required before vision parameters can participate in the loss; current flags remain refused and inactive LR values only serialize. See MOSS_IMAGE_VISION_FEASIBILITY_2026_10.md.",
       "consumer_candidates": [
         "backend/core/training/train_runner.py:3753",
         "backend/core/training/train_runner.py:4169",
@@ -5167,7 +5167,7 @@
       "parameter": "gradient_routing_ve",
       "default": false,
       "status": "pending_or_refused",
-      "assessment": "The loaded Qwen vision tower is not an image-conditioning route: public training/generation callers still pass text-only prompts. An internal native image-packet encoder now has CPU output/gradient and component roundtrip acceptance (MOSS_IMAGE_VISION_CONDITIONING_2026_10.md), but dataset/job/optimizer/artifact wiring remains outstanding. Reference Guide is latent blending, not learned reference tokens. A paired conditioning/dataset/generation contract is required before vision parameters can participate in the loss; current flags remain refused and inactive LR values only serialize. See MOSS_IMAGE_VISION_FEASIBILITY_2026_10.md.",
+      "assessment": "The loaded Qwen vision tower is not an image-conditioning route: public training callers still pass text-only prompts. Standalone generation now accepts native Qwen image references through a verified local processor, including positive-only CFG/NAG branches and adapter timelines (MOSS_IMAGE_REFERENCE_GENERATION_2026_10.md). Internal image-packet/gradient/component roundtrip acceptance exists, but training dataset/job/optimizer/artifact wiring remains outstanding. Reference Guide is latent blending, not learned reference tokens. A paired conditioning/dataset/generation contract is required before vision parameters can participate in the loss; current flags remain refused and inactive LR values only serialize. See MOSS_IMAGE_VISION_FEASIBILITY_2026_10.md.",
       "consumer_candidates": [
         "backend/core/training/train_runner.py:3754",
         "backend/core/training/train_runner.py:4170",

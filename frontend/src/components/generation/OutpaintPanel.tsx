@@ -528,6 +528,7 @@ interface OutpaintPanelProps {
 export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) {
   const { isBackendReady, modelInfo, generationDefaults, isVideo, isAudio, archCapabilities, resolveModality, refreshModelInfo, sliderBounds } = useStartup();
   const [params, setParams] = useState<OutpaintPanelParams>(DEFAULT_PARAMS);
+  const [nativeReferenceImages, setNativeReferenceImages] = useState<File[]>([]);
   useEffect(() => {
     if (modelInfo?.type && modelInfo.type !== "moss_image") {
       setParams(previous => previous.moss_image_options === undefined ? previous : { ...previous, moss_image_options: undefined });
@@ -2214,6 +2215,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
         ...params,
         prompt: processedPrompt,
         negative_prompt: processedNegativePrompt,
+        ...(loadedArchType === "moss_image" ? { ref_images: nativeReferenceImages.length ? [...nativeReferenceImages] : undefined } : {}),
         // Frozen at enqueue: the dispatcher has no view of this panel's UI state.
         developer_mode: developerMode,
         ...(showAdvancedCFG ? {} : {
@@ -3171,6 +3173,19 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
           width={params.canvas_width} height={params.canvas_height} layers={params.ming_image_01_layers}
           onApply={prompt => setParams(previous => ({ ...previous, prompt }))} />
       )}
+        {loadedArchType === "moss_image" && (
+          <Card title="MOSS-Image (Native References, Experimental)" collapsible defaultCollapsed>
+            <p className="mb-2 text-xs text-gray-400">Images and prompt share the MOSS token budget. References condition the positive branch and require a local reference processor bundle. Quality is experimental.</p>
+            <input type="file" accept="image/png,image/jpeg,image/webp" multiple
+              onChange={event => { setNativeReferenceImages(Array.from(event.target.files ?? [])); event.target.value = ""; }} />
+            {nativeReferenceImages.length > 0 && (
+              <div className="mt-2 text-xs text-gray-400">
+                <p>{nativeReferenceImages.map(file => file.name).join(", ")}</p>
+                <Button variant="secondary" size="sm" onClick={() => setNativeReferenceImages([])}>Clear references</Button>
+              </div>
+            )}
+          </Card>
+        )}
       <MossImageControls value={params.moss_image_options}
         onChange={moss_image_options => setParams(previous => ({ ...previous, moss_image_options }))} />
       <MingLayerControls mode="outpaint" value={params.ming_image_01_layers}

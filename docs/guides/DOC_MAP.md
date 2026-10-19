@@ -360,3 +360,4 @@ and must not be referenced as current contracts.
 - [MOSS native packed seeds and BF16 DoRA](../audits/MOSS_IMAGE_NATIVE_QWEN_PACKED_2026_10.md): fixed-structure Qwen-only materialization/initialization and exact CPU continuation.
 - [MOSS vision/reference feasibility](../audits/MOSS_IMAGE_VISION_FEASIBILITY_2026_10.md): current text-only encoder inputs and requirements for a learned visual-conditioning route.
 - [MOSS native vision-conditioning foundation](../audits/MOSS_IMAGE_VISION_CONDITIONING_2026_10.md): strict Qwen image packets, actual DiT-loss visual gradients, state cleanup and local component roundtrip; public integration pending.
+- [MOSS native reference generation](../audits/MOSS_IMAGE_REFERENCE_GENERATION_2026_10.md): verified local processor installation, positive-branch image tokens, adapter timelines and HTTP/UI/PNG wiring.

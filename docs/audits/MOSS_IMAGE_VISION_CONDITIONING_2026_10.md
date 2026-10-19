@@ -1,5 +1,8 @@
 # MOSS native vision-conditioning foundation
 
+> Standalone generation wiring and local processor installation were subsequently
+> added in the [reference-generation follow-up](MOSS_IMAGE_REFERENCE_GENERATION_2026_10.md). Training integration remains outstanding.
+
 This implements the first native image-input/gradient path identified in the
 [feasibility assessment](MOSS_IMAGE_VISION_FEASIBILITY_2026_10.md). It is an
 internal extension of the shared `conditioning.encode_prompts`, not a released

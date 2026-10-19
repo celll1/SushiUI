@@ -3655,5 +3655,17 @@ row scales, recovering original FP8 bits at load. Fresh scope changes may expand
 frozen weights without changing RNG; resume requires the same FP8/ownership
 policy. INT8 inference export verifies the frozen function and removes active
 FP8 declarations/scales. CPU evidence and remaining boundaries are recorded in
-`docs/audits/MOSS_IMAGE_FP8_FULL_2026_10.md`; fully mutable all-FP8 Full and new
-mixed Full/ReLoRA streaming remain unaccepted.
+`docs/audits/MOSS_IMAGE_FP8_FULL_2026_10.md`; fully mutable all-FP8 Full remains unaccepted. Conventional mixed streaming has
+the bounded CPU acceptance recorded below.
+
+
+MOSS frozen FP8 complements also compose with conventional Full host-gradient
+and ReLoRA merge-refresh streaming. CPU slot oracles compare resident outputs,
+input/parameter gradients and updates with E4M3FN/E5M2 planes intact. Folded
+BlockSkip full-frame/partitioned pending continuation, previews and cumulative
+generation have separate integration coverage. Refiner-only Full quantizes all
+frozen native DiT Linear weights; partial joint refiner training preserves
+floating update targets. Qwen/EMA, stored FP8 functions and Full restoration
+are covered by `docs/audits/MOSS_IMAGE_FP8_OWNED_SWAP_2026_10.md`. CPU transfer
+substitutes do not prove physical CUDA transfer/performance or new fused/grouped
+mixed-owner graphs.

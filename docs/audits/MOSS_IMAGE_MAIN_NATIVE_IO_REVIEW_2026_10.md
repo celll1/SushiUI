@@ -24,3 +24,20 @@ No main code was changed or copied into MOSS. A port must also handle the newer
 MOSS named adaptive-clip history and per-group Schedule-Free state, explicitly
 resetting changed IO leaves rather than bypassing continuation ownership checks.
 Generation acceptance must precede any default activation.
+
+
+## Output-R retirement follow-up
+
+Read-only review of main `7ca04af237b9c765ca39a45f9311be54020ffe0f`:
+`TargetChannelIO.remove_output_noise()` now retires an explicitly zero, frozen
+output-R tensor with no pending gradient, updates declaration/identity, and
+prevents recreation at reload. The declaration requires target-channel Gaussian
+IO. This is a common saved-artifact mechanism; main's native Anima converter
+and experiments remain separate from MOSS's packed IO geometry.
+
+The owner audit `ANIMA_OUTPUT_R_ANNEAL_20261019.md` reports that R removal runs
+through ordinary reload, training and generation, but the tested anneal and
+readout initializers do not preserve requested output detail. No trial was
+promoted. The MOSS port still needs its own calibration and owner-state/codec
+contracts; this review does not treat Anima quality as MOSS acceptance. Main
+files, processes and artifacts were not changed or executed.

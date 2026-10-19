@@ -48,3 +48,9 @@ throughput/VRAM and image-quality acceptance remain pending. Earlier LoRA/Contro
 FP8 slot acceptance is not evidence for these new mixed owner graphs. Other
 training-option and main native-IO migration work remains in the integration
 implementation table; this milestone does not close the full MOSS objective.
+
+
+Subsequent conventional mixed-streaming and refiner-only/joint ownership work
+has bounded CPU acceptance in [the follow-up](MOSS_IMAGE_FP8_OWNED_SWAP_2026_10.md).
+Its physical CUDA and fused/grouped mixed-owner paths remain pending; the
+original accepted case counts above are historical and unchanged.

@@ -813,5 +813,7 @@ test('MOSS H2D-only selection inherits the served default and preserves an expli
   for (const [input,served,wanted] of [[{},true,true],[{},false,false],[{block_swap_h2d_only:false},true,false],[{block_swap_h2d_only:true},false,true]]) {
     assert.equal(vm.runInNewContext(checked,{params:input,trainingDefaults:{block_swap_h2d_only:served}}),wanted);
   }
-  assert.ok(form.includes('For training block swap, H2D-only keeps trainable adapters resident'));
+  assert.ok(form.includes('H2D-only keeps LoRA/Control adapters resident'));
+  assert.ok(form.includes('Full/ReLoRA support conventional host-gradient or merge-refresh streaming'));
+  assert.ok(form.includes('Full needs a frozen component, skipped blocks or refiner-only mode.'));
 });

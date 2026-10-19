@@ -282,8 +282,10 @@ def validate_options(config):
         if config.get(key):raise ValueError(f'MOSS local refiner does not support {key}')
     from .partition_offload import policy
     if (config.get('blocks_to_swap',defaults['blocks_to_swap']) > 0 and policy(config)!='host-gradients'
-            or config.get('loras') or config.get('controlnets') or config.get('fp8_base_dtype')):
-        raise ValueError('MOSS local refiner requires resident or host-gradient floating execution')
+            or config.get('loras') or config.get('controlnets')):
+        raise ValueError('MOSS local refiner requires resident or host-gradient base execution')
+    from .fp8_base import settings as fp8_settings
+    fp8_settings(config,'full_finetune')
     width=config.get('latent_refiner_width',defaults['latent_refiner_width'])
     factor=config.get('latent_refiner_lr_factor',defaults['latent_refiner_lr_factor'])
     if (type(width) is not int or width<0 or isinstance(factor,bool) or not isinstance(factor,(int,float))

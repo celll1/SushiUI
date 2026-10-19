@@ -29827,8 +29827,11 @@ components:
             precision. MOSS requires automatic ConvRot execution; FP8 training block swap
             supports H2D-only frozen buffers with resident trainable leaves, or normal
             mutable slots with the existing fused/grouped optimizer, GAS1 and no-EMA
-            constraints. FP8 base codes remain frozen in both modes. Partial Full and ReLoRA
-            also store the unowned native Linear complement in FP8; optimizer updates
+            constraints. Partial Full/ReLoRA also support conventional host-gradient or
+            merge-refresh streaming under their existing topology/optimizer policy.
+            FP8 base codes remain frozen in all modes. Partial Full and ReLoRA
+            also store the unowned native Linear complement in FP8; refiner-only Full
+            stores every frozen native DiT Linear in FP8. Optimizer updates
             and ReLoRA merge targets retain floating weights. Fully owned Full FP8
             updates and DiT DoRA remain refused. Full checkpoints retain decoded F32
             frozen weights plus exact row scales and restore the original FP8 bits.

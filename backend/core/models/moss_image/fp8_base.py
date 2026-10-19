@@ -23,7 +23,8 @@ def settings(config,method):
     if method in ('full','full_finetune'):
         dit=config.get('train_unet',D['train_unet']);bridge=config.get('train_adapter',D['train_adapter'])
         skipped=config.get('blockskip_enable',D['blockskip_enable']) and (config.get('blockskip_front',D['blockskip_front']) or config.get('blockskip_back',D['blockskip_back']))
-        if dit and bridge is not False and not skipped:
+        from .fp8_ownership import refiner_only
+        if dit and bridge is not False and not skipped and not refiner_only(config):
             raise ValueError('MOSS FP8 Full requires frozen native Linear targets; owned update weights stay floating')
     if config.get('qwen_convrot_training_forward',D['qwen_convrot_training_forward'])!='auto':
         raise ValueError('MOSS FP8 base requires automatic ConvRot execution')

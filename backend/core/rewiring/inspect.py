@@ -290,7 +290,8 @@ def inspect_model(model_path):
     initial = build_spec(architecture, streams, [dict(
         id="r0", stream=streams[0]["name"], parent=None,
         start_block=edges, end_block=block_count-edges,
-        down_factor=DIT_REWIRING_REGION_DEFAULTS["temporal_down_factor" if architecture == "acestep" else "down_factor"], **OPERATORS)], config) if block_count>=3 else None
+        down_factor=DIT_REWIRING_REGION_DEFAULTS["temporal_down_factor" if architecture == "acestep" else "down_factor"], **OPERATORS)], config,
+        detail_skip=DIT_REWIRING_REGION_DEFAULTS['detail_skip']) if block_count>=3 else None
     from .parameters import parameter_counts
     info = dict(parameter_counts=parameter_counts(architecture, config),
                 architecture=architecture, streams=streams,
@@ -304,7 +305,8 @@ def inspect_model(model_path):
         if template is not None:
             info['initial_spec'] = build_spec(architecture, streams,
                 [dict(initial['regions'][0], **{key: template['regions'][0][key] for key in OPERATORS})],
-                config, token_lift=template.get('token_lift'), preserve_output=template.get('preserve_output'))
+                config, token_lift=template.get('token_lift'), preserve_output=template.get('preserve_output'),
+                detail_skip=template.get('detail_skip'))
     elif (info['default_spec'] or {}).get('preserve_output'):
         info['initial_spec'] = dict(initial, preserve_output=info['default_spec']['preserve_output'])
     if (topology or {}).get('parent_grid'):
@@ -383,7 +385,8 @@ def _inspect_ming(path):
     edges = DIT_REWIRING_REGION_DEFAULTS["edge_blocks"]
     initial = build_spec("ming_image_01", streams, [dict(id="r0", stream="main", parent=None,
         start_block=edges, end_block=count-edges,
-        down_factor=DIT_REWIRING_REGION_DEFAULTS["down_factor"], **OPERATORS)], config) if count>=3 else None
+        down_factor=DIT_REWIRING_REGION_DEFAULTS["down_factor"], **OPERATORS)], config,
+        detail_skip=DIT_REWIRING_REGION_DEFAULTS['detail_skip']) if count>=3 else None
     from .hybrid_spec import default_hybrid_spec
     info = dict(architecture="ming_image_01", streams=streams, base_config_sha256=digest(config),
         initialization=initialization,

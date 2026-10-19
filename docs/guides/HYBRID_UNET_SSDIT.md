@@ -8,6 +8,9 @@ recorded scopes. Owner UI/build review and long-training quality are unverified.
 The owner permits incompatibility with the previous residual U-Net system.
 Existing runs are not silently converted. This guide records only implemented
 behavior; the broader implementation proposal remains under `local/strategy/`.
+New presets include [adaptive boundary detail skips](DIT_ADAPTIVE_DETAIL_SKIP.md),
+which currently require full-parameter training. Legacy identity-skip hybrid
+artifacts retain their recorded LoRA capability.
 The requirement/evidence audit and remaining owner evaluation are recorded in
 `docs/audits/HYBRID_UNET_SSDIT_PLAN_AUDIT.md`.
 

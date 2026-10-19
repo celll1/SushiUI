@@ -6,7 +6,8 @@ export default function DiTParameterSummary({ counts, plan, spec }: {
   counts?: DiTRewiringParameterCounts | null; plan?: DiTRewiringPlan | null;
   spec?: DiTRewiringSpec | null;
 }) {
-  const added = spec?.method === "hybrid_unet_ssdit" ? plan?.hybrid_parameter_counts?.added ?? null : 0;
+  const hybridAdded = spec?.method === "hybrid_unet_ssdit" ? plan?.hybrid_parameter_counts?.added ?? null : 0;
+  const added = hybridAdded === null ? null : hybridAdded + (plan?.detail_skip_parameters ?? 0);
   if (!counts) return <p className="text-gray-400">Native parameter count unavailable for this architecture.
     {added !== null && <> Added U-Net parameters: {added.toLocaleString()}.</>}</p>;
   const total = counts.total + (added ?? 0);

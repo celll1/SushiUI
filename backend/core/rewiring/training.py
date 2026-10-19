@@ -23,9 +23,13 @@ def validate_training_rewiring(config, architecture, *, checkpoint_inheritance=F
 
 
 def validate_training_features(config, architecture=None):
-    from api.param_defaults import TRAINING_DEFAULTS, DIT_REWIRING_PRESETS
+    from api.param_defaults import TRAINING_DEFAULTS, DIT_REWIRING_PRESETS, DIT_REWIRING_REGION_DEFAULTS
     requested = config.get("dit_rewiring_spec")
     requested = None if requested is None else validate_spec(requested)
+    adaptive = (requested.get('detail_skip') if requested is not None else
+                DIT_REWIRING_REGION_DEFAULTS['detail_skip'] if config.get('dit_rewiring_mode') == 'configure' else None)
+    if adaptive == 'adaptive_parent_v1' and config.get('_rewiring_training_method', config.get('training_method')) not in (None, 'full', 'full_finetune'):
+        raise ValueError('Adaptive detail skips require full-parameter training')
     if requested is not None and requested.get('parent_grid'):
         if config.get('training_method') not in (None, 'full', 'full_finetune'):
             raise ValueError('Native parent-token IO requires full-parameter training')
@@ -69,7 +73,7 @@ NO_RESUME_SPEC = object()
 
 def validate_loaded_hybrid_training(trainer, model):
     spec = getattr(model, "_residual_unet_spec", None)
-    if spec is not None and spec["method"] == "hybrid_unet_ssdit":
+    if spec is not None:
         from core.training.ops.training_method import resolve_training_method
         validate_training_features(dict(trainer.config, dit_rewiring_spec=spec,
             training_method=resolve_training_method(trainer)), spec["architecture"])

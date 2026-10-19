@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from typing import Literal
 from safetensors import SafetensorError
 
-from api.param_defaults import DIT_REWIRING_PRESETS, DIT_HYBRID_DEFAULTS, DIT_HYBRID_INITIALIZATION_DEFAULTS as INIT_DEFAULTS
+from api.param_defaults import DIT_REWIRING_PRESETS, DIT_REWIRING_REGION_DEFAULTS, DIT_HYBRID_DEFAULTS, DIT_HYBRID_INITIALIZATION_DEFAULTS as INIT_DEFAULTS
 from api.param_defaults import DIT_HYBRID_INITIALIZATION_PHASE_DEFAULTS as PHASE_DEFAULTS
 from database import get_datasets_db
 from core.rewiring.capability import RUNTIME_ARCHITECTURES
@@ -26,6 +26,7 @@ class RewiringPreviewRequest(BaseModel):
 def rewiring_schema():
     from api.hybrid_initialization_job import INITIALIZER_ARCHITECTURES
     return {"presets": deepcopy(DIT_REWIRING_PRESETS), "hybrid_defaults": deepcopy(DIT_HYBRID_DEFAULTS),
+            "region_defaults": deepcopy(DIT_REWIRING_REGION_DEFAULTS),
             "runtime_architectures": list(RUNTIME_ARCHITECTURES),
             "initialization_defaults": deepcopy(INIT_DEFAULTS),
             "initializer_architectures": list(INITIALIZER_ARCHITECTURES)}

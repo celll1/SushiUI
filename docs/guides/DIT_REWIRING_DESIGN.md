@@ -6,6 +6,11 @@ retired explicitly after evaluating the coarse-only output. See the current
 [source-grid and preservation contract](VAE_SWAP_SOURCE_GRID.md). Existing saved
 topologies retain their operators and hashes.
 
+New presets also select [adaptive detail skips](DIT_ADAPTIVE_DETAIL_SKIP.md).
+Their zero-initialized coefficients preserve the current boundary output while
+allowing training to attenuate the within-parent detail shortcut. Old saved
+topologies retain their fixed skips until an explicit structure transition.
+
 Status: implemented experimental option; functional verification accepted by
 the owner on 2026-10-01. Qwen-Image 2.1 has actual GPU/API
 inference, LoRA/full training, checkpoint restore/resume and block-swap workflow

@@ -34,10 +34,13 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
                                     groups=grid_groups, image_first=context_image_first)
         output = run_rewired_stream(lifted, spec, stream, h*grid_groups, w, fine_prefix, context,
             execute_parent, parent_context, grid_groups=grid_groups, auxiliary=auxiliary,
-            _parent_active=True, _native_prefix=prefix, extension_factory=extension_factory)
+            _parent_active=True, _native_prefix=prefix, extension_factory=extension_factory, owner=owner)
         return finish_stream(module, state, output, native_h, native_w, prefix, h, w, fine_prefix, groups=grid_groups)
     if bool(spec.get('preserve_output')) != (preservation is not None):
         raise ValueError('Output-preserving topology requires its saved region gates')
+    detail_gates = getattr(owner, 'rewiring_detail_gates', None)
+    if spec.get('detail_skip') == 'adaptive_parent_v1' and detail_gates is None:
+        raise ValueError('Adaptive detail skips require their saved structural gates')
     if spec["method"] != "residual_delta_unet":
         raise ValueError("Hybrid topology must execute through its installed learned modules")
     if type(height) is not int or type(grid_groups) is not int or grid_groups < 1 or height % grid_groups:
@@ -64,6 +67,7 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
         while stack and index == stack[-1]["end"]:
             entry = stack.pop()
             saved, low_in = entry["saved"], entry["low_in"]
+            low_out = hidden[:, prefix:]
             delta = (hidden[:, prefix:].float() - low_in.float()).transpose(1, 2)
             delta = delta.reshape(batch, channels, grid_groups, height // grid_groups, width)
             delta = delta.permute(0, 2, 1, 3, 4).reshape(batch * grid_groups, channels, height // grid_groups, width)
@@ -95,6 +99,13 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
                         if correction.shape != update.shape:
                             raise ValueError("Boundary feature fusion changed the restored grid layout")
                         update = update + correction.to(update)
+            if spec.get('detail_skip') == 'adaptive_parent_v1':
+                fine = saved.transpose(1, 2).reshape(batch, channels, grid_groups, height // grid_groups, width)
+                fine = fine.permute(0, 2, 1, 3, 4).flatten(0, 1)
+                fh, fw = entry['region']['down_factor']
+                coarse = low_out.transpose(1, 2).reshape(batch, channels, grid_groups, height // grid_groups // fh, width // fw)
+                coarse = coarse.permute(0, 2, 1, 3, 4).flatten(0, 1)
+                update = update + detail_gates.regions[entry['region']['id']](fine, coarse, (fh, fw))
             update = update.reshape(batch, grid_groups, channels, height // grid_groups, width)
             update = update.permute(0, 2, 1, 3, 4).flatten(2).transpose(1, 2)
             text = hidden[:, :prefix]

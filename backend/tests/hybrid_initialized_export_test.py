@@ -14,7 +14,8 @@ from core.rewiring.initialized_export import export_initialized_anima
 from core.rewiring.provenance import read_checkpoint_metadata as read_initialization
 
 
-def test_qwen_initialized_component_retains_payload_and_reloads(tmp_path):
+@pytest.mark.parametrize('adaptive', [False, True])
+def test_qwen_initialized_component_retains_payload_and_reloads(tmp_path, adaptive):
     from hybrid_qwen_test import model_and_spec
     from qwen_partition_full_checkpoint_test import _forward
     from core.models.qwen_image_21.artifact import artifact_metadata, load_transformer
@@ -30,6 +31,8 @@ def test_qwen_initialized_component_retains_payload_and_reloads(tmp_path):
     metadata["unrelated"] = "retained"
     save_file(native_state,str(source),metadata=metadata)
     checksum = hashlib.sha256(source.read_bytes()).hexdigest()
+    if adaptive:
+        spec = dict(spec, detail_skip='adaptive_parent_v1')
     restore_topology(model,spec)
     example = FitExample((torch.randn(1,8,12,8),),{})
     fit_teacher_modules(model,[FitPhase("data_noising",2,.003,[example,example],.25)],

@@ -94,6 +94,15 @@ def export_initialized_transformer(model, source, output_name, *, architecture, 
         raise ValueError("Initialized module weights changed after fitting")
     if any(value.dtype not in _DTYPES or not torch.isfinite(value).all() for value in state.values()):
         raise ValueError("Initialized modules require finite floating weights")
+    appended = {'rewiring_modules.' + name: value for name, value in state.items()}
+    detail_gates = getattr(model, 'rewiring_detail_gates', None)
+    if spec.get('detail_skip') == 'adaptive_parent_v1':
+        from .detail_gate import validate_loaded
+        validate_loaded(model)
+        if detail_gates is None:
+            raise ValueError('Initialized export requires its declared detail gates')
+        appended.update({'rewiring_detail_gates.' + name: value.detach().cpu().contiguous().clone()
+                         for name, value in detail_gates.state_dict().items()})
 
     def check_cancel():
         if cancelled is not None and cancelled():
@@ -120,7 +129,7 @@ def export_initialized_transformer(model, source, output_name, *, architecture, 
             tensor_prefix = "net." if architecture == "anima" and "net."+input_key in keys else ""
             if tensor_prefix+input_key not in keys and _native_source_sha256 is None:
                 raise ValueError("Initialization source contains no native input projection")
-            if any(key.startswith(tensor_prefix+"rewiring_modules.") for key in keys):
+            if any(key.startswith((tensor_prefix+"rewiring_modules.", tensor_prefix+"rewiring_detail_gates.")) for key in keys):
                 raise ValueError("Initialization source already contains learned hybrid modules")
             metadata = deepcopy(metadata)
             metadata.update(checkpoint_metadata(spec))
@@ -130,9 +139,9 @@ def export_initialized_transformer(model, source, output_name, *, architecture, 
             body_length = before.st_size-8-length
             offset = body_length
             encoded_tensors = []
-            for name, value in sorted(state.items()) if _append_modules else ():
+            for name, value in sorted(appended.items()) if _append_modules else ():
                 payload = value.reshape(-1).view(torch.uint8).numpy().tobytes()
-                key = tensor_prefix+"rewiring_modules."+name
+                key = tensor_prefix+name
                 header[key] = dict(dtype=_DTYPES[value.dtype], shape=list(value.shape),
                                    data_offsets=[offset, offset+len(payload)])
                 encoded_tensors.append(payload)
@@ -165,8 +174,8 @@ def export_initialized_transformer(model, source, output_name, *, architecture, 
         with safe_open(str(temporary), framework="pt", device="cpu") as handle:
             if read_checkpoint_metadata(handle.metadata() or {}) != spec:
                 raise ValueError("Initialized export topology verification failed")
-            for name, value in state.items() if _append_modules else ():
-                if not torch.equal(handle.get_tensor(tensor_prefix+"rewiring_modules."+name), value):
+            for name, value in appended.items() if _append_modules else ():
+                if not torch.equal(handle.get_tensor(tensor_prefix+name), value):
                     raise ValueError("Initialized export module verification failed")
         check_cancel()
         os.link(temporary, output)
@@ -326,14 +335,15 @@ def export_initialized_ming_package(model, source, destination, *, cancelled=Non
                 raise ValueError("Ming shard index changed during publication")
             declaration = json.loads(payload,object_pairs_hook=_unique_object)
             with safe_open(str(staging/"transformer"/owner.name),framework="pt",device="cpu") as handle:
-                added = {key:owner.name for key in handle.keys() if key.startswith("rewiring_modules.")}
+                added = {key:owner.name for key in handle.keys() if key.startswith(("rewiring_modules.", "rewiring_detail_gates."))}
             declaration["weight_map"].update(added)
             metadata = declaration.setdefault("metadata",{})
             metadata.update(checkpoint_metadata(spec))
             metadata.update(initialization_metadata(record,spec))
             if "total_size" in metadata:
                 metadata["total_size"] = sum(value.byte_count for value in artifact.tensor_headers["transformer"].values()) + sum(
-                    value.numel()*value.element_size() for value in model.rewiring_modules.state_dict().values())
+                    value.numel()*value.element_size() for module in (model.rewiring_modules,
+                        getattr(model, 'rewiring_detail_gates', torch.nn.Module())) for value in module.state_dict().values())
             with (staging/"transformer"/index.name).open("w",encoding="utf-8") as stream:
                 json.dump(declaration,stream,indent=2,allow_nan=False)
                 stream.flush()

@@ -18,7 +18,8 @@ from core.rewiring.initialized_export import export_initialized_ming_package
 
 @pytest.mark.parametrize("profile", ["generation_edit","layer_decompose"])
 @pytest.mark.parametrize("sharded", [False,True])
-def test_publish_fitted_ming_preserves_native_assets_and_restores(tmp_path,profile,sharded):
+@pytest.mark.parametrize('adaptive', [False, True])
+def test_publish_fitted_ming_preserves_native_assets_and_restores(tmp_path,profile,sharded,adaptive):
     torch.manual_seed(98)
     source = tmp_path/"native"
     source.mkdir()
@@ -43,7 +44,10 @@ def test_publish_fitted_ming_preserves_native_assets_and_restores(tmp_path,profi
     assets = {path.relative_to(source):path.read_bytes() for path in source.rglob("*") if path.is_file()}
     from core.rewiring.ming_source import source_identity
     checksum,_ = source_identity(weights.parent)
-    restore_topology(model,hybrid_for(model))
+    spec = hybrid_for(model)
+    if adaptive:
+        spec = dict(spec, detail_skip='adaptive_parent_v1')
+    restore_topology(model,spec)
     frames = 3 if profile == "layer_decompose" else 1
     example = FitExample(([torch.randn(16,frames,16,24)],torch.tensor([.5]),[torch.randn(4,8)]),
                          dict(cap_feats_2=[torch.randn(5,24)]))

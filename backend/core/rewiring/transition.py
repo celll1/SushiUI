@@ -5,7 +5,7 @@ from math import isqrt
 import torch
 
 
-BRANCHES = ('token_lift_io.', 'parent_token_io.', 'rewiring_modules.', 'rewiring_preservation.')
+BRANCHES = ('token_lift_io.', 'parent_token_io.', 'rewiring_modules.', 'rewiring_preservation.', 'rewiring_detail_gates.')
 
 
 def _native(model, architecture, port):
@@ -171,7 +171,7 @@ def convert(model, config, architecture, spec, *, install=True, native=None):
         model.__dict__.pop('_hybrid_initialization', None)
         # Ports reject implicit module-layout replacement; the explicit conversion owns it.
         for owner in list(model.modules()):
-            for name in ('rewiring_modules', 'rewiring_preservation'):
+            for name in ('rewiring_modules', 'rewiring_preservation', 'rewiring_detail_gates'):
                 if hasattr(owner, name):
                     delattr(owner, name)
     from .parent_grid import install as install_parent

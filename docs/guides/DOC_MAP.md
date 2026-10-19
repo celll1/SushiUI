@@ -372,3 +372,4 @@ and must not be referenced as current contracts.
 - [MOSS native Full vision training](../audits/MOSS_IMAGE_VISION_FULL_2026_10.md): independent visual ownership/LR, live references, v2 Qwen bundles, frozen INT8 language transport and CPU acceptance.
 - [MOSS native visual adapters](../audits/MOSS_IMAGE_VISION_ADAPTER_2026_10.md): shared visual Linear factory, independent LR, LoRA/Control artifacts, reversible packed-base generation and CPU continuation.
 - [MOSS native visual ReLoRA](../audits/MOSS_IMAGE_VISION_RELORA_2026_10.md): FP32 visual merges, cumulative inference, exact companion recipes, visual-only public scope and CPU acceptance.
+- [MOSS native reference rebase](../audits/MOSS_IMAGE_REFERENCE_REBASE_2026_10.md): ordered RGB reference identities in shared batch/history ledgers, selection changes, epoch reload and CPU acceptance.

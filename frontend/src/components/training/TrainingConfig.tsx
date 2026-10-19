@@ -8554,6 +8554,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               It accepts dataset selection changes and rejects changes inside retained datasets.
               Validation runs after model and optimizer loading, so an incompatible selection stops then.
             </p>
+            {isMossImageModel && useReferenceImages && <p className="text-xs text-gray-500 mt-1">
+              MOSS native references bind ordered reference paths and decoded RGB contents in the batch ledger.
+              Retained or reselected datasets must keep those references unchanged; PNG metadata-only changes are accepted.
+            </p>}
           </div>
         </div>
 

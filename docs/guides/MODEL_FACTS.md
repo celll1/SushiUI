@@ -4113,3 +4113,15 @@ Selected native residual/hybrid structures, production generation and companion
 corruption rollback are CPU exercised. GPU/browser, external VE, online reference
 journals and broader cumulative initializer rank/algebra transitions remain open.
 See `docs/audits/MOSS_IMAGE_VISION_RELORA_2026_10.md`.
+
+
+MOSS native-reference rebase (2026-10-20): explicit `rebase_remaining` runs
+put ordered reference-path/decoded-RGB identity into the shared batch ledger's
+dataset history and batch-resolution hashes. Selection changes preserve completed
+prefixes and avoid replay; retained/reselected reference changes in recorded ledger
+history refuse. Epoch reload revalidates references and restores the private
+identity field. Existing/strict runs keep their original global reference manifest;
+old checkpoints do not silently acquire a rebase ledger. Four methods/encoding
+modes, selected pending MNT/GAS/EMA and mutable visual continuation are CPU covered.
+Native-reference online collection and broader/GPU/browser acceptance remain open.
+See `docs/audits/MOSS_IMAGE_REFERENCE_REBASE_2026_10.md`.

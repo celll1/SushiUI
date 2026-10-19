@@ -4262,6 +4262,10 @@ class BaseTrainer(ABC):
                 print(f"{self.log_prefix} Using pre-loaded dataset {dataset.unique_id} for "
                       f"epoch {epoch + 1} ({len(dataset.items)} items)")
 
+        if getattr(self,"is_moss_image",False):
+            from core.models.moss_image.reference_training import refresh
+            refresh(self,datasets)
+
         if getattr(self, "is_ming_image_01", False) and any(
                 "_ming_record" not in item for dataset in datasets for item in dataset.items):
             self._annotate_ming_items(datasets)
@@ -16152,7 +16156,7 @@ class BaseTrainer(ABC):
         self._training_datasets = datasets
         if self.is_moss_image:
             from core.models.moss_image.reference_training import configure as configure_references
-            configure_references(self,datasets,use_reference_images)
+            configure_references(self,datasets,use_reference_images,resume_policy=resume_dataset_change_policy)
         self._annotate_ming_items(datasets, progress_callback=progress_callback)
         sample_rpc.sample_filename(0, 0, image_format=sample_image_format)
         self._sample_image_format = sample_image_format

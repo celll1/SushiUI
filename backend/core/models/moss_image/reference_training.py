@@ -5,6 +5,7 @@ from pathlib import Path
 from PIL import Image
 from .reference_buffer import serialized
 from api.param_defaults import TRAINING_DEFAULTS as D
+from core.training.resume_batch_plan import REFERENCE_IDENTITY
 
 KEY='moss_reference_training'
 CONDITIONING_KEY='moss_reference_conditioning'
@@ -26,8 +27,6 @@ def validate_config(config):
         raise ValueError('MOSS reference buffers and caches require a frozen Qwen encoder')
     if config.get('danbooru_aug_enable',D['danbooru_aug_enable']):
         raise ValueError('MOSS native reference training requires static datasets; online reference journals are not connected')
-    if config.get('resume_dataset_change_policy',D['resume_dataset_change_policy'])=='rebase_remaining':
-        raise ValueError('MOSS native reference continuation requires the same item/reference manifest')
     path=config.get('base_model_path') or config.get('model_path')
     if path:
         from .reference_processor import inspect
@@ -121,10 +120,14 @@ def load_images(values):
     except (OSError,ValueError) as exc:raise ValueError('MOSS reference image is unavailable or invalid') from exc
 
 
-def configure(trainer,datasets,enabled):
+def configure(trainer,datasets,enabled,*,resume_policy=None):
     trainer.config['use_reference_images']=bool(enabled)
+    policy=resume_policy if resume_policy is not None else trainer.config.get('resume_dataset_change_policy',D['resume_dataset_change_policy'])
+    trainer._moss_reference_ledger=policy=='rebase_remaining'
     trainer._moss_reference_bindings={};trainer._moss_reference_sources={}
     trainer._moss_reference_dataset_sha256=None
+    for dataset in datasets:
+        for item in dataset.items:item.pop(REFERENCE_IDENTITY,None)
     if not enabled:return
     from .reference_buffer import initialize
     initialize(trainer)
@@ -146,6 +149,7 @@ def configure(trainer,datasets,enabled):
                 if path in trainer._moss_reference_sources and trainer._moss_reference_sources[path]!=row:
                     raise ValueError('MOSS reference image changed while binding the dataset')
                 trainer._moss_reference_sources[path]=row
+            if trainer._moss_reference_ledger:item[REFERENCE_IDENTITY]=source_identity(references,rows)
             manifest.append([*key,list(zip(references,rows))])
     from .vision_training import active as vision_active
     if vision_active(trainer) and not trainer._moss_reference_sources:
@@ -156,7 +160,8 @@ def configure(trainer,datasets,enabled):
 def recipe(trainer):
     value=stable_recipe(trainer)
     if value is not None:
-        result=dict(value,dataset_sha256=getattr(trainer,'_moss_reference_dataset_sha256',None))
+        result=(dict(value,source_manifest='moss-native-reference-ledger-v1') if getattr(trainer,'_moss_reference_ledger',False)
+            else dict(value,dataset_sha256=getattr(trainer,'_moss_reference_dataset_sha256',None)))
         if trainer.config.get('text_encoding_mode',D['text_encoding_mode'])=='pre_encoded_cache':
             from .reference_cache import FORMAT as cache_format
             result['cache_format']=cache_format
@@ -175,6 +180,18 @@ def checked_images(trainer,item,dataset_id):
     if any(trainer._moss_reference_sources.get(path)!=row for path,row in zip(references,rows)):
         raise ValueError('MOSS reference image content changed during training')
     return images,rows
+
+
+def source_identity(references,rows):
+    return hashlib.sha256(json.dumps(list(zip(references,rows)),sort_keys=True).encode()).hexdigest()
+
+
+def refresh(trainer,datasets):
+    if not active(trainer) or not getattr(trainer,'_moss_reference_ledger',False):return
+    for dataset in datasets:
+        for item in dataset.items:
+            _,rows=checked_images(trainer,item,dataset.unique_id)
+            item[REFERENCE_IDENTITY]=source_identity(paths(item),rows)
 
 
 @serialized

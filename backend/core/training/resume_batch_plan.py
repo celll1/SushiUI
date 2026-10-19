@@ -14,6 +14,7 @@ from .sample_occurrence import OccurrenceItem
 
 
 VERSION = 1
+REFERENCE_IDENTITY = "_reference_conditioning_identity"
 
 
 def _encoded(value: Any) -> bytes:
@@ -38,6 +39,8 @@ def _batch_key(item: dict) -> str:
         identity.extend([item["_ming_batch_signature"], item["_ming_supervision_identity"]])
     if "_concept_batch_signature" in item:
         identity.append(item["_concept_batch_signature"])
+    if REFERENCE_IDENTITY in item:
+        identity.append(['reference_conditioning',item[REFERENCE_IDENTITY]])
     return digest(identity)
 
 
@@ -67,6 +70,8 @@ def dataset_manifest(datasets: list[Any], mode: str, *, exposures=False) -> dict
                 row.append(item.get("_caption_processing_config"))
             if "_concept_batch_signature" in item:
                 row.append(item["_concept_batch_signature"])
+            if REFERENCE_IDENTITY in item:
+                row.append(['reference_conditioning',item[REFERENCE_IDENTITY]])
             rows.append(row)
             captions.append([path, item.get("raw_caption"), item.get("tag_data")])
         result[dataset_id] = {

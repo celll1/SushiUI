@@ -40,8 +40,15 @@ class RidgeProjection:
 
 @contextmanager
 def capture(model):
-    records={'embedding':[],'readout':[],'summary':{},'parent_head':[]}
-    handles=[model.video_embedder.register_forward_hook(lambda m,args,out:records['embedding'].append(out.detach())),
+    records={'embedding':[],'readout':[],'summary':{},'parent_head':[],'case':None}
+    target=getattr(getattr(model,'vae_latent_bridge',None),'declaration',{}).get('channel_io')=='target_channels_v1'
+    def input_capture(layer,args,out):
+        if target:
+            from .native_io_target import embedding
+            case=records['case'];index=0 if case is None else len(records['embedding'])%len(case['state'])
+            out=embedding(model,case,index,out)
+        records['embedding'].append(out.detach())
+    handles=[model.video_embedder.register_forward_hook(input_capture),
         model.final_linear_video.register_forward_pre_hook(lambda m,args:records['readout'].append(args[0].detach()))]
     parent=getattr(model,'parent_token_io',None)
     if parent is not None:
@@ -53,10 +60,16 @@ def capture(model):
         handles.append(model.final_linear_video.register_forward_hook(parent_head))
     summary=getattr(model,'moss_partition_global_adapter',None)
     if summary is not None:
-        def hook(name):
-            def save(m,args,out):records['summary'][name]=out.detach()
-            return save
-        handles.extend(getattr(summary,name).register_forward_hook(hook(name)) for name in ('key','value','query'))
+        if summary.channel_io is not None:
+            def corrected(layer,args,kwargs):
+                values=layer.channel_projected(args[0],sigma=kwargs.get('sigma'),noise_estimate=kwargs.get('noise_estimate'))
+                records['summary'].update({name:value.detach() for name,value in zip(('key','value','query'),values)})
+            handles.append(summary.register_forward_pre_hook(corrected,with_kwargs=True))
+        else:
+            def hook(name):
+                def save(m,args,out):records['summary'][name]=out.detach()
+                return save
+            handles.extend(getattr(summary,name).register_forward_hook(hook(name)) for name in ('key','value','query'))
     try:yield records
     finally:
         for handle in handles:handle.remove()
@@ -129,10 +142,12 @@ def _calibrate(model, training, validation, *, ridge, cancel_check=None, progres
     progress=(lambda value:None) if progress is None else progress
     incoming=RidgeProjection(bias=True);global_fit=RidgeProjection();targets=[];base_targets=[]
     summary=getattr(model,'moss_partition_global_adapter',None)
+    global_fit=RidgeProjection(bias=summary is not None and (summary.channel_io is not None or summary.projection_bias))
     with capture(model) as tapped:
         for index,item in enumerate(training+validation):
             progress(dict(phase='teacher_capture',current=index,total=len(training)+len(validation)))
             cancel_check();tapped['embedding'].clear();tapped['readout'].clear();tapped['summary'].clear()
+            tapped['case']=item
             targets.append(prediction(model,item).detach().clone())
             if index<len(training):
                 incoming.add(rows(item['state']),torch.cat(tapped['embedding'],0))
@@ -148,6 +163,7 @@ def _calibrate(model, training, validation, *, ridge, cancel_check=None, progres
     global_weight=global_fit.finish(ridge) if summary is not None else None
     held_targets=targets[len(training):]
     cancel_check();receipt=convert(model)
+    summary=getattr(model,'moss_partition_global_adapter',None)
     progress(dict(phase='validation_central'))
     before=error_metrics(model,validation,held_targets,cancel_check)
     weight=input_weight[:,:-1].to(model.video_embedder.weight)
@@ -159,7 +175,9 @@ def _calibrate(model, training, validation, *, ridge, cancel_check=None, progres
         for name,weight in zip(('key','value','query'),global_weight.chunk(3,dim=0)):
             layer=getattr(summary,name);weight=weight.to(layer.weight)
             if not torch.isfinite(weight).all():raise ValueError('Native IO regression overflowed summary precision')
-            layer.weight.copy_(weight)
+            if global_fit.bias:
+                layer.weight.copy_(weight[:,:-1]);layer.bias.copy_(weight[:,-1])
+            else:layer.weight.copy_(weight)
     outgoing=RidgeProjection()
     with capture(model) as tapped:
         for index,(item,target) in enumerate(zip(training,base_targets)):
@@ -195,7 +213,7 @@ def calibrate(model, training, validation, *, ridge, cancel_check=None, progress
     from .native_io_structure import snapshot,restore
     structure=snapshot(model)
     missing=object()
-    original={name:model._modules.get(name,missing) for name in ('video_embedder','final_linear_video','vae_latent_bridge')}
+    original={name:model._modules.get(name,missing) for name in ('video_embedder','final_linear_video','vae_latent_bridge','moss_partition_global_adapter')}
     config=model._internal_dict
     attrs={name:model.__dict__.get(name,missing) for name in (ATTR,'_moss_codec_artifact_identity')}
     summary=getattr(model,'moss_partition_global_adapter',None)

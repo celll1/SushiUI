@@ -6,6 +6,7 @@ from core.models.components.parent_grid import ParentGrid,phase_gain
 from core.rewiring.parent_grid import ParentTokenIO
 
 FORMAT='moss-native-parent-fold-v1'
+RETAIN_FORMAT='moss-native-parent-retain-v1'
 
 
 def alignment_grid(declaration,topology):
@@ -31,6 +32,15 @@ def prepare(model,record):
     if not isinstance(module,ParentTokenIO) or module.grid!=ParentGrid.read(spec.get('parent_grid')):
         raise ValueError('Native IO requires a declared spatial parent port')
     fine=module.features.fine_input;phase=module.features.phase
+    if model.vae_latent_bridge.declaration.get('channel_io')=='target_channels_v1':
+        channels=record['channels'];hidden=model.config.dim
+        if (type(fine) is not nn.Linear or fine.bias is not None or fine.weight.shape!=(hidden,channels)
+                or phase.shape!=(module.features.factor**2,hidden) or module.patch!=2
+                or module.layout.in_channel_order!='outer' or module.layout.out_channel_order!='outer'):
+            raise ValueError('Target IO Parent features differ from native codec coordinates')
+        return dict(fine=fine,phase=phase,retained=True,receipt=dict(format=RETAIN_FORMAT,
+            from_channels=channels,to_channels=channels,width=hidden,factor=module.features.factor,
+            bias='unchanged',spatial_halos='not-applicable',**({} if alignment is None else dict(alignment=alignment))))
     bridge=model.vae_latent_bridge.input.projection
     old,new=bridge.weight.shape[:2];hidden=model.config.dim
     if (new!=record['channels'] or type(fine) is not nn.Linear or fine.bias is not None or fine.weight.shape!=(hidden,old)
@@ -61,8 +71,10 @@ def apply(model,plan):
 def read(record,source,target,topology):
     from core.models.components.parent_grid import ParentGrid
     fields={'format','from_channels','to_channels','width','factor','bias','spatial_halos'}
-    if (not isinstance(record,dict) or set(record) not in (fields,fields|{'alignment'}) or record.get('format')!=FORMAT
-            or record.get('bias')!='phase-carrier' or record.get('spatial_halos')!='discarded'
+    if (not isinstance(record,dict) or set(record) not in (fields,fields|{'alignment'}) or record.get('format') not in (FORMAT,RETAIN_FORMAT)
+            or record.get('bias')!=('unchanged' if record.get('format')==RETAIN_FORMAT else 'phase-carrier')
+            or record.get('spatial_halos')!=('not-applicable' if record.get('format')==RETAIN_FORMAT else 'discarded')
+            or record.get('format')==RETAIN_FORMAT and record.get('from_channels')!=record.get('to_channels')
             or any(type(record.get(k)) is not int or record[k]<1 for k in ('from_channels','to_channels','width','factor'))
             or record['from_channels']*4!=source['latent_channels'] or record['to_channels']*4!=target['latent_channels']
             or record['width']!=source['dim'] or not topology or not topology.get('parent_grid')

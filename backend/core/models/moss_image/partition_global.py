@@ -30,18 +30,21 @@ def validate(config,method):
 
 
 class MossPartitionGlobalAdapter(nn.Module):
-    def __init__(self,channels,hidden,rank,tokens,*,dtype=torch.float32,channel_io=None,channel_noise=False):
+    def __init__(self,channels,hidden,rank,tokens,*,dtype=torch.float32,channel_io=None,channel_noise=False,projection_bias=False):
         super().__init__()
         if any(type(v) is not int or v<1 for v in (channels,hidden,rank,tokens)) or rank>512 or tokens>256:
             raise ValueError('Invalid MOSS global-summary geometry')
         self.channels,self.hidden,self.rank,self.tokens=channels,hidden,rank,tokens
         if channel_io not in (None,'target_channels_v1') or type(channel_noise) is not bool or channel_noise and channel_io is None or channel_io and channels%4:
             raise ValueError('Invalid MOSS target-channel summary layout')
+        if type(projection_bias) is not bool or projection_bias and channel_io is not None:
+            raise ValueError('Global-summary projection bias requires plain IO')
+        self.projection_bias=projection_bias
         self.channel_io,self.channel_noise=channel_io,channel_noise
         self.master_dtype=dtype
-        self.key=nn.Linear(channels+2,rank,bias=False,dtype=dtype)
-        self.value=nn.Linear(channels+2,rank,bias=False,dtype=dtype)
-        self.query=nn.Linear(channels+2,rank,bias=False,dtype=dtype)
+        self.key=nn.Linear(channels+2,rank,bias=projection_bias,dtype=dtype)
+        self.value=nn.Linear(channels+2,rank,bias=projection_bias,dtype=dtype)
+        self.query=nn.Linear(channels+2,rank,bias=projection_bias,dtype=dtype)
         self.summary_queries=nn.Parameter(torch.randn(tokens,rank,dtype=dtype)/rank**.5)
         self.out=nn.Linear(rank,hidden,bias=False,dtype=dtype)
         nn.init.zeros_(self.out.weight)
@@ -60,6 +63,7 @@ class MossPartitionGlobalAdapter(nn.Module):
         value=dict(format='moss-packed-global-v1',channels=self.channels,hidden=self.hidden,rank=self.rank,tokens=self.tokens,
             positions='normalized-full-packed-canvas',application='all-native-forwards')
         if self.channel_io is not None:value.update(channel_io=self.channel_io,channel_noise=self.channel_noise)
+        if self.projection_bias:value['projection_bias']=True
         return value
 
     def features(self,latents):
@@ -78,32 +82,39 @@ class MossPartitionGlobalAdapter(nn.Module):
         if not isinstance(box,PartitionBox) or not 0<=box.top<box.bottom<=height or not 0<=box.left<box.right<=width:
             raise ValueError('MOSS global-summary box lies outside its full packed canvas')
         full=grid.flatten(1,2).to(self.key.weight.dtype)
-        projected=[self.key(full),self.value(full)]
         if self.channel_io is None:
+            projected=[self.key(full),self.value(full)]
             local=grid[:,box.top:box.bottom,box.left:box.right].flatten(1,2).to(self.query.weight.dtype)
             return self.out(global_summary_attention(self.summary_queries,projected[0],projected[1],self.query(local)))
-        projected.append(self.query(full))
-        if self.channel_io is not None:
-            from core.models.components.vae_registry import _unpack_2x2
-            from torch.nn import functional as F
-            if sigma is None:raise ValueError('MOSS target-channel summaries require the actual diffusion timestep')
-            fraction=torch.as_tensor(sigma,device=latents.device,dtype=torch.float32).reshape(-1,1,1,1)
-            if fraction.shape[0] not in (1,len(latents)) or not torch.isfinite(fraction).all() or torch.any((fraction<0)|(fraction>1)):
-                raise ValueError('Invalid MOSS summary diffusion timestep')
-            raw=_unpack_2x2(latents)
-            if self.channel_noise and (noise_estimate is None or noise_estimate.shape!=raw.shape):
-                raise ValueError('MOSS target-channel summaries require a full-canvas noise estimate')
-            for i in range(3):
-                extra=F.conv2d(raw.to(self.input_halo),self.input_halo[i],stride=2,padding=1)
-                extra=extra+(1-fraction)*self.input_bias[i][None,:,None,None]
-                if self.channel_noise:extra=extra+fraction*F.conv2d(noise_estimate.to(self.input_noise),self.input_noise[i],stride=2,padding=1)
-                projected[i]=projected[i]+extra.flatten(2).transpose(1,2).to(projected[i])
+        projected=self.channel_projected(latents,sigma=sigma,noise_estimate=noise_estimate,_full=full)
         query=projected[2].reshape(len(latents),height,width,self.rank)[:,box.top:box.bottom,box.left:box.right].flatten(1,2)
         return self.out(global_summary_attention(self.summary_queries,projected[0],projected[1],query))
 
 
+    def channel_projected(self,latents,*,sigma,noise_estimate=None,_full=None):
+        if self.channel_io is None:raise ValueError('Corrected summary projections require target-channel IO')
+        full=_full
+        if full is None:full=self.features(latents).flatten(1,2).to(self.key.weight.dtype)
+        projected=[self.key(full),self.value(full),self.query(full)]
+        from core.models.components.vae_registry import _unpack_2x2
+        from torch.nn import functional as F
+        if sigma is None:raise ValueError('MOSS target-channel summaries require the actual diffusion timestep')
+        fraction=torch.as_tensor(sigma,device=latents.device,dtype=torch.float32).reshape(-1,1,1,1)
+        if fraction.shape[0] not in (1,len(latents)) or not torch.isfinite(fraction).all() or torch.any((fraction<0)|(fraction>1)):
+            raise ValueError('Invalid MOSS summary diffusion timestep')
+        raw=_unpack_2x2(latents)
+        if self.channel_noise and (noise_estimate is None or noise_estimate.shape!=raw.shape):
+            raise ValueError('MOSS target-channel summaries require a full-canvas noise estimate')
+        for i in range(3):
+            extra=F.conv2d(raw.to(self.input_halo),self.input_halo[i],stride=2,padding=1)
+            extra=extra+(1-fraction)*self.input_bias[i][None,:,None,None]
+            if self.channel_noise:extra=extra+fraction*F.conv2d(noise_estimate.to(self.input_noise),self.input_noise[i],stride=2,padding=1)
+            projected[i]=projected[i]+extra.flatten(2).transpose(1,2).to(projected[i])
+        return projected
+
+
 def channel_options(record):
-    return dict(channel_io=record.get('channel_io'),channel_noise=record.get('channel_noise',False))
+    return dict(channel_io=record.get('channel_io'),channel_noise=record.get('channel_noise',False),projection_bias=record.get('projection_bias',False))
 
 
 def declaration(metadata,config):
@@ -134,6 +145,7 @@ def validate_loaded(model):
                 or pair.declaration['new_channels']*4!=adapter.channels or hasattr(pair,'input_noise')!=adapter.channel_noise):
             raise ValueError('MOSS target-channel summary layout disagrees with its saved codec')
     if adapter is not None and (any(type(getattr(adapter,name)) is not nn.Linear for name in ('key','value','query','out'))
+            or any((getattr(adapter,name).bias is not None)!=adapter.projection_bias for name in ('key','value','query'))
             or any(p.dtype!=torch.float32 or not torch.isfinite(p).all() for p in adapter.parameters())):
         raise ValueError('MOSS global-summary weights require finite FP32 dense parameters')
 
@@ -170,7 +182,7 @@ def resize_input(model,channels):
             weights[name]=target
         else:weights[name]=value.detach().clone()
     with torch.device('meta'):
-        replacement=MossPartitionGlobalAdapter(channels,previous.hidden,previous.rank,previous.tokens)
+        replacement=MossPartitionGlobalAdapter(channels,previous.hidden,previous.rank,previous.tokens,projection_bias=previous.projection_bias)
     replacement.load_state_dict(weights,strict=True,assign=True)
     for name,parameter in replacement.named_parameters():parameter.requires_grad_(dict(previous.named_parameters())[name].requires_grad)
     model.add_module(NAME,replacement.train(previous.training))

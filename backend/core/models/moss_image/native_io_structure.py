@@ -41,7 +41,7 @@ def prepare(model,record):
     receipt=None if old is None and module is None else dict(format=FORMAT,source_config=source,target_config=target,
         source_topology=old,target_topology=new,source_refiner=manifest,target_refiner=next_manifest,weights='unchanged')
     if parent is not None:
-        receipt.update(parent_io=parent['receipt'],weights='hidden-unchanged-parent-folded')
+        receipt.update(parent_io=parent['receipt'],weights='unchanged-parent-retained' if parent.get('retained') else 'hidden-unchanged-parent-folded')
     if receipt is not None:read(receipt)
     return dict(topology=new,refiner=next_spec,manifest=next_manifest,parent=parent,receipt=receipt)
 
@@ -85,7 +85,9 @@ def restore(model,state):
 def read(record):
     from core.models.components.local_refiner import METADATA_KEY,read_manifest,RefinerSpec,expected_shapes,make_manifest,manifest_entry,canonical_digest
     keys={'format','source_config','target_config','source_topology','target_topology','source_refiner','target_refiner','weights'}
-    if not isinstance(record,dict) or set(record) not in (keys,keys|{'parent_io'}) or record['format']!=FORMAT or record['weights']!=('hidden-unchanged-parent-folded' if 'parent_io' in record else 'unchanged'):
+    from .native_io_parent import RETAIN_FORMAT
+    expected_weights=('unchanged-parent-retained' if isinstance(record,dict) and isinstance(record.get('parent_io'),dict) and record['parent_io'].get('format')==RETAIN_FORMAT else 'hidden-unchanged-parent-folded')
+    if not isinstance(record,dict) or set(record) not in (keys,keys|{'parent_io'}) or record['format']!=FORMAT or record['weights']!=(expected_weights if 'parent_io' in record else 'unchanged'):
         raise ValueError('Invalid native IO structure receipt')
     if any(not isinstance(record[key],dict) for key in ('source_config','target_config')):
         raise ValueError('Invalid native IO structure config')

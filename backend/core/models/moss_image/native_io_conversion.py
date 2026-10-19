@@ -7,6 +7,7 @@ from api.param_defaults import MOSS_NATIVE_IO_DEFAULTS
 CHANGED = ('video_embedder.', 'final_linear_video.', 'vae_latent_bridge.',
            'moss_partition_global_adapter.key.', 'moss_partition_global_adapter.value.',
            'moss_partition_global_adapter.query.',
+           'moss_partition_global_adapter.input_halo', 'moss_partition_global_adapter.input_bias', 'moss_partition_global_adapter.input_noise',
            'parent_token_io.features.fine_input.', 'parent_token_io.features.phase')
 
 
@@ -22,7 +23,9 @@ def convert(model, *, validate_only=False):
     pair = getattr(model, 'vae_latent_bridge', None)
     if pair is None or native_codec_io.declaration(model) is not None:
         raise ValueError('Native MOSS IO migration requires a legacy spatial bridge')
-    if not hasattr(pair, 'input') or not hasattr(pair, 'output') or not pair.ready:
+    from .target_channel_io import MossTargetChannelIO
+    target=isinstance(pair,MossTargetChannelIO)
+    if (not target and (not hasattr(pair,'input') or not hasattr(pair,'output'))) or not pair.ready:
         raise ValueError('Native MOSS IO migration requires calibrated legacy coefficients')
     if (model.training or any(p.grad is not None for p in model.parameters())
             or getattr(model, '_layer_offload_conductor', None) is not None
@@ -37,33 +40,41 @@ def convert(model, *, validate_only=False):
     incoming, outgoing = model.video_embedder, model.final_linear_video
     if type(incoming) is not nn.Linear or type(outgoing) is not nn.Linear:
         raise ValueError('Native MOSS IO migration requires materialized floating patch projections')
-    a, b = pair.input.projection, pair.output.projection
-    width, channels = a.weight.shape[:2]
-    hidden = model.config.dim
-    if (incoming.weight.shape != (hidden, width*4) or outgoing.weight.shape != (width*4, hidden)
-            or incoming.bias is None or outgoing.bias is not None
-            or b.weight.shape != (channels, width, 3, 3)
-            or channels != record['channels'] or model.config.latent_channels != width*4):
-        raise ValueError('Native MOSS IO migration source projections disagree with its codec')
-    e, head = incoming.weight.detach().double(), outgoing.weight.detach().double()
-    ac = a.weight.detach().to(e)[:, :, 1, 1]
-    bc = b.weight.detach().to(head)[:, :, 1, 1]
-    # MOSS packs channel before phase on both sides; Anima's output order differs.
-    ein = torch.einsum('dcp,cn->dnp', e.reshape(hidden, width, 4), ac).flatten(1)
-    bias = incoming.bias.double() + torch.einsum('dcp,c->d', e.reshape(hidden, width, 4), a.bias.to(e))
-    readout = torch.einsum('oc,cpd->opd', bc, head.reshape(width, 4, hidden)).flatten(0, 1)
-    summary = getattr(model, 'moss_partition_global_adapter', None)
-    projections = {}
-    if summary is not None:
-        if summary.channel_io is not None or summary.channels != width*4:
-            raise ValueError('Native MOSS IO migration requires legacy global-summary projections')
-        for name in ('key', 'value', 'query'):
-            old = getattr(summary, name)
-            if type(old) is not nn.Linear or old.bias is not None or old.in_features != width*4+2:
-                raise ValueError('Native MOSS IO migration found incompatible global-summary IO')
-            values = old.weight.detach().double()
-            folded = torch.einsum('rcp,cn->rnp', values[:, :-2].reshape(summary.rank, width, 4), ac.to(values))
-            projections[name] = (old, torch.cat((folded.flatten(1), values[:, -2:]), 1))
+    target_plan=None
+    if target:
+        from .native_io_target import prepare as prepare_target
+        target_plan=prepare_target(model,record)
+        width,channels=target_plan['width'],target_plan['channels']
+        ein,bias,readout=target_plan['input'],target_plan['bias'],target_plan['output']
+        summary=getattr(model,'moss_partition_global_adapter',None);projections={}
+    else:
+        a, b = pair.input.projection, pair.output.projection
+        width, channels = a.weight.shape[:2]
+        hidden = model.config.dim
+        if (incoming.weight.shape != (hidden, width*4) or outgoing.weight.shape != (width*4, hidden)
+                or incoming.bias is None or outgoing.bias is not None
+                or b.weight.shape != (channels, width, 3, 3)
+                or channels != record['channels'] or model.config.latent_channels != width*4):
+            raise ValueError('Native MOSS IO migration source projections disagree with its codec')
+        e, head = incoming.weight.detach().double(), outgoing.weight.detach().double()
+        ac = a.weight.detach().to(e)[:, :, 1, 1]
+        bc = b.weight.detach().to(head)[:, :, 1, 1]
+        # MOSS packs channel before phase on both sides; Anima's output order differs.
+        ein = torch.einsum('dcp,cn->dnp', e.reshape(hidden, width, 4), ac).flatten(1)
+        bias = incoming.bias.double() + torch.einsum('dcp,c->d', e.reshape(hidden, width, 4), a.bias.to(e))
+        readout = torch.einsum('oc,cpd->opd', bc, head.reshape(width, 4, hidden)).flatten(0, 1)
+        summary = getattr(model, 'moss_partition_global_adapter', None)
+        projections = {}
+        if summary is not None:
+            if summary.channel_io is not None or summary.channels != width*4:
+                raise ValueError('Native MOSS IO migration requires legacy global-summary projections')
+            for name in ('key', 'value', 'query'):
+                old = getattr(summary, name)
+                if type(old) is not nn.Linear or old.bias is not None or old.in_features != width*4+2:
+                    raise ValueError('Native MOSS IO migration found incompatible global-summary IO')
+                values = old.weight.detach().double()
+                folded = torch.einsum('rcp,cn->rnp', values[:, :-2].reshape(summary.rank, width, 4), ac.to(values))
+                projections[name] = (old, torch.cat((folded.flatten(1), values[:, -2:]), 1))
     tensors = [ein, bias, readout, *(value for _, value in projections.values())]
     if any(not torch.isfinite(value).all() for value in tensors):
         raise ValueError('Native MOSS IO migration produced nonfinite coefficients')
@@ -88,6 +99,8 @@ def convert(model, *, validate_only=False):
         for name, layer in replacements.items():
             setattr(summary, name, layer)
         summary.channels = channels*4
+    if target_plan is not None and target_plan['summary'] is not None:
+        model.moss_partition_global_adapter=target_plan['summary']
     del model.vae_latent_bridge
     model.__dict__.pop('_moss_codec_artifact_identity', None)
     native_codec_io.install(model, record)
@@ -95,7 +108,7 @@ def convert(model, *, validate_only=False):
     after = dict(model.named_parameters())
     if any(after.get(name) is not value for name, value in before.items() if not changed_parameter(name)):
         raise RuntimeError('Native MOSS IO migration changed a shared parameter')
-    return dict(**({} if structure['receipt'] is None else dict(structure=structure['receipt'])),version=1, initialization='central-seed-approximate', from_channels=width,
+    return dict(**({} if not target else dict(source_channel_io='target_channels_v1')),**({} if structure['receipt'] is None else dict(structure=structure['receipt'])),version=1, initialization='central-seed-approximate', from_channels=width,
         to_channels=channels, output_bias='discarded', spatial_halos='discarded', noise_R='discarded',
         shared_parameters=sorted(name for name in after if not changed_parameter(name)),
         fresh_parameters=sorted(name for name in after if changed_parameter(name)),
@@ -233,6 +246,9 @@ def migration_summary(metadata):
         raise ValueError('Invalid native IO migration receipt')
     summary=dict(version=1,initialization=record['initialization'],source_checkpoint=Path(record['source']).name,
         from_channels=record['from_channels'],to_channels=record['to_channels'],optimizer=record['optimizer'])
+    if 'source_channel_io' in record:
+        if record['source_channel_io']!='target_channels_v1':raise ValueError('Invalid source channel IO receipt')
+        summary['source_channel_io']=record['source_channel_io']
     if 'structure' in record:
         from .native_io_structure import read
         summary['structure']=read(record['structure'])

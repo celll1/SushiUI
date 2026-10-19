@@ -3831,6 +3831,18 @@ agree. The conversion receipt retains source/target scale and token-stride
 geometry and reload binds the target scale. Actual codec factors2/16, bundled/
 locator restore without the old VAE, calibrated Hybrid/refiner conversion,
 selected Full/LoRA/ReLoRA/Control/LyCORIS continuation and generation are CPU
-verified. Reversible source-grid transport, folded target IO and exact
-cross-codec source-run continuation remain pending. See
+verified. Target-channel sources are covered in the next follow-up. Reversible source-grid
+transport and exact cross-codec source-run continuation remain pending. See
 `docs/audits/MOSS_IMAGE_NATIVE_IO_HIDDEN_GRID_2026_10.md`.
+
+
+MOSS auto/target `target_channels_v1` checkpoints now support the existing plain
+codec conversion job. Learned central input-halo and clean-bias coefficients
+fold into patch projections; Parent fine/phase values stay in target coordinates.
+Corrected global summaries become plain FP32 biased K/V/Q projections, with
+backward-compatible metadata and complete teacher calibration/rollback. IO-owner
+moments reset in optional seeds; unchanged trunk/refiner/summary-output states
+may initialize a new run. Actual codec restore, selected Full/LoRA/ReLoRA/Control/
+LyCORIS continuation, retired-R/refiner history and INT8 ConvRot artifact/CPU
+runtime are verified. Quality and other products remain bounded. See
+`docs/audits/MOSS_IMAGE_NATIVE_IO_TARGET_CHANNEL_2026_10.md`.

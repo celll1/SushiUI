@@ -117,7 +117,7 @@ def _source(root,run_name,checkpoint):
     declaration=read_declaration(metadata)
     topology=read_checkpoint_metadata(metadata)
     from core.models.components.latent_adapter import uses_exposure_noise
-    if (metadata.get('model_type')!='moss_image' or not declaration or declaration.get('channel_io')
+    if (metadata.get('model_type')!='moss_image' or not declaration or declaration.get('channel_io') not in (None,'target_channels_v1')
             or declaration.get('grid_transport') or uses_exposure_noise(declaration)
             or any(key in metadata for key in ('moss_fp8_full','moss_schedule_free_artifact','component.vae.native_io'))):
         raise ValueError('Native IO migration requires a calibrated legacy MOSS bridge on the target native grid')

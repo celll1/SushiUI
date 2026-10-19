@@ -7445,7 +7445,7 @@ paths:
       summary: Convert a stopped MOSS Full checkpoint to plain native codec IO
       description: |
         Experimental approximate conversion in an isolated CPU venv subprocess.
-        Requires a completed calibrated legacy bridge on the native target
+        Requires a completed calibrated spatial or target-channel bridge on the native target
         grid. Source files and optimizer remain intact; the output starts a new run
         with fresh optimizer state by default. Explicit shared AdamW/Adafactor
         moment export is available through optimizer_state. Optional manifest
@@ -7459,7 +7459,11 @@ paths:
         phase-aware readout with a larger CPU regression matrix. Preserve-N/D
         hidden grids are supported when their physical strides match the saved
         Parent topology and target codec. Mismatches refuse before worker launch.
-        Reversible source-grid transport and folded target IO sources are refused. Refiner resize history
+        Target-channel sources fold their learned central input halo and clean bias;
+        Parent fine features retain their target coordinates and corrected global
+        summaries become plain biased projections. Spatial halos/noise corrections
+        are discarded by approximate conversion. Reversible source-grid transport
+        remains refused. Refiner resize history
         is retained in the migration receipt; calibration fits the base prediction
         before the preserved refiner to avoid applying its correction twice. Quality acceptance is not established by fitting.
       parameters:

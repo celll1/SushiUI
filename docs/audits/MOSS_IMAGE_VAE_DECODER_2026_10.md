@@ -3,6 +3,10 @@
 2026-10-19, dedicated `codex/moss-image` branch. CPU only; no server lifecycle
 operations, CUDA initialization or deployed-weight writes.
 
+The RGB-only boundary recorded below was extended by the
+[single-frame/RGBA follow-up](MOSS_IMAGE_VAE_FRAME_2026_10.md). This document
+retains the original acceptance scope and receipts.
+
 ## Implemented boundary
 
 The existing standalone VAE trainer now resolves MOSS-owned codecs without

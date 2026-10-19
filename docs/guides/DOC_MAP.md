@@ -312,3 +312,6 @@ and must not be referenced as current contracts.
 
 
 - [MOSS standalone VAE training](../audits/MOSS_IMAGE_VAE_DECODER_2026_10.md): raw model codec resolution, public config gates, CPU decoder/encoder scopes, official codec update and export boundaries.
+
+
+- [MOSS single-frame/RGBA VAE training](../audits/MOSS_IMAGE_VAE_FRAME_2026_10.md): Qwen/Qwen2.1 raw frame IO, alpha supervision, KL normalization, spatial alignment and CPU acceptance.

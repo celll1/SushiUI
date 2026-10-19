@@ -507,6 +507,9 @@ class VaeLossBank(torch.nn.Module):
         # would otherwise quantise visibly in the logged metrics.
         recon32 = recon.float()
         target32 = target.float()
+        if recon32.shape != target32.shape or recon32.ndim != 4 or recon32.shape[1] not in (3,4):
+            raise ValueError("VAE reconstruction and target must have matching BCHW RGB/RGBA shapes")
+        rgb_recon, rgb_target = recon32[:, :3], target32[:, :3]
 
         if self.mse_weight > 0:
             mse = F.mse_loss(recon32, target32)
@@ -518,11 +521,11 @@ class VaeLossBank(torch.nn.Module):
             total = total + self.l1_weight * l1
         if self.lpips_model is not None:
             # lpips.LPIPS expects [-1,1] inputs, which is our native range.
-            lp = self.lpips_model(recon32, target32).mean()
+            lp = self.lpips_model(rgb_recon, rgb_target).mean()
             parts["lpips"] = float(lp.detach())
             total = total + self.lpips_weight * lp
         if self.ycbcr_dc_weight > 0:
-            dc = self._ycbcr_dc(recon32, target32)
+            dc = self._ycbcr_dc(rgb_recon, rgb_target)
             parts["ycbcr_dc"] = float(dc.detach())
             total = total + self.ycbcr_dc_weight * dc
         if self.pattern_loss is not None:
@@ -530,7 +533,7 @@ class VaeLossBank(torch.nn.Module):
             parts["pattern"] = float(pat.detach())
             total = total + self.pattern_weight * pat
         if self.invented_loss is not None:
-            inv, cov = self.invented_loss(recon32, target32)
+            inv, cov = self.invented_loss(rgb_recon, rgb_target)
             # Unweighted, in (8-bit levels)^2 — but Weber- and channel-weighted
             # inside the term, so sqrt() of it is a RELATIVE TREND INDICATOR and
             # NOT a level readable against the 1/255 bar (it under-reads true
@@ -549,26 +552,14 @@ class VaeLossBank(torch.nn.Module):
                     "trainable) but no posterior was passed to forward(); the KL "
                     "term cannot be computed."
                 )
-            # DiagonalGaussianDistribution.kl() sums over the latent dims and
-            # returns one value per batch item, matching the LDM formulation
-            # (0.5 * sum(mean^2 + var - 1 - logvar)). That is the literature's
-            # magnitude, and it is what gets LOGGED.
-            kl_raw = posterior.kl().float().mean()
-            #
-            # ...but it must NOT be weighted as-is. LDM's contperceptual.py pairs
-            # kl_weight with a reconstruction term that is SUMMED over C*H*W per
-            # image (`nll_loss = torch.sum(nll) / nll.shape[0]`), whereas every
-            # reconstruction term above is MEAN-reduced over B*C*H*W. The two
-            # conventions differ by exactly C*H*W (~786k at 512px), so applying
-            # LDM's 1e-6 to a per-element recon would make the KL ~15x the MSE
-            # (measured on this install's SDXL VAE at 512px: 0.519 vs 0.034) —
-            # a run that is 90% "pull the posterior to N(0,I)" and only 10%
-            # reconstruction, and whose balance would additionally shift 4x
-            # between 256 and 512px.
-            #
-            # Dividing by the per-image element count puts the KL in the same
-            # reduction as the reconstruction terms. After it, kl_weight=1e-6 IS
-            # the LDM value in the LDM sense, and it is resolution-invariant.
+            kl_values = posterior.kl().float()
+            # Qwen's 5-D posterior reduces three axes, leaving latent width.
+            if getattr(posterior, "mean", None) is not None and posterior.mean.ndim == 5:
+                kl_raw = kl_values.reshape(target32.shape[0], -1).sum(1).mean()
+            else:
+                kl_raw = kl_values.mean()
+            # LDM sums pixel reconstruction while this bank averages it; divide
+            # KL by C*H*W to preserve the configured LDM weight across resolutions.
             elements_per_image = int(target32.shape[1] * target32.shape[2]
                                      * target32.shape[3])
             kl = kl_raw / max(elements_per_image, 1)

@@ -25,7 +25,8 @@ def load_training_vae(path):
         resolved=resolve_vae_source('file:'+str(source),arch='moss_image',download=False,require_backbone=False)
         module=None
     facts=resolved.facts()
-    if resolved.ndim!=4 or facts['pixel_channels']!=3 or facts['output_channels']!=3:
-        raise ValueError('MOSS standalone VAE training requires a 2D RGB codec; video/RGBA supervision is not connected')
+    from core.training.vae.image_contract import validate_contract
+    validate_contract(name=resolved.vae_class,ndim=resolved.ndim,
+        channels=facts['pixel_channels'],output_channels=facts['output_channels'])
     if module is None:module=resolved.load_module(torch_dtype=torch.float32)
     return module,dict(format='moss_model',model_path=str(path),**facts)

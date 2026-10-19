@@ -22,7 +22,7 @@ that is *not* a drop-in replacement — see
 | `backend/core/training/vae/vae_trainer.py` | `VaeTrainer` — load, freeze, train loop, EMA, checkpoints, validation, export. |
 | `backend/core/training/vae/vae_config.py` | `resolve_vae_training_config` + the refusal gate. |
 | `backend/core/training/vae/vae_losses.py` | `VaeLossBank`, `PatternLoss`, `psnr`, `blockiness`. |
-| `backend/core/training/vae/vae_dataset.py` | Raw-pixel dataset (random square crop to `resolution`, `[-1,1]`, `[B,3,H,W]`) + the [crop scale policy](#crop-scale-policy-which-pixels-the-decoder-sees). |
+| `backend/core/training/vae/vae_dataset.py` | Raw-pixel dataset (random square crop to `resolution`, `[-1,1]`, `[B,C,H,W]` (RGB/RGBA)) + the [crop scale policy](#crop-scale-policy-which-pixels-the-decoder-sees). |
 | `backend/core/training/train_runner.py` | The `network_type == 'vae_decoder'` branch that dispatches to it. |
 | `backend/core/training/training_config.py` | `TrainingConfigGenerator.generate_vae_config` — request dict to YAML. |
 | `backend/api/param_defaults.py` | `VAE_TRAINING_DEFAULTS` (47 keys, the SSOT). |
@@ -59,9 +59,31 @@ invalid create/update requests return 400 before training. FLUX.2 cannot export
 bare LDM weights; that request fails before updates. Diffusers directory exports
 retain class/config and BN state. A decoder export can override a native MOSS
 Base/SFT VAE. A saved Full artifact's hash-bound codec cannot be replaced by an
-arbitrary override; rebinding requires the explicit artifact workflow. RGB 2-D
-codec training is supported; video/RGBA codecs require different supervision.
-See [CPU acceptance](../audits/MOSS_IMAGE_VAE_DECODER_2026_10.md).
+arbitrary override; rebinding requires the explicit artifact workflow.
+See [base CPU acceptance](../audits/MOSS_IMAGE_VAE_DECODER_2026_10.md).
+
+### Single-frame Qwen and alpha supervision
+
+Raw 2-D RGB/RGBA and `AutoencoderKLQwenImage` / `AutoencoderKLQwenImage21`
+static-image codecs are supported. Qwen receives exactly one frame; encode or
+decode returning more frames is refused. This is not video-sequence training.
+Explicit raw Qwen directories and MOSS-owned declared codecs use the actual
+class, including Ming's RGBA variant. Other model-owned extraction paths retain
+their existing restrictions.
+
+Channels come from the codec config, without a new API option. RGBA PNG alpha
+is preserved through crop/resize/validation and normalized to [-1,1]; RGB images
+provide opaque alpha. MSE, L1 and pattern loss include alpha. LPIPS, YCbCr and
+invented-HF terms use RGB only. A positive MSE or L1 weight is required for RGBA.
+Validation PSNR/blockiness include all active channels. Encoder training keeps
+the double gate and decoder requirement. Qwen's 5-D posterior KL sums all
+latent elements per image before pixel-count normalization. Training and
+validation dimensions must be divisible by the loaded codec's spatial scale.
+
+Diffusers exports retain the raw class/state and record the image contract in
+`base_vae.image_contract`; no extra frame wrapper enters the state dict. Both
+Qwen classes use their native output normalization module for `conv_out` scope.
+See [single-frame/alpha acceptance](../audits/MOSS_IMAGE_VAE_FRAME_2026_10.md).
 
 ## Running one
 

@@ -257,7 +257,12 @@ class VaeTrainer:
             import diffusers
             vae_cls = getattr(diffusers, cls_name, AutoencoderKL)
             print(f"{self.log_prefix} Loading {cls_name} from {cfg_dir} (fp32 master)")
-            vae = vae_cls.from_pretrained(cfg_dir, torch_dtype=torch.float32)
+            if cls_name in {"AutoencoderKLQwenImage", "AutoencoderKLQwenImage21"}:
+                from core.models.common.vae_source import resolve_vae_source
+                resolved = resolve_vae_source("file:" + cfg_dir, download=False, require_backbone=False)
+                vae = resolved.load_module(torch_dtype=torch.float32)
+            else:
+                vae = vae_cls.from_pretrained(cfg_dir, torch_dtype=torch.float32)
             identity = {"format": "diffusers_dir", "path": cfg_dir, "class": cls_name}
         elif os.path.isfile(path):
             print(f"{self.log_prefix} Loading AutoencoderKL from single file {path} "
@@ -279,12 +284,23 @@ class VaeTrainer:
         if self.cfg["export_bare_ldm"] and type(vae).__name__ != "AutoencoderKL":
             raise VaeConfigError("Bare LDM export requires AutoencoderKL; use the Diffusers directory export for this codec")
 
+        from .image_contract import module_contract
+        self._image_contract = module_contract(vae)
+        if self._image_contract["pixel_channels"] == 4 and not (
+                float(self.cfg["mse_weight"]) > 0 or float(self.cfg["l1_weight"]) > 0):
+            raise VaeConfigError("RGBA VAE training requires MSE or L1 to supervise alpha")
+        scale = self._image_contract["spatial_scale"]
+        for key in ("resolution", "validation_resolution"):
+            if int(self.cfg[key]) % scale:
+                raise VaeConfigError(f"{key} must be divisible by this codec's spatial scale {scale}")
+        identity["image_contract"] = dict(self._image_contract)
+
         vae.to(self.device, dtype=torch.float32)
         vae.requires_grad_(False)
         vae.eval()  # keeps any dropout/BN deterministic; grads still flow
         self.vae = vae
 
-        identity["latent_channels"] = int(getattr(vae.config, "latent_channels", -1))
+        identity["latent_channels"] = int(getattr(vae.config, "latent_channels", getattr(vae.config, "z_dim", -1)))
         identity["scaling_factor"] = float(getattr(vae.config, "scaling_factor", 1.0) or 1.0)
         identity["shift_factor"] = float(getattr(vae.config, "shift_factor", 0.0) or 0.0)
         self._base_vae_identity = identity
@@ -625,8 +641,9 @@ class VaeTrainer:
             targets.append(("decoder.mid_block", decoder.mid_block))
         elif blocks == "conv_out":
             targets.append(("decoder.conv_out", decoder.conv_out))
-            if getattr(decoder, "conv_norm_out", None) is not None:
-                targets.append(("decoder.conv_norm_out", decoder.conv_norm_out))
+            norm_name = "conv_norm_out" if getattr(decoder, "conv_norm_out", None) is not None else "norm_out"
+            if getattr(decoder, norm_name, None) is not None:
+                targets.append(("decoder." + norm_name, getattr(decoder, norm_name)))
         else:  # unreachable: validated in vae_config
             raise VaeConfigError(f"Unknown decoder_blocks={blocks!r}")
         return targets
@@ -653,8 +670,9 @@ class VaeTrainer:
             # The encoder's conv_out produces the posterior parameters, so this
             # is the encode-side analogue of touching only the final projection.
             targets.append(("encoder.conv_out", encoder.conv_out))
-            if getattr(encoder, "conv_norm_out", None) is not None:
-                targets.append(("encoder.conv_norm_out", encoder.conv_norm_out))
+            norm_name = "conv_norm_out" if getattr(encoder, "conv_norm_out", None) is not None else "norm_out"
+            if getattr(encoder, norm_name, None) is not None:
+                targets.append(("encoder." + norm_name, getattr(encoder, norm_name)))
             qc = getattr(self.vae, "quant_conv", None)
             if qc is not None:
                 targets.append(("quant_conv", qc))
@@ -836,7 +854,8 @@ class VaeTrainer:
         train_dataset = VaeRawImageDataset(
             train_items, self.cfg["resolution"], random_crop=True, seed=seed,
             scale_policy=self.cfg["crop_scale_policy"],
-            max_downscale=self.cfg["crop_scale_max_downscale"])
+            max_downscale=self.cfg["crop_scale_max_downscale"],
+            channels=self._image_contract["pixel_channels"])
         # Custom sampler instead of shuffle=True: it yields (index, visit) pairs
         # so that re-visiting an image in a later pass moves its crop window and
         # re-draws its 'mixed' scale. See VaeEpochCropSampler for why the counter
@@ -857,7 +876,8 @@ class VaeTrainer:
         try:
             self.val_batch = make_validation_batch(
                 val_items, self.cfg["validation_resolution"],
-                self.cfg["validation_num_images"])
+                self.cfg["validation_num_images"],
+                channels=self._image_contract["pixel_channels"])
             # The validation crop policy is PINNED to 'downscale' in
             # make_validation_batch and takes no parameter, so vae_val_psnr keeps
             # the same meaning whatever crop_scale_policy the run trains under.
@@ -1016,6 +1036,23 @@ class VaeTrainer:
             return torch.zeros(())
         return torch.norm(torch.stack([g.detach().norm(2) for g in grads]), 2)
 
+    def _encode_pixels(self, pixels):
+        contract = getattr(self, "_image_contract", {"ndim": 4})
+        if contract["ndim"] == 5:
+            pixels = pixels.unsqueeze(2)
+        posterior = self.vae.encode(pixels).latent_dist
+        if contract["ndim"] == 5 and (posterior.mean.ndim != 5 or posterior.mean.shape[2] != 1):
+            raise VaeConfigError("Single-image codec must encode exactly one latent frame")
+        return posterior
+
+    def _decode_pixels(self, latent):
+        pixels = self.vae.decode(latent).sample
+        if getattr(self, "_image_contract", {"ndim": 4})["ndim"] == 5:
+            if pixels.ndim != 5 or pixels.shape[2] != 1:
+                raise VaeConfigError("Single-image codec must decode exactly one image frame")
+            pixels = pixels[:, :, 0]
+        return pixels
+
     def _train_micro_step(self, batch: torch.Tensor, accum: int):
         pixels = batch.to(self.device, dtype=torch.float32, non_blocking=True)
 
@@ -1032,7 +1069,7 @@ class VaeTrainer:
                 # KL term only constrains a distribution that is actually being
                 # sampled, and a mode-only path would let the encoder shrink the
                 # variance for free.
-                posterior = self.vae.encode(pixels).latent_dist
+                posterior = self._encode_pixels(pixels)
                 latent = posterior.sample()
             else:
                 # Encoder is frozen: no_grad here is a genuine memory/compute
@@ -1041,8 +1078,8 @@ class VaeTrainer:
                 # gradients). The mode is used, deterministically, which is the
                 # decoder-only ft-MSE shape.
                 with torch.no_grad():
-                    latent = self.vae.encode(pixels).latent_dist.mode()
-            recon = self.vae.decode(latent).sample
+                    latent = self._encode_pixels(pixels).mode()
+            recon = self._decode_pixels(latent)
 
         loss, parts = self.loss_bank(recon, pixels, posterior)
 
@@ -1069,8 +1106,8 @@ class VaeTrainer:
             ctx = (torch.autocast(device_type="cuda", dtype=self.compute_dtype)
                    if use_autocast else _NullCtx())
             with ctx:
-                z = self.vae.encode(x).latent_dist.mode()
-                y = self.vae.decode(z).sample
+                z = self._encode_pixels(x).mode()
+                y = self._decode_pixels(z)
             psnrs.append(vae_losses.psnr(y, x))
             b = vae_losses.blockiness(y, x)
             if b == b:  # not NaN

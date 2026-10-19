@@ -7,7 +7,7 @@ encode->decode forward on raw pixels (a pre-encoded cache is HARD-REFUSED in
 The geometry/normalisation convention is the one from
 ``base_trainer.encode_image``'s preamble (base_trainer.py:4407-4508): shortest
 side scaled up if needed, crop to the target, then ``(rgb/255 - 0.5) * 2`` into
-a ``[3, H, W]`` float tensor in [-1, 1]. Those few lines are reproduced here
+a ``[C, H, W]`` float tensor in [-1, 1] (RGB by default, RGBA for an alpha codec). Those few lines are reproduced here
 rather than imported, because ``encode_image`` continues into a
 ``torch.no_grad()`` VAE forward (base_trainer.py:4545) — precisely the thing a
 VAE trainer must not inherit.
@@ -189,8 +189,9 @@ def load_image_tensor(
     rng: Optional[random.Random] = None,
     scale_policy: str = DEFAULT_CROP_SCALE_POLICY,
     max_downscale: float = 0.0,
+    channels: int = 3,
 ) -> torch.Tensor:
-    """Load one image as a ``[3, resolution, resolution]`` float32 tensor in [-1, 1].
+    """Load one RGB/RGBA image as a ``[C, resolution, resolution]`` tensor in [-1, 1].
 
     Aspect ratio is always preserved (nothing is squashed) and the crop is always
     square at ``resolution`` — randomly placed when ``random_crop`` is set
@@ -219,8 +220,9 @@ def load_image_tensor(
     combination rather than letting it be silently ignored.
     """
     rng = rng or random
+    if channels not in (3,4):raise ValueError('VAE image channels must be 3 or 4')
     with Image.open(path) as im:
-        image = flatten_to_rgb(im)
+        image = im.convert('RGBA') if channels==4 else flatten_to_rgb(im)
 
         w, h = image.size
         scale = resolve_crop_scale(
@@ -286,10 +288,12 @@ class VaeRawImageDataset(Dataset):
         seed: int = 0,
         scale_policy: str = DEFAULT_CROP_SCALE_POLICY,
         max_downscale: float = 0.0,
+        channels: int = 3,
     ):
         self.paths = [it["image_path"] for it in items if it.get("image_path")]
         if not self.paths:
             raise ValueError("VaeRawImageDataset: no items with an image_path")
+        self.channels = channels
         self.resolution = int(resolution)
         self.random_crop = bool(random_crop)
         self.seed = int(seed)
@@ -323,6 +327,7 @@ class VaeRawImageDataset(Dataset):
                     random_crop=self.random_crop, rng=rng,
                     scale_policy=self.scale_policy,
                     max_downscale=self.max_downscale,
+                    channels=self.channels,
                 )
             except Exception as e:
                 if path not in self._reported_failures:
@@ -401,6 +406,7 @@ def make_validation_batch(
     items: List[Dict],
     resolution: int,
     count: int,
+    *, channels: int = 3,
 ) -> torch.Tensor:
     """Deterministic held-out batch: the LAST ``count`` items, centre-cropped.
 
@@ -436,7 +442,7 @@ def make_validation_batch(
         try:
             tensors.append(load_image_tensor(
                 path, resolution, random_crop=False,
-                scale_policy="downscale", max_downscale=0.0))
+                scale_policy="downscale", max_downscale=0.0, channels=channels))
         except Exception as e:
             print(f"[VaeDataset] Validation image skipped {path}: "
                   f"{type(e).__name__}: {e}")

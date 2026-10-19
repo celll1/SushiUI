@@ -3888,3 +3888,12 @@ codecs without loading DiT/Qwen. Raw FLUX.2 latents are 32 channels at 1/8 H/W;
 encoder/BN, selected CPU decoder updates/continuation/export and the official
 64px decoder-output update are verified. Video/RGBA supervision and GPU/quality
 remain pending. See `docs/audits/MOSS_IMAGE_VAE_DECODER_2026_10.md`.
+
+
+MOSS standalone VAE follow-up (2026-10-19): saved Qwen/Qwen2.1 RGB/RGBA codecs
+now train single static images through their native one-frame axis. Source
+alpha is supervised by MSE/L1, RGB-specific losses exclude alpha, and 5-D KL
+includes all latent axes. Source resolution follows the active codec's spatial
+scale. Actual tiny codec updates/scopes, encoder gates, continuation, export,
+public API and pixel-loop EMA/validation are CPU verified. Full video sequences
+and physical GPU/quality remain pending. See `docs/audits/MOSS_IMAGE_VAE_FRAME_2026_10.md`.

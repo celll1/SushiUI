@@ -12,8 +12,8 @@ from moss_image_loader_test import saved_components
 
 
 def trainer(root, source, **options):
-    cfg=resolve_vae_training_config({'vae':dict(dtype='fp32',lpips_weight=0,pattern_weight=0,
-        l_invented_weight=0,ycbcr_dc_weight=0,num_workers=0,**options),
+    cfg=resolve_vae_training_config({'vae':dict(dict(dtype='fp32',lpips_weight=0,pattern_weight=0,
+        l_invented_weight=0,ycbcr_dc_weight=0,num_workers=0),**options),
         'train':dict(steps=4,lr=.001,optimizer='adamw')},base_model_path=str(source))
     owner=VaeTrainer(cfg,output_dir=str(root),run_name='codec')
     owner.load_base_vae();owner.select_trainable();owner.build_optimizer();owner.build_losses()
@@ -130,7 +130,7 @@ def test_saved_swapped_rgb_codec_is_the_training_target(tmp_path,monkeypatch,emb
             load_training_vae(source)
 
 
-def test_public_create_read_edit_and_worker_vae_config(tmp_path,monkeypatch):
+def test_public_create_read_edit_and_worker_vae_config(tmp_path,monkeypatch,model_path_override=None):
     import asyncio
     import httpx
     import yaml
@@ -141,7 +141,7 @@ def test_public_create_read_edit_and_worker_vae_config(tmp_path,monkeypatch):
     from database.models import DatasetBase,TrainingBase,Dataset,TrainingRun
     from core.training import training_utils
     from core.training.train_runner import _prepare_training_process_config
-    saved_components(tmp_path)
+    if model_path_override is None:saved_components(tmp_path)
     engine=create_engine('sqlite:///'+str(tmp_path/'test.db'),connect_args={'check_same_thread':False})
     DatasetBase.metadata.create_all(engine);TrainingBase.metadata.create_all(engine)
     factory=sessionmaker(bind=engine)
@@ -156,7 +156,7 @@ def test_public_create_read_edit_and_worker_vae_config(tmp_path,monkeypatch):
     async def request(verb,path,**kwargs):
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url='http://test') as client:
             return await client.request(verb,path,**kwargs)
-    body=dict(base_model_path=str(tmp_path/'base'),training_method='vae_decoder',dataset_configs=[{'dataset_id':1}],
+    body=dict(base_model_path=str(model_path_override or tmp_path/'base'),training_method='vae_decoder',dataset_configs=[{'dataset_id':1}],
         run_name='moss-codec',total_steps=2,epochs=None,
         vae_config=dict(vae_source='model',dtype='fp32',lpips_weight=0,num_workers=0))
     response=asyncio.run(request('POST','/api/v1/training/runs',json=body))
@@ -247,6 +247,6 @@ def test_declared_non_rgb_or_5d_codec_refused_before_loading(tmp_path,monkeypatc
     resolved=resolve_vae_source('file:'+str(tmp_path/'shared/vae'),download=False)
     source=tmp_path/'marker.safetensors';source.touch()
     monkeypatch.setattr('core.models.moss_image.vae_training.read_metadata',lambda path:{})
-    for unsupported in (replace(resolved,ndim=5),replace(resolved,config=dict(resolved.config,in_channels=4,out_channels=4))):
+    for unsupported in (replace(resolved,ndim=5),replace(resolved,config=dict(resolved.config,in_channels=2,out_channels=2))):
         monkeypatch.setattr('core.models.moss_image.vae_training.load_declared_latent_io',lambda *a,**kw:unsupported)
-        with pytest.raises(ValueError,match='2D RGB codec'):load_training_vae(source)
+        with pytest.raises(ValueError,match='VAE image training'):load_training_vae(source)

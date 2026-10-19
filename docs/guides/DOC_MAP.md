@@ -349,3 +349,5 @@ and must not be referenced as current contracts.
 - [MOSS frozen inherited Qwen in LoRA](../audits/MOSS_IMAGE_LORA_FROZEN_TEXT_2026_10.md): fixed conditioning ownership, payload-bound caches, self-contained adapter generation and seed-independent continuation.
 
 - [MOSS frozen Qwen through ReLoRA merges](../audits/MOSS_IMAGE_RELORA_FROZEN_TEXT_2026_10.md): independent text rank/alpha, unchanged conditioner caches, strict companions and cumulative initializer ownership.
+
+- [MOSS fixed-Qwen BF16 LoRA acceptance](../audits/MOSS_IMAGE_FROZEN_TEXT_BF16_2026_10.md): BF16 base with FP32/BF16 factors, exact generation/continuation, packed Qwen and public precision transport.

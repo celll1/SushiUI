@@ -4,6 +4,8 @@
 
 The historical ReLoRA refusal below is superseded by the
 [ReLoRA follow-up](MOSS_IMAGE_RELORA_FROZEN_TEXT_2026_10.md).
+The BF16 ordinary-LoRA acceptance boundary is extended by the
+[BF16 follow-up](MOSS_IMAGE_FROZEN_TEXT_BF16_2026_10.md).
 
 ## Delivered behavior
 

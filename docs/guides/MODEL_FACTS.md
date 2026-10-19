@@ -4024,3 +4024,17 @@ materialized joint/Parent sources, generation cleanup, fresh cumulative seeds
 and seed-independent AdamW/Adafactor optimizer/EMA/MNT2/GAS3 continuation are
 CPU verified. GPU and unlisted precision/offload combinations remain pending.
 See [audit](../audits/MOSS_IMAGE_RELORA_FROZEN_TEXT_2026_10.md).
+
+
+### MOSS fixed Qwen BF16 LoRA (2026-10-20)
+
+Ordinary LoRA fixed-Qwen initialization now has CPU acceptance for BF16 base
+and training precision with FP32 or BF16 factors and mixed_precision=false.
+LoRA/LoHa/LoKr/floating DoRA cover all four text modes; INT8 ConvRot DiT and
+packed Qwen combinations exclude DoRA and preserve codes/buffers. Native generation and optimizer/EMA/MNT2/GAS3
+continuation are bit-exact in the selected cases. Factor casting occurs once
+at new-run initialization; fixed payload/cache identity binds the selected dtype.
+Normal continuation refuses changed weight or factor precision before new body
+forwards. Public create/edit/YAML and the architecture preview dispatch are
+verified. ReLoRA retains its FP32 contract; this does not enable BF16 ReLoRA.
+See [audit](../audits/MOSS_IMAGE_FROZEN_TEXT_BF16_2026_10.md).

@@ -356,3 +356,4 @@ and must not be referenced as current contracts.
 - [MOSS configured native ReLoRA](../audits/MOSS_IMAGE_NATIVE_RELORA_2026_10.md): new native-grid structures, automatic topology resume, API/YAML method parity and validated MOSS hybrid form saves.
 
 - [MOSS native frozen-structure ReLoRA](../audits/MOSS_IMAGE_NATIVE_FROZEN_STRUCTURE_2026_10.md): fixed residual/gate/hybrid payloads during caption/Qwen-only training, CPU continuation and generation acceptance.
+- [MOSS Qwen-only native structures](../audits/MOSS_IMAGE_NATIVE_QWEN_STRUCTURE_2026_10.md): ordinary adapter payload retention, packed/BF16 continuation and fresh LoRA/ReLoRA initialization.

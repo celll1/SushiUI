@@ -4942,6 +4942,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               </div>
             )}
 
+            {isMossImageModel && trainingMethod === "lora" && (
+              <p className="mb-3 text-xs text-gray-400">
+                Qwen-only MOSS adapters retain configured native U-Net structure and fixed gate/hybrid weights. The DiT stays outside the optimizer. Native structural adapters require U-Net application during generation; gate/hybrid payloads require strength 1 and no step range.
+              </p>
+            )}
             {isMossImageModel && trainingMethod === "relora" && (
               <p className="mb-3 text-xs text-gray-400">
                 MOSS ReLoRA trains FP32 owned targets; packed targets require explicit materialization. Keep the merged-base resume companion and optimizer/state files to continue after a merge.

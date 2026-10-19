@@ -12,13 +12,13 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
     @property
     def carries_native_structure(self):
         spec=getattr(self.trainer.transformer,'_residual_unet_spec',None)
-        return bool(hasattr(self.trainer,'relora_merge_every') and getattr(self.trainer,'_moss_native_base',False)
+        return bool(getattr(self.trainer,'_moss_native_base',False)
             and spec is not None)
 
     @property
     def owns_hybrid_payload(self):
         if hasattr(self.trainer,'relora_merge_every'):return bool(self.trainer.train_unet or self.carries_native_structure)
-        return bool(self.trainer.train_unet or self.trainer.config.get('train_adapter') is True)
+        return bool(self.trainer.train_unet or self.trainer.config.get('train_adapter') is True or self.carries_native_structure)
     def apply_lora_to_unet(self,lora_layers):
         if (getattr(self.trainer.transformer,'_residual_unet_spec',None) or {}).get('parent_grid') and not hasattr(self.trainer,'_moss_parent_lora_base_digest'):
             from core.models.moss_image.relora import parent_source_digest

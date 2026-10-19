@@ -126,7 +126,10 @@ def preflight_training(config,*,method):
         source_metadata=read_metadata(str(entry))
         if config.get('moss_optimizer_warmstart_path',D['moss_optimizer_warmstart_path']):
             from core.models.components.native_codec_io import read as native_io_record
-            if native_io_record(source_metadata) is None:raise ValueError('Optimizer warmstart requires a plain native MOSS checkpoint')
+            from .clean_io_conversion import summary as clean_summary
+            clean=clean_summary(source_metadata)
+            if native_io_record(source_metadata) is None and (clean is None or 'optimizer_seed' not in clean):
+                raise ValueError('Optimizer warmstart requires a bound plain or clean MOSS checkpoint')
         preflight_source(config,source_metadata,shape)
     if decompose and not text_control and path and (config.get('train_unet',D['train_unet']) or config.get('train_adapter') is True):
         from .relora import artifact_is_packed

@@ -139,8 +139,8 @@ def export_checkpoint(source, output_dir, *, calibration_manifest=None, ridge=No
     if not callable(progress):raise ValueError('Native IO progress callback must be callable')
     if optimizer_state not in ('fresh','shared'):raise ValueError('Invalid native IO optimizer state policy')
     if output_prediction not in ('velocity','sample'):raise ValueError('Invalid native IO output prediction')
-    if output_prediction=='sample' and (calibration_manifest is None or optimizer_state!='fresh'):
-        raise ValueError('Clean prediction requires calibration manifest/ridge and fresh optimizer state')
+    if output_prediction=='sample' and calibration_manifest is None:
+        raise ValueError('Clean prediction requires calibration manifest/ridge')
     cancel_check()
     if (calibration_manifest is None)!=(ridge is None):
         raise ValueError('Native MOSS calibration requires both a manifest and explicit ridge')
@@ -240,7 +240,9 @@ def export_checkpoint(source, output_dir, *, calibration_manifest=None, ridge=No
             cancel_check();seed_temporary.replace(seed_path)
             report['optimizer_seed']=dict(format=FORMAT,file=FILENAME,sha256=file_digest(seed_path),algorithm=seed['algorithm'],
                 records=len(seed['entries']),removed_records=seed['removed_records'],discarded_pending_gradients=seed['discarded_pending_gradients'])
-            metadata['moss_native_io_migration']=json.dumps(dict(report,source=str(source),optimizer='fresh-run-required'),sort_keys=True)
+            if output_prediction=='sample':
+                metadata[clean_key]=json.dumps(dict(report,source=str(source)),sort_keys=True)
+            else:metadata['moss_native_io_migration']=json.dumps(dict(report,source=str(source),optimizer='fresh-run-required'),sort_keys=True)
         writer=ShardWriter(str(destination/('moss_image_clean_io.safetensors' if output_prediction=='sample' else 'moss_image_native_io.safetensors')),metadata,DEFAULT_EXPORT_SHARD_BYTES)
         tensors=model.state_dict()
         for index,(name,value) in enumerate(tensors.items()):

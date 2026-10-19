@@ -148,8 +148,8 @@ def start(run_id,run_name,output_dir,request):
         optimizer_state=request.get('optimizer_state',MOSS_NATIVE_IO_DEFAULTS['optimizer_state'])
         if optimizer_state not in ('fresh','shared'):raise ValueError('Invalid optimizer state policy')
         if (manifest is None)!=(ridge is None):raise ValueError('Supply manifest and ridge together')
-        if output_prediction=='sample' and (manifest is None or optimizer_state!='fresh'):
-            raise ValueError('Clean prediction requires manifest/ridge and fresh optimizer state')
+        if output_prediction=='sample' and manifest is None:
+            raise ValueError('Clean prediction requires manifest/ridge')
         if manifest is not None:
             manifest=Path(manifest).resolve()
             if not manifest.is_file():raise ValueError('Calibration manifest is missing')

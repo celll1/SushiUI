@@ -73,5 +73,11 @@ Official-weight conversion/quality, low-precision training and physical GPU
 behavior are not established. Native clean inherited-adapter/refiner and Parent structure acceptance is now
 recorded in the [follow-up](MOSS_IMAGE_CLEAN_IO_NATIVE_ADAPTERS_2026_10.md).
 Other native/plain option cross-products remain separate from earlier
-calibrated clean-head acceptance. No source velocity-refiner transfer, shared
-optimizer warmstart or exact source-run continuation is claimed.
+calibrated clean-head acceptance. Source velocity-refiner transfer and exact
+source-run continuation remain outside this acceptance. Optional shared-moment
+initialization is recorded separately below.
+
+
+The later [selective clean warmstart](MOSS_IMAGE_CLEAN_OPTIMIZER_WARMSTART_2026_10.md)
+adds optional shared moments for matching retained owners. The original fresh
+optimizer default remains; this is a separate new run, not source continuation.

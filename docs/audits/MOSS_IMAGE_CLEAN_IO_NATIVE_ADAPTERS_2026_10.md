@@ -72,9 +72,14 @@ Fixtures exercise real production classes with small widths; the D256 export
 is a quantization-path check, not official-weight image-quality acceptance.
 Physical GPU behavior, low-precision training, equipped structural adapter
 cross-products, Qwen/EMA/REPA combinations and arbitrary codec/refiner changes
-still require separate acceptance. Source velocity-refiner transfer and shared
-optimizer warmstart for clean conversion remain refused. The Full transition
+still require separate acceptance. Source velocity-refiner transfer remains
+refused; optional shared-moment initialization is recorded below. The Full transition
 preserves compatible optimizer state across an explicit structure change; it
 does not make clean-head conversion itself an exact source-run continuation.
 No frontend/API shape/default changed in this follow-up. Browser behavior is
 not claimed; the existing generation/training UI contracts are unchanged.
+
+
+Optional clean-head shared optimizer initialization is now recorded separately
+in [the warmstart follow-up](MOSS_IMAGE_CLEAN_OPTIMIZER_WARMSTART_2026_10.md).
+It resets IO and new-run state; source velocity-refiner transfer remains refused.

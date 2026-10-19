@@ -3942,3 +3942,14 @@ reload/generation. Native clean Parent/hybrid Full transitions retain compatible
 named optimizer moments and ordinary continuation. See
 `docs/audits/MOSS_IMAGE_CLEAN_IO_NATIVE_ADAPTERS_2026_10.md`; GPU/quality and
 additional cross-products remain pending.
+
+
+MOSS clean warmstart follow-up (2026-10-20): sample-head conversion accepts the
+existing optimizer_state=shared option. A new resident Full run can retain
+matching ordinary AdamW/Adafactor moments/ages from floating native, spatial,
+target-channel or plain sources. The clean declaration and complete seed SHA
+bind initialization; all IO/bridge/global projection owners and run-position
+state reset. Ordinary checkpoint continuation does not reread the seed. This
+is a new-objective warmstart, not exact source-run continuation or a quality
+claim. See `docs/audits/MOSS_IMAGE_CLEAN_OPTIMIZER_WARMSTART_2026_10.md` for CPU,
+public worker, frontend and remaining GPU/quality boundaries.

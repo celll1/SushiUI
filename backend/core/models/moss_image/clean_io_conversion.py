@@ -177,6 +177,9 @@ def summary(metadata):
         source_checkpoint=Path(value['source']).name,output_R_removed=True,quality_acceptance='not-established',
         calibration={**{k:calibration[k] for k in ('ridge','training_cases','validation_cases','rows','clean_mse','clean_relative_mse')},
             'manifest_sha256':digest,'measurement_stage':'migration_initialization'})
+    if 'optimizer_seed' in value:
+        from .optimizer_warmstart import seed_description
+        result['optimizer_seed']=seed_description(value['optimizer_seed'])
     if 'source_input_conversion' in value:
         from .clean_io_legacy import read
         source=read(value['source_input_conversion'])

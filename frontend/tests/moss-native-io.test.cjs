@@ -187,14 +187,27 @@ test('shared moment selection survives drafts and refuses unknown policies',()=>
 });
 
 
-test('clean prediction requires explicit calibration and a fresh optimizer', () => {
+test('clean prediction requires explicit calibration and accepts optional shared moments', () => {
  const draft=helper.mossNativeIODraft({...defaults,output_prediction:'sample'});
  assert.equal(helper.mossNativeIORequest(draft).request,null);
  const fitted={...draft,manifest:'C:/plan.json',ridge:'.01'};
  assert.equal(helper.mossNativeIORequest(fitted).request.output_prediction,'sample');
- assert.equal(helper.mossNativeIORequest({...fitted,optimizerState:'shared'}).request,null);
+ assert.equal(helper.mossNativeIORequest({...fitted,optimizerState:'shared'}).request.optimizer_state,'shared');
  assert.equal(helper.mossNativeIORequest({...fitted,outputPrediction:'epsilon'}).request,null);
  const form=fs.readFileSync(path.join(root,'src/components/training/MossNativeIOControls.tsx'),'utf8');
  assert.ok(form.includes('change("outputPrediction",e.target.value)'));
  assert.ok(form.includes('disabled={draft.outputPrediction === "sample"}'));
+});
+
+
+test('actual clean shared-moment form preserves calibration and transports both choices', async () => {
+ const h=harness();await h.flush();
+ h.get(node=>node.type==='select'&&node.props.value==='velocity').props.onChange({target:{value:'sample'}});h.render();
+ h.get(node=>node.type==='select'&&node.props.value==='fresh').props.onChange({target:{value:'shared'}});h.render();
+ h.field('Native IO manifest').props.onChange({target:{value:'C:/plan.json'}});h.render();
+ h.field('Native IO calibration ridge').props.onChange({target:{value:'.01'}});h.render();
+ assert.equal(h.button('Use central seed only').props.disabled,true);
+ assert.equal(h.button('Create IO').props.disabled,false);h.button('Create IO').props.onClick();await h.flush();
+ assert.equal(h.starts.length,1);assert.deepEqual(h.starts[0],[7,{...defaults,output_prediction:'sample',
+   optimizer_state:'shared',calibration_manifest:'C:/plan.json',ridge:.01}]);h.unmount();
 });

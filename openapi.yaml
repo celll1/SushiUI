@@ -7616,17 +7616,18 @@ paths:
         '404': {description: Training run not found}
     post:
       tags: [training]
-      summary: Convert a stopped MOSS Full checkpoint to plain native codec IO
+      summary: Convert prediction IO for a stopped MOSS Full checkpoint
       description: |
         Experimental approximate conversion in an isolated CPU venv subprocess.
         output_prediction=sample fits an explicit clean prediction head from a
         native/plain, spatial or target-channel source, preserving input/global corrections and saved U-Net
-        topology. A manifest/ridge and fresh optimizer are required; detach any
+        topology. A manifest/ridge and a new run are required; detach any
         velocity refiner first. Legacy Parent fine inputs retain complete spatial and estimated-noise corrections. Existing velocity behavior below remains the default.
         Velocity conversion requires a completed calibrated spatial or target-channel bridge on the native target
         grid. Sample conversion also accepts native and plain codec IO. Source files and optimizer remain intact; the output starts a new run
         with fresh optimizer state by default. Explicit shared AdamW/Adafactor
-        moment export is available through optimizer_state. Optional manifest
+        moment export is available for velocity or clean conversion through optimizer_state;
+        IO/bridge/global projection moments and all run-position state stay fresh. Optional manifest
         and ridge must be supplied together.
         Output is placed in a fresh exports/native_io job directory. Training,
         deletion, configuration changes and inference export for this run are
@@ -7661,6 +7662,9 @@ paths:
               clean_prediction:
                 summary: Fit an explicit clean head from a target-channel checkpoint without a velocity refiner
                 value: {checkpoint: run_step_001000.safetensors, output_prediction: sample, calibration_manifest: '<PRIVATE_PATH>', ridge: 0.001, cpu_threads: 4, optimizer_state: fresh}
+              clean_shared:
+                summary: Fit a clean head and export matching shared AdamW/Adafactor moments for a new Full run
+                value: {checkpoint: run_step_001000.safetensors, output_prediction: sample, calibration_manifest: '<PRIVATE_PATH>', ridge: 0.001, cpu_threads: 4, optimizer_state: shared}
       responses:
         '202':
           description: CPU worker queued
@@ -13307,7 +13311,7 @@ components:
           type: string
           enum: [velocity, sample]
           default: velocity
-          description: Velocity produces the existing approximate plain-IO model. Sample retains calibrated target-channel input corrections and fits a native clean head; requires a manifest, ridge and fresh optimizer state. Sample sources may have native/plain, spatial or target-channel velocity IO and must have no attached velocity refiner. Legacy Parent fine-input spatial/noise corrections and residual/gated/hybrid layouts are supported. New clean models train directly on clean latents and convert to physical velocity for generation.
+          description: Velocity produces the existing approximate plain-IO model. Sample retains calibrated target-channel input corrections and fits a native clean head; requires a manifest, ridge and a new run. The default fresh optimizer policy can be replaced by an explicit shared AdamW/Adafactor moment seed; IO/bridge/global projection owners reset and RNG/scheduler/EMA/data position remain fresh. Sample sources may have native/plain, spatial or target-channel velocity IO and must have no attached velocity refiner. Legacy Parent fine-input spatial/noise corrections and residual/gated/hybrid layouts are supported. New clean models train directly on clean latents and convert to physical velocity for generation.
         checkpoint:
           type: string
           nullable: true
@@ -28158,7 +28162,7 @@ components:
         moss_optimizer_warmstart_path:
           type: string
           default: ''
-          description: Optional local optimizer seed produced by MOSS plain-codec conversion with optimizer_state=shared. New resident full_finetune runs only, with explicit optimizer=adamw or adafactor. The optimizer class, semantic options, codec/topology/refiner and unchanged initial parameter hashes must match. Shared moments and per-parameter ages transfer; IO, run position, scheduler, RNG, EMA and pending gradients start fresh. Normal resume uses its checkpoint and does not reapply or require the seed file.
+          description: Optional local optimizer seed produced by MOSS plain-velocity or clean-head conversion with optimizer_state=shared. New resident full_finetune runs only, with explicit optimizer=adamw or adafactor. The optimizer class, semantic options, codec/topology/refiner and unchanged initial parameter hashes must match. Shared moments and per-parameter ages transfer; IO, run position, scheduler, RNG, EMA and pending gradients start fresh. Normal resume uses its checkpoint and does not reapply or require the seed file.
         moss_image_max_sequence_length:
           type: integer
           minimum: 1

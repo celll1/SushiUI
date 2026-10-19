@@ -18248,8 +18248,8 @@ class MossNativeIORequest(BaseModel):
     def validate_calibration_pair(self):
         if (self.calibration_manifest is None)!=(self.ridge is None):
             raise ValueError("Supply calibration_manifest and ridge together")
-        if self.output_prediction=="sample" and (self.calibration_manifest is None or self.optimizer_state!="fresh"):
-            raise ValueError("Clean prediction requires a calibration manifest/ridge and fresh optimizer state")
+        if self.output_prediction=="sample" and self.calibration_manifest is None:
+            raise ValueError("Clean prediction requires a calibration manifest/ridge")
         return self
 
 

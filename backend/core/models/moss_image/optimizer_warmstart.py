@@ -1,4 +1,4 @@
-"""Explicit moment-only initialization for new plain-codec Full runs."""
+"""Explicit moment-only initialization for new converted-codec Full runs."""
 from pathlib import Path
 import json
 import math
@@ -53,7 +53,10 @@ def validate_state(kind,state,shape,settings):
 def contract(model):
     module=getattr(model,'latent_detail_refiner',None)
     from dataclasses import asdict
-    return json.loads(json.dumps(dict(codec=declaration(model),topology=getattr(model,'_residual_unet_spec',None),
+    codec=declaration(model)
+    from core.models.components.target_channel_io import predicts_clean
+    if predicts_clean(model):codec=dict(clean_alignment=model.vae_latent_bridge.declaration)
+    return json.loads(json.dumps(dict(codec=codec,topology=getattr(model,'_residual_unet_spec',None),
         refiner=None if module is None else asdict(module.spec)),sort_keys=True))
 
 
@@ -148,10 +151,14 @@ def apply(trainer,*,resuming=False):
     validate_config(trainer.config,'full_finetune')
     from core.training.ops.training_method import is_full_finetune
     if not is_full_finetune(trainer):raise ValueError('Optimizer warmstart requires MOSS Full training')
-    if declaration(trainer.transformer) is None:raise ValueError('Optimizer warmstart requires plain native MOSS IO')
+    from core.models.components.target_channel_io import predicts_clean
+    if declaration(trainer.transformer) is None and not predicts_clean(trainer.transformer):
+        raise ValueError('Optimizer warmstart requires plain or converted clean MOSS IO')
     if not Path(path).is_file():raise ValueError('MOSS optimizer seed file is missing')
     from .native_io_conversion import MIGRATION_ATTR
-    origin=json.loads(getattr(trainer.transformer,MIGRATION_ATTR,'{}')).get('optimizer_seed')
+    from .clean_io_conversion import ATTR as CLEAN_ATTR
+    origin_attr=CLEAN_ATTR if predicts_clean(trainer.transformer) else MIGRATION_ATTR
+    origin=json.loads(getattr(trainer.transformer,origin_attr,'{}')).get('optimizer_seed')
     seed_hash=file_digest(path)
     if not isinstance(origin,dict) or origin.get('sha256')!=seed_hash:raise ValueError('Optimizer seed is not bound to this converted checkpoint')
     seed=torch.load(path,map_location='cpu',weights_only=True,mmap=True)
@@ -207,3 +214,14 @@ def restore(model,metadata):
             or any(not isinstance(record.get(key),str) or len(record[key])!=64 or any(c not in '0123456789abcdef' for c in record[key])
                 for key in ('seed_sha256','source_optimizer_sha256'))):raise ValueError('Invalid MOSS optimizer warmstart receipt')
     setattr(model,ATTR,record)
+
+
+def seed_description(value):
+    fields={'format','file','sha256','algorithm','records','removed_records','discarded_pending_gradients'}
+    if (not isinstance(value,dict) or set(value)!=fields or value.get('format')!=FORMAT or value.get('file')!=FILENAME
+            or value.get('algorithm') not in OPTIONS
+            or any(type(value.get(k)) is not int or value[k]<0 for k in ('records','removed_records','discarded_pending_gradients'))
+            or not isinstance(value.get('sha256'),str) or len(value['sha256'])!=64
+            or any(c not in '0123456789abcdef' for c in value['sha256'])):
+        raise ValueError('Invalid MOSS optimizer seed description')
+    return dict(value)

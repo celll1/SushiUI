@@ -121,7 +121,7 @@ def test_public_cpu_worker_clean_job_and_default_contract(tmp_path,api):
 
 
 @pytest.mark.parametrize('body',[dict(output_prediction='epsilon'),dict(output_prediction='sample'),
-    dict(output_prediction='sample',calibration_manifest='x',ridge=.01,optimizer_state='shared')])
+    dict(output_prediction='sample',calibration_manifest='x',ridge=.01,optimizer_state='unsupported')])
 def test_public_clean_request_refusals_before_worker(tmp_path,api,body):
     request,_=api
     async def exercise():

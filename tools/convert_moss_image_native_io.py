@@ -22,8 +22,8 @@ def main():
     parser.add_argument('--optimizer-state',choices=('fresh','shared'),help='Optional shared named moment seed for an explicit new-run warmstart')
     args=parser.parse_args()
     if (args.calibration_manifest is None)!=(args.ridge is None):parser.error('supply both --calibration-manifest and --ridge')
-    if args.output_prediction=='sample' and (args.calibration_manifest is None or args.optimizer_state=='shared'):
-        parser.error('clean prediction requires calibration manifest/ridge and fresh optimizer state')
+    if args.output_prediction=='sample' and args.calibration_manifest is None:
+        parser.error('clean prediction requires calibration manifest/ridge')
     if (args.job_status is None)!=(args.cancel_file is None):parser.error('supply both job status and cancellation paths')
     if args.cpu_threads is not None and not 1<=args.cpu_threads<=64:parser.error('CPU threads must be in [1,64]')
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'backend'))

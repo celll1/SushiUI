@@ -96,3 +96,11 @@ include the exact guarded runner and verification report locations.
 Final pre-commit rerun: all 38 warmstart cases passed in 59.86 seconds, exit 0;
 the guarded runner again compiled the 16 changed Python files and imported
 the API/trainer stack without initializing CUDA.
+
+
+## Clean-head source extension, 2026-10-20
+
+The same public shared-moment option also supports calibrated clean-head
+conversion, with a clean-alignment contract and clean migration receipt binding.
+The existing conservative IO reset set and new-run state rules remain unchanged.
+See [clean acceptance](MOSS_IMAGE_CLEAN_OPTIMIZER_WARMSTART_2026_10.md).

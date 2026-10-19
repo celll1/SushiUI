@@ -31966,6 +31966,15 @@ components:
             an explicit diffusers directory or bare `.safetensors` in `vae_path`;
             `store` = the shared VAE store, keyed by `vae_arch`.
 
+            MOSS model sources resolve the raw 2-D RGB codec from Base/SFT shared
+            components, saved component locators, or embedded single/sharded Full
+            checkpoints. Saved non-native codecs retain their declared identity;
+            the DiT and text encoder are not loaded. Video/RGBA codecs require
+            different supervision and are refused by this image trainer. FLUX.2
+            exports use Diffusers directories; bare LDM export is incompatible.
+            VAE options, including the encoder acknowledgement gate, are validated
+            when creating or updating a run (invalid configurations return 400).
+
             Note the store's `sdxl` entry is `madebyollin/sdxl-vae-fp16-fix`,
             whose fp16 safety comes from a weight rescaling that fine-tuning does
             not preserve; the trainer warns when it detects that base.

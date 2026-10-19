@@ -3879,3 +3879,12 @@ Qwen/EMA/global/partition/refiner continuation, three CPU forward dtypes, all
 12 samplers, PNG metadata and INT8 ConvRot export are covered in
 `docs/audits/MOSS_IMAGE_CLEAN_IO_2026_10.md`. GPU quality, legacy-source direct
 conversion, velocity-refiner transfer and remaining option products are pending.
+
+
+MOSS standalone VAE training (2026-10-19): `vae_decoder` model selection now
+resolves native shared/bundled/located codecs and saved non-native RGB 2-D
+codecs without loading DiT/Qwen. Raw FLUX.2 latents are 32 channels at 1/8 H/W;
+2x2 packing belongs to diffusion IO, not VAE reconstruction training. Frozen
+encoder/BN, selected CPU decoder updates/continuation/export and the official
+64px decoder-output update are verified. Video/RGBA supervision and GPU/quality
+remain pending. See `docs/audits/MOSS_IMAGE_VAE_DECODER_2026_10.md`.

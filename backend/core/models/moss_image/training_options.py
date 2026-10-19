@@ -45,6 +45,8 @@ def checkpoint_block_count(config,depth=None):
 
 
 def preflight_training(config,*,method):
+    # The standalone VAE trainer has its own config and encoder safety gates.
+    if method=='vae_decoder':return
     from .online_caption import validate as validate_online_caption
     validate_online_caption(config)
     from .online_collection import validate as validate_online_collection

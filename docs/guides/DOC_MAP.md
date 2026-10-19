@@ -309,3 +309,6 @@ and must not be referenced as current contracts.
 - [MOSS analytical layer-removal folding](../audits/MOSS_IMAGE_DEPTH_LINEAR_2026_10.md): gated native FFN calibration, selective optimizer/EMA reset, CPU API/cancellation, inherited training and packed export.
 
 - [MOSS Schedule-Free native-depth carry](../audits/MOSS_IMAGE_DEPTH_SCHEDULE_FREE_2026_10.md): training-y/z/variance, averaging clocks, pending/ordinary continuation, source/target validation and CPU evidence.
+
+
+- [MOSS standalone VAE training](../audits/MOSS_IMAGE_VAE_DECODER_2026_10.md): raw model codec resolution, public config gates, CPU decoder/encoder scopes, official codec update and export boundaries.

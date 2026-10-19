@@ -242,8 +242,16 @@ class VaeTrainer:
                 )
             path = resolved
 
-        cfg_dir = _find_vae_config_dir(path)
-        if cfg_dir is not None:
+        owned = None
+        if source == "model":
+            from core.models.moss_image.discovery import is_moss_artifact
+            if is_moss_artifact(path):
+                from core.models.moss_image.vae_training import load_training_vae
+                owned = load_training_vae(path)
+        cfg_dir = _find_vae_config_dir(path) if owned is None else None
+        if owned is not None:
+            vae, identity = owned
+        elif cfg_dir is not None:
             cls_name = _read_json(os.path.join(cfg_dir, "config.json")).get(
                 "_class_name") or "AutoencoderKL"
             import diffusers
@@ -267,6 +275,9 @@ class VaeTrainer:
                 f"No loadable VAE at {path!r} (expected a diffusers directory "
                 f"containing config.json, or a .safetensors file)."
             )
+
+        if self.cfg["export_bare_ldm"] and type(vae).__name__ != "AutoencoderKL":
+            raise VaeConfigError("Bare LDM export requires AutoencoderKL; use the Diffusers directory export for this codec")
 
         vae.to(self.device, dtype=torch.float32)
         vae.requires_grad_(False)

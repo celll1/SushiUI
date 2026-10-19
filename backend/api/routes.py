@@ -15315,7 +15315,7 @@ class TrainingRunCreateRequest(BaseModel):
     @model_validator(mode="after")
     def validate_moss_training(self):
         from core.models.moss_image.discovery import is_moss_artifact
-        if is_moss_artifact(self.base_model_path):
+        if self.training_method != "vae_decoder" and is_moss_artifact(self.base_model_path):
             from core.models.moss_image.training_options import preflight_training
             self._checkpoint_aliases_agree()
             self._guidance_loss_valid()
@@ -16755,6 +16755,9 @@ async def create_training_run(
 
     except HTTPException:
         raise
+    except CustomValidationError as error:
+        training_db.rollback()
+        raise HTTPException(status_code=error.status_code, detail=error.message) from error
     except Exception as e:
         print(f"[Training] ERROR: {type(e).__name__}: {str(e)}")
         import traceback
@@ -17464,6 +17467,9 @@ async def update_training_run(
 
     except HTTPException:
         raise
+    except CustomValidationError as error:
+        db.rollback()
+        raise HTTPException(status_code=error.status_code, detail=error.message) from error
     except Exception as e:
         db.rollback()
         print(f"[Training] Error updating run: {str(e)}")

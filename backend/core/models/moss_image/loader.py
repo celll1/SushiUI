@@ -24,17 +24,11 @@ def component_paths(path, *, text_encoder_path=None, vae_path=None,require_nativ
     saved_tokenizer=None
     if full_text is not None and text_encoder_path is not None:raise ValueError('A saved MOSS text encoder cannot be overridden')
     if path.is_file() and sidecar.is_file():
-        locators=json.loads(sidecar.read_text(encoding='utf-8-sig'))
-        expected={'format','text_encoder','vae'} if locators.get('format')=='moss-components-v1' else {'format','text_encoder','vae','tokenizer'}
-        if set(locators)!=expected or locators['format'] not in ('moss-components-v1','moss-components-v2'):
-            raise ValueError('Invalid MOSS saved component locator schema')
-        def resolve(value):
-            if not isinstance(value,str) or not value:raise ValueError('Invalid MOSS component locator')
-            locator=Path(value)
-            return locator if locator.is_absolute() else path.parent/locator
-        if text_encoder_path is None:text_encoder_path=resolve(locators['text_encoder'])
-        if vae_path is None:vae_path=resolve(locators['vae'])
-        if 'tokenizer' in locators:saved_tokenizer=resolve(locators['tokenizer'])
+        from .component_locators import read_saved_locators
+        locators=read_saved_locators(path)
+        if text_encoder_path is None:text_encoder_path=locators['text_encoder']
+        if vae_path is None:vae_path=locators['vae']
+        saved_tokenizer=locators.get('tokenizer')
     local_te=root/'text_encoder'
     shared=root.parent/'shared'
     te=Path(text_encoder_path).resolve() if text_encoder_path else (local_te if local_te.is_dir() else shared/'text_encoder')

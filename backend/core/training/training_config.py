@@ -1613,6 +1613,12 @@ class TrainingConfigGenerator:
             },
         }
 
+        from core.training.vae.vae_config import resolve_vae_training_config, VaeConfigError
+        try:
+            resolve_vae_training_config(config["config"]["process"][0], base_model_path=base_model_path)
+        except VaeConfigError as error:
+            raise ValidationError(str(error)) from error
+
         return yaml.dump(config, default_flow_style=False, sort_keys=False,
                          allow_unicode=True)
 

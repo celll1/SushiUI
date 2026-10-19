@@ -25,7 +25,7 @@ that is *not* a drop-in replacement — see
 | `backend/core/training/vae/vae_dataset.py` | Raw-pixel dataset (random square crop to `resolution`, `[-1,1]`, `[B,3,H,W]`) + the [crop scale policy](#crop-scale-policy-which-pixels-the-decoder-sees). |
 | `backend/core/training/train_runner.py` | The `network_type == 'vae_decoder'` branch that dispatches to it. |
 | `backend/core/training/training_config.py` | `TrainingConfigGenerator.generate_vae_config` — request dict to YAML. |
-| `backend/api/param_defaults.py` | `VAE_TRAINING_DEFAULTS` (42 keys, the SSOT). |
+| `backend/api/param_defaults.py` | `VAE_TRAINING_DEFAULTS` (47 keys, the SSOT). |
 | `frontend/src/components/training/vae/VaeTrainingConfig.tsx` | The config panel. |
 | `backend/tests/test_vae_refusal_matrix.py` | Executable form of the toggle matrix — every accepted and refused combination. |
 
@@ -44,6 +44,24 @@ So `backend/core/training/vae/` is a standalone package. It does not edit
 `TrainingRun`, the subprocess launch, the `.stop_training` sentinel + SIGTERM
 handling, checkpoint listing/resume, and the `TrainingMetrics.extra_metrics`
 chart channel unchanged.
+
+## MOSS model sources
+
+`vae_source: model` supports MOSS Base/SFT packages (including their shared
+codec), transformer directories, embedded single/sharded Full checkpoints and
+saved component locators. A declared swapped codec remains the target; its
+existing identity checks apply. Loading the raw codec does not load DiT/Qwen or
+apply the generation pipeline's normalization/2x2 packing to reconstruction
+latents. Native FLUX.2 encoder and BN state stay frozen during decoder training.
+
+All VAE configurations now pass the same resolver when generating run YAML, so
+invalid create/update requests return 400 before training. FLUX.2 cannot export
+bare LDM weights; that request fails before updates. Diffusers directory exports
+retain class/config and BN state. A decoder export can override a native MOSS
+Base/SFT VAE. A saved Full artifact's hash-bound codec cannot be replaced by an
+arbitrary override; rebinding requires the explicit artifact workflow. RGB 2-D
+codec training is supported; video/RGBA codecs require different supervision.
+See [CPU acceptance](../audits/MOSS_IMAGE_VAE_DECODER_2026_10.md).
 
 ## Running one
 

@@ -551,7 +551,9 @@ export default function VaeTrainingConfig({
           />
           <p className="text-xs text-gray-500 mt-1">
             The run&apos;s base model. With Base VAE source set to &quot;Model&quot;, this model&apos;s VAE
-            is the one that gets fine-tuned.
+            is the one that gets fine-tuned. MOSS Base/SFT and Full checkpoints resolve their
+            own RGB codec without loading the DiT or text encoder. FLUX.2 codecs export as
+            Diffusers directories; leave bare LDM export disabled.
           </p>
           {cfg.vae_source === "model" && hiddenModelCount > 0 && (
             <p className="text-xs text-gray-500 mt-1">

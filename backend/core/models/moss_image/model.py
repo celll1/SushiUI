@@ -178,6 +178,8 @@ def load_transformer(path, *, dtype=torch.bfloat16, device="cpu"):
     state={key:value for key,value in state.items() if not key.startswith('vae.')}
     install(model,alignment)
     native_codec_io.install(model,native_io)
+    from .native_io_conversion import restore_migration
+    restore_migration(model,metadata)
     restore_topology(model,read_checkpoint_metadata(metadata))
     from .local_refiner import install_from_metadata
     install_from_metadata(model,metadata,codec,state_dict=state,quant_layers=quant_layers)

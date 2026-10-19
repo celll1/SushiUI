@@ -3748,7 +3748,9 @@ legacy spatial-bridge checkpoints into target-channel patch projections, with
 bound codec identity/normalization and physical stride but without a latent
 bridge. Central initialization is approximate: output bias, spatial halos and
 noise R are discarded. Full checkpoint restoration, generation and fresh
-residual/hybrid U-Net attachment have CPU coverage; selective optimizer migration,
-fitted calibration and official-weight quality remain pending. Target-channel
+residual/hybrid U-Net attachment have CPU coverage; selective optimizer migration and
+official-weight quality remain pending. Offline teacher IO regression now has
+disjoint-manifest validation, rollback, receipt/PNG and Full continuation CPU
+coverage; see `docs/audits/MOSS_IMAGE_NATIVE_IO_CALIBRATION_2026_10.md`. Target-channel
 U-Net transitions also synchronize their grid-bound saved identity while retaining
 learned coefficients. See `docs/audits/MOSS_IMAGE_PLAIN_NATIVE_IO_2026_10.md`.

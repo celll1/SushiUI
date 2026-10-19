@@ -75,7 +75,8 @@ existing JSON display; isolated type-check is run. No live browser/server or
 GPU validation is claimed. Official model artifacts under `<PRIVATE_PATH>`
 are not converted by this milestone, and main is not modified.
 
-Still pending: fitted IO calibration and held-out acceptance, selective named
+The CPU fitting follow-up is [recorded here](MOSS_IMAGE_NATIVE_IO_CALIBRATION_2026_10.md).
+Still pending: official held-out acceptance, selective named
 optimizer migration, public training migration controls, conversion of saved
 parent/U-Net/refiner or target-channel layouts, new native-codec refiner attach,
 adapter/ReLoRA/Control acceptance, and official-weight GPU/quality evaluation.

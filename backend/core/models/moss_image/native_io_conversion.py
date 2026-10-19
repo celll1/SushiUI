@@ -13,7 +13,8 @@ def changed_parameter(name):
 
 
 @torch.no_grad()
-def convert(model):
+def convert(model, *, validate_only=False):
+    if type(validate_only) is not bool:raise ValueError('Native IO validation-only flag must be boolean')
     from core.adapters import is_adapter_covered
     from core.models.components.latent_adapter import uses_exposure_noise
     pair = getattr(model, 'vae_latent_bridge', None)
@@ -77,6 +78,8 @@ def convert(model):
         return result.train(old.training)
     new_input, new_output = linear(incoming, ein, bias), linear(outgoing, readout)
     replacements = {name: linear(old, value) for name, (old, value) in projections.items()}
+    if validate_only:
+        return dict(from_channels=width,to_channels=channels)
     before = dict(model.named_parameters())
     model.video_embedder, model.final_linear_video = new_input, new_output
     model.register_to_config(latent_channels=channels*4)
@@ -98,7 +101,7 @@ def convert(model):
 
 
 @torch.no_grad()
-def export_checkpoint(source, output_dir):
+def export_checkpoint(source, output_dir, *, calibration_manifest=None, ridge=None, cancel_check=None):
     """Write a separate converted model; old optimizer states require a fresh run."""
     import json
     from pathlib import Path
@@ -109,6 +112,11 @@ def export_checkpoint(source, output_dir):
     from .loader import load_components
     from .residual_unet import native_config
     from .partition_global import metadata_for
+    if cancel_check is not None and not callable(cancel_check):raise ValueError('Native IO cancellation check must be callable')
+    cancel_check=(lambda:None) if cancel_check is None else cancel_check
+    cancel_check()
+    if (calibration_manifest is None)!=(ridge is None):
+        raise ValueError('Native MOSS calibration requires both a manifest and explicit ridge')
     source, destination = Path(source).resolve(), Path(output_dir).resolve()
     if not source.is_file() or destination.exists() or not destination.parent.is_dir():
         raise ValueError('Native MOSS migration requires a checkpoint and a new output directory with an existing parent')
@@ -118,9 +126,18 @@ def export_checkpoint(source, output_dir):
     if any(key in metadata for key in ('moss_fp8_full', 'moss_schedule_free_artifact')):
         raise ValueError('Native MOSS migration currently requires ordinary floating or ConvRot checkpoint weights')
     _, locations, _ = inventory(source)
+    cancel_check()
     parts = load_components(source, torch_dtype=torch.float32)
+    cancel_check()
     model = parts['transformer']
-    report = convert(model)
+    if calibration_manifest is None:
+        report = convert(model)
+    else:
+        from .native_io_calibration import prepare_cases,calibrate
+        convert(model,validate_only=True)
+        training,validation,data=prepare_cases(parts,calibration_manifest,cancel_check=cancel_check)
+        report=calibrate(model,training,validation,ridge=ridge,cancel_check=cancel_check)
+        report['calibration']['data']=data
     metadata.pop('component.vae.alignment', None)
     metadata.update(native_codec_io.metadata(model))
     metadata.update(metadata_for(model))
@@ -129,19 +146,86 @@ def export_checkpoint(source, output_dir):
     # Source component locators may be relative to a different directory.
     paths = parts['component_paths']
     locators = dict(format='moss-components-v2', **{key:paths[key] for key in ('text_encoder', 'vae', 'tokenizer')})
+    cancel_check()
     destination.mkdir()
     writer = ShardWriter(str(destination/'moss_image_native_io.safetensors'), metadata, DEFAULT_EXPORT_SHARD_BYTES)
     try:
         for name, value in model.state_dict().items():
+            cancel_check()
             writer.add(name, value.detach().cpu().contiguous())
         for file in sorted(set(locations.values())):
             with safe_open(str(file), framework='pt', device='cpu') as handle:
                 for name in handle.keys():
                     if name.startswith(('text_encoder.', 'vae.')):
+                        cancel_check()
                         writer.add(name, handle.get_tensor(name))
+        cancel_check()
         written = Path(writer.close())
         written.with_name(written.name+'.components.json').write_text(json.dumps(locators, indent=2)+'\n', encoding='utf-8')
     except BaseException:
         writer.abort()
         raise
     return written, report
+
+
+MIGRATION_KEY='moss_native_io_migration'
+MIGRATION_ATTR='_moss_native_io_migration_raw'
+
+
+def migration_summary(metadata):
+    import json,math
+    from pathlib import Path
+    raw=metadata.get(MIGRATION_KEY)
+    if raw is None:return None
+    if not isinstance(raw,str) or len(raw.encode('utf-8'))>4*1024*1024:raise ValueError('Invalid native IO migration receipt')
+    def reject(value):raise ValueError('Nonfinite native IO migration receipt')
+    record=json.loads(raw,parse_constant=reject)
+    if (not isinstance(record,dict) or type(record.get('version')) is not int or record['version']!=1
+            or record.get('initialization')!='central-seed-approximate' or record.get('optimizer')!='fresh-run-required'
+            or any(type(record.get(key)) is not int or record[key]<1 for key in ('from_channels','to_channels'))
+            or not isinstance(record.get('source'),str) or not record['source']):
+        raise ValueError('Invalid native IO migration receipt')
+    summary=dict(version=1,initialization=record['initialization'],source_checkpoint=Path(record['source']).name,
+        from_channels=record['from_channels'],to_channels=record['to_channels'],optimizer=record['optimizer'])
+    calibration=record.get('calibration')
+    if calibration is not None:
+        if (not isinstance(calibration,dict) or calibration.get('format')!='moss-plain-io-ridge-v1'
+                or calibration.get('quality_acceptance')!='not-established'
+                or type(calibration.get('ridge')) not in (int,float) or not 0<calibration['ridge']<=1
+                or any(type(calibration.get(key)) is not int or calibration[key]<1 for key in ('training_cases','validation_cases'))):
+            raise ValueError('Invalid native IO calibration receipt')
+        metrics={}
+        for key in ('validation_seed','validation_fitted'):
+            value=calibration.get(key)
+            if (not isinstance(value,dict) or not {'mse','relative_mse','values','cases'}<=value.keys()
+                    or any(type(value.get(k)) is not int or value[k]<1 for k in ('values','cases'))
+                    or value['cases']!=calibration['validation_cases']
+                    or any(type(value.get(k)) not in (int,float) or not math.isfinite(value[k]) or value[k]<0
+                        for k in ('mse',))
+                    or value.get('relative_mse') is not None and (type(value['relative_mse']) not in (int,float)
+                        or not math.isfinite(value['relative_mse']) or value['relative_mse']<0)):
+                raise ValueError('Invalid native IO validation metrics')
+            metrics[key]={k:value[k] for k in ('mse','relative_mse','values','cases')}
+        data=calibration.get('data');digest=data.get('manifest_sha256') if isinstance(data,dict) else None
+        if not isinstance(digest,str) or len(digest)!=64 or any(c not in '0123456789abcdef' for c in digest):
+            raise ValueError('Invalid native IO calibration manifest identity')
+        summary['calibration']=dict(format=calibration['format'],ridge=calibration['ridge'],
+            training_cases=calibration['training_cases'],validation_cases=calibration['validation_cases'],
+            manifest_sha256=digest,measurement_stage='migration_initialization',quality_acceptance='not-established',**metrics)
+    return summary
+
+
+def restore_migration(model, metadata):
+    summary=migration_summary(metadata)
+    if summary is None:return
+    native=native_codec_io.declaration(model)
+    if native is None or native['channels']!=summary['to_channels']:
+        raise ValueError('Native IO migration receipt disagrees with the model codec')
+    setattr(model,MIGRATION_ATTR,metadata[MIGRATION_KEY])
+
+
+def migration_metadata(model):
+    raw=getattr(model,MIGRATION_ATTR,None)
+    if raw is None:return {}
+    metadata={MIGRATION_KEY:raw};restore_migration(model,metadata)
+    return metadata

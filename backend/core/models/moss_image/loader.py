@@ -99,6 +99,9 @@ def load_components(path, *, torch_dtype=torch.bfloat16, text_encoder_path=None,
         from .schedule_free_export import read_record
         sf_record=read_record(read_metadata(str(path)))
         if sf_record is not None:provenance=dict(provenance or {},schedule_free=sf_record)
+    from .native_io_conversion import migration_summary
+    migration=migration_summary(metadata)
+    if migration is not None:provenance=dict(provenance or {},native_codec_io=migration)
     return dict(model_type='moss_image',transformer=transformer.eval(),text_encoder=text_encoder,
                 tokenizer=tokenizer,vae=vae,scheduler=MOSSImageScheduler(),provenance=provenance,declared_vae=declared,codec_identity=declared or native_identity,
                 full_text_record=full_text,component_paths={key:str(value) for key,value in paths.items()})

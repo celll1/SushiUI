@@ -107,6 +107,21 @@ RGBA image layers, not video; the training registry has 17 handlers.
   the durable note instead. Prefer one sentence; re-read and cut before you
   finish. Trim older over-written comments when you are editing that file
   anyway, not in a separate sweep.
+- **Account for probe disk usage throughout its lifecycle.** Before creating
+  probe weights, optimizer state, converted models, large temporary clones or
+  build outputs, register their absolute paths in the main checkout's ignored
+  `local/probe_inventory.json` with `tools/probe_inventory.py`. All worktrees
+  share this ledger. Keep the ledger, companion CSV, locks and local reports
+  untracked under `local/*`; never force-add them. Refresh after
+  checkpoint/save/conversion batches, before a handoff or final report, and
+  after cleanup. Record the owning session,
+  purpose, state and concrete retention reason; never infer that an idle
+  process or an old timestamp means an artifact is disposable. When resume,
+  comparison and acceptance no longer require the artifacts, mark
+  `cleanup_proposed` and proactively propose deletion with measured capacity.
+  Future deletion requires owner authorization and a fresh dry run; preserve
+  active artifacts, unmerged worktrees, shared caches and source code. See
+  `docs/guides/PROBE_ARTIFACT_LIFECYCLE.md` for the procedure.
 
 ## Where to look for a given task
 
@@ -123,6 +138,7 @@ RGBA image layers, not video; the training registry has 17 handlers.
 | Qwen-Image 2.1 generation or training | `docs/reference/architectures/qwen_image_21.md`, then `docs/guides/QWEN_IMAGE_21_DESIGN.md` for artifact and acceptance details |
 | MiniMax Music 3 integration (vendoring rationale, capability refusals, frame-code state contract, weight formats) | `docs/guides/MINIMAX_MUSIC3_DESIGN.md` |
 | Call the API directly (scripts, smoke tests) | `docs/guides/API_TESTING.md`, `examples/api/` |
+| Create, retain, inventory or clean up probe artifacts | `docs/guides/PROBE_ARTIFACT_LIFECYCLE.md`, `tools/probe_inventory.py` |
 | WebSocket progress messages | `backend/api/WS_PROTOCOL.md` |
 | Training parameters / config | `backend/core/training/TRAINING_PARAMS_GUIDE.md`, `backend/core/training/API_REFERENCE.md` |
 | Tagger inference, sidecar editing, or training | `docs/guides/TAGGER.md` |

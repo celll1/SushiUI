@@ -22,6 +22,7 @@ machine-local working material.
 | [docs/guides/REQUEST_LIFECYCLE.md](REQUEST_LIFECYCLE.md) | Generation request flow from frontend to persistence. |
 | [docs/guides/ADD_A_PARAMETER.md](ADD_A_PARAMETER.md) | End-to-end parameter checklist. |
 | [docs/guides/FRONTEND_VERIFICATION.md](FRONTEND_VERIFICATION.md) | Agent-run type-checks, isolated production builds and honest failure reporting. |
+| [docs/guides/PROBE_ARTIFACT_LIFECYCLE.md](PROBE_ARTIFACT_LIFECYCLE.md) | Shared probe disk inventory, retention decisions, cleanup proposals and mandatory dry runs. |
 | [docs/audits/FRONTEND_VERIFICATION_20261018.md](../audits/FRONTEND_VERIFICATION_20261018.md) | Frontend type/build baseline, successful source-repair acceptance and isolated-runner checks. |
 | [docs/guides/ADD_A_MODEL_ARCHITECTURE.md](ADD_A_MODEL_ARCHITECTURE.md) | Architecture integration checklist. |
 | [docs/guides/API_TESTING.md](API_TESTING.md) | Safe API verification procedures. |

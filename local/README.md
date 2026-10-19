@@ -25,6 +25,9 @@ the code.
 
 ## Layout
 
+- `local/probe_inventory.json` — shared, machine-local probe artifact inventory;
+  update with `tools/probe_inventory.py` from any worktree. See
+  [the lifecycle procedure](../docs/guides/PROBE_ARTIFACT_LIFECYCLE.md).
 - `local/strategy/` — roadmaps, future direction and implementation proposals
 - `local/research/` — paper notes, exploratory comparisons and source excerpts
 - `local/measurements/` — raw benchmarks and machine-specific measurements

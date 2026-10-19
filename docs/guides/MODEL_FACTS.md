@@ -4038,3 +4038,17 @@ Normal continuation refuses changed weight or factor precision before new body
 forwards. Public create/edit/YAML and the architecture preview dispatch are
 verified. ReLoRA retains its FP32 contract; this does not enable BF16 ReLoRA.
 See [audit](../audits/MOSS_IMAGE_FROZEN_TEXT_BF16_2026_10.md).
+
+
+### MOSS fixed Qwen structural execution (2026-10-20)
+
+Inherited equipped gated/hybrid/Parent-hybrid sources have selected CPU FP32
+LoRA/ReLoRA acceptance with fixed Qwen, checkpoint input storage, partition
+replay, logical block streaming and real AOT-eager graphs. Structural source and
+adapter-factor CPU alignment removes a measured packed Parent-hybrid generation
+difference while preserving tensor values and source files. AdamW/EMA and
+pending MNT2/GAS3 continuation survive deletion of the initializer. Ordinary
+LoRA uses frozen H2D-only streaming; ReLoRA requires conventional merge-refresh.
+Pinned mode is CPU fallback. Physical GPU transfer/compiler/quality and unlisted
+combined precision/algebra/optimizer paths remain pending.
+See [audit](../audits/MOSS_IMAGE_FROZEN_TEXT_EXECUTION_2026_10.md).

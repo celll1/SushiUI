@@ -49,7 +49,10 @@ def build_branch(request):
         if factor_dtype is not None:dtype=factor_dtype
     branch=build_adapter_branch(request.base,group,layer_cls=MiniMaxH3LoRALinearLayer if group.algorithm=="lora" else None,
         lora_dtype=dtype,lora_name=request.module_path)
-    if branch is not SHAPE_MISMATCH and request.module_path.startswith('text_encoder.') and request.file.metadata.get('moss_text_update')=='frozen':
+    from core.rewiring.spec import META_SPEC
+    structural=META_SPEC in request.file.metadata
+    fixed_text=request.module_path.startswith('text_encoder.') and request.file.metadata.get('moss_text_update')=='frozen'
+    if branch is not SHAPE_MISMATCH and (structural or fixed_text):
         from .full_text import align_cpu_storage
         align_cpu_storage(nn.ParameterList(branch.trainable_parameters()))
     weights=request.file.unet_layer_weights

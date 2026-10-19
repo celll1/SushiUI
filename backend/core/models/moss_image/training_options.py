@@ -165,7 +165,7 @@ def preflight_training(config,*,method):
         validate(config)
     if method=='relora':
         if not stream_policy and not groups and config.get('blocks_to_swap',D['blocks_to_swap']) and source is not None and (source['method']=='hybrid_unet_ssdit' or source.get('preserve_output')):
-            raise ValueError('MOSS structural ReLoRA requires resident blocks')
+            raise ValueError('MOSS structural ReLoRA requires resident blocks or conventional merge-refresh block swap (block_swap_h2d_only=false)')
         if config.get('training_dtype') not in (None,'fp32'):
             raise ValueError('MOSS ReLoRA acceptance requires training_dtype=fp32')
         if config.get('weight_dtype',D['weight_dtype'])!='fp32' or config.get('lora_dtype',D['lora_dtype'])!='fp32' or config.get('mixed_precision',D['mixed_precision']):

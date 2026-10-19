@@ -3669,3 +3669,13 @@ floating update targets. Qwen/EMA, stored FP8 functions and Full restoration
 are covered by `docs/audits/MOSS_IMAGE_FP8_OWNED_SWAP_2026_10.md`. CPU transfer
 substitutes do not prove physical CUDA transfer/performance or new fused/grouped
 mixed-owner graphs.
+
+
+MOSS block compilation composes with Block Swap through eager transfer hooks
+and host-gradient ownership. Only native caption/joint math is compiled; root
+orchestration, Qwen, Control and local refiners stay eager. Streamed v2 recipes
+force CUDA graphs and compile-time weight freezing off, even for modes whose
+ordinary options enable graphs, so reused slots and ReLoRA merges stay live.
+Host, H2D-only, fused/grouped, FP8 and refiner CPU checks are recorded in
+`docs/audits/MOSS_IMAGE_COMPILE_SWAP_2026_10.md`. Physical CPU Inductor is distinct
+from unaccepted CUDA transport/performance and broader graph products.

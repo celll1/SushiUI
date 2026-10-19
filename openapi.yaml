@@ -29900,8 +29900,11 @@ components:
             supports resident LoRA/LoHa/LoKr/floating DoRA, FP32 ReLoRA and
             native Control training as well as Full. Qwen and Control branches
             remain eager; ReLoRA merge/reset happens outside compiled blocks.
-            Block Swap remains refused; its saved runtime recipe
-            binds mode and dynamic-shape policy. Forward compiler failures fall
+            Block Swap compiles only block math while transfer hooks and host-gradient
+            functional ownership remain eager. Streamed modes resolve the requested
+            Inductor options with triton.cudagraphs=false and freezing=false because
+            transfer slots are reused and merged/updated weights must stay live; this also applies to reduce-overhead and max-autotune.
+            Its versioned runtime recipe binds this policy, mode and dynamic shapes. Forward compiler failures fall
             back per block; backward failures propagate. CPU AOT acceptance is
             separate from pending Inductor/CUDA speed, VRAM and quality gates.
           example: 'off'

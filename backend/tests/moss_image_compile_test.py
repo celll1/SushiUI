@@ -15,7 +15,7 @@ def backend(monkeypatch):
     def capture(graph,examples):
         graphs.append(graph)
         return aot(graph,examples)
-    def compile(fn,*,mode,dynamic):
+    def compile(fn,*,mode=None,dynamic,options=None):
         calls.append((mode,dynamic))
         return compiler(fn,backend=capture,dynamic=dynamic)
     monkeypatch.setattr(torch,'compile',compile)
@@ -31,12 +31,11 @@ def owner(model,mode='default',dynamic=None):
 @pytest.mark.parametrize('method',['lora','relora','controlnet'])
 def test_adapter_modes_accept_resident_before_load(mode,method):
     assert policy.settings(dict(torch_compile=mode),method)==(mode,None)
-    with pytest.raises(ValueError,match='Block Swap'):
-        policy.settings(dict(torch_compile=mode,blocks_to_swap=1),method)
+    assert policy.settings(dict(torch_compile=mode,blocks_to_swap=1),method)==(mode,None)
 
 
 @pytest.mark.parametrize('change',[dict(torch_compile='bad'),dict(torch_compile=True),dict(torch_compile_dynamic=1),
- dict(torch_compile_dynamic='auto'),dict(torch_compile='default',blocks_to_swap=1)])
+ dict(torch_compile_dynamic='auto')])
 def test_invalid_configuration(change):
     with pytest.raises(ValueError):policy.settings(change,'full_finetune')
 

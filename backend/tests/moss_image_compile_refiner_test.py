@@ -56,7 +56,7 @@ def test_policy_accepts_resident_full_refiner(mode,compile_mode):
     validate_options(dict(OPTIONS,training_method='full_finetune',latent_refiner_training_mode=mode,torch_compile=compile_mode))
 
 
-@pytest.mark.parametrize('change',[dict(training_method='lora'),dict(train_unet=False),dict(blocks_to_swap=1),
+@pytest.mark.parametrize('change',[dict(training_method='lora'),dict(train_unet=False),dict(blocks_to_swap=1,block_swap_h2d_only=True),
  dict(torch_compile_dynamic='auto'),dict(repa_enable=True,latent_refiner_training_mode='refiner_only')])
 def test_policy_keeps_ownership_and_streaming_refusals(change):
     from core.models.moss_image.local_refiner import validate_options

@@ -599,7 +599,7 @@ test('MOSS compile settings retain schema defaults and all documented modes',()=
  assert.ok(form.includes('const torchCompileMode = params.torch_compile ?? (trainingDefaults?.torch_compile as string | undefined)'));
  assert.ok(form.includes('value={torchCompileMode ?? ""}'));
  for(const mode of modes.slice(1))assert.ok(form.includes(`<option value="${mode}">`));
- assert.ok(form.includes('Block Swap requires Off'));
+ assert.ok(form.includes('streamed modes disable CUDA graphs for reused slots'));
  const result=ts.transpileModule(form,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2021},reportDiagnostics:true});
  assert.deepEqual((result.diagnostics||[]).filter(item=>item.category===ts.DiagnosticCategory.Error),[]);
 });
@@ -653,7 +653,7 @@ test('MOSS compile and eager-refiner modes survive request and preset restoratio
  const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
  assert.ok(form.includes('Local refiners stay eager in joint, refiner-only and base-only modes'));
  assert.ok(form.includes('complete-canvas refinement after partition assembly'));
- assert.ok(form.includes('Block Swap requires Off'));
+ assert.ok(form.includes('streamed modes disable CUDA graphs for reused slots'));
  const syntax=ts.transpileModule(form,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2021},reportDiagnostics:true});
  assert.deepEqual((syntax.diagnostics||[]).filter(item=>item.category===ts.DiagnosticCategory.Error),[]);
 });
@@ -667,7 +667,7 @@ test('MOSS compile modes remain selectable and round-trip for every training met
   }
  }
  const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
- assert.ok(form.includes('resident LoRA, ReLoRA, Full and Control training'));
+ assert.ok(form.includes('resident or streamed LoRA, ReLoRA, Full and Control training'));
  assert.ok(form.includes('Qwen and Control branches stay eager'));
  assert.ok(!form.includes('disabled={isMossImageModel && trainingMethod !== "full_finetune"}'));
 });

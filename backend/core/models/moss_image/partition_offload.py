@@ -104,6 +104,11 @@ class HostGradientConductor(RefreshableFrozenConductor):
             else self._views[index][name] for name,parameter in self._parameters[index].items() if id(parameter) in self._host_ids}
         return torch.func.functional_call(self._proxies[index],state,args,kwargs)
 
+    def replace_math_forward(self,index,forward):
+        self._originals[index]=forward
+        self._proxies[index].call=forward
+        if not self.hook_handles:self.layers[index].forward=forward
+
     def register_hooks(self):
         if self.hook_handles:return
         for index in self.swappable:self.layers[index].forward=functools.partial(self._call,index)

@@ -41,6 +41,8 @@ def register_gates(adapter,layers):
 def prepare_resume(trainer,path):
     from safetensors import safe_open
     with safe_open(str(path),framework='pt',device='cpu') as handle:metadata=handle.metadata() or {}
+    from .native_io_adapters import validate_metadata
+    if metadata.get('moss_dit_lora')!='false':validate_metadata(metadata,trainer.transformer)
     from .partition_global import prepare_resume as prepare_global_resume
     prepare_global_resume(trainer,path)
     from api.param_defaults import TRAINING_DEFAULTS
@@ -143,6 +145,9 @@ def load_session(session,configs,model,component,extra_components=()):
     if not any(item.name=='text_encoder' and item.module is not None and item.enabled for item in extra_components):
         if any(file.apply_to_text_encoder and any(path.startswith('text_encoder.') for path in declared_paths(file.tensors)) for file in files):
             raise ValueError('MOSS TE adapter requires a loaded text encoder component')
+    from .native_io_adapters import validate_metadata
+    for file in files:
+        if file.apply_to_unet and not text_only(file.metadata,file.tensors):validate_metadata(file.metadata,model)
     from .convrot_training import validate_generation,install_generation
     validate_generation(files,model)
     from .fp8_base import prepare_generation,install_generation as install_fp8

@@ -13,14 +13,29 @@ from core.models.components.local_refiner import (
     canonical_digest, create_refiner, read_manifest, manifest_entry, make_manifest, expected_shapes,
 )
 from core.models.components.vae_registry import _pack_2x2, _unpack_2x2
+from core.models.components import native_codec_io
 
 PREFIX = MODULE_NAME + "."
 PROFILES = {"image_p2_k128_l4": 128, "image_p2_k256_l4": 256}
 
 
-def make_spec(config, codec, profile, *, width=0, normalization_channels=None, step_embedding_width=None, alignment=None, topology=None):
+def make_spec(config, codec, profile, *, width=0, normalization_channels=None, step_embedding_width=None, alignment=None, topology=None, native_io=None):
     from .codec_artifact import is_native_bundle
-    if alignment is None:
+    if native_io is not None:
+        from core.models.components.native_codec_io import validate
+        from core.models.common.vae_source import latent_space_hash
+        native_io = validate(native_io)
+        channels,scale = native_io['channels'],native_io['scale']
+        if (alignment is not None or not isinstance(codec,dict) or not codec.get('embedded')
+                or str(codec.get('channels')) != str(channels) or codec.get('scale_factor') != scale
+                or codec.get('norm') != native_io['norm'] or codec.get('norm_pack') != native_io['norm_pack']
+                or not isinstance(codec.get('config'),dict) or not isinstance(codec.get('hash'),str) or not codec['hash']
+                or latent_space_hash(codec['hash'],codec['config']) != native_io['target_identity']
+                or config['latent_channels'] != channels*4):
+            raise ValueError('MOSS refiner target codec disagrees with its plain native IO')
+        source = target = native_io['target_identity']
+        contract = dict(codec=codec,native_io=native_io)
+    elif alignment is None:
         if not is_native_bundle(codec):
             raise ValueError("MOSS local refiner requires a declared native bundled codec")
         channels = codec["config"]["latent_channels"]
@@ -72,7 +87,7 @@ def install_from_metadata(model, metadata, codec, *, state_dict, quant_layers=()
     saved = RefinerSpec.from_dict(entry["spec"])
     expected = make_spec(model.config, codec, saved.profile, width=saved.width,
         normalization_channels=saved.normalization_channels, step_embedding_width=saved.step_embedding_width,
-        alignment=getattr(getattr(model,'vae_latent_bridge',None),'declaration',None),topology=getattr(model,'_residual_unet_spec',None))
+        alignment=getattr(getattr(model,'vae_latent_bridge',None),'declaration',None),topology=getattr(model,'_residual_unet_spec',None),native_io=native_codec_io.declaration(model))
     if (entry["prefix"] != PREFIX or entry["stream"] != "image" or entry["owner"] != "unet"
             or saved != expected):
         raise ValueError("MOSS local-refiner codec/clock/feature declaration mismatch")
@@ -94,7 +109,7 @@ def validate_execution(model, *, skip_layers=None, control=None, nag=None):
     if module is not None and codec is not None:
         expected = make_spec(model.config,codec,module.spec.profile,width=module.spec.width,
             normalization_channels=module.spec.normalization_channels,step_embedding_width=module.spec.step_embedding_width,
-            alignment=getattr(getattr(model,'vae_latent_bridge',None),'declaration',None),topology=getattr(model,'_residual_unet_spec',None))
+            alignment=getattr(getattr(model,'vae_latent_bridge',None),'declaration',None),topology=getattr(model,'_residual_unet_spec',None),native_io=native_codec_io.declaration(model))
         if expected != module.spec:
             raise ValueError('MOSS refiner codec/topology changed without explicit removal')
     if nag is not None and torch.is_grad_enabled() and (model.training or module.training):
@@ -148,7 +163,7 @@ def validate_export(model, metadata):
     spec = module.spec
     expected = make_spec(model.config, read_vae_declaration(metadata), spec.profile, width=spec.width,
         normalization_channels=spec.normalization_channels, step_embedding_width=spec.step_embedding_width,
-        alignment=getattr(getattr(model,'vae_latent_bridge',None),'declaration',None),topology=getattr(model,'_residual_unet_spec',None))
+        alignment=getattr(getattr(model,'vae_latent_bridge',None),'declaration',None),topology=getattr(model,'_residual_unet_spec',None),native_io=native_codec_io.declaration(model))
     if spec != expected:
         raise ValueError("MOSS local-refiner export codec differs from its prediction contract")
 
@@ -199,7 +214,7 @@ def configure_training(trainer):
         codec = training_codec(trainer)
         resolved = make_spec(model.config, codec, profile, width=width,
             alignment=getattr(getattr(model,'vae_latent_bridge',None),'declaration',None),
-            topology=getattr(model,'_residual_unet_spec',None))
+            topology=getattr(model,'_residual_unet_spec',None),native_io=native_codec_io.declaration(model))
         seed = (int(getattr(trainer, "seed", config.get("seed", defaults["seed"])) or 0)
                 + int(canonical_digest({"spec": resolved.profile, "parent": str(trainer.model_path)})[:15], 16)) % (2**63)
         module = create_refiner(resolved, seed=seed).to(device=next(model.parameters()).device)
@@ -316,7 +331,7 @@ def preflight_training_config(config, model_path, *, method, metadata, manifest)
         if (len(manifest['entries'])!=1 or entry['prefix']!=PREFIX or entry['stream']!='image' or entry['owner']!='unet'
                 or saved!=make_spec(native,codec,saved.profile,width=saved.width,
                     normalization_channels=saved.normalization_channels,step_embedding_width=saved.step_embedding_width,
-                    alignment=alignment,topology=topology)):
+                    alignment=alignment,topology=topology,native_io=native_codec_io.read(metadata))):
             raise ValueError('MOSS local-refiner saved prediction contract mismatch')
         if width<saved.width and config.get('latent_refiner_resize_policy',defaults['latent_refiner_resize_policy'])!='truncate':
             raise ValueError("Local refiner width reduction requires resize policy 'truncate'")

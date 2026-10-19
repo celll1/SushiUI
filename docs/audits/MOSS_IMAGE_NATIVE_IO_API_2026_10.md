@@ -99,3 +99,9 @@ Public migration controls are now implemented. Named optimizer moment migration,
 saved-topology conversion, native-codec adapter/ReLoRA/Control/refiner acceptance,
 learned vision/reference training and the wider official-weight option/quality
 matrix remain outstanding.
+
+
+Training follow-up: selected native-codec adapter/ReLoRA/Control and Full refiner
+CPU acceptance is recorded in [MOSS_IMAGE_NATIVE_IO_TRAINING_2026_10.md](MOSS_IMAGE_NATIVE_IO_TRAINING_2026_10.md),
+including the CPU storage-alignment repair. Pending statements above describe
+this audit's original milestone.

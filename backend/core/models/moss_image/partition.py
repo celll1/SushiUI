@@ -151,6 +151,9 @@ def recipe(config,model=None):
         record.update(format='moss-partition-codec-v1',codec=pair.declaration,
             boundary='full-external-input-and-noise-estimate-v1',alignment=list(alignment(model)),
             halo_policy='codec-and-parent-and-hybrid-context-v1',resolved_halo=effective_halo(config,model))
+    from core.models.components.native_codec_io import declaration
+    native_io=declaration(model)
+    if native_io is not None:record['native_io']=native_io
     module=getattr(model,'latent_detail_refiner',None)
     if module is not None:record['local_refiner']=dict(format='moss-partition-refiner-v1',
         application='full-canvas-after-base-and-feature-core-stitch',feature_tap=module.spec.feature_tap)

@@ -100,3 +100,9 @@ Follow-up: public CPU migration API/UI controls are implemented in
 [MOSS_IMAGE_NATIVE_IO_API_2026_10.md](MOSS_IMAGE_NATIVE_IO_API_2026_10.md). Earlier
 statements here that those controls were pending describe this milestone's
 original scope; the follow-up records its own verification and CUDA incident.
+
+
+Training follow-up: selected native-codec adapter/ReLoRA/Control and Full refiner
+CPU acceptance is recorded in [MOSS_IMAGE_NATIVE_IO_TRAINING_2026_10.md](MOSS_IMAGE_NATIVE_IO_TRAINING_2026_10.md),
+including the CPU storage-alignment repair. Pending statements above describe
+this audit's original milestone.

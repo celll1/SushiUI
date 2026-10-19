@@ -79,7 +79,8 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
         from core.models.moss_image.convrot_training import checkpoint_metadata as convrot_metadata
         from core.models.moss_image.fp8_base import metadata as fp8_metadata
         from core.models.moss_image.schedule_free_export import metadata as sf_metadata
-        return {**sf_metadata(self.trainer),**fp8_metadata(self.trainer),**convrot_metadata(self.trainer),**(model_topology_metadata(self.trainer.transformer) if dit else {}),RETIRED:json.dumps(retired(self.trainer.transformer) if dit else []),
+        from core.models.moss_image.native_io_adapters import metadata as native_adapter_metadata
+        return {**native_adapter_metadata(self.trainer.transformer,dit=dit),**sf_metadata(self.trainer),**fp8_metadata(self.trainer),**convrot_metadata(self.trainer),**(model_topology_metadata(self.trainer.transformer) if dit else {}),RETIRED:json.dumps(retired(self.trainer.transformer) if dit else []),
                 'moss_parent_lora_base_sha256':getattr(self.trainer,'_moss_parent_lora_base_digest',''),
                 'model_type':'moss_image','moss_dit_lora':str(dit).lower(),**global_metadata,
                 **({'moss_text_base_sha256':self.trainer._moss_text_base_sha256,

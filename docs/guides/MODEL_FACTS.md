@@ -3764,3 +3764,13 @@ boundary and fresh-optimizer requirement. CPU/API/UI/static/build evidence and
 the corrected development CUDA-bootstrap incident are recorded in
 `docs/audits/MOSS_IMAGE_NATIVE_IO_API_2026_10.md`; official-weight quality, native
 codec adapter/Control/refiner and selective optimizer migration remain pending.
+
+
+Plain native MOSS codec training now has CPU acceptance for latent-space additive
+adapters, floating DoRA, FP32 ReLoRA, paired Control and Full local refiners,
+including selected packed/hybrid/partition/global-summary combinations. Native
+codec identity is checked on DiT/caption adapter install/continuation, and the
+refiner contract binds the bundled target codec and physical grid without an
+alignment bridge. Old experimental plain adapters missing the new binding refuse.
+See `docs/audits/MOSS_IMAGE_NATIVE_IO_TRAINING_2026_10.md` for tested boundaries;
+named optimizer migration and official-weight/GPU quality remain pending.

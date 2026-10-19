@@ -10341,6 +10341,9 @@ class BaseTrainer(ABC):
 
     def move_text_encoder_to_gpu(self):
         """Move Text Encoder(s) to GPU for encoding."""
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.reference_buffer import worker_active
+            if worker_active(self):return
         frozen = getattr(self, "_ltx2_frozen_conditioner", None)
         if frozen is not None:
             frozen.stage(self.device)
@@ -10394,6 +10397,9 @@ class BaseTrainer(ABC):
 
     def move_text_encoder_to_cpu(self):
         """Move Text Encoder(s) to CPU to free VRAM."""
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.reference_buffer import worker_active
+            if worker_active(self):return
         frozen = getattr(self, "_ltx2_frozen_conditioner", None)
         if frozen is not None:
             frozen.park()
@@ -18667,14 +18673,18 @@ class BaseTrainer(ABC):
                         blank_emb, blank_aux = self.encode_caption("")
                         self._cfg_null_blank_encoding = (
                             blank_emb.detach().cpu(), self._aux_to_cpu(blank_aux))
-                    te_prefetcher = CpuTextEncoderPrefetcher(
-                        encode_batch_fn=lambda caps, lyr=None: self.encode_captions_batched(
-                            caps, requires_grad=False, lyrics=lyr
-                        ),
-                        batches=list(batches),
-                        prefetch_depth=int(text_encoding_prefetch_depth or 4),
-                        log_prefix=f"{self.log_prefix} [cpu_prefetch]",
-                    )
+                    if self.is_moss_image:
+                        from core.models.moss_image.reference_buffer import ReferencePrefetch
+                        te_prefetcher=ReferencePrefetch(self,list(batches),int(text_encoding_prefetch_depth))
+                    else:
+                        te_prefetcher = CpuTextEncoderPrefetcher(
+                            encode_batch_fn=lambda caps, lyr=None: self.encode_captions_batched(
+                                caps, requires_grad=False, lyrics=lyr
+                            ),
+                            batches=list(batches),
+                            prefetch_depth=int(text_encoding_prefetch_depth or 4),
+                            log_prefix=f"{self.log_prefix} [cpu_prefetch]",
+                        )
                     te_prefetcher.start()
                     print(f"{self.log_prefix} cpu_prefetch worker engaged "
                           f"(TE pinned on CPU; main model on GPU)")
@@ -18744,9 +18754,13 @@ class BaseTrainer(ABC):
 
                             caption = item.get("caption", "")
                             image_path = item["image_path"]
-                            embeddings, auxiliary_data = self.encode_caption(
-                                caption, requires_grad=False, lyrics=item.get("lyrics", "")
-                            )
+                            if self.is_moss_image and use_reference_images:
+                                from core.models.moss_image.reference_buffer import encode
+                                embeddings,auxiliary_data=encode(self,item,dataset.unique_id,caption)
+                            else:
+                                embeddings, auxiliary_data = self.encode_caption(
+                                    caption, requires_grad=False, lyrics=item.get("lyrics", "")
+                                )
                             # Store CPU latents by logical source identity.
                             # auxiliary_data: attention_mask (Z-Image), pooled_embeddings (SDXL), None (SD1.5)
                             swap_buffer[text_buffer_key(item)] = (
@@ -19255,6 +19269,7 @@ class BaseTrainer(ABC):
                             try:
                                 pulled_idx, payload = te_prefetcher.next(timeout=120.0)
                             except Exception as pe:
+                                if self.is_moss_image:raise
                                 print(f"{self.log_prefix} cpu_prefetch worker timeout / error: {pe}")
                                 break
                             if pulled_idx < 0:
@@ -19302,9 +19317,13 @@ class BaseTrainer(ABC):
                             for idx, (item, dataset) in enumerate(tqdm(buffer_items, desc="Encoding captions", leave=False)):
                                 caption = item.get("caption", "")
                                 image_path = item["image_path"]
-                                embeddings, auxiliary_data = self.encode_caption(
-                                    caption, requires_grad=False, lyrics=item.get("lyrics", "")
-                                )
+                                if self.is_moss_image and use_reference_images:
+                                    from core.models.moss_image.reference_buffer import encode
+                                    embeddings,auxiliary_data=encode(self,item,dataset.unique_id,caption)
+                                else:
+                                    embeddings, auxiliary_data = self.encode_caption(
+                                        caption, requires_grad=False, lyrics=item.get("lyrics", "")
+                                    )
                                 # Store CPU latents by logical source identity.
                                 swap_buffer[text_buffer_key(item)] = (
                                     embeddings.cpu(),
@@ -19877,6 +19896,12 @@ class BaseTrainer(ABC):
                             # cpu_prefetch's daemon worker fills swap_buffer ahead of
                             # time via te_prefetcher.next(); swap_onthefly refills it
                             # synchronously in a separate branch above.
+                            if self.is_moss_image and use_reference_images:
+                                from core.models.moss_image.reference_buffer import validate_item
+                                validate_item(self,item,dataset.unique_id)
+                                entry=swap_buffer.get(text_buffer_key(item))
+                                if entry is None or entry[2]!=item.get('caption',''):
+                                    raise ValueError('MOSS reference buffer is missing its exact caption occurrence')
                             if text_buffer_key(item) in swap_buffer or caption_is_cfg_null:
                                 if caption_is_cfg_null:
                                     embeddings_cpu, auxiliary_cpu = self._cfg_null_blank_encoding
@@ -22258,6 +22283,8 @@ class BaseTrainer(ABC):
                 try:collector.stop()
                 except Exception:pass
             if getattr(self,"is_moss_image",False):
+                from core.models.moss_image.reference_buffer import close as close_reference_buffer
+                close_reference_buffer(self)
                 if _moss_online_journal and getattr(self,'_moss_online_ref',None) is not None:
                     from core.models.moss_image.online_crop import prune as prune_online_journal
                     try:prune_online_journal(self,self._moss_online_ref['epoch'])
@@ -23068,6 +23095,9 @@ class BaseTrainer(ABC):
         - Restore layers to GPU
         - Close TensorBoard writer
         """
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.reference_buffer import close
+            close(self)
         print(f"{self.log_prefix} Cleaning up training resources...")
         frozen = getattr(self, "_ltx2_frozen_conditioner", None)
         if frozen is not None:

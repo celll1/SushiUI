@@ -3,6 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 from PIL import Image
+from .reference_buffer import serialized
 from api.param_defaults import TRAINING_DEFAULTS as D
 
 KEY='moss_reference_training'
@@ -19,10 +20,10 @@ def validate_config(config):
     if type(value) is not bool:raise ValueError('MOSS use_reference_images must be boolean')
     if not value:return
     mode=config.get('text_encoding_mode',D['text_encoding_mode'])
-    if mode not in ('onthefly_gpu','pre_encoded_cache'):
-        raise ValueError('MOSS native reference training requires onthefly_gpu or pre_encoded_cache')
-    if mode=='pre_encoded_cache' and config.get('train_text_encoder',D['train_text_encoder']):
-        raise ValueError('MOSS reference caches require a frozen Qwen encoder')
+    if mode not in ('onthefly_gpu','pre_encoded_cache','swap_onthefly','cpu_prefetch'):
+        raise ValueError('Invalid MOSS native reference encoding mode')
+    if mode!='onthefly_gpu' and config.get('train_text_encoder',D['train_text_encoder']):
+        raise ValueError('MOSS reference buffers and caches require a frozen Qwen encoder')
     if config.get('danbooru_aug_enable',D['danbooru_aug_enable']):
         raise ValueError('MOSS native reference training requires static datasets; online reference journals are not connected')
     if config.get('resume_dataset_change_policy',D['resume_dataset_change_policy'])=='rebase_remaining':
@@ -125,6 +126,8 @@ def configure(trainer,datasets,enabled):
     trainer._moss_reference_bindings={};trainer._moss_reference_sources={}
     trainer._moss_reference_dataset_sha256=None
     if not enabled:return
+    from .reference_buffer import initialize
+    initialize(trainer)
     _processor(trainer)
     from .full_text import align_cpu_storage
     align_cpu_storage(trainer.text_encoder.visual)
@@ -154,6 +157,9 @@ def recipe(trainer):
         if trainer.config.get('text_encoding_mode',D['text_encoding_mode'])=='pre_encoded_cache':
             from .reference_cache import FORMAT as cache_format
             result['cache_format']=cache_format
+        if trainer.config.get('text_encoding_mode',D['text_encoding_mode']) in ('swap_onthefly','cpu_prefetch'):
+            result['buffer_format']='moss-native-reference-buffer-v1'
+            result['buffer_mode']=trainer.config['text_encoding_mode']
         return result
     inherited=getattr(trainer,'_moss_reference_inherited_recipe',None)
     return None if inherited is None else dict(format='moss-inherited-reference-v1',conditioning=inherited)
@@ -168,6 +174,7 @@ def checked_images(trainer,item,dataset_id):
     return images,rows
 
 
+@serialized
 def encode_item(trainer,item,dataset_id,caption,*,requires_grad,cfg_null=False):
     processor,_=_processor(trainer)
     images,_=checked_images(trainer,item,dataset_id)

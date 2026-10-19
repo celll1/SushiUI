@@ -1,5 +1,7 @@
 # MOSS native reference disk caches
 
+Follow-up: [reference swap and CPU prefetch](MOSS_IMAGE_REFERENCE_BUFFER_2026_10.md) are now connected. Swap/prefetch refusals below record this cache change's original boundary.
+
 2026-10-20, `codex/moss-image`, base `a19162b9c`. Main is read-only.
 No GPU query/context, server lifecycle action or dependency installation was used.
 

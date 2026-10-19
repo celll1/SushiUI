@@ -366,3 +366,5 @@ and must not be referenced as current contracts.
 - [MOSS adaptive detail CPU port](../audits/MOSS_IMAGE_ADAPTIVE_DETAIL_2026_10.md)
 
 - [MOSS native reference disk caches](../audits/MOSS_IMAGE_REFERENCE_CACHE_2026_10.md): frozen-Qwen cache identities, corrupt-entry rebuild and CPU/live parity acceptance.
+
+- [MOSS reference swap and CPU prefetch](../audits/MOSS_IMAGE_REFERENCE_BUFFER_2026_10.md): occurrence identity, serialized native-Qwen ownership, worker failures and joined cleanup.

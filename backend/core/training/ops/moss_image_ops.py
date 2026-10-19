@@ -3,9 +3,11 @@ from contextlib import nullcontext
 from api.param_defaults import TRAINING_DEFAULTS
 import torch
 from core.training.mnt import training_noise_like
+from core.models.moss_image.reference_buffer import serialized
 from core.models.moss_image.conditioning import encode_prompts,encode_images,decode_latents
 
 
+@serialized
 def encode_prompt(trainer,prompt,*,requires_grad=False):
     device=next(trainer.text_encoder.parameters()).device
     from api.param_defaults import MOSS_IMAGE_OPTIONS

@@ -5,6 +5,7 @@ from PIL import Image
 import torch
 from api.param_defaults import MOSS_IMAGE_OPTIONS
 from .conditioning import encode_prompts, decode_latents
+from .reference_buffer import serialized
 from .block_offload import move_component
 from .runtime import sample_latents
 from .vendor.pipeline_moss_image import MOSSImageScheduler
@@ -18,6 +19,7 @@ def preview_ancestral_seed(seed,sampler):
     return value if value!=seed else (value+1)%(2**31)
 
 
+@serialized
 @torch.no_grad()
 def generate_sample(trainer, ctx):
     from .residual_unet import spatial_alignment

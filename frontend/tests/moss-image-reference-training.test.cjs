@@ -25,7 +25,8 @@ function walk(node) {
 walk(source);
 assert.ok(handler);
 for (const [name, moss, enabled, expected, initial = "swap_onthefly", text = false] of [
-  ['MOSS activation selects live encoding atomically', true, true, 'onthefly_gpu'],
+  ['MOSS activation preserves frozen swap encoding', true, true, 'swap_onthefly'],
+  ['MOSS preserves CPU reference prefetch', true, true, 'cpu_prefetch', 'cpu_prefetch'],
   ['MOSS preserves frozen Qwen reference caches', true, true, 'pre_encoded_cache', 'pre_encoded_cache'],
   ['MOSS language updates select live encoding', true, true, 'onthefly_gpu', 'pre_encoded_cache', true],
   ['MOSS deactivation preserves the selected encoding mode', true, false, 'swap_onthefly'],
@@ -60,7 +61,7 @@ function findEncoding(node) {
 }
 findEncoding(source);
 for (const [name, moss, references, text, expected] of [
-  ['Frozen MOSS references can select disk cache', true, true, false, [true, false, false, true]],
+  ['Frozen MOSS references can select disk cache', true, true, false, [false, false, false, false]],
   ['Trainable MOSS Qwen requires live encoding', true, true, true, [true, true, false, true]],
   ['MOSS without references retains all encoding modes', true, false, false, [false, false, false, false]],
   ['Other architectures retain encoding choices', false, true, false, [false, false, false, false]],

@@ -4,12 +4,16 @@ import math
 import torch
 
 
-def validate_source(model):
+def validate_source(model,*,allow_legacy=False):
     from .native_io_conversion import convert as validate_native
     from .target_channel_io import MossTargetChannelIO
     pair=getattr(model,'vae_latent_bridge',None)
-    if not isinstance(pair,MossTargetChannelIO) or pair.declaration.get('output_prediction') is not None:
-        raise ValueError('MOSS clean migration requires calibrated target-channel velocity IO')
+    from core.models.components.latent_adapter import SpatialAlignmentPair
+    legacy=allow_legacy and isinstance(pair,SpatialAlignmentPair) and pair.declaration.get('channel_io') is None
+    if not (isinstance(pair,MossTargetChannelIO) or legacy) or pair.declaration.get('output_prediction') is not None:
+        raise ValueError('MOSS clean migration requires calibrated spatial or target-channel velocity IO')
+    if legacy and (getattr(model,'parent_token_io',None) is not None or (getattr(model,'_residual_unet_spec',None) or {}).get('parent_grid')):
+        raise ValueError('Legacy Parent clean migration requires its full spatial fine-input port')
     if getattr(model,'latent_detail_refiner',None) is not None:
         raise ValueError('Detach the velocity refiner before MOSS clean migration')
     validate_native(model,validate_only=True)
@@ -54,7 +58,7 @@ def convert(model,coefficient):
 
 
 @torch.no_grad()
-def calibrate(model,training,validation,*,ridge,cancel_check=None,progress=None,_storage=None):
+def _calibrate_target(model,training,validation,*,ridge,cancel_check=None,progress=None,_storage=None):
     from .native_io_calibration import validate_cases,case_digest,capture,prediction,rows,RidgeProjection
     if type(ridge) not in (int,float) or not math.isfinite(ridge) or not 0<ridge<=1:
         raise ValueError('MOSS clean calibration requires ridge in (0,1]')
@@ -115,6 +119,15 @@ def calibrate(model,training,validation,*,ridge,cancel_check=None,progress=None,
         raise
 
 
+@torch.no_grad()
+def calibrate(model,training,validation,*,ridge,cancel_check=None,progress=None,_storage=None):
+    from .clean_io_legacy import target_input
+    with target_input(model) as source:
+        report=_calibrate_target(model,training,validation,ridge=ridge,cancel_check=cancel_check,progress=progress,_storage=_storage)
+        if source is not None:report['source_input_conversion']=source
+        return report
+
+
 KEY='moss_clean_io_migration'
 ATTR='_moss_clean_io_migration_raw'
 
@@ -144,10 +157,16 @@ def summary(metadata):
     data=calibration.get('data');digest=data.get('manifest_sha256') if isinstance(data,dict) else None
     if not isinstance(digest,str) or len(digest)!=64 or any(c not in '0123456789abcdef' for c in digest):
         raise ValueError('Invalid MOSS clean IO manifest identity')
-    return dict(format=value['format'],output_prediction='sample_v1',loss_target='sample',channels=value['channels'],scale=value['scale'],
+    result=dict(format=value['format'],output_prediction='sample_v1',loss_target='sample',channels=value['channels'],scale=value['scale'],
         source_checkpoint=Path(value['source']).name,output_R_removed=True,quality_acceptance='not-established',
         calibration={**{k:calibration[k] for k in ('ridge','training_cases','validation_cases','rows','clean_mse','clean_relative_mse')},
             'manifest_sha256':digest,'measurement_stage':'migration_initialization'})
+    if 'source_input_conversion' in value:
+        from .clean_io_legacy import read
+        source=read(value['source_input_conversion'])
+        if source['output_channels']!=value['channels']:raise ValueError('Legacy clean input receipt channel mismatch')
+        result['source_input_conversion']=source
+    return result
 
 
 def restore(model,metadata):
@@ -158,6 +177,9 @@ def restore(model,metadata):
     if (not predicts_clean(model) or hasattr(pair,'output_noise') or pair.channels!=value['channels']
             or pair.declaration['new_scale']!=value['scale'] or pair.output_time.shape!=model.final_linear_video.weight.shape):
         raise ValueError('MOSS clean receipt disagrees with its saved prediction head')
+    if 'source_input_conversion' in value:
+        from .residual_unet import native_config
+        if value['source_input_conversion']['target_config']!=native_config(model):raise ValueError('Legacy clean receipt disagrees with its model configuration')
     setattr(model,ATTR,metadata[KEY])
 
 

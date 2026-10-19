@@ -42,7 +42,7 @@ def convert(model, *, validate_only=False):
     incoming, outgoing = model.video_embedder, model.final_linear_video
     if type(incoming) is not nn.Linear or type(outgoing) is not nn.Linear:
         raise ValueError('Native MOSS IO migration requires materialized floating patch projections')
-    target_plan=None
+    target_plan=None;projection_biases={}
     if target:
         from .native_io_target import prepare as prepare_target
         target_plan=prepare_target(model,record)
@@ -72,11 +72,13 @@ def convert(model, *, validate_only=False):
                 raise ValueError('Native MOSS IO migration requires legacy global-summary projections')
             for name in ('key', 'value', 'query'):
                 old = getattr(summary, name)
-                if type(old) is not nn.Linear or old.bias is not None or old.in_features != width*4+2:
+                if type(old) is not nn.Linear or (old.bias is not None)!=summary.projection_bias or old.in_features != width*4+2:
                     raise ValueError('Native MOSS IO migration found incompatible global-summary IO')
                 values = old.weight.detach().double()
                 folded = torch.einsum('rcp,cn->rnp', values[:, :-2].reshape(summary.rank, width, 4), ac.to(values))
                 projections[name] = (old, torch.cat((folded.flatten(1), values[:, -2:]), 1))
+                if old.bias is not None:
+                    projection_biases[name]=old.bias.detach().double()+torch.einsum('rcp,c->r',values[:,:-2].reshape(summary.rank,width,4),a.bias.double())
     tensors = [ein, bias, readout, *(value for _, value in projections.values())]
     if any(not torch.isfinite(value).all() for value in tensors):
         raise ValueError('Native MOSS IO migration produced nonfinite coefficients')
@@ -91,7 +93,7 @@ def convert(model, *, validate_only=False):
             raise ValueError('Native MOSS IO migration overflowed the destination precision')
         return result.train(old.training)
     new_input, new_output = linear(incoming, ein, bias), linear(outgoing, readout)
-    replacements = {name: linear(old, value) for name, (old, value) in projections.items()}
+    replacements = {name: linear(old, value,projection_biases.get(name)) for name, (old, value) in projections.items()}
     if validate_only:
         return dict(from_channels=width,to_channels=channels)
     before = dict(model.named_parameters())
@@ -161,7 +163,7 @@ def export_checkpoint(source, output_dir, *, calibration_manifest=None, ridge=No
         from .native_io_calibration import prepare_cases,calibrate
         if output_prediction=='sample':
             from .clean_io_conversion import validate_source,calibrate
-            validate_source(model)
+            validate_source(model,allow_legacy=True)
         else:convert(model,validate_only=True)
         from .native_io_storage import NativeIOStorage
         with NativeIOStorage(destination.parent,cancel_check=cancel_check) as storage:

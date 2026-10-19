@@ -37,8 +37,8 @@ class MossPartitionGlobalAdapter(nn.Module):
         self.channels,self.hidden,self.rank,self.tokens=channels,hidden,rank,tokens
         if channel_io not in (None,'target_channels_v1') or type(channel_noise) is not bool or channel_noise and channel_io is None or channel_io and channels%4:
             raise ValueError('Invalid MOSS target-channel summary layout')
-        if type(projection_bias) is not bool or projection_bias and channel_io is not None:
-            raise ValueError('Global-summary projection bias requires plain IO')
+        if type(projection_bias) is not bool:
+            raise ValueError('Global-summary projection bias must be boolean')
         self.projection_bias=projection_bias
         self.channel_io,self.channel_noise=channel_io,channel_noise
         self.master_dtype=dtype

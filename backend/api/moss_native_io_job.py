@@ -121,9 +121,11 @@ def _source(root,run_name,checkpoint,*,output_prediction=None):
             or declaration.get('grid_transport') or declaration.get('output_prediction') is not None or uses_exposure_noise(declaration)
             or any(key in metadata for key in ('moss_fp8_full','moss_schedule_free_artifact','component.vae.native_io'))):
         raise ValueError('Native IO migration requires a calibrated legacy MOSS bridge on the target native grid')
-    if output_prediction=='sample' and (declaration.get('channel_io')!='target_channels_v1'
-            or 'sushi.latent_refiner' in metadata or any(key.startswith('sushi.latent_refiner.') for key in metadata)):
-        raise ValueError('Clean prediction requires target-channel velocity IO without a velocity refiner')
+    if output_prediction=='sample':
+        if 'sushi.latent_refiner' in metadata or any(key.startswith('sushi.latent_refiner.') for key in metadata):
+            raise ValueError('Clean prediction requires velocity IO without a velocity refiner')
+        if declaration.get('channel_io') is None and (topology or {}).get('parent_grid'):
+            raise ValueError('Legacy Parent clean migration requires its full spatial fine-input port')
     from core.models.moss_image.native_io_parent import alignment_grid
     alignment_grid(declaration,topology)
     return source

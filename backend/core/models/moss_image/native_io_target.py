@@ -34,10 +34,11 @@ def prepare(model,record):
             old=getattr(source,name);value=old.weight.detach().double().clone()
             offset_ref=source.input_bias if corrected else old.bias
             offset=source.input_bias[index].detach().double() if corrected else None if old.bias is None else old.bias.detach().double()
+            if corrected and old.bias is not None:offset=offset+old.bias.detach().double()
             if corrected:value[:,:-2]+=source.input_halo[index].detach().double()[:,:,1:3,1:3].flatten(1)
             with torch.device('meta'):layer=nn.Linear(value.shape[1],value.shape[0],bias=offset is not None)
             layer.weight=nn.Parameter(value.to(old.weight).clone(),requires_grad=old.weight.requires_grad)
-            if offset is not None:layer.bias=nn.Parameter(offset.to(old.weight).clone(),requires_grad=offset_ref.requires_grad)
+            if offset is not None:layer.bias=nn.Parameter(offset.to(old.weight).clone(),requires_grad=offset_ref.requires_grad or corrected and old.bias is not None and old.bias.requires_grad)
             layer.train(old.training);setattr(summary,name,layer)
         summary.training=source.training
     values=[weight,bias,outgoing.weight]

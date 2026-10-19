@@ -426,9 +426,9 @@ limits. See [CPU tensor storage audit](../audits/MOSS_IMAGE_NATIVE_IO_STORAGE_20
 
 Explicit clean output conversion is now available through the existing run-scoped
 CPU job, CLI and monitor form: `output_prediction=sample`. The default remains
-`velocity`. Clean conversion requires a calibrated target-channel velocity
+`velocity`. Clean conversion accepts calibrated target-channel or legacy spatial velocity
 checkpoint without an attached velocity refiner, a manifest/ridge and fresh
-optimizer state. It keeps input/global corrections and saved U-Net/Parent
+optimizer state. Legacy flat/residual/gated/hybrid input folding retains full spatial/noise corrections and constant plus time-dependent global biases. Legacy Parent inputs remain refused until their full spatial fine-input port exists. Target-channel sources keep input/global corrections and saved U-Net/Parent
 structure, fits channel-outer `[h, sigma*h]` readout coefficients, and removes
 output R. Metadata declares `output_prediction: sample_v1`; source weights are
 preserved in their original checkpoint. Fitted clean MSE measures source-teacher
@@ -444,3 +444,5 @@ weights use the native IO learning-rate factor. See
 [clean IO acceptance](../audits/MOSS_IMAGE_CLEAN_IO_2026_10.md) for CPU numerical,
 continuation, dtype, metadata, UI and refusal scope. Official GPU quality and
 remaining combinations are not accepted by these CPU results.
+
+Legacy spatial source folding, transactional cancellation, actual checkpoint generation/Full continuation and biased-summary INT8 ConvRot export are covered by [legacy clean IO acceptance](../audits/MOSS_IMAGE_CLEAN_IO_LEGACY_2026_10.md).

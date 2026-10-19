@@ -99,7 +99,7 @@ def allocate_global(model,source,declaration):
     from .partition_global import NAME,MossPartitionGlobalAdapter
     with torch.random.fork_rng(devices=[]),torch.device('cpu'):
         target=MossPartitionGlobalAdapter(declaration['new_channels']*4,source.hidden,source.rank,source.tokens,
-            channel_io=POLICY,channel_noise=declaration.get('noise_policy') is not None)
+            channel_io=POLICY,channel_noise=declaration.get('noise_policy') is not None,projection_bias=source.projection_bias)
     target.summary_queries.data.copy_(source.summary_queries)
     target.out.weight.data.copy_(source.out.weight)
     target.to(device=source.out.weight.device)
@@ -119,6 +119,7 @@ def fused_global(model,original,source,*,preallocated):
         e=packed.new_zeros(original.rank,width,2,2);e[:,:packed.shape[1]]=packed
         kernel=fold_input(e,a,2);center=kernel[:,:,1:3,1:3].clone();kernel[:,:,1:3,1:3]=0
         getattr(target,name).weight.copy_(torch.cat((center.flatten(1),weight[:,-2:]),1))
+        if original.projection_bias:getattr(target,name).bias.copy_(getattr(original,name).bias)
         target.input_halo[i].copy_(kernel);target.input_bias[i].copy_(torch.einsum('dcij,c->d',e,bias))
         if target.channel_noise:
             noise=source.noise_alignment;old=source.declaration['old_channels']

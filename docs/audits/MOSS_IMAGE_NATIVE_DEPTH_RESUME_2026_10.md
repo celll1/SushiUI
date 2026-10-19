@@ -6,6 +6,8 @@ models and real trainer/API code. Official weights and GPU quality are separate.
 
 > Follow-up: main analytical compensation and the MOSS affine/gate port are now integrated; see [analytical folding acceptance](MOSS_IMAGE_DEPTH_LINEAR_2026_10.md). The main-integration item below records this document's baseline.
 
+> Follow-up: named Full Schedule-Free training-y carry is now implemented; see [SF migration acceptance](MOSS_IMAGE_DEPTH_SCHEDULE_FREE_2026_10.md). Its refusal below is historical.
+
 ## Implemented boundary
 
 Full source-run continuation now crosses native layer insertion/removal. Supply

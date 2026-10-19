@@ -117,7 +117,6 @@ def inspect_source(options,source,model):
     _validate_runtime(runtime)
     recipe=runtime.get('recipe')
     if recipe is not None and not isinstance(recipe,dict):raise ValueError('Invalid MOSS depth source recipe')
-    if (recipe or {}).get('schedule_free') is not None:raise ValueError('MOSS Schedule-Free depth-state migration is not implemented')
     from core.depth.optimizer import infer_prefix
     probe=dict(architecture='moss_image',parameter_map={name:name for name,_ in model.named_parameters()})
     prefix=infer_prefix(owners,probe,options['resume_prefix'])
@@ -125,6 +124,9 @@ def inspect_source(options,source,model):
         prefix='transformer.' if options['resume_prefix']=='auto' else options['resume_prefix']
     native=set(dict(model.named_parameters()))
     if any(name.startswith(prefix) and name[len(prefix):] not in native for name in owners):raise ValueError('MOSS depth source is not a named Full optimizer')
+    from .depth_schedule_free import validate_source as validate_sf_source
+    validate_sf_source(payload,recipe,state,model,prefix,source['metadata'])
+    if (recipe or {}).get('schedule_free') is not None and 'resume_ema' in paths:raise ValueError('MOSS depth Schedule-Free cannot carry EMA')
     refiner=getattr(model,'latent_detail_refiner',None);local=state.get('local_refiner_state')
     if (refiner is None)!=(local is None) or local is not None and local.get('manifest')!=model.local_refiner_manifest:raise ValueError('MOSS depth source refiner state differs from the model')
     ema=None
@@ -277,7 +279,11 @@ def prepare_runtime(trainer,runtime,payload):
             if not isinstance(value,torch.Tensor) or value.shape!=parameters[name].shape or not value.is_floating_point() or not torch.isfinite(value).all():
                 raise ValueError('MOSS depth EMA tensor differs')
     runtime['recipe']=current;trainer._moss_depth_resume_validated=True
-    if all(not chunk.get('state') for chunk in _chunks(payload)):
+    schedule_free=(marker['source_recipe'] or {}).get('schedule_free') is not None
+    if schedule_free:
+        from .depth_schedule_free import prepare as prepare_sf
+        prepare_sf(trainer,payload,marker['optimizer_update_step'])
+    if not schedule_free and all(not chunk.get('state') for chunk in _chunks(payload)):
         empty=[]
         for optimizer in optimizers:
             state=optimizer.state_dict();state.update(_sushi_opt_class=type(optimizer).__name__,_sushi_param_names=[[names[id(p)] for p in group['params']] for group in optimizer.param_groups]);empty.append(state)

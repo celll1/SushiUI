@@ -4078,7 +4078,7 @@ paths:
         target convention, and requires all holdout prompt/trajectory strata to pass.
         Preserves codec and token geometry. Publishes a new standalone file or
         Qwen/Ming package without loading or promoting it. No input file is overwritten.
-        Optional named optimizer/EMA sidecars preserve unchanged entries and reset fitted entries. MOSS supports directory, single-file and sharded sources with codec/component preservation. Source-run Full continuation requires the matching optimizer and training-state sidecars at an optimizer boundary, plus its EMA sidecar when present. Named retained moments survive, fresh and optionally fitted owners start with empty moments, and source RNG/scheduler/step and EMA cadence are retained. Output names must include the source _step_<global_step>. The runtime recipe and optimizer ownership remain strict; Schedule-Free source-state migration is refused. CPU acceptance covers selected FP32 AdamW cases; other cross-products and GPU quality remain pending. Jobs use the loaded manager device, including CPU.
+        Optional named optimizer/EMA sidecars preserve unchanged entries and reset fitted entries. MOSS supports directory, single-file and sharded sources with codec/component preservation. Source-run Full continuation requires the matching optimizer and training-state sidecars at an optimizer boundary, plus its EMA sidecar when present. Named retained moments survive, fresh and optionally fitted owners start with empty moments, and source RNG/scheduler/step and EMA cadence are retained. Output names must include the source _step_<global_step>. The runtime recipe and optimizer ownership remain strict; Named Schedule-Free Full training-y sources can retain group averaging histories and global update clocks; evaluation-x exports and averaging-group splits/merges are refused. Fresh/reset parameters initialize z from converted y with zero variance on their first update at the saved clock. CPU acceptance covers selected FP32 AdamW and Schedule-Free/RAdam cases; uint8 state transport is CPU-verified but CUDA optimizer updates, other cross-products and GPU quality remain pending. Jobs use the loaded manager device, including CPU.
         Generation similarity and the achievable pruning ratio remain model dependent.
       requestBody:
         required: true
@@ -4108,6 +4108,17 @@ paths:
                   max_cache_bytes: 1073741824
                   prompts: ['a cat in a garden', 'a landscape at dusk']
                   holdout_prompts: 1
+              mossScheduleFree:
+                summary: Carry a floating MOSS SF training-y checkpoint through identity insertion
+                value:
+                  model_path: '<PRIVATE_PATH>'
+                  output_name: carried_step_000002.safetensors
+                  remove: []
+                  insert: [{before: 0, donor: 0, count: 1}]
+                  resume_state: '<PRIVATE_PATH>'
+                  resume_optimizer: '<PRIVATE_PATH>'
+                  resume_ema: null
+                  precision: fp32
       responses:
         '202':
           description: Exclusive cancellable job accepted

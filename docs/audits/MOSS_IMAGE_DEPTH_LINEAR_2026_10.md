@@ -5,6 +5,8 @@ Shared implementation imported from main `17c83bee7`; main was not modified.
 The shared-guide conflict was resolved by retaining both the MOSS state-migration
 contract and the main analytical-folding documentation.
 
+> Follow-up: [Schedule-Free state carry](MOSS_IMAGE_DEPTH_SCHEDULE_FREE_2026_10.md) now includes analytical-removal sources; the SF-migration remaining item below records this baseline.
+
 ## Delivered behavior
 
 The public depth API/UI accepts `compensation: neighbor | linear_fold | none`.

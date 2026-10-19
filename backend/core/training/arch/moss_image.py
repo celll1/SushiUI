@@ -26,7 +26,7 @@ class MossImageArchHandler(ArchHandler):
         quantized_base_reason="Additive LoRA/LoHa/LoKr preserve the frozen ConvRot base forward; DoRA requires a floating base checkpoint")
     def preserve_empty_optimizer_names(self,trainer,payload):
         from core.models.moss_image.relora_optimizer_reset import KEY
-        return KEY in payload
+        return KEY in payload or bool(getattr(trainer,'optimizer_schedule_free',False))
 
     def training_runtime_recipe(self,trainer):
         from core.models.moss_image.training_depth import recipe
@@ -174,8 +174,9 @@ class MossImageArchHandler(ArchHandler):
         prepare_runtime(trainer,runtime,payload)
 
     def validate_optimizer_runtime_payload(self,trainer,payload):
-        from core.models.moss_image.schedule_free import validate_payload
+        from core.models.moss_image.schedule_free import validate_payload,restore_group_averages
         validate_payload(trainer,payload)
+        restore_group_averages(trainer,payload)
 
     def capture_gradient_runtime(self,trainer):
         from core.models.moss_image.gradient_clip import capture

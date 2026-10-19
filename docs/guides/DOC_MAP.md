@@ -307,3 +307,5 @@ and must not be referenced as current contracts.
 - [MOSS native-depth source-state migration](../audits/MOSS_IMAGE_NATIVE_DEPTH_RESUME_2026_10.md): named Full moments, EMA, runtime recipe rebinding and CPU continuation across layer edits.
 
 - [MOSS analytical layer-removal folding](../audits/MOSS_IMAGE_DEPTH_LINEAR_2026_10.md): gated native FFN calibration, selective optimizer/EMA reset, CPU API/cancellation, inherited training and packed export.
+
+- [MOSS Schedule-Free native-depth carry](../audits/MOSS_IMAGE_DEPTH_SCHEDULE_FREE_2026_10.md): training-y/z/variance, averaging clocks, pending/ordinary continuation, source/target validation and CPU evidence.

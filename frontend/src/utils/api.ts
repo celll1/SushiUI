@@ -7496,6 +7496,7 @@ export interface TrainingRunCreateRequest {
   train_text_encoder?: boolean;
   unet_lr?: number | null;
   moss_image_max_sequence_length?: number;
+  moss_optimizer_warmstart_path?: string;
   ming_conditioner_groups?: MingConditionerGroup[] | null;
   ming_conditioner_lrs?: Partial<Record<MingConditionerGroup, number>> | null;
   train_adapter?: boolean | null;
@@ -8128,6 +8129,7 @@ export const stopTrainingRun = async (id: number): Promise<{ message: string; ru
 };
 
 export interface MossNativeIORequest {
+  optimizer_state: "fresh" | "shared";
   checkpoint: string | null;
   calibration_manifest: string | null;
   ridge: number | null;
@@ -8135,6 +8137,7 @@ export interface MossNativeIORequest {
 }
 
 export interface MossNativeIOStatus {
+  optimizer_seed_path?: string;
   state: "idle" | "queued" | "running" | "cancelling" | "completed" | "cancelled" | "failed" | "unknown";
   process_live: boolean | null;
   job_id?: string;

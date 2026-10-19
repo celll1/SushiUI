@@ -18,6 +18,7 @@ def main():
     parser.add_argument('--job-status',type=Path,help=argparse.SUPPRESS)
     parser.add_argument('--cancel-file',type=Path,help=argparse.SUPPRESS)
     parser.add_argument('--cpu-threads',type=int)
+    parser.add_argument('--optimizer-state',choices=('fresh','shared'),help='Optional shared named moment seed for an explicit new-run warmstart')
     args=parser.parse_args()
     if (args.calibration_manifest is None)!=(args.ridge is None):parser.error('supply both --calibration-manifest and --ridge')
     if (args.job_status is None)!=(args.cancel_file is None):parser.error('supply both job status and cancellation paths')
@@ -52,9 +53,11 @@ def main():
         cancel()
         from core.models.moss_image.native_io_conversion import export_checkpoint
         path,report=export_checkpoint(args.source,args.output_dir,calibration_manifest=args.calibration_manifest,
-            ridge=args.ridge,cancel_check=cancel,progress=lambda value:update(**value))
+            ridge=args.ridge,cancel_check=cancel,progress=lambda value:update(**value),
+            **({} if args.optimizer_state is None else dict(optimizer_state=args.optimizer_state)))
         if torch.cuda.is_initialized():raise RuntimeError('CPU worker initialized CUDA unexpectedly')
-        update(state='completed',phase='completed',path=str(path),cuda_initialized=False,finished_at=now() if args.job_status is not None else None)
+        update(state='completed',phase='completed',path=str(path),
+            **({} if 'optimizer_seed' not in report else dict(optimizer_seed_path=str(path.parent/report['optimizer_seed']['file']))),cuda_initialized=False,finished_at=now() if args.job_status is not None else None)
         print(json.dumps(dict(checkpoint=str(path),report=report),indent=2))
         return 0
     except (Cancelled,KeyboardInterrupt):

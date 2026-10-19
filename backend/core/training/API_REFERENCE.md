@@ -2429,5 +2429,18 @@ versioned migration receipt, with its original hashes. Calibration fits the base
 prediction before the retained refiner while measuring final held-out output.
 Failure/cancel restores declarations and Parameter identities. The existing
 public CPU job accepts these structures; parent/hidden-grid conversion and
-named optimizer migration remain pending. A fresh optimizer is required. See
+exact cross-codec run continuation remain pending. A new run is required; optional shared-moment initialization is described below. See
 `docs/audits/MOSS_IMAGE_NATIVE_IO_STRUCTURE_2026_10.md`.
+
+
+MOSS conversion request `optimizer_state=shared` additionally emits a separate
+`moss_optimizer_seed.pt`; `fresh` remains the SSOT default. A new resident Full
+run explicitly selects it with `moss_optimizer_warmstart_path` and AdamW or
+Adafactor. The seed and initial weights, codec/topology/refiner, algorithm,
+moment options and shapes must match. Shared active/parked moments and ages
+transfer; changed IO/global projections reset. Dataset position, RNG, scheduler,
+EMA and pending gradients start fresh. Normal checkpoint resume does not reread
+the seed, and initialization provenance is retained in saved weights/runtime and
+generation metadata. Other methods, Block Swap, Schedule-Free and unknown
+optimizer algorithms refuse this warmstart. See
+`docs/audits/MOSS_IMAGE_OPTIMIZER_WARMSTART_2026_10.md`.

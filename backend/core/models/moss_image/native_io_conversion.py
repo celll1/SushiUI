@@ -2,6 +2,7 @@
 import torch
 from torch import nn
 from core.models.components import native_codec_io
+from api.param_defaults import MOSS_NATIVE_IO_DEFAULTS
 
 CHANGED = ('video_embedder.', 'final_linear_video.', 'vae_latent_bridge.',
            'moss_partition_global_adapter.key.', 'moss_partition_global_adapter.value.',
@@ -101,7 +102,7 @@ def convert(model, *, validate_only=False):
 
 
 @torch.no_grad()
-def export_checkpoint(source, output_dir, *, calibration_manifest=None, ridge=None, cancel_check=None, progress=None):
+def export_checkpoint(source, output_dir, *, calibration_manifest=None, ridge=None, optimizer_state=MOSS_NATIVE_IO_DEFAULTS['optimizer_state'], cancel_check=None, progress=None):
     """Write a separate converted model; old optimizer states require a fresh run."""
     import json
     from pathlib import Path
@@ -116,6 +117,7 @@ def export_checkpoint(source, output_dir, *, calibration_manifest=None, ridge=No
     cancel_check=(lambda:None) if cancel_check is None else cancel_check
     progress=(lambda value:None) if progress is None else progress
     if not callable(progress):raise ValueError('Native IO progress callback must be callable')
+    if optimizer_state not in ('fresh','shared'):raise ValueError('Invalid native IO optimizer state policy')
     cancel_check()
     if (calibration_manifest is None)!=(ridge is None):
         raise ValueError('Native MOSS calibration requires both a manifest and explicit ridge')
@@ -142,6 +144,10 @@ def export_checkpoint(source, output_dir, *, calibration_manifest=None, ridge=No
         training,validation,data=prepare_cases(parts,calibration_manifest,cancel_check=cancel_check,progress=progress)
         report=calibrate(model,training,validation,ridge=ridge,cancel_check=cancel_check,progress=progress)
         report['calibration']['data']=data
+    seed=None
+    if optimizer_state=='shared':
+        from .optimizer_warmstart import build
+        progress(dict(phase='optimizer_capture'));seed=build(source,parts,cancel_check=cancel_check)
     metadata.pop('component.vae.alignment', None)
     metadata.update(native_codec_io.metadata(model))
     metadata.update(metadata_for(model))
@@ -157,8 +163,33 @@ def export_checkpoint(source, output_dir, *, calibration_manifest=None, ridge=No
     cancel_check()
     progress(dict(phase='writing'))
     destination.mkdir()
-    writer = ShardWriter(str(destination/'moss_image_native_io.safetensors'), metadata, DEFAULT_EXPORT_SHARD_BYTES)
+    writer=None;seed_path=None;seed_temporary=None
     try:
+        if seed is not None:
+            from .optimizer_warmstart import FILENAME,FORMAT
+            from .relora import file_digest
+            progress(dict(phase='optimizer_writing'));cancel_check()
+            seed_path=destination/FILENAME;seed_temporary=destination/(FILENAME+'.tmp')
+            class CheckedWriter:
+                def __init__(self,stream):self.stream=stream;self.failure=None
+                def write(self,value):
+                    try:cancel_check();return self.stream.write(value)
+                    except BaseException as error:
+                        if self.failure is None:self.failure=error
+                        raise
+                def flush(self):return self.stream.flush()
+                def tell(self):return self.stream.tell()
+            with seed_temporary.open('wb') as stream:
+                checked=CheckedWriter(stream)
+                try:torch.save(seed,checked)
+                except BaseException:
+                    if checked.failure is not None:raise checked.failure from None
+                    raise
+            cancel_check();seed_temporary.replace(seed_path)
+            report['optimizer_seed']=dict(format=FORMAT,file=FILENAME,sha256=file_digest(seed_path),algorithm=seed['algorithm'],
+                records=len(seed['entries']),removed_records=seed['removed_records'],discarded_pending_gradients=seed['discarded_pending_gradients'])
+            metadata['moss_native_io_migration']=json.dumps(dict(report,source=str(source),optimizer='fresh-run-required'),sort_keys=True)
+        writer=ShardWriter(str(destination/'moss_image_native_io.safetensors'),metadata,DEFAULT_EXPORT_SHARD_BYTES)
         tensors=model.state_dict()
         for index,(name,value) in enumerate(tensors.items()):
             cancel_check()
@@ -175,7 +206,9 @@ def export_checkpoint(source, output_dir, *, calibration_manifest=None, ridge=No
         written = Path(writer.close())
         written.with_name(written.name+'.components.json').write_text(json.dumps(locators, indent=2)+'\n', encoding='utf-8')
     except BaseException:
-        writer.abort()
+        if writer is not None:writer.abort()
+        if seed_path is not None:seed_path.unlink(missing_ok=True)
+        if seed_temporary is not None:seed_temporary.unlink(missing_ok=True)
         raise
     return written, report
 
@@ -205,6 +238,15 @@ def migration_summary(metadata):
         if (record['structure']['source_config']['latent_channels']!=record['from_channels']*4
                 or record['structure']['target_config']['latent_channels']!=record['to_channels']*4):
             raise ValueError('Native IO structure receipt disagrees with converted channels')
+    if 'optimizer_seed' in record:
+        from .optimizer_warmstart import FORMAT,FILENAME
+        seed=record['optimizer_seed']
+        if (not isinstance(seed,dict) or seed.get('format')!=FORMAT or seed.get('file')!=FILENAME
+                or seed.get('algorithm') not in ('AdamW','Adafactor')
+                or any(type(seed.get(key)) is not int or seed[key]<0 for key in ('records','removed_records','discarded_pending_gradients'))
+                or not isinstance(seed.get('sha256'),str) or len(seed['sha256'])!=64 or any(c not in '0123456789abcdef' for c in seed['sha256'])):
+            raise ValueError('Invalid native IO optimizer seed receipt')
+        summary['optimizer_seed']=dict(seed)
     calibration=record.get('calibration')
     if calibration is not None:
         if (not isinstance(calibration,dict) or calibration.get('format')!='moss-plain-io-ridge-v1'

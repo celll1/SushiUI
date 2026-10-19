@@ -216,6 +216,7 @@ def _build_train_section(
     lr = learning_rate if learning_rate is not None else p.get("learning_rate", 1e-4)
     train: Dict[str, Any] = {
         "moss_image_max_sequence_length": p.get("moss_image_max_sequence_length",_TD["moss_image_max_sequence_length"]),
+        "moss_optimizer_warmstart_path": p.get("moss_optimizer_warmstart_path",_TD["moss_optimizer_warmstart_path"]),
         # Consumed at spawn time; the trainer sees its GPU as cuda:0.
         "gpu_index": p.get("gpu_index"),
         "batch_size": p.get("batch_size", 1),

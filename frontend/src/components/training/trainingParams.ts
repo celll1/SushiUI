@@ -44,7 +44,7 @@ export const PARAM_KEYS: (keyof TrainingRunCreateRequest)[] = [
   "save_every", "save_every_unit", "max_step_saves_to_keep",
   "max_optimizer_saves_to_keep", "resume_from_checkpoint", "resume_dataset_change_policy",
   "train_unet", "train_text_encoder", "train_image_encoder",
-  "moss_image_max_sequence_length", "ming_conditioner_groups", "ming_conditioner_lrs",
+  "moss_image_max_sequence_length", "moss_optimizer_warmstart_path", "ming_conditioner_groups", "ming_conditioner_lrs",
   "full_finetune_dequantize_int8_base", "training_export_format",
   "unet_lr", "train_adapter", "adapter_lr", "text_encoder_lr", "text_encoder_1_lr", "text_encoder_2_lr", "image_encoder_lr",
   "weight_dtype", "training_dtype", "output_dtype", "vae_dtype",

@@ -3773,7 +3773,7 @@ codec identity is checked on DiT/caption adapter install/continuation, and the
 refiner contract binds the bundled target codec and physical grid without an
 alignment bridge. Old experimental plain adapters missing the new binding refuse.
 See `docs/audits/MOSS_IMAGE_NATIVE_IO_TRAINING_2026_10.md` for tested boundaries;
-named optimizer migration and official-weight/GPU quality remain pending.
+Exact cross-codec continuation and official-weight/GPU quality remain pending; selective shared-moment warmstart is described below.
 
 
 MOSS plain-codec composition has selected CPU acceptance for live Qwen ownership,
@@ -3800,6 +3800,17 @@ can now pass through legacy-to-plain IO conversion. Native config/topology and
 refiner codec/feature signatures are rebased; historical refiner resize hashes
 are archived in the migration receipt. Calibration targets the base prediction
 before the retained refiner. The existing public CPU migration job accepts these
-structures. A fresh optimizer is still required; parent/hidden-grid conversion,
-named optimizer migration and official-weight GPU quality remain pending. See
+structures. A new run is required, with optional shared-moment warmstart below; parent/hidden-grid conversion,
+exact cross-codec continuation and official-weight GPU quality remain pending. See
 `docs/audits/MOSS_IMAGE_NATIVE_IO_STRUCTURE_2026_10.md`.
+
+
+MOSS optimizer follow-up (2026-10-19): plain-codec conversion can export a
+separate named AdamW/Adafactor moment seed. A new resident Full run selects it
+explicitly; unchanged active/parked DiT/Qwen/refiner moments and ages transfer
+after semantic/configuration/initial-weight checks, while changed IO and new run
+state stay fresh. Normal resume restores its own checkpoint and no longer needs
+the seed file. CPU state initialization covers FP32/FP16/BF16; end-to-end seeded
+training/continuation is FP32. Exact cross-codec continuation, streamed warmstart,
+other algorithms and official GPU/quality remain pending. See
+`docs/audits/MOSS_IMAGE_OPTIMIZER_WARMSTART_2026_10.md`.

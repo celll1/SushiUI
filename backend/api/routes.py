@@ -15325,6 +15325,14 @@ class TrainingRunCreateRequest(BaseModel):
     training_method: Literal["lora", "relora", "full_finetune", "controlnet",
                              "vae_decoder"]
     base_model_path: str
+    moss_optimizer_warmstart_path: str = Field(default=TRAINING_DEFAULTS["moss_optimizer_warmstart_path"],strict=True)
+
+    @model_validator(mode="after")
+    def validate_moss_optimizer_warmstart_method(self):
+        if self.moss_optimizer_warmstart_path and self.training_method!="full_finetune":
+            raise ValueError("MOSS optimizer warmstart requires full_finetune")
+        return self
+
     moss_image_max_sequence_length: int = Field(default=TRAINING_DEFAULTS["moss_image_max_sequence_length"],ge=1,le=4096,strict=True)
     # Physical GPU index to pin this run's training subprocess to. None keeps
     # the previous behaviour (inherit the backend's visible devices). Validated
@@ -18215,6 +18223,7 @@ async def stop_training_run(run_id: int, db: Session = Depends(get_training_db))
 
 
 class MossNativeIORequest(BaseModel):
+    optimizer_state: Literal["fresh","shared"] = MOSS_NATIVE_IO_DEFAULTS["optimizer_state"]
     model_config={"extra":"forbid"}
     checkpoint: Optional[str] = Field(default=MOSS_NATIVE_IO_DEFAULTS["checkpoint"],min_length=1,strict=True)
     calibration_manifest: Optional[str] = Field(default=MOSS_NATIVE_IO_DEFAULTS["calibration_manifest"],min_length=1,strict=True)

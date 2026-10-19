@@ -91,8 +91,13 @@ export default function MossNativeIOControls({ runId, exportBusy, onBusyChange }
   };
   return <section className="space-y-2 rounded border border-gray-700 p-3 text-xs text-gray-300">
     <div className="font-medium">MOSS plain native IO · CPU</div>
-    <p>Convert a legacy spatial-swap checkpoint into a separate model. Saved residual/hybrid U-Net and compatible local refiner weights are preserved; parent-grid conversion remains unavailable. Approximate conversion; start a new training run from the result with a fresh optimizer.</p>
+    <p>Convert a legacy spatial-swap checkpoint into a separate model. Saved residual/hybrid U-Net and compatible local refiner weights are preserved; parent-grid conversion remains unavailable. Approximate conversion; start a new training run from the result with fresh optimizer state by default. Shared moments can be exported separately and selected explicitly; IO and run state stay fresh.</p>
     {draft && defaults ? <fieldset disabled={disabled} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <label>Optimizer initialization
+          <select className="mt-1 w-full rounded bg-gray-800 p-1.5" value={draft.optimizerState} onChange={e => change("optimizerState",e.target.value)}>
+            <option value="fresh">Fresh state</option><option value="shared">Export shared AdamW/Adafactor moments</option>
+          </select>
+        </label>
       <label>Checkpoint filename (blank: latest complete)
         <input aria-label="Native IO checkpoint" value={draft.checkpoint} onChange={event => change("checkpoint", event.target.value)} className="mt-1 w-full rounded bg-gray-800 p-1.5" />
       </label>
@@ -122,6 +127,7 @@ export default function MossNativeIOControls({ runId, exportBusy, onBusyChange }
         {typeof status?.current === "number" && typeof status?.total === "number" ? ` ${status.current}/${status.total}` : ""}
         {status?.state === "completed" && status.process_live ? " · worker finishing" : ""}</span>
     </div>
+    {status?.optimizer_seed_path && <p>Shared optimizer seed: {status.optimizer_seed_path} · use this path explicitly in a new Full run.</p>}
     {status?.source && <p>Source: {status.source}</p>}
     {status?.error && <p className="text-red-300">{status.error}</p>}
     {status?.path && <p className="break-all">Model: <code>{status.path}</code></p>}

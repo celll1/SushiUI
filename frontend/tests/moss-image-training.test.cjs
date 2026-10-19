@@ -839,3 +839,13 @@ test('MOSS Control exposes depth transforms and preserves their saved settings',
   const output=convert(input);for(const [key,value] of Object.entries(input))assert.equal(output[key],value);
  }
 });
+
+
+test('MOSS optimizer warmstart path survives presets and is gated to explicit Full requests',()=>{
+ const input={moss_optimizer_warmstart_path:'C:/run/moss_optimizer_seed.pt'};
+ for(const convert of [params.presetConfigToParams,params.passThroughParams])assert.equal(convert(input).moss_optimizer_warmstart_path,input.moss_optimizer_warmstart_path);
+ const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+ assert.ok(form.includes('moss_optimizer_warmstart_path: isMossImageModel && trainingMethod === "full_finetune"'));
+ assert.ok(form.includes('params.moss_optimizer_warmstart_path ?? DEFAULT_PARAMS.moss_optimizer_warmstart_path'));
+ assert.ok(form.includes('Normal resume uses its saved optimizer and does not need this file'));
+});

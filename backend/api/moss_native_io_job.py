@@ -131,6 +131,9 @@ def start(run_id,run_name,output_dir,request):
         require_idle(root)
         source=_source(root,run_name,request['checkpoint'])
         manifest=request['calibration_manifest'];ridge=request['ridge'];threads=request['cpu_threads']
+        from api.param_defaults import MOSS_NATIVE_IO_DEFAULTS
+        optimizer_state=request.get('optimizer_state',MOSS_NATIVE_IO_DEFAULTS['optimizer_state'])
+        if optimizer_state not in ('fresh','shared'):raise ValueError('Invalid optimizer state policy')
         if (manifest is None)!=(ridge is None):raise ValueError('Supply manifest and ridge together')
         if manifest is not None:
             manifest=Path(manifest).resolve()
@@ -143,6 +146,7 @@ def start(run_id,run_name,output_dir,request):
         write_status(folder/'status.json',queued);write_status(base/'latest.json',dict(job_id=job_id))
         command=[python,str(repo/'tools'/'convert_moss_image_native_io.py'),str(source),str(folder/'model'),
             '--job-status',str(folder/'status.json'),'--cancel-file',str(folder/'cancel'),'--cpu-threads',str(threads)]
+        command+=['--optimizer-state',optimizer_state]
         if manifest is not None:command+=['--calibration-manifest',str(manifest),'--ridge',str(ridge)]
         try:
             with (folder/'worker.log').open('wb') as log:

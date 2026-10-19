@@ -33,6 +33,9 @@ class MossImageArchHandler(ArchHandler):
         from api.param_defaults import TRAINING_DEFAULTS as defaults
         config=getattr(trainer,'config',{})
         value=recipe(config)
+        from core.models.moss_image.optimizer_warmstart import ATTR as warmstart_attr
+        warmstart=getattr(trainer.transformer,warmstart_attr,None)
+        if warmstart is not None:value=dict(value or {},optimizer_warmstart=warmstart)
         from core.models.moss_image.partition_offload import trainer_method
         if trainer_method(trainer)=='controlnet' and value is not None:
             from core.models.moss_image.control_depth import recipe as control_depth

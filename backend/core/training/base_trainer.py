@@ -2954,6 +2954,9 @@ class BaseTrainer(ABC):
 
         # Resume training
         self.resume_from_checkpoint = resume_from_checkpoint
+        if _tc.get('moss_optimizer_warmstart_path',_TRAINING_DEFAULTS['moss_optimizer_warmstart_path']):
+            from core.models.moss_image.discovery import is_moss_artifact
+            if not is_moss_artifact(self.model_path):raise ValueError('Optimizer warmstart is available only for MOSS plain-codec Full training')
         self._loaded_checkpoint_path = None  # Actual checkpoint path loaded (may differ from requested if fallback occurred)
 
         # Convert dtype strings to torch.dtype
@@ -16911,6 +16914,10 @@ class BaseTrainer(ABC):
             lr_scheduler_type=lr_scheduler_type,
             total_steps=actual_total_steps,
         )
+
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.optimizer_warmstart import apply as apply_optimizer_warmstart
+            apply_optimizer_warmstart(self,resuming=bool(resume_from_checkpoint or self.resume_from_checkpoint))
 
         # Whether a fused path is active is only known once the optimizer exists;
         # say what it does to the accumulation window here, before any batch runs,

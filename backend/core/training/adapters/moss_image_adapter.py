@@ -197,6 +197,8 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
         metadata.update(native_io_metadata(model))
         from core.models.moss_image.native_io_conversion import migration_metadata
         metadata.update(migration_metadata(model))
+        from core.models.moss_image.optimizer_warmstart import metadata as warmstart_metadata
+        metadata.update(warmstart_metadata(model))
         from core.models.components.local_refiner import metadata_for
         from core.models.moss_image.local_refiner import validate_export
         validate_export(model,metadata)

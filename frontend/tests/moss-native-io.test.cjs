@@ -14,17 +14,17 @@ function compile(source, requireFn = () => { throw new Error('unexpected import'
   return output.exports;
 }
 const helper = compile(fs.readFileSync(path.join(root, 'src/utils/mossNativeIO.ts'), 'utf8'));
-const defaults = { checkpoint: null, calibration_manifest: null, ridge: null, cpu_threads: 7 };
+const defaults = { checkpoint: null, calibration_manifest: null, ridge: null, cpu_threads: 7, optimizer_state: "fresh" };
 const idle = { state: 'idle', process_live: false };
 const queued = { state: 'queued', process_live: true, job_id: 'a'.repeat(32), source: 'run_step_000001.safetensors' };
 const deferred = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
 
 test('drafts use served defaults and explicit clearing preserves nullable semantics', () => {
-  const custom = { checkpoint: 'run_step_000002.safetensors', calibration_manifest: 'C:/plan.json', ridge: .02, cpu_threads: 9 };
+  const custom = { checkpoint: 'run_step_000002.safetensors', calibration_manifest: 'C:/plan.json', ridge: .02, cpu_threads: 9, optimizer_state: "shared" };
   const draft = helper.mossNativeIODraft(custom);
   assert.deepEqual(plain(helper.mossNativeIORequest(draft).request), custom);
   draft.manifest = ''; draft.ridge = ''; draft.checkpoint = '';
-  assert.deepEqual(plain(helper.mossNativeIORequest(draft).request), { ...defaults, cpu_threads: 9 });
+  assert.deepEqual(plain(helper.mossNativeIORequest(draft).request), { ...defaults, cpu_threads: 9, optimizer_state: "shared" });
 });
 
 for (const threads of ['', '0', '65', '1.5', 'Infinity']) test(`invalid CPU thread draft ${JSON.stringify(threads)} is not transported`, () => {
@@ -169,4 +169,14 @@ test('structured migration explains preserved weights and fresh optimizer bounda
  assert.ok(source.includes('parent-grid conversion remains unavailable'));
  assert.ok(source.includes('fresh optimizer'));
  assert.equal(source.includes('Convert a flat legacy'),false);
+});
+
+
+test('shared moment selection survives drafts and refuses unknown policies',()=>{
+ const draft=helper.mossNativeIODraft({...defaults,optimizer_state:'shared'});
+ assert.equal(helper.mossNativeIORequest(draft).request.optimizer_state,'shared');
+ assert.equal(helper.mossNativeIORequest({...draft,optimizerState:'resume'}).request,null);
+ const form=fs.readFileSync(path.join(root,'src/components/training/MossNativeIOControls.tsx'),'utf8');
+ assert.ok(form.includes('change("optimizerState",e.target.value)'));
+ assert.ok(form.includes('status?.optimizer_seed_path'));
 });

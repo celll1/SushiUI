@@ -202,5 +202,7 @@ def load_transformer(path, *, dtype=torch.bfloat16, device="cpu"):
     if full_text is not None or native_io is not None:
         from .full_text import align_cpu_storage
         align_cpu_storage(model)
+    from .optimizer_warmstart import restore as restore_warmstart
+    restore_warmstart(model,metadata)
     model._moss_full_dequantized_from_int8=metadata.get('moss_full_dequantized_from_int8')=='true'
     return model.to(device=device)

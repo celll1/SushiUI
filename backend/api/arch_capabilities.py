@@ -580,6 +580,11 @@ for _param,_value in (('weight_dtype','fp32'),('training_dtype','fp32'),('lora_d
     _add_training_required_value('moss_image',_param,_value,
         'MOSS ReLoRA requires FP32 weights/computation/factors and no mixed precision; owned ConvRot targets need explicit materialization',methods=['relora'])
 
+for _arch in TRAINING_DECLARED_ARCHS:
+    _add_training_required_value(_arch,'moss_optimizer_warmstart_path',TRAINING_DEFAULTS['moss_optimizer_warmstart_path'],
+        'Named plain-codec optimizer warmstart is available only for MOSS Full training',
+        methods=['lora','relora','controlnet'] if _arch=='moss_image' else list(TRAINING_METHODS))
+
 _add_training_required_value('moss_image','controlnet_type','lllite',
     'MOSS uses its native image-token Control module',methods=['controlnet'])
 _add_training_required_value('moss_image','bucket_strategy',TRAINING_DEFAULTS['bucket_strategy'],

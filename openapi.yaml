@@ -13109,6 +13109,11 @@ components:
           maximum: 1
           description: Explicit relative ridge; requires calibration_manifest.
         cpu_threads: {type: integer, minimum: 1, maximum: 64, default: 1}
+        optimizer_state:
+          type: string
+          enum: [fresh, shared]
+          default: fresh
+          description: Fresh emits only weights. Shared also writes a separate named AdamW/Adafactor moment seed for unchanged floating DiT/Qwen/refiner parameters; changed IO and other components reset. It does not migrate run position, RNG, scheduler, EMA or pending gradients. Apply explicitly with moss_optimizer_warmstart_path in a new resident Full run.
     MossNativeIOCancelRequest:
       type: object
       additionalProperties: false
@@ -13119,6 +13124,9 @@ components:
       type: object
       required: [state, process_live]
       properties:
+        optimizer_seed_path:
+          type: string
+          description: Optional local named moment seed produced when optimizer_state=shared; select explicitly in a new Full training run.
         state: {type: string, enum: [idle, queued, running, cancelling, completed, cancelled, failed, unknown]}
         process_live: {type: boolean, nullable: true}
         job_id: {type: string}
@@ -27847,6 +27855,10 @@ components:
         - training_method
         - base_model_path
       properties:
+        moss_optimizer_warmstart_path:
+          type: string
+          default: ''
+          description: Optional local optimizer seed produced by MOSS plain-codec conversion with optimizer_state=shared. New resident full_finetune runs only, with explicit optimizer=adamw or adafactor. The optimizer class, semantic options, codec/topology/refiner and unchanged initial parameter hashes must match. Shared moments and per-parameter ages transfer; IO, run position, scheduler, RNG, EMA and pending gradients start fresh. Normal resume uses its checkpoint and does not reapply or require the seed file.
         moss_image_max_sequence_length:
           type: integer
           minimum: 1

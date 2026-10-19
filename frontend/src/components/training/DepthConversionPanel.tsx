@@ -81,7 +81,7 @@ export default function DepthConversionPanel({ modelPath, architecture, onUse }:
     <p className="my-2 text-gray-400">変換元を生成用モデルとしてロードし、学習を停止してから実行します。
       層番号は変換前の0始まりです。追加は恒等初期化、削除は残存層への蒸留と未使用promptでの誤差検査を行います。
       削除は近似変換で、誤差基準を満たした候補だけ保存します。VAE・N/Dは保持します。</p>
-    {architecture==="moss_image" && <p className="my-2 text-gray-400">MOSSは変換後のモデルから新規runを開始します。変換前runのoptimizer・EMA・学習state移行は未対応です。</p>}
+    {architecture==="moss_image" && <p className="my-2 text-gray-400">MOSSは新規runのほか、Full学習のoptimizer更新境界からの継続に対応します。resume_optimizerとresume_stateに同じcheckpointのsidecarを指定し、EMAがある場合はresume_emaも指定してください。保存名には元の_step_番号が必要です。継続時の学習設定・所有権は照合されます。Schedule-Freeの状態移行は未対応です。</p>}
     <label className="block">保存名（単一ファイルは .safetensors、Qwen/Ming packageは新しいフォルダ名）
       <input aria-label="Depth conversion output name" value={name} disabled={pending || active(job)}
         className="my-1 block w-full rounded bg-gray-800 p-2" onChange={e=>setName(e.target.value)} />

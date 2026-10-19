@@ -52,6 +52,8 @@ def validate_history(model,*,check_topology=False):
         if seen>32 or record.get('architecture')!='moss_image' or record.get('target_config')!=current:raise ValueError('Invalid MOSS depth history')
         if native_config(record['source_config'])['num_layers']!=record['source_count']:raise ValueError('MOSS depth history source count differs')
         if check_topology and record['target_topology']!=topology:raise ValueError('MOSS depth history topology differs')
+        from .depth_resume import validate_receipt
+        validate_receipt(record)
         entries=record['entries']
         insert=[dict(before=e['anchor'],donor=e['donor'],count=1) for e in entries if e['source'] is None]
         expected=build_plan('moss_image',record['source_config'],record['source_count'],dict(remove=record['removed'],insert=insert),record['source_topology'])

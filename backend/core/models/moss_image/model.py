@@ -206,7 +206,7 @@ def load_transformer(path, *, dtype=torch.bfloat16, device="cpu"):
     if alignment is not None:
         from .vae_alignment import codec_source_identity
         model._moss_codec_artifact_identity=codec_source_identity(model,codec_records)
-    if full_text is not None or native_io is not None:
+    if full_text is not None or native_io is not None or getattr(model,'_depth_conversion',None) is not None:
         from .full_text import align_cpu_storage
         align_cpu_storage(model)
     from .optimizer_warmstart import restore as restore_warmstart

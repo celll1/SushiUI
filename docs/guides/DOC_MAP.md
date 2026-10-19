@@ -302,3 +302,5 @@ and must not be referenced as current contracts.
 - `docs/audits/MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md`: exact REPA teacher pixels for Control random windows/disk latents and scoped continuation contract.
 
 - `docs/audits/MOSS_IMAGE_ONLINE_CONTROL_REPA_2026_10.md`: owned online Control REPA pixels, actual window/epoch replay and ephemeral startup warning/prefill fixes.
+
+- [MOSS native-depth source-state migration](../audits/MOSS_IMAGE_NATIVE_DEPTH_RESUME_2026_10.md): named Full moments, EMA, runtime recipe rebinding and CPU continuation across layer edits.

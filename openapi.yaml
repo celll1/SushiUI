@@ -4078,7 +4078,7 @@ paths:
         target convention, and requires all holdout prompt/trajectory strata to pass.
         Preserves codec and token geometry. Publishes a new standalone file or
         Qwen/Ming package without loading or promoting it. No input file is overwritten.
-        Optional named optimizer/EMA sidecars preserve unchanged entries and reset fitted entries. MOSS supports directory, single-file and sharded sources with codec/component preservation, but source-run optimizer/EMA migration is currently refused before the job starts; start a fresh run from the MOSS candidate. Jobs use the loaded manager device, including CPU.
+        Optional named optimizer/EMA sidecars preserve unchanged entries and reset fitted entries. MOSS supports directory, single-file and sharded sources with codec/component preservation. Source-run Full continuation requires the matching optimizer and training-state sidecars at an optimizer boundary, plus its EMA sidecar when present. Named retained moments survive, fresh and optionally fitted owners start with empty moments, and source RNG/scheduler/step and EMA cadence are retained. Output names must include the source _step_<global_step>. The runtime recipe and optimizer ownership remain strict; Schedule-Free source-state migration is refused. CPU acceptance covers selected FP32 AdamW cases; other cross-products and GPU quality remain pending. Jobs use the loaded manager device, including CPU.
         Generation similarity and the achievable pruning ratio remain model dependent.
       requestBody:
         required: true

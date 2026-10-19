@@ -23,11 +23,11 @@ def installed(tmp_path,monkeypatch):
     return manager,body
 
 
-def test_source_run_resume_is_refused_before_starting_a_worker(tmp_path,monkeypatch):
+def test_incomplete_source_run_resume_is_refused_before_starting_a_worker(tmp_path,monkeypatch):
     manager,body=installed(tmp_path,monkeypatch);before=depth_job._thread
     response=request('POST','/models/depth/convert',json=dict(body,resume_state='not-opened.json'))
     assert response.status_code==422,response.text
-    assert 'runtime-recipe remapping' in response.text
+    assert 'optimizer and training state together' in response.text
     assert depth_job._thread is before
     assert not (tmp_path/'candidate.depth').exists()
 

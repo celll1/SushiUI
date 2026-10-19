@@ -5971,6 +5971,8 @@ class BaseTrainer(ABC):
             if restore_named_reset(self,payload,saved_states,optimizers):return True
             from core.models.moss_image.optimizer_groups import restore_empty_reset
             if restore_empty_reset(self,payload,saved_states,optimizers):return True
+            from core.models.moss_image.depth_resume import restore_empty as restore_depth_empty
+            if restore_depth_empty(self,payload,saved_states,optimizers):return True
 
         if len(optimizers) == 1 and len(saved_states) == 1:
             return self._load_one_optimizer_state(

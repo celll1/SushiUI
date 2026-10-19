@@ -35,6 +35,9 @@ class MossImageArchHandler(ArchHandler):
         value=recipe(config)
         from core.models.components.target_channel_io import predicts_clean
         if predicts_clean(trainer.transformer):value=dict(value or {},prediction_contract=dict(format='moss-clean-io-v1',training='sample',generation='eps_minus_x0',sigma_zero='clean_only'))
+        from core.models.moss_image.depth_resume import contract as depth_contract
+        depth=depth_contract(trainer.transformer)
+        if depth is not None:value=dict(value or {},native_depth_resume=depth)
         from core.models.moss_image.optimizer_warmstart import ATTR as warmstart_attr
         warmstart=getattr(trainer.transformer,warmstart_attr,None)
         if warmstart is not None:value=dict(value or {},optimizer_warmstart=warmstart)
@@ -165,6 +168,10 @@ class MossImageArchHandler(ArchHandler):
         try:prune(path)
         except OSError as exc:
             print(f'{trainer.log_prefix} WARNING: evaluation bundle cleanup deferred for {path.name}: {exc}')
+
+    def prepare_training_runtime_payload(self,trainer,runtime,payload):
+        from core.models.moss_image.depth_resume import prepare_runtime
+        prepare_runtime(trainer,runtime,payload)
 
     def validate_optimizer_runtime_payload(self,trainer,payload):
         from core.models.moss_image.schedule_free import validate_payload

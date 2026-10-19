@@ -4,6 +4,8 @@ Date: 2026-10-19. MOSS baseline: `5d2ee3e94`. Shared subsystem imported from
 main `c2433b28`; the tracked `tools/probe_inventory.py` dependency and its tests
 were also imported from main. The main checkout was not modified.
 
+> Follow-up: Full optimizer-boundary source-state migration is now implemented with bounded CPU acceptance. The refusal described below records the original baseline; see [state migration audit](MOSS_IMAGE_NATIVE_DEPTH_RESUME_2026_10.md).
+
 ## Delivered surface
 
 The shared native-depth API/UI now advertises six ports, including MOSS:

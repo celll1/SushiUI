@@ -35,8 +35,6 @@ def _checked(manager, options):
     info = manager.current_model_info or {}
     architecture = info.get('type')
     port = port_for(architecture)
-    if architecture=='moss_image' and any(options.get(key) for key in ('resume_optimizer','resume_ema','resume_state')):
-        raise ValueError('MOSS source-run optimizer migration across depth conversion requires runtime-recipe remapping; start a new run from the candidate')
     source = Path(options['model_path']).resolve(strict=True)
     if not info.get('source') or source != Path(info['source']).resolve(strict=True):
         raise ModelStateBusyError('Depth source must match the loaded native model')
@@ -50,7 +48,11 @@ def _checked(manager, options):
                 for state in session._states.values()):
             raise ValueError('Depth conversion requires adapters unloaded from the inference session')
     port.validate(model)
-    return architecture, model, components, describe_source(source,architecture)
+    description=describe_source(source,architecture)
+    if architecture=='moss_image':
+        from core.models.moss_image.depth_resume import inspect_source
+        inspect_source(options,description,model)
+    return architecture, model, components, description
 
 
 def preview(manager, options):
@@ -237,7 +239,7 @@ def execute(manager, options, progress, cancelled):
                     row['target']=prediction(call(teacher,move(row['args'],device),move(row['kwargs'],device))).detach().cpu()
             teacher.to('cpu');release_cache()
             student,plan=construct(teacher,architecture,{k:options[k] for k in ('remove','insert')})
-            plan['recipe']={k:deepcopy(v) for k,v in options.items() if k not in
+            plan['recipe']={k:deepcopy(v) for k,v in options.items() if not k.startswith('_') and k not in
                             ('model_path','output_name','output_directory','resume_optimizer','resume_ema','resume_state')}
             student.to(device)
             if plan['removed'] and options['local_updates']:teacher.to(device)
@@ -276,7 +278,7 @@ def execute(manager, options, progress, cancelled):
             progress(dict(stage='saving',completed=0,total=1))
             teacher.to('cpu');student.to('cpu');release_cache()
             stem=options['output_name'] if source['package'] else Path(options['output_name']).stem
-            writer=sidecar_writer(options,plan,student,stem)
+            writer=sidecar_writer(options,plan,student,stem,source=source,teacher=teacher)
             result=publish(student,teacher,source,plan,options['output_name'],cancelled=cancelled,sidecars=writer,
                            output_directory=options['output_directory'],register_staging=register_staging)
             upsert(ledger_path(),identifier,state='retained',

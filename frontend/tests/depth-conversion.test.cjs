@@ -83,3 +83,17 @@ test('invalid JSON does not submit and reports an error',async()=>{
 test('late schema response after unmount does not write state',async()=>{
   const late=deferred();const h=harness({getDepthConversionSchema:()=>late.promise});h.unmount();late.resolve({architectures:['moss_image'],defaults});await h.flush();assert.equal(h.lateWrites,0);
 });
+
+
+test('MOSS source-run continuation submits all sidecars and preserves form after server refusal',async()=>{
+  const h=harness({startDepthConversion:async body=>{h.starts.push(plain(body));throw {response:{data:{detail:'source EMA shadow must accompany its depth resume'}}};}});
+  await h.flush();
+  const options={...defaults,resume_optimizer:'C:/run/source_step_000002_optimizer.pt',resume_state:'C:/run/source_step_000002_state.json',resume_ema:'C:/run/source_step_000002_ema_state.pt'};
+  h.field('Depth conversion settings').props.onChange({target:{value:JSON.stringify(options)}});h.render();
+  h.field('Depth conversion output name').props.onChange({target:{value:'carried_step_000002.safetensors'}});h.render();
+  h.button('変換を開始').props.onClick();await h.flush();
+  assert.equal(h.starts.length,1);for(const key of ['resume_optimizer','resume_state','resume_ema'])assert.equal(h.starts[0][key],options[key]);
+  assert.equal(h.starts[0].output_name,'carried_step_000002.safetensors');
+  assert.deepEqual(JSON.parse(h.field('Depth conversion settings').props.value),options);
+  assert.match(h.text(),/source EMA shadow/);assert.equal(h.button('変換を開始').props.disabled,false);h.unmount();
+});

@@ -48,15 +48,21 @@ def capture_runtime(trainer,*,step):
         grad_scaler=trainer.grad_scaler.state_dict() if trainer.use_grad_scaler else None)
 
 
+def validate_envelope(runtime,contract):
+    if (not isinstance(runtime,dict) or type(runtime.get('schema_version')) is not int
+        or runtime['schema_version']!=1 or runtime.get('contract')!=contract):
+        raise ValueError('Training runtime checkpoint schema/contract is missing or incompatible')
+    required={'run_seed','gradient_accumulation_steps','torch_device','torch_cpu','torch_cuda','numpy','python','gradients','grad_scaler','latent_encoding_mode','text_encoding_mode','latent_buffer','next_latent_swap_batch'}
+    if required-runtime.keys():raise ValueError('Training runtime checkpoint is incomplete')
+
+
 def queue_runtime(trainer,payload):
     trainer._empty_runtime_optimizer_verified=False
     runtime=payload.pop(RUNTIME_KEY,None)
     setattr(trainer,PENDING_ATTR,runtime if runtime is not None else {'missing':True})
-    if (not isinstance(runtime,dict) or type(runtime.get('schema_version')) is not int
-        or runtime['schema_version']!=1 or runtime.get('contract')!=enabled(trainer)):
-        raise ValueError('Training runtime checkpoint schema/contract is missing or incompatible')
-    required={'run_seed','gradient_accumulation_steps','torch_device','torch_cpu','torch_cuda','numpy','python','gradients','grad_scaler','latent_encoding_mode','text_encoding_mode','latent_buffer','next_latent_swap_batch'}
-    if required-runtime.keys():raise ValueError('Training runtime checkpoint is incomplete')
+    validate_envelope(runtime,enabled(trainer))
+    prepare=getattr(getattr(trainer,'arch',None),'prepare_training_runtime_payload',None)
+    if callable(prepare):prepare(trainer,runtime,payload)
     scope=runtime.get('rng_scope')
     if scope not in (None,'exposure-boundary-v1') or bool(scope)!=bool(getattr(trainer,'_concept_multiplier_active',False)):
         raise ValueError('Training runtime exposure RNG scope differs or is missing')

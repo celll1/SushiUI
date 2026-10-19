@@ -333,3 +333,5 @@ and must not be referenced as current contracts.
 - [MOSS decoder pair verification](../audits/MOSS_IMAGE_DECODER_PAIR_2026_10.md): independent codec/metadata proof, byte-exact shared readback and publication rollback.
 
 - [MOSS decoder-bound adapter transfer](../audits/MOSS_IMAGE_DECODER_ADAPTER_REBIND_2026_10.md): proven weights-only LoRA/Control conversion, codec/source fingerprint rebinding, REST/CLI and CPU acceptance.
+
+- [MOSS decoder-adapter monitor controls](../audits/MOSS_IMAGE_DECODER_ADAPTER_MONITOR_2026_10.md): explicit pair/candidate selection, global job reconciliation, cancellation and related-run operation guards.

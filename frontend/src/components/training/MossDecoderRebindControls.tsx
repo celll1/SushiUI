@@ -1,5 +1,7 @@
 "use client";
 
+import { mossJobPathsUseRun } from "./mossOfflineJobPaths";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cancelMossDecoderRebind, fetchVaes, getMossDecoderRebindStatus, listTrainingCheckpoints, startMossDecoderRebind } from "@/utils/api";
 import type { MossDecoderRebindJob, MossDecoderRebindRequest, TrainingCheckpointEntry, VaeEntry } from "@/utils/api";
@@ -14,15 +16,7 @@ function message(error: unknown): string {
 const emptyDraft = (): MossDecoderRebindRequest => ({ source_path: "", vae_path: "", output_directory: "" });
 
 export function rebindUsesRun(job: MossDecoderRebindJob | null, directory: string): boolean {
-  if (!job?.request || !directory?.trim()) return false;
-  let root = directory.trim().replace(/\\/g, "/").replace(/\/+$/, "");
-  const windows = /^[a-z]:/i.test(root) || root.startsWith("//");
-  if (windows) root = root.toLowerCase();
-  return Object.values(job.request).some(value => {
-    let path = value.replace(/\\/g, "/").replace(/\/+$/, "");
-    if (windows) path = path.toLowerCase();
-    return path === root || path.startsWith(root + "/");
-  });
+  return mossJobPathsUseRun(job?.request, directory);
 }
 
 export default function MossDecoderRebindControls({ runId, runDirectory, fullRun, exportBusy, onBusyChange }: {
@@ -99,8 +93,8 @@ export default function MossDecoderRebindControls({ runId, runDirectory, fullRun
     catch (error) { if (active(current)) setActionError(message(error)); }
     finally { finish(current); }
   };
-  const complete = status?.state === "completed" && !!status.path;
-  const phases: Record<string, string> = { codec_proof: "VAEを比較中", copying_shared: "共有モデルをコピー中", verifying: "出力を確認中", completed: "完了", cancelled: "取消済み", queued: "待機中" };
+  const complete = !pending && !uncertain && !statusError && status?.state === "completed" && !!status.path;
+  const phases: Record<string, string> = { codec_proof: "VAEを比較中", verifying_codec_pair: "VAEを再確認中", verifying_shared_pair: "共有モデルを照合中", copying_shared: "共有モデルをコピー中", verifying: "出力を確認中", completed: "完了", cancelled: "取消済み", queued: "待機中" };
   const phase = phases[status?.phase ?? ""] ?? status?.phase;
   return <section className="space-y-2 rounded border border-gray-700 p-3 text-xs text-gray-300" aria-label="MOSS decoder replacement">
     <h3 className="font-medium">MOSS decoder反映 · CPU</h3>
@@ -138,7 +132,7 @@ export default function MossDecoderRebindControls({ runId, runDirectory, fullRun
       {status.error && <p role={status.state === "failed" ? "alert" : undefined}>{status.error}</p>}
       {running(status) && <button type="button" disabled={pending || !!statusError || status.state === "cancelling"} onClick={() => { void cancel(); }} className="rounded bg-red-800 px-3 py-1.5 disabled:opacity-40">このジョブを中止</button>}
     </div>}
-    {complete && <label className="block">作成したFull（選択してコピーできます）<input aria-label="Rebound MOSS model path" readOnly value={status?.path ?? ""} onFocus={event => event.target.select()} className="mt-1 w-full rounded bg-gray-800 p-1.5" /></label>}
+    {complete && <label className="block">表示中ジョブの出力Full（選択してコピーできます）<input aria-label="Rebound MOSS model path" readOnly value={status?.path ?? ""} onFocus={event => event.target.select()} className="mt-1 w-full rounded bg-gray-800 p-1.5" /></label>}
     {statusError && <p role="alert">状態取得: {statusError}</p>}
     {uncertain && <p role="alert">送信結果を確認中です。状態取得が成功するまで再送を待機します。</p>}
     {actionError && <p role="alert">{actionError}</p>}

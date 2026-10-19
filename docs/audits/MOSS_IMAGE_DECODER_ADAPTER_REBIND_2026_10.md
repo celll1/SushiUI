@@ -108,3 +108,10 @@ unchanged; its tests are regression evidence, not new-form/browser acceptance.
 
 Main `31d89e2e4` remains the owner Anima Parent continuation documentation update;
 there is no new shared production change to port during this implementation.
+
+## Monitor follow-up (2026-10-20)
+
+The [monitor integration](MOSS_IMAGE_DECODER_ADAPTER_MONITOR_2026_10.md) now
+exposes this job with explicit model-pair/candidate selection, async reconciliation
+and related-run guards. A new form is no longer pending implementation; live
+browser and training-state transfer are not established by its static tests.

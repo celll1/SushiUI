@@ -19,6 +19,7 @@ import ImageViewer from "../common/ImageViewer";
 import LiveSampleSettings from "./LiveSampleSettings";
 import MossNativeIOControls from "./MossNativeIOControls";
 import MossDecoderRebindControls from "./MossDecoderRebindControls";
+import MossDecoderAdapterRebindControls from "./MossDecoderAdapterRebindControls";
 
 interface TrainingMonitorProps {
   run: TrainingRun;
@@ -138,6 +139,7 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
   const [exportStatus, setExportStatus] = useState<TrainingExportStatus | null>(null);
   const [nativeIOBusy, setNativeIOBusy] = useState(false);
   const [decoderRebindBusy, setDecoderRebindBusy] = useState(false);
+  const [decoderAdapterBusy, setDecoderAdapterBusy] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [samples, setSamples] = useState<TrainingSampleStep[]>([]);
   const [sampleQueue, setSampleQueue] = useState<TrainingSampleQueueResponse | null>(null);
@@ -784,6 +786,7 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
   }, [debugVisualization, debugImageSize, viewMode]);
 
   const handleStart = async () => {
+    if (nativeIOBusy || decoderRebindBusy || decoderAdapterBusy) return;
     setIsStarting(true);
     try {
       const response = await startTrainingRun(currentRun.id);
@@ -812,6 +815,7 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
   };
 
   const handleExport = async () => {
+    if (nativeIOBusy || decoderRebindBusy || decoderAdapterBusy) return;
     const overwrite = exportStatus?.state === "completed";
     if (overwrite && !confirm("Replace the existing INT8 ConvRot export? The floating training checkpoint is retained.")) return;
     setIsExporting(true);
@@ -825,6 +829,7 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
   };
 
   const handleDelete = async () => {
+    if (nativeIOBusy || decoderRebindBusy || decoderAdapterBusy) return;
     if (!confirm(`Are you sure you want to delete training run "${currentRun.run_name}"?`)) {
       return;
     }
@@ -1104,7 +1109,7 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
               <>
                 <button
                   onClick={handleStart}
-                  disabled={isStarting || nativeIOBusy || decoderRebindBusy}
+                  disabled={isStarting || nativeIOBusy || decoderRebindBusy || decoderAdapterBusy}
                   className="flex-1 px-3 sm:px-4 py-1.5 sm:py-2 bg-green-600 hover:bg-green-500 rounded text-xs sm:text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center space-x-1.5 sm:space-x-2"
                 >
                   <Play className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
@@ -1115,7 +1120,7 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
                 </button>
                 <button
                   onClick={handleDelete}
-                  disabled={isDeleting || nativeIOBusy || decoderRebindBusy}
+                  disabled={isDeleting || nativeIOBusy || decoderRebindBusy || decoderAdapterBusy}
                   className="px-3 sm:px-4 py-1.5 sm:py-2 bg-red-600 hover:bg-red-500 rounded text-xs sm:text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center space-x-1.5 sm:space-x-2"
                 >
                   <Trash2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
@@ -1138,7 +1143,7 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
             <div className="flex items-center gap-3 text-xs text-gray-300">
               <button
                 onClick={handleExport}
-                disabled={nativeIOBusy || decoderRebindBusy || isExporting || exportStatus?.state === "queued" || exportStatus?.state === "running"}
+                disabled={nativeIOBusy || decoderRebindBusy || decoderAdapterBusy || isExporting || exportStatus?.state === "queued" || exportStatus?.state === "running"}
                 className="flex items-center gap-1.5 rounded bg-blue-700 px-3 py-1.5 hover:bg-blue-600 disabled:opacity-50"
               >
                 <Download className="h-3.5 w-3.5" />
@@ -1152,12 +1157,17 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
           )}
 
           {canExport && sampleQueue?.architecture === "moss_image" && <MossNativeIOControls key={currentRun.id} runId={currentRun.id}
-            exportBusy={decoderRebindBusy || isExporting || exportStatus?.state === "queued" || exportStatus?.state === "running"} onBusyChange={setNativeIOBusy} />}
+            exportBusy={decoderRebindBusy || decoderAdapterBusy || isExporting || exportStatus?.state === "queued" || exportStatus?.state === "running"} onBusyChange={setNativeIOBusy} />}
 
           {(currentRun.status === "completed" || currentRun.status === "stopped") &&
             (currentRun.training_method === "vae_decoder" || (canExport && sampleQueue?.architecture === "moss_image")) &&
             <MossDecoderRebindControls key={currentRun.id} runId={currentRun.id} runDirectory={currentRun.output_dir} fullRun={currentRun.training_method === "full_finetune"}
-              exportBusy={nativeIOBusy || isExporting || exportStatus?.state === "queued" || exportStatus?.state === "running"} onBusyChange={setDecoderRebindBusy} />}
+              exportBusy={nativeIOBusy || decoderAdapterBusy || isExporting || exportStatus?.state === "queued" || exportStatus?.state === "running"} onBusyChange={setDecoderRebindBusy} />}
+
+          {(currentRun.status === "completed" || currentRun.status === "stopped") &&
+            (currentRun.training_method === "vae_decoder" || sampleQueue?.architecture === "moss_image") &&
+            <MossDecoderAdapterRebindControls key={currentRun.id} runId={currentRun.id} runDirectory={currentRun.output_dir} runMethod={currentRun.training_method}
+              exportBusy={nativeIOBusy || decoderRebindBusy || isExporting || exportStatus?.state === "queued" || exportStatus?.state === "running"} onBusyChange={setDecoderAdapterBusy} />}
 
           {/* Trainer notices — settings this run overrode or ignored. Backlog
               from the status response, live ones over the WebSocket. */}

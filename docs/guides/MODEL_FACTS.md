@@ -3979,3 +3979,11 @@ source/target adapter loads, preserves all adapter tensor bytes and rebinds
 codec/global/Parent/Qwen/materialization identities. This is generation weight
 transfer; optimizer/runtime/cache/companion migration and a monitor form remain
 pending. See [audit](../audits/MOSS_IMAGE_DECODER_ADAPTER_REBIND_2026_10.md).
+
+### MOSS decoder-adapter monitor (2026-10-20)
+
+Stopped/completed MOSS and explicit-path VAE monitors expose weights-only adapter
+conversion through the existing CPU API, with explicit completed-pair selection,
+SF checkpoint candidates, global status/cancellation and related-run protection.
+Frontend contracts/static build and CPU REST have acceptance; browser and training
+continuation remain pending. See [audit](../audits/MOSS_IMAGE_DECODER_ADAPTER_MONITOR_2026_10.md).

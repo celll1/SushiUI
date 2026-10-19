@@ -40,6 +40,7 @@ function harness(overrides={},initialProps={}) {
     if(name==='react')return react;
     if(name==='react/jsx-runtime')return {jsx:(type,props)=>({type,props}),jsxs:(type,props)=>({type,props})};
     if(name==='@/utils/api')return api;
+    if(name==='./mossOfflineJobPaths')return compile(fs.readFileSync(path.join(root,'src/components/training/mossOfflineJobPaths.ts'),'utf8'));
     throw new Error('Unexpected import '+name);
   },{AbortController,Error,setInterval:fn=>{const id=++timerId;timers.set(id,fn);return id;},clearInterval:id=>timers.delete(id)}).default;
   props={runId:1,runDirectory:'C:/training/run1',fullRun:true,exportBusy:false,onBusyChange:value=>busy.push(value),...initialProps};
@@ -152,8 +153,8 @@ test('MOSS/VAE monitor wiring blocks destructive controls during rebind',()=>{
   assert.match(source,/MossDecoderRebindControls key=\{currentRun.id\}/);
   assert.match(source,/currentRun.training_method === "vae_decoder"/);
   assert.match(source,/sampleQueue\?\.architecture === "moss_image"/);
-  assert.match(source,/disabled=\{isStarting \|\| nativeIOBusy \|\| decoderRebindBusy\}/);
-  assert.match(source,/disabled=\{isDeleting \|\| nativeIOBusy \|\| decoderRebindBusy\}/);
+  assert.match(source,/disabled=\{isStarting \|\| nativeIOBusy \|\| decoderRebindBusy \|\| decoderAdapterBusy\}/);
+  assert.match(source,/disabled=\{isDeleting \|\| nativeIOBusy \|\| decoderRebindBusy \|\| decoderAdapterBusy\}/);
 });
 
 

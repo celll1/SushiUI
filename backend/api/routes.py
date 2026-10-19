@@ -10285,6 +10285,8 @@ async def create_scratch_minit2i_endpoint(
 
 from api.rewiring_routes import router as rewiring_router
 router.include_router(rewiring_router)
+from api.depth_routes import router as depth_router
+router.include_router(depth_router)
 
 
 @router.post("/models/load")
@@ -11174,6 +11176,9 @@ async def restart_backend(background_tasks: BackgroundTasks):
     from api.hybrid_initialization_job import job_is_running
     if job_is_running():
         raise HTTPException(status_code=409, detail="Cancel hybrid initialization and wait for cleanup before restarting the backend")
+    from api.depth_job import status as depth_status
+    if depth_status()['state'] in ('queued','running','cancelling'):
+        raise HTTPException(status_code=409,detail="Cancel depth conversion and wait for cleanup before restarting the backend")
     active = [str(run_id) for run_id in tuple(training_process_manager.processes)
               if training_process_manager.is_live(run_id)]
     if active:

@@ -177,7 +177,8 @@ def restore(model,metadata):
         raise ValueError('MOSS clean receipt disagrees with its saved prediction head')
     if 'source_input_conversion' in value:
         from .residual_unet import native_config
-        if value['source_input_conversion']['target_config']!=native_config(model):raise ValueError('Legacy clean receipt disagrees with its model configuration')
+        from .depth_conversion import matches_config
+        if not matches_config(model,value['source_input_conversion']['target_config']):raise ValueError('Legacy clean receipt disagrees with its model configuration')
     source=value.get('source_input_conversion')
     if source is not None and source.get('parent_input')!=pair.declaration.get('moss_parent_input'):
         raise ValueError('Legacy clean receipt disagrees with its Parent input port')

@@ -127,6 +127,12 @@ def load_components(path, *, dtype, conditioner_attention: str) -> MingComponent
     restore_record(transformer, initialization)
     from .vae_alignment import restore as restore_alignment, load_saved_vae
     alignment = restore_alignment(transformer, artifact, dtype)
+    from core.depth.artifacts import restore_metadata
+    from core.rewiring.ming_source import transformer_files
+    from safetensors import safe_open
+    depth_files,_ = transformer_files(artifact.components['transformer'])
+    with safe_open(str(depth_files[0]),framework='pt',device='cpu') as handle:
+        restore_metadata(transformer,handle.metadata() or {})
     from .partition_global import payload_from_directory
     global_payload = payload_from_directory(artifact.root, latent_channels=transformer.in_channels, hidden_dim=transformer.dim)
     if global_payload is not None:transformer._ming_partition_global_payload = global_payload

@@ -3,7 +3,7 @@
   "top_level_count": 408,
   "entry_count": 448,
   "counts": {
-    "verified_path": 35,
+    "verified_path": 33,
     "conditional_optimizer_warmstart": 1,
     "shared_or_request": 45,
     "conditional_concept_order": 16,
@@ -39,6 +39,7 @@
     "conditional_activation_dispatch": 7,
     "conditional_checkpoint_budget": 1,
     "conditional_partition": 19,
+    "conditional_native_depth": 2,
     "conditional_structure_transition": 1,
     "conditional_partition_global": 6,
     "conditional_convrot_training": 3,
@@ -242,6 +243,7 @@
         "backend/core/models/moss_image/concept_crop.py:17",
         "backend/core/models/moss_image/concept_crop.py:19",
         "backend/core/models/moss_image/control_conditions.py:94",
+        "backend/core/models/moss_image/depth_conversion.py:40",
         "backend/core/models/moss_image/local_refiner.py:218",
         "backend/core/models/moss_image/local_refiner.py:231",
         "backend/core/models/moss_image/local_refiner.py:251",
@@ -3269,8 +3271,8 @@
     {
       "parameter": "dit_rewiring_mode",
       "default": "inherit",
-      "status": "verified_path",
-      "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
+      "status": "conditional_native_depth",
+      "assessment": "Existing native residual/gated/hybrid and Parent topology training remains supported. The separate /models/depth API now adds identity-initialized native MOSS blocks or fits removals against fixed teacher predictions with independent prompt/trajectory holdouts. Directory, single-file and sharded sources retain component locators, clean/Parent codec history and compatible refiner weights; new Full/LoRA/FP32 ReLoRA/Control runs retain normal pending-gradient continuation. Actual CPU API worker completion/cancellation and INT8 export have bounded acceptance in MOSS_IMAGE_NATIVE_DEPTH_2026_10.md. Source-run optimizer/EMA/runtime migration across the count change is explicitly refused before execution; GPU/official quality and other cross-products remain pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/partition.py:129",
         "backend/core/models/moss_image/training_options.py:138",
@@ -3300,8 +3302,8 @@
     {
       "parameter": "dit_rewiring_spec",
       "default": null,
-      "status": "verified_path",
-      "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
+      "status": "conditional_native_depth",
+      "assessment": "Existing native residual/gated/hybrid and Parent topology training remains supported. The separate /models/depth API now adds identity-initialized native MOSS blocks or fits removals against fixed teacher predictions with independent prompt/trajectory holdouts. Directory, single-file and sharded sources retain component locators, clean/Parent codec history and compatible refiner weights; new Full/LoRA/FP32 ReLoRA/Control runs retain normal pending-gradient continuation. Actual CPU API worker completion/cancellation and INT8 export have bounded acceptance in MOSS_IMAGE_NATIVE_DEPTH_2026_10.md. Source-run optimizer/EMA/runtime migration across the count change is explicitly refused before execution; GPU/official quality and other cross-products remain pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/partition.py:131",
         "backend/core/models/moss_image/training_options.py:138",

@@ -50,9 +50,11 @@ def restore_topology(model, spec):
 
 def model_topology_metadata(model):
     from core.rewiring.spec import checkpoint_metadata
+    from core.depth.artifacts import model_metadata
     model = native_model(model)
     spec = getattr(model, "_residual_unet_spec", None)
-    return {} if spec is None else checkpoint_metadata(validate_topology_identity(spec, model))
+    metadata = {} if spec is None else checkpoint_metadata(validate_topology_identity(spec, model))
+    return dict(metadata,**model_metadata(model))
 
 
 def validate_forward(model, spec, images, patch_size, f_patch_size):

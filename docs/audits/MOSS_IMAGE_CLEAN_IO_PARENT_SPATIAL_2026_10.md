@@ -94,3 +94,5 @@ Native-no-bridge/plain clean conversion, velocity-refiner transfer, shared
 optimizer warmstart, learned vision/reference training, remaining option
 cross-products and official-weight GPU quality/speed/memory remain pending.
 GPU tests are deferred under the owner's CPU-only instruction. During verification main advanced to `c2433b28be437e8bc05b4e1a10c6112a9e2d53c7`, adding native layer-count conversion for five image ports. Its new `backend/core/depth/ports.py` does not include MOSS, so MOSS integration with that API/export/optimizer contract remains follow-up work. The other new commit (`c34894a0`) validates an Anima native-channel GPU candidate and does not prove MOSS GPU acceptance. These commits were reviewed read-only; this port extends the previously adapted U-Net/clean-head work without changing the main checkout.
+
+The subsequent [MOSS native depth integration](MOSS_IMAGE_NATIVE_DEPTH_2026_10.md) connects the layer-count conversion described above; its explicit source-run optimizer boundary remains recorded there.

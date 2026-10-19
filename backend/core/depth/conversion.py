@@ -1,0 +1,80 @@
+"""Convert a private copy; the source graph and native parameter ownership stay intact."""
+from copy import deepcopy
+import weakref
+
+import torch
+from torch import nn
+
+from .plan import build_plan, parameter_map
+from .ports import port_for
+
+
+def preview(model, architecture, operations):
+    port = port_for(architecture)
+    blocks = port.validate(model)
+    return build_plan(architecture, port.config(model), len(blocks), operations,
+                      getattr(model, '_residual_unet_spec', None))
+
+
+def clone_native(model, port):
+    parent_ids = {h.id for h in model.__dict__.get('_parent_grid_hooks', [])}
+    for module in model.modules():
+        if any(key not in parent_ids for hooks in (module._forward_hooks, module._forward_pre_hooks) for key in hooks):
+            raise ValueError('Depth conversion requires an unhooked native source; remove runtime adapters first')
+    result = deepcopy(model)
+    for module in result.modules():
+        for hooks in (module._forward_hooks, module._forward_pre_hooks):
+            for key in parent_ids:
+                hooks.pop(key, None)
+    result.__dict__.pop('_parent_grid_hooks', None)
+    pair = getattr(result, 'vae_latent_bridge', None)
+    if pair is not None and hasattr(pair, '_model_ref'):
+        pair._model_ref = weakref.ref(result)
+    if parent_ids:
+        from core.rewiring.parent_grid import install
+        install(result, getattr(result, '_residual_unet_spec', None), port.architecture)
+    result.__dict__.pop('_hybrid_initialization', None)
+    result.__dict__.pop('_dit_structure_transition', None)
+    return result
+
+
+def construct(model, architecture, operations):
+    plan = preview(model, architecture, operations)
+    port = port_for(architecture)
+    student = clone_native(model, port)
+    source = getattr(student, port.blocks)
+    blocks = []
+    for entry in plan['entries']:
+        if entry['source'] is not None:
+            blocks.append(source[entry['source']])
+        else:
+            block = deepcopy(source[entry['donor']])
+            port.identity(block)
+            blocks.append(block)
+    setattr(student, port.blocks, nn.ModuleList(blocks))
+    port.update_count(student, len(blocks))
+    for index, block in enumerate(blocks):
+        if architecture=='moss_image':block._joint_index=index
+        if hasattr(block, 'layer_id'):
+            block.layer_id = index
+        for child in block.modules():
+            if getattr(child, 'is_selfattn', False) and hasattr(child, 'block_idx'):
+                child.block_idx = index
+    topology = plan['target_topology']
+    modules = getattr(student, 'rewiring_modules', None)
+    if modules is not None:
+        modules.declaration = deepcopy(topology)
+    port.topology_port().restore_topology(student, topology)
+    if topology is not None and topology.get('parent_grid'):
+        from core.rewiring.parent_grid import install
+        install(student, topology, architecture)
+    names = parameter_map(plan, dict(model.named_parameters()), dict(student.named_parameters()))
+    plan['parameter_map'] = names
+    plan['fresh_parameters'] = sorted(set(dict(student.named_parameters())) - {v for v in names.values() if v is not None})
+    plan['source_parameters'] = sum(p.numel() for p in model.parameters())
+    plan['target_parameters'] = sum(p.numel() for p in student.parameters())
+    if architecture=='moss_image':
+        from core.models.moss_image.depth_conversion import rebind
+        rebind(model,student,plan)
+    student._depth_conversion = plan
+    return student, plan

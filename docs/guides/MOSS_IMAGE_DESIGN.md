@@ -6,6 +6,7 @@ pinned revisions remain in the deployed `<PRIVATE_PATH>` artifacts.
 
 | Surface | Implemented / verified | Remaining work / boundary |
 |---|---|---|
+| Native layer count conversion | Main depth subsystem plus MOSS port; identity additions, locally/globally fitted removals and independent held-out outputs; component/clean/Parent/refiner restoration, CPU API completion/cancellation and new-run normal continuation | Source-run optimizer/EMA migration across count changes is explicitly refused; GPU quality/performance remain pending. See [depth audit](../audits/MOSS_IMAGE_NATIVE_DEPTH_2026_10.md) |
 | Weights | Packed Base/SFT DiT, shared packed Qwen, tokenizer and native VAE; strict readback/provenance | Broader quantization quality comparison |
 | Generation | All four image operations; native Euler plus stochastic Euler, Heun, DPM++ 2M/SDE, UniPC, native-sigma LMS, DPM2/DPM2 ancestral, DDIM eta0/Euler equivalence, DDPM posterior and native-flow PNDM PRK4/PLMS; native/uniform, snapped Karras/exponential grids; native-sigma CFG curves, per-image SNR adaptation, final-velocity quantile clipping, joint-attention NAG and skip guidance; LoRA/LoHa/LoKr, floating-target DoRA and native multi-Control with step/MMB weights; masks, seed/batch, previews/cancel, phase offload, immutable generation block swap and VAE tiling | Learned reference tokens remain pending; newly ported native-flow variants need official-weight GPU/quality acceptance |
 | Acceleration | Spectrum raw-velocity output or joint-prefix forecast, native-time coordinates; FBCache joint residual with configurable indicator; branch/stage/NAG isolation, adapter/Control window invalidation, immutable block swap; all 17 existing controls in four image panels and API/PNG receipts | Approximate outputs; official single-prompt measurements are not general quality acceptance; both disabled by default |
@@ -448,3 +449,5 @@ remaining combinations are not accepted by these CPU results.
 Legacy spatial source folding, transactional cancellation, actual checkpoint generation/Full continuation and biased-summary INT8 ConvRot export are covered by [legacy clean IO acceptance](../audits/MOSS_IMAGE_CLEAN_IO_LEGACY_2026_10.md).
 
 Parent spatial/noise input folding, saved-codec scale2/16 generation and strict continuation are documented in [Parent spatial clean acceptance](../audits/MOSS_IMAGE_CLEAN_IO_PARENT_SPATIAL_2026_10.md).
+
+Native layer-count conversion from main `c2433b28` is now connected to MOSS. It is separate from training-only TREAD/stochastic-depth options and from topology conversion: surviving native blocks are reindexed, and fresh candidates are published atomically. See [native depth acceptance](../audits/MOSS_IMAGE_NATIVE_DEPTH_2026_10.md).

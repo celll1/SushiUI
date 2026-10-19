@@ -4456,3 +4456,24 @@ STYLE_TRAINING_METRICS_QUERY_DEFAULTS: Dict[str, Any] = {
     # Uniform decimation budget of the dense per-step rows; 0 = no limit.
     "max_points": 2000,
 }
+
+# Offline native depth conversion; candidates never replace the loaded model.
+DEPTH_CONVERSION_DEFAULTS: Dict[str, Any] = {
+    "output_directory": None,
+    "remove": [], "insert": [],
+    "prompts": ["a portrait of a woman, detailed eyes, daylight",
+                "a stone bridge over a river, distant mountains, daylight",
+                "a full body portrait of a woman in a detailed embroidered dress"],
+    "holdout_prompts": 1,
+    "negative_prompt": "",
+    "seed": 42, "width": 512, "height": 512,
+    "teacher_steps": 20, "cfg_scale": 3.5,
+    "examples_per_prompt": 16, "max_cache_bytes": 536870912,
+    "local_updates": 256, "global_updates": 256,
+    "global_scope": "local",
+    "learning_rate": 1e-6, "weight_decay": 0., "clip_norm": 1.,
+    "stochastic_rounding": True, "precision": "bf16",
+    "max_relative_rms": .05, "student_rollouts": True,
+    "resume_prefix": "auto", "resume_optimizer": None,
+    "resume_ema": None, "resume_state": None, "resume_reset_fitted": True,
+}

@@ -179,8 +179,13 @@ def load_transformer(path, *, dtype=torch.bfloat16, device="cpu"):
     install(model,alignment)
     native_codec_io.install(model,native_io)
     from .native_io_conversion import restore_migration
+    from core.depth.artifacts import restore_metadata as restore_depth
+    restore_depth(model,metadata)
+    from .depth_conversion import validate_history
+    validate_history(model)
     restore_migration(model,metadata)
     restore_topology(model,read_checkpoint_metadata(metadata))
+    validate_history(model,check_topology=True)
     from .local_refiner import install_from_metadata
     install_from_metadata(model,metadata,codec,state_dict=state,quant_layers=quant_layers)
     from .partition_global import install as install_global

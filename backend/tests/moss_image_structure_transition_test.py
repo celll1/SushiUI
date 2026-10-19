@@ -151,7 +151,13 @@ def test_actual_native_transition_keeps_moments_and_resumes_normally(tmp_path,pr
     changed=training_owner(tmp_path,folder,'full',resume='latest',extra={**common,**options},model_path=model_path,text=text)
     if aligned:
         for key,value in selected.vae_latent_bridge.state_dict().items():
-            if key!='noise_alignment.identity':assert torch.equal(value,changed.transformer.vae_latent_bridge.state_dict()[key])
+            if key=='identity':
+                import hashlib,json
+                pair=changed.transformer.vae_latent_bridge
+                digest=hashlib.sha256(json.dumps(pair.declaration,sort_keys=True,separators=(',', ':'),allow_nan=False).encode()).digest()
+                assert pair.identity.tolist()==list(digest)
+            elif key!='noise_alignment.identity':
+                assert torch.equal(value,changed.transformer.vae_latent_bridge.state_dict()[key])
         assert changed.transformer.vae_latent_bridge.declaration['new_scale']==16
         assert changed.transformer.vae_latent_bridge.declaration['source_token_stride']==16
     observed=check_restored_slots(changed,saved_slots(folder));train(changed,items,'latest')

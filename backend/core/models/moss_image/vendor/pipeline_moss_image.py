@@ -228,6 +228,14 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
         self.final_linear_video = nn.Linear(dim, latent_channels, bias=False)
         self.video_head_modulation = nn.Linear(dim, 2 * dim)
 
+    def _native_codec_channel_geometry(self):
+        packed = self.config.latent_channels
+        if (type(packed) is not int or packed < 4 or packed % 4
+                or self.video_embedder.in_features != packed
+                or self.final_linear_video.out_features != packed):
+            raise ValueError('MOSS native codec requires consistent outer-packed patch2 IO')
+        return packed // 4, packed // 4
+
     def enable_gradient_checkpointing(self, gradient_checkpointing_func=None):
         if gradient_checkpointing_func is not None:
             raise ValueError('MOSS uses non-reentrant joint-block checkpointing')

@@ -192,6 +192,8 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
         from core.models.components.spatial_swap import artifact_metadata
         metadata.update(codec_metadata)
         metadata.update(artifact_metadata(model))
+        from core.models.components.native_codec_io import metadata as native_io_metadata
+        metadata.update(native_io_metadata(model))
         from core.models.components.local_refiner import metadata_for
         from core.models.moss_image.local_refiner import validate_export
         validate_export(model,metadata)

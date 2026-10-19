@@ -6,7 +6,12 @@ from core.models.components.vae_registry import _pack_2x2,_unpack_2x2
 
 def latent_geometry(model):
     pair=getattr(model,'vae_latent_bridge',None)
-    if pair is None:return model.config.latent_channels,16
+    if pair is None:
+        from core.models.components.native_codec_io import declaration,install
+        native=declaration(model)
+        if native is None:return model.config.latent_channels,16
+        install(model,native)
+        return native['channels']*4,native['scale']*2
     from core.models.components.parent_grid import native_codec_declaration
     native_codec_declaration(pair.declaration)
     from core.models.components.latent_adapter import backbone_width
@@ -94,6 +99,17 @@ def apply_swap(trainer,resolved,*,handler,module=None):
     from core.models.components.wiring import MOSS_IMAGE_LATENT_IO
     from .residual_unet import native_config
     model=trainer.transformer
+    from core.models.components import native_codec_io
+    native=native_codec_io.declaration(model)
+    if native is not None:
+        native_codec_io.install(model,native)
+        native_codec_io.validate_codec(resolved,native)
+        if not isinstance(trainer.vae,NormalizedImageVAE):
+            raise ValueError('Native MOSS IO requires its normalized target codec')
+        trainer.vae_identity=replace(resolved,state_dict=None)
+        trainer.vae_latent_channels=native['channels']
+        trainer.wiring=handler.resolve_wiring(trainer)
+        return ResizeReport((),native['channels'],native['channels'],native['channels'],0,0)
     pair=getattr(model,'vae_latent_bridge',None)
     if pair is not None:
         if module is None and resolved.source!=pair.declaration['source']:
@@ -167,7 +183,12 @@ def restore_run_topology_config(trainer):
 
 def codec_contract(model):
     pair=getattr(model,'vae_latent_bridge',None)
-    if pair is None:return None
+    if pair is None:
+        from core.models.components.native_codec_io import declaration
+        native=declaration(model)
+        if native is None:return None
+        return dict(new_channels=native['channels'],new_scale=native['scale'],
+            **{key:native[key] for key in ('norm','norm_pack','ndim','target_identity')})
     d=pair.declaration
     return {key:d.get(key) for key in ('new_channels','new_scale','norm','norm_pack','ndim','target_identity')}
 
@@ -179,7 +200,12 @@ def codec_tensor_record(tensor):
 
 def codec_source_identity(model,records=None):
     pair=getattr(model,'vae_latent_bridge',None)
-    if pair is None:return None
+    if pair is None:
+        from core.models.components.native_codec_io import declaration
+        native=declaration(model)
+        if native is None:return None
+        import hashlib,json
+        return hashlib.sha256(json.dumps(dict(native_io=native),sort_keys=True).encode()).hexdigest()
     if records is None:
         saved=getattr(model,'_moss_codec_artifact_identity',None)
         if saved is not None:return saved
@@ -202,10 +228,15 @@ def optimizer_policy(trainer):
     from .partition_offload import trainer_method
     from api.param_defaults import TRAINING_DEFAULTS as D
     pair=getattr(trainer.transformer,'vae_latent_bridge',None)
-    if (pair is None or trainer_method(trainer) not in ('full','full_finetune')
+    if (trainer_method(trainer) not in ('full','full_finetune')
             or not bool(getattr(trainer,'train_unet',trainer.config.get('train_unet',D['train_unet'])))):return None
+    if pair is None:
+        from core.models.components.native_codec_io import declaration
+        if declaration(trainer.transformer) is None:return None
+        layout='plain_native_v1'
+    else:layout=pair.declaration.get('channel_io','legacy')
     validate_lr_factors(trainer.config)
-    return dict(format='moss-codec-optimizer-v1',layout=pair.declaration.get('channel_io','legacy'),
+    return dict(format='moss-codec-optimizer-v1',layout=layout,
         io_factor=float(trainer.config.get('vae_swap_io_lr_factor',D['vae_swap_io_lr_factor'])),
         bridge_factor=float(trainer.config.get('vae_swap_bridge_lr_factor',D['vae_swap_bridge_lr_factor'])))
 

@@ -91,6 +91,19 @@ class TargetChannelIO(nn.Module):
         self._identity = list(digest)
         self.identity.copy_(self.identity.new_tensor(self._identity))
 
+    @torch.no_grad()
+    def rebind_grid(self, declaration):
+        from .latent_adapter import validate_declaration
+        declaration = dict(validate_declaration(declaration))
+        grid_keys = {'hidden_grid', 'source_token_stride', 'rewiring_source_config_sha256'}
+        strip = lambda d: {key:value for key,value in d.items() if key not in grid_keys}
+        if strip(declaration) != strip(self.declaration):
+            raise ValueError('Target-channel grid rebinding cannot change codec or noise geometry')
+        digest = hashlib.sha256(json.dumps(declaration,sort_keys=True,separators=(',', ':'),allow_nan=False).encode()).digest()
+        self.declaration = declaration
+        self._identity = list(digest)
+        self.identity.copy_(self.identity.new_tensor(self._identity))
+
     def estimate(self, value, sigma, estimate=None):
         if not hasattr(self, 'noise_prior'):
             return None

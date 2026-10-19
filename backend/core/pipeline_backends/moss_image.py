@@ -97,6 +97,12 @@ class MossImageMixin:
             vae_channels=pair.declaration['new_channels'],backbone_channels=model.config.latent_channels//4,
             packed_channels=model.config.latent_channels,vae_scale_factor=pair.declaration['new_scale'],
             dit_pixel_stride=pair.declaration['new_scale']*2)
+        from core.models.components.native_codec_io import declaration as native_declaration
+        native=native_declaration(model)
+        if native is not None:
+            layout=dict(format='plain_native_v1',vae_channels=native['channels'],
+                backbone_channels=model.config.latent_channels//4,packed_channels=model.config.latent_channels,
+                vae_scale_factor=native['scale'],dit_pixel_stride=native['scale']*2)
         params['moss_image_actual']=dict(styles=describe_styles(style_entries),reference_guides=[describe_guide(config) for config in guide_configs],options=options,sampler=values['sampler'],schedule_type=values['schedule_type'],steps=steps,cfg_scale=cfg,attention_backend_requested=values['attention_type'],
             provenance=self.moss_image_components.get('provenance'),checkpoint_execution=execution_receipt(model),
             codec=codec.facts() if codec is not None else None,codec_layout=layout,batch_seeds=[seed+i for i in range(batch)],

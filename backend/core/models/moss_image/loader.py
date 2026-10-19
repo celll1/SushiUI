@@ -56,7 +56,11 @@ def load_components(path, *, torch_dtype=torch.bfloat16, text_encoder_path=None,
     from core.models.common.single_file_format import read_metadata
     from core.models.common.vae_source import read_vae_declaration
     from .codec_artifact import is_native_bundle,load_native_bundle
-    codec=read_vae_declaration(read_metadata(str(path))) if Path(path).is_file() else {}
+    metadata=read_metadata(str(path)) if Path(path).is_file() else {}
+    codec=read_vae_declaration(metadata)
+    from core.models.components import native_codec_io
+    native_io=native_codec_io.read(metadata)
+    if native_io is not None and declared is None:raise ValueError('Native MOSS IO requires a declared target codec')
     native_bundle=is_native_bundle(codec)
     if (declared is not None or native_bundle) and vae_path is not None:raise ValueError('A saved MOSS codec cannot be overridden')
     paths=component_paths(path,text_encoder_path=text_encoder_path,vae_path=vae_path,require_native_vae=declared is None and not native_bundle)
@@ -69,9 +73,13 @@ def load_components(path, *, torch_dtype=torch.bfloat16, text_encoder_path=None,
     pair=getattr(transformer,'vae_latent_bridge',None)
     native_identity=None
     if declared is not None:
-        if pair is None:raise ValueError('Saved MOSS codec is missing its alignment')
-        from core.models.components.spatial_swap import restored_image_codec
-        vae,declared=restored_image_codec(declared.load_module(torch_dtype=torch.float32),declared,pair.declaration)
+        module=declared.load_module(torch_dtype=torch.float32)
+        if native_io is not None:
+            vae,declared=native_codec_io.restore_codec(module,declared,native_io)
+        else:
+            if pair is None:raise ValueError('Saved MOSS codec is missing its alignment')
+            from core.models.components.spatial_swap import restored_image_codec
+            vae,declared=restored_image_codec(module,declared,pair.declaration)
     else:
         if pair is not None:raise ValueError('MOSS alignment is missing its saved codec')
         if native_bundle:vae,native_identity=load_native_bundle(path,codec)

@@ -3741,3 +3741,14 @@ replay. Deterministic methods retain their unused initial seed. This avoids
 repeating initial-noise bytes from identically seeded separate generators;
 preview/checkpoint continuation and training/global RNG remain separately
 verified in the VP sampler audit.
+
+
+MOSS plain native codec IO follow-up: explicit offline conversion can seed flat
+legacy spatial-bridge checkpoints into target-channel patch projections, with
+bound codec identity/normalization and physical stride but without a latent
+bridge. Central initialization is approximate: output bias, spatial halos and
+noise R are discarded. Full checkpoint restoration, generation and fresh
+residual/hybrid U-Net attachment have CPU coverage; selective optimizer migration,
+fitted calibration and official-weight quality remain pending. Target-channel
+U-Net transitions also synchronize their grid-bound saved identity while retaining
+learned coefficients. See `docs/audits/MOSS_IMAGE_PLAIN_NATIVE_IO_2026_10.md`.

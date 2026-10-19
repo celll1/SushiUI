@@ -79,7 +79,10 @@ def export_moss_full_checkpoint(checkpoint,output_dir,*,overwrite=False):
             with safe_open(str(file),framework='pt',device='cpu') as handle:refiner_state[key]=handle.get_tensor(key)
     with torch.device('meta'):
         model=MOSSImageTransformer(**config)
-        install(model,read_declaration(metadata));restore_topology(model,read_checkpoint_metadata(metadata))
+        install(model,read_declaration(metadata))
+        from core.models.components import native_codec_io
+        native_codec_io.install(model,native_codec_io.read(metadata))
+        restore_topology(model,read_checkpoint_metadata(metadata))
         install_from_metadata(model,metadata,read_vae_declaration(metadata),state_dict=refiner_state,quant_layers=packed)
         from core.models.moss_image.partition_global import install as install_global
         install_global(model,metadata)

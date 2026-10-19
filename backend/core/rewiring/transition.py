@@ -130,6 +130,12 @@ def _rebind_alignment(model, declaration):
     pair = _pair(model)
     if pair is None or pair.declaration == declaration:
         return
+    from core.models.components.target_channel_io import TargetChannelIO
+    if isinstance(pair, TargetChannelIO):
+        pair.rebind_grid(declaration)
+        if hasattr(model, 'register_to_config') and 'vae_alignment' in model.config:
+            model.register_to_config(vae_alignment=deepcopy(declaration))
+        return
     from core.models.components.latent_adapter import SpatialAlignmentPair
     replacement = SpatialAlignmentPair(declaration)
     # Only declaration identities change; calibrated and learned coefficients stay intact.

@@ -122,6 +122,14 @@ RGBA image layers, not video; the training registry has 17 handlers.
   Future deletion requires owner authorization and a fresh dry run; preserve
   active artifacts, unmerged worktrees, shared caches and source code. See
   `docs/guides/PROBE_ARTIFACT_LIFECYCLE.md` for the procedure.
+- **Yield long waits to a scheduled follow-up.** When a durable background job
+  needs several minutes and no useful work remains, avoid repeated short
+  polling and progress-only messages. If scheduling is available and authorized,
+  save the process/output identifiers, completion criteria, recovery steps and
+  remaining permissions; register and verify a follow-up near the expected
+  completion time, then return the turn. Report completion, failure or required
+  input, and stop the follow-up when finished. Preserve any promised production
+  resume and never describe scheduled work as already completed.
 
 ## Where to look for a given task
 

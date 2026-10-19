@@ -344,8 +344,10 @@ transfer.
   unguided negative caches remain available and style-window changes
   invalidate banks. Ordered stack/common_concept, Reference Guides, native
   Control, U-Net and swapped codecs have CPU acceptance; official-weight
-  GPU quality/VRAM remain unaccepted. Nonzero RoPE offset, late release and
-  independent style guidance refuse explicitly. See
+  GPU quality/VRAM remain unaccepted. Signed spatial RoPE offset, attention-mass
+  late release and ordered per-reference independent guidance with unstyled
+  SNR/CFG0/1/SLG have CPU acceptance; advanced fields and loop flags survive
+  duplicate reference paths. See `docs/audits/MOSS_IMAGE_ADVANCED_STYLE_2026_10.md` and
   `docs/audits/MOSS_IMAGE_STYLE_TRANSFER_2026_10.md`.
 - **All 3 generation modes** (txt2img/img2img/inpaint) are wired for every
   arch above.
@@ -356,9 +358,11 @@ transfer.
   reference-image upload path) and expose Style Strength (`ref_k_strength`),
   AdaIN strength (`style_adain_strength`/`adain_strength`), block range, and
   a 0-1000 step range (same convention as LoRA step gating).
-- **Knobs not yet exposed in the UI** (carried at their reference-node
-  defaults in `StyleTransferConfig`): `value_mode`, `ref_value_mix`,
-  multi-reference support, `late_release`, `rope_offset`.
+- **Advanced controls vary by architecture.** The shared selector exposes
+  multi-reference combine mode and Style Guidance (disabled for Ming).
+  MOSS also exposes signed spatial offset and late-release start. Existing
+  frequency/Value recipes remain API/preset fields and survive loop editing;
+  per-architecture support and measured scope are recorded above.
 
 ## Training diagnostics coverage: `debug_latents` and training-time samples
 

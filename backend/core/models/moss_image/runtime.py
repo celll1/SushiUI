@@ -124,19 +124,29 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
         nonlocal evaluations
         nag_active=use_nag and float(sigma)>=cutoff
         nag_kwargs={} if not nag_active else dict(nag=dict(negative=nag_negative,mask=nag_negative_mask,options=pair_options(nag)))
-        def evaluate(role,skips,forward,paired=False,reference=None):
+        def evaluate(role,skips,forward,paired=False,reference=None,prefixes=None,exact=False):
             nonlocal evaluations
             captures=0
             if styler is not None and reference is not None and styler.active(index,len(times)):
-                value,captures=styler.predict(forward,reference,index=index,total=len(times),sigma=sigma,role=role,stage=stage)
+                value,captures=styler.predict(forward,reference,index=index,total=len(times),sigma=sigma,role=role,stage=stage,prefixes=prefixes)
                 actual=True
+            elif exact:value,actual=forward(),True
             else:value,actual=caches.predict((role,stage,tuple(skips),paired),sigma,forward)
-            evaluations+=int(actual)+captures
-            if receipt is not None and actual:record_application(model,receipt.get('global_summary'),control,control_strength)
-            if receipt is not None and actual and paired:receipt['nag']['paired_evaluations']+=1+captures
+            targets=(1 if prefixes is None else len(prefixes)) if actual else 0
+            evaluations+=targets+captures
+            if receipt is not None and actual:
+                for _ in range(targets):record_application(model,receipt.get('global_summary'),control,control_strength)
+            if receipt is not None and actual and paired:receipt['nag']['paired_evaluations']+=targets+captures
             return value
-        conditional=evaluate('positive',(),lambda:model(latents,time,positive,positive_mask,**control_kwargs,**nag_kwargs).sample.float(),nag_active,
-            reference=lambda state:model(state,time,positive,positive_mask,**nag_kwargs).sample.float())
+        groups=[] if styler is None else styler.groups(index,len(times))
+        independent=styler is not None and styler.independent and bool(groups)
+        cuts=[count for count,_ in groups] if independent else None
+        def positive_forward():return model(latents,time,positive,positive_mask,**control_kwargs,**nag_kwargs).sample.float()
+        def positive_reference(state):return model(state,time,positive,positive_mask,**nag_kwargs).sample.float()
+        if independent:
+            conditional=evaluate('positive_base',(),positive_forward,nag_active,exact=True)
+            styled=evaluate('positive',(),positive_forward,nag_active,reference=positive_reference,prefixes=cuts)
+        else:conditional=evaluate('positive',(),positive_forward,nag_active,reference=positive_reference)
         scales,ratios=scales_at(cfg,sigma,guidance,shape[0])
         adaptive=guidance['cfg_schedule_type']=='snr_based' and guidance['cfg_rescale_snr_alpha']>0
         null=None
@@ -144,22 +154,32 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
             skipped=uncond_skip_layers if active else ()
             null=evaluate('null',skipped,lambda:model(latents,time,negative,negative_mask,skip_layers=skipped,**control_kwargs).sample.float())
             scales,ratios=scales_at(cfg,sigma,guidance,shape[0],conditional,null)
+        exact_one=conditional.new_tensor([value==1 for value in scales],dtype=torch.bool).reshape(-1,1,1,1)
         if null is None or all(value==1 for value in scales):prediction=conditional
         elif len(set(scales))==1:prediction=null+scales[0]*(conditional-null)
         else:
             weights=conditional.new_tensor(scales).reshape(-1,1,1,1)
-            prediction=torch.where(weights==1,conditional,null+weights*(conditional-null))
+            prediction=torch.where(exact_one,conditional,null+weights*(conditional-null))
+        skipped=None;styled_skipped=None
         if slg_layers and slg_scale>0 and active:
-            skipped=evaluate('slg',slg_layers,lambda:model(latents,time,positive,positive_mask,skip_layers=slg_layers,**control_kwargs,**nag_kwargs).sample.float(),nag_active,
-                reference=lambda state:model(state,time,positive,positive_mask,skip_layers=slg_layers,**nag_kwargs).sample.float())
+            def skip_forward():return model(latents,time,positive,positive_mask,skip_layers=slg_layers,**control_kwargs,**nag_kwargs).sample.float()
+            def skip_reference(state):return model(state,time,positive,positive_mask,skip_layers=slg_layers,**nag_kwargs).sample.float()
+            if independent:
+                skipped=evaluate('slg_base',slg_layers,skip_forward,nag_active,exact=True)
+                styled_skipped=evaluate('slg',slg_layers,skip_forward,nag_active,reference=skip_reference,prefixes=cuts)
+            else:skipped=evaluate('slg',slg_layers,skip_forward,nag_active,reference=skip_reference)
             if all(value==1 for value in scales):prediction=skipped
             elif any(value==1 for value in scales):
-                prediction=torch.where(conditional.new_tensor(scales).reshape(-1,1,1,1)==1,skipped,prediction)
+                prediction=torch.where(exact_one,skipped,prediction)
             prediction=prediction+slg_scale*(conditional-skipped)
+        if independent:
+            from .guidance import style_marginals
+            prediction=style_marginals(prediction,conditional,skipped,styled,styled_skipped,groups,scales,slg_scale)
         if not torch.isfinite(prediction).all():raise ValueError('MOSS denoising prediction is nonfinite')
         prediction=clip_prediction(prediction,guidance)
         if receipt is not None:
-            receipt['guidance_trace'].append(dict(step=index,stage=stage,sigma=float(sigma),scales=scales,snr=ratios,nag_active=nag_active))
+            receipt['guidance_trace'].append(dict(step=index,stage=stage,sigma=float(sigma),scales=scales,snr=ratios,nag_active=nag_active,
+                style_guidance=groups if independent else [],style=[] if styler is None else styler.state(index,len(times))))
         if not torch.isfinite(prediction).all():
             raise ValueError('MOSS denoising prediction is nonfinite')
         if receipt is not None:receipt['model_evaluations']=evaluations

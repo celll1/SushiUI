@@ -692,14 +692,19 @@ export interface ControlNetConfig {
   preprocessor?: string;
   enable_preprocessor: boolean;
   is_style_transfer?: boolean;
+  style_transfer_type?: string;
   style_adain_strength?: number;
   style_blocks?: string;
+  style_high_scale_start?: number;
+  style_high_scale_end?: number;
+  style_low_scale_start?: number;
   style_low_scale_end?: number;
   style_beta?: number;
   style_value_mode?: string;
+  style_value_adain_strength?: number;
   style_ref_value_mix?: number;
   style_late_release?: number;
-  style_rope_offset?: boolean;
+  style_rope_offset?: number;
   style_combine_mode?: string;  // "stack" | "common_concept" — multi-reference combine mode (N-ref style transfer only)
   style_guidance_scale?: number;  // extra guidance pass strengthening style independently of cfg_scale (0/undefined = off)
 }
@@ -1906,7 +1911,7 @@ export interface OutpaintAudioParams {
 
 export interface GenerationDefaultsResponse {
   controlnet_item?: Pick<ControlNetConfig, "strength" | "start_step" | "end_step" | "is_lllite" | "is_reference_guide" | "enable_preprocessor">;
-  style_transfer?: Pick<ControlNetConfig, "model_path" | "strength" | "start_step" | "end_step" | "is_lllite" | "is_style_transfer" | "enable_preprocessor" | "style_adain_strength" | "style_combine_mode">;
+  style_transfer?: Pick<ControlNetConfig, "model_path" | "strength" | "start_step" | "end_step" | "is_lllite" | "is_style_transfer" | "enable_preprocessor" | "style_adain_strength" | "style_combine_mode" | "style_late_release" | "style_rope_offset" | "style_guidance_scale">;
   reference_guide?: Pick<ControlNetConfig, "model_path" | "strength" | "start_step" | "end_step" | "is_lllite" | "is_reference_guide" | "enable_preprocessor">;
   img2txt: Partial<Omit<Img2TxtParams, "image">> & Record<string, unknown>;
   txt2img: Partial<GenerationParams> & Record<string, unknown>;

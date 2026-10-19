@@ -118,7 +118,7 @@ def test_all_sampler_stages_multi_reference_are_finite_seeded_and_effective(samp
     assert torch.equal(before,torch.get_rng_state()) and _ACTIVE.get() is None
 
 
-@pytest.mark.parametrize('changes',[dict(ref_k_strength=True),dict(ref_k_strength=float('nan')),dict(adain_strength=1.2),dict(end_step=1.5),dict(start_step=900,end_step=800),dict(block_range='bad'),dict(block_range='0-99'),dict(rope_offset=1),dict(late_release=.2),dict(style_guidance_scale=2.),dict(value_mode='other')])
+@pytest.mark.parametrize('changes',[dict(ref_k_strength=True),dict(ref_k_strength=float('nan')),dict(adain_strength=1.2),dict(end_step=1.5),dict(start_step=900,end_step=800),dict(block_range='bad'),dict(block_range='0-99'),dict(rope_offset=2**31),dict(late_release=1.2),dict(style_guidance_scale=-1.),dict(value_mode='other')])
 def test_style_options_refuse_invalid_or_unimplemented(changes):
     from moss_image_runtime_test import fixture
     model,_,_=fixture()
@@ -277,7 +277,7 @@ def test_public_invalid_style_refuses_without_files_or_gallery(manager,store,mon
     app=FastAPI();app.include_router(routes.router,prefix='/api/v1');register_error_handlers(app)
     app.dependency_overrides[routes.get_gallery_db]=lambda:store
     style=dict(model_path='__style_transfer__',is_style_transfer=True)
-    if bad=='offset':style.update(image_base64=base64.b64encode(png(Image.new('RGB',(24,16)))).decode(),style_rope_offset=1)
+    if bad=='offset':style.update(image_base64=base64.b64encode(png(Image.new('RGB',(24,16)))).decode(),style_rope_offset=1.5)
     data=dict(prompt='cat',width='48',height='32',steps='2',seed='14',attention_type='normal',
         moss_image_options=json.dumps(dict(uncond_skip_layers=[1])),controlnets=json.dumps([style]))
     files={}

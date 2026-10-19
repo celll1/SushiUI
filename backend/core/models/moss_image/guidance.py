@@ -56,3 +56,19 @@ def clip_prediction(prediction,options):
     from core.inference.custom_sampling import dynamic_thresholding
     return dynamic_thresholding(prediction,percentile=options['dynamic_threshold_percentile'],
         clamp_value=options['dynamic_threshold_mimic_scale'])
+
+
+def style_marginals(prediction,base,skipped,prefixes,skip_prefixes,groups,scales,slg_scale):
+    weights=base.new_tensor(scales).reshape(-1,1,1,1)
+    exact_one=base.new_tensor([value==1 for value in scales],dtype=torch.bool).reshape(-1,1,1,1)
+    previous,previous_skip=base,skipped
+    for position,(current,(_,gain)) in enumerate(zip(prefixes,groups)):
+        current_skip=None if skip_prefixes is None else skip_prefixes[position]
+        delta=current-previous
+        if skipped is not None:delta=torch.where(exact_one,current_skip-previous_skip,delta)
+        prediction=prediction+(weights if gain is None else gain)*delta
+        if skipped is not None:
+            extra=(current-current_skip)-(previous-previous_skip)
+            prediction=prediction+slg_scale*(1. if gain is None else gain)*extra
+        previous,previous_skip=current,current_skip
+    return prediction

@@ -307,6 +307,7 @@ STYLE_TRANSFER_UI_DEFAULTS: Dict[str, Any] = {
     "start_step": 0, "end_step": 1000, "is_lllite": False,
     "is_style_transfer": True, "enable_preprocessor": False,
     "style_adain_strength": 0.6, "style_combine_mode": "stack",
+    "style_late_release": 0.0, "style_rope_offset": 0, "style_guidance_scale": 0.0,
 }
 
 REFERENCE_GUIDE_DEFAULTS: Dict[str, Any] = {

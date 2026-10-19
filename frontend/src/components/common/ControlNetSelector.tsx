@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import Card from "./Card";
 import Select from "./Select";
 import Slider from "./Slider";
+import NumberInput from "./NumberInput";
 import Button from "./Button";
 import ImageEditor from "./ImageEditor";
 import LayerWeightGraph from "./LayerWeightGraph";
@@ -898,6 +899,26 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
                         className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-gray-100 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
                       />
                     </div>
+                    {mossNativeConditioning && generationDefaults?.style_transfer && (
+                      <div className="grid grid-cols-2 gap-2">
+                        <label className="text-xs text-gray-400">Reference Spatial Offset
+                          <NumberInput label="Reference Spatial Offset" parse="int" step={1}
+                            min={-2147483648} max={2147483647}
+                            value={cn.style_rope_offset ?? generationDefaults.style_transfer.style_rope_offset}
+                            defaultValue={generationDefaults.style_transfer.style_rope_offset}
+                            onCommit={(value) => updateControlNet(index, { style_rope_offset: value })}
+                            disabled={disabled} />
+                        </label>
+                        <label className="text-xs text-gray-400">Late Release Start
+                          <NumberInput label="Late Release Start" parse="float" step="any" min={0} max={1}
+                            value={cn.style_late_release ?? generationDefaults.style_transfer.style_late_release}
+                            defaultValue={generationDefaults.style_transfer.style_late_release}
+                            onCommit={(value) => updateControlNet(index, { style_late_release: value })}
+                            disabled={disabled} />
+                        </label>
+                        <p className="col-span-2 text-xs text-gray-400">Offset shifts both spatial axes of the reference. Release 0 stays active; a positive start fades toward removal at the final step.</p>
+                      </div>
+                    )}
                     <div>
                       {mingNativeConditioning && (cn.style_guidance_scale ?? 0) > 0 && (
                         <button type="button" disabled={disabled} className="text-sm text-amber-300"
@@ -905,17 +926,27 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
                           Clear unsupported Style Guidance from this entry
                         </button>
                       )}
+                      {mossNativeConditioning ? (
+                        <label className="text-xs text-gray-400">Style Guidance
+                          <NumberInput label="Style Guidance" parse="float" step="any" min={0}
+                            value={cn.style_guidance_scale ?? generationDefaults?.style_transfer?.style_guidance_scale}
+                            defaultValue={generationDefaults?.style_transfer?.style_guidance_scale}
+                            onCommit={(value) => updateControlNet(index, { style_guidance_scale: value })}
+                            disabled={disabled || !generationDefaults?.style_transfer} />
+                        </label>
+                      ) : (
                       <Slider
                         label="Style Guidance"
                         min={0}
                         max={15}
                         step={0.5}
-                        value={cn.style_guidance_scale ?? 0}
+                        value={cn.style_guidance_scale ?? generationDefaults?.style_transfer?.style_guidance_scale}
                         onChange={(e) => updateControlNet(index, { style_guidance_scale: parseFloat(e.target.value) })}
-                        disabled={disabled || mingNativeConditioning}
+                        disabled={disabled || mingNativeConditioning || !generationDefaults?.style_transfer}
                       />
+                      )}
                       <p className="text-xs text-gray-400 mt-1">
-                        {mingNativeConditioning ? "Ming uses conditional-branch style injection; independent Style Guidance is unavailable." : "Adds an extra guidance pass that strengthens style independently of the CFG scale (0 = off, classic behavior)."}
+                        {mingNativeConditioning ? "Ming uses conditional-branch style injection; independent Style Guidance is unavailable." : mossNativeConditioning ? "Controls each reference’s added effect in list order, independently of CFG (0 keeps classic CFG-linked behavior). Requires extra generation passes." : "Adds an extra guidance pass that strengthens style independently of the CFG scale (0 = off, classic behavior)."}
                         Useful when CFG is low or the style looks weak. Higher values increase style strength; very high values may erode content.
                       </p>
                     </div>

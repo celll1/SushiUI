@@ -12,8 +12,6 @@ def validate_source(model,*,allow_legacy=False):
     legacy=allow_legacy and isinstance(pair,SpatialAlignmentPair) and pair.declaration.get('channel_io') is None
     if not (isinstance(pair,MossTargetChannelIO) or legacy) or pair.declaration.get('output_prediction') is not None:
         raise ValueError('MOSS clean migration requires calibrated spatial or target-channel velocity IO')
-    if legacy and (getattr(model,'parent_token_io',None) is not None or (getattr(model,'_residual_unet_spec',None) or {}).get('parent_grid')):
-        raise ValueError('Legacy Parent clean migration requires its full spatial fine-input port')
     if getattr(model,'latent_detail_refiner',None) is not None:
         raise ValueError('Detach the velocity refiner before MOSS clean migration')
     validate_native(model,validate_only=True)
@@ -180,6 +178,9 @@ def restore(model,metadata):
     if 'source_input_conversion' in value:
         from .residual_unet import native_config
         if value['source_input_conversion']['target_config']!=native_config(model):raise ValueError('Legacy clean receipt disagrees with its model configuration')
+    source=value.get('source_input_conversion')
+    if source is not None and source.get('parent_input')!=pair.declaration.get('moss_parent_input'):
+        raise ValueError('Legacy clean receipt disagrees with its Parent input port')
     setattr(model,ATTR,metadata[KEY])
 
 

@@ -377,6 +377,8 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
             if isinstance(codec_context,DirectBoundary):
                 video=video+codec_context.embedding[index:index+1].reshape(1,-1,video.shape[-1]).to(video)
             if global_features is not None:video=video+global_features[index:index+1].to(video.dtype)
+            from core.models.moss_image.parent_spatial_input import bind as bind_parent_input
+            bind_parent_input(self,codec_context,index,video.shape[0],partition)
             # Match the reference activation dtype under fp32 weights + autocast.
             rope_kwargs={} if partition is None else dict(partition=partition)
             rope = self.rope(height, width, context.shape[1], hidden_states.device,**rope_kwargs).to(video.dtype)

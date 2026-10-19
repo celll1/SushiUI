@@ -428,7 +428,7 @@ Explicit clean output conversion is now available through the existing run-scope
 CPU job, CLI and monitor form: `output_prediction=sample`. The default remains
 `velocity`. Clean conversion accepts calibrated target-channel or legacy spatial velocity
 checkpoint without an attached velocity refiner, a manifest/ridge and fresh
-optimizer state. Legacy flat/residual/gated/hybrid input folding retains full spatial/noise corrections and constant plus time-dependent global biases. Legacy Parent inputs remain refused until their full spatial fine-input port exists. Target-channel sources keep input/global corrections and saved U-Net/Parent
+optimizer state. Legacy flat/residual/gated/hybrid input folding retains full spatial/noise corrections and constant plus time-dependent global biases. Legacy Parent fine inputs now retain complete spatial/clean-bias/estimated-noise corrections with a declared spatial_v1 port. The original Gaussian fixed-estimate gradient boundary is preserved. Target-channel sources keep input/global corrections and saved U-Net/Parent
 structure, fits channel-outer `[h, sigma*h]` readout coefficients, and removes
 output R. Metadata declares `output_prediction: sample_v1`; source weights are
 preserved in their original checkpoint. Fitted clean MSE measures source-teacher
@@ -446,3 +446,5 @@ continuation, dtype, metadata, UI and refusal scope. Official GPU quality and
 remaining combinations are not accepted by these CPU results.
 
 Legacy spatial source folding, transactional cancellation, actual checkpoint generation/Full continuation and biased-summary INT8 ConvRot export are covered by [legacy clean IO acceptance](../audits/MOSS_IMAGE_CLEAN_IO_LEGACY_2026_10.md).
+
+Parent spatial/noise input folding, saved-codec scale2/16 generation and strict continuation are documented in [Parent spatial clean acceptance](../audits/MOSS_IMAGE_CLEAN_IO_PARENT_SPATIAL_2026_10.md).

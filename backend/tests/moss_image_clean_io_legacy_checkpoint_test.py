@@ -146,7 +146,7 @@ def test_saved_legacy_global_constant_and_clean_bias_restore(tmp_path,monkeypatc
     assert images[0].size==(32,32)
 
 
-@pytest.mark.parametrize('boundary',['parent','refiner'])
+@pytest.mark.parametrize('boundary',['refiner'])
 def test_public_clean_legacy_unsupported_input_refused_before_worker(tmp_path,api,monkeypatch,boundary):
     from api import moss_native_io_job as job
     from core.models.common.single_file_format import read_metadata

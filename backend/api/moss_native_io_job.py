@@ -124,8 +124,6 @@ def _source(root,run_name,checkpoint,*,output_prediction=None):
     if output_prediction=='sample':
         if 'sushi.latent_refiner' in metadata or any(key.startswith('sushi.latent_refiner.') for key in metadata):
             raise ValueError('Clean prediction requires velocity IO without a velocity refiner')
-        if declaration.get('channel_io') is None and (topology or {}).get('parent_grid'):
-            raise ValueError('Legacy Parent clean migration requires its full spatial fine-input port')
     from core.models.moss_image.native_io_parent import alignment_grid
     alignment_grid(declaration,topology)
     return source

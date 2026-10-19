@@ -26,7 +26,7 @@ or change to the deployed Base/SFT model is performed.
 
 A learned velocity refiner cannot be relabelled as an x0 refiner. Detach it before
 conversion, then attach/train a fresh clean refiner. Direct conversion from
-native-no-bridge or plain-codec sources is still pending. Legacy spatial flat/residual/gated/hybrid sources are now supported by the follow-up in [MOSS_IMAGE_CLEAN_IO_LEGACY_2026_10.md](MOSS_IMAGE_CLEAN_IO_LEGACY_2026_10.md); legacy Parent remains explicitly refused. Shared
+native-no-bridge or plain-codec sources is still pending. Legacy spatial flat/residual/gated/hybrid sources are now supported by the follow-up in [MOSS_IMAGE_CLEAN_IO_LEGACY_2026_10.md](MOSS_IMAGE_CLEAN_IO_LEGACY_2026_10.md); legacy Parent is supported by the later [full spatial fine-input port](MOSS_IMAGE_CLEAN_IO_PARENT_SPATIAL_2026_10.md). Shared
 optimizer warmstart is refused for clean conversion. These are explicit source
 boundaries, not claims that those extensions are impossible.
 

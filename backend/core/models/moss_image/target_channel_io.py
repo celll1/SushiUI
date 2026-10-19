@@ -4,6 +4,16 @@ from core.models.components.target_channel_io import TargetChannelIO,fold_input,
 
 
 class MossTargetChannelIO(TargetChannelIO):
+    def __init__(self,declaration,hidden,patch=2):
+        super().__init__(declaration,hidden,patch)
+        from .parent_spatial_input import allocate
+        allocate(self)
+
+    def estimate(self,value,sigma,estimate=None):
+        result=super().estimate(value,sigma,estimate)
+        # Legacy Gaussian corrections treat estimated noise as a fixed input.
+        return result.detach() if result is not None and self.declaration.get('moss_parent_input') is not None else result
+
     @torch.no_grad()
     def initialize_from_pair(self,incoming,outgoing):
         from core.models.components.latent_adapter import SpatialAlignmentPair,backbone_width
@@ -30,8 +40,8 @@ def fuse(model,source,*,input_weight=None,output_weight=None):
         from core.models.components.latent_adapter import NOISE_ESTIMATE,NOISE_OUTPUT_ESTIMATE
         if (source.declaration.get('noise_estimate'),source.declaration.get('noise_output'))!=(NOISE_ESTIMATE,NOISE_OUTPUT_ESTIMATE):
             raise ValueError('MOSS target IO requires estimated input and output noise')
-    if getattr(model,'parent_token_io',None) is not None and not isinstance(getattr(model,'vae_latent_bridge',None),MossTargetChannelIO):
-        raise ValueError('Initialize MOSS target IO before attaching a saved parent topology')
+    from .parent_spatial_input import prepare as prepare_parent,apply as apply_parent,FORMAT as PARENT_FORMAT
+    parent_plan=prepare_parent(model,source) if getattr(model,'parent_token_io',None) is not None and not isinstance(getattr(model,'vae_latent_bridge',None),MossTargetChannelIO) else None
     e=(model.video_embedder.weight if input_weight is None else input_weight).detach().double().cpu()
     l=(model.final_linear_video.weight if output_weight is None else output_weight).detach().double().cpu()
     a=source.input.projection.weight.detach().double().cpu();b=source.output.projection.weight.detach().double().cpu()
@@ -40,6 +50,7 @@ def fuse(model,source,*,input_weight=None,output_weight=None):
     ein=e.reshape(d,width,p,p);head=l.reshape(width,p*p,d)
     kernel=fold_input(ein,a,p);center=kernel[:,:,1:3,1:3].clone();kernel[:,:,1:3,1:3]=0
     record=dict(source.declaration,channel_io=POLICY);record.pop('passthrough',None)
+    if parent_plan is not None:record['moss_parent_input']=PARENT_FORMAT
     pair=MossTargetChannelIO(record,d,p)
     pair.input_halo.copy_(kernel)
     pair.input_bias.copy_(torch.einsum('dcij,c->d',ein,source.input.projection.bias.double().cpu()))
@@ -60,6 +71,7 @@ def fuse(model,source,*,input_weight=None,output_weight=None):
     resize_latent_io(model,MOSS_IMAGE_LATENT_IO,c);model.register_to_config(latent_channels=c*4)
     model.video_embedder.weight.copy_(center.flatten(1).to(model.video_embedder.weight))
     model.final_linear_video.weight.copy_(native.to(model.final_linear_video.weight))
+    apply_parent(model,pair,parent_plan)
     pair.calibrated.fill_(True);pair._ready=True
     previous=getattr(model,'vae_latent_bridge',None)
     if isinstance(previous,MossTargetChannelIO):
@@ -90,7 +102,7 @@ def boundary(pair,raw,sigma,*,full_canvas=None,partition=None):
 
 
 def precise_tensor(name):
-    return name.startswith('vae_latent_bridge.') and (name.endswith(('.input_noise','.output_noise'))
+    return name.startswith('vae_latent_bridge.') and (name.endswith(('.input_noise','.output_noise','.parent_input_noise'))
         or '.noise_prior.' in name or '.noise_alignment.' in name)
 
 

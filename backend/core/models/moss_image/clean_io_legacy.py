@@ -11,7 +11,7 @@ def read(value):
     from .residual_unet import validate_topology_identity
     from core.rewiring.spec import rebase_spec
     fields={'format','input_width','output_channels','input_operator','source_config','target_config','source_topology','target_topology','global_projection_bias'}
-    if (not isinstance(value,dict) or set(value)!=fields or value['format']!=FORMAT
+    if (not isinstance(value,dict) or set(value) not in (fields,fields|{'parent_input'}) or value['format']!=FORMAT
             or value['input_operator']!='full-spatial-estimated-noise-fold'
             or type(value['global_projection_bias']) is not bool
             or any(type(value[k]) is not int or value[k]<1 for k in ('input_width','output_channels'))):
@@ -24,7 +24,9 @@ def read(value):
     if (a is None)!=(b is None):raise ValueError('Legacy clean input receipt drops its topology')
     if a is not None:
         a=validate_topology_identity(a,source);b=validate_topology_identity(b,target)
-        if a.get('parent_grid') or b!=rebase_spec(a,target):raise ValueError('Legacy clean input receipt changes hidden operators')
+        if b!=rebase_spec(a,target):raise ValueError('Legacy clean input receipt changes hidden operators')
+    if bool((a or {}).get('parent_grid'))!=('parent_input' in value) or 'parent_input' in value and value['parent_input']!='spatial_v1':
+        raise ValueError('Legacy clean receipt disagrees with its full spatial Parent input')
     return deepcopy(value)
 
 
@@ -59,10 +61,12 @@ def target_input(model):
                 new.training=old.training
                 for key,parameter in new.named_parameters():parameter.requires_grad_(dict(old.named_parameters())[key].requires_grad)
         model.__dict__.pop('_moss_codec_artifact_identity',None)
-        receipt=read(dict(format=FORMAT,input_width=source_config['latent_channels']//4,output_channels=pair.declaration['new_channels'],
+        record=dict(format=FORMAT,input_width=source_config['latent_channels']//4,output_channels=pair.declaration['new_channels'],
             input_operator='full-spatial-estimated-noise-fold',source_config=source_config,target_config=native_config(model),
             source_topology=source_topology,target_topology=deepcopy(getattr(model,'_residual_unet_spec',None)),
-            global_projection_bias=previous is not None and previous.projection_bias))
+            global_projection_bias=previous is not None and previous.projection_bias)
+        if source_topology and source_topology.get('parent_grid'):record['parent_input']='spatial_v1'
+        receipt=read(record)
         yield receipt
     except BaseException:
         for name,module in originals.items():

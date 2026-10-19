@@ -7448,7 +7448,7 @@ paths:
         output_prediction=sample fits an explicit clean prediction head from a
         spatial or target-channel source, preserving input/global corrections and saved U-Net
         topology. A manifest/ridge and fresh optimizer are required; detach any
-        velocity refiner first. Legacy Parent inputs still refuse because their fine path requires full spatial folding. Existing velocity behavior below remains the default.
+        velocity refiner first. Legacy Parent fine inputs retain complete spatial and estimated-noise corrections. Existing velocity behavior below remains the default.
         Requires a completed calibrated spatial or target-channel bridge on the native target
         grid. Source files and optimizer remain intact; the output starts a new run
         with fresh optimizer state by default. Explicit shared AdamW/Adafactor
@@ -13110,7 +13110,7 @@ components:
           type: string
           enum: [velocity, sample]
           default: velocity
-          description: Velocity produces the existing approximate plain-IO model. Sample retains calibrated target-channel input corrections and fits a native clean head; requires a manifest, ridge and fresh optimizer state. Sample sources must have spatial or target-channel velocity IO and no attached velocity refiner. Legacy Parent sources remain refused; residual/gated/hybrid legacy sources without Parent are supported. New clean models train directly on clean latents and convert to physical velocity for generation.
+          description: Velocity produces the existing approximate plain-IO model. Sample retains calibrated target-channel input corrections and fits a native clean head; requires a manifest, ridge and fresh optimizer state. Sample sources must have spatial or target-channel velocity IO and no attached velocity refiner. Legacy Parent fine-input spatial/noise corrections and residual/gated/hybrid layouts are supported. New clean models train directly on clean latents and convert to physical velocity for generation.
         checkpoint:
           type: string
           nullable: true

@@ -73,7 +73,9 @@ Final reports contain **226 passing CPU cases** (59 new legacy cases and 167 exi
 data/moss_clean_io_legacy_cpu_2026-10.json（非公開証跡）.
 The regenerated implementation table remains 408 top-level defaults / 448 rows.
 
-## Remaining work
+## Follow-up and remaining work
+
+The legacy Parent source boundary below was closed by the full spatial input port in [MOSS_IMAGE_CLEAN_IO_PARENT_SPATIAL_2026_10.md](MOSS_IMAGE_CLEAN_IO_PARENT_SPATIAL_2026_10.md). The following paragraph records the earlier boundary.
 
 Legacy Parent clean conversion is explicitly refused: its fine-input path sees
 the old mapped channels and needs complete spatial/noise folding. Reusing the

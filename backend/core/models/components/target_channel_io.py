@@ -72,7 +72,7 @@ class TargetChannelIO(nn.Module):
         self.register_load_state_dict_post_hook(self._restore)
 
     def _apply(self, fn, recurse=True):
-        precise = {name:self._parameters[name].detach() for name in ('input_noise','output_noise')
+        precise = {name:self._parameters[name].detach() for name in ('input_noise','output_noise','parent_input_noise')
                    if name in self._parameters}
         super()._apply(fn,recurse)
         # Retain the original alignment's FP32 noise convention in mixed precision.

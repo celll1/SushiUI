@@ -196,6 +196,8 @@ def load_transformer(path, *, dtype=torch.bfloat16, device="cpu"):
     from core.rewiring.provenance import restore_record,read_checkpoint_metadata as read_initialization
     restore_record(model,read_initialization(metadata,getattr(model,'_residual_unet_spec',None)))
     validate_loaded(model)
+    from .parent_spatial_input import validate as validate_parent_input
+    validate_parent_input(model)
     if alignment is not None:
         from .vae_alignment import codec_source_identity
         model._moss_codec_artifact_identity=codec_source_identity(model,codec_records)

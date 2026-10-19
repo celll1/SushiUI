@@ -34,6 +34,8 @@ def convert(model, *, validate_only=False):
     if (pair.declaration.get('grid_transport')
             or uses_exposure_noise(pair.declaration)):
         raise ValueError('Native MOSS IO migration requires native grids and estimated-noise boundaries')
+    if pair.declaration.get('moss_parent_input') is not None and not validate_only:
+        raise ValueError('Plain conversion cannot discard full spatial Parent corrections')
     if pair.declaration.get('output_prediction') is not None:
         raise ValueError('Plain velocity IO conversion cannot discard a clean prediction head')
     record = native_codec_io.from_alignment(pair.declaration)

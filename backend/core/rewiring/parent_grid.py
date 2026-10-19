@@ -223,7 +223,12 @@ class ParentTokenIO(nn.Module):
         else:
             image = packet.reshape(b, groups, height, width, p, p, -1).permute(0, 1, 2, 4, 3, 5, 6)
         image = image.reshape(b, groups, height*p, width*p, -1)[..., :self.features.fine_input.in_features]
-        local = self.features.fine_input(image).reshape(b, groups*height*p*width*p, -1)
+        local = self.features.fine_input(image)
+        correction=_state(self).get('local_correction') if _active(self) else None
+        if correction is not None:
+            if correction.shape!=local.shape:raise ValueError('Parent local correction differs from the native pixel grid')
+            local=local+correction.to(local)
+        local=local.reshape(b, groups*height*p*width*p, -1)
         local = resize_tokens(local, height*p, width*p, new_height, new_width, groups=groups)
         factor = self.features.factor
         y = torch.arange(new_height, device=packet.device) % factor

@@ -20,7 +20,7 @@ def cpu_transfers(monkeypatch):
     original_to=torch.Tensor.to
     def cpu_to(tensor,*args,**kwargs):
         if args and isinstance(args[0],(str,torch.device)) and torch.device(args[0]).type=='cuda':args=(torch.device('cpu'),*args[1:])
-        if 'device' in kwargs and torch.device(kwargs['device']).type=='cuda':kwargs['device']=torch.device('cpu')
+        if kwargs.get('device') is not None and torch.device(kwargs['device']).type=='cuda':kwargs['device']=torch.device('cpu')
         return original_to(tensor,*args,**kwargs)
     monkeypatch.setattr(torch.Tensor,'to',cpu_to)
     engine=frozen.FrozenSequentialTransferEngine

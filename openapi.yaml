@@ -30894,7 +30894,7 @@ components:
         sample_sampler:
           type: 'string'
           default: 'euler'
-          description: Sampler used by architecture-supported training previews. MOSS supports Euler, Euler a, Heun, DPM++ 2M, DPM++ SDE and UniPC; see training_sample_choices for the selectable registry.
+          description: Sampler used by architecture-supported training previews. MOSS supports Euler, Euler a, Heun, DPM++ 2M, DPM++ SDE, UniPC and native-sigma LMS (up to fourth order, limited by available history); see training_sample_choices for the selectable registry.
         sample_schedule_type:
           type: 'string'
           default: 'sgm_uniform'

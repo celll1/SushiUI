@@ -41,3 +41,11 @@ do not establish live REST or owner UI acceptance.
 
 The per-option implementation census remains
 [data/moss_training_options_2026-10.md](data/moss_training_options_2026-10.md).
+
+## 2026-10-19 LMS follow-up
+
+The [native-sigma LMS audit](MOSS_IMAGE_LMS_2026_10.md) adds a seventh solver
+with up to four observed velocities, partial-start history warmup and direct
+flow-velocity integration. Its CPU evidence is separate from the six-solver
+CUDA and official-weight figures above. DPM2/ancestral and VP-oriented ports
+remain pending.

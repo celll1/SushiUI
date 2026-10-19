@@ -3687,3 +3687,11 @@ refiner contract/history rebinding, fresh Full/LoRA/FP32 ReLoRA/Control
 continuation, EMA/sharded checkpoints, INT8 re-export and CPU generation are
 covered by `docs/audits/MOSS_IMAGE_OUTPUT_R_RETIREMENT_2026_10.md`. This does
 not migrate pre-edit optimizer history or establish nonzero-R removal quality.
+
+MOSS native-sigma LMS integrates its flow velocities directly with up to four
+observed derivatives and CPU-double quadrature scalars; no VP input scaling is
+applied. Partial starts warm up from their available history. All three grids,
+four image operations, parent-hybrid LoRA/Control streaming protocols, CFG/NAG,
+public sampler choices and four-method preview/pending-gradient continuation
+have CPU coverage in `docs/audits/MOSS_IMAGE_LMS_2026_10.md`. Prior six-sampler
+CUDA receipts do not establish LMS CUDA/official-weight quality acceptance.

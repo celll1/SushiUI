@@ -3695,3 +3695,13 @@ four image operations, parent-hybrid LoRA/Control streaming protocols, CFG/NAG,
 public sampler choices and four-method preview/pending-gradient continuation
 have CPU coverage in `docs/audits/MOSS_IMAGE_LMS_2026_10.md`. Prior six-sampler
 CUDA receipts do not establish LMS CUDA/official-weight quality acceptance.
+
+MOSS DPM2 integrates native flow velocities at a geometric native-sigma midpoint.
+DPM2 ancestral uses a deterministic down-step plus rescale/fresh noise matching
+the VE-ratio noise budget without forming infinite sigma at s=1. Its pure-noise
+startup and both methods' zero-noise final step are first order. Actual
+midpoint/down/scale/noise coefficients are saved. CPU numerical, all-operation,
+packed-codec summary/batch, CFG/NAG/cache and four-method preview/continuation
+scope is recorded in `docs/audits/MOSS_IMAGE_DPM2_2026_10.md`; physical GPU and
+official-weight speed/VRAM/quality remain pending. These are MOSS flow-coordinate
+ports, not raw SD epsilon schedulers.

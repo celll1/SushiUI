@@ -44,7 +44,7 @@ def test_sigma_grid_is_monotone_snapped_resettable_and_native_identity(schedule)
     assert torch.equal(native.sigmas,reference.sigmas) and torch.equal(native.timesteps,reference.timesteps)
 
 
-@pytest.mark.parametrize('sampler',['euler','heun','dpmpp_2m','unipc'])
+@pytest.mark.parametrize('sampler',['euler','heun','dpmpp_2m','unipc','dpm2'])
 def test_constant_velocity_has_analytic_flow_endpoint(sampler):
     class Constant(Oracle):
         def forward(self,value,time,*args,**kwargs):return SimpleNamespace(sample=torch.full_like(value,.7))
@@ -56,7 +56,7 @@ def test_constant_velocity_has_analytic_flow_endpoint(sampler):
     torch.testing.assert_close(value,expected,atol=2e-6,rtol=2e-6)
 
 
-@pytest.mark.parametrize('sampler',['euler_a','dpmpp_sde'])
+@pytest.mark.parametrize('sampler',['euler_a','dpmpp_sde','dpm2_a'])
 def test_stochastic_real_model_seed_isolation_and_batch_prefix(sampler):
     from moss_image_runtime_test import fixture,arguments
     model,positive,negative=fixture();positive=positive.repeat(2,1,1);negative=negative.repeat(2,1,1)
@@ -90,9 +90,9 @@ def test_production_all_operations_with_parent_hybrid_lora_control_streaming(tmp
     delta=np.abs(np.asarray(resident[0],dtype=np.int16)-np.asarray(streamed[0],dtype=np.int16))
     assert int(delta.max())<=(0 if cuda else 1)
     actual=streamed_values['moss_image_actual'];recipe=actual['sampling']
-    assert recipe['effective_steps']==3 and recipe['model_evaluations']==(15 if sampler=='heun' else 9)
+    assert recipe['effective_steps']==3 and recipe['model_evaluations']==(15 if sampler in ('heun','dpm2') else 12 if sampler=='dpm2_a' else 9)
     assert recipe['sampler']==sampler and recipe['schedule_type']==schedule
-    assert actual['ancestral_seeds']==[44 if sampler in ('euler_a','dpmpp_sde') else 14]
+    assert actual['ancestral_seeds']==[44 if sampler in ('euler_a','dpmpp_sde','dpm2_a') else 14]
     assert actual['block_swap']['enabled']
     assert_restored(owner,before,hooks)
 

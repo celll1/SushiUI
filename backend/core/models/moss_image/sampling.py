@@ -1,9 +1,9 @@
 """MOSS-native sigma grids and explicit flow-compatible solver selection."""
 import torch
 
-SAMPLERS=('euler','euler_a','heun','dpmpp_2m','dpmpp_sde','unipc','lms')
+SAMPLERS=('euler','euler_a','heun','dpmpp_2m','dpmpp_sde','unipc','lms','dpm2','dpm2_a')
 SCHEDULES=('uniform','karras','exponential')
-STOCHASTIC=frozenset(('euler_a','dpmpp_sde'))
+STOCHASTIC=frozenset(('euler_a','dpmpp_sde','dpm2_a'))
 
 
 def training_schedule(value):
@@ -39,7 +39,7 @@ def schedule_start(scheduler,strength):
 
 
 def make_solver(native,sampler,start):
-    if sampler in ('euler','euler_a','heun'):return None
+    if sampler in ('euler','euler_a','heun','dpm2','dpm2_a'):return None
     from diffusers import DPMSolverMultistepScheduler,DPMSolverSinglestepScheduler,UniPCMultistepScheduler
     options=dict(num_train_timesteps=native.config.num_train_timesteps,prediction_type='flow_prediction',use_flow_sigmas=True,flow_shift=1.,solver_order=2)
     if sampler=='lms':

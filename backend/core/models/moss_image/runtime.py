@@ -90,7 +90,15 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
     step_generator=generator if ancestral_generator is None else ancestral_generator
     evaluations=0
     caches=TrajectoryCache(model,len(times),cache_options)
-    if receipt is not None:receipt.update(sampler=sampler,solver=type(solver).__name__ if solver is not None else ('MOSS Heun' if sampler=='heun' else 'MOSS stochastic Euler' if sampler=='euler_a' else type(scheduler).__name__),schedule_type=schedule_type,effective_steps=len(times),start_index=start,sigmas=scheduler.sigmas.detach().cpu().tolist(),model_evaluations=0,guidance=guidance,guidance_trace=[])
+    if receipt is not None:
+        names={'heun':'MOSS Heun','euler_a':'MOSS stochastic Euler','dpm2':'MOSS DPM2','dpm2_a':'MOSS DPM2 ancestral'}
+        receipt.update(sampler=sampler,solver=type(solver).__name__ if solver is not None else names.get(sampler,type(scheduler).__name__),
+            schedule_type=schedule_type,effective_steps=len(times),start_index=start,sigmas=scheduler.sigmas.detach().cpu().tolist(),
+            model_evaluations=0,guidance=guidance,guidance_trace=[])
+        receipt.pop('dpm2',None)
+        if sampler in ('dpm2','dpm2_a'):
+            receipt['dpm2']=dict(format='moss-flow-dpm2-v1',coordinate='native_flow_sigma',
+                ancestral_noise_budget='ve_ratio' if sampler=='dpm2_a' else None,steps=[])
     if receipt is not None:receipt['nag']=dict(options=nag,native_sigma_end=cutoff,paired_evaluations=0)
     def predict(latents,time,active,sigma,stage):
         nonlocal evaluations
@@ -147,6 +155,24 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
             if sampler=='euler_a':
                 fresh=randn_tensor(shape,generator=step_generator,device=device,dtype=torch.float32)
                 latents=(1-sigmas[index+1])*clean+sigmas[index+1]*fresh
+            elif sampler in ('dpm2','dpm2_a'):
+                from .dpm2 import plan
+                stage=plan(sigmas[index],sigmas[index+1],ancestral=sampler=='dpm2_a')
+                velocity=prediction
+                if stage.midpoint is not None:
+                    trial=latents+(stage.midpoint-sigmas[index])*prediction
+                    if source is not None and mask is not None:
+                        original=(1-stage.midpoint)*source+stage.midpoint*noise
+                        trial=trial*mask+original*(1-mask)
+                    cancel_check()
+                    velocity=predict(trial,time.new_tensor(stage.midpoint*scheduler.config.num_train_timesteps),active,stage.midpoint,'midpoint')
+                latents=stage.scale*(latents+(stage.down-sigmas[index])*velocity)
+                if stage.noise_sigma>0:
+                    fresh=randn_tensor(shape,generator=step_generator,device=device,dtype=torch.float32)
+                    latents=latents+stage.noise_sigma*fresh
+                if receipt is not None:
+                    receipt['dpm2']['steps'].append(dict(sigma=float(sigmas[index]),next_sigma=float(sigmas[index+1]),
+                        down=stage.down,midpoint=stage.midpoint,scale=stage.scale,noise_sigma=stage.noise_sigma))
             elif sampler=='heun' and sigmas[index+1]>0:
                 delta=sigmas[index+1]-sigmas[index]
                 trial=latents+delta*prediction

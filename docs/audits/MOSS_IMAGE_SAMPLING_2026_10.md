@@ -31,8 +31,9 @@ no server was started or restarted. CPU imports stub CUDA initialization.
 
 ## Remaining boundaries
 
-DPM2/DPM2 ancestral and epsilon/VP-oriented schedulers still require a flow
-coordinate port and numerical acceptance. Unsupported training selections remain
+At this original milestone, DPM2/DPM2 ancestral and epsilon/VP-oriented
+schedulers still required a flow-coordinate port and numerical acceptance.
+DPM2 now has the separate CPU follow-up below; epsilon/VP ports remain pending. Unsupported training selections remain
 visible and disabled in the UI; available choices come from the selected training
 architecture rather than whichever inference model happens to be loaded.
 Public generation batch persistence is accepted separately through the
@@ -47,5 +48,13 @@ The per-option implementation census remains
 The [native-sigma LMS audit](MOSS_IMAGE_LMS_2026_10.md) adds a seventh solver
 with up to four observed velocities, partial-start history warmup and direct
 flow-velocity integration. Its CPU evidence is separate from the six-solver
-CUDA and official-weight figures above. DPM2/ancestral and VP-oriented ports
+CUDA and official-weight figures above. DPM2/ancestral subsequently gained the CPU follow-up below; VP-oriented ports
 remain pending.
+
+## 2026-10-19 DPM2 follow-up
+
+The [DPM2 audit](MOSS_IMAGE_DPM2_2026_10.md) adds two native-flow solvers,
+including an ancestral down-step/rescale/noise split with a finite pure-noise
+startup. Actual midpoint and noise coefficients are retained in per-image
+receipts. CPU numerical/generation/training evidence is separate from the
+original six-solver CUDA and official-weight figures above.

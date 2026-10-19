@@ -42,13 +42,17 @@ test('MOSS checkpoint count preserves zero, partial counts and inherited presets
 
 test('served preview choices stay independent of the loaded model sampler list', () => {
   const available=[{id:'euler',name:'Euler'}];
-  const options=params.trainingSampleOptions(['euler','heun','lms'],available,'ddim');
-  assert.deepEqual(Array.from(options,value=>value.id),['ddim','euler','heun','lms']);
+  const options=params.trainingSampleOptions(['euler','heun','lms','dpm2','dpm2_a'],available,'ddim');
+  assert.deepEqual(Array.from(options,value=>value.id),['ddim','euler','heun','lms','dpm2','dpm2_a']);
   assert.equal(options[0].unsupported,true);
   assert.equal(options[2].unsupported,false);
   assert.equal(options[2].name,'heun');
   assert.equal(options[3].unsupported,false);
   assert.equal(options[3].name,'lms');
+  assert.equal(options[4].unsupported,false);
+  assert.equal(options[4].name,'dpm2');
+  assert.equal(options[5].unsupported,false);
+  assert.equal(options[5].name,'dpm2_a');
   assert.deepEqual(available,[{id:'euler',name:'Euler'}]);
   assert.equal(params.trainingSampleOptions(undefined,available,'euler')[0].name,'Euler');
 });

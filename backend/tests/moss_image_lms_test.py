@@ -92,19 +92,17 @@ def test_lms_edit_mask_cancellation_and_new_trajectory_reset():
     with pytest.raises(Cancelled):sample_latents(**dict(values,cancel_check=stop))
 
 
-@pytest.mark.parametrize('method',['full','lora','relora','controlnet'])
-@pytest.mark.parametrize('schedule',SCHEDULES)
-def test_actual_lms_previews_and_pending_training_continuation(tmp_path,method,schedule):
+def run_preview_continuation(tmp_path,method,schedule,sampler):
     from moss_image_frozen_caption_relora_test import source
     from moss_image_learning_rates_test import make_owner
     from moss_image_control_training_test import dataset,train
     from api.training_media import cached_sample_params
     source(tmp_path,'parent_hybrid');data=dataset(tmp_path)
-    extra=dict(sample_sampler='lms',sample_schedule_type=schedule)
+    extra=dict(sample_sampler=sampler,sample_schedule_type=schedule)
     def owner(folder,resume=None):return make_owner(tmp_path,folder,method,resume=resume,extra=extra)
     prompts=[dict(positive='a cat',**(dict(condition_image_path=data.items[0]['reference_images'][0]) if method=='controlnet' else {}))]
     options=dict(num_epochs=6,total_steps=8,multi_noise_timesteps=2,gradient_accumulation_steps=4,
-        save_every_n_steps=2,sample_every_n_steps=2,sample_prompts=prompts,sample_sampler='lms',
+        save_every_n_steps=2,sample_every_n_steps=2,sample_prompts=prompts,sample_sampler=sampler,
         sample_schedule_type=schedule,sample_width=32,sample_height=32,sample_steps=5,sample_guidance_scale=1.)
     baseline=owner(tmp_path/'baseline'/'run');train(baseline,data,**options)
     folder=tmp_path/'resumed'/'run';folder.mkdir(parents=True)
@@ -126,10 +124,16 @@ def test_actual_lms_previews_and_pending_training_continuation(tmp_path,method,s
         previews=list((trainer.output_dir/'samples').glob('*.webp'));assert previews
         for picture in previews:
             saved=cached_sample_params(picture);actual=json.loads(saved['moss_image_sampling_actual'])
-            assert actual['sampler']=='lms' and actual['solver']=='MossLMSScheduler'
-            assert actual['schedule_type']==schedule and actual['model_evaluations']==5
+            assert actual['sampler']==sampler and actual['solver']=={'lms':'MossLMSScheduler','dpm2':'MOSS DPM2','dpm2_a':'MOSS DPM2 ancestral'}[sampler]
+            assert actual['schedule_type']==schedule and actual['model_evaluations']=={'lms':5,'dpm2':9,'dpm2_a':8}[sampler]
             assert len(actual['sigmas'])==6 and actual['sigmas'][0]==1 and actual['sigmas'][-1]==0
     assert not torch.cuda.is_initialized()
+
+
+@pytest.mark.parametrize('method',['full','lora','relora','controlnet'])
+@pytest.mark.parametrize('schedule',SCHEDULES)
+def test_actual_lms_previews_and_pending_training_continuation(tmp_path,method,schedule):
+    run_preview_continuation(tmp_path,method,schedule,'lms')
 
 
 @pytest.mark.parametrize('method',['full_finetune','lora','relora','controlnet'])

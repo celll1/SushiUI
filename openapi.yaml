@@ -30894,7 +30894,7 @@ components:
         sample_sampler:
           type: 'string'
           default: 'euler'
-          description: Sampler used by architecture-supported training previews. MOSS supports Euler, Euler a, Heun, DPM++ 2M, DPM++ SDE, UniPC and native-sigma LMS (up to fourth order, limited by available history); see training_sample_choices for the selectable registry.
+          description: Sampler used by architecture-supported training previews. MOSS supports Euler, Euler a, Heun, DPM++ 2M, DPM++ SDE, UniPC, native-sigma LMS (up to fourth order, limited by available history), DPM2 and DPM2 ancestral. DPM2 uses native geometric-sigma midpoint evaluations; ancestral mode matches the VE-ratio noise budget through a finite down-step/rescale split, with first-order startup at pure noise. Actual stage/noise coefficients and model call counts are retained in sampling receipts; see training_sample_choices for the selectable registry.
         sample_schedule_type:
           type: 'string'
           default: 'sgm_uniform'

@@ -32,13 +32,13 @@ def oracle_run(options,*,sampler='euler',batch=1,source=False,device='cpu',slg=F
 
 
 @pytest.mark.parametrize('kind',['linear','quadratic','cosine','exponential'])
-@pytest.mark.parametrize('sampler',['euler','heun','lms'])
+@pytest.mark.parametrize('sampler',['euler','heun','lms','dpm2','dpm2_a'])
 @pytest.mark.parametrize('partial',[False,True])
 def test_native_sigma_stage_cfg_oracle(kind,sampler,partial,device='cpu'):
     options=normalize_guidance(dict(cfg_schedule_type=kind,cfg_schedule_min=.5,cfg_schedule_max=4.,cfg_schedule_power=2.))
     _,receipt=oracle_run(options,sampler=sampler,source=partial,device=device)
     trace=receipt['guidance_trace']
-    assert len(trace)==receipt['effective_steps']*(2 if sampler=='heun' else 1)-(1 if sampler=='heun' else 0)
+    assert len(trace)==receipt['effective_steps']*(2 if sampler in ('heun','dpm2','dpm2_a') else 1)-(1 if sampler in ('heun','dpm2','dpm2_a') else 0)-(1 if sampler=='dpm2_a' and not partial and receipt['effective_steps']>1 else 0)
     for row in trace:
         progress=1-row['sigma']
         weight={'linear':lambda:progress,'quadratic':lambda:progress**2,
@@ -49,7 +49,7 @@ def test_native_sigma_stage_cfg_oracle(kind,sampler,partial,device='cpu'):
     if sampler=='heun':assert trace[1]['stage']=='corrector' and trace[1]['sigma']<trace[0]['sigma']
 
 
-@pytest.mark.parametrize('sampler',['euler','euler_a','heun','dpmpp_2m','dpmpp_sde','unipc','lms'])
+@pytest.mark.parametrize('sampler',['euler','euler_a','heun','dpmpp_2m','dpmpp_sde','unipc','lms','dpm2','dpm2_a'])
 def test_snr_guidance_is_per_image(sampler,device='cpu'):
     options=normalize_guidance(dict(cfg_schedule_type='snr_based',cfg_schedule_min=.5,cfg_schedule_max=7.,cfg_rescale_snr_alpha=.2,
         dynamic_threshold_percentile=50.,dynamic_threshold_mimic_scale=.1))

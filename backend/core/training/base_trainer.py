@@ -16514,8 +16514,13 @@ class BaseTrainer(ABC):
                 "Legacy contracts are inference-only. Restart from the original base model with "
                 "a fresh vae_swap_source initialization after this architecture's noise contract is ported.")
         if _alignment_declaration.get("noise_policy") is not None:
-            print(f"{self.log_prefix} VAE noise contract: input/output from current x_t "
-                  f"({_alignment_declaration['noise_output']})")
+            if _alignment_declaration.get("output_noise_disabled"):
+                print(f"{self.log_prefix} VAE noise contract: input from current x_t; output R disabled")
+            else:
+                print(f"{self.log_prefix} VAE noise contract: input/output from current x_t "
+                      f"({_alignment_declaration['noise_output']})")
+        if _alignment_declaration.get("output_prediction") == "sample_v1":
+            print(f"{self.log_prefix} Training objective: native x_clean MSE; sampler receives converted velocity")
 
         # Resolve (and refuse) the aligned CFG null rate before the first batch,
         # not at the first draw inside the loop.

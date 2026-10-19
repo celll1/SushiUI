@@ -92,11 +92,63 @@ flag, owns prediction behavior. Historical plain-velocity migration/annealing
 helpers remain explicit experimental controls and are not the continuation
 method selected here.
 
-GPU conversion, saved-generation replay, short training and production resume
-are pending. Automatic permission review timed out before the first GPU launch,
-and the system-permitted single retry also timed out. Explicit user guidance
-for another attempt has been requested. Neither command ran. No production
-file has been replaced and no quality claim follows from CPU verification alone.
+The owner explicitly approved another attempt after two automatic permission
+review timeouts. That GPU execution completed successfully, with exit code 0:
+
+- Six cached FP32 source predictions replay bit-identically from the copied
+  133852 checkpoint.
+- Pure T2I portrait, landscape and held-out two-character generations match the
+  approved clean-head prototype exactly in latent space in both FP32 and BF16
+  compute: all six latent MSEs are 0. Euler 40, shift 3, 1024-square native states;
+  seeds 611809507/918273645, CFG 3.5 for portrait/landscape and 1 for the pair.
+  Initial noise, CFG arithmetic, integration and full-canvas VAE decode are FP32.
+- Saving and normally reloading the converted artifact produces identical
+  portrait latents, MSE 0. Output R is physically absent after reload.
+- The actual named optimizer restore retains 683 common tensor states with
+  4,198,197,440 tensor elements bit-identical; 16 current parameters start fresh.
+- One hundred ordinary FP32-weight/BF16-compute AdamW8bit updates complete with
+  finite loss and gradients, including sigma 0 and 1e-5. Clean MSE spans
+  .0381821--.638811. Peak allocated GPU memory is 25.111 GiB for this small check;
+  this is not a production batch 4 memory measurement.
+
+The independent held-out check uses two images, two fixed noise seeds and
+sigma .0625/.25/.5/.95. Average clean-space MSE is derived from physical velocity
+MSE by multiplying by sigma squared:
+
+| Sigma | Initial conversion | After 100 canary updates |
+|---|---:|---:|
+| .0625 | .0404252 | .0483937 |
+| .25 | .0460394 | .0504018 |
+| .5 | .0634737 | .0687917 |
+| .95 | .3178652 | .3199286 |
+
+The short canary demonstrates operation and retained recognizable generation,
+not a held-out quality improvement. Color/detail drift remains visible after
+the canary. The production candidate is the initial approved conversion,
+without any canary update or advance of the original dataset cursor. Moderate
+softening relative to the source80 remains an accepted migration tradeoff.
+
+The pre-canary artifact SHA256 is
+`c35c5f066b5f811f9bd7e791e7afe04db261a229f3fc5a3010e967cfa8e04511`;
+filtered optimizer SHA256 is
+`670ae99626a8018bfeb676d337fcaac6e5c4b01f5caf3f7af5620d826b2067a2`.
+The state file remains byte-identical to the source, SHA256
+`bffa43d216250dae42f5db237751c8f362450ebd68446c094d845fdb032729ee`.
+
+Startup logging now distinguishes input-only noise alignment with output R
+disabled and reports the saved clean-MSE objective explicitly. This is a
+logging-only correction; syntax and real trainer import pass without CUDA
+initialization. The already-started child may contain the earlier generic
+input/output message; that text does not override its saved head declaration.
+
+The production checkpoint, optimizer and state were backed up under the run's
+`backup/pre_native_clean_133852_20261019/` directory and verified against their
+original SHA256 values before replacement. All three installed files were also
+verified against the migration receipt. The backend was restarted through
+`POST /api/v1/system/restart-backend`; no model was auto-loaded at startup.
+`POST /api/v1/training/runs/184/start` accepted continuation from 133852 at
+05:24 UTC on 2026-10-19. Run parameters are unchanged. Actual resumed updates
+remain to be confirmed separately from this GPU canary.
 
 All teacher images, reconstructions, generated reproductions, matrices,
 decodable latents, fits and model/optimizer payloads stay private and ignored.

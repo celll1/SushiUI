@@ -167,7 +167,8 @@ test('structured migration explains preserved weights and fresh optimizer bounda
  const source=fs.readFileSync(path.join(root,'src/components/training/MossNativeIOControls.tsx'),'utf8');
  assert.ok(source.includes('Saved residual/hybrid U-Net and compatible local refiner weights are preserved'));
  assert.ok(source.includes('Native-grid Parent IO is folded'));
- assert.ok(source.includes('hidden-grid swaps remain unavailable'));
+ assert.ok(source.includes('preserve-N/D hidden grids are supported'));
+ assert.ok(source.includes('Reversible source-grid transport remains unavailable'));
  assert.ok(source.includes('phase-aware output'));
  assert.ok(source.includes('fresh optimizer'));
  assert.equal(source.includes('Convert a flat legacy'),false);

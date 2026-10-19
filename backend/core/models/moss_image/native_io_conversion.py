@@ -28,7 +28,7 @@ def convert(model, *, validate_only=False):
             or getattr(model, '_layer_offload_conductor', None) is not None
             or hasattr(model, '_orig_mod') or any(is_adapter_covered(m) for m in model.modules())):
         raise ValueError('Native MOSS IO migration requires offline evaluation without live adapters or gradients')
-    if (pair.declaration.get('grid_transport') or pair.declaration.get('hidden_grid')
+    if (pair.declaration.get('grid_transport')
             or uses_exposure_noise(pair.declaration)):
         raise ValueError('Native MOSS IO migration requires native grids and estimated-noise boundaries')
     record = native_codec_io.from_alignment(pair.declaration)
@@ -282,6 +282,9 @@ def restore_migration(model, metadata):
     native=native_codec_io.declaration(model)
     if native is None or native['channels']!=summary['to_channels']:
         raise ValueError('Native IO migration receipt disagrees with the model codec')
+    alignment=summary.get('structure',{}).get('parent_io',{}).get('alignment')
+    if alignment is not None and native['scale']!=alignment['new_scale']:
+        raise ValueError('Native IO migration hidden grid differs from the saved codec scale')
     setattr(model,MIGRATION_ATTR,metadata[MIGRATION_KEY])
 
 

@@ -7456,8 +7456,10 @@ paths:
         local refiner weights are preserved with rebased declarations. Native-grid
         Parent topology is supported: learned fine input and phase bias are
         folded and reset their optimizer states. Parent calibration fits the
-        phase-aware readout with a larger CPU regression matrix. Hidden-grid
-        swaps and folded target IO sources are refused. Refiner resize history
+        phase-aware readout with a larger CPU regression matrix. Preserve-N/D
+        hidden grids are supported when their physical strides match the saved
+        Parent topology and target codec. Mismatches refuse before worker launch.
+        Reversible source-grid transport and folded target IO sources are refused. Refiner resize history
         is retained in the migration receipt; calibration fits the base prediction
         before the preserved refiner to avoid applying its correction twice. Quality acceptance is not established by fitting.
       parameters:

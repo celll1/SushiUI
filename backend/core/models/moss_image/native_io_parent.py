@@ -2,18 +2,33 @@
 from contextlib import contextmanager
 import torch
 from torch import nn
-from core.models.components.parent_grid import phase_gain
+from core.models.components.parent_grid import ParentGrid,phase_gain
 from core.rewiring.parent_grid import ParentTokenIO
 
 FORMAT='moss-native-parent-fold-v1'
+
+
+def alignment_grid(declaration,topology):
+    hidden=declaration.get('hidden_grid')
+    if hidden is None:return None
+    from core.models.components.latent_adapter import validate_declaration
+    from core.models.components.parent_grid import ParentGrid
+    d=validate_declaration(dict(declaration));grid=ParentGrid.read(hidden)
+    if (not topology or grid!=ParentGrid.read(topology.get('parent_grid'))
+            or grid.target_stride!=d['new_scale']*2
+            or grid.source_stride!=d.get('source_token_stride',d['old_scale']*2)):
+        raise ValueError('Native IO hidden grid disagrees with saved Parent topology or codec strides')
+    return dict(hidden_grid=grid.declaration(),source_token_stride=grid.source_stride,
+        old_scale=d['old_scale'],new_scale=d['new_scale'])
 
 
 @torch.no_grad()
 def prepare(model,record):
     module=getattr(model,'parent_token_io',None)
     spec=getattr(model,'_residual_unet_spec',None) or {}
+    alignment=alignment_grid(model.vae_latent_bridge.declaration,spec)
     if module is None and not spec.get('parent_grid'):return None
-    if not isinstance(module,ParentTokenIO) or module.grid.declaration()!=spec.get('parent_grid'):
+    if not isinstance(module,ParentTokenIO) or module.grid!=ParentGrid.read(spec.get('parent_grid')):
         raise ValueError('Native IO requires a declared spatial parent port')
     fine=module.features.fine_input;phase=module.features.phase
     bridge=model.vae_latent_bridge.input.projection
@@ -33,7 +48,8 @@ def prepare(model,record):
     replacement.train(fine.training)
     return dict(fine=replacement,phase=nn.Parameter(folded.clone(),requires_grad=phase.requires_grad),
         receipt=dict(format=FORMAT,from_channels=old,to_channels=new,width=hidden,factor=module.features.factor,
-            bias='phase-carrier',spatial_halos='discarded'))
+            bias='phase-carrier',spatial_halos='discarded',
+            **({} if alignment is None else dict(alignment=alignment))))
 
 
 def apply(model,plan):
@@ -45,13 +61,22 @@ def apply(model,plan):
 def read(record,source,target,topology):
     from core.models.components.parent_grid import ParentGrid
     fields={'format','from_channels','to_channels','width','factor','bias','spatial_halos'}
-    if (not isinstance(record,dict) or set(record)!=fields or record.get('format')!=FORMAT
+    if (not isinstance(record,dict) or set(record) not in (fields,fields|{'alignment'}) or record.get('format')!=FORMAT
             or record.get('bias')!='phase-carrier' or record.get('spatial_halos')!='discarded'
             or any(type(record.get(k)) is not int or record[k]<1 for k in ('from_channels','to_channels','width','factor'))
             or record['from_channels']*4!=source['latent_channels'] or record['to_channels']*4!=target['latent_channels']
             or record['width']!=source['dim'] or not topology or not topology.get('parent_grid')
             or record['factor']!=ParentGrid.read(topology['parent_grid']).ratio[0]):
         raise ValueError('Invalid native IO parent folding receipt')
+    if 'alignment' in record:
+        a=record['alignment']
+        if (not isinstance(a,dict) or set(a)!={'hidden_grid','source_token_stride','old_scale','new_scale'}
+                or any(type(a.get(k)) is not int or a[k]<1 for k in ('source_token_stride','old_scale','new_scale'))):
+            raise ValueError('Invalid native IO hidden-grid receipt')
+        grid=ParentGrid.read(a['hidden_grid'])
+        if (grid!=ParentGrid.read(topology['parent_grid']) or grid.source_stride!=a['source_token_stride']
+                or grid.target_stride!=a['new_scale']*2 or grid.source_stride%a['old_scale']):
+            raise ValueError('Native IO hidden-grid receipt disagrees with topology/codec')
     return dict(record)
 
 

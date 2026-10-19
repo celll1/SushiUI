@@ -2428,7 +2428,7 @@ metadata are rebased. Original refiner resize history is archived in the
 versioned migration receipt, with its original hashes. Calibration fits the base
 prediction before the retained refiner while measuring final held-out output.
 Failure/cancel restores declarations and Parameter identities. The existing
-public CPU job accepts these structures; hidden-grid conversion and
+public CPU job accepts these structures; preserve-N/D hidden grids are covered below, while reversible source-grid conversion and
 exact cross-codec run continuation remain pending. A new run is required; optional shared-moment initialization is described below. See
 `docs/audits/MOSS_IMAGE_NATIVE_IO_STRUCTURE_2026_10.md`.
 
@@ -2451,5 +2451,16 @@ through the existing CPU job, with saved residual/hybrid structure and compatibl
 local refiners. Learned fine input and clean phase bias are folded; those moments
 reset in shared AdamW/Adafactor seeds. Parent output calibration fits native phase
 selection/averaging with a 4*hidden-width FP64 design. It remains approximate and
-uses more host memory. Hidden-grid swaps and complete cross-codec continuation
-remain pending. See `docs/audits/MOSS_IMAGE_NATIVE_IO_PARENT_2026_10.md`.
+uses more host memory. Preserve-N/D hidden grids are covered below. Reversible source-grid transport
+and complete cross-codec continuation remain pending. See `docs/audits/MOSS_IMAGE_NATIVE_IO_PARENT_2026_10.md`.
+
+
+MOSS preserve-N/D `hidden_grid` legacy sources now convert offline and through
+the public CPU job when the alignment, Parent lattice and physical codec strides
+agree. The conversion receipt retains source/target scale and token-stride
+geometry and reload binds the target scale. Actual codec factors2/16, bundled/
+locator restore without the old VAE, calibrated Hybrid/refiner conversion,
+selected Full/LoRA/ReLoRA/Control/LyCORIS continuation and generation are CPU
+verified. Reversible source-grid transport, folded target IO and exact
+cross-codec source-run continuation remain pending. See
+`docs/audits/MOSS_IMAGE_NATIVE_IO_HIDDEN_GRID_2026_10.md`.

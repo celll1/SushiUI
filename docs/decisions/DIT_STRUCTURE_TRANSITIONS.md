@@ -97,3 +97,31 @@ claim that extra training will recover every removed feature.
 
 The initial real-checkpoint matrix and short continuation results are recorded
 in [the implementation audit](../audits/DIT_STRUCTURE_TRANSITION_20261018.md).
+
+## Native target-channel heads, 2026-10-19
+
+The established parent lift and zero-output SDXL-like paths also support native
+target-channel heads without output R. A follow-up check found that geometry
+transitions updated their declaration but left the saved identity buffer bound
+to the preceding flat declaration. Target-channel IO now rebinds that identity
+without changing parameters or calibration. Only hidden-grid/source-stride
+metadata may change; codec or prediction-contract changes are rejected before
+mutation.
+
+Five focused CPU tests cover native direct-velocity and clean heads in FP32 and
+BF16, 6 fine /16 coarse /6 fine blocks, zero-output SDXL-like modules, shared
+Parameter identity, strict tensor restoration and flattening. The fixture uses
+C7/D64 and28 blocks, not production C64/D2048 weights. At its native8x12 state,
+the actual block grids are8x12 for six blocks,4x6 for sixteen and8x12 for six.
+The exploratory FP32 clean prediction difference was MSE1.98e-15, max1.79e-7.
+Reloaded tensors are exact; FP32 forward differences of at most3.88e-7 in the
+initial test require a1e-6 arithmetic tolerance. BF16 reload checks are exact.
+The related91 existing cases also pass. Syntax and real imports leave CUDA
+uninitialized. A first test invocation had an absent temporary parent directory;
+that harness setup error is not counted as model acceptance.
+
+This verifies the existing conversion mechanics and fixes artifact restoration.
+It does not constitute a new full-size GPU comparison for run184, a clean-to-
+velocity head conversion, or evidence that increasing N resolves its artifacts.
+At1024square the proposed production schedule is N4096 for6 blocks, N1024 for16,
+and N4096 for6, with D2048 throughout and the Qwen2.1 native64x64x64 state intact.

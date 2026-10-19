@@ -96,6 +96,20 @@ class TargetChannelIO(nn.Module):
                 and (not hasattr(self, 'noise_prior') or self.noise_prior._ready))
 
     @torch.no_grad()
+    def rebind_hidden_grid(self, declaration):
+        from .latent_adapter import validate_declaration
+        declaration = dict(validate_declaration(declaration))
+        geometry = ('hidden_grid', 'source_token_stride')
+        before = {k:v for k,v in self.declaration.items() if k not in geometry}
+        after = {k:v for k,v in declaration.items() if k not in geometry}
+        if before != after:
+            raise ValueError('Hidden-grid rebinding cannot change the native codec or prediction contract')
+        digest = hashlib.sha256(json.dumps(declaration, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()).digest()
+        self.declaration = declaration
+        self._identity = list(digest)
+        self.identity.copy_(self.identity.new_tensor(self._identity))
+
+    @torch.no_grad()
     def remove_output_noise(self):
         """Commit an offline anneal at zero; saved inference has no output R tensor."""
         from .latent_adapter import validate_declaration

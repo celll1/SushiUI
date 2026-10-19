@@ -130,14 +130,18 @@ def _rebind_alignment(model, declaration):
     pair = _pair(model)
     if pair is None or pair.declaration == declaration:
         return
-    from core.models.components.latent_adapter import SpatialAlignmentPair
-    replacement = SpatialAlignmentPair(declaration)
-    # Only declaration identities change; calibrated and learned coefficients stay intact.
-    noise = getattr(pair, 'noise_alignment', None)
-    if noise is not None:
-        noise._identity = replacement.noise_alignment._identity
-        noise.identity.copy_(replacement.noise_alignment.identity.to(noise.identity.device))
-    pair.declaration = deepcopy(declaration)
+    from core.models.components.target_channel_io import TargetChannelIO
+    if isinstance(pair, TargetChannelIO):
+        pair.rebind_hidden_grid(declaration)
+    else:
+        from core.models.components.latent_adapter import SpatialAlignmentPair
+        replacement = SpatialAlignmentPair(declaration)
+        # Geometry rebinding preserves calibrated and learned coefficients.
+        noise = getattr(pair, 'noise_alignment', None)
+        if noise is not None:
+            noise._identity = replacement.noise_alignment._identity
+            noise.identity.copy_(replacement.noise_alignment.identity.to(noise.identity.device))
+        pair.declaration = deepcopy(declaration)
     if hasattr(model, 'register_to_config') and 'vae_alignment' in model.config:
         model.register_to_config(vae_alignment=deepcopy(declaration))
 

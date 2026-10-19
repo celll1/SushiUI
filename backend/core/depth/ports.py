@@ -13,6 +13,26 @@ class DepthPort:
     state_argument: str
     zero_outputs: tuple[str, ...]
 
+    def linear_projection(self, block):
+        if self.architecture not in ('anima', 'qwen_image_21', 'krea2'):
+            raise ValueError(f'Analytical folding is unsupported for {self.architecture}: terminal output has nonlinear normalization')
+        return self.zero_outputs[-1], block.get_submodule(self.zero_outputs[-1])
+
+    def terminal_gate(self, block, arguments):
+        if self.architecture == 'anima':
+            modulation = block.adaln_modulation_mlp(arguments['emb_B_T_D'])
+            if block.use_adaln_lora:
+                modulation = modulation + arguments['adaln_lora_B_T_3D']
+            return modulation.chunk(3, dim=-1)[2][:, :, None, None, :]
+        if self.architecture == 'qwen_image_21':
+            from core.models.qwen_image_21.vendor.transformer import _select_modulation_rows
+            modulation = arguments['modulation'].chunk(2, dim=-1)[1]
+            gate = modulation.chunk(2, dim=-1)[1]
+            return _select_modulation_rows(gate, arguments.get('target_token_mask')).tanh()
+        if self.architecture == 'krea2':
+            return (arguments['temb'].unflatten(-1, (6, -1)) + block.scale_shift_table).unbind(-2)[5]
+        self.linear_projection(block)
+
     def topology_port(self):
         return import_module('core.models.zimage_residual_unet' if self.architecture == 'zimage'
                              else f'core.models.{self.architecture}.residual_unet')

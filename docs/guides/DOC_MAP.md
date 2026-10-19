@@ -34,6 +34,7 @@ machine-local working material.
 | [docs/decisions/DIT_STRUCTURE_TRANSITIONS.md](../decisions/DIT_STRUCTURE_TRANSITIONS.md) | Mid-training token-grid/U-Net/flat transitions with shared DiT and named optimizer migration. |
 | [docs/guides/NATIVE_DEPTH_CONVERSION.md](NATIVE_DEPTH_CONVERSION.md) | Native layer addition/removal, local/global repair, independent candidates and named optimizer/EMA continuity. |
 | [docs/audits/NATIVE_DEPTH_CONVERSION_20261019.md](../audits/NATIVE_DEPTH_CONVERSION_20261019.md) | Native depth identity tests, full-weight compensation, overfitting findings and output-preservation limits. |
+| [docs/audits/DEPTH_LINEAR_FOLD_20261019.md](../audits/DEPTH_LINEAR_FOLD_20261019.md) | Analytical gated layer-removal compensation folded into existing MLP weights, fixed-seed matrices and held-out limits. |
 | [docs/audits/DIT_STRUCTURE_TRANSITION_20261018.md](../audits/DIT_STRUCTURE_TRANSITION_20261018.md) | Anima step102624 conversion matrix, short full-parameter continuation and common-port verification. |
 | [docs/guides/VAE_SWAP_SOURCE_GRID.md](VAE_SWAP_SOURCE_GRID.md) | Source-N/D VAE views across image/video/audio, output-preserving U-Net gates, refiner removal and new-port contracts. |
 | [docs/decisions/VAE_SWAP_TARGET_CHANNEL_IO.md](../decisions/VAE_SWAP_TARGET_CHANNEL_IO.md) | Native target-channel spatial initialization, Anima execution port, precision and optimizer contracts. |

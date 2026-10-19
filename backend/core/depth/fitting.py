@@ -78,6 +78,20 @@ def fit(teacher, student, plan, training, holdout, options, call, *, progress=la
             plan['fitted_parameters'] = []
             _accept(baseline, options)
             return plan
+        method = options['compensation']
+        if method in ('linear_fold', 'none'):
+            if method == 'linear_fold':
+                from .linear import compensate
+                linear_options = dict(options, max_cache_bytes=options['max_cache_bytes']-byte_size(holdout))
+                compensate(teacher, student, plan, training, linear_options, call, progress=progress, cancelled=cancelled)
+            else:
+                plan['fitted_parameters'] = []
+            metrics = evaluate(student, holdout, call)
+            plan['metrics']['after'] = metrics
+            _accept(metrics, options)
+            return plan
+        if method != 'neighbor':
+            raise ValueError('Unknown depth compensation method')
         blocks = getattr(student, port.blocks)
         local_windows = [w for w in plan['windows'] if _local_safe(plan, w)]
         for phase, updates in (('local', options['local_updates']), ('global', options['global_updates'])):

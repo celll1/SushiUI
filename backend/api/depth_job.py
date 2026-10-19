@@ -76,7 +76,13 @@ def start(manager, options):
     try:
         with manager._load_model_lock:
             architecture,model,_,source = _checked(manager,options)
-            perform(model,architecture,{k:options[k] for k in ('remove','insert')})
+            proposed = perform(model,architecture,{k:options[k] for k in ('remove','insert')})
+            if options['compensation']=='linear_fold' and proposed['removed']:
+                from core.depth.linear import intervals
+                from core.depth.ports import port_for
+                port = port_for(architecture)
+                for _,_,anchor in intervals(proposed, following=options['linear_following']):
+                    port.linear_projection(getattr(model,port.blocks)[anchor])
             output = destination(source,options['output_name'],options['output_directory'])
             if output.exists() or output.is_symlink():
                 raise FileExistsError('Depth output already exists')
@@ -227,7 +233,7 @@ def execute(manager, options, progress, cancelled):
             plan['recipe']={k:deepcopy(v) for k,v in options.items() if k not in
                             ('model_path','output_name','output_directory','resume_optimizer','resume_ema','resume_state')}
             student.to(device)
-            if plan['removed'] and options['local_updates']:teacher.to(device)
+            if plan['removed'] and (options['local_updates'] or options['compensation']=='linear_fold'):teacher.to(device)
             if hasattr(student,'enable_gradient_checkpointing'):
                 student.enable_gradient_checkpointing()
             elif hasattr(student,'gradient_checkpointing'):

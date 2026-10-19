@@ -40,6 +40,13 @@ def test_defaults_openapi_contract():
         if 'default' in definition:assert definition['default']==DEPTH_CONVERSION_DEFAULTS[key]
 
 
+@pytest.mark.parametrize('method',['linear_fold','none'])
+def test_analytical_and_uncompensated_deletion_do_not_require_sgd(method):
+    value=DepthConversionRequest(model_path='source',output_name='candidate.safetensors',
+        remove=[2],compensation=method,local_updates=0,global_updates=0)
+    assert value.compensation==method
+
+
 @pytest.mark.parametrize('extra',[dict(prompts=['x','x']),dict(prompts=['x','y'],holdout_prompts=2),
     dict(width=513),dict(remove=[2],global_updates=0),dict(precision='fp16'),
     dict(remove=[True]),dict(resume_optimizer='unpaired.pt'),dict(unknown=True)])

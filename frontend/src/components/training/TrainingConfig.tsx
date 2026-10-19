@@ -3532,11 +3532,18 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               >
                 <option value="">None (initialize from scratch)</option>
+                {isMossImageModel && controlnetPretrainedPath && !availableControlNets.some(cn => cn.path === controlnetPretrainedPath) &&
+                  <option value={controlnetPretrainedPath}>指定したMOSS Control path</option>}
                 {availableControlNets.map((cn) => (
                   <option key={cn.path} value={cn.path}>{cn.name}</option>
                 ))}
               </select>
+              {isMossImageModel && <input aria-label="MOSS Control initialization path" value={controlnetPretrainedPath}
+                onChange={(e) => updateParam("controlnet_pretrained_path", e.target.value)}
+                placeholder="MOSS Control .safetensors path"
+                className="mt-1 w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm" />}
               <p className="text-xs text-gray-500 mt-1">Initialize weights from an existing checkpoint. Exact continuation uses the run&apos;s resume setting.</p>
+              {isMossImageModel && <p className="text-xs text-gray-500 mt-1">decoder更新後のControlは、対応するdecoder反映済みモデルを選び、変換で作成したpathを指定します。新規学習の初期重みとして使い、optimizerや学習位置は引き継ぎません。</p>}
               {isMossImageModel && <p className="text-xs text-gray-500 mt-1">Existing Qwen adapters remain active and frozen. Enable Train Text Encoder to update them on a fresh run; exact resume preserves saved ownership.</p>}
             </div>
 

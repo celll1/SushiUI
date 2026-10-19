@@ -369,3 +369,14 @@ Controlでもpartition trainingのglobal summaryを所有できる。ベースDi
 MOSSのnative-grid U-Net partitionはglobal summariesを含むFull／LoRA／ReLoRA／Controlに対応。haloは要求幅以上へ外向きに整列し、粗格子RoPEも全体座標を維持する。REPAはtapの実格子へcoreを連結する。固定2分割は少なくとも片軸、4分割は両軸に2 aligned cell以上が必要。thresholdモードでは不足時にfull-frameへ戻る。学習再開はtopology・整列幅・分割設定を固定する。[U-Net partition監査](../../../docs/audits/MOSS_IMAGE_UNET_PARTITION_2026_10.md)。
 
 hybridでは共有の畳み込み／補間context半径を満たすhaloへ拡張してから整列する。receiptに要求幅と実幅を残し、再開recipeにも固定する。既定U-Net presetはモデルheaderから事前解決できる。
+
+### MOSS Control pretrained weights
+
+`controlnet_pretrained_path` supplies compatible weights for a new Control run;
+`resume_from_checkpoint` supplies that run's continuation. For a decoder-rebound
+Control, select its matching decoder-rebound model and retain the original
+rank/channels/input-mode and optional Qwen/global ownership. The source optimizer
+and position are not loaded. New checkpoints retain `moss_control_initialization`
+provenance and can resume after the seed is removed. Raw converted artifacts
+cannot be renamed into resumable bundles. See
+[CPU acceptance](../../../docs/audits/MOSS_IMAGE_CONTROL_INITIALIZATION_2026_10.md).

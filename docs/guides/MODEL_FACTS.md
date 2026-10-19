@@ -3987,3 +3987,13 @@ conversion through the existing CPU API, with explicit completed-pair selection,
 SF checkpoint candidates, global status/cancellation and related-run protection.
 Frontend contracts/static build and CPU REST have acceptance; browser and training
 continuation remain pending. See [audit](../audits/MOSS_IMAGE_DECODER_ADAPTER_MONITOR_2026_10.md).
+
+### MOSS decoder-rebound Control initialization (2026-10-20)
+
+`controlnet_pretrained_path` accepts compatible converted Control for a new run,
+with fresh optimizer/counters and bounded source SHA/step/decoder lineage. Its own
+new checkpoint can resume without the seed; raw converted artifacts cannot borrow
+old resume state. Selected CPU FP32 AdamW/Adafactor, Qwen frozen/trainable, EMA/GAS,
+codec/Parent and public transport acceptance are recorded in the
+[audit](../audits/MOSS_IMAGE_CONTROL_INITIALIZATION_2026_10.md). Source-run state
+migration, LoRA/ReLoRA initialization and GPU/browser acceptance remain pending.

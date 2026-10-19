@@ -31828,7 +31828,7 @@ components:
         controlnet_pretrained_path:
           type: 'string'
           nullable: true
-          description: "Optional initialization checkpoint. MOSS requires matching native geometry and rank/channels; exact continuation also requires the same frozen base."
+          description: "Optional weights-only initialization checkpoint for a new run. MOSS accepts compatible decoder-rebound Control artifacts, retains initialization provenance and starts fresh optimizer/run state. Exact continuation uses resume_from_checkpoint and the saved frozen-base contract."
         controlnet_init_from_unet:
           type: 'boolean'
           default: true

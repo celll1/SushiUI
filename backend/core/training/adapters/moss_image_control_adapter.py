@@ -51,6 +51,8 @@ class MossImageControlAdapter(BaseControlNetAdapter):
         metadata,tensors=export(self,step,epoch)
         from core.models.moss_image.schedule_free_export import metadata as sf_metadata
         metadata.update(sf_metadata(self.trainer))
+        from core.models.moss_image.control_initialization import metadata as initialization_metadata
+        metadata.update(initialization_metadata(self))
         from core.models.moss_image.control_depth import metadata as depth_metadata
         metadata.update(depth_metadata(self.trainer))
         controlnet.save(output_path,step=step,epoch=epoch,extra_tensors=tensors,extra_metadata={**metadata,
@@ -63,7 +65,11 @@ class MossImageControlAdapter(BaseControlNetAdapter):
 
     def _load(self,controlnet,checkpoint_path,*,resuming):
         from safetensors import safe_open
+        source_path=Path(checkpoint_path)
+        stamp=(source_path.stat().st_size,source_path.stat().st_mtime_ns)
         with safe_open(str(checkpoint_path),framework='pt',device='cpu') as handle:metadata=handle.metadata() or {}
+        from core.models.moss_image.control_initialization import prepare,install
+        initialization=prepare(metadata,checkpoint_path,resuming=resuming)
         if resuming:
             from core.models.moss_image.control_depth import validate_resume as validate_depth
             validate_depth(self.trainer,metadata)
@@ -87,7 +93,10 @@ class MossImageControlAdapter(BaseControlNetAdapter):
         from safetensors.torch import load_file
         from core.models.moss_image.control_text import KEY
         if resuming or KEY in metadata:restore(self,load_file(str(checkpoint_path)),metadata,resuming=resuming,path=checkpoint_path)
+        current=source_path.stat()
+        if (current.st_size,current.st_mtime_ns)!=stamp:raise ValueError('Control initialization/resume source changed during load')
         controlnet.load_state_dict(dict(controlnet.state_dict(),**restored.state_dict()),strict=True)
+        install(self,initialization)
         if resuming:
             from core.models.moss_image.repa import restore
             restore(self.trainer,checkpoint_path)

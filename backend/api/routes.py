@@ -16316,7 +16316,7 @@ class TrainingRunCreateRequest(BaseModel):
 
     # ControlNet-specific parameters
     controlnet_type: str = "standard"  # "standard" (diffusers ControlNetModel) or "lllite" (sd-scripts compatible)
-    controlnet_pretrained_path: Optional[str] = None  # Path to existing ControlNet checkpoint for resume
+    controlnet_pretrained_path: Optional[str] = TRAINING_DEFAULTS["controlnet_pretrained_path"]  # New-run weight initialization
     controlnet_init_from_unet: bool = True  # Initialize ControlNet from base UNet weights (standard only)
     lllite_conditioning_channels: int = 32  # Conditioning channels for LLLite
     lllite_rank: int = 64  # Rank for LLLite linear layers

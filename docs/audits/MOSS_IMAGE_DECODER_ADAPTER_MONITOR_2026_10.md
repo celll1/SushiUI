@@ -72,3 +72,11 @@ the output nor silently selects/replaces an adapter in generation.
 
 Main remains `31d89e2e4` (Anima Parent continuation documentation); no new shared
 production code required porting during this change.
+
+## Control new-run follow-up (2026-10-20)
+
+Selected converted Control now enters new learning through the existing pretrained
+field, saves initialization provenance and continues its own checkpoint without
+the seed. See [acceptance](MOSS_IMAGE_CONTROL_INITIALIZATION_2026_10.md). This does
+not transfer the original optimizer/runtime state or establish LoRA/ReLoRA
+initialization.

@@ -849,3 +849,32 @@ test('MOSS optimizer warmstart path survives presets and is gated to explicit Fu
  assert.ok(form.includes('params.moss_optimizer_warmstart_path ?? DEFAULT_PARAMS.moss_optimizer_warmstart_path'));
  assert.ok(form.includes('Normal resume uses its saved optimizer and does not need this file'));
 });
+
+test('MOSS Control path can be pasted outside the registry and restored for edit', () => {
+  const form = fs.readFileSync(path.join(root, 'src/components/training/TrainingConfig.tsx'), 'utf8');
+  const parsed = ts.createSourceFile('TrainingConfig.tsx', form, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const candidates = [];
+  function walk(node) {
+    if (ts.isJsxElement(node) && node.openingElement.tagName.getText(parsed) === 'div' && node.getText(parsed).includes('Pretrained ControlNet (optional)')) candidates.push(node.getText(parsed));
+    ts.forEachChild(node, walk);
+  }
+  walk(parsed);candidates.sort((a,b)=>a.length-b.length);assert.ok(candidates.length);
+  const code = `export function Field({isMossImageModel,controlnetPretrainedPath,availableControlNets,updateParam}:any){return (${candidates[0]});}`;
+  const built = ts.transpileModule(code, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2021, jsx: ts.JsxEmit.ReactJSX }, reportDiagnostics: true });
+  assert.equal((built.diagnostics || []).filter(x=>x.category===ts.DiagnosticCategory.Error).length,0);
+  const mod={exports:{}};
+  vm.runInNewContext(built.outputText,{exports:mod.exports,module:mod,require:name=>{assert.equal(name,'react/jsx-runtime');return {jsx:(type,props)=>({type,props}),jsxs:(type,props)=>({type,props})};}});
+  const values=[],custom='M:/runs/converted/moss_image_adapter.safetensors';
+  const render=(moss=true,available=[])=>mod.exports.Field({isMossImageModel:moss,controlnetPretrainedPath:custom,availableControlNets:available,updateParam:(...a)=>values.push(a)});
+  const nodes=(node,out=[])=>{if(!node||typeof node!=='object')return out;if(Array.isArray(node)){node.forEach(x=>nodes(x,out));return out;}out.push(node);nodes(node.props?.children,out);return out;};
+  const view=nodes(render());const input=view.find(x=>x.props?.['aria-label']==='MOSS Control initialization path');
+  assert.equal(input.props.value,custom);input.props.onChange({target:{value:'M:/new/seed.safetensors'}});
+  assert.deepEqual(values,[['controlnet_pretrained_path','M:/new/seed.safetensors']]);
+  assert.equal(view.filter(x=>x.type==='option'&&x.props.value===custom).length,1);
+  assert.equal(nodes(render(true,[{path:custom,name:'registered'}])).filter(x=>x.type==='option'&&x.props.value===custom).length,1);
+  assert.equal(nodes(render(false)).some(x=>x.props?.['aria-label']==='MOSS Control initialization path'),false);
+  assert.equal(params.presetConfigToParams({controlnet_pretrained_path:custom}).controlnet_pretrained_path,custom);
+  assert.equal(params.passThroughParams({controlnet_pretrained_path:custom}).controlnet_pretrained_path,undefined);
+  assert.match(form,/controlnet_pretrained_path: trainingMethod === "controlnet" && params.controlnet_pretrained_path \? params.controlnet_pretrained_path : undefined/);
+  assert.match(form,/optimizerや学習位置は引き継ぎません/);
+});

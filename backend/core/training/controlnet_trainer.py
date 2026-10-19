@@ -88,7 +88,7 @@ class ControlNetTrainer(BaseTrainer):
 
         Args:
             controlnet_type: "standard" (diffusers ControlNetModel) or "lllite" (sd-scripts compatible)
-            controlnet_pretrained_path: Path to existing ControlNet checkpoint for resume
+            controlnet_pretrained_path: Weights-only checkpoint for new-run initialization
             init_from_unet: Initialize ControlNet weights from base UNet (standard only)
             lllite_conditioning_channels: Number of conditioning channels for LLLite (Phase 2)
             lllite_rank: Rank for LLLite linear layers (Phase 2)

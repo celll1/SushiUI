@@ -115,3 +115,11 @@ The [monitor integration](MOSS_IMAGE_DECODER_ADAPTER_MONITOR_2026_10.md) now
 exposes this job with explicit model-pair/candidate selection, async reconciliation
 and related-run guards. A new form is no longer pending implementation; live
 browser and training-state transfer are not established by its static tests.
+
+## Control new-run follow-up (2026-10-20)
+
+Selected converted Control now enters new learning through the existing pretrained
+field, saves initialization provenance and continues its own checkpoint without
+the seed. See [acceptance](MOSS_IMAGE_CONTROL_INITIALIZATION_2026_10.md). This does
+not transfer the original optimizer/runtime state or establish LoRA/ReLoRA
+initialization.

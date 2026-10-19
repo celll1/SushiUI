@@ -3865,3 +3865,17 @@ Resident/disk CPU fit parity covers legacy/target IO, Gaussian corrections,
 global summaries and independently loaded residual/hybrid local refiners. This
 bounds tensor residency by the active case, not total model/regression memory;
 see `docs/audits/MOSS_IMAGE_NATIVE_IO_STORAGE_2026_10.md`.
+
+
+MOSS optional clean-head artifacts use `sample_v1` in their target-channel
+alignment declaration. Native pretrained checkpoints remain velocity models.
+The public CPU conversion option `output_prediction=sample` keeps calibrated
+input/global and Parent/U-Net structure, fits `[h,sigma*h]` and removes output R.
+It requires manifest/ridge, fresh optimizer and a target-channel source without
+a velocity refiner. Training regresses q against clean latents, including sigma0;
+generation converts q to physical velocity. Fresh refiners use x0 ports; Control
+and continuation bind the output clock. Selected Full/adapter/ReLoRA/Control,
+Qwen/EMA/global/partition/refiner continuation, three CPU forward dtypes, all
+12 samplers, PNG metadata and INT8 ConvRot export are covered in
+`docs/audits/MOSS_IMAGE_CLEAN_IO_2026_10.md`. GPU quality, legacy-source direct
+conversion, velocity-refiner transfer and remaining option products are pending.

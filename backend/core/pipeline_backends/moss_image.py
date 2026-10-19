@@ -97,6 +97,8 @@ class MossImageMixin:
             vae_channels=pair.declaration['new_channels'],backbone_channels=model.config.latent_channels//4,
             packed_channels=model.config.latent_channels,vae_scale_factor=pair.declaration['new_scale'],
             dit_pixel_stride=pair.declaration['new_scale']*2)
+        if pair is not None and pair.declaration.get('output_prediction')=='sample_v1':
+            layout.update(output_prediction='sample_v1',loss_target='sample',sampler_prediction='eps_minus_x0')
         from core.models.components.native_codec_io import declaration as native_declaration
         native=native_declaration(model)
         if native is not None:

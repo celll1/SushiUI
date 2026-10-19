@@ -18223,6 +18223,7 @@ async def stop_training_run(run_id: int, db: Session = Depends(get_training_db))
 
 
 class MossNativeIORequest(BaseModel):
+    output_prediction: Literal["velocity","sample"] = MOSS_NATIVE_IO_DEFAULTS["output_prediction"]
     optimizer_state: Literal["fresh","shared"] = MOSS_NATIVE_IO_DEFAULTS["optimizer_state"]
     model_config={"extra":"forbid"}
     checkpoint: Optional[str] = Field(default=MOSS_NATIVE_IO_DEFAULTS["checkpoint"],min_length=1,strict=True)
@@ -18234,6 +18235,8 @@ class MossNativeIORequest(BaseModel):
     def validate_calibration_pair(self):
         if (self.calibration_manifest is None)!=(self.ridge is None):
             raise ValueError("Supply calibration_manifest and ridge together")
+        if self.output_prediction=="sample" and (self.calibration_manifest is None or self.optimizer_state!="fresh"):
+            raise ValueError("Clean prediction requires a calibration manifest/ridge and fresh optimizer state")
         return self
 
 

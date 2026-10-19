@@ -90,9 +90,15 @@ export default function MossNativeIOControls({ runId, exportBusy, onBusyChange }
     finally { if (active(epoch)) setCancelling(false); }
   };
   return <section className="space-y-2 rounded border border-gray-700 p-3 text-xs text-gray-300">
-    <div className="font-medium">MOSS plain native IO · CPU</div>
-    <p>Convert a spatial or target-channel swap checkpoint into a separate model. Saved residual/hybrid U-Net and compatible local refiner weights are preserved. Native-grid Parent IO is folded for legacy sources; target-channel Parent fine features are retained. Learned central corrections are folded; remaining spatial/noise corrections are discarded. Preserve-N/D hidden grids are supported when codec strides match the saved Parent topology. Reversible source-grid transport remains unavailable. Parent calibration fits the phase-aware output and requires more CPU memory. Approximate conversion; start a new training run from the result with fresh optimizer state by default. Shared moments can be exported separately and selected explicitly; IO-owner moments and run state stay fresh.</p>
+    <div className="font-medium">MOSS codec prediction IO · CPU</div>
+    <p>Plain velocity conversion creates a separate model from a spatial or target-channel swap checkpoint. Saved residual/hybrid U-Net and compatible local refiner weights are preserved. Native-grid Parent IO is folded for legacy sources; target-channel Parent fine features are retained. Learned central corrections are folded; remaining spatial/noise corrections are discarded. Preserve-N/D hidden grids are supported when codec strides match the saved Parent topology. Reversible source-grid transport remains unavailable. Parent calibration fits the phase-aware output and requires more CPU memory. Approximate conversion; start a new training run from the result with fresh optimizer state by default. Shared moments can be exported separately and selected explicitly; IO-owner moments and run state stay fresh.</p>
+    <p>Clean prediction retains calibrated input/global corrections and saved U-Net topology, fits a clean-latent head, and trains directly on clean latents. It requires a manifest/ridge, fresh optimizer state and a target-channel source without a velocity refiner. Attach a new clean refiner after conversion if needed. Generation uses physical velocity. Fitting does not establish image quality.</p>
     {draft && defaults ? <fieldset disabled={disabled} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <label>Output prediction
+        <select className="mt-1 w-full rounded bg-gray-800 p-1.5" value={draft.outputPrediction} onChange={e => change("outputPrediction",e.target.value)}>
+          <option value="velocity">Plain velocity IO</option><option value="sample">Calibrated clean prediction</option>
+        </select>
+      </label>
         <label>Optimizer initialization
           <select className="mt-1 w-full rounded bg-gray-800 p-1.5" value={draft.optimizerState} onChange={e => change("optimizerState",e.target.value)}>
             <option value="fresh">Fresh state</option><option value="shared">Export shared AdamW/Adafactor moments</option>
@@ -101,7 +107,7 @@ export default function MossNativeIOControls({ runId, exportBusy, onBusyChange }
       <label>Checkpoint filename (blank: latest complete)
         <input aria-label="Native IO checkpoint" value={draft.checkpoint} onChange={event => change("checkpoint", event.target.value)} className="mt-1 w-full rounded bg-gray-800 p-1.5" />
       </label>
-      <label>Calibration manifest (optional local JSON path)
+      <label>Calibration manifest (required for clean prediction)
         <input aria-label="Native IO manifest" value={draft.manifest} onChange={event => change("manifest", event.target.value)} className="mt-1 w-full rounded bg-gray-800 p-1.5" />
       </label>
       <label>Relative ridge (required with manifest)
@@ -113,7 +119,7 @@ export default function MossNativeIOControls({ runId, exportBusy, onBusyChange }
         <NumberInput label="Native IO CPU threads" value={Number(draft.threads)} defaultValue={defaults.cpu_threads}
           min={1} max={64} step={1} parse="int" disabled={disabled} onCommit={value => change("threads", String(value))} className="mt-1 w-full" />
       </label>
-      <button type="button" onClick={() => { change("manifest", ""); change("ridge", ""); }} className="text-left text-blue-300">Use central seed only</button>
+      <button type="button" disabled={draft.outputPrediction === "sample"} onClick={() => { change("manifest", ""); change("ridge", ""); }} className="text-left text-blue-300">Use central seed only</button>
     </fieldset> : <p>Loading migration defaults…</p>}
     {parsed?.error && <p role="alert" className="text-yellow-300">{parsed.error}</p>}
     {(defaultsError || statusError || actionError) && <div role="alert" className="text-red-300">
@@ -121,7 +127,7 @@ export default function MossNativeIOControls({ runId, exportBusy, onBusyChange }
       <button type="button" className="ml-2 underline" onClick={() => { if (!defaults) void loadDefaults(); void loadStatus(); }}>Retry status/defaults</button>
     </div>}
     <div className="flex items-center gap-3">
-      <button type="button" disabled={disabled || !parsed?.request} onClick={() => void start()} className="rounded bg-blue-700 px-3 py-1.5 disabled:opacity-50">{submitting ? "Creating…" : "Create plain IO model"}</button>
+      <button type="button" disabled={disabled || !parsed?.request} onClick={() => void start()} className="rounded bg-blue-700 px-3 py-1.5 disabled:opacity-50">{submitting ? "Creating…" : "Create IO model"}</button>
       <button type="button" disabled={!busy || submitting || cancelling || !status?.job_id || ["completed", "cancelled", "failed"].includes(status.state)} onClick={() => void cancel()} className="rounded bg-gray-700 px-3 py-1.5 disabled:opacity-50">{cancelling ? "Requesting cancellation…" : "Cancel migration"}</button>
       <span role="status" aria-live="polite">Last migration: {status?.state ?? "loading"}{status?.phase ? ` · ${status.phase.replaceAll("_", " ")}` : ""}
         {typeof status?.current === "number" && typeof status?.total === "number" ? ` ${status.current}/${status.total}` : ""}

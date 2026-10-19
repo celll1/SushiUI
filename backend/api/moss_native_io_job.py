@@ -98,7 +98,7 @@ def cancel(output_dir,job_id):
         return status(output_dir)
 
 
-def _source(root,run_name,checkpoint):
+def _source(root,run_name,checkpoint,*,output_prediction=None):
     from api.training_export_job import latest_complete_checkpoint
     if checkpoint is None:source=latest_complete_checkpoint(root,run_name)
     else:
@@ -118,9 +118,12 @@ def _source(root,run_name,checkpoint):
     topology=read_checkpoint_metadata(metadata)
     from core.models.components.latent_adapter import uses_exposure_noise
     if (metadata.get('model_type')!='moss_image' or not declaration or declaration.get('channel_io') not in (None,'target_channels_v1')
-            or declaration.get('grid_transport') or uses_exposure_noise(declaration)
+            or declaration.get('grid_transport') or declaration.get('output_prediction') is not None or uses_exposure_noise(declaration)
             or any(key in metadata for key in ('moss_fp8_full','moss_schedule_free_artifact','component.vae.native_io'))):
         raise ValueError('Native IO migration requires a calibrated legacy MOSS bridge on the target native grid')
+    if output_prediction=='sample' and (declaration.get('channel_io')!='target_channels_v1'
+            or 'sushi.latent_refiner' in metadata or any(key.startswith('sushi.latent_refiner.') for key in metadata)):
+        raise ValueError('Clean prediction requires target-channel velocity IO without a velocity refiner')
     from core.models.moss_image.native_io_parent import alignment_grid
     alignment_grid(declaration,topology)
     return source
@@ -131,12 +134,17 @@ def start(run_id,run_name,output_dir,request):
     root,base=_layout(output_dir)
     with _lock:
         require_idle(root)
-        source=_source(root,run_name,request['checkpoint'])
+        from api.param_defaults import MOSS_NATIVE_IO_DEFAULTS
+        output_prediction=request.get('output_prediction',MOSS_NATIVE_IO_DEFAULTS['output_prediction'])
+        if output_prediction not in ('velocity','sample'):raise ValueError('Invalid native IO output prediction')
+        source=_source(root,run_name,request['checkpoint'],output_prediction=output_prediction)
         manifest=request['calibration_manifest'];ridge=request['ridge'];threads=request['cpu_threads']
         from api.param_defaults import MOSS_NATIVE_IO_DEFAULTS
         optimizer_state=request.get('optimizer_state',MOSS_NATIVE_IO_DEFAULTS['optimizer_state'])
         if optimizer_state not in ('fresh','shared'):raise ValueError('Invalid optimizer state policy')
         if (manifest is None)!=(ridge is None):raise ValueError('Supply manifest and ridge together')
+        if output_prediction=='sample' and (manifest is None or optimizer_state!='fresh'):
+            raise ValueError('Clean prediction requires manifest/ridge and fresh optimizer state')
         if manifest is not None:
             manifest=Path(manifest).resolve()
             if not manifest.is_file():raise ValueError('Calibration manifest is missing')
@@ -148,7 +156,7 @@ def start(run_id,run_name,output_dir,request):
         write_status(folder/'status.json',queued);write_status(base/'latest.json',dict(job_id=job_id))
         command=[python,str(repo/'tools'/'convert_moss_image_native_io.py'),str(source),str(folder/'model'),
             '--job-status',str(folder/'status.json'),'--cancel-file',str(folder/'cancel'),'--cpu-threads',str(threads)]
-        command+=['--optimizer-state',optimizer_state]
+        command+=['--optimizer-state',optimizer_state,'--output-prediction',output_prediction]
         if manifest is not None:command+=['--calibration-manifest',str(manifest),'--ridge',str(ridge)]
         try:
             with (folder/'worker.log').open('wb') as log:

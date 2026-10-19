@@ -268,6 +268,21 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
     def forward(self, hidden_states, timestep, encoder_hidden_states,
                 encoder_attention_mask=None, return_dict=True, skip_layers=None,
                 control=None,control_images=None,control_strength=1.0,nag=None,partition=None,full_canvas=None,
+                _partition_refiner_features=None,_folded_base=False,return_clean_prediction=False):
+        from core.models.components.target_channel_io import predicts_clean,velocity_from_clean
+        clean=predicts_clean(self)
+        if type(return_clean_prediction) is not bool or return_clean_prediction and not clean:
+            raise ValueError('MOSS clean output requires its saved sample prediction head')
+        result=self._forward_requested(hidden_states,timestep,encoder_hidden_states,
+            encoder_attention_mask,False,skip_layers,control,control_images,control_strength,nag,
+            partition,full_canvas,_partition_refiner_features,_folded_base)[0]
+        if clean and not return_clean_prediction and not _folded_base:
+            result=velocity_from_clean(result,hidden_states,torch.as_tensor(timestep,device=hidden_states.device)/1000)
+        return Transformer2DModelOutput(sample=result) if return_dict else (result,)
+
+    def _forward_requested(self, hidden_states, timestep, encoder_hidden_states,
+                encoder_attention_mask=None, return_dict=True, skip_layers=None,
+                control=None,control_images=None,control_strength=1.0,nag=None,partition=None,full_canvas=None,
                 _partition_refiner_features=None,_folded_base=False):
         if _folded_base:
             from core.models.moss_image.training_depth import fold_base_active
@@ -419,7 +434,8 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
                 pair=self.vae_latent_bridge;state=codec_context.raw[index:index+1,:,None]
                 estimate=None if codec_context.estimate is None else codec_context.estimate[index:index+1]
                 pixels=pair.readout(unpack(x),features[:1],unpack,x_t=state,sigma=codec_context.sigma[index:index+1],estimate=estimate,
-                    project=lambda weight:project_spatial_head(self,features[:1],weight,unpack))
+                    project=lambda weight:project_spatial_head(self,features[:1],weight,unpack),
+                    return_clean=pair.declaration.get('output_prediction')=='sample_v1')
                 outputs.append(_pack_2x2(pixels[:,:,0]))
             else:outputs.append(x[:1].transpose(1, 2).reshape(1, -1, height, width))
         sample = output_boundary(self,torch.cat(outputs),codec_context)

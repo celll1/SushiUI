@@ -42,7 +42,9 @@ def train_step(trainer,ctx):
     if not torch.isfinite(noise).all():raise ValueError('MOSS training noise must be finite')
     fraction=sigma[:,None,None,None]
     noisy=(1-fraction)*clean+fraction*noise
-    target=noise-clean
+    from core.models.components.target_channel_io import predicts_clean
+    clean_head=predicts_clean(trainer.transformer)
+    target=clean if clean_head else noise-clean
     embeds=ctx.text_embeddings.to(device=trainer.device,dtype=trainer.training_dtype)
     mask=ctx.attention_mask.to(device=trainer.device) if ctx.attention_mask is not None else None
     control=getattr(trainer,'controlnet',None)
@@ -55,6 +57,7 @@ def train_step(trainer,ctx):
     trainer._moss_partition_last_receipt=None
     def forward(noisy,time,embeds,mask,indices=None):
         extra={} if control is None else dict(control=control,control_images=images if indices is None else images[indices])
+        if clean_head:extra['return_clean_prediction']=True
         from core.models.moss_image.partition import region_count,execute
         if region_count(trainer,noisy)>1:
             return execute(trainer,noisy,time,embeds,mask,control=control,images=None if images is None else images if indices is None else images[indices])
@@ -100,7 +103,7 @@ def train_step(trainer,ctx):
     with torch.set_grad_enabled(weight>0 or crop_active or snr_regularization_loss is not None or energy_regularization_loss is not None):
         from core.training.ops.x0_recovery import predict_x0
         from core.training.arch.moss_image import MossImageArchHandler
-        recovered=predict_x0('flow','velocity',noisy,prediction,sigma,
+        recovered=prediction if clean_head else predict_x0('flow','velocity',noisy,prediction,sigma,
             velocity_sign=MossImageArchHandler.velocity_sign)
         per_item_recon=((recovered-clean).square().flatten(1).mean(1) if spatial_loss is None
                         else spatial_loss(recovered,clean))
@@ -125,7 +128,7 @@ def train_step(trainer,ctx):
         # Native packing is undone before shared normalization and crop geometry.
         with torch.autocast(device_type=torch.device(trainer.device).type,enabled=False):
             auxiliary,_=compute_crop_decode_loss(trainer,_unpack_2x2(prediction),_unpack_2x2(noisy),sigma,
-                _unpack_2x2(clean),'flow','velocity',trainer.noise_scheduler,
+                _unpack_2x2(clean),'flow','sample' if clean_head else 'velocity',trainer.noise_scheduler,
                 velocity_sign=MossImageArchHandler.velocity_sign,predicted_latent=_unpack_2x2(recovered),
                 main_loss=loss,gradient_reference=prediction)
         if auxiliary is not None:loss=loss+auxiliary

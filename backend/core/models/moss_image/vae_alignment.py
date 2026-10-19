@@ -190,7 +190,9 @@ def codec_contract(model):
         return dict(new_channels=native['channels'],new_scale=native['scale'],
             **{key:native[key] for key in ('norm','norm_pack','ndim','target_identity')})
     d=pair.declaration
-    return {key:d.get(key) for key in ('new_channels','new_scale','norm','norm_pack','ndim','target_identity')}
+    value={key:d.get(key) for key in ('new_channels','new_scale','norm','norm_pack','ndim','target_identity')}
+    if d.get('output_prediction') is not None:value['output_prediction']=d['output_prediction']
+    return value
 
 
 def codec_tensor_record(tensor):
@@ -248,7 +250,7 @@ def optimizer_groups(trainer,parameters,lr):
     buckets={'unet':[],'moss_codec_io':[],'moss_codec_bridge':[]}
     for p in parameters:
         name=names[id(p)]
-        if name.startswith(('video_embedder.','final_linear_video.')) or name in ('vae_latent_bridge.input_halo','vae_latent_bridge.output_halo'):
+        if name.startswith(('video_embedder.','final_linear_video.')) or name in ('vae_latent_bridge.input_halo','vae_latent_bridge.output_halo','vae_latent_bridge.output_time'):
             bucket='moss_codec_io'
         elif name.startswith('vae_latent_bridge.'):bucket='moss_codec_bridge'
         else:bucket='unet'

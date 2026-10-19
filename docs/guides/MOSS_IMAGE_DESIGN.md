@@ -422,3 +422,25 @@ uses canonical shape/value hashes, including dtype-independent equal values,
 positive/negative zero and optional masks. Model weights, regression matrices and
 one active case remain resident; disk capacity and force-kill cleanup are separate
 limits. See [CPU tensor storage audit](../audits/MOSS_IMAGE_NATIVE_IO_STORAGE_2026_10.md).
+
+
+Explicit clean output conversion is now available through the existing run-scoped
+CPU job, CLI and monitor form: `output_prediction=sample`. The default remains
+`velocity`. Clean conversion requires a calibrated target-channel velocity
+checkpoint without an attached velocity refiner, a manifest/ridge and fresh
+optimizer state. It keeps input/global corrections and saved U-Net/Parent
+structure, fits channel-outer `[h, sigma*h]` readout coefficients, and removes
+output R. Metadata declares `output_prediction: sample_v1`; source weights are
+preserved in their original checkpoint. Fitted clean MSE measures source-teacher
+initialization, not image quality.
+
+Generation converts clean q to physical velocity `(x_t-q)/sigma`. Training
+requests q explicitly and regresses clean latents directly, including sigma0;
+no sigma denominator enters the training objective. Without guidance loss,
+prediction and reconstruction MSE coincide. Fresh local refiners declare an x0
+port and refine q before velocity conversion. Converted Control artifacts bind
+the output clock; strict run recipes bind direct-clean training. Time readout
+weights use the native IO learning-rate factor. See
+[clean IO acceptance](../audits/MOSS_IMAGE_CLEAN_IO_2026_10.md) for CPU numerical,
+continuation, dtype, metadata, UI and refusal scope. Official GPU quality and
+remaining combinations are not accepted by these CPU results.

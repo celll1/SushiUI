@@ -102,6 +102,9 @@ def load_components(path, *, torch_dtype=torch.bfloat16, text_encoder_path=None,
     from .native_io_conversion import migration_summary
     migration=migration_summary(metadata)
     if migration is not None:provenance=dict(provenance or {},native_codec_io=migration)
+    from .clean_io_conversion import summary as clean_summary
+    clean=clean_summary(metadata)
+    if clean is not None:provenance=dict(provenance or {},clean_codec_io=clean)
     from .optimizer_warmstart import ATTR as warmstart_attr
     warmstart=getattr(transformer,warmstart_attr,None)
     if warmstart is not None:provenance=dict(provenance or {},optimizer_warmstart=warmstart)

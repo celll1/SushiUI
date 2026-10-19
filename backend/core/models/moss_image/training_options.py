@@ -20,6 +20,22 @@ def artifact_topology(path):
     return read_checkpoint_metadata(metadata)
 
 
+def artifact_prediction(path):
+    import json
+    from pathlib import Path
+    from safetensors import safe_open
+    from .model import _package_files
+    from core.models.components.spatial_swap import read_declaration
+    if not path:return 'velocity'
+    _,_,entry=_package_files(Path(path))
+    if entry.name.endswith('.index.json'):
+        metadata=json.loads(entry.read_text(encoding='utf-8-sig')).get('metadata',{})
+    else:
+        with safe_open(str(entry),framework='pt',device='cpu') as handle:metadata=handle.metadata() or {}
+    declaration=read_declaration(metadata)
+    return 'sample' if declaration is not None and declaration.get('output_prediction')=='sample_v1' else 'velocity'
+
+
 def checkpoint_block_count(config,depth=None):
     value=config.get('dit_gradient_checkpointing_blocks',D['dit_gradient_checkpointing_blocks'])
     if value is None:return depth
@@ -259,7 +275,7 @@ def preflight_training(config,*,method):
     export=config.get('training_export_format',D['training_export_format'])
     if not isinstance(export,str) or export not in ('none','int8_convrot') or export!='none' and method!='full_finetune':
         raise ValueError('MOSS training_export_format requires none or Full int8_convrot')
-    for key,allowed in (('noise_process',{'auto','flow'}),('prediction_target',{'auto','velocity'})):
+    for key,allowed in (('noise_process',{'auto','flow'}),('prediction_target',{'auto',artifact_prediction(path)})):
         if config.get(key,D[key]) not in allowed:raise ValueError(f'MOSS training requires native {key}')
     depth=None
     if path and config.get('dit_gradient_checkpointing_blocks') is not None:

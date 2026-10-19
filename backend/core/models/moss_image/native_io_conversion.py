@@ -34,6 +34,8 @@ def convert(model, *, validate_only=False):
     if (pair.declaration.get('grid_transport')
             or uses_exposure_noise(pair.declaration)):
         raise ValueError('Native MOSS IO migration requires native grids and estimated-noise boundaries')
+    if pair.declaration.get('output_prediction') is not None:
+        raise ValueError('Plain velocity IO conversion cannot discard a clean prediction head')
     record = native_codec_io.from_alignment(pair.declaration)
     from .native_io_structure import prepare,apply
     structure=prepare(model,record)
@@ -116,7 +118,7 @@ def convert(model, *, validate_only=False):
 
 
 @torch.no_grad()
-def export_checkpoint(source, output_dir, *, calibration_manifest=None, ridge=None, optimizer_state=MOSS_NATIVE_IO_DEFAULTS['optimizer_state'], cancel_check=None, progress=None):
+def export_checkpoint(source, output_dir, *, calibration_manifest=None, ridge=None, optimizer_state=MOSS_NATIVE_IO_DEFAULTS['optimizer_state'], output_prediction=MOSS_NATIVE_IO_DEFAULTS['output_prediction'], cancel_check=None, progress=None):
     """Write a separate converted model; old optimizer states require a fresh run."""
     import json
     from pathlib import Path
@@ -132,6 +134,9 @@ def export_checkpoint(source, output_dir, *, calibration_manifest=None, ridge=No
     progress=(lambda value:None) if progress is None else progress
     if not callable(progress):raise ValueError('Native IO progress callback must be callable')
     if optimizer_state not in ('fresh','shared'):raise ValueError('Invalid native IO optimizer state policy')
+    if output_prediction not in ('velocity','sample'):raise ValueError('Invalid native IO output prediction')
+    if output_prediction=='sample' and (calibration_manifest is None or optimizer_state!='fresh'):
+        raise ValueError('Clean prediction requires calibration manifest/ridge and fresh optimizer state')
     cancel_check()
     if (calibration_manifest is None)!=(ridge is None):
         raise ValueError('Native MOSS calibration requires both a manifest and explicit ridge')
@@ -154,7 +159,10 @@ def export_checkpoint(source, output_dir, *, calibration_manifest=None, ridge=No
         report = convert(model)
     else:
         from .native_io_calibration import prepare_cases,calibrate
-        convert(model,validate_only=True)
+        if output_prediction=='sample':
+            from .clean_io_conversion import validate_source,calibrate
+            validate_source(model)
+        else:convert(model,validate_only=True)
         from .native_io_storage import NativeIOStorage
         with NativeIOStorage(destination.parent,cancel_check=cancel_check) as storage:
             training,validation,data=prepare_cases(parts,calibration_manifest,cancel_check=cancel_check,progress=progress,_storage=storage)
@@ -164,15 +172,21 @@ def export_checkpoint(source, output_dir, *, calibration_manifest=None, ridge=No
     if optimizer_state=='shared':
         from .optimizer_warmstart import build
         progress(dict(phase='optimizer_capture'));seed=build(source,parts,cancel_check=cancel_check)
-    metadata.pop('component.vae.alignment', None)
-    metadata.update(native_codec_io.metadata(model))
+    if output_prediction=='sample':
+        from core.models.components.spatial_swap import artifact_metadata as spatial_metadata
+        from .clean_io_conversion import KEY as clean_key
+        metadata.update(spatial_metadata(model))
+        metadata[clean_key]=json.dumps(dict(report,source=str(source)),sort_keys=True)
+    else:
+        metadata.pop('component.vae.alignment', None)
+        metadata.update(native_codec_io.metadata(model))
     metadata.update(metadata_for(model))
     from .residual_unet import model_topology_metadata
     from core.models.components.local_refiner import metadata_for as refiner_metadata
     metadata.update(model_topology_metadata(model))
     metadata.update(refiner_metadata(model))
     metadata['moss_image_config'] = json.dumps(native_config(model), sort_keys=True)
-    metadata['moss_native_io_migration'] = json.dumps(dict(report, source=str(source), optimizer='fresh-run-required'), sort_keys=True)
+    if output_prediction!='sample':metadata['moss_native_io_migration'] = json.dumps(dict(report, source=str(source), optimizer='fresh-run-required'), sort_keys=True)
     # Source component locators may be relative to a different directory.
     paths = parts['component_paths']
     locators = dict(format='moss-components-v2', **{key:paths[key] for key in ('text_encoder', 'vae', 'tokenizer')})
@@ -205,7 +219,7 @@ def export_checkpoint(source, output_dir, *, calibration_manifest=None, ridge=No
             report['optimizer_seed']=dict(format=FORMAT,file=FILENAME,sha256=file_digest(seed_path),algorithm=seed['algorithm'],
                 records=len(seed['entries']),removed_records=seed['removed_records'],discarded_pending_gradients=seed['discarded_pending_gradients'])
             metadata['moss_native_io_migration']=json.dumps(dict(report,source=str(source),optimizer='fresh-run-required'),sort_keys=True)
-        writer=ShardWriter(str(destination/'moss_image_native_io.safetensors'),metadata,DEFAULT_EXPORT_SHARD_BYTES)
+        writer=ShardWriter(str(destination/('moss_image_clean_io.safetensors' if output_prediction=='sample' else 'moss_image_native_io.safetensors')),metadata,DEFAULT_EXPORT_SHARD_BYTES)
         tensors=model.state_dict()
         for index,(name,value) in enumerate(tensors.items()):
             cancel_check()
@@ -295,6 +309,8 @@ def migration_summary(metadata):
 
 
 def restore_migration(model, metadata):
+    from .clean_io_conversion import restore
+    restore(model,metadata)
     summary=migration_summary(metadata)
     if summary is None:return
     native=native_codec_io.declaration(model)
@@ -307,7 +323,9 @@ def restore_migration(model, metadata):
 
 
 def migration_metadata(model):
+    from .clean_io_conversion import metadata as clean_metadata
+    metadata=clean_metadata(model)
     raw=getattr(model,MIGRATION_ATTR,None)
-    if raw is None:return {}
-    metadata={MIGRATION_KEY:raw};restore_migration(model,metadata)
+    if raw is not None:metadata[MIGRATION_KEY]=raw
+    restore_migration(model,metadata)
     return metadata

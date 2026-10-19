@@ -14,13 +14,13 @@ function compile(source, requireFn = () => { throw new Error('unexpected import'
   return output.exports;
 }
 const helper = compile(fs.readFileSync(path.join(root, 'src/utils/mossNativeIO.ts'), 'utf8'));
-const defaults = { checkpoint: null, calibration_manifest: null, ridge: null, cpu_threads: 7, optimizer_state: "fresh" };
+const defaults = { output_prediction: "velocity", checkpoint: null, calibration_manifest: null, ridge: null, cpu_threads: 7, optimizer_state: "fresh" };
 const idle = { state: 'idle', process_live: false };
 const queued = { state: 'queued', process_live: true, job_id: 'a'.repeat(32), source: 'run_step_000001.safetensors' };
 const deferred = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
 
 test('drafts use served defaults and explicit clearing preserves nullable semantics', () => {
-  const custom = { checkpoint: 'run_step_000002.safetensors', calibration_manifest: 'C:/plan.json', ridge: .02, cpu_threads: 9, optimizer_state: "shared" };
+  const custom = { output_prediction: "velocity", checkpoint: 'run_step_000002.safetensors', calibration_manifest: 'C:/plan.json', ridge: .02, cpu_threads: 9, optimizer_state: "shared" };
   const draft = helper.mossNativeIODraft(custom);
   assert.deepEqual(plain(helper.mossNativeIORequest(draft).request), custom);
   draft.manifest = ''; draft.ridge = ''; draft.checkpoint = '';
@@ -101,16 +101,16 @@ test('late polling cannot replace a queued action; completion waits for process 
   const old = deferred(); let reads = 0;
   const h = harness({ getMossNativeIOStatus: () => ++reads === 1 ? idle : reads === 2 ? old.promise : { ...queued, state: 'completed', process_live: reads === 3, path: 'C:/model.safetensors' } });
   await h.flush(); assert.equal(h.field('Native IO CPU threads').props.value, 7);
-  h.tick(); h.button('Create plain IO').props.onClick(); await h.flush();
+  h.tick(); h.button('Create IO').props.onClick(); await h.flush();
   assert.equal(h.starts.length, 1); old.resolve(idle); await h.flush();
-  assert.equal(h.button('Create plain IO').props.disabled, true); assert.match(h.text(), /queued/);
-  h.tick(); await h.flush(); assert.equal(h.button('Create plain IO').props.disabled, true); assert.equal(h.busy.at(-1), true);
-  h.tick(); await h.flush(); assert.equal(h.button('Create plain IO').props.disabled, false); assert.equal(h.busy.at(-1), false); h.unmount();
+  assert.equal(h.button('Create IO').props.disabled, true); assert.match(h.text(), /queued/);
+  h.tick(); await h.flush(); assert.equal(h.button('Create IO').props.disabled, true); assert.equal(h.busy.at(-1), true);
+  h.tick(); await h.flush(); assert.equal(h.button('Create IO').props.disabled, false); assert.equal(h.busy.at(-1), false); h.unmount();
 });
 
 test('cancel uses the observed job ID and is disabled before a job is observed', async () => {
   const initial = deferred(); const h = harness({ getMossNativeIOStatus: () => initial.promise });
-  await h.flush(); assert.equal(h.button('Create plain IO').props.disabled, true); assert.equal(h.button('Cancel migration').props.disabled, true);
+  await h.flush(); assert.equal(h.button('Create IO').props.disabled, true); assert.equal(h.button('Cancel migration').props.disabled, true);
   initial.resolve(queued); await h.flush(); h.button('Cancel migration').props.onClick(); await h.flush();
   assert.deepEqual(h.cancels, [[7, queued.job_id]]); assert.match(h.text(), /cancelling/); h.unmount();
 });
@@ -119,9 +119,9 @@ test('nullable ridge keeps partial exponents; central choice clears both fitting
   const h = harness(); await h.flush();
   h.field('Native IO manifest').props.onChange({ target: { value: 'C:/plan.json' } }); h.render();
   h.field('Native IO calibration ridge').props.onChange({ target: { value: '1e' } }); h.render();
-  assert.equal(h.field('Native IO calibration ridge').props.value, '1e'); assert.equal(h.button('Create plain IO').props.disabled, true);
+  assert.equal(h.field('Native IO calibration ridge').props.value, '1e'); assert.equal(h.button('Create IO').props.disabled, true);
   h.field('Native IO calibration ridge').props.onChange({ target: { value: '1e-3' } }); h.render();
-  h.button('Use central seed').props.onClick(); h.render(); h.button('Create plain IO').props.onClick(); await h.flush();
+  h.button('Use central seed').props.onClick(); h.render(); h.button('Create IO').props.onClick(); await h.flush();
   assert.deepEqual(h.starts[0], [7, defaults]); h.unmount();
 });
 
@@ -148,14 +148,14 @@ test('uncertain POST outcome stays locked until status recovery', async () => {
   const recovered = deferred(); let reads = 0;
   const h = harness({ getMossNativeIOStatus: () => ++reads === 1 ? idle : recovered.promise,
     startMossNativeIO: async () => { throw new Error('network result unknown'); } });
-  await h.flush(); h.button('Create plain IO').props.onClick(); await h.flush();
-  assert.match(h.text(), /unknown/); assert.equal(h.button('Create plain IO').props.disabled, true);
+  await h.flush(); h.button('Create IO').props.onClick(); await h.flush();
+  assert.match(h.text(), /unknown/); assert.equal(h.button('Create IO').props.disabled, true);
   recovered.resolve({ ...queued, state: 'completed', process_live: false, path: 'recovered-model' }); await h.flush();
-  assert.match(h.text(), /recovered-model/); assert.equal(h.button('Create plain IO').props.disabled, false); h.unmount();
+  assert.match(h.text(), /recovered-model/); assert.equal(h.button('Create IO').props.disabled, false); h.unmount();
 });
 
 test('an inference export disables migration; monitor keys runs and locks destructive controls', async () => {
-  const h = harness({}, { exportBusy: true }); await h.flush(); assert.equal(h.button('Create plain IO').props.disabled, true); h.unmount();
+  const h = harness({}, { exportBusy: true }); await h.flush(); assert.equal(h.button('Create IO').props.disabled, true); h.unmount();
   const monitor = fs.readFileSync(path.join(root, 'src/components/training/TrainingMonitor.tsx'), 'utf8');
   assert.match(monitor, /MossNativeIOControls key=\{currentRun.id\}/);
   assert.match(monitor, /disabled=\{isStarting \|\| nativeIOBusy\}/); assert.match(monitor, /disabled=\{isDeleting \|\| nativeIOBusy\}/);
@@ -184,4 +184,17 @@ test('shared moment selection survives drafts and refuses unknown policies',()=>
  const form=fs.readFileSync(path.join(root,'src/components/training/MossNativeIOControls.tsx'),'utf8');
  assert.ok(form.includes('change("optimizerState",e.target.value)'));
  assert.ok(form.includes('status?.optimizer_seed_path'));
+});
+
+
+test('clean prediction requires explicit calibration and a fresh optimizer', () => {
+ const draft=helper.mossNativeIODraft({...defaults,output_prediction:'sample'});
+ assert.equal(helper.mossNativeIORequest(draft).request,null);
+ const fitted={...draft,manifest:'C:/plan.json',ridge:'.01'};
+ assert.equal(helper.mossNativeIORequest(fitted).request.output_prediction,'sample');
+ assert.equal(helper.mossNativeIORequest({...fitted,optimizerState:'shared'}).request,null);
+ assert.equal(helper.mossNativeIORequest({...fitted,outputPrediction:'epsilon'}).request,null);
+ const form=fs.readFileSync(path.join(root,'src/components/training/MossNativeIOControls.tsx'),'utf8');
+ assert.ok(form.includes('change("outputPrediction",e.target.value)'));
+ assert.ok(form.includes('disabled={draft.outputPrediction === "sample"}'));
 });

@@ -13,6 +13,8 @@ def capture(trainer,ctx,*,clean,noisy,prediction,target,recovered,sigma,per_item
     if not diagnostic and ctx.debug_save_path is None:return
     pair={key:value[:1].detach() for key,value in dict(clean=clean,noisy=noisy,prediction=prediction,
         target=target,recovered=recovered,sigma=sigma,text=ctx.text_embeddings).items()}
+    from core.models.components.target_channel_io import predicts_clean
+    pair['prediction_target']='sample' if predicts_clean(trainer.transformer) else 'velocity'
     pair.update(mask=None if ctx.attention_mask is None else ctx.attention_mask[:1].detach(),
         condition=None if ctx.condition_images is None else ctx.condition_images[:1].detach(),
         cfg_null=None if ctx.cfg_drop_mask is None else ctx.cfg_drop_mask[:1].detach(),native_time=(sigma[:1]*1000).detach(),
@@ -69,9 +71,20 @@ def flush(trainer):
             loss_per_item_scope='prediction_or_guidance_plus_reconstruction',
             reconstruction_loss_weight=weight,caption=data['captions'][0] if data['captions'] else '',all_captions=data['captions'])
         if data.get('partition_training') is not None:dump['partition_training']=data['partition_training']
+        clean_head=data.get('prediction_target')=='sample'
+        if clean_head:
+            from core.models.components.target_channel_io import velocity_from_clean
+            dump.update(prediction_target='sample',predicted_sample=data['prediction'],actual_sample=data['target'],
+                predicted_velocity=velocity_from_clean(data['prediction'],data['noisy'],data['sigma'],diagnostic=True),
+                actual_velocity=velocity_from_clean(data['target'],data['noisy'],data['sigma'],diagnostic=True),
+                sigma_zero_velocity='undefined_reported_as_zero')
         views=dict(target=data['clean'],noisy=data['noisy'],pred_x0=data['recovered'])
         if data['null_prediction'] is not None:
             dump.update(uncond_predicted_velocity=data['null_prediction'],uncond_predicted_latent=data['noisy']-sigma*data['null_prediction'])
+            if clean_head:
+                dump['uncond_predicted_sample']=data['null_prediction']
+                dump['uncond_predicted_velocity']=velocity_from_clean(data['null_prediction'],data['noisy'],data['sigma'],diagnostic=True)
+                dump['uncond_predicted_latent']=data['null_prediction']
             views['uncond_pred_x0']=dump['uncond_predicted_latent']
         dump['uncond_prediction_status']='computed' if data['null_prediction'] is not None else 'not_selected'
         if data['reference_paths']:dump['reference_image_path']=next((item for item in data['reference_paths'] if item),None)
@@ -110,6 +123,10 @@ def paired_rollout(trainer,pair,steps):
             if callback is not None:trainer._moss_diagnostic_progress_started=True
             emit()
             levels=torch.linspace(float(pair['sigma'][0]),0,steps+1,device=device)
+            if float(pair['sigma'][0])==0:
+                trainer._check_stop_requested()
+                if report is not None:report(steps,steps)
+                return value.cpu()
             for index in range(steps):
                 trainer._check_stop_requested()
                 precision=torch.autocast(device_type=device.type,dtype=trainer.training_dtype,cache_enabled=False) if trainer.mixed_precision else nullcontext()
@@ -160,6 +177,7 @@ def run(trainer,current_step,rollout_sample=None,reference_image_path=None):
             solver='conditional_euler_from_training_exposure',steps=trainer._moss_diagnostic_steps,
             single_weights='training_forward_before_update',rollout_weights='diagnostic_time',preview_reference_used=False,cfg_null=False if pair['cfg_null'] is None else bool(pair['cfg_null'][0]),control_active=getattr(trainer,'controlnet',None) is not None,
             captions=pair['captions'],metrics=metrics)
+        if pair.get('prediction_target')=='sample':receipt['prediction_target']='sample'
         receipt['scheduled_due_step']=due
         (path/f'step_{current_step:06d}_diag.json').write_text(json.dumps(receipt,indent=2)+'\n',encoding='utf-8')
         trainer._moss_diagnostic_last_due=due

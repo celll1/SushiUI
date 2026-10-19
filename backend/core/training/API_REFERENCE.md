@@ -2476,3 +2476,21 @@ may initialize a new run. Actual codec restore, selected Full/LoRA/ReLoRA/Contro
 LyCORIS continuation, retired-R/refiner history and INT8 ConvRot artifact/CPU
 runtime are verified. Quality and other products remain bounded. See
 `docs/audits/MOSS_IMAGE_NATIVE_IO_TARGET_CHANNEL_2026_10.md`.
+
+
+MOSS clean-head conversion uses the existing
+`POST /api/v1/training/runs/{id}/native-io` job with
+`{"output_prediction":"sample","calibration_manifest":"<local plan.json>","ridge":0.01,"optimizer_state":"fresh"}`.
+The default output remains plain velocity IO. Clean sources must be calibrated
+target-channel velocity checkpoints without a velocity refiner; the result
+retains input/global corrections and Parent/U-Net topology. CLI equivalent:
+`tools/convert_moss_image_native_io.py <source> <new_dir> --output-prediction sample --calibration-manifest <plan.json> --ridge 0.01`.
+Use repo venv Python. Source checkpoints are not overwritten.
+
+For the result, training `prediction_target=auto|sample` requests direct clean
+predictions. Native velocity artifacts keep `auto|velocity`. Generation and
+training previews always feed physical velocity to native flow samplers. Clean
+training does not divide by sigma; sigma0 is valid. Fresh local refiners declare
+an x0 port. The new time projection shares `vae_swap_io_lr_factor` with the
+native readout. Fitting is approximate and does not establish image quality;
+see `docs/audits/MOSS_IMAGE_CLEAN_IO_2026_10.md`.

@@ -33,6 +33,8 @@ class MossImageArchHandler(ArchHandler):
         from api.param_defaults import TRAINING_DEFAULTS as defaults
         config=getattr(trainer,'config',{})
         value=recipe(config)
+        from core.models.components.target_channel_io import predicts_clean
+        if predicts_clean(trainer.transformer):value=dict(value or {},prediction_contract=dict(format='moss-clean-io-v1',training='sample',generation='eps_minus_x0',sigma_zero='clean_only'))
         from core.models.moss_image.optimizer_warmstart import ATTR as warmstart_attr
         warmstart=getattr(trainer.transformer,warmstart_attr,None)
         if warmstart is not None:value=dict(value or {},optimizer_warmstart=warmstart)
@@ -225,6 +227,9 @@ class MossImageArchHandler(ArchHandler):
     def __init__(self,trainer=None):
         super().__init__(trainer)
         if trainer is not None and hasattr(trainer,'wiring'):self.wiring=trainer.wiring
+        if trainer is not None:
+            from core.models.components.target_channel_io import predicts_clean
+            if predicts_clean(getattr(trainer,'transformer',None)):self.prediction_target='sample'
 
     def resolve_wiring(self,trainer):
         from core.models.components.latent_adapter import NormalizedImageVAE

@@ -8129,6 +8129,7 @@ export const stopTrainingRun = async (id: number): Promise<{ message: string; ru
 };
 
 export interface MossNativeIORequest {
+  output_prediction: "velocity" | "sample";
   optimizer_state: "fresh" | "shared";
   checkpoint: string | null;
   calibration_manifest: string | null;

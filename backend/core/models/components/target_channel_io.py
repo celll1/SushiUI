@@ -10,6 +10,23 @@ POLICY = 'target_channels_v1'
 OFFSETS = tuple((y, x) for y in range(-1, 2) for x in range(-1, 2) if (y, x) != (0, 0))
 
 
+def predicts_clean(model):
+    model=getattr(model,'module',model)
+    return getattr(getattr(model,'vae_latent_bridge',None),'declaration',{}).get('output_prediction')=='sample_v1'
+
+
+def velocity_from_clean(prediction,state,sigma,*,diagnostic=False):
+    if prediction.shape!=state.shape or state.ndim<1:
+        raise ValueError('Clean prediction and noisy state must share their shape')
+    fraction=torch.as_tensor(sigma,device=state.device,dtype=torch.float32)
+    if fraction.numel() not in (1,len(state)) or not torch.isfinite(fraction).all() or (fraction<0).any() or not diagnostic and (fraction==0).any():
+        raise ValueError('Clean-to-velocity inference requires finite positive scalar or per-image sigma')
+    fraction=fraction.reshape(-1,*([1]*(state.ndim-1)))
+    positive=fraction>0
+    result=(state.float()-prediction.float())/torch.where(positive,fraction,torch.ones_like(fraction))
+    return torch.where(positive,result,torch.zeros_like(result))
+
+
 def shifted(value, y, x):
     h, w = value.shape[-2:]
     return F.pad(value, (1, 1, 1, 1))[..., 1+y:1+y+h, 1+x:1+x+w]
@@ -39,6 +56,8 @@ class TargetChannelIO(nn.Module):
         self.input_bias = nn.Parameter(torch.zeros(d))
         self.output_halo = nn.Parameter(torch.zeros(8, p*p*c, d))
         self.output_bias = nn.Parameter(torch.zeros(c))
+        if declaration.get('output_prediction')=='sample_v1':
+            self.output_time=nn.Parameter(torch.zeros(p*p*c,d))
         if declaration.get('noise_policy') is not None:
             self.input_noise = nn.Parameter(torch.zeros(d, c, p+2, p+2))
             if not declaration.get('output_noise_disabled'):
@@ -127,7 +146,7 @@ class TargetChannelIO(nn.Module):
             halo = halo + fraction*delta.float()
         return halo.to(image.dtype).permute(0, 2, 3, 1)[:, None]
 
-    def readout(self, center, hidden, unpack, *, x_t, sigma, estimate=None, project=None):
+    def readout(self, center, hidden, unpack, *, x_t, sigma, estimate=None, project=None, return_clean=False):
         if not self.ready:
             raise RuntimeError('Target-channel projections require completed paired calibration')
         result = center.float()
@@ -135,6 +154,12 @@ class TargetChannelIO(nn.Module):
             pixels = project(weight) if project is not None else unpack(F.linear(hidden.to(weight), weight))
             result = result + shifted(pixels[:, :, 0].float(), y, x)[:, :, None]
         result = result - self.output_bias.float()[None, :, None, None, None]
+        if hasattr(self,'output_time'):
+            fraction=torch.as_tensor(sigma,device=result.device,dtype=torch.float32).reshape(-1,1,1,1,1)
+            pixels=project(self.output_time) if project is not None else unpack(F.linear(hidden.to(self.output_time),self.output_time))
+            result=result+fraction*pixels.float()
+            return result if return_clean else velocity_from_clean(result,x_t,sigma)
+        if return_clean:raise ValueError('Clean output requires a declared sample prediction head')
         if hasattr(self, 'output_noise'):
             noise = self.estimate(x_t[:, :, 0], sigma, estimate)
             with torch.autocast(device_type=noise.device.type,enabled=False):

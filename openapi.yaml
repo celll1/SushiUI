@@ -7445,6 +7445,10 @@ paths:
       summary: Convert a stopped MOSS Full checkpoint to plain native codec IO
       description: |
         Experimental approximate conversion in an isolated CPU venv subprocess.
+        output_prediction=sample fits an explicit clean prediction head from a
+        target-channel source, preserving input/global corrections and saved U-Net
+        topology. A manifest/ridge and fresh optimizer are required; detach any
+        velocity refiner first. Existing velocity behavior below remains the default.
         Requires a completed calibrated spatial or target-channel bridge on the native target
         grid. Source files and optimizer remain intact; the output starts a new run
         with fresh optimizer state by default. Explicit shared AdamW/Adafactor
@@ -7480,6 +7484,9 @@ paths:
               calibrated:
                 summary: Fit the selected legacy checkpoint using separate train/validation images
                 value: {checkpoint: run_step_001000.safetensors, calibration_manifest: '<PRIVATE_PATH>', ridge: 0.001, cpu_threads: 4}
+              clean_prediction:
+                summary: Fit an explicit clean head from a target-channel checkpoint without a velocity refiner
+                value: {checkpoint: run_step_001000.safetensors, output_prediction: sample, calibration_manifest: '<PRIVATE_PATH>', ridge: 0.001, cpu_threads: 4, optimizer_state: fresh}
       responses:
         '202':
           description: CPU worker queued
@@ -13099,6 +13106,11 @@ components:
       type: object
       additionalProperties: false
       properties:
+        output_prediction:
+          type: string
+          enum: [velocity, sample]
+          default: velocity
+          description: Velocity produces the existing approximate plain-IO model. Sample retains calibrated target-channel input corrections and fits a native clean head; requires a manifest, ridge and fresh optimizer state. Sample sources must have target-channel velocity IO and no attached velocity refiner. New clean models train directly on clean latents and convert to physical velocity for generation.
         checkpoint:
           type: string
           nullable: true
@@ -29417,7 +29429,7 @@ components:
         debug_latents:
           type: 'boolean'
           default: false
-          description: Save detached training snapshots. MOSS records native packed normalized BCHW latents, noise-minus-clean velocity and x0 = noisy - sigma*prediction after backward, with explicit native time and caption metadata.
+          description: Save detached training snapshots. MOSS records native packed normalized BCHW latents and native time. Velocity models record noise-minus-clean velocity and x0 = noisy - sigma*prediction; saved sample_v1 models record direct clean targets/predictions plus diagnostic velocity (undefined sigma0 reported as zero) after backward, with explicit native time and caption metadata.
         debug_latents_every:
           type: 'integer'
           minimum: 0
@@ -31000,7 +31012,7 @@ components:
           type: 'string'
           nullable: true
           default: null
-          description: Optional normalized-latent penalty selection. MOSS accepts null/none, snr, energy or both on native LoRA/Full/ReLoRA/Control, including inherited U-Net and swapped codecs. MOSS uses x0 = noisy - sigma*velocity and unpacks the outer 2x2 grid before per-channel statistics; finite nonnegative weights and valid modes are checked before component loading. No decoder is used. Other architectures retain their existing method restrictions.
+          description: Optional normalized-latent penalty selection. MOSS accepts null/none, snr, energy or both on native LoRA/Full/ReLoRA/Control, including inherited U-Net and swapped codecs. MOSS uses direct x0 for saved sample_v1 heads, otherwise x0 = noisy - sigma*velocity, and unpacks the outer 2x2 grid before per-channel statistics; finite nonnegative weights and valid modes are checked before component loading. No decoder is used. Other architectures retain their existing method restrictions.
           example: both
         snr_regularization_weight:
           type: 'number'
@@ -31133,6 +31145,7 @@ components:
         prediction_target:
           type: 'string'
           default: 'auto'
+          description: MOSS auto follows the saved head. Native velocity artifacts require auto/velocity; converted sample_v1 artifacts require auto/sample and train directly on clean latents. Generation converts clean predictions to physical velocity. The clean conversion option does not change existing model defaults.
         strict_validation:
           type: 'boolean'
           default: false

@@ -272,6 +272,7 @@ class Execution:
             prediction=self.trainer.transformer(_crop(states,region.input),times,text,mask,
                 control=self.control,control_images=None if images is None else _crop(images,region.input,stride),
                 control_strength=self.strength,partition=Coordinates(self.plan.full_height,self.plan.full_width,region.input),
+                **({} if not getattr(getattr(self.model,'vae_latent_bridge',None),'declaration',{}).get('output_prediction') else dict(return_clean_prediction=True)),
                 **({} if not has_global else dict(full_canvas=states)),
                 **({} if refined is None else dict(_partition_refiner_features=refined))).sample.float()
         feature=take_repa_tap(self.trainer) if self.repa else prediction.new_empty(0)

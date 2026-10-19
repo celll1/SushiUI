@@ -70,7 +70,7 @@ def make_spec(config, codec, profile, *, width=0, normalization_channels=None, s
     normalization = json.dumps({k: codec[k] for k in ("norm", "norm_pack", "config")}, sort_keys=True)
     grid = CodecGridSpec(channels, ("height", "width"), source, target,
         canonical_digest(contract), normalization, "target_native_image_scale_"+str(scale))
-    return RefinerSpec(grid, PredictionPort("eps_minus_x0",
+    return RefinerSpec(grid, PredictionPort("x0" if alignment is not None and alignment.get("output_prediction")=="sample_v1" else "eps_minus_x0",
         StepSpec(("sigma",), "t0_clean_physical_sigma")), profile,
         feature_tap(topology), config["dim"], (2, 2), width, 4, (3, 3),
         normalization_channels=normalization_channels, step_embedding_width=step_embedding_width)

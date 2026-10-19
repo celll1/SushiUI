@@ -9,7 +9,7 @@ from typing import Any, Dict, Optional
 
 CHECKPOINT_DOWNLOAD_DEFAULTS = {"variant": "training"}
 
-MOSS_NATIVE_IO_DEFAULTS = {"checkpoint": None, "calibration_manifest": None, "ridge": None, "cpu_threads": 1, "optimizer_state": "fresh"}
+MOSS_NATIVE_IO_DEFAULTS = {"output_prediction": "velocity", "checkpoint": None, "calibration_manifest": None, "ridge": None, "cpu_threads": 1, "optimizer_state": "fresh"}
 
 # Process-local training optimization, not a REST/config parameter.
 ENCODER_REUSE_DEFAULTS = {"max_bytes": 512 * 1024 * 1024, "max_entries": 4096}

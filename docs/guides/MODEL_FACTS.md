@@ -3971,3 +3971,11 @@ FP32 frozen codec state and source-derived metadata, and compares every shared
 non-VAE tensor byte before atomic publication. The CPU-only independent verifier
 CLI is `tools/verify_moss_image_decoder_pair.py`; source-bound adapter conversion
 remains pending. See [audit](../audits/MOSS_IMAGE_DECODER_PAIR_2026_10.md).
+
+### MOSS decoder-bound adapter generation transfer (2026-10-20)
+
+Explicit CPU REST/CLI conversion uses a verified decoder model pair and strict
+source/target adapter loads, preserves all adapter tensor bytes and rebinds
+codec/global/Parent/Qwen/materialization identities. This is generation weight
+transfer; optimizer/runtime/cache/companion migration and a monitor form remain
+pending. See [audit](../audits/MOSS_IMAGE_DECODER_ADAPTER_REBIND_2026_10.md).

@@ -331,3 +331,5 @@ and must not be referenced as current contracts.
 - [MOSS warmstart with a fresh local refiner](../audits/MOSS_IMAGE_WARMSTART_REFINER_2026_10.md): active/parked ownership, neutral first attach and later mode activation.
 
 - [MOSS decoder pair verification](../audits/MOSS_IMAGE_DECODER_PAIR_2026_10.md): independent codec/metadata proof, byte-exact shared readback and publication rollback.
+
+- [MOSS decoder-bound adapter transfer](../audits/MOSS_IMAGE_DECODER_ADAPTER_REBIND_2026_10.md): proven weights-only LoRA/Control conversion, codec/source fingerprint rebinding, REST/CLI and CPU acceptance.

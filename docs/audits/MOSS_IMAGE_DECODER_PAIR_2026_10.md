@@ -78,3 +78,10 @@ work, along with official-weight/GPU quality and browser acceptance.
 Main `31d89e2e4` adds Anima velocity Parent production-continuation evidence
 to the prior `b8ad56633` audit. It changes no shared implementation. The owner
 run is untouched; its Anima GPU results are not MOSS acceptance evidence.
+
+### Weights-only adapter follow-up (2026-10-20)
+
+Selected source-bound LoRA/Control generation transfers now use the explicit
+[adapter conversion](MOSS_IMAGE_DECODER_ADAPTER_REBIND_2026_10.md). This does not
+transfer optimizer/runtime state or ReLoRA companions, and does not relax the
+existing generation loaders.

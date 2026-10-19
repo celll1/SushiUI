@@ -65,6 +65,58 @@ tags:
     description: Developer-mode diagnostics (VRAM inspection)
 
 paths:
+  /models/moss-image/vae-decoder/rebind-adapter:
+    get:
+      tags: [models]
+      summary: Read the current CPU decoder adapter rebind job
+      responses:
+        '200':
+          description: Idle or current job with progress and verified output
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MossDecoderAdapterRebindJob' }
+    post:
+      tags: [models]
+      summary: Copy an adapter to a proven decoder-only MOSS target
+      description: |
+        Independently verifies the source/target decoder conversion pair before
+        rebinding codec and source identities. Adapter tensors are unchanged.
+        Validates source and target through strict architecture loaders and
+        publishes a new directory atomically. Optimizer, ReLoRA companions,
+        runtime state and conditioner caches are not migrated. Schedule-Free
+        adapters require their evaluation-x artifact. Existing files
+        are never overwritten. Unsupported or mismatched contracts fail the job.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MossDecoderAdapterRebindRequest' }
+            example:
+              source_path: '<MODEL_ROOT>/moss_full.safetensors'
+              target_path: '<MODEL_ROOT>/rebound/moss_image_decoder.safetensors'
+              adapter_path: '<OUTPUT_ROOT>/run/adapter.safetensors'
+              output_directory: '<OUTPUT_ROOT>/rebound_adapter'
+      responses:
+        '202':
+          description: Cancellable CPU job accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MossDecoderAdapterRebindJob' }
+        '409': { description: Another adapter rebind is active or destination exists }
+        '422': { description: Invalid local paths or request }
+  /models/moss-image/vae-decoder/rebind-adapter/{job_id}:
+    delete:
+      tags: [models]
+      summary: Cancel the matching decoder adapter conversion before publication
+      parameters:
+        - { name: job_id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Current matching job
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MossDecoderAdapterRebindJob' }
+        '409': { description: Job identity changed; refresh status }
   /models/moss-image/vae-decoder/rebind:
     get:
       tags: [models]
@@ -13280,6 +13332,30 @@ components:
       bearerFormat: JWT
 
   schemas:
+    MossDecoderAdapterRebindRequest:
+      type: object
+      additionalProperties: false
+      required: [source_path, target_path, adapter_path, output_directory]
+      properties:
+        source_path: { type: string, minLength: 1, description: Local MOSS Full safetensors file or sharded index }
+        target_path: { type: string, minLength: 1, description: Decoder-rebound MOSS Full file or shard index }
+        adapter_path: { type: string, minLength: 1, description: Local MOSS LoRA-family or Control safetensors artifact }
+        output_directory: { type: string, minLength: 1, description: New local directory; existing destinations are refused }
+    MossDecoderAdapterRebindJob:
+      type: object
+      required: [state]
+      properties:
+        state: { type: string, enum: [idle, queued, running, cancelling, completed, cancelled, failed] }
+        job_id: { type: string }
+        request:
+          allOf: [{ $ref: '#/components/schemas/MossDecoderAdapterRebindRequest' }]
+          description: Canonical paths of the observed global job; present for every non-idle job
+        phase: { type: string }
+        current: { type: integer }
+        total: { type: integer }
+        path: { type: string }
+        error: { type: string }
+        report: { type: object, additionalProperties: true }
     MossVaeDecoderRebindRequest:
       type: object
       additionalProperties: false

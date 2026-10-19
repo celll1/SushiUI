@@ -10302,3 +10302,20 @@ export const startMossDecoderRebind = async (request: MossDecoderRebindRequest):
   (await api.post("/models/moss-image/vae-decoder/rebind", request)).data;
 export const cancelMossDecoderRebind = async (id: string): Promise<MossDecoderRebindJob> =>
   (await api.delete(`/models/moss-image/vae-decoder/rebind/${encodeURIComponent(id)}`)).data;
+
+
+export interface MossDecoderAdapterRebindRequest {
+  source_path: string;
+  target_path: string;
+  adapter_path: string;
+  output_directory: string;
+}
+export type MossDecoderAdapterRebindJob = Omit<MossDecoderRebindJob, "request"> & {
+  request?: MossDecoderAdapterRebindRequest;
+};
+export const getMossDecoderAdapterRebindStatus = async (signal?: AbortSignal): Promise<MossDecoderAdapterRebindJob> =>
+  (await api.get("/models/moss-image/vae-decoder/rebind-adapter", { signal })).data;
+export const startMossDecoderAdapterRebind = async (request: MossDecoderAdapterRebindRequest): Promise<MossDecoderAdapterRebindJob> =>
+  (await api.post("/models/moss-image/vae-decoder/rebind-adapter", request)).data;
+export const cancelMossDecoderAdapterRebind = async (id: string): Promise<MossDecoderAdapterRebindJob> =>
+  (await api.delete(`/models/moss-image/vae-decoder/rebind-adapter/${encodeURIComponent(id)}`)).data;

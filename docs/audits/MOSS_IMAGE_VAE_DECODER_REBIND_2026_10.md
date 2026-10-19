@@ -97,3 +97,10 @@ source-derived metadata and every shared tensor byte before atomic publish.
 The [pair audit](MOSS_IMAGE_DECODER_PAIR_2026_10.md) records the independent CPU
 CLI and corruption/cancellation coverage. Old source-bound adapter migration
 remains pending.
+
+### Weights-only adapter follow-up (2026-10-20)
+
+Selected source-bound LoRA/Control generation transfers now use the explicit
+[adapter conversion](MOSS_IMAGE_DECODER_ADAPTER_REBIND_2026_10.md). This does not
+transfer optimizer/runtime state or ReLoRA companions, and does not relax the
+existing generation loaders.

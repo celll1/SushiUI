@@ -65,7 +65,7 @@ def null_rows(trainer,count,device,dtype):
     return value.to(device=device,dtype=dtype).expand(count,-1,-1),mask.to(device).expand(count,-1)
 
 
-def frozen_identity(trainer):
+def frozen_identity_members(trainer):
     import hashlib,json
     from pathlib import Path
     from .relora import file_digest
@@ -95,7 +95,12 @@ def frozen_identity(trainer):
                  'tokenizer.model','spiece.model','vocab.txt','vocab.json','merges.txt','chat_template.jinja'):
         file=root/name
         if file.is_file():members.append(('tokenizer',name,file_digest(file)))
-    return hashlib.sha256(json.dumps(members,sort_keys=True).encode()).hexdigest()
+    return members
+
+
+def frozen_identity(trainer):
+    import hashlib,json
+    return hashlib.sha256(json.dumps(frozen_identity_members(trainer),sort_keys=True).encode()).hexdigest()
 
 
 def bind_frozen_identity(trainer):

@@ -83,7 +83,7 @@ def _rotate(x, rope):
     return x * cos + torch.cat((-b, a), -1) * sin
 
 
-def _attention(q, k, v, rope, heads, *, backend=None, training=False, context=None, query_chunk_tokens=None):
+def _attention(q, k, v, rope, heads, *, backend=None, training=False, context=None, query_chunk_tokens=None, block_index=None):
     shape = (*q.shape[:2], heads, q.shape[-1] // heads)
     q = _rotate(q.reshape(shape), rope).transpose(1, 2)
     k = _rotate(k.reshape(shape), rope).transpose(1, 2)
@@ -91,6 +91,8 @@ def _attention(q, k, v, rope, heads, *, backend=None, training=False, context=No
     from core.attention import AttentionMode
     from core.models.moss_image.attention import full_kv_attention
     kwargs={} if context is None else dict(attn_mask=context.mask(q.transpose(1,2)))
+    if context is not None and hasattr(context,'style'):
+        q,k,v,kwargs['attn_mask']=context.style(block_index,q,k,v,kwargs['attn_mask'])
     output = full_kv_attention(q.to(v.dtype), k.to(v.dtype), v,query_chunk_tokens=query_chunk_tokens,
         backend=backend, mode=AttentionMode.TRAINING if training else AttentionMode.INFERENCE, **kwargs)
     output=output.transpose(1, 2).flatten(2)
@@ -155,7 +157,7 @@ class _Block(nn.Module):
         y = y.to(dtype)
         q = self.q_norm(self.proj['q'](y).unflatten(-1, (self.heads, -1))).flatten(2)
         k = self.k_norm(self.proj['k'](y).unflatten(-1, (self.heads, -1))).flatten(2)
-        x = x + self.proj['o'](_attention(q, k, self.proj['v'](y), rope, self.heads, backend=getattr(self, '_attention_backend', None), training=self.training, context=attention_context,query_chunk_tokens=getattr(self,'_attention_query_chunk_tokens',None))) * gate_a[:, None]
+        x = x + self.proj['o'](_attention(q, k, self.proj['v'](y), rope, self.heads, backend=getattr(self, '_attention_backend', None), training=self.training, context=attention_context,query_chunk_tokens=getattr(self,'_attention_query_chunk_tokens',None),block_index=getattr(self,'_joint_index',None))) * gate_a[:, None]
         y = self.norm2(x) * (1 + scale_f[:, None]) + shift_f[:, None]
         hidden, gate = self.proj['ffn_up_gate'](y.to(dtype)).chunk(2, -1)
         return x + self.proj['ffn_down'](_situ(hidden, gate)) * gate_f[:, None]
@@ -220,6 +222,7 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
         self.time_embedding = nn.Sequential(nn.Linear(freq_dim, dim), nn.SiLU(), nn.Linear(dim, dim))
         self.shared_block_modulation = nn.Linear(dim, 6 * dim)
         self.layers = nn.ModuleList([_Block(dim, ffn_dim, num_heads) for _ in range(num_layers)])
+        for index,layer in enumerate(self.layers):layer._joint_index=index
         self.gradient_checkpointing = False
         self.final_norm_video = _RMSNorm(dim)
         self.final_linear_video = nn.Linear(dim, latent_channels, bias=False)
@@ -362,6 +365,9 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
                 from core.models.moss_image.nag import prepare_joint
                 negative_text=negative[index:index+1,nag_mask[index].bool()]
                 x,rope,attention_context=prepare_joint(self,video,context,negative_text,height,width,nag['options'])
+            if not self.training:
+                from core.models.moss_image.style_transfer import attach
+                attention_context=attach(self,index,attention_context,x.shape[1]-height*width)
             layer_kwargs={} if attention_context is None else dict(attention_context=attention_context)
             def execute_joint():
                 value=x

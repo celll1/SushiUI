@@ -35,16 +35,21 @@ class MossImageMixin:
         from core.models.moss_image.runtime import sample_latents
         defaults=image_defaults_for_arch('moss_image')
         values={**defaults,**params}
-        if values.get('style_transfer') or values.get('style_transfers'):
-            raise ValidationError('MOSS Style Transfer K/V injection is not implemented')
         from core.models.moss_image.reference_guide import partition_entries,describe as describe_guide
-        try:control_records,control_configs,guide_configs=partition_entries(values.get('controlnets'),values.get('controlnet_images'))
+        try:control_records,control_configs,guide_configs=partition_entries(values.get('controlnets'),values.get('controlnet_images'),allow_styles=True)
         except ValueError as exc:raise ValidationError(str(exc)) from exc
         model=self.moss_image_components['transformer']
         from core.models.moss_image.attention import install_attention
         try:backend=install_attention(model,values['attention_type'],training=False)
         except ValueError as exc:raise ValidationError(str(exc)) from exc
         self.current_attention_type=backend
+        from core.models.moss_image.style_generation import normalize as normalize_styles,describe as describe_styles
+        try:
+            style_entries=normalize_styles(values.get('style_transfers') or ([values['style_transfer']] if values.get('style_transfer') else []),model,values.get('controlnets'))
+            if style_entries and backend!='native':raise ValueError('MOSS Style Transfer currently requires normal native attention')
+            if style_entries and values.get('style_combine_mode') not in (None,'stack','common_concept'):
+                raise ValueError('MOSS style combine mode must be stack or common_concept')
+        except (ValueError,TypeError,OverflowError) as exc:raise ValidationError(str(exc)) from exc
         options=normalize_options(values['moss_image_options'],depth=len(model.layers))
         from core.models.moss_image.inference_cache import normalize as normalize_caches
         try:cache_options=normalize_caches(values,depth=len(model.layers))
@@ -92,7 +97,7 @@ class MossImageMixin:
             vae_channels=pair.declaration['new_channels'],backbone_channels=model.config.latent_channels//4,
             packed_channels=model.config.latent_channels,vae_scale_factor=pair.declaration['new_scale'],
             dit_pixel_stride=pair.declaration['new_scale']*2)
-        params['moss_image_actual']=dict(reference_guides=[describe_guide(config) for config in guide_configs],options=options,sampler=values['sampler'],schedule_type=values['schedule_type'],steps=steps,cfg_scale=cfg,attention_backend_requested=values['attention_type'],
+        params['moss_image_actual']=dict(styles=describe_styles(style_entries),reference_guides=[describe_guide(config) for config in guide_configs],options=options,sampler=values['sampler'],schedule_type=values['schedule_type'],steps=steps,cfg_scale=cfg,attention_backend_requested=values['attention_type'],
             provenance=self.moss_image_components.get('provenance'),checkpoint_execution=execution_receipt(model),
             codec=codec.facts() if codec is not None else None,codec_layout=layout,batch_seeds=[seed+i for i in range(batch)],
             ancestral_seeds=[ancestral+i for i in range(batch)],sampling=dict(effective_steps=0,model_evaluations=0,guidance=guidance,guidance_trace=[],nag=dict(options=nag,native_sigma_end=native_cutoff(nag),paired_evaluations=0)))
@@ -183,6 +188,16 @@ class MossImageMixin:
                     channels=guide_channels,stride=guide_stride,device=device,cancel=cancel)
                 params['moss_image_actual']['reference_guides']=guide_metadata
                 vae.to('cpu')
+            styles=()
+            if style_entries:
+                from core.models.moss_image.style_generation import prepare_styles
+                from core.models.moss_image.vae_alignment import latent_geometry
+                style_channels,style_stride=latent_geometry(model)
+                if any(cfg.ref_k_strength or cfg.adain_strength for _,cfg in style_entries):vae.to(device)
+                styles,style_metadata=prepare_styles(vae,style_entries,width=width,height=height,batch=batch,seed=seed,
+                    channels=style_channels,stride=style_stride,device=device,cancel=cancel)
+                params['moss_image_actual']['styles']=style_metadata
+                vae.to('cpu')
             if init_image is not None:
                 cancel()
                 vae.to(device)
@@ -216,7 +231,7 @@ class MossImageMixin:
                 height=height,width=width,steps=steps,cfg=cfg,generator=generators,
                 uncond_skip_layers=options['uncond_skip_layers'],slg_layers=options['slg_layers'],
                 slg_scale=options['slg_scale'],slg_start=options['slg_start'],slg_stop=options['slg_stop'],
-                source=source,strength=strength,mask=mask,progress=progress,cancel_check=cancel,reference_guides=guides,
+                source=source,strength=strength,mask=mask,progress=progress,cancel_check=cancel,reference_guides=guides,styles=styles,style_combine_mode=values.get('style_combine_mode'),
                 before_step=before_step,conditioning_at_step=conditioning,**extra)
             finish_swap()
             model.to('cpu')

@@ -937,7 +937,7 @@ _add("minimax_music3", "unet_quantization",
 _ALL_ARCHS = ["sd15", "sdxl", "sensenova_sdxl_chimera"] + _DIT_ARCHS
 
 for _feature in FEATURE_PARAMS:
-    if _feature not in {"moss_image_options", "attention_type", "negative_prompt", "cpu_text_encoding", "vae_tiling", "lora", "controlnets", "block_swap", "block_swap_pinned_memory", "block_swap_ring_size", "cfg_schedule", "advanced_cfg", "nag", "spectrum", "fbcache"}:
+    if _feature not in {"moss_image_options", "attention_type", "negative_prompt", "cpu_text_encoding", "vae_tiling", "lora", "controlnets", "block_swap", "block_swap_pinned_memory", "block_swap_ring_size", "cfg_schedule", "advanced_cfg", "nag", "spectrum", "fbcache", "style_transfer"}:
         _add("moss_image", _feature, "MOSS native generation wiring for this feature is pending")
 for _arch in _ALL_ARCHS:
     if _arch != "moss_image":

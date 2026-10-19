@@ -14,7 +14,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
                    slg_layers, slg_scale, slg_start, slg_stop, source=None,
                    strength=None, mask=None, progress=None, cancel_check=None, before_step=None,conditioning_at_step=None,
                    control=None,control_images=None,control_strength=1.0,
-                   sampler=None,schedule_type=None,ancestral_generator=None,receipt=None,guidance=None,nag=None,nag_negative=None,nag_negative_mask=None,cache_params=None,reference_guides=None):
+                   sampler=None,schedule_type=None,ancestral_generator=None,receipt=None,guidance=None,nag=None,nag_negative=None,nag_negative_mask=None,cache_params=None,reference_guides=None,styles=None,style_combine_mode=None):
     from api.param_defaults import GENERATION_DEFAULTS as D
     from .inference_cache import normalize as normalize_caches,TrajectoryCache
     cache_options=normalize_caches(cache_params,depth=len(model.layers))
@@ -95,12 +95,18 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
     evaluations=0
     guide_revision=0
     caches=TrajectoryCache(model,len(times),cache_options)
+    styler=None
+    if styles:
+        from .style_generation import StyleExecutor
+        styler=StyleExecutor(model,styles,shape,device,style_combine_mode,cancel_check)
     if receipt is not None:
         names={'heun':'MOSS Heun','euler_a':'MOSS stochastic Euler','dpm2':'MOSS DPM2','dpm2_a':'MOSS DPM2 ancestral','ddim':'MOSS DDIM','ddpm':'MOSS DDPM'}
         receipt.update(sampler=sampler,solver=type(solver).__name__ if solver is not None else names.get(sampler,type(scheduler).__name__),
             schedule_type=schedule_type,effective_steps=len(times),start_index=start,sigmas=scheduler.sigmas.detach().cpu().tolist(),
             model_evaluations=0,guidance=guidance,guidance_trace=[])
         receipt.pop('dpm2',None)
+        receipt.pop('style_transfer',None)
+        if styler is not None:receipt['style_transfer']=styler.receipt
         receipt.pop('reference_guides',None)
         if guides:receipt['reference_guides']=dict(format='moss-reference-guide-v1',window='inclusive_local_0_1000',history_resets=0,steps=[])
         receipt.pop('vp_sampling',None);receipt.pop('pndm',None)
@@ -118,14 +124,19 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
         nonlocal evaluations
         nag_active=use_nag and float(sigma)>=cutoff
         nag_kwargs={} if not nag_active else dict(nag=dict(negative=nag_negative,mask=nag_negative_mask,options=pair_options(nag)))
-        def evaluate(role,skips,forward,paired=False):
+        def evaluate(role,skips,forward,paired=False,reference=None):
             nonlocal evaluations
-            value,actual=caches.predict((role,stage,tuple(skips),paired),sigma,forward)
-            evaluations+=int(actual)
+            captures=0
+            if styler is not None and reference is not None and styler.active(index,len(times)):
+                value,captures=styler.predict(forward,reference,index=index,total=len(times),sigma=sigma,role=role,stage=stage)
+                actual=True
+            else:value,actual=caches.predict((role,stage,tuple(skips),paired),sigma,forward)
+            evaluations+=int(actual)+captures
             if receipt is not None and actual:record_application(model,receipt.get('global_summary'),control,control_strength)
-            if receipt is not None and actual and paired:receipt['nag']['paired_evaluations']+=1
+            if receipt is not None and actual and paired:receipt['nag']['paired_evaluations']+=1+captures
             return value
-        conditional=evaluate('positive',(),lambda:model(latents,time,positive,positive_mask,**control_kwargs,**nag_kwargs).sample.float(),nag_active)
+        conditional=evaluate('positive',(),lambda:model(latents,time,positive,positive_mask,**control_kwargs,**nag_kwargs).sample.float(),nag_active,
+            reference=lambda state:model(state,time,positive,positive_mask,**nag_kwargs).sample.float())
         scales,ratios=scales_at(cfg,sigma,guidance,shape[0])
         adaptive=guidance['cfg_schedule_type']=='snr_based' and guidance['cfg_rescale_snr_alpha']>0
         null=None
@@ -139,7 +150,8 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
             weights=conditional.new_tensor(scales).reshape(-1,1,1,1)
             prediction=torch.where(weights==1,conditional,null+weights*(conditional-null))
         if slg_layers and slg_scale>0 and active:
-            skipped=evaluate('slg',slg_layers,lambda:model(latents,time,positive,positive_mask,skip_layers=slg_layers,**control_kwargs,**nag_kwargs).sample.float(),nag_active)
+            skipped=evaluate('slg',slg_layers,lambda:model(latents,time,positive,positive_mask,skip_layers=slg_layers,**control_kwargs,**nag_kwargs).sample.float(),nag_active,
+                reference=lambda state:model(state,time,positive,positive_mask,skip_layers=slg_layers,**nag_kwargs).sample.float())
             if all(value==1 for value in scales):prediction=skipped
             elif any(value==1 for value in scales):
                 prediction=torch.where(conditional.new_tensor(scales).reshape(-1,1,1,1)==1,skipped,prediction)
@@ -161,6 +173,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
                 positive,positive_mask=rows["positive"],rows["positive_mask"]
                 negative,negative_mask=rows.get("negative"),rows.get("negative_mask")
                 nag_negative,nag_negative_mask=rows.get("nag_negative"),rows.get("nag_negative_mask")
+            if styler is not None:revision=(revision,tuple(style.index for style in styler.active(index,len(times))))
             caches.step(index,revision if not guides else (revision,guide_revision))
             fraction=(start+index)/len(scheduler.timesteps)
             active=slg_start<=fraction<slg_stop
@@ -260,4 +273,6 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
                 progress(index+1,len(times),clean)
         cancel_check()
         return latents
-    finally:caches.close(receipt)
+    finally:
+        caches.close(receipt)
+        if styler is not None:styler.close()

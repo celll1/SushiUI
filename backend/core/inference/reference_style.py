@@ -94,7 +94,7 @@ class StyleTransferConfig:
     # pre-existing archs): frequency j occupies adjacent slots 2j/2j+1.
     # "rotate_half" (SenseNova's Qwen3Attention): frequency j occupies slots
     # j and j + axis_dim//2 within its axis chunk (GPT-NeoX style).
-    rope_layout: Literal["interleaved", "rotate_half"] = "interleaved"
+    rope_layout: Literal["interleaved", "rotate_half", "global_rotate_half"] = "interleaved"
 
     value_mode: str = "target_adain"  # "target_adain" | "ref_raw"
     value_adain_strength: float = 0.65
@@ -208,7 +208,7 @@ def frequency_scale_vector(
     beta: float,
     device: torch.device,
     dtype: torch.dtype,
-    rope_layout: Literal["interleaved", "rotate_half"] = "interleaved",
+    rope_layout: Literal["interleaved", "rotate_half", "global_rotate_half"] = "interleaved",
 ) -> torch.Tensor:
     """Per-head-dim scale curve, shape ``(head_dim,)``.
 
@@ -221,7 +221,8 @@ def frequency_scale_vector(
     slots ``2j``/``2j+1``; ``"rotate_half"`` (GPT-NeoX, e.g. SenseNova's
     ``Qwen3Attention``) pairs ``j`` with ``j + axis_dim//2``.
 
-    The rotate-half duplication must stay INSIDE the per-axis loop: pairing is
+    MOSS uses ``global_rotate_half`` to pair slots across the whole head.
+    Axis-local rotate-half duplication stays INSIDE the per-axis loop: pairing is
     local to each axis chunk, so a single cat over the whole head_dim would
     pair a t-axis frequency with an h-axis one.
 
@@ -229,8 +230,8 @@ def frequency_scale_vector(
     """
     if sum(axes_dims) != head_dim:
         raise ValueError(f"sum(axes_dims)={sum(axes_dims)} must equal head_dim={head_dim}")
-    if rope_layout not in ("interleaved", "rotate_half"):
-        raise ValueError(f"Unknown rope_layout: {rope_layout!r} (expected 'interleaved' or 'rotate_half')")
+    if rope_layout not in ("interleaved", "rotate_half", "global_rotate_half"):
+        raise ValueError(f"Unknown rope_layout: {rope_layout!r} (expected 'interleaved', 'rotate_half' or 'global_rotate_half')")
 
     curves = []
     for dim in axes_dims:
@@ -239,9 +240,11 @@ def frequency_scale_vector(
             continue
         x = torch.linspace(0.0, 1.0, half, device=device, dtype=torch.float32)
         curve = high_scale + (low_scale - high_scale) * x.pow(beta)
-        curve = curve.repeat_interleave(2) if rope_layout == "interleaved" else torch.cat([curve, curve])
+        if rope_layout == "interleaved": curve = curve.repeat_interleave(2)
+        elif rope_layout == "rotate_half": curve = torch.cat([curve, curve])
         curves.append(curve)
     vec = torch.cat(curves, dim=0)
+    if rope_layout == "global_rotate_half": vec = torch.cat([vec, vec])
     if vec.shape[0] != head_dim:
         # Odd per-axis dim (shouldn't happen for Krea2/Flux-style RoPE, but guard
         # rather than silently mis-shape).

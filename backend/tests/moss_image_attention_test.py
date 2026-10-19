@@ -50,7 +50,7 @@ def test_training_handler_installs_all_blocks_and_validates_before_load():
     from core.training.ops.moss_image_ops import setup_attention_backend
     from core.models.moss_image.training_options import preflight_training
     model=native.MOSSImageTransformer(**CONFIG)
-    setup_attention_backend(SimpleNamespace(transformer=model,attention_backend='flash'))
+    setup_attention_backend(SimpleNamespace(transformer=model,attention_backend='flash',config={}))
     modules=[item for item in model.modules() if isinstance(item,(native._Block,native._TextBlock))]
     assert len(modules)==len(model.layers)+2 and all(item._attention_backend=='flash' for item in modules)
     for backend in ('flash','tq','auto','sdpa','normal','native','none'):

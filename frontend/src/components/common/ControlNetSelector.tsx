@@ -1127,7 +1127,8 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
         {mossNativeConditioning && <p className="text-xs text-amber-300">
           MOSS Reference Guide blends RGB reference latents after each step. The
           range applies to the remaining trajectory; protected pixels stay fixed.
-          Style Transfer and learned reference-image tokens are unavailable.
+          Style Transfer uses normal attention and bypasses active positive caches.
+          Learned reference-image tokens are unavailable.
         </p>}
         {mingNativeConditioning && <p className="text-xs text-amber-300">
           Ming Reference Guide blends native RGBA target latents. Style Transfer
@@ -1156,7 +1157,7 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
           </Button>
           <Button
             onClick={addStyleTransfer}
-            disabled={disabled || mossNativeConditioning || !generationDefaults?.style_transfer}
+            disabled={disabled || !generationDefaults?.style_transfer}
             variant="secondary"
             className="flex-1"
           >

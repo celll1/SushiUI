@@ -30,14 +30,19 @@ def _flag(entry,key,fallback=False):
     return value
 
 
-def partition_entries(configs,records):
+def partition_entries(configs,records,*,allow_styles=False):
     configs=[] if configs is None else configs;records=[] if records is None else records
     if not isinstance(configs,(list,tuple)) or not isinstance(records,(list,tuple)):
         raise ValueError('MOSS conditioning requires ordered entry lists')
     if any(not isinstance(entry,dict) for entry in (*configs,*records)):
         raise ValueError('MOSS conditioning entries must be objects')
-    if any(_flag(entry,'is_style_transfer') for entry in (*configs,*records)):
-        raise ValueError('MOSS Style Transfer K/V injection is not implemented')
+    if any(_flag(entry,'is_style_transfer') for entry in records):
+        raise ValueError('MOSS Style Transfer requires separately decoded style entries')
+    if any(_flag(entry,'is_style_transfer') for entry in configs):
+        if not allow_styles:raise ValueError('MOSS Style Transfer requires separate style resolution')
+        if any(_flag(entry,'is_reference_guide') and _flag(entry,'is_style_transfer') for entry in configs):
+            raise ValueError('MOSS entries cannot be both Reference Guide and Style Transfer')
+        configs=[entry for entry in configs if not _flag(entry,'is_style_transfer')]
     if configs and len(configs)!=len(records):
         raise ValueError('Every MOSS Control or Reference Guide entry requires a decoded condition image')
     controls=[];control_configs=[];guides=[]
@@ -73,13 +78,13 @@ class PreparedGuide:
     seeds:tuple
 
 
-def noise_seed(seed,index):
-    value=int.from_bytes(hashlib.sha256(f'moss-reference-guide-v1:{seed}:{index}'.encode()).digest()[:8],'big')%(2**63)
+def noise_seed(seed,index,*,domain='moss-reference-guide-v1'):
+    value=int.from_bytes(hashlib.sha256(f'{domain}:{seed}:{index}'.encode()).digest()[:8],'big')%(2**63)
     return value if value!=seed else (value+1)%(2**63)
 
 
 @torch.no_grad()
-def prepare(vae,configs,*,width,height,batch,seed,channels,stride,device,cancel):
+def prepare(vae,configs,*,width,height,batch,seed,channels,stride,device,cancel,noise_domain='moss-reference-guide-v1'):
     from .conditioning import encode_images
     prepared=[];metadata=[]
     for config in configs:
@@ -90,7 +95,7 @@ def prepare(vae,configs,*,width,height,batch,seed,channels,stride,device,cancel)
         clean=encode_images(vae,pixels,sample=False).float()
         if tuple(clean.shape)!=(1,channels,height//stride,width//stride) or not torch.isfinite(clean).all():
             raise ValueError('MOSS Reference Guide codec does not match the packed target geometry')
-        seeds=tuple(noise_seed(seed+i,config.index) for i in range(batch))
+        seeds=tuple(noise_seed(seed+i,config.index,domain=noise_domain) for i in range(batch))
         noise=torch.cat([torch.randn(clean.shape,generator=torch.Generator('cpu').manual_seed(value),dtype=torch.float32) for value in seeds]).to(device)
         record.update(prepared=True,latent_shape=[batch,*clean.shape[1:]],noise_seeds=list(seeds),
             clean_sha256=hashlib.sha256(clean.detach().cpu().contiguous().numpy().tobytes()).hexdigest(),fit='rgb_lanczos_stretch',posterior='mode')

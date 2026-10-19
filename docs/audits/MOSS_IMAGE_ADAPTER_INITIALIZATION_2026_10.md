@@ -110,6 +110,10 @@ or scheduler algorithm is changed.
 
 ## Remaining scope
 
+Follow-up: [inherited materialization](MOSS_IMAGE_MATERIALIZED_LORA_2026_10.md)
+adds explicit ordinary FP32 LoRA support for the materialized ReLoRA case
+refused at this audit revision.
+
 This continues the new initialized run; it does not migrate the original source
 optimizer/runtime, caches or ReLoRA companion. Other precision, FP8,
 Schedule-Free numerical, offload and topology cross-products remain unaccepted.

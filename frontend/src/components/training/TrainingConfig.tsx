@@ -1049,7 +1049,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       adapter_lr: (trainingMethod === "lora" || trainingMethod === "full_finetune" || (isMossImageModel && trainingMethod === "relora")) &&
         (isQwenImage21Model || isAnimaModel(baseModelPath) || isMingImageModel || isMossImageModel) ? params.adapter_lr : null,
       qwen_convrot_training_forward: params.qwen_convrot_training_forward,
-      full_finetune_dequantize_int8_base: ((isQwenImage21Model || isMingImageModel || isMossImageModel) && trainingMethod === "full_finetune" || isMossImageModel && trainingMethod === "relora")
+      full_finetune_dequantize_int8_base: ((isQwenImage21Model || isMingImageModel || isMossImageModel) && trainingMethod === "full_finetune" || isMossImageModel && (trainingMethod === "relora" || trainingMethod === "lora"))
         ? params.full_finetune_dequantize_int8_base : undefined,
       training_export_format: (isQwenImage21Model || isMingImageModel || isMossImageModel) && trainingMethod === "full_finetune"
         ? params.training_export_format : undefined,
@@ -4913,7 +4913,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               </div>
             )}
 
-            {((isQwenImage21Model || isMingImageModel || isMossImageModel) && trainingMethod === "full_finetune" || isMossImageModel && trainingMethod === "relora") && (
+            {((isQwenImage21Model || isMingImageModel || isMossImageModel) && trainingMethod === "full_finetune" || isMossImageModel && (trainingMethod === "relora" || trainingMethod === "lora")) && (
               <label className="mb-3 flex items-start gap-2 text-xs text-gray-300">
                 <input
                   type="checkbox"
@@ -4921,7 +4921,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   onChange={(e) => updateParam("full_finetune_dequantize_int8_base", e.target.checked)}
                   className="mt-0.5 h-4 w-4"
                 />
-                <span>Allow explicit quantized-base dequantization for Full or MOSS ReLoRA training. Ming supports INT8, E4M3 fallback and ConvRot in the DiT and trainable conditioner path; Qwen and MOSS support ConvRot. MOSS Full DiT/caption materialization follows component ownership; frozen targets stay packed. MOSS ReLoRA expands owned targets to FP32. Starting weights retain quantization loss; memory use increases.</span>
+                <span>Allow explicit quantized-base dequantization for Full or MOSS ReLoRA/inherited LoRA training. Ming supports INT8, E4M3 fallback and ConvRot in the DiT and trainable conditioner path; Qwen and MOSS support ConvRot. MOSS Full DiT/caption materialization follows component ownership; frozen targets stay packed. MOSS ReLoRA expands owned targets to FP32. Ordinary MOSS LoRA can inherit the same saved declaration from an initializer or resume; it requires FP32 base/training/LoRA and mixed precision off. Starting weights retain quantization loss; memory use increases.</span>
               </label>
             )}
 

@@ -29985,7 +29985,13 @@ components:
             materialization requirements. MOSS ReLoRA
             also accepts this opt-in, materializing only owned DiT/caption/Qwen
             ConvRot targets to FP32 before adapter installation. Frozen unowned
-            targets retain packed storage; memory usage increases. Other methods
+            targets retain packed storage; memory usage increases. MOSS ordinary
+            LoRA may use the same opt-in to inherit an initializer or resume
+            checkpoint with a saved owned-convrot-fp32-v1 declaration. It requires
+            FP32 base/training/LoRA, mixed_precision=false, matching ownership
+            and the original frozen-source identity. The declaration persists
+            through training saves and generation; no ReLoRA history is imported.
+            Other methods
             and architectures retain their existing restrictions.
         training_export_format:
           type: string

@@ -910,3 +910,38 @@ test('MOSS weights-only adapter initialization preserves edits and method-gated 
   assert.equal(render(false,'lora'),false);
   assert.match(form,/moss_adapter_initialization_path: isMossImageModel && \(trainingMethod === "lora" \|\| trainingMethod === "relora"\)/);
 });
+
+
+test('MOSS ordinary LoRA can explicitly inherit saved FP32 materialization without widening other architectures', () => {
+  const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
+  const parsed=ts.createSourceFile('TrainingConfig.tsx',form,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
+  const candidates=[];let request;
+  function walk(node) {
+    if(ts.isJsxExpression(node)&&node.expression&&node.getText(parsed).includes('Allow explicit quantized-base dequantization')) candidates.push(node.expression.getText(parsed));
+    if(ts.isPropertyAssignment(node)&&node.name.getText(parsed)==='full_finetune_dequantize_int8_base')request=node.initializer.getText(parsed);
+    ts.forEachChild(node,walk);
+  }
+  walk(parsed);candidates.sort((a,b)=>a.length-b.length);assert.ok(candidates.length&&request);
+  const source=`export function Field({isQwenImage21Model,isMingImageModel,isMossImageModel,trainingMethod,params,DEFAULT_PARAMS,updateParam}:any){return (${candidates[0]});}
+export function Request({isQwenImage21Model,isMingImageModel,isMossImageModel,trainingMethod,params}:any){return (${request});}`;
+  const built=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2021,jsx:ts.JsxEmit.ReactJSX},reportDiagnostics:true});
+  assert.equal((built.diagnostics||[]).filter(x=>x.category===ts.DiagnosticCategory.Error).length,0);
+  const mod={exports:{}};
+  vm.runInNewContext(built.outputText,{exports:mod.exports,module:mod,require:name=>{assert.equal(name,'react/jsx-runtime');return {jsx:(type,props)=>({type,props}),jsxs:(type,props)=>({type,props})};}});
+  const nodes=(node,out=[])=>{if(!node||typeof node!=='object')return out;if(Array.isArray(node)){node.forEach(x=>nodes(x,out));return out;}out.push(node);nodes(node.props?.children,out);return out;};
+  const changes=[];
+  for(const method of ['lora','relora','full_finetune']) {
+    const context={isMossImageModel:true,trainingMethod:method,params:{full_finetune_dequantize_int8_base:true},DEFAULT_PARAMS:{full_finetune_dequantize_int8_base:false},updateParam:(...args)=>changes.push(args)};
+    const input=nodes(mod.exports.Field(context)).find(x=>x.type==='input');
+    assert.equal(input.props.checked,true);input.props.onChange({target:{checked:false}});
+    assert.equal(mod.exports.Request(context),true);
+  }
+  assert.deepEqual(changes,Array(3).fill(['full_finetune_dequantize_int8_base',false]));
+  for(const selected of [{isQwenImage21Model:true},{isMingImageModel:true},{}]) {
+    const arch={isQwenImage21Model:false,isMingImageModel:false,isMossImageModel:false,...selected};
+    assert.equal(mod.exports.Field({...arch,trainingMethod:'lora'}),false);
+    assert.equal(mod.exports.Request({...arch,trainingMethod:'lora',params:{full_finetune_dequantize_int8_base:true}}),undefined);
+  }
+  for(const method of ['controlnet','vae_decoder'])assert.equal(mod.exports.Request({isMossImageModel:true,trainingMethod:method,params:{full_finetune_dequantize_int8_base:true}}),undefined);
+  assert.match(form,/initializer or resume; it requires FP32/);
+});

@@ -65,21 +65,12 @@ def prepare_file(file):
         raise AdapterIncompatible('MOSS adapter declares another model architecture')
     if file.metadata.get('moss_lora_layout','paths-v1') not in ('paths-v1','paths-v2'):
         raise AdapterIncompatible('Unsupported MOSS adapter target layout')
-    import json
-    marker=file.metadata.get('moss_relora_materialization')
-    if marker:
-        try:
-            record=json.loads(marker)
-            if set(record)!={'format','source_sha256','targets','execution_targets'} or record['format']!='owned-convrot-fp32-v1':raise ValueError()
-            names=record['targets'];identity=record['source_sha256']
-            if not isinstance(names,list) or any(not isinstance(name,str) for name in names) or len(set(names))!=len(names):raise ValueError()
-            if not set(names)<=set(declared_paths(file.tensors)):raise ValueError()
-            execution=record['execution_targets']
-            if not isinstance(execution,list) or not execution or any(not isinstance(name,str) or not name.startswith(('layers.','text_embedder.','text_encoder.language_model.layers.')) for name in execution):raise ValueError()
-            if len(set(execution))!=len(execution) or not set(names)<=set(execution):raise ValueError()
-            if not isinstance(identity,str) or len(identity)!=64 or any(char not in '0123456789abcdef' for char in identity):raise ValueError()
-            if file.metadata.get('moss_relora_export')!='cumulative_fp32_v1':raise ValueError()
-        except (ValueError,TypeError,KeyError):raise AdapterIncompatible('Invalid MOSS ReLoRA materialization declaration')
+    from .relora_materialization import read_record as materialization_record
+    try:record=materialization_record(file.metadata)
+    except ValueError as exc:raise AdapterIncompatible(str(exc)) from exc
+    marker=record is not None
+    if marker and not set(record['targets'])<=set(declared_paths(file.tensors)):
+        raise AdapterIncompatible('Invalid MOSS ReLoRA materialization declaration')
     from .partition_global import read_payload,NAME as GLOBAL_NAME
     global_payload=read_payload(file.metadata,file.tensors)
     groups=normalise_lora_state_dict(file.tensors)

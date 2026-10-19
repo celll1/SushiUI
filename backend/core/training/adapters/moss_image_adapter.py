@@ -81,7 +81,10 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
         from core.models.moss_image.schedule_free_export import metadata as sf_metadata
         from core.models.moss_image.native_io_adapters import metadata as native_adapter_metadata
         from core.models.moss_image.adapter_initialization import metadata as initialization_metadata
-        return {**initialization_metadata(self),**native_adapter_metadata(self.trainer.transformer,dit=dit),**sf_metadata(self.trainer),**fp8_metadata(self.trainer),**convrot_metadata(self.trainer),**(model_topology_metadata(self.trainer.transformer) if dit else {}),RETIRED:json.dumps(retired(self.trainer.transformer) if dit else []),
+        material=getattr(self.trainer,'_moss_relora_materialization',None)
+        material_metadata={} if material is None else dict(moss_relora_materialization=json.dumps(material,sort_keys=True),
+            moss_relora_export='cumulative_fp32_v1',moss_relora_merges='0')
+        return {**material_metadata,**initialization_metadata(self),**native_adapter_metadata(self.trainer.transformer,dit=dit),**sf_metadata(self.trainer),**fp8_metadata(self.trainer),**convrot_metadata(self.trainer),**(model_topology_metadata(self.trainer.transformer) if dit else {}),RETIRED:json.dumps(retired(self.trainer.transformer) if dit else []),
                 'moss_parent_lora_base_sha256':getattr(self.trainer,'_moss_parent_lora_base_digest',''),
                 'model_type':'moss_image','moss_dit_lora':str(dit).lower(),**global_metadata,
                 **({'moss_text_base_sha256':self.trainer._moss_text_base_sha256,
@@ -90,8 +93,7 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
                 'format':'pt','lora_rank':str(self.lora_rank*(len(self.trainer._moss_relora_history)+1) if hasattr(self.trainer,'_moss_relora_history') else self.lora_rank),
                 'lora_alpha':str(self.lora_rank*(len(self.trainer._moss_relora_history)+1) if getattr(self.trainer,'_moss_relora_history',None) else self.lora_alpha),
                 **({'moss_relora_merges':str(len(self.trainer._moss_relora_history)),
-                    'moss_relora_export':'cumulative_fp32_v1',
-                    **({'moss_relora_materialization':json.dumps(self.trainer._moss_relora_materialization,sort_keys=True)} if getattr(self.trainer,'_moss_relora_materialization',None) else {})} if hasattr(self.trainer,'_moss_relora_history') else {})}
+                    'moss_relora_export':'cumulative_fp32_v1'} if hasattr(self.trainer,'_moss_relora_history') else {})}
 
     def export_state_dict(self,lora_layers):
         if getattr(self.trainer,'_moss_relora_failed',False):raise ValueError('Cannot export an incomplete MOSS ReLoRA merge')

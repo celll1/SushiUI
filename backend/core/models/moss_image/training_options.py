@@ -325,8 +325,12 @@ def preflight_training(config,*,method):
                 native_codec_declaration(alignment)
                 from core.models.components.latent_adapter import uses_exposure_noise
                 if uses_exposure_noise(alignment):raise ValueError('MOSS partitions require estimated-noise codec alignment')
-    if config.get('full_finetune_dequantize_int8_base') and method not in ('full_finetune','relora'):
-        raise ValueError('MOSS INT8 materialization requires Full or ReLoRA training')
+    if config.get('full_finetune_dequantize_int8_base'):
+        if method not in ('full_finetune','relora','lora'):
+            raise ValueError('MOSS INT8 materialization requires Full, ReLoRA or inherited LoRA training')
+        if method=='lora' and (any(config.get(key,D[key])!='fp32' for key in ('weight_dtype','training_dtype','lora_dtype'))
+                or config.get('mixed_precision',D['mixed_precision'])):
+            raise ValueError('MOSS inherited LoRA materialization requires FP32 base/training/LoRA and mixed_precision=false')
     if method!='controlnet' and not config.get('train_unet',D['train_unet']) and config.get('train_adapter') is not True and not config.get('train_text_encoder',D['train_text_encoder']):
         raise ValueError('MOSS training requires DiT, caption bridge or Qwen LoRA ownership')
     choice=config.get('train_adapter')

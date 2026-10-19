@@ -3,6 +3,55 @@ import torch
 from torch import nn
 
 
+def read_record(metadata):
+    import json
+    raw=metadata.get('moss_relora_materialization')
+    if raw is None:return None
+    try:
+        record=json.loads(raw)
+        if (not isinstance(record,dict) or set(record)!={'format','source_sha256','targets','execution_targets'}
+                or record['format']!='owned-convrot-fp32-v1'
+                or metadata.get('moss_relora_export')!='cumulative_fp32_v1'):
+            raise ValueError()
+        names=record['targets'];execution=record['execution_targets'];identity=record['source_sha256']
+        if not isinstance(names,list) or any(not isinstance(name,str) for name in names) or len(set(names))!=len(names):raise ValueError()
+        if (not isinstance(execution,list) or not execution
+                or any(not isinstance(name,str) or not name.startswith(('layers.','text_embedder.','text_encoder.language_model.layers.')) for name in execution)
+                or len(set(execution))!=len(execution) or not set(names)<=set(execution)):
+            raise ValueError()
+        if not isinstance(identity,str) or len(identity)!=64 or any(char not in '0123456789abcdef' for char in identity):raise ValueError()
+    except (ValueError,TypeError,KeyError) as exc:
+        raise ValueError('Invalid MOSS ReLoRA materialization declaration') from exc
+    return record
+
+
+def prepare_lora(trainer,path):
+    """Rebuild declared FP32 bases before ordinary LoRA wraps their Linear slots."""
+    if hasattr(trainer,'relora_merge_every'):return
+    from api.param_defaults import TRAINING_DEFAULTS as D
+    from safetensors import safe_open
+    metadata={}
+    if path:
+        with safe_open(str(path),framework='pt',device='cpu') as handle:metadata=handle.metadata() or {}
+    record=read_record(metadata)
+    optin=trainer.config.get('full_finetune_dequantize_int8_base',D['full_finetune_dequantize_int8_base'])
+    if record is None:
+        if optin:raise ValueError('MOSS LoRA materialization requires an initializer or resume with a saved declaration')
+        return
+    if metadata.get('model_type')!='moss_image':raise ValueError('MOSS inherited materialization requires a MOSS artifact')
+    if not optin:raise ValueError('MOSS LoRA inherited ConvRot requires explicit floating materialization')
+    if (not trainer.adapter.adapter_spec.is_ordinary_lora or trainer.weight_dtype!=torch.float32
+            or trainer.training_dtype!=torch.float32 or trainer.lora_dtype!=torch.float32 or trainer.mixed_precision):
+        raise ValueError('MOSS inherited materialization requires ordinary FP32 LoRA and mixed_precision=false')
+    from .text_adapters import bind_frozen_identity
+    if record['source_sha256']!=bind_frozen_identity(trainer):
+        raise ValueError('MOSS inherited materialization frozen-source identity differs')
+    converted=materialize_owned(trainer)
+    if converted!=record:raise ValueError('MOSS inherited materialization ownership/execution differs')
+    trainer._moss_relora_materialization=converted
+
+
+
 def materialize_owned(trainer):
     from api.param_defaults import TRAINING_DEFAULTS as D
     config=getattr(trainer,'config',{})

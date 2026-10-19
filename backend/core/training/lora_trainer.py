@@ -154,6 +154,9 @@ class LoRATrainer(BaseTrainer):
                 from core.models.moss_image.topology_adapter import prepare_resume
                 prepare_hybrid_resume(self,initialization)
                 prepare_resume(self,initialization,initializing=True)
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.relora_materialization import prepare_lora
+            prepare_lora(self,getattr(self,'_resolved_resume_adapter_path',None) or initialization)
         self._apply_lora()
         if getattr(self,'is_moss_image',False):
             from core.models.moss_image.convrot_training import configure_training

@@ -319,6 +319,8 @@ class LoRATrainer(BaseTrainer):
                 step = int(metadata['step'])
 
         if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.schedule_free_export import refuse_resume
+            refuse_resume(metadata)
             from core.models.moss_image.convrot_training import validate_resume
             validate_resume(self,metadata)
             from core.models.moss_image.fp8_base import validate_resume as validate_fp8_resume

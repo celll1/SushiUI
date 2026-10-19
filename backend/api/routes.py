@@ -1,4 +1,4 @@
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Depends, UploadFile, File, Form, Request, Body
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Depends, UploadFile, File, Form, Request, Body, Query
 from fastapi.responses import Response, StreamingResponse, FileResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import func, or_
@@ -49,7 +49,7 @@ from api.training_media import PreviewSize
 from core.datasets.previews import DatasetPreviewSize
 from auth import create_access_token, verify_credentials, require_auth
 from api.param_defaults import (
-    CONTROLNET_ITEM_DEFAULTS,
+    CONTROLNET_ITEM_DEFAULTS, CHECKPOINT_DOWNLOAD_DEFAULTS,
     GENERATION_DEFAULTS, IMG2TXT_DEFAULTS, TXT2IMG_DEFAULTS, IMG2IMG_DEFAULTS, INPAINT_DEFAULTS,
     OUTPAINT_DEFAULTS, OUTPAINT_VIDEO_DEFAULTS, INPAINT_VIDEO_DEFAULTS,
     UPSCALE_DEFAULTS, TXT2VID_DEFAULTS, IMG2VID_DEFAULTS, REF2VID_DEFAULTS,
@@ -18518,7 +18518,9 @@ async def get_training_checkpoints(run_id: int, db: Session = Depends(get_traini
         checkpoints = []
         for ckpt in rows:
             from pathlib import Path
+            from core.models.moss_image.schedule_free_export import published
             checkpoints.append({
+                "evaluation": published(Path(ckpt.file_path)),
                 "step": ckpt.step,
                 "epoch": ckpt.epoch,
                 "filename": Path(ckpt.file_path).name,
@@ -18533,7 +18535,8 @@ async def get_training_checkpoints(run_id: int, db: Session = Depends(get_traini
     return {"checkpoints": checkpoints}
 
 @router.get("/training/runs/{run_id}/checkpoints/{checkpoint_filename}")
-async def download_checkpoint(run_id: int, checkpoint_filename: str, db: Session = Depends(get_training_db)):
+async def download_checkpoint(run_id: int, checkpoint_filename: str, db: Session = Depends(get_training_db),
+        variant: Literal['training','evaluation'] = Query(CHECKPOINT_DOWNLOAD_DEFAULTS['variant'])):
     """Download a specific checkpoint file"""
     from pathlib import Path
     from fastapi.responses import FileResponse
@@ -18557,13 +18560,19 @@ async def download_checkpoint(run_id: int, checkpoint_filename: str, db: Session
     try:
         checkpoint_path = checkpoint_path.resolve()
         output_dir = output_dir.resolve()
-        if not str(checkpoint_path).startswith(str(output_dir)):
+        if not checkpoint_path.is_relative_to(output_dir):
             raise HTTPException(status_code=403, detail="Access denied")
     except Exception as e:
         raise HTTPException(status_code=403, detail="Invalid checkpoint path")
 
     if not checkpoint_path.exists():
         raise HTTPException(status_code=404, detail="Checkpoint file not found")
+
+    if variant=='evaluation':
+        from core.models.moss_image.schedule_free_export import published
+        artifact=published(checkpoint_path)
+        if artifact is None:raise HTTPException(status_code=404, detail='Evaluation checkpoint not found')
+        checkpoint_path=Path(artifact['path'])
 
     if checkpoint_path.is_dir():
         # Directory checkpoint: serve a zip so the frontend needs no special

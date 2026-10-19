@@ -61,6 +61,11 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
         return self.component_param_groups(lora_layers,{LORA_COMPONENT_UNET:dit_lr,LORA_COMPONENT_ADAPTER:bridge_lr,
             LORA_COMPONENT_TEXT_ENCODER:lambda:resolve_component_lr(self.trainer,'text_encoder_lr',label='MOSS Qwen')})
 
+    def save_checkpoint(self,lora_layers,step,epoch,output_path):
+        from core.models.moss_image.schedule_free_export import save
+        writer=super().save_checkpoint
+        return save(self.trainer,output_path,lambda path:writer(lora_layers,step,epoch,path))
+
     def checkpoint_metadata(self,lora_layers,step,epoch):
         import json
         from core.models.moss_image.residual_unet import model_topology_metadata
@@ -73,7 +78,8 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
         dit=any(self.lora_components.get(name) in (LORA_COMPONENT_UNET,LORA_COMPONENT_ADAPTER) for name in lora_layers)
         from core.models.moss_image.convrot_training import checkpoint_metadata as convrot_metadata
         from core.models.moss_image.fp8_base import metadata as fp8_metadata
-        return {**fp8_metadata(self.trainer),**convrot_metadata(self.trainer),**(model_topology_metadata(self.trainer.transformer) if dit else {}),RETIRED:json.dumps(retired(self.trainer.transformer) if dit else []),
+        from core.models.moss_image.schedule_free_export import metadata as sf_metadata
+        return {**sf_metadata(self.trainer),**fp8_metadata(self.trainer),**convrot_metadata(self.trainer),**(model_topology_metadata(self.trainer.transformer) if dit else {}),RETIRED:json.dumps(retired(self.trainer.transformer) if dit else []),
                 'moss_parent_lora_base_sha256':getattr(self.trainer,'_moss_parent_lora_base_digest',''),
                 'model_type':'moss_image','moss_dit_lora':str(dit).lower(),**global_metadata,
                 **({'moss_text_base_sha256':self.trainer._moss_text_base_sha256,
@@ -99,6 +105,11 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
 
 
 class MossImageFullParameterAdapter(BaseFullParameterAdapter):
+    def save_checkpoint(self,step,epoch,output_path):
+        from core.models.moss_image.schedule_free_export import save
+        writer=super().save_checkpoint
+        return save(self.trainer,output_path,lambda path:writer(step,epoch,path))
+
     def prepare_models_for_training(self):
         trainer=self.trainer
         from core.models.moss_image.full_text import prepare as prepare_text
@@ -172,6 +183,8 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
         config={key:model.config[key] for key in CONFIG_FIELDS}
         metadata=dict(model_type='moss_image',moss_image_config=json.dumps(config),step=str(step),epoch=str(epoch),
             moss_full_dequantized_from_int8=str(bool(getattr(self.trainer,'moss_full_dequantized_from_int8',False))).lower())
+        from core.models.moss_image.schedule_free_export import metadata as sf_metadata
+        metadata.update(sf_metadata(self.trainer))
         from core.models.moss_image.residual_unet import model_topology_metadata
         metadata.update(model_topology_metadata(model))
         from core.models.components.spatial_swap import artifact_metadata

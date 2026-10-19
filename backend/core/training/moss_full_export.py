@@ -51,6 +51,11 @@ def export_moss_full_checkpoint(checkpoint,output_dir,*,overwrite=False):
     checkpoint,root=Path(checkpoint).resolve(),Path(output_dir).resolve()
     if checkpoint.parent!=root or not checkpoint.is_file():raise ValueError('MOSS export source must be a checkpoint file inside this run')
     metadata=read_metadata(str(checkpoint))
+    from core.models.moss_image.schedule_free_export import read_record as sf_record,evaluation_entry
+    record=sf_record(metadata)
+    if record is not None and record['weight_mode']=='training_y':
+        checkpoint=evaluation_entry(checkpoint)
+        metadata=read_metadata(str(checkpoint))
     if metadata.get('model_type')!='moss_image' or not {'moss_image_config','step','epoch','moss_full_dequantized_from_int8'}<=set(metadata):
         raise ValueError('MOSS export requires a Full checkpoint')
     from core.models.moss_image.model import validate_config,is_moss_signature

@@ -4474,6 +4474,9 @@ class BaseTrainer(ABC):
             return
 
         if self.is_moss_image:
+            from core.models.common.single_file_format import read_metadata
+            from core.models.moss_image.schedule_free_export import refuse_resume
+            refuse_resume(read_metadata(checkpoint_path))
             self.model_path=checkpoint_path
             from core.training.ops.moss_image_ops import load_components
             load_components(self)
@@ -6814,6 +6817,8 @@ class BaseTrainer(ABC):
                 self._safe_unlink(gradient_pt_path)
 
             self._delete_checkpoint_db_row(step_num)
+            cleanup=getattr(getattr(self,'arch',None),'prune_checkpoint_companions',None)
+            if callable(cleanup) and not checkpoint_path.exists():cleanup(self,checkpoint_path)
 
             # Also delete VE checkpoint for this step if it exists
             ve_pattern = f"*_vision_encoder_step_{step_num:06d}.safetensors"

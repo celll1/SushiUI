@@ -151,6 +151,12 @@ class MossImageArchHandler(ArchHandler):
         if schedule_free is not None:value=dict(value or {},schedule_free=schedule_free)
         return value
 
+    def prune_checkpoint_companions(self,trainer,path):
+        from core.models.moss_image.schedule_free_export import prune
+        try:prune(path)
+        except OSError as exc:
+            print(f'{trainer.log_prefix} WARNING: evaluation bundle cleanup deferred for {path.name}: {exc}')
+
     def validate_optimizer_runtime_payload(self,trainer,payload):
         from core.models.moss_image.schedule_free import validate_payload
         validate_payload(trainer,payload)

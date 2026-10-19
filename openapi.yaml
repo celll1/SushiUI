@@ -7650,8 +7650,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                additionalProperties: true
+                $ref: '#/components/schemas/TrainingCheckpointList'
         '404':
           description: Training run not found
           content:
@@ -7661,7 +7660,7 @@ paths:
   /training/runs/{run_id}/checkpoints/{checkpoint_filename}:
     get:
       tags: [training]
-      summary: Download a checkpoint file
+      summary: Download training weights or a Schedule-Free inference bundle
       parameters:
         - name: run_id
           in: path
@@ -7673,14 +7672,39 @@ paths:
           required: true
           schema:
             type: string
+        - name: variant
+          in: query
+          required: false
+          description: Evaluation returns a ZIP containing the separate Schedule-Free evaluation-x artifact, all shards and component sidecars; it cannot resume training.
+          schema:
+            type: string
+            enum: [training, evaluation]
+            default: training
+          example: evaluation
       responses:
         '200':
-          description: Checkpoint file
+          description: Training checkpoint file or complete evaluation ZIP
           content:
             application/octet-stream:
               schema:
                 type: string
                 format: binary
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        '403':
+          description: Checkpoint path is outside the run output directory
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Invalid download variant
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Run or checkpoint not found
           content:
@@ -12976,6 +13000,51 @@ components:
       bearerFormat: JWT
 
   schemas:
+    TrainingCheckpointList:
+      type: object
+      required: [checkpoints]
+      properties:
+        checkpoints:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+            properties:
+              filename:
+                type: string
+              path:
+                type: string
+              step:
+                type: integer
+              epoch:
+                type: integer
+              file_size:
+                type: integer
+                nullable: true
+              created_at:
+                type: string
+                nullable: true
+              evaluation:
+                type: object
+                nullable: true
+                required: [path, filename, weight_mode]
+                properties:
+                  path:
+                    type: string
+                  filename:
+                    type: string
+                  weight_mode:
+                    type: string
+                    enum: [evaluation_x]
+      example:
+        checkpoints:
+          - filename: run_step_000004.safetensors
+            path: outputs/run_step_000004.safetensors
+            step: 4
+            evaluation:
+              path: outputs/inference/run_step_000004
+              filename: run_step_000004.zip
+              weight_mode: evaluation_x
     HybridDiTActivationLayout:
       type: object
       required: [basis, entries, streams]
@@ -29048,9 +29117,12 @@ components:
             Schedule-Free is enabled. MOSS initializes training mode explicitly;
             previews evaluate x with disk-backed exact rollback of training y and
             RNG. MOSS uses independent per-group averaging state and validates its
-            named ownership, saved algorithm and counters before restoration. Ordinary checkpoints still contain training y; standalone
-            evaluation-weight export and CUDA acceptance remain pending. MOSS
-            refuses EMA and ReLoRA combinations with this trajectory.
+            named ownership, saved algorithm and counters before restoration.
+            Ordinary checkpoints retain training y; atomic evaluation-x artifacts
+            are saved separately under inference and exposed by checkpoint listing
+            and the evaluation download variant. INT8 inference export consumes x.
+            Evaluation artifacts cannot resume training. CUDA acceptance remains
+            pending. MOSS refuses EMA and ReLoRA combinations with this trajectory.
         optimizer_schedule_free_r:
           type: 'number'
           default: 0.0

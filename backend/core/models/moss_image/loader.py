@@ -87,6 +87,10 @@ def load_components(path, *, torch_dtype=torch.bfloat16, text_encoder_path=None,
         if metadata.get('moss_training_export')=='int8-convrot-v1':
             provenance=dict(kind='training_export',format='int8_convrot',source=metadata.get('moss_export_source'),
                 step=metadata.get('step'),epoch=metadata.get('epoch'))
+    if Path(path).is_file():
+        from .schedule_free_export import read_record
+        sf_record=read_record(read_metadata(str(path)))
+        if sf_record is not None:provenance=dict(provenance or {},schedule_free=sf_record)
     return dict(model_type='moss_image',transformer=transformer.eval(),text_encoder=text_encoder,
                 tokenizer=tokenizer,vae=vae,scheduler=MOSSImageScheduler(),provenance=provenance,declared_vae=declared,codec_identity=declared or native_identity,
                 full_text_record=full_text,component_paths={key:str(value) for key,value in paths.items()})

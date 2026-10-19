@@ -40,9 +40,15 @@ class MossImageControlAdapter(BaseControlNetAdapter):
             name='controlnet',component='controlnet')]+([] if self.text_adapter is None else self.text_adapter.arch_param_groups(self.text_layers))+projector_param_groups(self.trainer,label='MOSS Control')
 
     def save_checkpoint(self,controlnet,step,epoch,output_path):
+        from core.models.moss_image.schedule_free_export import save
+        return save(self.trainer,output_path,lambda path:self._write_checkpoint(controlnet,step,epoch,path))
+
+    def _write_checkpoint(self,controlnet,step,epoch,output_path):
         from core.models.moss_image.control_conditions import checkpoint_recipe
         from core.models.moss_image.control_text import export
         metadata,tensors=export(self,step,epoch)
+        from core.models.moss_image.schedule_free_export import metadata as sf_metadata
+        metadata.update(sf_metadata(self.trainer))
         controlnet.save(output_path,step=step,epoch=epoch,extra_tensors=tensors,extra_metadata={**metadata,
             'moss_training_base_sha256':self.base_digest, 'moss_condition_recipe':checkpoint_recipe(self.trainer)})
         from core.training.repa import save_projector_sidecar
@@ -55,6 +61,8 @@ class MossImageControlAdapter(BaseControlNetAdapter):
         from safetensors import safe_open
         with safe_open(str(checkpoint_path),framework='pt',device='cpu') as handle:metadata=handle.metadata() or {}
         if resuming:
+            from core.models.moss_image.schedule_free_export import refuse_resume
+            refuse_resume(metadata)
             from core.models.moss_image.fp8_base import validate_resume
             validate_resume(self.trainer,metadata)
             from core.models.moss_image.control_conditions import validate_checkpoint

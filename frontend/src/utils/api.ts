@@ -10182,3 +10182,21 @@ export const transformMingPrompt = async (request: MingPromptRequest, signal?: A
   })).data;
 export const clearMingPromptCache = async (): Promise<number> =>
   (await api.post("/prompt-assist/ming-image-01/cache/clear")).data.deleted;
+
+
+export interface TrainingCheckpointEntry {
+  step: number;
+  epoch: number;
+  filename: string;
+  path: string;
+  file_size?: number | null;
+  created_at?: string | null;
+  evaluation?: { path: string; filename: string; weight_mode: "evaluation_x" } | null;
+}
+
+export const listTrainingCheckpoints = async (
+  runId: number, signal?: AbortSignal,
+): Promise<TrainingCheckpointEntry[]> => {
+  const response = await api.get(`/training/runs/${runId}/checkpoints`, { signal });
+  return response.data.checkpoints;
+};

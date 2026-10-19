@@ -7,6 +7,8 @@ Frontend fetches these via /schema/* endpoints, eliminating manual sync.
 
 from typing import Any, Dict, Optional
 
+CHECKPOINT_DOWNLOAD_DEFAULTS = {"variant": "training"}
+
 # Process-local training optimization, not a REST/config parameter.
 ENCODER_REUSE_DEFAULTS = {"max_bytes": 512 * 1024 * 1024, "max_entries": 4096}
 

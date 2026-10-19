@@ -70,7 +70,7 @@ pinned revisions remain in the deployed `<PRIVATE_PATH>` artifacts.
 | GPU | Tiny native Control (6 CUDA cases), equipped residual/parent-token U-Net Control (10 CUDA cases), parent Full (8 CUDA cases), inherited parent LoRA (5 CUDA cases) and shared continuation (17 CUDA cases); partial-checkpoint/parent ReLoRA probe (35 CUDA cases); paired Full VAE swap / adapter inheritance / continuation probe (15 CUDA cases); official native Control 512px two updates/3 previews and 1024px/50-step artifact reload; official SFT 512px two-update U-Net/guidance LoRA with 3 previews; exported adapter reloaded for 1024px/50-step generation; frozen DiT hashes unchanged | Two updates are integration proof, not convergence or training-quality acceptance; official-weight Full/ReLoRA GPU pending; parent Full CUDA proof uses tiny native components |
 | Frontend | Method capability filtering, bridge selection/rate, materialization opt-in, token-budget control, edit/preset transport, native Control discovery/MMB graph, schema-owned Control defaults and stale-request protection; static error/cancel review; generation swap bounds follow loaded native depth and discard stale H2D-only state | Isolated semantic type-check and production build pass; interactive browser acceptance pending; see [caption/options audit](../audits/MOSS_IMAGE_ONLINE_CAPTION_2026_10.md) |
 
-Main's uncommitted Anima pure-native codec IO migration has been reviewed as a separate [MOSS port candidate](../audits/MOSS_IMAGE_MAIN_NATIVE_IO_REVIEW_2026_10.md). MOSS packing, projection paths, calibration and changed-leaf optimizer/clip history need their own port; the owner's WIP has not been merged.
+Main's Anima pure-native codec IO migration is now committed as `5e8a055a` and remains a separate [MOSS port candidate](../audits/MOSS_IMAGE_MAIN_NATIVE_IO_REVIEW_2026_10.md). The owner's audit reports failed pure-T2I acceptance for tested plain initializers. MOSS packing, projection paths, calibration and changed-leaf optimizer/clip/Schedule-Free history need their own port and acceptance; the migration has not been merged into MOSS.
 
 The detailed [public-training acceptance audit](../audits/MOSS_IMAGE_PUBLIC_TRAINING_2026_10.md)
 records recipes, measurements, tested boundaries and the Control feasibility decision.
@@ -338,9 +338,9 @@ flags on other optimizers fail explicitly. The UI clears unsupported modes when
 switching optimizers and keeps Cautious and Schedule-Free mutually exclusive.
 The shared stochastic-rounding constructor and all four worker paths inherit the
 API default; null still resolves to enabled, and explicit false stays disabled.
-These checks do not establish CUDA RingBuffer update or Schedule-Free
-export/resume acceptance. All seven census entries remain `shared_unexhausted`
-until their runtime matrix is completed. See the
+CPU-defined Schedule-Free/RAdam and stochastic-rounding paths have conditional
+acceptance. Cautious masking and pinned host-state remain `shared_unexhausted`;
+CUDA acceptance and remaining dtype/residency combinations are pending. See the
 [advanced optimizer audit](../audits/MOSS_IMAGE_OPTIMIZER_ADVANCED_2026_10.md).
 
 
@@ -358,8 +358,20 @@ owners, algorithm flags, counters and group averaging state are checked before
 restoration. The versioned recipe refuses missing legacy active state or changed
 settings.
 
-Ordinary checkpoints retain training y for optimizer continuation. They are not
-standalone evaluation-x exports. CPU pending MNT/GAS continuation is verified;
-CUDA 8-bit state/transfer, native-weight quality and evaluation-weight export
-remain pending. EMA and ReLoRA trajectory combinations refuse explicitly. See
+Ordinary checkpoints retain training y for optimizer continuation. Separate
+atomic evaluation-x artifacts are saved under `inference/<checkpoint-stem>/`,
+including sharded entries and component sidecars. The checkpoint API/UI offers
+training and inference downloads, and INT8 ConvRot export consumes x while
+retaining y. Evaluation artifacts cannot resume training. CPU pending MNT/GAS
+continuation, artifact reload and real INT8 inference are verified; CUDA 8-bit
+state/transfer and native-weight quality remain pending. EMA and ReLoRA
+trajectory combinations refuse explicitly. See
 [Schedule-Free acceptance](../audits/MOSS_IMAGE_SCHEDULE_FREE_2026_10.md).
+
+
+The [Schedule-Free export audit](../audits/MOSS_IMAGE_SCHEDULE_FREE_EXPORT_2026_10.md)
+records atomic publication/retry, safe ownership-based pruning, offline HTTP
+ZIP retrieval, frontend cancellation/error/retry and exact source preservation.
+The ZIP includes artifact files and component locators; shared external codecs,
+text encoders or tokenizers follow the same dependency contract as ordinary
+MOSS artifacts.

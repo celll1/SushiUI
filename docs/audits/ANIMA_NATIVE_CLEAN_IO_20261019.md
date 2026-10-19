@@ -1,5 +1,11 @@
 # Native clean-prediction Anima migration
 
+Run184's deployment below is historical. On2026-10-20 the owner selected the
+pre-clean velocity133852 backup with N-preserved6F16C6F +SDXL-like execution;
+see [the rollback audit](ANIMA_VELOCITY_PARENT_ROLLBACK_20261020.md). The clean
+artifacts retain their declared behavior, but are no longer that run's selected
+continuation. Prototype/save parity below is not old-velocity-to-clean equality.
+
 2026-10-19. The supported saved legacy80-to-native64 migration defaults to a
 clean prediction head without output R. The requested source is run184's
 133852 checkpoint, SHA256

@@ -1,5 +1,9 @@
 # Paired native-clean versus velocity-equivalent continuation
 
+The resumed clean production state in this experiment is historical. The owner
+subsequently chose [velocity133852 with parent-hybrid execution](ANIMA_VELOCITY_PARENT_ROLLBACK_20261020.md).
+Both arms below kept a clean head; neither was a direct-velocity-head conversion.
+
 2026-10-19. Run184 was paused cooperatively at145631 for an explicitly requested
 loss-only comparison. Neither experimental arm is a production promotion.
 

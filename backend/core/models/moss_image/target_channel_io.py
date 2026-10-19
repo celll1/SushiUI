@@ -125,3 +125,47 @@ def fused_global(model,original,source,*,preallocated):
             delta=-noise.incoming.double().cpu();delta[:,:,1,1]+=noise.white[:,:,0,0].double().cpu()
             target.input_noise[i].copy_(fold_input(e[:,:old],delta,2))
     return target
+
+
+@torch.no_grad()
+def retire_output_noise(model):
+    """Retire exactly-zero R in an offline model and rebind unchanged refiner math."""
+    from copy import deepcopy
+    from core.adapters import is_adapter_covered
+    from core.models.components.latent_adapter import validate_declaration
+    pair=getattr(model,'vae_latent_bridge',None)
+    conductor=getattr(model,'_layer_offload_conductor',None)
+    if (model.training or not isinstance(pair,MossTargetChannelIO)
+            or any(p.grad is not None for p in model.parameters())
+            or conductor is not None and not getattr(conductor,'_closed',False)
+            or any(is_adapter_covered(module) for module in model.modules())):
+        raise ValueError('MOSS output R retirement requires an offline eval model without pending gradients or adapters')
+    candidate=dict(validate_declaration(dict(pair.declaration,output_noise_disabled=True)))
+    refiner=getattr(model,'latent_detail_refiner',None)
+    if refiner is not None:
+        from .local_refiner import make_spec,validate_execution,PREFIX
+        from core.models.components.local_refiner import manifest_entry,expected_shapes,RefinerSpec,make_manifest,canonical_digest
+        from dataclasses import asdict
+        validate_execution(model)
+        spec=refiner.spec
+        revised=make_spec(model.config,model._moss_refiner_codec,spec.profile,width=spec.width,
+            normalization_channels=spec.normalization_channels,step_embedding_width=spec.step_embedding_width,
+            alignment=candidate,topology=getattr(model,'_residual_unet_spec',None))
+        manifest=deepcopy(model.local_refiner_manifest)
+        entries=manifest['entries']
+        if (len(entries)!=1 or RefinerSpec.from_dict(entries[0]['spec'])!=spec
+                or entries[0]['prefix']!=PREFIX or entries[0]['stream']!='image' or entries[0]['owner']!='unet'
+                or expected_shapes(revised)!=expected_shapes(spec)):
+            raise ValueError('MOSS output R retirement requires the unchanged refiner shape/manifest')
+        history=manifest.get('resizes',[])
+        event=dict(stream=entries[0]['stream'],from_width=spec.width,to_width=spec.width,policy='preserve',
+            seed=entries[0]['seed'],step=max([r['step'] for r in history]+[0]),parent='moss-output-r-retirement',
+            source_spec=canonical_digest(asdict(spec)),target_spec=canonical_digest(asdict(revised)))
+        manifest=make_manifest([manifest_entry(revised,prefix=PREFIX,seed=entries[0]['seed'])],resizes=[*history,event])
+        from core.models.components.local_refiner_resize import validate_resize_history
+        validate_resize_history(manifest)
+    pair.remove_output_noise()
+    if refiner is not None:
+        refiner.spec=revised;model.local_refiner_manifest=manifest
+    model.__dict__.pop('_moss_codec_artifact_identity',None)
+    return dict(pair.declaration)

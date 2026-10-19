@@ -158,3 +158,20 @@ weights still restore and generate in their declared layout.
 See [MOSS acceptance](../audits/MOSS_IMAGE_TARGET_CHANNEL_IO_2026_10.md) for
 numerical, actual-training and continuation scope. Official-weight GPU quality,
 memory and throughput acceptance are pending.
+
+## Optional exact-zero output R retirement
+
+A calibrated Gaussian target-channel artifact may declare
+`output_noise_disabled=true` after `remove_output_noise()` verifies its R is
+exactly zero, frozen and has no pending gradient. Absence of the flag retains
+R; any explicit value other than true is invalid. The declaration digest
+changes and strict reload must find no R tensor. Input noise, its prior and
+spatial halos remain; this is not plain bridge-free native IO.
+
+MOSS's model-level offline helper also guards pending gradients, live swap
+and adapters, invalidates cached codec identity, and rebinds an equipped
+refiner without changing its parameter objects or values. Original resize
+history stays intact; a same-width preserve event records the spec change.
+Serialize updated metadata and reload before fresh training. Pre-edit
+optimizer state is not migrated. See [MOSS CPU acceptance](../audits/MOSS_IMAGE_OUTPUT_R_RETIREMENT_2026_10.md);
+nonzero-R annealing and official-weight quality remain unaccepted.

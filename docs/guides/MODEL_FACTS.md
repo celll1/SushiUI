@@ -3679,3 +3679,11 @@ ordinary options enable graphs, so reused slots and ReLoRA merges stay live.
 Host, H2D-only, fused/grouped, FP8 and refiner CPU checks are recorded in
 `docs/audits/MOSS_IMAGE_COMPILE_SWAP_2026_10.md`. Physical CPU Inductor is distinct
 from unaccepted CUDA transport/performance and broader graph products.
+
+MOSS target-channel Gaussian artifacts may explicitly omit an exactly-zero,
+frozen output R through offline retirement (`output_noise_disabled=true`).
+Input noise, its prior and spatial halos remain. Packed FP32/BF16 math,
+refiner contract/history rebinding, fresh Full/LoRA/FP32 ReLoRA/Control
+continuation, EMA/sharded checkpoints, INT8 re-export and CPU generation are
+covered by `docs/audits/MOSS_IMAGE_OUTPUT_R_RETIREMENT_2026_10.md`. This does
+not migrate pre-edit optimizer history or establish nonzero-R removal quality.

@@ -20,7 +20,7 @@ migration being implemented. This does not establish MOSS generation acceptance.
 The snapshot JSON preserves the initial WIP evidence and adds hashes of pinned
 committed converter, declaration, tests and audit blobs.
 
-No main code was changed or copied into MOSS. A port must also handle the newer
+The plain native-IO converter was not copied into MOSS. A port must also handle the newer
 MOSS named adaptive-clip history and per-group Schedule-Free state, explicitly
 resetting changed IO leaves rather than bypassing continuation ownership checks.
 Generation acceptance must precede any default activation.
@@ -38,6 +38,9 @@ and experiments remain separate from MOSS's packed IO geometry.
 The owner audit `ANIMA_OUTPUT_R_ANNEAL_20261019.md` reports that R removal runs
 through ordinary reload, training and generation, but the tested anneal and
 readout initializers do not preserve requested output detail. No trial was
-promoted. The MOSS port still needs its own calibration and owner-state/codec
-contracts; this review does not treat Anima quality as MOSS acceptance. Main
-files, processes and artifacts were not changed or executed.
+promoted. The common exact-zero saved format has now been ported to MOSS, with
+packed IO, codec/refiner rebinding, strict loading and fresh-run continuation
+covered by [138 CPU tests](MOSS_IMAGE_OUTPUT_R_RETIREMENT_2026_10.md).
+Calibration, nonzero-R annealing, plain bridge-free conversion and live
+owner-state migration remain separate. Anima quality is not MOSS acceptance.
+Main files, processes and artifacts were not changed or executed.

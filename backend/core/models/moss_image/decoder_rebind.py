@@ -30,6 +30,11 @@ def _config(module):
     return _canonical({key:value for key,value in dict(module.config).items() if key not in ignored})
 
 
+def byte_equal(a,b):
+    return a.dtype==b.dtype and a.shape==b.shape and torch.equal(
+        a.contiguous().reshape(-1).view(torch.uint8),b.contiguous().reshape(-1).view(torch.uint8))
+
+
 def _proof(original,replacement):
     if type(original).__name__!=type(replacement).__name__ or _config(original)!=_config(replacement):
         raise ValueError('Decoder rebind requires the same raw codec class, geometry and normalization config')
@@ -40,7 +45,7 @@ def _proof(original,replacement):
         a,b=old[name],new[name]
         if a.shape!=b.shape or a.dtype!=b.dtype:raise ValueError('Decoder rebind codec tensor geometry differs: '+name)
         if b.is_floating_point() and not torch.isfinite(b).all():raise ValueError('Nonfinite replacement codec tensor: '+name)
-        equal=torch.equal(a,b)
+        equal=byte_equal(a,b)
         if name.startswith(DECODER):
             if not equal:changed.append(name)
         else:
@@ -186,6 +191,8 @@ def _export_checkpoint(source_path,vae_path,output_directory,*,cancel_check=None
         del checked
         from core.models.common.single_file_format import read_metadata
         summary(read_metadata(str(written)))
+        from .decoder_rebind_verification import verify_pair
+        verification=verify_pair(source,written,cancel_check=cancel_check,progress=progress)
         from core.models.components.local_refiner import read_manifest,MODULE_NAME
         refiner_state={}
         for file in sorted(set(read_locations.values())):
@@ -195,7 +202,8 @@ def _export_checkpoint(source_path,vae_path,output_directory,*,cancel_check=None
                     refiner_state.update({name:handle.get_tensor(name) for name in names})
         read_manifest(updated,refiner_state)
         cancel_check()
-        report.update(shared_tensors=count,identity_buffers_rebound=changed_identity)
+        verification['target']=str(destination/written.name)
+        report.update(shared_tensors=count,identity_buffers_rebound=changed_identity,verification=verification)
         written.with_name(written.name+'.components.json').write_text(json.dumps(locators,indent=2)+'\n',encoding='utf-8')
         (stage/'decoder_rebind.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
         for path,value in snapshot.items():

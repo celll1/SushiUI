@@ -329,3 +329,5 @@ and must not be referenced as current contracts.
 - [MOSS clean-head selective optimizer warmstart](../audits/MOSS_IMAGE_CLEAN_OPTIMIZER_WARMSTART_2026_10.md): native/spatial/target/plain shared moments, strict seed binding and fresh run state.
 
 - [MOSS warmstart with a fresh local refiner](../audits/MOSS_IMAGE_WARMSTART_REFINER_2026_10.md): active/parked ownership, neutral first attach and later mode activation.
+
+- [MOSS decoder pair verification](../audits/MOSS_IMAGE_DECODER_PAIR_2026_10.md): independent codec/metadata proof, byte-exact shared readback and publication rollback.

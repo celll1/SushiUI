@@ -89,3 +89,11 @@ artifact/new-run workflow, not exact training continuation. Crash/restart job
 recovery remains absent; live-browser acceptance of the new monitor panel is
 still pending. No license/deployment files
 under `<PRIVATE_PATH>` were modified.
+
+## Independent readback follow-up (2026-10-20)
+
+Publication now reopens source/target and re-proves canonical FP32 codec state,
+source-derived metadata and every shared tensor byte before atomic publish.
+The [pair audit](MOSS_IMAGE_DECODER_PAIR_2026_10.md) records the independent CPU
+CLI and corruption/cancellation coverage. Old source-bound adapter migration
+remains pending.

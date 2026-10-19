@@ -146,6 +146,7 @@ backend/backups/*
 !backend/backups/README.md
 *_backup.py
 verify_*.py
+!tools/verify_moss_image_decoder_pair.py
 check_*.py
 update_*_logs.py
 test_*.py

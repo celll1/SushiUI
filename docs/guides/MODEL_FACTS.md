@@ -3963,3 +3963,11 @@ start fresh, and loaded/trained refiners cannot claim fresh attachment. Codec,
 topology, initial weights and SHA binding remain strict. See
 `docs/audits/MOSS_IMAGE_WARMSTART_REFINER_2026_10.md` for CPU, resume, transport
 and remaining GPU/quality boundaries.
+
+### MOSS decoder pair proof (2026-10-20)
+
+Decoder-only publication independently reopens source/target, proves canonical
+FP32 frozen codec state and source-derived metadata, and compares every shared
+non-VAE tensor byte before atomic publication. The CPU-only independent verifier
+CLI is `tools/verify_moss_image_decoder_pair.py`; source-bound adapter conversion
+remains pending. See [audit](../audits/MOSS_IMAGE_DECODER_PAIR_2026_10.md).

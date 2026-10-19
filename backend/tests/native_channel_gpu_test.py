@@ -13,6 +13,16 @@ from core.models.components.wiring import LatentIOSpec
 from latent_adapter_contract_test import declaration
 
 
+@pytest.fixture(autouse=True)
+def full_precision_kernels():
+    matmul,cudnn=torch.backends.cuda.matmul.allow_tf32,torch.backends.cudnn.allow_tf32
+    torch.backends.cuda.matmul.allow_tf32=torch.backends.cudnn.allow_tf32=False
+    try:yield
+    finally:
+        torch.backends.cuda.matmul.allow_tf32=matmul
+        torch.backends.cudnn.allow_tf32=cudnn
+
+
 @pytest.mark.skipif(os.environ.get('SUSHI_NATIVE_CHANNEL_GPU_SMOKE')!='1',reason='Explicit idle-GPU acceptance only')
 @pytest.mark.parametrize('old,new',[(4,16),(16,64),(64,16)])
 @pytest.mark.parametrize('dtype',[torch.float32,torch.bfloat16])

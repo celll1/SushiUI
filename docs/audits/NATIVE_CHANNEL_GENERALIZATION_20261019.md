@@ -99,3 +99,21 @@ status was independently confirmed running at step 135132 with finite loss
 All synthetic probe files and private production evidence remain outside Git.
 No teacher image, reconstructed teacher, generated reproduction, latent,
 checkpoint or optimizer payload is included in this commit.
+
+## GPU follow-up on 2026-10-19
+
+The owner paused the idle-GPU heartbeat, then authorized one bundled training
+pause for the native-depth implementation. The heartbeat remains paused. During
+that window, all six native-channel CUDA cases passed in a separate, unstubbed
+process. FP32 acceptance explicitly disables both matmul and cuDNN TF32. With
+the cuDNN default, one case measured relative squared error 1.32e-7 against its
+1e-9 FP32 criterion; full FP32 kernels pass without relaxing that criterion.
+
+The saved step133852 native clean-head candidate was loaded normally and replayed
+at the original portrait conditions. FP32 and BF16 generated latent MSE against
+their saved baselines was **0.0** in both cases. Head backward was finite and
+nonzero; the output R path remained absent; the checkpoint hash was unchanged.
+Evidence is private under
+`outputs/audits/anima_direct64_migration_20261019/native_clean_v1/generalized_gpu/`.
+No new candidate was promoted to a run. These checks establish numerical parity
+for this Anima candidate, not official-weight quality for all other ports.
